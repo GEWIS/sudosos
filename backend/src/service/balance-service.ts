@@ -198,7 +198,7 @@ export default class BalanceService extends WithManager {
    */
   public async clearBalanceCache(ids?: number | number[]) {
     if (ids) {
-      await Balance.delete(ids);
+      await this.manager.delete(Balance, ids);
     } else {
       const entityManager = this.manager;
       await entityManager.query('DELETE from balance where 1=1;');
@@ -362,6 +362,8 @@ export default class BalanceService extends WithManager {
     if (take) recordsQuery += `limit ${take} `;
     if (skip) recordsQuery += `offset ${skip} `;
 
+    // Query through the manager, not its connection, so a caller inside a database
+    // transaction sees its own uncommitted transfers and transactions.
     const balances = await manager.query(recordsQuery, parameters);
     if (balances.length > 0 && balances[0].amount === undefined) {
       throw new Error('No balance returned');

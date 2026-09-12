@@ -47,11 +47,13 @@ import AssignedRole from '../entity/rbac/assigned-role';
 import Role from '../entity/rbac/role';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeToSudososOptions, WelcomeWithResetOptions } from '../notifications';
-import { Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, QueryFailedError } from 'typeorm';
-import { AppDataSource } from '../database/database';
+import {
+  Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, QueryFailedError,
+} from 'typeorm';
 import PointOfSaleService from './point-of-sale-service';
 import { UserTypeUpdatedOptions, UserTypeUpdatedWithResetOptions } from '../notifications/notification-options';
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
+import { AppDataSource } from '../database/database';
 import WrappedService from './wrapped-service';
 
 /**
@@ -417,7 +419,9 @@ export default class UserService {
    * @throws Error if the user has a non-zero balance and is being deleted.
    * @returns {Promise<void>} - A promise that resolves when the user account has been closed.
    */
-  public static async closeUser(userId: number, deleted = false, manager: EntityManager = AppDataSource.manager): Promise<User | undefined> {
+  public static async closeUser(
+    userId: number, deleted = false, manager: EntityManager = AppDataSource.manager,
+  ): Promise<User | undefined> {
     const options = this.getOptions({ id: userId, allowDeleted: true });
     const user = await manager.findOne(User, options);
     if (!user) return undefined;
