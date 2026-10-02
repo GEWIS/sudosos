@@ -367,7 +367,10 @@ export default class StripeService extends WithManager {
    * @param stripeId
    */
   public async getPaymentIntent(stripeId: string): Promise<StripePaymentIntent | null> {
-    return this.manager.getRepository(StripePaymentIntent).findOne({ where: { stripeId }, relations: { deposit: { transfer: true } } });
+    return this.manager.getRepository(StripePaymentIntent).findOne({
+      where: { stripeId },
+      relations: { deposit: { transfer: true }, terminalPayment: true },
+    });
   }
 
   /**
