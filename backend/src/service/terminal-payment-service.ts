@@ -64,7 +64,7 @@ const TERMINAL_PAYMENT_RELATIONS: FindOptionsRelations<TerminalPayment> = {
     },
   },
   transfer: true,
-  stripePaymentIntent: true,
+  stripePaymentIntent: { paymentIntentStatuses: true },
   createdBy: true,
 };
 
@@ -192,7 +192,8 @@ export default class TerminalPaymentService extends WithManager {
 
   /**
    * Send the payment to the terminal: record which reader is handling it and
-   * instruct Stripe to start collecting the payment.
+   * instruct Stripe to start collecting the payment. A declined payment is sent
+   * again with the same payment intent, as Stripe advises.
    * @param id ID of the TerminalPayment to process.
    * @param params Request holding the Stripe terminal ID to process with.
    * @returns The updated TerminalPayment.
@@ -216,7 +217,7 @@ export default class TerminalPaymentService extends WithManager {
   }
 
   /**
-   * Cancel a CREATED or PROCESSING terminal payment. Removes the temporary transaction.
+   * Cancel a CREATED, PROCESSING or DECLINED terminal payment. Removes the temporary transaction.
    * @param id ID of the TerminalPayment
    * @param sendStripeCancellation Whether the corresponding PaymentIntent must
    * also be cancelled at Stripe. Defaults to true, but should be false when
@@ -227,8 +228,8 @@ export default class TerminalPaymentService extends WithManager {
     const tp = await this.getTerminalPayment(id);
     if (!tp) throw new Error(`TerminalPayment with ID "${id}" not found`);
 
-    if (tp.getState() !== TerminalPaymentState.CREATED && tp.getState() !== TerminalPaymentState.PROCESSING) {
-      throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}" or "${TerminalPaymentState.PROCESSING}"`);
+    if (!tp.isOpen()) {
+      throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
     }
 
     const transaction = tp.temporaryTransaction;
@@ -248,7 +249,35 @@ export default class TerminalPaymentService extends WithManager {
   }
 
   /**
-   * Create the transaction and corresponding transfer in the database
+   * Take a PROCESSING terminal payment off its reader after the card was
+   * declined there. The payment keeps its temporary transaction and its
+   * payment intent, so its state becomes DECLINED (given the FAILED intent
+   * status has been recorded): the cashier sends it to a reader again, or
+   * cancels it.
+   *
+   * Nothing is cancelled at Stripe: the reader action has already ended, and
+   * Stripe advises processing a declined PaymentIntent again rather than
+   * creating a new one.
+   * @param id ID of the TerminalPayment
+   * @returns The declined TerminalPayment.
+   */
+  public async declineTerminalPayment(id: number): Promise<TerminalPayment> {
+    const tp = await this.getTerminalPayment(id);
+    if (!tp) throw new Error(`TerminalPayment with ID "${id}" not found`);
+
+    if (tp.getState() !== TerminalPaymentState.PROCESSING) {
+      throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}"`);
+    }
+
+    tp.processedByTerminal = null;
+    await this.manager.save(tp);
+    return tp;
+  }
+
+  /**
+   * Create the transaction and corresponding transfer in the database. A
+   * DECLINED payment is accepted too: its intent can still succeed after the
+   * reader has stopped, and the customer has then paid.
    * @param paymentIntent PaymentIntent that has been paid
    */
   public async handleTerminalPaymentSuccess(paymentIntent: StripePaymentIntent) {
@@ -257,8 +286,8 @@ export default class TerminalPaymentService extends WithManager {
     const tp = await this.getTerminalPayment(paymentIntent.terminalPayment!.id);
     if (!tp) throw new Error(`TerminalPayment with ID "${paymentIntent.terminalPayment.id}" not found!`);
 
-    if (tp.getState() !== TerminalPaymentState.PROCESSING) {
-      throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}"`);
+    if (tp.getState() !== TerminalPaymentState.PROCESSING && tp.getState() !== TerminalPaymentState.DECLINED) {
+      throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
     }
     const { temporaryTransaction } = tp;
     if (!temporaryTransaction) {

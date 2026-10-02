@@ -575,6 +575,29 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(readersProcessIntentStub).to.not.be.called;
     });
 
+    it('should send a declined terminal payment to the reader again with the same intent', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ stripeTerminalId: FAKE_READER_ID });
+
+      expect(res.status).to.equal(204);
+      expect(readersProcessIntentStub).to.be.calledOnceWith(FAKE_READER_ID, {
+        payment_intent: terminalPayment!.stripePaymentIntent.stripeId,
+      });
+      expect((await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id))!.getState())
+        .to.equal(TerminalPaymentState.PROCESSING);
+
+      // Cleanup: revert to DECLINED
+      await ctx.connection.getRepository(TerminalPayment)
+        .update(terminalPayment!.id, { processedByTerminal: null });
+    });
+
     it('should return HTTP 422 if the Stripe terminal is unavailable', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
@@ -640,7 +663,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(paymentIntentsCancelStub).to.not.be.called;
     });
 
-    it('should return HTTP 422 if the terminal payment is not created/processing', async () => {
+    it('should return HTTP 422 if the terminal payment is not created/processing/declined', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PAID,
       );
@@ -718,6 +741,24 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       // The change is persisted: the terminal payment is now cancelled
       const dbTerminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id);
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CANCELLED);
+    });
+
+    it('should cancel a declined terminal payment and return HTTP 200', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      expect(terminalPayment, 'Precondition failed: no DECLINED terminal payment seeded').to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.state).to.equal(TerminalPaymentState.CANCELLED);
+      // The declined intent is still open at Stripe, so it is cancelled there too
+      expect(paymentIntentsCancelStub).to.be.calledOnceWith(
+        terminalPayment!.stripePaymentIntent.stripeId,
+      );
     });
 
     it('should return HTTP 200 if the POS user cancels their own terminal payment', async () => {
