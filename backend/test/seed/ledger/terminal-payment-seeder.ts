@@ -173,9 +173,11 @@ export default class TerminalPaymentSeeder extends WithManager {
    * these entries cannot be used for real Stripe API calls.
    *
    * For every user a TerminalPayment in the CREATED state (with a valid
-   * TmpTransaction) is created, as well as a CANCELLED TerminalPayment that has no
-   * temporary or final transaction and whose Stripe PaymentIntent ends in the
-   * FAILED state. When transactions are supplied (or seeded internally), every
+   * TmpTransaction) is created, as well as a CANCELLED TerminalPayment that has
+   * no temporary or final transaction and whose Stripe PaymentIntent ends in the
+   * CANCELLED state, and a DECLINED TerminalPayment that still has its
+   * TmpTransaction and whose PaymentIntent ends in the FAILED state. When
+   * transactions are supplied (or seeded internally), every
    * transaction is additionally converted into a PAID TerminalPayment: the
    * TmpTransaction is replaced by a finalTransaction and a Transfer whose amount
    * equals the total value of the transaction's sub-transaction rows.
@@ -263,30 +265,39 @@ export default class TerminalPaymentSeeder extends WithManager {
       terminalPayments.push(terminalPayment);
     }
 
-    // For every user, additionally create a CANCELLED TerminalPayment: a payment
-    // whose temporary transaction was removed before it could be paid, so neither
-    // a temporary nor a final transaction is attached. Its Stripe PaymentIntent
-    // ends in the FAILED state, mirroring a 'payment_intent.canceled' webhook event.
-    for (let i = 0; i < users.length; i += 1) {
-      const user = users[i];
+    // For every user, additionally create two TerminalPayments that did not get
+    // paid: a CANCELLED payment, whose temporary transaction was removed, so
+    // neither a temporary nor a final transaction is attached (mirroring a
+    // 'payment_intent.canceled' webhook event), and a DECLINED payment, which
+    // keeps its temporary transaction but no longer has a reader (mirroring a
+    // 'terminal.reader.action_failed' webhook event for a declined card).
+    for (let i = 0; i < users.length * 2; i += 1) {
+      const user = users[Math.floor(i / 2)];
+      const declined = i % 2 === 1;
       const posRevision = usablePosRevisions[i % usablePosRevisions.length];
 
-      // Build (but do not persist) a temporary transaction solely to derive the
-      // payment amount; a cancelled payment no longer references a transaction.
-      const tmpTransaction = this.buildTmpTransaction(user, posRevision);
+      // A cancelled payment no longer references a transaction, so its
+      // temporary transaction is only built to derive the payment amount.
+      let tmpTransaction = this.buildTmpTransaction(user, posRevision);
+      if (declined) {
+        // eslint-disable-next-line no-await-in-loop
+        tmpTransaction = await this.manager.save(TmpTransaction, tmpTransaction);
+        tmpTransactions.push(tmpTransaction);
+      }
       const amount = DineroTransformer.Instance.from(this.tmpTransactionCost(tmpTransaction));
 
       // eslint-disable-next-line no-await-in-loop
       const stripePaymentIntent = await this.manager.save(StripePaymentIntent, {
-        stripeId: `FakeTerminalPaymentIntentCancelledDoNotUse_${i + 1}`,
+        stripeId: `FakeTerminalPaymentIntent${declined ? 'Declined' : 'Cancelled'}DoNotUse_${i + 1}`,
         amount,
-        cancelledWithAPI: true,
+        // A declined intent is kept at Stripe, so it can be processed again
+        cancelledWithAPI: !declined,
         paymentIntentStatuses: [],
       });
 
       const intentStates = [
         StripePaymentIntentState.CREATED,
-        StripePaymentIntentState.FAILED,
+        declined ? StripePaymentIntentState.FAILED : StripePaymentIntentState.CANCELLED,
       ];
       for (const state of intentStates) {
         // eslint-disable-next-line no-await-in-loop
@@ -300,6 +311,7 @@ export default class TerminalPaymentSeeder extends WithManager {
       // eslint-disable-next-line no-await-in-loop
       const terminalPayment = await this.manager.save(TerminalPayment, Object.assign(new TerminalPayment(), {
         stripePaymentIntent,
+        temporaryTransaction: declined ? tmpTransaction : null,
         createdBy: user,
       }));
 

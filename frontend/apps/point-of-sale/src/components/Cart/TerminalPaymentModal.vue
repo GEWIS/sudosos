@@ -33,6 +33,8 @@
 
       <template v-else-if="phase === 'declined'">
         <Message :icon="undefined" severity="error">The card was declined. Nothing has been charged.</Message>
+        <p class="text-xl text-center">Try again with the same or another card, or cancel the payment.</p>
+        <Message v-if="errorMessage" :icon="undefined" severity="warn">{{ errorMessage }}</Message>
       </template>
 
       <template v-else-if="phase === 'error'">
@@ -41,18 +43,28 @@
     </div>
 
     <template #footer>
-      <div class="flex justify-center w-full">
+      <div class="flex justify-center gap-4 w-full">
         <Button
-          v-if="phase === 'waiting'"
+          v-if="phase === 'declined'"
+          class="terminal-retry text-xl px-6 py-3"
+          :disabled="retrying || cancelling"
+          @click="onRetry"
+        >
+          <ProgressSpinner v-if="retrying" class="button-spinner" stroke-width="4" />
+          <span v-else>Try again</span>
+        </Button>
+        <!-- A declined payment is still open, so it is cancelled rather than closed. -->
+        <Button
+          v-if="phase === 'waiting' || phase === 'declined'"
           class="terminal-cancel text-xl px-6 py-3"
-          :disabled="cancelling"
+          :disabled="cancelling || retrying"
           @click="onCancel"
         >
           <ProgressSpinner v-if="cancelling" class="button-spinner" stroke-width="4" />
           <span v-else>Cancel</span>
         </Button>
         <Button
-          v-else-if="phase === 'cancelled' || phase === 'declined' || phase === 'error'"
+          v-else-if="phase === 'cancelled' || phase === 'error'"
           class="terminal-close text-xl px-6 py-3"
           :disabled="closing"
           @click="close"
@@ -109,6 +121,7 @@ const formattedAmount = computed(() => {
 const starting = ref(false);
 
 const cancelling = ref(false);
+const retrying = ref(false);
 const closing = ref(false);
 
 const close = () => {
@@ -157,6 +170,7 @@ watch(
     // The component is never unmounted between payments, so clear the guards
     // from the previous one before the footer is shown again.
     cancelling.value = false;
+    retrying.value = false;
     closing.value = false;
 
     starting.value = true;
@@ -197,6 +211,19 @@ watch(
   },
 );
 
+const onRetry = async () => {
+  if (retrying.value) return;
+
+  retrying.value = true;
+  try {
+    await terminalPaymentStore.retryPayment();
+  } catch {
+    // retryPayment has already put the reason on the store for display.
+  } finally {
+    retrying.value = false;
+  }
+};
+
 const onCancel = async () => {
   if (cancelling.value) return;
 
@@ -231,7 +258,8 @@ onUnmounted(() => {
   border: none;
 }
 
-.terminal-close {
+.terminal-close,
+.terminal-retry {
   border: none;
 }
 
