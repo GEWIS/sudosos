@@ -1198,7 +1198,8 @@ export default class TransactionService extends WithManager {
     const savedTransaction = await this.manager.save(Transaction, transaction);
 
     if (savedTransaction.from.inactiveNotificationSend === true) {
-      await UserService.updateUser(savedTransaction.from.id, { inactiveNotificationSend: false });
+      savedTransaction.from.inactiveNotificationSend = false;
+      await this.manager.update(User, savedTransaction.from.id, { inactiveNotificationSend: false });
     }
 
     // Emit WebSocket event for transaction creation (fire-and-forget to not block transaction flow).

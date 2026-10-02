@@ -148,6 +148,9 @@ import { StripeDepositIdempotencyKey1798000000000 } from '../migrations/17980000
 import { DropProductCategoryClosure1798100000000 } from '../migrations/1798100000000-drop-product-category-closure';
 import { RoleLdapGroup1798200000000 } from '../migrations/1798200000000-role-ldap-group';
 import { ProductCategorySoftDelete1798300000000 } from '../migrations/1798300000000-product-category-soft-delete';
+import {
+  StripePaymentIntentStatusUnique1798400000000,
+} from '../migrations/1798400000000-stripe-payment-intent-status-unique';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -220,6 +223,7 @@ function getDataSourceOptions(): DataSourceOptions {
       DropProductCategoryClosure1798100000000,
       RoleLdapGroup1798200000000,
       ProductCategorySoftDelete1798300000000,
+      StripePaymentIntentStatusUnique1798400000000,
     ],
     extra: {
       authPlugins: {
