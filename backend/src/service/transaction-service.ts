@@ -783,7 +783,8 @@ export default class TransactionService extends WithManager {
 
 
   /**
-   * Invalidates user balance cache
+   * Invalidates the balances of the buyer and sellers of a deleted or changed transaction.
+   * Only the balance periods containing the transaction's `createdAt` are rebuilt.
    * @param {TransactionResponse.model} transaction - transaction holding users to invalidate
    * @param manager - the manager to clear the cache with, so that a caller running in a
    * database transaction does not wait on its own locks from a second connection.
@@ -795,7 +796,7 @@ export default class TransactionService extends WithManager {
     if (!userIds.includes(transaction.from.id)) {
       userIds.push(transaction.from.id);
     }
-    await new BalanceService(manager).clearBalanceCache(userIds);
+    await new BalanceService(manager).clearBalanceCache(userIds, transaction.createdAt);
   }
 
   private buildGetTransactionsQueryBase(

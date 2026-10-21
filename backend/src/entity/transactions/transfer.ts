@@ -106,6 +106,8 @@ import PaymentRequest from '../payment-request/payment-request';
  * description of the transfer.
  */
 @Entity()
+@Index(['fromId', 'createdAt'])
+@Index(['toId', 'createdAt'])
 export default class Transfer extends BaseEntity {
   // These IDs are required, because TypeORM findOptions will convert the relations from LEFT JOIN
   // to INNER JOIN when having a where clause on a relational entity.

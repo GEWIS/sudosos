@@ -51,6 +51,8 @@ import ContainerRevision from '../entity/container/container-revision';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import ProductOrdering from '../entity/point-of-sale/product-ordering';
 import Balance from '../entity/transactions/balance';
+import BalancePeriod from '../entity/transactions/balance-period';
+import BalancePeriodState from '../entity/transactions/balance-period-state';
 import InvoiceUser from '../entity/user/invoice-user';
 import Invoice from '../entity/invoices/invoice';
 import InvoiceStatus from '../entity/invoices/invoice-status';
@@ -144,6 +146,7 @@ import { PaymentRequestTransfer1797000000000 } from '../migrations/1797000000000
 import { OrganSetting1797100000000 } from '../migrations/1797100000000-organ-setting';
 import { SeedOrganThemes1797100000001 } from '../migrations/1797100000001-seed-organ-themes';
 import { MultipleResetTokens1797689082478 } from '../migrations/1797689082478-multiple-reset-tokens';
+import { BalancePeriods1797697200000 } from '../migrations/1797697200000-balance-periods';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -210,6 +213,7 @@ function getDataSourceOptions(): DataSourceOptions {
       OrganSetting1797100000000,
       SeedOrganThemes1797100000001,
       MultipleResetTokens1797689082478,
+      BalancePeriods1797697200000,
     ],
     extra: {
       authPlugins: {
@@ -262,6 +266,8 @@ function getDataSourceOptions(): DataSourceOptions {
       Banner,
       ProductOrdering,
       Balance,
+      BalancePeriod,
+      BalancePeriodState,
       InvoiceUser,
       Invoice,
       InvoiceStatus,
