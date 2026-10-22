@@ -683,6 +683,28 @@ describe('TransactionController', (): void => {
 
 
   describe('GET /transactions/{id}', () => {
+    it('lets the signed-in cashier open a receipt they created for another buyer', async () => {
+      const sale = ctx.transactions.find((t) => t.createdBy.type === UserType.MEMBER
+        && t.createdBy.id !== t.from.id && t.createdBy.id !== t.id);
+      const tillId = sale.pointOfSale.pointOfSale.id;
+      const cashierToken = await signTokenFor(sale.createdBy, ctx.tokenHandler, 'cashier', [], tillId);
+      const res = await request(ctx.app)
+        .get(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${cashierToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.id).to.equal(sale.id);
+      expect(res.body.from.id).to.equal(sale.from.id);
+      expect(res.body.subTransactions).to.be.an('array').that.is.not.empty;
+
+      const other = ctx.users.find((u) => u.type === UserType.MEMBER && u.id !== sale.from.id && u.id !== sale.createdBy.id);
+      const otherToken = await signTokenFor(other, ctx.tokenHandler, 'other', [], tillId);
+      const denied = await request(ctx.app)
+        .get(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${otherToken}`);
+      expect(denied.status).to.equal(403);
+    });
+
     it('should return HTTP 200 and transaction if connected via organ', async () => {
       const trans = await Transaction.findOne({ relations: {
         from: true,
@@ -720,16 +742,16 @@ describe('TransactionController', (): void => {
       expect(records.find((t) => t.id === id).paidByTerminal).to.be.true;
       expect(records.filter((t) => t.id !== id).some((t) => t.paidByTerminal === false)).to.be.true;
     });
-    it('should return HTTP 200 for own transaction', async () => {
-      const trans = await Transaction.findOne({ relations: {
-        from: true,
-      }, where: { from: { id: ctx.users[0].id } } });
-      expect(trans).to.not.be.undefined;
+    it.each(['wallet', 'till'])('lets buyers open their own receipt with a %s session', async (session) => {
+      const buyer = ctx.users[0];
+      const sale = ctx.transactions.find((t) => t.from.id === buyer.id);
+      const token = session === 'wallet' ? ctx.userToken
+        : await signTokenFor(buyer, ctx.tokenHandler, 'buyer', [], sale.pointOfSale.pointOfSale.id);
       const res = await request(ctx.app)
-        .get(`/transactions/${trans.id}`)
-        .set('Authorization', `Bearer ${ctx.userToken}`);
+        .get(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(200);
-      expect(res.body.id).to.equal(trans.id);
+      expect(res.body.id).to.equal(sale.id);
     });
     it('should return HTTP 403 if not admin and not connected via organ', async () => {
       const trans = await Transaction.findOne({ relations: {
@@ -1232,54 +1254,16 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(400);
     });
 
-    describe('POS token verification for lesser tokens', () => {
-      it('should return HTTP 403 when lesser token posId does not match transaction posId', async () => {
-        // Create a lesser token with posId 999
-        const lesserToken = await ctx.tokenHandler.signToken({
-          user: ctx.users[0],
-          roles: ['Buyer'],
-          posId: 999,
-        }, '39');
+    it('requires a full token even when the buyer is signed in at the matching till', async () => {
+      const buyer = ctx.users[0];
+      const token = await signTokenFor(buyer, ctx.tokenHandler, 'buyer', [], ctx.validTransReq.pointOfSale.id);
+      const res = await request(ctx.app)
+        .post('/transactions/validate')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ ...ctx.validTransReq, from: buyer.id, createdBy: buyer.id });
 
-        // Update request to use the token user so policy passes
-        const testReq = {
-          ...ctx.validTransReq,
-          from: ctx.users[0].id,
-          createdBy: ctx.users[0].id,
-        };
-
-        const res = await request(ctx.app)
-          .post('/transactions/validate')
-          .set('Authorization', `Bearer ${lesserToken}`)
-          .send(testReq); // This has posId from ctx.validTransReq.pointOfSale.id
-        
-        expect(res.status).to.equal(403);
-        expect(res.text).to.equal('Invalid POS token.');
-      });
-
-      it('should allow lesser token with matching posId', async () => {
-        // Create a token with matching posId
-        const lesserToken = await ctx.tokenHandler.signToken({
-          user: ctx.users[0],
-          roles: ['Buyer'],
-          posId: ctx.validTransReq.pointOfSale.id,
-        }, '39');
-
-        // Update request to use the token user so policy passes
-        const testReq = {
-          ...ctx.validTransReq,
-          from: ctx.users[0].id,
-          createdBy: ctx.users[0].id,
-        };
-
-        const res = await request(ctx.app)
-          .post('/transactions/validate')
-          .set('Authorization', `Bearer ${lesserToken}`)
-          .send(testReq);
-        
-        expect(res.status).to.equal(200);
-        expect(res.body).to.equal(true);
-      });
+      expect(res.status).to.equal(403);
+      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
     });
   });
 
