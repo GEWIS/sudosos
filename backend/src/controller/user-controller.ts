@@ -169,6 +169,9 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', 'all', 'User', ['id', 'firstName', 'lastName'],
           ),
           handler: this.getRecentlyChargedUsers.bind(this),
+          // The POS shows recently charged users, fetched with the buyer's
+          // lesser (posId) token.
+          restrictions: { lesser: true },
         },
       },
       '/:id(\\d+)/authenticator/pin': {
@@ -187,12 +190,16 @@ export default class UserController extends BaseController {
             req.token.roles, 'update', UserController.getRelation(req), 'Authenticator', ['nfcCode'],
           ),
           handler: this.updateUserNfc.bind(this),
+          // Members can link their NFC card at the POS, where they only hold a
+          // lesser (posId) token for their own account.
+          restrictions: { lesser: true, own: true },
         },
         DELETE: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'delete', UserController.getRelation(req), 'Authenticator', [],
           ),
           handler: this.deleteUserNfc.bind(this),
+          restrictions: { lesser: true, own: true },
         },
       },
 
@@ -301,6 +308,9 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', UserController.getRelation(req), 'PointOfSale', ['*'],
           ),
           handler: this.getUsersPointsOfSale.bind(this),
+          // The POS shows the logged-in buyer's points of sale, fetched with
+          // that buyer's lesser (posId) token for their own account.
+          restrictions: { lesser: true, own: true },
         },
       },
       '/:id(\\d+)/transactions': {
@@ -309,6 +319,9 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', UserController.getRelation(req), 'Transaction', ['*'],
           ),
           handler: this.getUsersTransactions.bind(this),
+          // The POS shows the logged-in buyer's recent purchases, fetched with
+          // that buyer's lesser (posId) token for their own account.
+          restrictions: { lesser: true, own: true },
         },
       },
       '/:id(\\d+)/transactions/sales/report': {
