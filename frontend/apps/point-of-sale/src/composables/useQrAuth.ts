@@ -37,7 +37,13 @@ export function useQrAuth() {
     session.value = res;
     setExpirationTimeout(res.expiresAt);
 
-    webSocketStore.getSocket?.emit('subscribe-qr-session', res.sessionId);
+    // The secret is only returned to the caller of /generate: anyone who merely
+    // photographs the displayed QR code knows the sessionId but not the secret,
+    // and can therefore not subscribe to the token delivery room.
+    webSocketStore.getSocket?.emit('subscribe-qr-session', {
+      sessionId: res.sessionId,
+      secret: res.subscriberSecret,
+    });
     await generateQrCodeImage();
   };
 
@@ -66,12 +72,22 @@ export function useQrAuth() {
     }
   };
 
+  const handleError = (data: unknown) => {
+    console.error('QR session error:', data);
+    // The subscription for the current session was rejected (e.g. it expired or
+    // the secret is no longer valid), so the shown QR code is useless: start a
+    // fresh session.
+    void generateQrCode();
+  };
+
   onMounted(() => {
     webSocketStore.getSocket?.on('qr-confirmed', handleConfirmed);
+    webSocketStore.getSocket?.on('error', handleError);
   });
 
   onUnmounted(() => {
     webSocketStore.getSocket?.off('qr-confirmed', handleConfirmed);
+    webSocketStore.getSocket?.off('error', handleError);
     clearExpirationTimeout();
 
     if (session.value) {

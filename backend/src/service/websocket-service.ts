@@ -24,7 +24,8 @@ import { Server, Socket } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import ServerSettingsStore from '../server-settings/server-settings-store';
-import QRAuthenticator from '../entity/authenticator/qr-authenticator';
+import QRAuthenticator, { QRAuthenticatorStatus } from '../entity/authenticator/qr-authenticator';
+import QRService from './qr-service';
 import AuthenticationResponse from '../controller/response/authentication-response';
 import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
@@ -411,8 +412,8 @@ export default class WebSocketService {
       this.handleUnsubscribe(client, room);
     });
 
-    client.on('subscribe-qr-session', (sessionId: string) => {
-      this.handleQRSessionSubscribe(client, sessionId);
+    client.on('subscribe-qr-session', async (data: unknown) => {
+      await this.handleQRSessionSubscribe(client, data);
     });
 
     client.on('unsubscribe-qr-session', (sessionId: string) => {
@@ -500,11 +501,44 @@ export default class WebSocketService {
   }
 
   /**
-   * Handles QR session subscription requests.
+   * Handles QR session subscription requests. The subscribe event must carry
+   * the per-session secret from the /generate response; subscriptions without
+   * it (or for sessions that are not pending) are rejected, so the token can
+   * never be delivered to a party that only knows the publicly displayed
+   * sessionId.
    * @param client - The socket client requesting subscription.
-   * @param sessionId - The QR session ID to subscribe to.
+   * @param data - The subscribe payload containing the sessionId and secret.
    */
-  private handleQRSessionSubscribe(client: Socket, sessionId: string): void {
+  private async handleQRSessionSubscribe(client: Socket, data: unknown): Promise<void> {
+    // The payload comes straight off the wire from an unauthenticated client, so
+    // it is validated with runtime guards instead of being cast to the expected shape.
+    if (
+      typeof data !== 'object' || data === null
+      || !('sessionId' in data) || !('secret' in data)
+      || typeof data.sessionId !== 'string' || typeof data.secret !== 'string'
+    ) {
+      this.logger.warn('websocket.qr_session_subscribe_rejected', {
+        clientId: client.id,
+        reason: 'malformed_payload',
+      });
+      client.emit('error', { message: 'QR session subscription requires a sessionId and secret.' });
+      return;
+    }
+
+    const { sessionId, secret } = data;
+
+    const qr = await new QRService().get(sessionId);
+
+    if (!qr || qr.status !== QRAuthenticatorStatus.PENDING
+      || !QRAuthenticator.isSubscribeSecretValid(sessionId, secret)) {
+      this.logger.warn('websocket.qr_session_subscribe_rejected', {
+        clientId: client.id,
+        reason: !qr ? 'unknown_session' : qr.status === QRAuthenticatorStatus.PENDING ? 'invalid_secret' : qr.status,
+      });
+      client.emit('error', { message: 'QR session not found or invalid secret.' });
+      return;
+    }
+
     this.logger.trace('websocket.qr_session_subscribe', { clientId: client.id });
     void client.join(`qr-session-${sessionId}`);
   }

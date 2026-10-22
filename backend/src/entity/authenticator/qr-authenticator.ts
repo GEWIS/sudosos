@@ -25,6 +25,8 @@
 import {
   Column, Entity, JoinColumn, ManyToOne, PrimaryColumn,
 } from 'typeorm';
+import { createHmac, timingSafeEqual } from 'crypto';
+import { readFileSync } from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import User from '../user/user';
@@ -66,7 +68,12 @@ export enum QRAuthenticatorStatus {
  * - Sessions have a configurable expiration time (default: 5 minutes)
  * - Each session has a unique UUID that cannot be guessed
  * - Sessions can be cancelled to prevent unauthorized access
- * - JWT tokens are only delivered via WebSocket, making them difficult to intercept
+ * - The JWT token is delivered via WebSocket only to clients that present the
+ *   per-session subscribe secret returned to the caller of `/generate`, so a
+ *   party that merely observes the displayed QR code (which contains only the
+ *   sessionId) cannot receive the token
+ * - The subscribe secret is derived as an HMAC of the server's JWT key over the
+ *   sessionId, so no secret material is stored, and compared in constant time
  *
  *
  * @typedef {BaseEntityWithoutId} QRAuthenticator
@@ -127,9 +134,53 @@ export default class QRAuthenticator extends BaseEntityWithoutId {
       sessionId: this.sessionId,
       qrCodeUrl: `${config.app.frontendUrl}/auth/qr/confirm?sessionId=${this.sessionId}`,
       expiresAt: this.expiresAt.toISOString(),
+      subscriberSecret: QRAuthenticator.subscribeSecret(this.sessionId),
     };
   }
-  
+
+  /**
+   * The server key material for subscribe secrets. The JWT key is used, so no
+   * additional secret needs to be configured or stored.
+   */
+  private static subscribeSecretKey(): Buffer {
+    // Cached per process: the key file does not change while the server runs.
+    if (!QRAuthenticator.cachedSecretKey) {
+      QRAuthenticator.cachedSecretKey = readFileSync(Config.get().auth.jwtKeyPath);
+    }
+    return QRAuthenticator.cachedSecretKey;
+  }
+
+  private static cachedSecretKey: Buffer | undefined;
+
+  /**
+   * Derives the per-session WebSocket subscribe secret as HMAC(serverKey,
+   * sessionId). Since the secret follows deterministically from data the
+   * server already has, it does not need to be stored on the session.
+   * @param sessionId - The QR session the secret is derived for.
+   * @returns The hex-encoded HMAC digest.
+   */
+  public static subscribeSecret(sessionId: string): string {
+    return createHmac('sha256', QRAuthenticator.subscribeSecretKey()).update(sessionId).digest('hex');
+  }
+
+  /**
+   * Checks whether a subscribe secret matches the one derived for the session.
+   * @param sessionId - The QR session the secret was derived for.
+   * @param secret - The hex-encoded subscribe secret provided by the client.
+   * @returns True if the provided secret is valid for the session.
+   */
+  public static isSubscribeSecretValid(sessionId: string, secret: string): boolean {
+    try {
+      return timingSafeEqual(
+        Buffer.from(secret, 'hex'),
+        Buffer.from(QRAuthenticator.subscribeSecret(sessionId), 'hex'),
+      );
+    } catch {
+      // Malformed input (wrong length or encoding) counts as a failed check.
+      return false;
+    }
+  }
+
   constructor() {
     super();
     this.sessionId = uuidv4();
