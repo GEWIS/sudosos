@@ -87,6 +87,8 @@ export default class PointOfSaleController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'PointOfSale', ['*']),
           handler: this.returnAllPointsOfSale.bind(this),
+          // The till switcher lists all tills with the signed-in operator's token when authorized.
+          restrictions: { lesser: true },
         },
         POST: {
           body: { modelName: 'CreatePointOfSaleRequest' },

@@ -199,6 +199,18 @@ describe('PointOfSaleController', async () => {
   });
 
   describe('GET /pointsofsale', () => {
+    it('allows the global till picker only with the list-all grant', async () => {
+      const tillId = ctx.pointsOfSale[0].id;
+      const admin = await signTokenFor(ctx.adminUser, ctx.tokenHandler, 'operator', [], tillId);
+      const res = await request(ctx.app).get('/pointsofsale').set('Authorization', `Bearer ${admin}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.be.an('array').that.is.not.empty;
+
+      const member = await signTokenFor(ctx.localUser, ctx.tokenHandler, 'operator', [], tillId);
+      const denied = await request(ctx.app).get('/pointsofsale').set('Authorization', `Bearer ${member}`);
+      expect(denied.status).to.equal(403);
+    });
+
     it('should return correct model', async () => {
       const res = await request(ctx.app)
         .get('/pointsofsale')
