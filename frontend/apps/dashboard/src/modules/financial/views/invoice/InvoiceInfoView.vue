@@ -61,7 +61,7 @@ const invoiceStore = useInvoiceStore();
 const invoice: Ref<InvoiceResponse | undefined> = ref(undefined);
 
 // Invoice is considered dirty if entry total does not match transfer total
-const dirty = computed(() => isDirty(invoice.value as InvoiceResponse));
+const dirty = computed(() => !!invoice.value && isDirty(invoice.value.invoiceEntries, invoice.value.transfer));
 
 watchEffect(() => {
   if (invoice.value) {
