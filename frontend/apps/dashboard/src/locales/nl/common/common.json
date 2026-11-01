@@ -74,7 +74,8 @@
       "product": "IJs",
       "pos": "GELIMBO",
       "selectFromDate": "Selecteer startdatum",
-      "selectToDate": "Selecteer einddatum"
+      "selectToDate": "Selecteer einddatum",
+      "idOrDescription": "ID of omschrijving"
     },
     "tooltip": {
       "productOwner": "Opmerking: De eigenaar van de container krijgt de opbrengst, niet de producteigenaar. Eigenaar kan na aanmaak niet meer worden bewerkt."

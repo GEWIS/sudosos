@@ -74,7 +74,8 @@
       "product": "Ice cream",
       "pos": "GELIMBO",
       "selectFromDate": "Select from date",
-      "selectToDate": "Select to date"
+      "selectToDate": "Select to date",
+      "idOrDescription": "ID or description"
     },
     "tooltip": {
       "productOwner": "Note: Container owner gets the revenue, not the product owner. Owner cannot be edited after creation."

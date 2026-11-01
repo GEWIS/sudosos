@@ -7,13 +7,14 @@ import { useDataTableYear } from '@/composables/dataTableYear';
 import { debounce } from '@/utils/debounceUtil';
 
 /**
- * Composable for transfer-type DataTables with fiscal year tabs, ID search, and optional URL query-param sync.
+ * Composable for transfer-type DataTables with fiscal year tabs, ID or live filter search, and optional URL
+ * query-param sync.
  *
  * ## URL initialisation
  * Pass `syncQueryParams: true` (or a `TransferFilterSync` object for filter serialization) to have the
  * composable read its initial state from the URL on mount and keep the URL in sync as state changes:
  *
- *   /financial/invoices?year=2025&id=42&state=CREATED
+ *   /financial/invoice?year=2025&description=42&state=CREATED
  *
  * Any page can deep-link to a pre-filtered table by navigating with those params.
  *
@@ -21,15 +22,15 @@ import { debounce } from '@/utils/debounceUtil';
  * To navigate from another page with pre-populated filters, use `router.push` with the target route
  * and the relevant query params:
  *
- *   router.push({ name: 'invoiceOverview', query: { year: '2025', state: 'CREATED' } })
- *   router.push({ name: 'payoutOverview',  query: { year: '2025', id: '42' } })
+ *   router.push({ name: 'invoices', query: { year: '2025', state: 'CREATED' } })
+ *   router.push({ name: 'payouts',  query: { year: '2025', id: '42' } })
  *
  * ## Query param names per table
- * | Table       | `year`             | `id`           | filter keys |
- * | ----------- | ------------------ | -------------- | ----------- |
- * | Invoices    | fiscal year number | invoice ID     | `state`     |
- * | Write-offs  | fiscal year number | write-off ID   | —           |
- * | Payouts     | fiscal year number | payout ID      | `state`     |
+ * | Table       | `year`             | search                                      | filter keys |
+ * | ----------- | ------------------ | ------------------------------------------- | ----------- |
+ * | Invoices    | fiscal year number | `description` (digits search by invoice ID) | `state`     |
+ * | Write-offs  | fiscal year number | `id`: write-off ID                          | —           |
+ * | Payouts     | fiscal year number | `id`: payout ID                             | `state`     |
  */
 export interface TransferFilterSync<F> {
   serializeFilters?: (filters: F) => Record<string, string | undefined>;
@@ -79,7 +80,8 @@ export function useEntityTable<T, F extends Record<string, unknown>>(
     queryParamSync: syncOpts
       ? {
           yearKey: 'year',
-          searchKey: 'id',
+          // In filter-search mode the URL param is named after the filter, e.g. ?description=...
+          searchKey: options?.searchKey ? String(options.searchKey) : 'id',
           serializeFilters: filterSync?.serializeFilters,
           deserializeFilters: filterSync?.deserializeFilters,
         }
@@ -90,6 +92,8 @@ export function useEntityTable<T, F extends Record<string, unknown>>(
 
   // Filter-based search: debounced, triggers on every keystroke
   if (searchKey) {
+    // A search restored from the URL applies before the first load.
+    if (table.search.value) table.filters.value[searchKey] = table.search.value as F[typeof searchKey];
     const debouncedSearch = debounce(() => {
       return Promise.resolve(table.setFilter(searchKey, table.search.value as F[typeof searchKey]));
     }, 250);
