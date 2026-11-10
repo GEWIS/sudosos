@@ -29,7 +29,7 @@
  * Days with transactions are highlighted, based on the forId in the form context.
  */
 
-import { computed, type ComputedRef, type PropType, type Ref, ref, watch } from 'vue';
+import { computed, type ComputedRef, type PropType, ref, watch } from 'vue';
 import * as yup from 'yup';
 import { type AxiosError } from 'axios';
 import { useToast } from 'openvue/usetoast';
@@ -49,7 +49,7 @@ const toast = useToast();
 
 const dates = ref<(Date | null)[]>([]);
 const selectedUser: ComputedRef<number | undefined> = computed(() => getProperty(props.form, 'forId'));
-const isLoading: Ref<boolean> = ref(false);
+const isLoading = defineModel<boolean>('loading', { default: false });
 // Only the latest transactions request may fill the form, so an older response (another user or range) is ignored.
 let latestRequest = 0;
 

@@ -1,12 +1,16 @@
 <template>
   <FormCard :enable-edit="false" :header="t('modules.financial.forms.invoice.settings')">
-    <div class="flex flex-col gap-2 justify-between">
-      <InvoiceBaseSettingsForm :edit="edit" :form="form" />
-    </div>
+    <InvoiceBaseSettingsForm :edit="edit" :form="form" />
   </FormCard>
 </template>
 
 <script setup lang="ts">
+/**
+ * Settings (reference, date, description) for a new invoice.
+ * Fields stay disabled until a user is selected, since selecting one fills in the address,
+ * and on the summary step (`disabled`).
+ */
+
 import { computed, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import * as yup from 'yup';
@@ -22,12 +26,14 @@ const props = defineProps({
     type: Object as PropType<Form<yup.InferType<typeof createInvoiceObject>>>,
     required: true,
   },
+  disabled: {
+    type: Boolean,
+    required: false,
+    default: false,
+  },
 });
 
-const edit = computed(() => {
-  const forId = getProperty(props.form, 'forId');
-  return forId !== undefined;
-});
+const edit = computed(() => !props.disabled && getProperty(props.form, 'forId') !== undefined);
 </script>
 
 <style scoped lang="scss"></style>
