@@ -29,6 +29,7 @@
     @update:show="showAgeVerification = $event"
   />
   <TerminalPaymentModal :show="showTerminalPayment" @update:show="showTerminalPayment = $event" />
+  <TabPaymentModal :show="showTabPayment" :tab-id="buyerTabId" @update:show="showTabPayment = $event" />
   <!-- gap-6 matches the spacing justify-between happens to leave between the
        fixed-width Checkout button and the logout icon on an authenticated POS,
        so borrel mode (where Checkout is full width) looks identical. -->
@@ -41,8 +42,9 @@
       {{ checkoutText }}
     </Button>
     <div class="flex justify-center items-center">
+      <!-- A tab is paid as a whole with the button below, never per round. -->
       <Button
-        v-if="borrelMode"
+        v-if="borrelMode && !buyerIsTab"
         aria-label="Pay with card terminal"
         class="terminal p-3 text-2xl text-white flex items-center justify-center w-16 h-16"
         :disabled="!terminalEnabled || showTerminalPayment"
@@ -50,6 +52,16 @@
       >
         <ProgressSpinner v-if="showTerminalPayment" class="button-spinner" stroke-width="4" />
         <i v-else class="pi pi-credit-card" style="font-size: 2rem" />
+      </Button>
+      <Button
+        v-if="borrelMode && buyerIsTab"
+        aria-label="Pay tab with card terminal"
+        class="terminal p-3 text-2xl text-white flex items-center justify-center w-16 h-16"
+        :disabled="!tabPayEnabled || showTabPayment"
+        @click="payTab"
+      >
+        <ProgressSpinner v-if="showTabPayment" class="button-spinner" stroke-width="4" />
+        <i v-else class="pi pi-receipt" style="font-size: 2rem" />
       </Button>
       <Button
         v-if="!borrelMode"
@@ -72,6 +84,8 @@ import { playAudio, Sound } from '@/utils/audioUtil';
 import AprilFoolsComponent from '@/components/AprilFoolsComponent.vue';
 import AgeVerificationComponent from '@/components/AgeVerificationComponent.vue';
 import TerminalPaymentModal from '@/components/Cart/TerminalPaymentModal.vue';
+import TabPaymentModal from '@/components/Tab/TabPaymentModal.vue';
+import { useTabStore } from '@/stores/tab.store';
 
 const emit = defineEmits(['selectCreator']);
 
@@ -80,6 +94,17 @@ const cartStore = useCartStore();
 const cartItems = cartStore.getProducts;
 const borrelMode = computed(() => settings.isBorrelmode);
 const buyer = computed(() => cartStore.getBuyer);
+const tabStore = useTabStore();
+
+/** Whether the buyer is the internal user of a tab. */
+const buyerIsTab = computed(() => buyer.value?.type === 'TAB');
+/** The live tab of the buyer, kept current over the websocket (unlike the buyer's balance). */
+const buyerTab = computed(() => (buyer.value ? tabStore.tabForUser(buyer.value.id) : undefined));
+const buyerTabId = computed(() => buyerTab.value?.id ?? null);
+/** Whether the buyer's tab is being paid on a reader: its ledger is frozen until that ends. */
+const buyerTabLocked = computed(() => buyerTab.value?.status === 'LOCKED');
+/** Whether the buyer's tab was closed elsewhere (paid, invoiced, or cancelled). */
+const buyerTabClosed = computed(() => buyerIsTab.value && tabStore.openTabsLoaded && !buyerTab.value);
 
 const {
   duration,
@@ -94,11 +119,13 @@ const checkoutText = computed(() => {
   if (checkingOut.value) return duration.value;
 
   if (!buyer.value) return 'Charge someone';
+  if (buyerTabLocked.value) return 'Tab is being paid';
+  if (buyerTabClosed.value) return 'Tab is closed';
   return 'Checkout';
 });
 
 const enabled = computed(() => {
-  return cartItems.length > 0 && buyer.value;
+  return cartItems.length > 0 && buyer.value && !buyerTabLocked.value && !buyerTabClosed.value;
 });
 
 const showTerminalPayment = ref(false);
@@ -114,6 +141,27 @@ const payWithTerminal = () => {
 
   stopCheckout();
   showTerminalPayment.value = true;
+};
+
+const showTabPayment = ref(false);
+
+// A tab is paid on its own, with an empty cart: anything still in the cart
+// must be put on the tab (checked out) first, so the reader charges exactly
+// what is on the ledger. A locked tab can be opened too, to pick up (and
+// cancel) a payment left open on this POS's reader.
+const tabPayEnabled = computed(
+  () =>
+    buyerIsTab.value &&
+    cartItems.length === 0 &&
+    ((buyerTab.value?.status === 'OPEN' && buyerTab.value.outstanding.amount > 0) ||
+      buyerTab.value?.status === 'LOCKED'),
+);
+
+const payTab = () => {
+  if (!tabPayEnabled.value || showTabPayment.value) return;
+
+  stopCheckout();
+  showTabPayment.value = true;
 };
 
 const logout = async () => {

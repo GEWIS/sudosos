@@ -59,7 +59,7 @@ const statusOf = (error: unknown): number | undefined =>
  * configured, so a 404 here means card payments are switched off rather than
  * that a reader is missing.
  */
-const describeTerminalLookupFailure = (error: unknown): string => {
+export const describeTerminalLookupFailure = (error: unknown): string => {
   if (error instanceof TerminalUnavailableError) {
     return error.reason === 'none'
       ? 'No payment terminal is available. Is it switched on and connected?'

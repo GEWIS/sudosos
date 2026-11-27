@@ -17,10 +17,12 @@
 </template>
 
 <script setup lang="ts">
+import { useToast } from 'openvue/usetoast';
 import { useCartStore } from '@/stores/cart.store';
 import { PointOfSaleAssociate } from '@/stores/pos.store';
 
 const cartStore = useCartStore();
+const toast = useToast();
 
 const props = withDefaults(
   defineProps<{
@@ -46,8 +48,20 @@ const select = async () => {
   if (!props.associate) return;
   emit('buttonClicked', props.associate.id);
   cartStore.setCreatedBy(props.associate);
-  await cartStore.checkout();
-  emit('cancelSelectCreator');
+  try {
+    await cartStore.checkout();
+  } catch {
+    // For example a tab that started being paid meanwhile. A refused sale
+    // keeps the cart (the cart is only emptied once the sale is booked), so
+    // going back to it lets the cashier see what is wrong and try again.
+    toast.add({
+      severity: 'error',
+      summary: 'Checkout failed. If the cart is still full, nothing was charged.',
+      life: 5000,
+    });
+  } finally {
+    emit('cancelSelectCreator');
+  }
 };
 </script>
 

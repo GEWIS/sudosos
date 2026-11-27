@@ -29,9 +29,10 @@
         </div>
       </div>
     </div>
-    <div class="flex flex-row">
+    <div class="flex flex-row items-center min-w-0">
       <SettingsIconComponent />
       <ScannersUpdateComponent :handle-nfc-delete="nfcDelete" :handle-nfc-update="nfcUpdate" />
+      <OpenTabsBar v-if="settingStore.isBorrelmode" @selected="cancelSearch()" />
     </div>
     <NfcSearchComponent :handle-nfc-search="cartStore.setBuyerFromNfc" />
   </div>
@@ -52,6 +53,7 @@ import UserSearchComponent from '@/components/UserSearch/UserSearchComponent.vue
 import BuyerSelectionComponent from '@/components/BuyerSelect/BuyerSelectionComponent.vue';
 import ScannersUpdateComponent from '@/components/ScannersUpdateComponent.vue';
 import NfcSearchComponent from '@/components/NfcSearchComponent.vue';
+import OpenTabsBar from '@/components/Tab/OpenTabsBar.vue';
 import { userApiService } from '@/services/ApiService';
 import { useCartStore } from '@/stores/cart.store';
 import TopUpWarningComponent from '@/components/TopUpWarningComponent.vue';
