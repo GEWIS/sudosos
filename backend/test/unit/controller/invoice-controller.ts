@@ -47,6 +47,7 @@ import {
   INVOICE_IS_PAID, NO_TRANSACTION_IDS,
   SAME_INVOICE_STATE,
   SUBTRANSACTION_ALREADY_INVOICED,
+  UNCONVERTED_TAB_USER,
   ZERO_LENGTH_STRING,
 } from '../../../src/controller/request/validators/validation-errors';
 import { acceptCurrentTos, inUserContext, INVOICE_USER, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
@@ -64,6 +65,9 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import { createTransactionRequest, requestToTransaction } from '../../helpers/transaction-factory';
 import { InvoiceSeeder, TransactionSeeder, UserSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import sinon from 'sinon';
+import TabService from '../../../src/service/tab-service';
+import { createTab, sellOnTab } from '../../helpers/tab-helpers';
 
 const { expect, request } = chai;
 
@@ -415,6 +419,56 @@ describe('InvoiceController', async () => {
       res.body.records.forEach((invoice: InvoiceResponse) => {
         expect(invoice.currentState.state).to.equal('SENT');
       });
+    });
+  });
+  describe('POST /invoices for a tab', () => {
+    async function invoiceForTab() {
+      const [creditor] = await (await UserFactory()).clone(1);
+      const tab = await createTab(ctx.adminUser);
+      const [sale] = await createTransactionRequest(tab.user.id, creditor.id, 1);
+      const transaction = await sellOnTab(tab, sale);
+      const invoiceRequest: CreateInvoiceRequest = {
+        ...ctx.validInvoiceRequest,
+        forId: tab.user.id,
+        byId: creditor.id,
+        transactionIDs: [transaction.id],
+        amount: sale.totalPriceInclVat,
+      };
+      return { tab, invoiceRequest };
+    }
+
+    it('should give an HTTP 400 for a tab that was not converted to an invoice account', async () => {
+      const { invoiceRequest } = await invoiceForTab();
+      const count = await Invoice.count();
+
+      const res = await request(ctx.app).post('/invoices')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(invoiceRequest);
+      expect(res.status).to.equal(400);
+      expect(res.body.errors.join()).to.include(UNCONVERTED_TAB_USER().value);
+      expect(await Invoice.count()).to.equal(count);
+    });
+
+    it('should invoice a converted tab and tell the subscribers of the tab', async () => {
+      const { tab, invoiceRequest } = await invoiceForTab();
+      await new TabService().convertToInvoiceAccount(tab.id, ctx.adminUser);
+      const emitSpy = sinon.spy(TabService.prototype, 'emitUpdatesForUsers');
+      try {
+        const res = await request(ctx.app).post('/invoices')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(invoiceRequest);
+        expect(res.status).to.equal(200);
+        expect((await new BalanceService().getBalance(tab.user.id)).amount.amount).to.equal(0);
+        expect(emitSpy).to.have.been.calledWith([tab.user.id]);
+
+        emitSpy.resetHistory();
+        const deleted = await request(ctx.app).delete(`/invoices/${res.body.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(deleted.status).to.equal(204);
+        expect(emitSpy).to.have.been.calledWith([tab.user.id]);
+      } finally {
+        emitSpy.restore();
+      }
     });
   });
   describe('GET /invoices/{id}', () => {

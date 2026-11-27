@@ -27,7 +27,7 @@ import { json } from 'body-parser';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import UserController from '../../../src/controller/user-controller';
 import TransactionController from '../../../src/controller/transaction-controller';
-import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
+import User, { OwnedUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import BalanceService from '../../../src/service/balance-service';
 import Product from '../../../src/entity/product/product';
 import Transaction from '../../../src/entity/transactions/transaction';
@@ -744,6 +744,16 @@ describe('UserController', (): void => {
   });
 
   describe('POST /users', () => {
+    OwnedUserTypes.forEach((type) => {
+      it(`should give an HTTP 400 for an owned ${type} user`, async () => {
+        const res = await request(ctx.app)
+          .post('/users')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.user, type });
+        expect(res.status).to.equal(400);
+      });
+    });
+
     it('should give an HTTP 403 when not an admin', async () => {
       const res = await request(ctx.app)
         .post('/users')
@@ -876,6 +886,19 @@ describe('UserController', (): void => {
       const spec = await Swagger.importSpecification();
       expect(user.firstName).to.deep.equal(firstName);
       verifyUserResponse(spec, user);
+    });
+    OwnedUserTypes.forEach((type) => {
+      it(`should give HTTP 400 for an owned ${type} user`, async () => {
+        const user = await User.save(Object.assign(new User(), {
+          firstName: type, lastName: '', type, active: true, canGoIntoDebt: true,
+        } as User));
+        const res = await request(ctx.app)
+          .patch(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ active: false });
+        expect(res.status).to.equal(400);
+        expect((await User.findOne({ where: { id: user.id } }))!.active).to.be.true;
+      });
     });
     it('should give HTTP 400 if firstName is emtpy', async () => {
       const res = await request(ctx.app)
@@ -1031,6 +1054,19 @@ describe('UserController', (): void => {
         .delete('/users/24')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
+    });
+
+    OwnedUserTypes.forEach((type) => {
+      it(`should give HTTP 400 for an owned ${type} user`, async () => {
+        const user = await User.save(Object.assign(new User(), {
+          firstName: type, lastName: '', type, active: true, canGoIntoDebt: true,
+        } as User));
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(400);
+        expect((await User.findOne({ where: { id: user.id } }))!.deleted).to.be.false;
+      });
     });
 
     it('should correctly delete user if requester is admin', async () => {

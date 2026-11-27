@@ -43,6 +43,9 @@ import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-r
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import PaymentRequestCheckoutService from '../../../src/service/payment-request-checkout-service';
 import Transfer from '../../../src/entity/transactions/transfer';
+import Tab, { TabStatus } from '../../../src/entity/tab/tab';
+import TabPaymentAttempt from '../../../src/entity/tab/tab-payment-attempt';
+import TabService from '../../../src/service/tab-service';
 
 const shouldSkipStripe = (process.env.STRIPE_PUBLIC_KEY === '' || process.env.STRIPE_PUBLIC_KEY === undefined
   || process.env.STRIPE_PRIVATE_KEY === '' || process.env.STRIPE_PRIVATE_KEY === undefined);
@@ -378,7 +381,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       expect(afterStripeDeposit.updatedAt.getTime())
         .to.equal(beforeStripeDeposit.updatedAt.getTime());
     });
-    it('should log an error when paymentIntent does not exist', async () => {
+    it('should log and rethrow an error when paymentIntent does not exist', async () => {
       const id = 'abc-non-existent-id-fake';
       const event = {
         type: 'payment_intent.created',
@@ -390,13 +393,14 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
         },
       } as Stripe.Event;
 
-      // The service swallows the error and only logs it, so stub the logger to intercept it.
+      // The service logs the error before rethrowing it, so stub the logger to intercept it.
       // log4js.getLogger() returns a fresh Logger wrapper each call, so we stub the shared
       // Logger prototype to also affect the instance the service created in beforeAll.
       const loggerProto = Object.getPrototypeOf(log4js.getLogger('StripeController'));
       const errorStub = sinon.stub(loggerProto, 'error');
       try {
-        await expect(ctx.stripeWebhookService.handleWebhookEvent(event)).to.eventually.be.fulfilled;
+        await expect(ctx.stripeWebhookService.handleWebhookEvent(event))
+          .to.eventually.be.rejectedWith(`Could not find payment intent with ID "${id}"`);
 
         expect(errorStub).to.have.been.called;
         const loggedError = errorStub.getCalls()
@@ -406,6 +410,78 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
         expect(loggedError, 'expected the missing-payment-intent error to be logged').to.exist;
       } finally {
         errorStub.restore();
+      }
+    });
+    it('should ignore payment_intent.canceled after a declined tab payment was cancelled via the API', async () => {
+      const cancelStub = sinon.stub().resolves({ status: 'canceled' });
+      const stripeFactoryStub = sinon.stub(StripeFactory, 'create').returns({
+        paymentIntents: { cancel: cancelStub },
+      } as any);
+      stubs.push(stripeFactoryStub);
+
+      const admin = await User.save({ firstName: 'Tab-Admin', type: UserType.LOCAL_ADMIN, active: true });
+      const tab = await new TabService().createTab({
+        name: 'Declined card tab',
+        contactName: 'Contact Person',
+        contactEmail: 'contact@example.com',
+        ofAge: true,
+      }, admin);
+      tab.lockedAt = new Date();
+      await Tab.save(tab);
+
+      const stripeId = `pi_tab_declined_${Math.random().toString(36).slice(2)}`;
+      const paymentIntent = await StripePaymentIntent.save({
+        stripeId,
+        amount: DineroTransformer.Instance.from(1500),
+        paymentIntentStatuses: [],
+      });
+      await TabPaymentAttempt.save({
+        tabId: tab.id,
+        tab,
+        paymentIntentId: paymentIntent.id,
+        paymentIntent,
+        processedByTerminal: 'tmr_test',
+      });
+
+      const makeEvent = (type: Stripe.Event['type']) => ({
+        id: `evt_${type}`,
+        type,
+        api_version: STRIPE_API_VERSION,
+        data: { object: { id: stripeId } as any },
+      }) as Stripe.Event;
+
+      const loggerProto = Object.getPrototypeOf(log4js.getLogger('StripeWebhookService'));
+      const errorSpy = sinon.spy(loggerProto, 'error');
+      const traceSpy = sinon.spy(loggerProto, 'trace');
+      try {
+        await ctx.stripeWebhookService.handleWebhookEvent(makeEvent('payment_intent.payment_failed'));
+
+        const afterFailed = await StripePaymentIntent.findOne({
+          where: { id: paymentIntent.id },
+          relations: { paymentIntentStatuses: true },
+        });
+        expect(afterFailed!.cancelledWithAPI).to.be.true;
+        expect(afterFailed!.paymentIntentStatuses.map((s) => s.state))
+          .to.deep.equal([StripePaymentIntentState.FAILED]);
+        expect(cancelStub).to.have.been.calledOnceWith(stripeId);
+
+        await ctx.stripeWebhookService.handleWebhookEvent(makeEvent('payment_intent.canceled'));
+
+        expect(errorSpy).to.not.have.been.called;
+        expect(traceSpy).to.have.been.calledWith('stripe_webhook.cancel_after_failure.ignored');
+
+        const reloadedTab = await new TabService().getTab(tab.id);
+        expect(reloadedTab!.status).to.equal(TabStatus.OPEN);
+
+        const reloadedIntent = await StripePaymentIntent.findOne({
+          where: { id: paymentIntent.id },
+          relations: { paymentIntentStatuses: true },
+        });
+        expect(reloadedIntent!.paymentIntentStatuses.map((s) => s.state))
+          .to.deep.equal([StripePaymentIntentState.FAILED]);
+      } finally {
+        errorSpy.restore();
+        traceSpy.restore();
       }
     });
   });
