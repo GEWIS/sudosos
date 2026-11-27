@@ -26,7 +26,9 @@ import Config from '../../../src/config';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
-import User from '../../../src/entity/user/user';
+import User, { UserType } from '../../../src/entity/user/user';
+import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
+import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import type { Redis } from 'ioredis';
 
 // Bridges socket.io's callback-style flow (e.g. `clientSocket.on('event', () => done())`)
@@ -382,6 +384,27 @@ describe('WebSocketService', () => {
       })).to.be.true;
       expect(await handler.guard({ id: 42 }, {
         entityType: 'terminal_payment', entityId: 99, eventType: 'updates', isGlobal: false,
+      })).to.be.false;
+    });
+
+    it('should resolve a tab event to its own room and the global tab room', () => {
+      const handler = (webSocketService as any).eventRegistry.getHandler('tab:updated');
+      const rooms = handler.resolver({ id: 7 });
+
+      expect(rooms).to.deep.equal([
+        { roomName: 'tab:7:updates', entityId: 7 },
+        { roomName: 'tabs:all', entityId: null },
+      ]);
+    });
+
+    it('should deliver a tab event to the global tab room but not to another tab room', async () => {
+      const handler = (webSocketService as any).eventRegistry.getHandler('tab:updated');
+
+      expect(await handler.guard({ id: 7 }, {
+        entityType: 'tabs', entityId: null, eventType: 'all', isGlobal: true,
+      })).to.be.true;
+      expect(await handler.guard({ id: 7 }, {
+        entityType: 'tab', entityId: 8, eventType: 'updates', isGlobal: false,
       })).to.be.false;
     });
 
@@ -836,6 +859,109 @@ describe('WebSocketService', () => {
 
       authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
     }));
+
+    ['tabs:all', 'tab:7:updates'].forEach((room) => {
+      it(`should reject a normal point of sale subscribing to ${room}`, asPromise((done) => {
+        const port = getPort();
+        const posUser = { id: 10, type: UserType.POINT_OF_SALE } as User;
+        verifyTokenStub.resolves({ user: posUser, roles: ['Point of Sale'] } as any);
+
+        const findUserStub = sinon.stub(User, 'findOne').resolves(posUser);
+        const findPosStub = sinon.stub(PointOfSale, 'findOne').resolves({ id: 5, currentRevision: 1 } as any);
+        const findRevStub = sinon.stub(PointOfSaleRevision, 'findOne').resolves({ useAuthentication: true } as any);
+
+        const authClient = io(`http://localhost:${port}`, {
+          auth: { token: tokenString },
+          reconnection: false,
+          timeout: 5000,
+          forceNew: true,
+        });
+
+        let emitTimer: ReturnType<typeof setTimeout> | undefined;
+        let finished = false;
+        const cleanup = (err?: Error) => {
+          if (finished) return;
+          finished = true;
+          if (emitTimer) clearTimeout(emitTimer);
+          if (authClient.connected) authClient.disconnect();
+          findUserStub.restore();
+          findPosStub.restore();
+          findRevStub.restore();
+          done(err);
+        };
+
+        authClient.once('connect', () => {
+          authClient.once('error', (error: any) => {
+            try {
+              expect(error?.message).to.equal('Unauthorized to subscribe to this room.');
+              cleanup();
+            } catch (e: any) {
+              cleanup(e);
+            }
+          });
+          authClient.once('tab:updated', () => {
+            cleanup(new Error(`Normal point of sale should not receive events from ${room}`));
+          });
+
+          authClient.emit('subscribe', room);
+          emitTimer = setTimeout(() => {
+            void webSocketService.emitTabUpdated({ id: 7 } as any);
+          }, 50);
+        });
+
+        authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
+      }));
+
+      it(`should allow a borrel-mode point of sale to subscribe to ${room}, without the contact details`, asPromise((done) => {
+        const port = getPort();
+        const posUser = { id: 10, type: UserType.POINT_OF_SALE } as User;
+        verifyTokenStub.resolves({ user: posUser, roles: ['Point of Sale'] } as any);
+
+        const findUserStub = sinon.stub(User, 'findOne').resolves(posUser);
+        const findPosStub = sinon.stub(PointOfSale, 'findOne').resolves({ id: 5, currentRevision: 1 } as any);
+        const findRevStub = sinon.stub(PointOfSaleRevision, 'findOne').resolves({ useAuthentication: false } as any);
+
+        const authClient = io(`http://localhost:${port}`, {
+          auth: { token: tokenString },
+          reconnection: false,
+          timeout: 5000,
+          forceNew: true,
+        });
+
+        let emitTimer: ReturnType<typeof setTimeout> | undefined;
+        let finished = false;
+        const cleanup = (err?: Error) => {
+          if (finished) return;
+          finished = true;
+          if (emitTimer) clearTimeout(emitTimer);
+          if (authClient.connected) authClient.disconnect();
+          findUserStub.restore();
+          findPosStub.restore();
+          findRevStub.restore();
+          done(err);
+        };
+
+        authClient.once('connect', () => {
+          authClient.once('error', (e: any) => cleanup(new Error(`Unexpected error: ${e?.message ?? String(e)}`)));
+          authClient.once('tab:updated', (tab: any) => {
+            try {
+              expect(tab.id).to.equal(7);
+              expect(tab).to.not.have.any.keys('contactName', 'contactEmail');
+              cleanup();
+            } catch (e: any) {
+              cleanup(e);
+            }
+          });
+
+          authClient.emit('subscribe', room);
+          emitTimer = setTimeout(() => {
+            void webSocketService.emitTabUpdated({ id: 7, contactName: 'Contact', contactEmail: 'contact@example.com' } as any);
+          }, 50);
+        });
+
+        authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
+      }));
+    });
   });
 
   describe('unsubscribe handling', () => {

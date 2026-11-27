@@ -50,6 +50,9 @@ import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import TransferPdfService from '../../../src/service/pdf/transfer-pdf-service';
+import TabService from '../../../src/service/tab-service';
+import { TabStatus } from '../../../src/entity/tab/tab';
+import { createTab, setTabStatus } from '../../helpers/tab-helpers';
 
 const { expect, request } = chai;
 
@@ -485,6 +488,76 @@ describe('TransferController', async (): Promise<void> => {
       expect(await Transfer.count()).to.equal(transferCount);
       expect(res.body).to.equal('Invalid transfer.');
       expect(res.status).to.equal(400);
+    });
+    it('should return an HTTP 400 for manual transfers to or from the user of an open tab', async () => {
+      const tab = await createTab(ctx.users[0]);
+      const transferCount = await Transfer.count();
+      const requests: TransferRequest[] = [
+        { ...validRequest, fromId: null, toId: tab.user.id },
+        { ...validRequest, fromId: tab.user.id, toId: null },
+        { ...validRequest, fromId: 1, toId: tab.user.id },
+        { ...validRequest, fromId: tab.user.id, toId: 1 },
+      ];
+
+      for (const reqBody of requests) {
+        const res = await request(app)
+          .post('/transfers')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send(reqBody);
+        expect(res.status).to.equal(400);
+        expect(res.body).to.equal('Invalid transfer.');
+      }
+
+      expect(await Transfer.count()).to.equal(transferCount);
+    });
+    [TabStatus.PAID, TabStatus.CANCELLED].forEach((status) => {
+      it(`should allow a transfer from the user of a ${status} tab and tell the subscribers of the tab`, async () => {
+        const tab = await setTabStatus(await createTab(ctx.users[0]), status);
+        const emitSpy = sinon.spy(TabService.prototype, 'emitUpdatesForUsers');
+        try {
+          const res = await request(app)
+            .post('/transfers')
+            .set('Authorization', `Bearer ${adminToken}`)
+            .send({ ...validRequest, fromId: tab.user.id, toId: null });
+          expect(res.status).to.equal(200);
+          expect(emitSpy.firstCall.args[0]).to.include(tab.user.id);
+
+          emitSpy.resetHistory();
+          const deleted = await request(app)
+            .delete(`/transfers/${res.body.id}`)
+            .set('Authorization', `Bearer ${adminToken}`);
+          expect(deleted.status).to.equal(204);
+          expect(emitSpy.firstCall.args[0]).to.include(tab.user.id);
+        } finally {
+          emitSpy.restore();
+        }
+      });
+    });
+    it('should return an HTTP 400 for a transfer to or from a deleted user', async () => {
+      const deletedUser = await User.save({
+        firstName: 'Deleted User',
+        type: UserType.LOCAL_USER,
+        active: false,
+        deleted: true,
+        tosRequired: false,
+      } as User);
+
+      const transferCount = await Transfer.count();
+      const requests: TransferRequest[] = [
+        { ...validRequest, fromId: null, toId: deletedUser.id },
+        { ...validRequest, fromId: deletedUser.id, toId: null },
+      ];
+
+      for (const reqBody of requests) {
+        const res = await request(app)
+          .post('/transfers')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send(reqBody);
+        expect(res.status).to.equal(400);
+        expect(res.body).to.equal('Invalid transfer.');
+      }
+
+      expect(await Transfer.count()).to.equal(transferCount);
     });
     it('should return an HTTP 403 if not admin', async () => {
       const transferCount = await Transfer.count();

@@ -36,6 +36,8 @@ import FileService, { StorageMethod } from '../../../src/service/file-service';
 import { DiskStorage } from '../../../src/files/storage';
 import Product from '../../../src/entity/product/product';
 import ProductImage from '../../../src/entity/file/product-image';
+import Tab from '../../../src/entity/tab/tab';
+import TabReceiptPdf from '../../../src/entity/file/tab-receipt-pdf';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { ProductSeeder, UserSeeder } from '../../seed';
@@ -377,6 +379,33 @@ describe('FileService', async (): Promise<void> => {
       expect(ctx.products[0].image).to.not.be.undefined;
       expect(ctx.products[0].image.id).to.equal(res.id);
       expect(ctx.products[0].image.id).to.equal(oldImage.id);
+    });
+  });
+
+  describe('uploadPdf', () => {
+    it('should link the new PDF without overwriting other columns from an outdated entity', async () => {
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves('receipt.pdf');
+      stubs.push(saveFileStub);
+
+      const tab = await Tab.save(Object.assign(new Tab(), {
+        name: 'Original name',
+        contactName: 'Contact Person',
+        contactEmail: 'contact@example.com',
+        user: ctx.users[0],
+        createdBy: ctx.users[0],
+      }));
+
+      // Simulate a concurrent update to another column before the first PDF is uploaded.
+      await Tab.update(tab.id, { name: 'Updated in DB' });
+
+      const pdf = await ctx.fileService.uploadPdf(
+        tab, TabReceiptPdf, Buffer.from('PDF content'), ctx.users[0], 'hash-1',
+      );
+
+      expect(tab.pdf).to.equal(pdf);
+      const reloaded = await Tab.findOne({ where: { id: tab.id } });
+      expect(reloaded!.pdfId).to.equal(pdf.id);
+      expect(reloaded!.name).to.equal('Updated in DB');
     });
   });
 });

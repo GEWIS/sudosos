@@ -50,6 +50,9 @@ import { PdfError } from '../../../src/errors';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import TerminalPayment from '../../../src/entity/transactions/terminal/terminal-payment';
 import TransactionPdfService from '../../../src/service/pdf/transaction-pdf-service';
+import TabService from '../../../src/service/tab-service';
+import { TabStatus } from '../../../src/entity/tab/tab';
+import { createTab, inBorrelMode, sellOnTab, setTabStatus } from '../../helpers/tab-helpers';
 
 const { expect, request } = chai;
 
@@ -1327,6 +1330,80 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(403);
+    });
+  });
+
+  describe('on a tab', () => {
+    let emitSpy: sinon.SinonSpy;
+
+    beforeEach(() => {
+      emitSpy = sinon.spy(TabService.prototype, 'emitUpdatesForUsers');
+    });
+
+    afterEach(() => {
+      emitSpy.restore();
+    });
+
+    it('should tell the subscribers of the tab about a sale on it', async () => {
+      const tab = await createTab(ctx.users[6]);
+      const res = await inBorrelMode(ctx.validTransReq.pointOfSale, () => request(ctx.app)
+        .post('/transactions')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validTransReq, from: tab.user.id }));
+      expect(res.status).to.equal(200);
+      expect(emitSpy).to.have.been.calledWith([tab.user.id]);
+    });
+
+    ['/transactions', '/transactions/validate'].forEach((route) => {
+      it(`should give an HTTP 409 on POST ${route} for a tab that is being paid`, async () => {
+        const tab = await setTabStatus(await createTab(ctx.users[6]), TabStatus.LOCKED);
+        const res = await inBorrelMode(ctx.validTransReq.pointOfSale, () => request(ctx.app)
+          .post(route)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validTransReq, from: tab.user.id }));
+        expect(res.status).to.equal(409);
+      });
+    });
+
+    const changes: [string, (id: number, tab: number) => Promise<any>][] = [
+      ['PATCH', (id, tab) => request(ctx.app).patch(`/transactions/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validTransReq, from: tab })],
+      ['DELETE', (id) => request(ctx.app).delete(`/transactions/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)],
+    ];
+    changes.forEach(([method, change]) => {
+      it(`should give an HTTP 409 on ${method} for a sale on a tab that is being paid`, async () => {
+        const tab = await createTab(ctx.users[6]);
+        const transaction = await sellOnTab(tab, ctx.validTransReq);
+        await setTabStatus(tab, TabStatus.LOCKED);
+
+        const res = await change(transaction.id, tab.user.id);
+        expect(res.status).to.equal(409);
+        expect(await Transaction.findOne({ where: { id: transaction.id } })).to.not.be.null;
+      });
+
+      it(`should give an HTTP 409 on ${method} for a sale on a paid tab, as paid by card terminal`, async () => {
+        const tab = await createTab(ctx.users[6]);
+        const transaction = await sellOnTab(tab, ctx.validTransReq);
+        await setTabStatus(tab, TabStatus.PAID);
+
+        const res = await change(transaction.id, tab.user.id);
+        expect(res.status).to.equal(409);
+        expect(res.body).to.equal('Transaction was paid by card terminal and cannot be modified.');
+        expect(await Transaction.findOne({ where: { id: transaction.id } })).to.not.be.null;
+      });
+    });
+
+    it('should report a sale on a paid tab as paid by card terminal', async () => {
+      const tab = await createTab(ctx.users[6]);
+      const transaction = await sellOnTab(tab, ctx.validTransReq);
+      await setTabStatus(tab, TabStatus.PAID);
+
+      const res = await request(ctx.app).get(`/transactions/${transaction.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.paidByTerminal).to.be.true;
     });
   });
 });

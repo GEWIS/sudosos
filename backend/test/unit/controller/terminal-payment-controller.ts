@@ -43,6 +43,8 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import TerminalPaymentSeeder from '../../seed/ledger/terminal-payment-seeder';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
+import { TabStatus } from '../../../src/entity/tab/tab';
+import { createTab, setTabStatus } from '../../helpers/tab-helpers';
 
 const { expect, request } = chai;
 
@@ -378,6 +380,19 @@ describe('TerminalPaymentController', async (): Promise<void> => {
 
         await User.delete(u.id);
       }
+    });
+
+    it('should return HTTP 400 for the user of a tab that is being paid', async () => {
+      const tab = await setTabStatus(await createTab(ctx.adminUser), TabStatus.LOCKED);
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ transaction: { ...ctx.validTransactionRequest, from: tab.user.id } });
+
+      expect(res.status).to.equal(400);
+      expect(await TerminalPayment.count()).to.equal(countBefore);
     });
 
     it('should return HTTP 403 if the user is not allowed to create a terminal payment', async () => {
