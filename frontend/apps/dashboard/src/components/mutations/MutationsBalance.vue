@@ -6,6 +6,7 @@
     :preload="preload"
     :rows-amount="rowsAmount"
     show-edited-icon
+    @deleted="emit('deleted')"
   >
     <template #columns="{ isLoading }">
       <Column field="createdBy" :header="t(`components.mutations.${isMd ? 'createdBy' : 'By'}`)">
@@ -53,6 +54,10 @@ const props = defineProps<{
   paginator?: boolean;
   rowsAmount?: number;
   preload?: boolean;
+}>();
+
+const emit = defineEmits<{
+  deleted: [];
 }>();
 
 // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
