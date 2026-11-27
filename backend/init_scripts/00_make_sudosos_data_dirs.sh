@@ -21,3 +21,6 @@ chown node /app/data/payout_requests
 
 mkdir -p /app/data/seller_payouts
 chown node /app/data/seller_payouts
+
+mkdir -p /app/data/tab_receipts
+chown node /app/data/tab_receipts

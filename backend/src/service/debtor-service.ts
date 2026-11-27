@@ -219,16 +219,19 @@ export default class DebtorService extends WithManager {
    * Return all users that had at most -5 euros balance both now and on the reference date
    * For all these users, also return their fine based on the reference date.
    * @param params - the filter fields (see {@link CalculateFinesParams}): `userTypes` and `userIds`
-   * narrow which users are considered; `referenceDates` lists the dates on which the user must
-   * have a negative balance (the first date determines the size of the fine).
+   * narrow which users are considered (`UserType.TAB` is excluded by default when `userTypes` is
+   * omitted); `referenceDates` lists the dates on which the user must have a negative balance (the
+   * first date determines the size of the fine).
    */
   public async calculateFinesOnDate({ userTypes, userIds, referenceDates }: CalculateFinesParams): Promise<UserToFineResponse[]> {
     if (referenceDates.length === 0) throw new Error('No reference dates given.');
 
+    const effectiveUserTypes = userTypes ?? Object.values(UserType).filter((t) => t !== UserType.TAB);
+
     const balances = await Promise.all(referenceDates.map((date) => new BalanceService().getBalances({
       maxBalance: DineroTransformer.Instance.from(-500),
       date,
-      userTypes,
+      userTypes: effectiveUserTypes,
       ids: userIds,
     })));
 

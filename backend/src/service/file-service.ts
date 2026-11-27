@@ -93,7 +93,7 @@ export default class FileService {
   /**
    * Read and return the given file from storage
    */
-  private async readFile(file: BaseFile): Promise<Buffer> {
+  public async readFile(file: BaseFile): Promise<Buffer> {
     return this.fileStorage.getFile(file);
   }
 
@@ -174,10 +174,9 @@ export default class FileService {
     try {
       await manager.transaction(async (m) => {
         await m.save(PdfType, pdf);
-        if (!old) await m.save(entity.constructor as new () => T, Object.assign(entity, { pdf }));
+        if (!old) await m.createQueryBuilder().relation(entity.constructor, 'pdf').of(entity).set(pdf);
       });
     } catch (error) {
-      if (!old) Object.assign(entity, { pdf: undefined });
       await this.fileStorage.deleteFile(pdf);
       throw error;
     }

@@ -29,7 +29,7 @@ import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import User, { LocalUserTypes, UserType } from '../entity/user/user';
+import User, { LocalUserTypes, OwnedUserTypes, UserType } from '../entity/user/user';
 import BaseUserRequest, {
   AddRoleRequest,
   CreateUserRequest,
@@ -874,7 +874,7 @@ export default class UserController extends BaseController {
    * @param {UpdateUserRequest} request.body.required - The user which should be updated
    * @security JWT
    * @return {UserResponse} 200 - New user
-   * @return {string} 400 - Bad request
+   * @return {string} 400 - Bad request, or the user is managed through its point of sale or tab
    */
   public async updateUser(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateUserRequest;
@@ -927,6 +927,11 @@ export default class UserController extends BaseController {
         res.status(404).json('Unknown user ID.');
         return;
       }
+      // Owned accounts (POS, TAB) belong to another entity and are changed there.
+      if (OwnedUserTypes.includes(user.type)) {
+        res.status(400).json('This account is managed through its point of sale or tab.');
+        return;
+      }
 
       const isLocalUser = LocalUserTypes.includes(user.type);
       if (parsedExpiryDate !== undefined && !isLocalUser) {
@@ -963,7 +968,7 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return 204 - User successfully deleted
-   * @return {string} 400 - Cannot delete yourself, or user has a non-zero balance
+   * @return {string} 400 - Cannot delete yourself, user has a non-zero balance, or user is managed through its point of sale or tab
    */
   public async deleteUser(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -981,6 +986,12 @@ export default class UserController extends BaseController {
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
+        return;
+      }
+
+      // Owned accounts (POS, TAB) are managed through their owning entity, never deleted here.
+      if (OwnedUserTypes.includes(user.type)) {
+        res.status(400).json('This account is managed through its point of sale or tab.');
         return;
       }
 

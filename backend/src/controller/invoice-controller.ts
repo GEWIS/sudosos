@@ -51,6 +51,7 @@ import { AppDataSource } from '../database/database';
 import { NotImplementedError, PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
 import InvoicePdfService from '../service/pdf/invoice-pdf-service';
+import TabService from '../service/tab-service';
 
 /**
  * The Invoice controller.
@@ -269,6 +270,7 @@ export default class InvoiceController extends BaseController {
       const invoice: Invoice = await AppDataSource.manager.transaction(async (manager) =>
         new InvoiceService(manager).createInvoice(params));
       res.json(InvoiceService.asInvoiceResponse(invoice));
+      await new TabService().emitUpdatesForUsers([params.forId]);
     } catch (error) {
       if (error instanceof NotImplementedError) {
         res.status(501).json(error.message);
@@ -311,6 +313,9 @@ export default class InvoiceController extends BaseController {
         new InvoiceService(manager).updateInvoice(params));
 
       res.json(InvoiceService.asBaseInvoiceResponse(invoice));
+      if (body.amount || params.state === InvoiceState.DELETED) {
+        await new TabService().emitUpdatesForUsers([invoice?.to?.id]);
+      }
     } catch (error) {
       this.logger.error('invoice.update.failed', error);
       res.status(500).json('Internal server error.');
@@ -352,6 +357,7 @@ export default class InvoiceController extends BaseController {
         return;
       }
       res.status(204).send();
+      await new TabService().emitUpdatesForUsers([invoice.to?.id]);
     } catch (error) {
       this.logger.error('invoice.delete.failed', error);
       res.status(500).json('Internal server error.');
