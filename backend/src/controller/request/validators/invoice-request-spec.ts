@@ -43,11 +43,13 @@ import {
   INVALID_TRANSACTION_IDS,
   INVALID_TRANSACTION_OWNER,
   INVOICE_IS_DELETED, INVOICE_IS_PAID, NO_TRANSACTION_IDS, NULL_VALUE,
-  SAME_INVOICE_STATE, SUBTRANSACTION_ALREADY_INVOICED,
+  SAME_INVOICE_STATE, SUBTRANSACTION_ALREADY_INVOICED, UNCONVERTED_TAB_USER,
 } from './validation-errors';
 import { InvoiceState } from '../../../entity/invoices/invoice-status';
 import Invoice from '../../../entity/invoices/invoice';
 import InvoiceService from '../../../service/invoice-service';
+import User, { UserType } from '../../../entity/user/user';
+import UserService from '../../../service/user-service';
 
 /**
  * Checks whether all the transactions exists and are credited to the debtor or sold in case of credit Invoice.
@@ -109,6 +111,18 @@ async function existsAndUpdatable<T extends UpdateInvoiceParams>(p: T) {
 }
 
 /**
+ * Refuses the user of a tab that was not converted to an invoice account.
+ * Crediting it directly would skip the tab's lock and status checks: an
+ * invoice for a tab that is being paid on a card reader would make the group
+ * pay twice. Converting the tab first makes its user an `INVOICE` user.
+ */
+const notTabUser = async (p: number) => {
+  const user = await User.findOne(UserService.getOptions({ id: p, allowDeleted: true }));
+  if (user?.type === UserType.TAB) return toFail(UNCONVERTED_TAB_USER());
+  return toPass(p);
+};
+
+/**
  * Validates that the user exists, but only if the value is provided.
  * Skips validation when the field is undefined (the handler will default it from the token).
  */
@@ -134,7 +148,7 @@ function requiredColumnSpec(): Specification<string, ValidationError> {
  */
 function baseInvoiceRequestSpec<T extends BaseInvoice>(): Specification<T, ValidationError> {
   return [
-    [[userMustExist], 'forId', new ValidationError('forId:')],
+    [[userMustExist, notTabUser], 'forId', new ValidationError('forId:')],
     validTransactionIds,
   ];
 }

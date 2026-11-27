@@ -194,14 +194,17 @@ export default class BalanceService extends WithManager {
   }
 
   /**
-   * Clear balance cache
+   * Clear balance cache, on this service's manager. Inside a database
+   * transaction, pass that transaction's manager: a cache row can be locked by
+   * the transaction itself (deleting a transaction cascades to the cache rows
+   * that point at it), and a delete on another connection would wait for that
+   * lock until the transaction ends, which it never does.
    */
   public async clearBalanceCache(ids?: number | number[]) {
     if (ids) {
-      await Balance.delete(ids);
+      await this.manager.delete(Balance, ids);
     } else {
-      const entityManager = this.manager;
-      await entityManager.query('DELETE from balance where 1=1;');
+      await this.manager.query('DELETE from balance where 1=1;');
     }
   }
 

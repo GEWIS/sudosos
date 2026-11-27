@@ -56,6 +56,8 @@ export const INVALID_USER_TYPE = () => new ValidationError('type is not a valid 
 
 export const INVALID_ACTIVE_USER_ID = () => new ValidationError('must exist and be active.');
 
+export const UNCONVERTED_TAB_USER = () => new ValidationError('is the user of a tab. Convert the tab to an invoice account first.');
+
 export const INVALID_TRANSACTION_OWNER = () => new ValidationError('Not all transactions have the correct owner.');
 
 export const INVALID_TRANSACTION_IDS = () => new ValidationError('Not all transaction IDs are valid.');

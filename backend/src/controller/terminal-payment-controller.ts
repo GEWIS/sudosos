@@ -37,6 +37,7 @@ import StripeService from '../service/stripe-service';
 import { asNumber } from '../helpers/validators';
 import { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
 import { UserType } from '../entity/user/user';
+import { LockedTabTransactionError } from '../service/transaction-service';
 import WebSocketService from '../service/websocket-service';
 
 export default class TerminalPaymentController extends BaseController {
@@ -141,6 +142,12 @@ export default class TerminalPaymentController extends BaseController {
 
       res.status(200).json(result);
     } catch (error) {
+      // Verifying a purchase on a tab that is no longer open throws. Tabs
+      // cannot pay by terminal payment at all, so this is a validation error.
+      if (error instanceof LockedTabTransactionError) {
+        res.status(400).send('Could not validate terminalPayment.');
+        return;
+      }
       this.logger.error('terminal_payment.create.failed', error);
       res.status(500).send('Internal server error.');
     }

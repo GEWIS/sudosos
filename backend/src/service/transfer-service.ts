@@ -30,7 +30,7 @@ import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Transfer from '../entity/transactions/transfer';
 import { TransferResponse } from '../controller/response/transfer-response';
 import TransferRequest from '../controller/request/transfer-request';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -46,6 +46,8 @@ import WriteOffService from './write-off-service';
 import SellerPayoutService from './seller-payout-service';
 import WithManager from '../database/with-manager';
 import BalanceService from './balance-service';
+import UserService from './user-service';
+import Tab, { TabStatus } from '../entity/tab/tab';
 
 export interface TransferFilterParameters {
   id?: number;
@@ -333,15 +335,35 @@ export default class TransferService extends WithManager {
     return transfer;
   }
 
+  /**
+   * Whether a manual transfer may move money to or from the given user. The
+   * balance of a tab user is what the tab owes, so it may only change through
+   * the tab: sales, its card payment, or an invoice after converting it. Once
+   * the tab is paid or cancelled, a transfer is allowed again, so an extra
+   * charge that was refunded at Stripe can be booked back (see
+   * {@link TabService.settlePaidIntent}).
+   */
+  private async allowsManualTransfer(user: User): Promise<boolean> {
+    if (user.type !== UserType.TAB) return true;
+    const tab = await this.manager.findOne(Tab, { where: { user: { id: user.id } }, loadEagerRelations: false });
+    return !!tab && [TabStatus.PAID, TabStatus.CANCELLED].includes(tab.status);
+  }
+
   public async verifyTransferRequest(request: TransferRequest) : Promise<boolean> {
     // the type of the request should be in TransferType enums
     // if the type is custom a description is necessary
     // a transfer is always at least from a valid user OR to a valid user
     // a transfer may be from null to an user, or from an user to null
-    return (request.fromId || request.toId)
-        && ((await this.manager.findOne(User, { where: { id: request.fromId } }))
-        || (await this.manager.findOne(User, { where: { id: request.toId } })))
-        && request.amount.precision === dinero.defaultPrecision
+    // deleted users are not valid
+    if (!request.fromId && !request.toId) return false;
+    const findUser = (id: number) => this.manager.findOne(User, UserService.getOptions({ id, allowPos: true }));
+    const fromUser = request.fromId ? await findUser(request.fromId) : null;
+    const toUser = request.toId ? await findUser(request.toId) : null;
+    if ((request.fromId && !fromUser) || (request.toId && !toUser)) return false;
+    for (const user of [fromUser, toUser]) {
+      if (user && !(await this.allowsManualTransfer(user))) return false;
+    }
+    return request.amount.precision === dinero.defaultPrecision
         && request.amount.currency === dinero.defaultCurrency;
   }
 
@@ -405,7 +427,7 @@ export default class TransferService extends WithManager {
     return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, manualCreations, manualDeletions };
   }
 
-  public async deleteTransfer(id: number): Promise<void> {
+  public async deleteTransfer(id: number): Promise<Transfer> {
     const transfer = await this.manager.findOne(Transfer, {
       where: { id },
       relations: {
@@ -434,6 +456,7 @@ export default class TransferService extends WithManager {
     await this.manager.delete(Transfer, id);
 
     await TransferService.invalidateBalanceCaches(transfer);
+    return transfer;
   }
 
   public static async invalidateBalanceCaches(transfer: Transfer): Promise<void> {

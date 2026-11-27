@@ -28,7 +28,7 @@ import {
   Specification, toFail, toPass, ValidationError,
 } from '../../../helpers/specification-validation';
 import { maxLength, nonZeroString } from './string-spec';
-import { UserType } from '../../../entity/user/user';
+import { OwnedUserTypes, UserType } from '../../../entity/user/user';
 import { INVALID_USER_TYPE } from './validation-errors';
 import validator from 'validator';
 import BaseUserRequest, { CreateUserRequest } from '../user-request';
@@ -48,10 +48,11 @@ function validEmail(mail: string) {
 }
 
 /**
- * Checks if provided type is valid
+ * Checks if provided type is valid. Types in {@link OwnedUserTypes} belong to
+ * another entity (a point of sale or a tab), so they are never created directly.
  */
 function validUserType(u: CreateUserRequest) {
-  if (!Object.values(UserType).includes(u.type)) {
+  if (!Object.values(UserType).includes(u.type) || OwnedUserTypes.includes(u.type)) {
     return toFail(INVALID_USER_TYPE());
   }
   return toPass(u);

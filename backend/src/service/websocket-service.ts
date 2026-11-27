@@ -28,17 +28,19 @@ import QRAuthenticator from '../entity/authenticator/qr-authenticator';
 import AuthenticationResponse from '../controller/response/authentication-response';
 import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
+import { isBorrelModePos } from '../helpers/borrel-mode';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
+import { TabResponse } from '../controller/response/tab-response';
 import { parseRoom } from './websocket/room-parser';
 import {
   RoomPolicyRegistry,
   RoomRegistration,
   WebSocketRequestContext,
 } from './websocket/room-policy';
-import { InPosGuard, ForUserGuard, ForTerminalPaymentGuard } from './websocket/event-guards';
+import { InPosGuard, ForUserGuard, ForTerminalPaymentGuard, ForTabGuard } from './websocket/event-guards';
 import { EventRegistry, ResolvedRoom } from './websocket/event-registry';
 import { getPointOfSaleRelation } from './websocket/pos-relation-helper';
 import { getTerminalPaymentRelation } from './websocket/terminal-payment-relation-helper';
@@ -285,6 +287,44 @@ export default class WebSocketService {
         entityId: terminalPayment.id,
       }],
       guard: async (terminalPayment, roomContext) => ForTerminalPaymentGuard(terminalPayment, roomContext),
+    });
+
+    const canSubscribeToTabs = async (context: WebSocketRequestContext): Promise<boolean> => {
+      if (!(await this.roleManager.can(context.token.roles, 'get', 'all', 'Tab', ['id']))) {
+        return false;
+      }
+      if (context.token.user.type === UserType.POINT_OF_SALE) {
+        return isBorrelModePos(context.token.user.id);
+      }
+      return true;
+    };
+
+    // Register per-tab rooms, so the point of sale can follow the terminal
+    // payment of a tab.
+    this.registerRoom({
+      pattern: 'tab:{id}:updates',
+      policy: async (context) => {
+        if (!context.parsedRoom?.entityId) return false;
+        return canSubscribeToTabs(context);
+      },
+    });
+
+    // Register the global tab room, so a point of sale can keep its list of
+    // open tabs (and what they owe) current, like the transaction feed.
+    this.registerRoom({
+      pattern: 'tabs:all',
+      policy: canSubscribeToTabs,
+    });
+
+    this.eventRegistry.register<TabResponse>('tab:updated', {
+      resolver: (tab) => [{
+        roomName: `tab:${tab.id}:updates`,
+        entityId: tab.id,
+      }, {
+        roomName: 'tabs:all',
+        entityId: null,
+      }],
+      guard: async (tab, roomContext) => roomContext.isGlobal || ForTabGuard(tab, roomContext),
     });
   }
 
@@ -595,6 +635,18 @@ export default class WebSocketService {
   }
 
   /**
+   * Emits a tab update to the subscribers of that tab and of all tabs,
+   * without its contact details: points of sale subscribe to these rooms.
+   * Callers must only emit after the database transaction that changed the
+   * tab has committed.
+   * @param tab - The tab response to emit.
+   */
+  public async emitTabUpdated(tab: TabResponse): Promise<void> {
+    const { contactName, contactEmail, ...withoutContact } = tab;
+    await this.emit('tab:updated', withoutContact);
+  }
+
+  /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
    * @throws Error if WebSocketService has not been initialized.
@@ -628,6 +680,14 @@ export default class WebSocketService {
    */
   public static async emitTerminalPaymentUpdated(terminalPayment: TerminalPaymentResponse): Promise<void> {
     await this.getInstance().emitTerminalPaymentUpdated(terminalPayment);
+  }
+
+  /**
+   * Static wrapper for {@link WebSocketService.emitTabUpdated}.
+   * @param tab - The tab response to emit.
+   */
+  public static async emitTabUpdated(tab: TabResponse): Promise<void> {
+    await this.getInstance().emitTabUpdated(tab);
   }
 
   /**

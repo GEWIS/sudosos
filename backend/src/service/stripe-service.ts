@@ -263,12 +263,14 @@ export default class StripeService extends WithManager {
    * @param user User that wants to deposit some money into their account
    * @param amount The amount to be deposited
    * @param metadata Optional metadata to attach to the payment intent
+   * @param paymentMethod How the deposit is paid: online (`digital`, the
+   * default) or on a Stripe Terminal reader (`terminal`, used by tabs)
    * @returns The created deposit entity and the Stripe client secret
    */
   public async createStripeDeposit(
-    user: User, amount: Dinero, metadata?: Record<string, any>,
+    user: User, amount: Dinero, metadata?: Record<string, any>, paymentMethod: 'digital' | 'terminal' = 'digital',
   ): Promise<{ deposit: StripeDeposit, clientSecret: string | null }> {
-    const { stripePaymentIntent, clientSecret } = await this.createStripePaymentIntent(user, amount, 'digital', metadata);
+    const { stripePaymentIntent, clientSecret } = await this.createStripePaymentIntent(user, amount, paymentMethod, metadata);
     const deposit = await this.manager.getRepository(StripeDeposit).save({
       stripePaymentIntent,
       to: user,
@@ -310,14 +312,37 @@ export default class StripeService extends WithManager {
   }
 
   /**
+   * Cancel the action on a Stripe Terminal reader, but only when that action
+   * is collecting the given payment intent. A reader that finished, failed or
+   * was reset may already be collecting someone else's payment, and that one
+   * must not be aborted.
+   * @param readerId The Stripe reader ID.
+   * @param paymentIntentId The Stripe ID of the payment intent whose
+   * collection should be cancelled.
+   * @returns Whether the reader's action was cancelled.
+   */
+  public async cancelTerminalActionFor(readerId: string, paymentIntentId: string): Promise<boolean> {
+    const reader = await this.stripe.terminal.readers.retrieve(readerId);
+    if (reader.deleted) return false;
+    const current = (reader as Stripe.Terminal.Reader).action?.process_payment_intent?.payment_intent;
+    const currentId = typeof current === 'string' ? current : current?.id;
+    if (currentId !== paymentIntentId) return false;
+    await this.cancelTerminalAction(readerId);
+    return true;
+  }
+
+  /**
    * Cancel a payment intent on Stripe. Note that this will trigger a webhook
    * by Stripe, which should be handled correctly to prevent infinite loops.
    * @param paymentIntent
    */
   public async cancelPaymentIntent(paymentIntent: StripePaymentIntent) {
-    paymentIntent.cancelledWithAPI = true;
     await this.stripe.paymentIntents.cancel(paymentIntent.stripeId);
-    await this.manager.save(paymentIntent);
+    // Targeted update: `save(paymentIntent)` would diff its eager
+    // `paymentIntentStatuses` relation and delete statuses inserted since the
+    // intent was loaded (such as `FAILED` in the same webhook transaction).
+    await this.manager.update(StripePaymentIntent, { id: paymentIntent.id }, { cancelledWithAPI: true });
+    paymentIntent.cancelledWithAPI = true;
     return paymentIntent;
   }
 
