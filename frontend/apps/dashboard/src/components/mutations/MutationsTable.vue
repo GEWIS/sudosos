@@ -104,7 +104,7 @@
     :id="openedMutationId"
     v-model:visible="isModalVisible"
     :type="openedMutationType"
-    @deleted="refresh"
+    @deleted="handleDeleted"
   />
   <ModalInactive
     v-if="openedInactiveCostId"
@@ -134,6 +134,10 @@ const props = defineProps<{
   preload?: boolean;
   dataKey?: string;
   showEditedIcon?: boolean;
+}>();
+
+const emit = defineEmits<{
+  deleted: [];
 }>();
 
 const rows: Ref<number> = ref(props.rowsAmount || 10);
@@ -185,9 +189,15 @@ function handleInactiveClose() {
   openedInactiveCostId.value = undefined;
 }
 
+function handleDeleted() {
+  void refresh();
+  emit('deleted');
+}
+
 function handleInactiveDelete() {
   openedInactiveCostId.value = undefined;
   void refresh();
+  emit('deleted');
 }
 
 defineExpose({ refresh });

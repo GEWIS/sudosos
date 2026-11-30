@@ -8,7 +8,7 @@
         <div class="flex flex-col gap-8 justify-between md:flex-row">
           <div class="flex flex-col gap-8">
             <AdminUserEditCard :user="currentUser" />
-            <AdminUserInfoCard :user="currentUser" />
+            <AdminUserInfoCard v-if="!isTab" :user="currentUser" />
           </div>
           <AdminUserBalance
             class="flex-grow flex-grow-1 md:flex-grow-0 md:self-start"
@@ -94,6 +94,7 @@ const firstName = computed(() => currentUser.value?.firstName || '');
 
 const isMember = computed(() => !!currentUser.value && currentUser.value.type === String(USER_TYPES.MEMBER));
 const isOrgan = computed(() => !!currentUser.value && currentUser.value.type === String(USER_TYPES.ORGAN));
+const isTab = computed(() => !!currentUser.value && currentUser.value.type === String(USER_TYPES.TAB));
 
 const memberUser = computed(() => (isMember.value ? currentUser.value : null));
 
