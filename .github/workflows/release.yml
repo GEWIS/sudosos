@@ -44,60 +44,45 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+  commit-sha:
+    runs-on: ubuntu-latest
+    permissions: {}
+    needs: versioning
+    if: ${{ needs.versioning.outputs['next-version'] != '' }}
+    outputs:
+      short: ${{ steps.sha.outputs.short }}
+    steps:
+      - id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
   backend-release:
     permissions:
       contents: read
-      packages: write
+      id-token: write
     needs: versioning
     if: ${{ needs.versioning.outputs['next-version'] != '' }}
-    uses: GEWIS/actions/.github/workflows/docker-release.yml@v1
+    uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
     with:
       projects: '["."]'
-      docker-paths: '["${{ vars.DOCKER_TAG }}"]'
-      github-registry: 'true'
+      docker-paths: '["pos/sudosos/backend"]'
       dockerfile: './backend/Dockerfile'
       version: ${{ needs.versioning.outputs['next-version'] }}
 
+  # The trusted workflow writes env-file to <project>/.env, here the repository root;
+  # the Dockerfiles copy that root .env into the app directory.
   frontend-release:
-    runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
-    needs: versioning
+      id-token: write
+    needs: [versioning, commit-sha]
     if: ${{ needs.versioning.outputs['next-version'] != '' }}
-    strategy:
-      matrix:
-        app: [dashboard, point-of-sale]
-    steps:
-      - uses: actions/checkout@v4
-      - run: git config --global --add safe.directory '*'
-      - run: echo "GIT_COMMIT_SHA=$(git rev-parse --short ${{ github.sha }})" >> $GITHUB_ENV
-      - name: Set up environment
-        env:
-          ENV_FILE: ${{ vars.ENV_FILE_PRODUCTION }}
-        run: echo "${ENV_FILE}" > ./frontend/apps/${{ matrix.app }}/.env
-      - id: meta
-        uses: docker/metadata-action@v4
-        with:
-          images: ghcr.io/gewis/sudosos/${{ matrix.app }}
-          tags: ${{ needs.versioning.outputs['next-version'] }}
-      - uses: docker/setup-qemu-action@v2
-      - uses: docker/setup-buildx-action@v2
-      - uses: docker/login-action@v2
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v3
-        with:
-          context: .
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          build-args: |
-            GIT_COMMIT_BRANCH=${{ github.head_ref || github.ref_name }}
-            GIT_COMMIT_SHA=${{ env.GIT_COMMIT_SHA }}
-          file: frontend/apps/${{ matrix.app }}/Dockerfile
+    uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
+    with:
+      projects: '[".", "."]'
+      docker-paths: '["pos/sudosos/dashboard", "pos/sudosos/point-of-sale"]'
+      dockerfiles: '["frontend/apps/dashboard/Dockerfile", "frontend/apps/point-of-sale/Dockerfile"]'
+      version: ${{ needs.versioning.outputs['next-version'] }}
+      env-file: ${{ vars.ENV_FILE_PRODUCTION }}
+      build-args: |
+        GIT_COMMIT_BRANCH=${{ github.head_ref || github.ref_name }}
+        GIT_COMMIT_SHA=${{ needs.commit-sha.outputs.short }}

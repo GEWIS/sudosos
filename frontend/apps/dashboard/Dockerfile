@@ -12,6 +12,8 @@ COPY packages/sudosos-client/ packages/sudosos-client/
 COPY frontend/lib/common/ frontend/lib/common/
 COPY frontend/lib/themes/ frontend/lib/themes/
 COPY frontend/apps/dashboard/ frontend/apps/dashboard/
+# CI (docker-release-trusted) writes the build .env to the repository root; .en[v] is optional
+COPY .en[v] frontend/apps/dashboard/
 ARG GIT_COMMIT_BRANCH
 ENV VITE_GIT_COMMIT_BRANCH=${GIT_COMMIT_BRANCH}
 ARG GIT_COMMIT_SHA
