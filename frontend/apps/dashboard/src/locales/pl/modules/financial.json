@@ -38,7 +38,7 @@
             "confirm": "Potwierdzenie"
           },
           "start": "Rozpocznij rundę kar",
-          "explanation": "Użytkownicy z saldem -€5,00 lub niższym w obu datach zostaną ukarani na podstawie salda z daty pomiaru. Użytkownicy z saldem -€5,00 lub niższym tylko w dacie pomiaru otrzymają zamiast tego ostrzeżenie.",
+          "explanation": "Użytkownicy z saldem -€5,00 lub niższym w obu datach zostaną ukarani na podstawie salda z poprzedniej daty pomiaru. Użytkownicy z saldem -€5,00 lub niższym tylko w dacie pomiaru otrzymają zamiast tego ostrzeżenie.",
           "measurementDate": "Data pomiaru",
           "previousMeasurementDate": "Poprzednia data pomiaru",
           "invalidDates": "Poprzednia data pomiaru musi być wcześniejsza niż data pomiaru.",
