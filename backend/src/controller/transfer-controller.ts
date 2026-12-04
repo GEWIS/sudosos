@@ -36,6 +36,7 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import userTokenInOrgan from '../helpers/token-helper';
 import { PdfError } from '../errors';
 import TransferPdfService from '../service/pdf/transfer-pdf-service';
+import TabService from '../service/tab-service';
 
 /**
  * Controller for the `transfers` module. Exposes CRUD over transfers, aggregate and per-category
@@ -305,6 +306,7 @@ export default class TransferController extends BaseController {
 
       const transfer = await transferService.postTransfer(request);
       res.json(TransferService.asTransferResponse(transfer));
+      await new TabService().emitUpdatesForUsers([request.fromId, request.toId]);
     } catch (error) {
       this.logger.error('transfer.create.failed', error);
       res.status(500).json('Internal server error.');
@@ -327,8 +329,9 @@ export default class TransferController extends BaseController {
     this.logger.trace('transfer.delete', { id });
 
     try {
-      await new TransferService().deleteTransfer(parseInt(id));
+      const transfer = await new TransferService().deleteTransfer(parseInt(id));
       res.status(204).send();
+      await new TabService().emitUpdatesForUsers([transfer.from?.id, transfer.to?.id]);
     } catch (error) {
       if (error.message === 'Transfer not found') {
         res.status(404).json('Transfer not found.');

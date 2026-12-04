@@ -32,6 +32,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import TransactionService, {
   parseGetTransactionsFilters,
   TerminalPaidTransactionError,
+  LockedTabTransactionError,
 } from '../service/transaction-service';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { TransactionRequest } from './request/transaction-request';
@@ -43,6 +44,8 @@ import InvoiceService from '../service/invoice-service';
 import POSTokenVerifier from '../helpers/pos-token-verifier';
 import { PdfError } from '../errors';
 import TransactionPdfService from '../service/pdf/transaction-pdf-service';
+import TabService from '../service/tab-service';
+import { UserType } from '../entity/user/user';
 
 /**
  * Controller for the `transactions` module. Exposes the buyer-facing CRUD for transactions,
@@ -117,6 +120,22 @@ export default class TransactionController extends BaseController {
   }
 
   /**
+   * Respond to a conflict error thrown by {@link TransactionService}.
+   * @returns Whether the error was handled.
+   */
+  private static handleConflictError(res: Response, error: unknown): boolean {
+    if (error instanceof TerminalPaidTransactionError) {
+      res.status(409).json('Transaction was paid by card terminal and cannot be modified.');
+      return true;
+    }
+    if (error instanceof LockedTabTransactionError) {
+      res.status(409).json(error.message);
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * GET /transactions
    * @summary Get a list of all transactions
    * @operationId getAllTransactions
@@ -174,6 +193,7 @@ export default class TransactionController extends BaseController {
    * @return {TransactionResponse} 200 - The created transaction entity
    * @return {string} 400 - Validation error
    * @return {string} 403 - Insufficient balance error or invalid POS token
+   * @return {string} 409 - The buyer is a tab that is being paid
    * @return {string} 500 - Internal server error
    */
   public async createTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -213,7 +233,9 @@ export default class TransactionController extends BaseController {
       const transaction = await transactionService.createTransaction(body, context);
 
       res.json(await transactionService.asTransactionResponse(transaction, undefined, undefined, false));
+      if (fromUser.type === UserType.TAB) await new TabService().emitUpdatesForUsers([fromUser.id]);
     } catch (error) {
+      if (TransactionController.handleConflictError(res, error)) return;
       this.logger.error('transaction.create.failed', error);
       res.status(500).json('Internal server error.');
     }
@@ -264,7 +286,7 @@ export default class TransactionController extends BaseController {
    * @return {string} 400 - Validation error
    * @return {string} 403 - Lesser tokens cannot update transactions
    * @return {string} 404 - Not found error
-   * @return {string} 409 - Transaction was paid by card terminal
+   * @return {string} 409 - Transaction was paid by card terminal, or is on a locked tab
    * @return {string} 500 - Internal server error
    */
   public async updateTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -274,29 +296,24 @@ export default class TransactionController extends BaseController {
 
     // handle request
     try {
-      if (await Transaction.findOne({ where: { id: parseInt(id, 10) } })) {
+      const existing = await Transaction.findOne({ where: { id: parseInt(id, 10) }, relations: { from: true } });
+      if (existing) {
         const transactionService = new TransactionService();
-        const verification = await transactionService.verifyTransaction(body, true);
-        if (!verification.valid || !verification.context) {
-          res.status(400).json('Invalid transaction.');
-          return;
-        }
         const transaction = await transactionService.updateTransaction(
           parseInt(id, 10), body,
         );
         if (!transaction) {
-          res.status(400).json('Could not update transaction.');
+          res.status(400).json('Invalid transaction.');
           return;
         }
         res.status(200).json(await transactionService.asTransactionResponse(transaction, undefined, undefined, false));
+        // The buyer may have changed, so both the old and the new tab can owe a different amount.
+        await new TabService().emitUpdatesForUsers([existing.from.id, body.from]);
       } else {
         res.status(404).json('Transaction not found.');
       }
     } catch (error) {
-      if (error instanceof TerminalPaidTransactionError) {
-        res.status(409).json('Transaction was paid by card terminal and cannot be modified.');
-        return;
-      }
+      if (TransactionController.handleConflictError(res, error)) return;
       this.logger.error('transaction.update.failed', error);
       res.status(500).json('Internal server error.');
     }
@@ -311,7 +328,7 @@ export default class TransactionController extends BaseController {
    * @security JWT
    * @return 204 - No content
    * @return {string} 404 - Nonexistent transaction id
-   * @return {string} 409 - Transaction was paid by card terminal
+   * @return {string} 409 - Transaction was paid by card terminal, or is on a locked tab
    */
   // eslint-disable-next-line class-methods-use-this
   public async deleteTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -320,17 +337,16 @@ export default class TransactionController extends BaseController {
 
     // handle request
     try {
-      if (await Transaction.findOne({ where: { id: parseInt(id, 10) } })) {
+      const existing = await Transaction.findOne({ where: { id: parseInt(id, 10) }, relations: { from: true } });
+      if (existing) {
         await new TransactionService().deleteTransaction(parseInt(id, 10));
         res.status(204).json();
+        await new TabService().emitUpdatesForUsers([existing.from.id]);
       } else {
         res.status(404).json('Transaction not found.');
       }
     } catch (error) {
-      if (error instanceof TerminalPaidTransactionError) {
-        res.status(409).json('Transaction was paid by card terminal and cannot be modified.');
-        return;
-      }
+      if (TransactionController.handleConflictError(res, error)) return;
       this.logger.error('transaction.delete.failed', error);
       res.status(500).json('Internal server error.');
     }
@@ -400,6 +416,7 @@ export default class TransactionController extends BaseController {
       }
       res.status(200).json(true);
     } catch (error) {
+      if (TransactionController.handleConflictError(res, error)) return;
       this.logger.error('transaction.validate.failed', error);
       res.status(500).json('Internal server error');
     }

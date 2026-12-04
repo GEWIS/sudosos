@@ -207,6 +207,31 @@ describe('DebtorService', (): void => {
       await Transfer.remove(transfer);
       await User.remove(newUser);
     });
+    it('should exclude TAB users when no userTypes are given', async () => {
+      let tabUser = Object.assign(new User(), {
+        firstName: 'TabDebtor',
+        type: UserType.TAB,
+        ofAge: true,
+        active: true,
+        canGoIntoDebt: true,
+        tosRequired: false,
+      });
+      tabUser = await tabUser.save();
+      const { transfer } = await addTransfer(tabUser, ctx.users, false, undefined, 1000);
+
+      try {
+        const balance = await new BalanceService().getBalance(tabUser.id);
+        expect(balance.amount.amount).to.equal(-1000);
+
+        const fines = await new DebtorService().calculateFinesOnDate({
+          referenceDates: [new Date()],
+        });
+        expect(fines.find((f) => f.id === tabUser.id)).to.be.undefined;
+      } finally {
+        await Transfer.remove(transfer);
+        await User.remove(tabUser);
+      }
+    });
   });
 
   describe('sendFineWarnings', () => {

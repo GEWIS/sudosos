@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { json } from 'body-parser';
@@ -37,6 +37,8 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import { DepositSeeder, UserSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
+import TabService from '../../../src/service/tab-service';
+import Tab from '../../../src/entity/tab/tab';
 
 const { expect, request } = chai;
 
@@ -174,11 +176,80 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookController', async (): Promise<v
         .set('stripe-signature', getSignatureHeader(ctx.payload))
         .send(ctx.payload);
       expect(res.status).to.equal(204);
-
-      // Race condition (by design), because the webhook event is and should be handled asynchronously
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
       expect(handleWebhookEventStub).to.have.been.calledOnce;
+    });
+    it('should return 500 when handling fails in a way a retry can fix, so Stripe retries it', async () => {
+      const handleWebhookEventStub = sinon.stub(StripeWebhookService.prototype, 'handleWebhookEvent')
+        .rejects(new QueryFailedError('SELECT', [], new Error('Lock wait timeout exceeded')));
+      stubs.push(handleWebhookEventStub);
+
+      const res = await request(ctx.app)
+        .post('/stripe/webhook')
+        .set('stripe-signature', getSignatureHeader(ctx.payload))
+        .send(ctx.payload);
+      expect(res.status).to.equal(500);
+      expect(handleWebhookEventStub).to.have.been.calledOnce;
+    });
+    it('should return 204 when handling fails the same way on every retry, so Stripe stops sending it', async () => {
+      const handleWebhookEventStub = sinon.stub(StripeWebhookService.prototype, 'handleWebhookEvent')
+        .rejects(new Error('TerminalPayment has state "CANCELLED"'));
+      stubs.push(handleWebhookEventStub);
+
+      const res = await request(ctx.app)
+        .post('/stripe/webhook')
+        .set('stripe-signature', getSignatureHeader(ctx.payload))
+        .send(ctx.payload);
+      expect(res.status).to.equal(204);
+      expect(handleWebhookEventStub).to.have.been.calledOnce;
+    });
+
+    describe('for a tab payment', () => {
+      let sendReceiptStub: sinon.SinonStub;
+      let emitStub: sinon.SinonStub;
+
+      /** Stub the tab behind the payment intent: paid, and paid with this intent or not. */
+      function stubTab(paidWithThisIntent: boolean) {
+        const tab = Object.assign(new Tab(), { id: 1, paidAt: new Date() });
+        stubs.push(
+          sinon.stub(StripeWebhookService.prototype, 'handleWebhookEvent').resolves(),
+          sinon.stub(TabService.prototype, 'getTabByPaymentIntentId').resolves(tab),
+          sinon.stub(TabService.prototype, 'wasPaidWith').resolves(paidWithThisIntent),
+        );
+        sendReceiptStub = sinon.stub(TabService.prototype, 'sendReceiptOnce').resolves(true);
+        emitStub = sinon.stub(TabService.prototype, 'emitUpdate').resolves();
+        stubs.push(sendReceiptStub, emitStub);
+      }
+
+      /** Send the event and wait for the work done after answering Stripe. */
+      async function send(type: string) {
+        const payload = { ...ctx.payload, type };
+        const res = await request(ctx.app)
+          .post('/stripe/webhook')
+          .set('stripe-signature', getSignatureHeader(payload))
+          .send(payload);
+        expect(res.status).to.equal(204);
+        await vi.waitFor(() => expect(emitStub).to.have.been.calledOnce);
+        // The receipt is sent after the update is emitted.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      it('should email the receipt when the event paid the tab', async () => {
+        stubTab(true);
+        await send('payment_intent.succeeded');
+        expect(sendReceiptStub).to.have.been.calledOnce;
+      });
+
+      it('should only report the tab when an earlier attempt succeeded after it was paid', async () => {
+        stubTab(false);
+        await send('payment_intent.succeeded');
+        expect(sendReceiptStub).to.not.have.been.called;
+      });
+
+      it('should only report the tab for an event other than a success', async () => {
+        stubTab(true);
+        await send('payment_intent.canceled');
+        expect(sendReceiptStub).to.not.have.been.called;
+      });
     });
     it('should return 400 when using unknown payment intent', async () => {
       const payload = {

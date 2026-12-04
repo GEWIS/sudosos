@@ -34,9 +34,11 @@ import { StripePublicKeyResponse } from './response/stripe-response';
 import { AppDataSource } from '../database/database';
 import Stripe from 'stripe';
 import Config from '../config';
-import StripeWebhookService from '../service/stripe-webhook-service';
+import StripeWebhookService, { isRetryableWebhookError } from '../service/stripe-webhook-service';
 import TerminalPaymentService from '../service/terminal-payment-service';
 import WebSocketService from '../service/websocket-service';
+import TabService from '../service/tab-service';
+import { TabStatus } from '../entity/tab/tab';
 
 export default class StripeWebhookController extends BaseController {
   private logger: Logger = log4js.getLogger('StripeWebhookController');
@@ -135,20 +137,31 @@ export default class StripeWebhookController extends BaseController {
       return;
     }
 
-    // NO await here, because we should execute the action asynchronously
-    AppDataSource.manager.transaction(async (manager) => {
-      const stripeService = new StripeWebhookService(manager);
-      await stripeService.handleWebhookEvent(webhookEvent);
-    }).then(async () => {
-      // Deliberately after the transaction has committed. A terminal payment
-      // reaching `paid` makes the point of sale clear its cart, so telling it
-      // about a state that later rolls back would lose a sale.
-      await this.emitTerminalPaymentUpdate(paymentIntent.id);
-    }).catch((error) => {
+    // Answer only once the event is handled. When handling fails, the
+    // transaction is rolled back. Stripe is only asked to send the event again
+    // when that can help: it retries for days and may disable the endpoint.
+    try {
+      await AppDataSource.manager.transaction(async (manager) => {
+        const stripeService = new StripeWebhookService(manager);
+        await stripeService.handleWebhookEvent(webhookEvent);
+      });
+    } catch (error) {
       this.logger.error('stripe_webhook.handle.failed', { eventId: webhookEvent.id, type: webhookEvent.type }, error);
-    });
+      if (isRetryableWebhookError(error)) res.status(500).json('Internal server error.');
+      else res.status(204).send();
+      return;
+    }
 
     res.status(204).send();
+
+    // Deliberately after the transaction has committed. A terminal payment
+    // reaching `paid` makes the point of sale clear its cart, so telling it
+    // about a state that later rolls back would lose a sale. Not awaited, so
+    // Stripe does not wait for the receipt email; both calls swallow errors.
+    void (async () => {
+      await this.emitTerminalPaymentUpdate(paymentIntent.id);
+      await this.finishTabUpdate(paymentIntent.id, webhookEvent.type);
+    })();
   }
 
   /**
@@ -171,6 +184,35 @@ export default class StripeWebhookController extends BaseController {
       await WebSocketService.emitTerminalPaymentUpdated(response);
     } catch (error) {
       this.logger.error('stripe_webhook.emit_terminal_payment_update.failed', { paymentIntentId }, error);
+    }
+  }
+
+  /**
+   * Report the new state of the tab behind a payment intent, if the intent was
+   * an attempt to pay one. When this intent has just paid the tab, also email
+   * its receipt. Other events for the tab (a late cancellation of an earlier
+   * attempt, say) only report its state, so the receipt is sent once.
+   *
+   * Only call this once the webhook's database transaction has committed:
+   * the receipt must never be sent for a payment that is rolled back. Failures
+   * are logged and swallowed; a receipt can be resent from the dashboard.
+   * @param paymentIntentId - Database ID of the Stripe payment intent.
+   * @param eventType - Type of the Stripe event that was handled.
+   */
+  private async finishTabUpdate(paymentIntentId: number, eventType: Stripe.Event['type']): Promise<void> {
+    try {
+      const service = new TabService();
+      const tab = await service.getTabByPaymentIntentId(paymentIntentId);
+      if (!tab) return;
+
+      await service.emitUpdate(tab);
+
+      if (eventType === 'payment_intent.succeeded' && tab.status === TabStatus.PAID
+        && await service.wasPaidWith(tab, paymentIntentId)) {
+        await service.sendReceiptOnce(tab);
+      }
+    } catch (error) {
+      this.logger.error('stripe_webhook.finish_tab_update.failed', { paymentIntentId }, error);
     }
   }
 }

@@ -21,7 +21,7 @@
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import WriteOff from '../../../src/entity/transactions/write-off';
-import User from '../../../src/entity/user/user';
+import User, { OwnedUserTypes } from '../../../src/entity/user/user';
 import { ADMIN_USER, ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import chai from 'chai';
 
@@ -36,6 +36,7 @@ import { WriteOffSeeder } from '../../seed';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
 import sinon from 'sinon';
+import TabService from '../../../src/service/tab-service';
 import { WRITE_OFF_PDF_LOCATION } from '../../../src/files/storage';
 import fs from 'fs';
 
@@ -215,15 +216,18 @@ describe('WriteOffController', () => {
       const vg = await VatGroup.findOne({ where: { percentage: 21 } });
       if (!vg) await VatGroup.create({ percentage: 21, name: 'High VAT', deleted: false, hidden: false }).save();
     });
-    it('should create a write-off', async () => {
+    it('should create a write-off and report it for the tab of the user, if any', async () => {
       const amount = 1000;
       const buider = await (await UserFactory()).addBalance(-amount);
       await inUserContext([await buider.get()], async (user: User) => {
+        const emitSpy = sinon.spy(TabService.prototype, 'emitUpdatesForUsers');
         const res = await request(ctx.app)
           .post('/writeoffs')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ toId: user.id });
+        emitSpy.restore();
         expect(res.status).to.equal(200);
+        expect(emitSpy).to.have.been.calledWith([user.id]);
         const writeOff = res.body as WriteOffResponse;
 
         expect(writeOff.to.id).to.equal(user.id);
@@ -256,6 +260,19 @@ describe('WriteOffController', () => {
           .send({ toId: user.id });
         expect(res.status).to.equal(400);
         expect(res.body).to.equal('User has balance, cannot create write off');
+      });
+    });
+    OwnedUserTypes.forEach((type) => {
+      it(`should return 400 for an owned ${type} user`, async () => {
+        const user = await User.save(Object.assign(new User(), {
+          firstName: type, lastName: '', type, active: true, canGoIntoDebt: true,
+        } as User));
+        const res = await request(ctx.app)
+          .post('/writeoffs')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ toId: user.id });
+        expect(res.status).to.equal(400);
+        expect((await User.findOne({ where: { id: user.id } }))!.deleted).to.be.false;
       });
     });
   });

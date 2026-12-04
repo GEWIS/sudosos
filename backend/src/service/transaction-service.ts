@@ -24,7 +24,9 @@
  * @module transactions
  */
 
-import { In, IsNull, SelectQueryBuilder } from 'typeorm';
+import {
+  EntityManager, In, IsNull, Not, SelectQueryBuilder,
+} from 'typeorm';
 import dinero from 'dinero.js';
 import { RequestWithToken } from '../middleware/token-middleware';
 import {
@@ -52,6 +54,8 @@ import {
   TransactionRequest,
 } from '../controller/request/transaction-request';
 import User, { UserType } from '../entity/user/user';
+import Tab, { TabStatus } from '../entity/tab/tab';
+import { writeLock } from '../database/row-lock';
 import TermsOfServiceService from './terms-of-service-service';
 import ContainerRevision from '../entity/container/container-revision';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
@@ -156,6 +160,24 @@ export class TerminalPaidTransactionError extends Error {
   public constructor(id: number) {
     super(`Transaction ${id} was paid by card terminal and cannot be modified.`);
     this.name = 'TerminalPaidTransactionError';
+  }
+}
+
+/**
+ * Thrown when a purchase is added to, edited on, or deleted from a tab that is
+ * no longer open (being paid, paid, or cancelled). The amount charged on the
+ * card reader must match the ledger, and cancelled tabs accept no purchases.
+ */
+export class LockedTabTransactionError extends Error {
+  /**
+   * @param id - The transaction that was to be changed, or none when a new
+   * purchase was to be added to the tab.
+   */
+  public constructor(id?: number) {
+    super(id === undefined
+      ? 'The tab is no longer open, so no purchases can be added to it.'
+      : `Transaction ${id} is on a tab that is no longer open, and cannot be modified.`);
+    this.name = 'LockedTabTransactionError';
   }
 }
 
@@ -357,11 +379,14 @@ export default class TransactionService extends WithManager {
    * Verifies whether a transaction is valid and returns context with loaded entities
    * @param {TransactionRequest.model} req - the transaction request to verify
    * @param isUpdate
+   * @param lockedTabs - The tab rows that the caller locked, see lockTabsOf.
+   * When given, they decide whether the buyer's tab is open.
    * @returns {Promise<{valid: boolean, context?: TransactionContext}>} - verification result and context (context is always provided if valid)
    */
   public async verifyTransaction(
     req: TransactionRequest,
     isUpdate?: boolean,
+    lockedTabs?: Tab[],
   ): Promise<{ valid: boolean; context?: TransactionContext }> {
     const context: TransactionContext = {
       users: new Map(),
@@ -386,9 +411,7 @@ export default class TransactionService extends WithManager {
 
     // Batch load all users
     const users = await this.manager.find(User, { where: { id: In(Array.from(userIds)) } });
-    if (users.length !== userIds.size
-      || (!isUpdate && (!users.every((user) => user.active)
-        || !await TermsOfServiceService.haveUsersAcceptedCurrent(users, this.manager)))) {
+    if (users.length !== userIds.size) {
       return { valid: false };
     }
 
@@ -396,6 +419,24 @@ export default class TransactionService extends WithManager {
 
     const fromUser = context.users.get(req.from);
     if (!fromUser || fromUser.type === UserType.ORGAN) {
+      return { valid: false };
+    }
+
+    // Before the active check, so a sale on a paid tab (an inactive user)
+    // gives a 409 instead of a 400.
+    let saleOnTab = false;
+    if (fromUser.type === UserType.TAB) {
+      const tab = lockedTabs
+        ? lockedTabs.find((t) => t.userId === fromUser.id)
+        : await this.manager.findOne(Tab, { where: { userId: fromUser.id }, loadEagerRelations: false });
+      if (tab && tab.status !== TabStatus.OPEN) {
+        throw new LockedTabTransactionError();
+      }
+      saleOnTab = !!tab && !isUpdate;
+    }
+
+    if (!isUpdate && (!users.every((user) => user.active)
+      || !await TermsOfServiceService.haveUsersAcceptedCurrent(users, this.manager))) {
       return { valid: false };
     }
 
@@ -464,6 +505,11 @@ export default class TransactionService extends WithManager {
     });
 
     if (!pointOfSale) {
+      return { valid: false };
+    }
+    // Tabs are only sold to at a point of sale that is in borrel mode now, see isBorrelModePos.
+    if (saleOnTab && (pointOfSale.revision !== pointOfSale.pointOfSale.currentRevision
+      || pointOfSale.useAuthentication)) {
       return { valid: false };
     }
     context.pointOfSale = pointOfSale;
@@ -669,13 +715,61 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Whether the transaction was paid with a card terminal. The payment is already captured
-   * by Stripe, so such a transaction must not be edited or deleted.
+   * Whether the transaction was paid directly via a card terminal (not via a tab).
+   * @param id - the id of the transaction
+   */
+  private async isDirectTerminalPayment(id: number): Promise<boolean> {
+    // Referenced by name, importing the entity here causes a circular import.
+    return this.manager.exists('TerminalPayment', { where: { finalTransaction: { id } } });
+  }
+
+  /**
+   * Whether the transaction was paid with a card terminal, either directly or
+   * as one of the purchases on a paid tab. The payment is already captured by
+   * Stripe, so such a transaction must not be edited or deleted.
    * @param id - the id of the transaction
    */
   public async isPaidByTerminal(id: number): Promise<boolean> {
-    // Referenced by name, importing the entity here causes a circular import.
-    return this.manager.exists('TerminalPayment', { where: { finalTransaction: { id } } });
+    if (await this.isDirectTerminalPayment(id)) return true;
+    const buyerId = await this.getBuyerId(id);
+    if (buyerId === undefined) return false;
+    return this.manager.exists(Tab, { where: { userId: buyerId, paidAt: Not(IsNull()) } });
+  }
+
+  /**
+   * Lock the tab rows of the given buyers, in ID order, and return them. A
+   * change to the purchases on a tab must not interleave with starting its
+   * payment (TabService.startPayment) or cancelling it (TabService.cancelTab),
+   * or the card reader could charge a different amount than the ledger says.
+   * Outside a transaction, the tabs are returned without locking them.
+   * @param userIds - IDs of the buyers; buyers without a tab are skipped.
+   */
+  private async lockTabsOf(userIds: (number | undefined)[]): Promise<Tab[]> {
+    const ids = [...new Set(userIds.filter((u): u is number => u !== undefined))];
+    if (ids.length === 0) return [];
+    return this.manager.find(Tab, {
+      where: { userId: In(ids) },
+      lock: writeLock(this.manager),
+      loadEagerRelations: false,
+      order: { id: 'ASC' },
+    });
+  }
+
+  /**
+   * Whether the tab is no longer open for transaction changes (being paid,
+   * paid, or cancelled). An invoiced tab stays editable for billing
+   * corrections.
+   */
+  private static isLockedTab(tab: Tab): boolean {
+    return [TabStatus.LOCKED, TabStatus.PAID, TabStatus.CANCELLED].includes(tab.status);
+  }
+
+  /**
+   * The ID of the buyer of the given transaction, if it exists.
+   */
+  private async getBuyerId(id: number): Promise<number | undefined> {
+    const transaction = await this.manager.findOne(Transaction, { where: { id }, relations: { from: true } });
+    return transaction?.from?.id;
   }
 
   /**
@@ -785,15 +879,17 @@ export default class TransactionService extends WithManager {
   /**
    * Invalidates user balance cache
    * @param {TransactionResponse.model} transaction - transaction holding users to invalidate
+   * @param manager - the manager to clear the cache on; inside a database
+   * transaction, that transaction's manager. See BalanceService.clearBalanceCache.
    */
-  public static async invalidateBalanceCache(transaction: Transaction):
+  public static async invalidateBalanceCache(transaction: Transaction, manager?: EntityManager):
   Promise<void> {
     // get user ids to invalidate
     const userIds = [...new Set(transaction.subTransactions.map((sub) => sub.to.id))];
     if (!userIds.includes(transaction.from.id)) {
       userIds.push(transaction.from.id);
     }
-    await new BalanceService().clearBalanceCache(userIds);
+    await new BalanceService(manager).clearBalanceCache(userIds);
   }
 
   private buildGetTransactionsQueryBase(
@@ -835,6 +931,9 @@ export default class TransactionService extends WithManager {
       .leftJoin('TerminalPayment', 'terminalPayment', 'terminalPayment.finalTransactionId = transaction.id')
       .addSelect('SUM(subTransactionRow.amount * product.priceInclVat)', 'value')
       .addSelect('MAX(terminalPayment.id)', 'terminalPaymentId')
+      // Purchases on a paid tab were paid by card terminal as well, see isPaidByTerminal.
+      .leftJoin(Tab, 'paidTab', 'paidTab.userId = transaction.fromId AND paidTab.paidAt IS NOT NULL')
+      .addSelect('MAX(paidTab.id)', 'paidTabId')
       .groupBy('transaction.id')
       .addGroupBy('from.id')
       .addGroupBy('createdBy.id')
@@ -905,7 +1004,7 @@ export default class TransactionService extends WithManager {
         useAuthentication: Boolean(o.pointOfSaleRev_useAuthentication),
       },
       value: value.toObject(),
-      paidByTerminal: o.terminalPaymentId != null,
+      paidByTerminal: o.terminalPaymentId != null || o.paidTabId != null,
     };
   }
 
@@ -1013,20 +1112,20 @@ export default class TransactionService extends WithManager {
    * @param {TransactionRequest.model} req - the transaction request to save
    * @param context - transaction context with loaded entities (required)
    * @returns {TransactionResponse.model} - the saved transaction
+   * @throws {LockedTabTransactionError} when the buyer is a tab that is no longer open
    */
   public async createTransaction(
     req: TransactionRequest,
     context: TransactionContext,
   ): Promise<Transaction> {
-    const transaction = await this.asTransaction(req, context);
-
-    // Use manager.save() instead of entity.save() for better batch performance
-    // TypeORM will handle cascade saves more efficiently with manager.save()
-    const savedTransaction = await this.manager.save(Transaction, transaction);
-
-    if (savedTransaction.from.inactiveNotificationSend === true) {
-      await UserService.updateUser(savedTransaction.from.id, { inactiveNotificationSend: false });
-    }
+    // A purchase on a tab locks the tab and checks it is still open, in the
+    // same database transaction as the insert. See lockTabsOf. Points of sale
+    // are told about the sale only after that transaction committed: telling
+    // them about a sale that later rolls back would show a wrong amount owed.
+    const savedTransaction = context.users.get(req.from)?.type === UserType.TAB
+      && !this.manager.queryRunner?.isTransactionActive
+      ? await this.manager.transaction((manager) => new TransactionService(manager).insertTransaction(req, context))
+      : await this.insertTransaction(req, context);
 
     // Emit WebSocket event for transaction creation (fire-and-forget to not block transaction flow).
     // A terminal payment links its final transaction only after creation, so it cannot be paid by terminal yet.
@@ -1036,6 +1135,33 @@ export default class TransactionService extends WithManager {
         // Log error but don't fail transaction creation if WebSocket emission fails
         log4js.getLogger('TransactionService').error('Failed to emit transaction created event:', error);
       });
+    }
+
+    return savedTransaction;
+  }
+
+  /**
+   * Insert the transaction, see {@link createTransaction}. For a purchase on
+   * a tab, run this inside a database transaction.
+   * @throws {LockedTabTransactionError} when the buyer is a tab that is no longer open
+   */
+  private async insertTransaction(
+    req: TransactionRequest,
+    context: TransactionContext,
+  ): Promise<Transaction> {
+    if (context.users.get(req.from)?.type === UserType.TAB) {
+      const [tab] = await this.lockTabsOf([req.from]);
+      if (tab && tab.status !== TabStatus.OPEN) throw new LockedTabTransactionError();
+    }
+
+    const transaction = await this.asTransaction(req, context);
+
+    // Use manager.save() instead of entity.save() for better batch performance
+    // TypeORM will handle cascade saves more efficiently with manager.save()
+    const savedTransaction = await this.manager.save(Transaction, transaction);
+
+    if (savedTransaction.from.inactiveNotificationSend === true) {
+      await UserService.updateUser(savedTransaction.from.id, { inactiveNotificationSend: false });
     }
 
     return savedTransaction;
@@ -1084,20 +1210,31 @@ export default class TransactionService extends WithManager {
    * @param {TransactionRequest.model} req - new transaction request
    * @returns {TransactionResponse.model} updated transaction
    * @returns {undefined} undefined when transaction not found
+   * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
+   * @throws {LockedTabTransactionError} when the old or new buyer is a tab that is no longer open
    */
   public async updateTransaction(id: number, req: TransactionRequest):
   Promise<Transaction | undefined> {
+    // Changes on a tab run in one database transaction that locks the tab.
+    // The checks below decide on the locked rows, see writeLock.
+    const existingTransaction = await this.manager.findOne(Transaction, { where: { id }, relations: { from: true } });
+    const oldBuyerId = existingTransaction?.from?.id;
+    const tabs = await this.lockTabsOf([oldBuyerId, req.from]);
+    if (tabs.length > 0 && !this.manager.queryRunner?.isTransactionActive) {
+      return this.manager.transaction((manager) => new TransactionService(manager).updateTransaction(id, req));
+    }
+    await this.assertChangeable(id, oldBuyerId, tabs);
+
     // Verify and get context
-    const verification = await this.verifyTransaction(req, true);
+    const verification = await this.verifyTransaction(req, true, tabs);
     if (!verification.valid || !verification.context) {
       return undefined;
     }
 
-    const existingTransaction = await this.manager.findOne(Transaction, { where: { id } });
     const transaction = await this.asTransaction(req, verification.context, existingTransaction);
 
     // delete old transaction
-    await this.deleteTransaction(id);
+    await this.removeTransaction(id);
 
     // save updated transaction with same id
     await this.manager.save(Transaction, transaction);
@@ -1105,7 +1242,7 @@ export default class TransactionService extends WithManager {
     // invalidate updated transaction user balance cache
     const updatedTransaction = await this.getSingleTransaction(id);
     if (updatedTransaction) {
-      await TransactionService.invalidateBalanceCache(updatedTransaction);
+      await TransactionService.invalidateBalanceCache(updatedTransaction, this.manager);
     }
 
     return updatedTransaction;
@@ -1116,19 +1253,55 @@ export default class TransactionService extends WithManager {
    * @param {number} id - the id of the requested transaction
    * @returns {TransactionResponse.model} - the deleted transaction
    * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
+   * @throws {LockedTabTransactionError} when the transaction is on a tab that is no longer open
    */
   public async deleteTransaction(id: number):
   Promise<Transaction | undefined> {
-    if (await this.isPaidByTerminal(id)) {
+    // Like updateTransaction: lock the tab, then check it is still open.
+    const buyerId = await this.getBuyerId(id);
+    const tabs = await this.lockTabsOf([buyerId]);
+    if (tabs.length > 0 && !this.manager.queryRunner?.isTransactionActive) {
+      return this.manager.transaction((manager) => new TransactionService(manager).deleteTransaction(id));
+    }
+    await this.assertChangeable(id, buyerId, tabs);
+    return this.removeTransaction(id);
+  }
+
+  /**
+   * Throw when the transaction must not be edited or deleted.
+   * Decides tab status only from the locked rows returned by {@link lockTabsOf}.
+   * @param id - the id of the transaction
+   * @param oldBuyerId - the id of the transaction's current buyer, if any
+   * @param tabs - the locked tabs of the buyers involved, see lockTabsOf
+   * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
+   * @throws {LockedTabTransactionError} when one of the tabs is no longer open
+   */
+  private async assertChangeable(id: number, oldBuyerId: number | undefined, tabs: Tab[]): Promise<void> {
+    if (await this.isDirectTerminalPayment(id)) {
       throw new TerminalPaidTransactionError(id);
     }
+    const oldTab = oldBuyerId !== undefined ? tabs.find((t) => t.userId === oldBuyerId) : undefined;
+    if (oldTab?.status === TabStatus.PAID) {
+      throw new TerminalPaidTransactionError(id);
+    }
+    if (tabs.some(TransactionService.isLockedTab)) {
+      throw new LockedTabTransactionError(id);
+    }
+  }
 
+  /**
+   * Delete a transaction without any checks, and invalidate the balance
+   * cache of its users.
+   * @param id - the id of the transaction
+   * @returns the deleted transaction
+   */
+  private async removeTransaction(id: number): Promise<Transaction | undefined> {
     // get the transaction we should delete
     const transaction = await this.getSingleTransaction(id);
     await this.manager.delete(Transaction, id);
 
     // invalidate user balance cache
-    await TransactionService.invalidateBalanceCache(transaction);
+    await TransactionService.invalidateBalanceCache(transaction, this.manager);
 
     // return deleted transaction
     return transaction;
@@ -1289,7 +1462,7 @@ export default class TransactionService extends WithManager {
   /**
    * Returns the distinct set of users that the given user has most recently charged
    * via an authenticated point of sale (useAuthentication = true), ordered by the
-   * most recent transaction timestamp descending.
+   * most recent transaction timestamp descending. Tab accounts are left out.
    * @param createdById - The user whose cashier history to query
    * @param take - Maximum number of users to return
    */
@@ -1301,6 +1474,9 @@ export default class TransactionService extends WithManager {
       .innerJoin('t.pointOfSale', 'pos')
       .where('t.createdById = :createdById', { createdById })
       .andWhere('pos.useAuthentication = :auth', { auth: true })
+      // Tab accounts are charged at the borrel-mode point of sale only, so they
+      // are never a useful suggestion here (also after a tab was converted).
+      .andWhere((qb) => `t.fromId NOT IN ${qb.subQuery().select('tab.userId').from(Tab, 'tab').getQuery()}`)
       .groupBy('t.fromId')
       .orderBy('MAX(t.createdAt)', 'DESC')
       .limit(take)

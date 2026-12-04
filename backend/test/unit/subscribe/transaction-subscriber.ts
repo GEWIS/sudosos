@@ -37,6 +37,7 @@ import Mailer from '../../../src/mailer';
 import sinon, { SinonSandbox } from 'sinon';
 import { expect } from 'chai';
 import TransactionService from '../../../src/service/transaction-service';
+import TabService from '../../../src/service/tab-service';
 import { SubTransactionRequest, TransactionRequest } from '../../../src/controller/request/transaction-request';
 import BalanceService from '../../../src/service/balance-service';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -694,6 +695,72 @@ describe('TransactionSubscriber', () => {
       await (new TransactionService()).createTransaction(transactionRequest, verification.context);
 
       expect(rootStubs.queueAdd).to.not.be.called;
+    });
+
+    it('should not send any notification for a purchase on a tab', async () => {
+      const cashier = ctx.users.find((u) => u.active && u.type === UserType.LOCAL_ADMIN) ?? ctx.users[0];
+      const pos = ctx.pointOfSales.find((p) => p.revision === p.pointOfSale.currentRevision) ?? ctx.pointOfSales[0];
+      const container = ctx.containers.find((c) => pos.containers.some(
+        (pc) => pc.containerId === c.containerId && pc.revision === c.revision,
+      )) ?? ctx.containers[0];
+      const product = ctx.products.find((p) => container.products.some(
+        (cp) => cp.productId === p.productId && cp.revision === p.revision,
+      )) ?? ctx.products[0];
+
+      const tab = await new TabService().createTab({
+        name: 'Borrel Tab',
+        contactName: 'Contact',
+        contactEmail: 'contact@example.com',
+        ofAge: true,
+      }, cashier);
+
+      await PointOfSaleRevision.update(
+        { pointOfSaleId: pos.pointOfSaleId, revision: pos.revision },
+        { useAuthentication: false },
+      );
+
+      try {
+        const totalPriceInclVat = product.priceInclVat.toObject();
+        const transactionRequest: TransactionRequest = {
+          from: tab.user.id,
+          pointOfSale: {
+            id: pos.pointOfSaleId,
+            revision: pos.revision,
+          },
+          createdBy: cashier.id,
+          totalPriceInclVat,
+          subTransactions: [{
+            container: {
+              id: container.containerId,
+              revision: container.revision,
+            },
+            to: container.container.owner.id,
+            totalPriceInclVat,
+            subTransactionRows: [{
+              product: {
+                id: product.productId,
+                revision: product.revision,
+              },
+              amount: 1,
+              totalPriceInclVat,
+            }],
+          }],
+        };
+
+        const transactionService = new TransactionService();
+        const verification = await transactionService.verifyTransaction(transactionRequest);
+        if (!verification.valid || !verification.context) {
+          throw new Error('Invalid transaction in test');
+        }
+        await transactionService.createTransaction(transactionRequest, verification.context);
+
+        expect(rootStubs.queueAdd).to.not.be.called;
+      } finally {
+        await PointOfSaleRevision.update(
+          { pointOfSaleId: pos.pointOfSaleId, revision: pos.revision },
+          { useAuthentication: pos.useAuthentication },
+        );
+      }
     });
   });
 });

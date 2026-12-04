@@ -29,7 +29,7 @@ import { asBoolean, asDate, asNumber, asUserType } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import { UserResponse } from '../controller/response/user-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
-import User, { LocalUserTypes, TermsOfServiceStatus, TOSRequired, UserType } from '../entity/user/user';
+import User, { LocalUserTypes, OwnedUserTypes, TermsOfServiceStatus, TOSRequired, UserType } from '../entity/user/user';
 import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance';
 import TermsOfServiceService from './terms-of-service-service';
 import OrganMembership from '../entity/organ/organ-membership';
@@ -242,8 +242,12 @@ export default class UserService {
       where.pointOfSale = { id: params.pointOfSaleId };
       // When filtering by pointOfSaleId, we need to allow POINT_OF_SALE type users
     } else if (!params.type && !params.allowPos) {
-      // Exclude POINT_OF_SALE type unless type filter is explicitly set or allowPos is true
-      where.type = Not(UserType.POINT_OF_SALE);
+      // Leave owned accounts (POS, TAB) out of listings unless asked for by type.
+      // A lookup by id still hides POS accounts, but must find TAB accounts
+      // because a tab's transactions point to its TAB user.
+      where.type = idFilter === undefined
+        ? Not(In(OwnedUserTypes))
+        : Not(UserType.POINT_OF_SALE);
     }
 
     const options: FindManyOptions<User> = {
@@ -298,9 +302,13 @@ export default class UserService {
       const searchTerms = processedFilters.search.split(' ').slice(0, 2).map(term => `%${escapeLikeWildcard(term)}%`);
       const fullNameSearch = `%${escapeLikeWildcard(processedFilters.search)}%`;
 
+      // Search is a listing, so owned accounts are hidden unless asked for by type.
+      const hiddenTypes = processedFilters.type && OwnedUserTypes.includes(processedFilters.type)
+        ? OwnedUserTypes.filter((t) => t !== processedFilters.type)
+        : OwnedUserTypes;
       const searchBuilder = User.createQueryBuilder('user')
         .select('user.id', 'id')
-        .where('user.type != :posType', { posType: UserType.POINT_OF_SALE });
+        .where('user.type NOT IN (:...hiddenTypes)', { hiddenTypes });
 
       // Only filter by deleted if allowDeleted is not true
       if (!processedFilters.allowDeleted) {
