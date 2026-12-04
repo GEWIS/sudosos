@@ -38,7 +38,7 @@
             "confirm": "Bevestigen"
           },
           "start": "Boeteronde starten",
-          "explanation": "Gebruikers met een saldo van -€5,00 of lager op beide datums krijgen een boete, gebaseerd op hun saldo op de meetdatum. Gebruikers met een saldo van -€5,00 of lager op alleen de meetdatum krijgen in plaats daarvan een waarschuwing.",
+          "explanation": "Gebruikers met een saldo van -€5,00 of lager op beide datums krijgen een boete, gebaseerd op hun saldo op de vorige meetdatum. Gebruikers met een saldo van -€5,00 of lager op alleen de meetdatum krijgen in plaats daarvan een waarschuwing.",
           "measurementDate": "Meetdatum",
           "previousMeasurementDate": "Vorige meetdatum",
           "invalidDates": "De vorige meetdatum moet vóór de meetdatum liggen.",

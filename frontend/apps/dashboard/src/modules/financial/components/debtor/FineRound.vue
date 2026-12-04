@@ -127,9 +127,10 @@ const datesValid = computed(
   () => !!previousMeasurementDate.value && previousMeasurementDate.value < measurementDate.value,
 );
 
-// All step panels render right away, before the previous date has loaded (or when there is none yet)
+// All step panels render right away, before the previous date has loaded (or when there is none yet).
+// Same order as the dates in fetchCandidates, since the backend returns the balances in that order.
 const finesBalanceDates = computed(() =>
-  previousMeasurementDate.value ? [measurementDate.value, previousMeasurementDate.value] : [measurementDate.value],
+  previousMeasurementDate.value ? [previousMeasurementDate.value, measurementDate.value] : [measurementDate.value],
 );
 
 const selectedFineTotal = computed(() => sumAmounts(selectedFines.value.map((f) => f.fineAmount)));
@@ -160,14 +161,15 @@ function next() {
 
 /**
  * Split the debtors into users to fine (in debt on both measurement dates) and users to only warn
- * (in debt on the measurement date only). See GEWIS/sudosos#91.
+ * (in debt on the measurement date only). See GEWIS/sudosos#91. The backend bases the fine on the first
+ * date, so the previous measurement date goes first: that is the reference date of the handout.
  */
 async function fetchCandidates(measurementDate: Date, previousMeasurementDate: Date) {
   const measurement = measurementDate.toISOString();
   const previous = previousMeasurementDate.toISOString();
   const [inDebtNow, inDebtOnBoth] = await Promise.all([
     ApiService.debtor.calculateFines({ referenceDates: [measurement], userTypes: FINEABLE_USER_TYPES }),
-    ApiService.debtor.calculateFines({ referenceDates: [measurement, previous], userTypes: FINEABLE_USER_TYPES }),
+    ApiService.debtor.calculateFines({ referenceDates: [previous, measurement], userTypes: FINEABLE_USER_TYPES }),
   ]);
 
   // The backend only returns users in debt on all given dates, so the warn-only users are the difference
@@ -200,15 +202,16 @@ async function loadCandidates() {
 
 /**
  * Hand out the selected fines, then send the selected warnings. Stops at the first failure, so nobody
- * gets a warning instead of their fine. The handout also runs without fines, so the next round uses this
- * measurement date as its previous one.
+ * gets a warning instead of their fine. The fines use the previous measurement date as reference date;
+ * the warnings use the measurement date, since those users were not in debt on the previous one. The
+ * handout also runs without fines, so the next round's previous measurement date defaults to this round.
  */
 async function executeFineRound() {
   try {
     if (!finesHandedOut.value) {
       await debtorStore.handoutFines(
         selectedFines.value.map((f) => f.id),
-        measurementDate.value,
+        previousMeasurementDate.value!,
       );
       finesHandedOut.value = true;
     }

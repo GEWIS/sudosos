@@ -16,8 +16,9 @@
           <UserLink new-tab :user="data.balances[0]" />
         </template>
       </Column>
+      <!-- The measurement date is the last balance: fines also have the previous measurement date first -->
       <Column :header="balanceHeader">
-        <template #body="{ data }">{{ formatPrice(data.balances[0].amount) }}</template>
+        <template #body="{ data }">{{ formatPrice(data.balances[data.balances.length - 1].amount) }}</template>
       </Column>
       <Column :header="t('modules.financial.debtor.fineRound.outcome')">
         <template #body="{ data }">
