@@ -489,6 +489,13 @@ async function handleEnableDataAnalysis() {
   will-change: transform;
   touch-action: pan-y;
   transition: transform 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.carousel-track img {
+  -webkit-user-drag: none;
 }
 
 .bg-layer {
