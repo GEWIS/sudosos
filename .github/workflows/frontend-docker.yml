@@ -15,85 +15,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  dockerize:
+  commit-sha:
     runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      short: ${{ steps.sha.outputs.short }}
+    steps:
+      - id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  # The trusted workflow writes env-file to <project>/.env, here the repository root;
+  # the Dockerfiles copy that root .env into the app directory.
+  dockerize:
     permissions:
       contents: read
-      packages: write
-    strategy:
-      matrix:
-        app: [dashboard, point-of-sale]
-        include:
-          - app: dashboard
-            env_file_main: ${{ vars.ENV_FILE_PRODUCTION }}
-            env_file_develop: ${{ vars.ENV_FILE_DEVELOPMENT }}
-            dockerfile_path: 'frontend/apps/dashboard/Dockerfile'
-            dir: 'dashboard'
-          - app: point-of-sale
-            env_file_main: ${{ vars.ENV_FILE_PRODUCTION }}
-            env_file_develop: ${{ vars.ENV_FILE_DEVELOPMENT }}
-            dockerfile_path: 'frontend/apps/point-of-sale/Dockerfile'
-            dir: 'point-of-sale'
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          path: .
-
-      - name: Safe directory
-        run: git config --global --add safe.directory '*'
-
-      - name: Get short commit SHA
-        run: echo "GIT_COMMIT_SHA=$(git rev-parse --short ${{ github.sha }})" >> $GITHUB_ENV
-
-      - name: Set up environment - main
-        env:
-          ENV_FILE: ${{ matrix.env_file_main }}
-        if: github.ref == 'refs/heads/main'
-        run: |
-          echo "${ENV_FILE}" > ./frontend/apps/${{ matrix.dir }}/.env
-
-      - name: Set up environment - develop
-        env:
-          ENV_FILE: ${{ matrix.env_file_develop }}
-        if: github.ref != 'refs/heads/main'
-        run: |
-          echo "${ENV_FILE}" > ./frontend/apps/${{ matrix.dir }}/.env
-
-      - name: Get Docker meta (for tags)
-        id: meta
-        uses: docker/metadata-action@v4
-        with:
-          images: |
-            ghcr.io/gewis/sudosos/${{ matrix.app }}
-          tags: |
-            type=schedule
-            type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
-
-      - name: Login to GitHub Container Registry
-        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-        uses: docker/login-action@v2
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push
-        uses: docker/build-push-action@v3
-        with:
-          context: .
-          platforms: linux/amd64
-          push: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          build-args: |
-            GIT_COMMIT_BRANCH=${{ github.head_ref || github.ref_name }}
-            GIT_COMMIT_SHA=${{ env.GIT_COMMIT_SHA }}
-          file: ${{ matrix.dockerfile_path }}
+      id-token: write
+    needs: commit-sha
+    uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
+    with:
+      projects: '[".", "."]'
+      docker-paths: '["pos/sudosos/dashboard", "pos/sudosos/point-of-sale"]'
+      dockerfiles: '["frontend/apps/dashboard/Dockerfile", "frontend/apps/point-of-sale/Dockerfile"]'
+      env-file: ${{ github.ref == 'refs/heads/main' && vars.ENV_FILE_PRODUCTION || github.ref != 'refs/heads/main' && vars.ENV_FILE_DEVELOPMENT || '' }}
+      build-args: |
+        GIT_COMMIT_BRANCH=${{ github.head_ref || github.ref_name }}
+        GIT_COMMIT_SHA=${{ needs.commit-sha.outputs.short }}

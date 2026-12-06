@@ -33,10 +33,9 @@ jobs:
     if: ${{ github.event_name != 'pull_request' }}
     permissions:
       contents: read
-      packages: write
-    uses: GEWIS/actions/.github/workflows/docker-branch-release.yml@v1
+      id-token: write
+    uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
     with:
       projects: '["."]'
-      docker-paths: '["${{ vars.DOCKER_TAG }}"]'
-      github-registry: 'true'
+      docker-paths: '["pos/sudosos/backend"]'
       dockerfile: './backend/Dockerfile'
