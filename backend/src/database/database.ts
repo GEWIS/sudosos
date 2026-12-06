@@ -133,6 +133,8 @@ import {
   AddPurchaseStatisticsToWrapped1794863989728,
 } from '../migrations/1794863989728-add-purchase-statistics-to-wrapped';
 import { AddHighlightsToWrapped1794864319826 } from '../migrations/1794864319826-add-highlights-to-wrapped';
+import AuditLogEntry from '../entity/audit/audit-log-entry';
+import { AuditLog1796569110701 } from '../migrations/1796569110701-audit-log';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -192,6 +194,7 @@ function getDataSourceOptions(): DataSourceOptions {
       AddYearToWrapped1794863168963,
       AddPurchaseStatisticsToWrapped1794863989728,
       AddHighlightsToWrapped1794864319826,
+      AuditLog1796569110701,
     ],
     extra: {
       authPlugins: {
@@ -267,6 +270,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PaymentRequest,
       PaymentRequestAttempt,
       TermsOfServiceAcceptance,
+      AuditLogEntry,
     ],
     subscribers: [
       TransactionSubscriber,

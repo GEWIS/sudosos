@@ -44,6 +44,9 @@ import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
 import { ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
+import sinon from 'sinon';
+import AuditService from '../../../src/service/audit-service';
+import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 
 const { expect, request } = chai;
 
@@ -466,6 +469,21 @@ describe('PayoutRequestController', () => {
       expect(await PayoutRequest.count()).to.equal(countBefore + 1);
     });
 
+    it('should still answer 200 when the audit entry fails to record', async () => {
+      const countBefore = await PayoutRequest.count();
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
+      try {
+        const res = await request(ctx.app)
+          .post('/payoutrequests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(ctx.validPayoutRequestRequest);
+        expect(res.status).to.equal(200);
+      } finally {
+        stub.restore();
+      }
+      expect(await PayoutRequest.count()).to.equal(countBefore + 1);
+    });
+
     it('should return 400 if forId does not exist', async () => {
       const UNKNOWN_USER_ID = 999999;
       const res = await request(ctx.app)
@@ -513,6 +531,15 @@ describe('PayoutRequestController', () => {
       const validation = ctx.specification.validateModel('PayoutRequestResponse', payoutRequest, false, true);
       expect(validation.valid).to.be.true;
       expect(payoutRequest.statuses.length).to.equal(before.payoutRequestStatus.length + 1);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS, entityId: String(id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.changes).to.deep.equal({
+        state: { before: before.payoutRequestStatus[0].state, after: PayoutRequestState.APPROVED },
+      });
     });
 
     it("should return 400 if admin tries to approve someone else's payout request with insufficient balance", async () => {
