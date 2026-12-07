@@ -1,31 +1,60 @@
-# SudoSOS — Claude Code Guidelines
+# SudoSOS — Agent Guidelines
 
-**Last updated:** 2026-10-02
+**Last updated:** 2026-12-07
 
-**Monorepo layout:**
-- `backend/` — Express API, TypeORM, RBAC, TypeScript.
+SudoSOS is GEWIS' point-of-sale and internal financial system. It records purchases, deposits, invoices, payouts, and the audit trail around them. Domain docs live in `backend/docs/content/general/`.
+
+Each `CLAUDE.md` in this repo is a symlink to the `AGENTS.md` next to it. Edit `AGENTS.md`.
+
+---
+
+## Repo Map
+
+- `backend/` — Express API, TypeORM, RBAC, TypeScript. Rules: [backend/AGENTS.md](./backend/AGENTS.md).
 - `frontend/apps/dashboard/` — Admin/seller dashboard (Vue 3, OpenVue, Pinia).
 - `frontend/apps/point-of-sale/` — POS kiosk app.
-- `frontend/lib/common/`, `frontend/lib/themes/` — shared frontend libraries.
+- `frontend/lib/common/`, `frontend/lib/themes/` — shared frontend libraries. Frontend rules: [frontend/AGENTS.md](./frontend/AGENTS.md).
 - `packages/sudosos-client/` — generated API client (`@gewis/sudosos-client`), published to npm.
 
 ---
 
-## Quickstart
+## Commands
+
+**One package manager: `pnpm`.** Install only at the repo root. Never run `npm install` or `yarn` anywhere in this tree.
 
 ```bash
-pnpm bootstrap      # install, env files, JWT key, build libs, seed dev DB
-pnpm dev            # backend :3000 + dashboard :5173
-pnpm dev:pos        # POS :5174
+pnpm bootstrap         # install, env files, JWT key, build libs, seed dev DB
+pnpm dev               # backend :3000 + dashboard :5173
+pnpm dev:pos           # POS :5174
+pnpm generate:client   # regenerate @gewis/sudosos-client from the backend swagger
+                       #   needs Java 11+; only run it when the backend API changed
+pnpm --filter <pkg> <script>   # anything narrower than the root scripts
 ```
 
 Dev logins (from `pnpm bootstrap`'s seed): `admin@sudosos.nl` / `admin` / PIN `0000`, `user@sudosos.nl` / `user` / PIN `1111`.
 
----
+### Verify before committing
 
-## What is SudoSOS?
+```bash
+# Backend
+pnpm backend:lint
+pnpm --filter sudosos-backend exec tsc --noEmit
+pnpm --filter sudosos-backend exec vitest run 'test/unit/controller/foo.ts'   # one file
+pnpm backend:test                                                            # full suite
 
-SudoSOS is GEWIS' point-of-sale and internal financial system. It records purchases, deposits, invoices, payouts, and the audit trail around them. Full domain documentation lives in `backend/docs/content/general/`.
+# Frontend
+pnpm format                                   # Prettier check, as CI runs it
+pnpm frontend:lint
+pnpm --filter sudosos-dashboard type-check    # vue-tsc; or --filter @sudosos/point-of-sale
+```
+
+Lint does not catch duplicate imports from one module in the backend, and only warns in the frontend. Merge them yourself.
+
+### Agent environment notes
+
+- The shell auto-loads nvm; `.nvmrc` pins Node 24. If a command fails with "not found", run `source ~/.zshrc`.
+- `bcrypt` and other native modules built on macOS do not run in a Linux VM. There, verify with `tsc --noEmit` and `pnpm backend:lint`; the test suite runs on the user's machine or in CI.
+- A crashed git operation can leave `.git/index.lock`. If no git process is running, `rm .git/index.lock`.
 
 ---
 
@@ -51,152 +80,78 @@ SudoSOS follows the [AI Contribution Policy](./AI_POLICY.md): AI may write code 
 
 ## GitHub / PR Workflow
 
-- **PR titles**: PR titles are displayed on a screen in a GEWIS room, so they must be **short, human-readable, and complete on their own**. Do **not** use conventional-commit prefixes (`feat:`, `chore:`, etc.) — those belong in commit messages, not PR titles. Start with an imperative verb and write a plain sentence.
+- **PR titles** are shown on a screen in a GEWIS room. Make them **short, human-readable, and complete on their own**. No conventional-commit prefixes (`feat:`, `chore:`); those belong in commit messages. Start with an imperative verb and write a plain sentence.
   - ❌ `chore: remove deprecated non-PoS token endpoints`
   - ✅ `Remove deprecated non-PoS token endpoints`
-- **Do not reply to Copilot review comments** — they are automated feedback. Address findings by fixing code. Only reply to human reviewers.
-- **Resolving Copilot threads**: **Always resolve every Copilot thread after triage** — addressed, hallucination, or skipped nitpick. Copilot is automated noise; we never reply to it, so an open thread communicates nothing and just clutters the review. Resolve via the GitHub GraphQL API — never via `add_reply_to_pull_request_comment`. Use:
+- **Never reply to Copilot review comments.** They are automated. Address findings by fixing code.
+- **Resolve every Copilot thread after triage**: addressed, hallucinated, or skipped nitpick. The `develop` ruleset blocks merging while review threads are open. Resolve via GraphQL, never via `add_reply_to_pull_request_comment`:
   ```bash
   gh api graphql -f query='mutation { resolveReviewThread(input: { threadId: "<THREAD_NODE_ID>" }) { thread { isResolved } } }'
   ```
-  Thread node IDs (e.g. `PRRT_kwDOJ75ivs50YLQG`) come from `get_review_comments` — the `ID` field on each `reviewThread`.
-- **PR template checklist**: Check each item `[x]` if completed or not applicable. Leave `[ ]` only if it genuinely still needs work. **Exception:** never check the **AI Contribution Policy** item, the contributor checks it themselves (see [AI Contribution Policy](#ai-contribution-policy)).
-  - For docs-only PRs: the Test Coverage, Documentation, and Database Changes items can be `[x]` (no new tests needed, docs are the change, no DB migration).
+  Thread node IDs (e.g. `PRRT_kwDOJ75ivs50YLQG`) come from `get_review_comments`: the `ID` field on each `reviewThread`.
+- **Do not reply to human reviewers either.** Tell the user which comments you addressed and how, so they can reply in their own words. Maintainers resolve their own threads.
+- **PR template checklist**: tick `[x]` for each item that is done or not applicable. Leave `[ ]` only if it still needs work. **Exception:** never tick the **AI Contribution Policy** item (see [AI Contribution Policy](#ai-contribution-policy)).
+  - Docs-only PRs: Test Coverage, Documentation, and Database Changes can be `[x]`.
 
 ### Handling PR Feedback
 
 When asked to "go over PR feedback" or "handle PR comments":
 
-1. **Switch to the branch and pull** — `git switch <branch> && git pull` so you have the latest remote state.
-2. **Read all review comments** via GitHub MCP (`pull_request_read` with `get_review_comments`).
-3. **Triage each comment critically** — Copilot can hallucinate or give bad advice. For each comment decide:
+1. `git switch <branch> && git pull` to get the latest remote state.
+2. Read all review comments via GitHub MCP (`pull_request_read` with `get_review_comments`).
+3. Triage each comment critically. Copilot can hallucinate or give bad advice.
    - **Valid & useful** → apply the fix.
-   - **Wrong / hallucinating** → ignore (do not reply to Copilot).
+   - **Wrong / hallucinating** → ignore.
    - **Nitpick but correct** → apply if trivial, skip if noisy.
    - **Out of scope** → skip (pre-existing patterns unrelated to this PR).
-4. **Apply fixes into the correct original commits** — do NOT create a new `fix: apply PR review feedback` commit. Instead, amend the commit where the issue was introduced. A PR should read as a clean story; review feedback is rewriting that story, not appending errata. See [Commit history philosophy](#commit-history-philosophy) below.
-5. **Verify**: `pnpm backend:lint && pnpm --filter sudosos-backend exec tsc --noEmit` (backend) or `pnpm frontend:lint && pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend).
-6. **Force-push** with `--force-with-lease` to the remote branch.
-7. **Resolve every Copilot thread** via `gh api graphql` (`resolveReviewThread` mutation) — addressed, hallucinated, or skipped. Do **not** use `add_reply_to_pull_request_comment` for Copilot threads — resolve only, no reply. Do **not** reply to human reviewer comments either: list for the user which comments were addressed and how, so they can reply in their own words (see [AI Contribution Policy](#ai-contribution-policy)). The maintainer resolves their own threads.
+4. **Fold fixes into the commit that introduced the issue.** Never add a `fix: apply PR review feedback` commit. See [Commit history](#commit-history).
+5. Run the [verify commands](#verify-before-committing) for the area you touched.
+6. Force-push with `--force-with-lease`.
+7. Resolve every Copilot thread. List the human reviewer comments you addressed for the user.
 
 ---
 
 ## Git Workflow
 
-- **Always branch from `develop`** (not `main`).
-- **PR base branch**: Always `develop`.
-- **Branch naming**: `feat/`, `fix/`, `refactor/`, `chore/`, `docs/` prefixes matching semantic commits.
-- **Commit messages**: Use semantic prefixes (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, etc.).
-- **Rebase, always.** Never merge commits. Rebase is the only true git approach.
+- **Branch from `develop`** (not `main`). **PRs target `develop`.**
+- **Branch names** use `feat/`, `fix/`, `refactor/`, `chore/`, `docs/` prefixes, matching the commit types.
+- **Rebase, always.** Never create merge commits.
+- **Force-push only with `--force-with-lease`**, never `--force`. It refuses if the remote has commits you haven't seen.
 
-### Commit history philosophy
+### Commit history
 
-A PR's commit history should tell a clean, logical **story**. Each commit is a self-contained, purposeful step. History can and should be rewritten to maintain this.
+A PR's commits tell a clean, logical **story**. Each commit is a self-contained step. Rewrite history to keep it that way.
 
-**The rule:** if a later change logically belongs to an earlier commit, amend that commit — don't add a new one.
+**The rule:** if a later change logically belongs to an earlier commit, amend that commit. Don't add a new one.
 
-Example of a **clean** PR history:
 ```
 feat: add user export endpoint
 test: add user export tests
 docs: document user export API
 ```
 
-If PR review finds a bug in the `feat` commit, or you realize you missed an edge case — **amend the `feat` commit**, don't append `fix: address PR feedback`. The final history should look identical to the list above, just with better code inside.
-
-Same principle applies during development: if you wrote a `feat` commit, then a `test` commit, then realize the `feat` commit has a bug — go back and fix it in the `feat` commit, not as a new commit.
+If review finds a bug in the `feat` commit, or you missed an edge case while still developing, **amend the `feat` commit**. The final history should match the list above, with better code inside.
 
 ### Rewriting history without interactive rebase
 
-Since `git rebase -i` requires interactive input, use these non-interactive patterns:
+`git rebase -i` needs interactive input. Use these instead:
 
-**Amend the most recent commit:**
 ```bash
+# Amend the most recent commit
 git add <files>
 git commit --amend --no-edit
-```
 
-**Amend an older commit (e.g. 3 commits back):**
-```bash
-# 1. Create a fixup commit
+# Amend an older commit
 git add <files>
 git commit --fixup=<target-commit-sha>
-
-# 2. Auto-squash it into the target commit
 GIT_SEQUENCE_EDITOR=true git rebase --autosquash --autostash <target-commit-sha>~1
-```
 
-The `GIT_SEQUENCE_EDITOR=true` trick skips the interactive editor — it accepts the auto-generated rebase plan as-is, which is exactly what `--autosquash` needs.
-
-**Squash all commits into one:**
-```bash
-git reset --soft HEAD~N   # undo N commits, keep changes staged
+# Squash the last N commits into one
+git reset --soft HEAD~N
 git commit -m "new combined message"
 ```
 
-### Force-push safely
-
-**Always use `--force-with-lease`** over `--force`. This flag refuses if the remote has commits you haven't seen, preventing accidental overwrites of others' work.
-
----
-
-## Environment Setup
-
-**One package manager: `pnpm`.** Install only at the repo root — never run `npm install` or `yarn` anywhere in this tree.
-
-```bash
-pnpm install              # root only, once (or via pnpm bootstrap)
-pnpm backend:test          # backend full suite
-pnpm backend:lint          # backend eslint
-pnpm backend:build         # backend tsc
-pnpm frontend:lint         # all frontend workspaces
-pnpm frontend:build        # client + libs + apps, in topo order
-pnpm generate:client       # regenerate @gewis/sudosos-client from the current backend swagger
-                           #   (needs Java 11+ — only run this when the backend API changed;
-                           #   the generated src/ is committed, so day-to-day work never needs Java)
-pnpm --filter <pkg> <script>   # anything narrower than the above
-```
-
-The shell auto-loads nvm; `.nvmrc` pins Node 24. If a command ever fails with "not found": `source ~/.zshrc`.
-
----
-
-## Code Quality Checklist
-
-Before committing:
-
-- [ ] Run the linter (`pnpm lint` for the whole repo, or `pnpm backend:lint` / `pnpm frontend:lint`).
-- [ ] Check for cascading import cleanup when removing an export (e.g., removing `UserType` from a named import may leave `User` unused too).
-- [ ] Watch for duplicate import statements from the same module.
-- [ ] Type-check: `pnpm --filter sudosos-backend exec tsc --noEmit` (backend) or `pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend apps — swap the filter for `@sudosos/point-of-sale` as needed).
-
----
-
-## Agent Environment Notes
-
-### What works
-
-- `pnpm` (the only package manager in this repo)
-- `git push` / `git fetch` / `git clone`
-- `pnpm lint` (ESLint, backend + frontend)
-- `pnpm format` / `pnpm format:fix` (Prettier, frontend)
-- `pnpm --filter <pkg> exec tsc --noEmit` / `vue-tsc --noEmit`
-- `pnpm backend:test` (backend full suite)
-
-### Native modules
-
-- **`bcrypt` and other native modules** compiled for macOS cannot run in a Linux VM environment.
-  - **Workaround**: Use `tsc --noEmit` and `pnpm backend:lint` for verification. Full test suite must run on your machine or in CI.
-
-### Stale `.git/index.lock`
-
-If a previous git operation crashed, `.git/index.lock` blocks all git commands. Recovery:
-
-```bash
-rm .git/index.lock
-```
-
-Safe to remove if no git process is running.
+`GIT_SEQUENCE_EDITOR=true` accepts the generated rebase plan without opening an editor, which is all `--autosquash` needs.
 
 ---
 
@@ -207,31 +162,46 @@ When editing docs in `backend/docs/content/`:
 - Write short sentences. Prefer concrete nouns (name the controller/service/entity).
 - Use the same domain terms everywhere: "transaction", "transfer", "balance", "revision", "point of sale", "container".
 - Tie claims to something verifiable: an endpoint, an entity, a file path.
-- **`@typedef` JSDoc blocks are load-bearing for Swagger generation** — never remove them from entity files.
+- `@typedef` JSDoc blocks in entity files drive Swagger generation. Never remove them.
 
 ---
 
-## Backend-Specific Patterns
+## Rule Ledger
 
-See **[backend/CLAUDE.md](./backend/CLAUDE.md)** for:
+Every hard rule in the three `AGENTS.md` files, and what enforces it. `prose` means only these docs.
 
-- Domain model recap (with links to full docs)
-- Architecture conventions (service layer, controller layer, entity access, RBAC)
-- Testing patterns (env vars, seeding, known failures)
-- JSDoc & Swagger conventions
-- CLI entry points and the `src/` → `test/` import rule
-- Redis/ioredis patterns
-- Dockerfile best practices
-- Domain-specific gotchas
-
-## Frontend-Specific Patterns
-
-See **[frontend/CLAUDE.md](./frontend/CLAUDE.md)** for:
-
-- Vue composable and component patterns
-- OpenVue conventions (global registration, confirm dialogs)
-- Pinia store patterns and API client bumps
-- i18n/locale handling
-- WebSocket token management
-- Prettier & `.editorconfig` line-ending pitfalls
-- View mode toggle pattern
+| Rule | Enforced by | Where |
+|------|-------------|-------|
+| Use pnpm only; no `yarn.lock` or `package-lock.json` | CI step "No stray lockfiles" | `.github/workflows/backend-ci.yml` (`lint` job) |
+| Commit messages use conventional prefixes (`feat:`, `fix:`, ...) | commitlint on the `commit-msg` hook (local only, not in CI) | `commitlint.config.js`, `.husky/commit-msg` |
+| PR titles are plain imperative sentences, no prefix | prose | this file |
+| Branch from `develop`; PRs target `develop`; branch name prefixes | prose | this file |
+| Rebase, never merge | partial: the repo allows only squash merges, so no merge commit lands on `develop`; rebasing your own branch is prose | GitHub repo settings |
+| Fold review fixes into the commit that introduced the issue | prose | this file |
+| Force-push only with `--force-with-lease` | prose (the `develop` ruleset blocks force-pushes to `develop` itself) | GitHub ruleset |
+| Never reply to Copilot or human review comments | prose | this file |
+| Resolve every Copilot thread | partial: the `develop` ruleset requires all threads resolved before merge | GitHub ruleset |
+| Tick every PR checklist item that is done or not applicable | CI fails while any `[ ]` remains | `.github/workflows/require-checklist.yml` |
+| Never tick the AI Contribution Policy checkbox | prose (`require-checklist.yml` blocks merge until the contributor ticks it) | this file, `AI_POLICY.md` |
+| Never write PR descriptions, issues or replies for the user | prose | this file, `AI_POLICY.md` |
+| No production or GDPR data unless certainly ZDR | prose | this file |
+| Committed API client matches the backend API | CI regenerates and runs `git diff --exit-code packages/sudosos-client/src` | `.github/workflows/backend-ci.yml` (`client-freshness` job) |
+| Keep `@typedef` JSDoc blocks | partial: `swagger:validate` fails on an invalid spec, not on a missing model | `.github/workflows/backend-ci.yml` (`coverage-mariadb`) |
+| Remove imports left unused | `@typescript-eslint/no-unused-vars` | `backend/.eslintrc.js` (via `airbnb-typescript/base`), frontend `@gewis/eslint-config-typescript` |
+| No duplicate imports from one module | partial: `import/no-duplicates` warns in the frontend (does not fail CI); backend is prose | frontend `@gewis/eslint-config-typescript` |
+| Docs: short sentences, consistent domain terms, verifiable claims | prose | this file |
+| `src/` never imports from `test/` | `import/no-restricted-paths` | `backend/.eslintrc.js` |
+| User lookups go through `UserService.getOptions()` | prose. 61 direct `User.find*` calls in `backend/src` skip it: `grep -rnE '\bUser\.(findOne\|find\|findOneBy\|findBy)\(' backend/src \| grep -v getOptions` | `backend/AGENTS.md` |
+| Services return entities; controllers return DTOs; business rules in services | prose | `backend/AGENTS.md` |
+| RBAC field gating in controllers via `roleManager.can()` | prose | `backend/AGENTS.md` |
+| Money as integers (Dinero), no floats | prose | `backend/AGENTS.md` |
+| Soft-delete financial records | prose | `backend/AGENTS.md` |
+| Unique role names across `RbacSeeder.seed()` calls | unique column on `Role.name`; the test fails on insert | `backend/src/entity/rbac/role.ts` |
+| No local imports of OpenVue components in `.vue` files | `no-restricted-syntax` | `frontend/apps/*/eslint.config.js` |
+| Register new OpenVue components in `src/main.ts` (dashboard: also `.storybook/registerOpenVue.ts`) | prose | `frontend/AGENTS.md` |
+| One `ConfirmDialog` per group, outside loops | prose | `frontend/AGENTS.md` |
+| Locale files stay in sync; search before adding an i18n key | partial: `@intlify/vue-i18n` rules (`no-missing-keys-in-other-locales`, `no-duplicate-keys-in-locale`, `no-unused-keys`) and `scripts/check-translations.js` check consistency; searching first is prose | `frontend/apps/dashboard/eslint.config.js`, `.github/workflows/frontend-ci.yml` |
+| Frontend formatted with Prettier, LF line endings | `pnpm format` (`prettier --check frontend`) in CI; lint-staged runs `prettier --write` on commit | `.github/workflows/frontend-ci.yml`, root `package.json` |
+| Frontend type-checks per app | each app's `type-check` script, run by `pnpm frontend:build` in CI | `.github/workflows/frontend-ci.yml` |
+| Reload from the server after API mutations | prose | `frontend/AGENTS.md` |
+| socket.io auth uses a `getToken` callback | prose | `frontend/AGENTS.md` |
