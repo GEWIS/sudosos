@@ -483,7 +483,7 @@ describe('WrappedService', (): void => {
       expect((await wrappedOf(ctx.bob)).topUpCount).to.equal(0);
     });
 
-    it('should rank organ members among the sellers of their organ', async () => {
+    it('should rank the sellers of an organ', async () => {
       await buy(ctx.carol, new Date(YEAR, 4, 1, 21), [[ctx.beer, 1], [ctx.snack, 1]], { createdBy: ctx.alice });
       await buy(ctx.carol, new Date(YEAR, 4, 1, 22), [[ctx.beer, 1]], { createdBy: ctx.bob });
       await buy(ctx.carol, new Date(YEAR, 4, 1, 23), [[ctx.beer, 1]], { createdBy: ctx.bob });
@@ -506,6 +506,27 @@ describe('WrappedService', (): void => {
       expect(bob.turnoverCreated.amount).to.equal(200);
       expect(bob.customersServed).to.equal(1);
       expect(bob.sellerCount).to.equal(2);
+    });
+
+    it('should only count transactions rung up for others at points of sale without authentication', async () => {
+      const membership = { userId: ctx.carol.id, organId: ctx.bar.organ.id };
+      const index = (await OrganMembership.findOneByOrFail(membership)).index;
+      await OrganMembership.delete(membership);
+
+      try {
+        await buy(ctx.carol, new Date(YEAR, 4, 1, 21), [[ctx.beer, 1]]);
+        await buy(ctx.alice, new Date(YEAR, 4, 1, 12), [[ctx.beer, 1]], { createdBy: ctx.carol, shop: ctx.fridge });
+        await update();
+        expect((await wrappedOf(ctx.carol)).organs).to.be.empty;
+
+        await buy(ctx.alice, new Date(YEAR, 4, 2, 21), [[ctx.beer, 2]], { createdBy: ctx.carol });
+        await update({ ids: [ctx.carol.id] });
+        const organs = (await wrappedOf(ctx.carol)).organs;
+        expect(organs.map((o) => [o.organId, o.transactionsCreated, o.customersServed, o.turnoverCreated.getAmount()]))
+          .to.deep.equal([[ctx.bar.organ.id, 1, 1, 200]]);
+      } finally {
+        await OrganMembership.save(Object.assign(new OrganMembership(), { ...membership, index }));
+      }
     });
 
     it('should replace the organ rankings of the requested users', async () => {

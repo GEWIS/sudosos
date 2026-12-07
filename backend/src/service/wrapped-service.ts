@@ -21,7 +21,7 @@ import { EntityManager, EntityTarget, In, ObjectLiteral, SelectQueryBuilder } fr
 import WrappedResponse from '../controller/response/wrapped-response';
 import WithManager from '../database/with-manager';
 import Wrapped, { WrappedProduct } from '../entity/wrapped';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import Transaction from '../entity/transactions/transaction';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
@@ -30,7 +30,6 @@ import Product from '../entity/product/product';
 import ProductRevision from '../entity/product/product-revision';
 import ProductCategory from '../entity/product/product-category';
 import ProductImage from '../entity/file/product-image';
-import OrganMembership from '../entity/organ/organ-membership';
 import WrappedOrganMember from '../entity/wrapped/wrapped-organ-member';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
@@ -108,6 +107,17 @@ interface Seller {
   transactionCount: number;
   turnover: number;
   customerCount: number;
+}
+
+/**
+ * Raw sales of one seller at the points of sale of one organ.
+ */
+interface SellerSales {
+  organId: number;
+  sellerId: number;
+  transactionCount: string;
+  customerCount: string;
+  turnover: string;
 }
 
 const isEligible = (alias: string) => `${alias}.deleted = 0 AND ${alias}.active = 1 AND ${alias}.extensiveDataProcessing = 1`;
@@ -551,16 +561,11 @@ export default class WrappedService extends WithManager {
   }
 
   /**
-   * Rank each organ member among everyone who rang up transactions at the points of sale of their organ.
+   * Rank everyone who rang up transactions for others at the cashier points of sale of an organ, those without
+   * authentication. Self-service points of sale and one's own purchases do not count as helping the organ.
+   * Memberships play no part, so members who left during the year keep what they contributed.
    */
   private async computeOrganMembers(period: Period, ids?: number[]): Promise<WrappedOrganMember[]> {
-    const membershipQuery = this.manager.createQueryBuilder(OrganMembership, 'membership')
-      .select('membership.userId', 'userId')
-      .addSelect('membership.organId', 'organId');
-    if (ids) membershipQuery.where('membership.userId IN (:...ids)', { ids });
-    const memberships = await membershipQuery.getRawMany<{ userId: number, organId: number }>();
-    if (memberships.length === 0) return [];
-
     const sales = await this.manager.createQueryBuilder(Transaction, 't')
       .select('pos.ownerId', 'organId')
       .addSelect('t.createdById', 'sellerId')
@@ -568,16 +573,23 @@ export default class WrappedService extends WithManager {
       .addSelect('COUNT(DISTINCT t.fromId)', 'customerCount')
       .addSelect('SUM(str.amount * pr.priceInclVat)', 'turnover')
       .innerJoin(PointOfSale, 'pos', 'pos.id = t.pointOfSalePointOfSaleId')
-      .innerJoin(User, 'organ', 'organ.id = pos.ownerId AND organ.active = 1')
+      .innerJoin(
+        PointOfSaleRevision, 'posr',
+        'posr.pointOfSaleId = t.pointOfSalePointOfSaleId AND posr.revision = t.pointOfSaleRevision '
+        + 'AND posr.useAuthentication = 0',
+      )
+      .innerJoin(User, 'organ', 'organ.id = pos.ownerId AND organ.active = 1 AND organ.type = :organType', {
+        organType: UserType.ORGAN,
+      })
       .innerJoin(User, 'seller', `seller.id = t.createdById AND ${isEligible('seller')}`)
       .innerJoin(SubTransaction, 'st', 'st.transactionId = t.id')
       .innerJoin(SubTransactionRow, 'str', 'str.subTransactionId = st.id')
       .innerJoin(ProductRevision, 'pr', 'pr.productId = str.productProductId AND pr.revision = str.productRevision')
       .where('t.createdAt >= :start AND t.createdAt < :end', { start: period.start, end: period.end })
-      .andWhere('pos.ownerId IN (:...organIds)', { organIds: [...new Set(memberships.map((m) => m.organId))] })
+      .andWhere('t.fromId <> t.createdById')
       .groupBy('pos.ownerId')
       .addGroupBy('t.createdById')
-      .getRawMany<{ organId: number, sellerId: number, transactionCount: string, customerCount: string, turnover: string }>();
+      .getRawMany<SellerSales>();
 
     const sellersByOrgan = new Map<number, Seller[]>();
     for (const sale of sales) {
@@ -594,14 +606,12 @@ export default class WrappedService extends WithManager {
     const ordinal = (sellers: Seller[], seller: Seller, key: 'transactionCount' | 'turnover') => sellers
       .filter((other) => other[key] > seller[key] || (other[key] === seller[key] && other.sellerId < seller.sellerId))
       .length;
+    const requested = ids && new Set(ids);
 
-    return memberships.flatMap(({ userId, organId }): WrappedOrganMember[] => {
-      const sellers = sellersByOrgan.get(organId) ?? [];
-      const seller = sellers.find((s) => s.sellerId === userId);
-      if (!seller) return [];
-
-      return [Object.assign(new WrappedOrganMember(), {
-        userId,
+    return [...sellersByOrgan].flatMap(([organId, sellers]) => sellers
+      .filter((seller) => !requested || requested.has(seller.sellerId))
+      .map((seller) => Object.assign(new WrappedOrganMember(), {
+        userId: seller.sellerId,
         year: period.year,
         organId,
         ordinalTransactionCreated: ordinal(sellers, seller, 'transactionCount'),
@@ -610,8 +620,7 @@ export default class WrappedService extends WithManager {
         turnoverCreated: toDinero(seller.turnover),
         customersServed: seller.customerCount,
         sellerCount: sellers.length,
-      })];
-    });
+      })));
   }
 
   private static async insertRows<T extends ObjectLiteral>(manager: EntityManager, entity: EntityTarget<T>, rows: T[]) {
