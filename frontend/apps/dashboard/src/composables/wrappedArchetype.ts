@@ -34,16 +34,20 @@ export function useWrappedArchetype(wrapped: () => WrappedResponse): ComputedRef
       {
         fits: monsters >= MONSTER_SJAARS_COUNT,
         title: t('components.wrapped.archetype.monsterSjaars.title'),
-        description: t('components.wrapped.archetype.monsterSjaars.description', {
-          count: monsters.toLocaleString(locale.value),
-        }),
+        description: t(
+          'components.wrapped.archetype.monsterSjaars.description',
+          { count: monsters.toLocaleString(locale.value) },
+          monsters,
+        ),
       },
       {
         fits: rungUp > transactionCount,
         title: t('components.wrapped.archetype.bartender.title'),
-        description: t('components.wrapped.archetype.bartender.description', {
-          count: rungUp.toLocaleString(locale.value),
-        }),
+        description: t(
+          'components.wrapped.archetype.bartender.description',
+          { count: rungUp.toLocaleString(locale.value) },
+          rungUp,
+        ),
       },
       {
         fits: alcoholicItemCount === 0,
@@ -53,12 +57,16 @@ export function useWrappedArchetype(wrapped: () => WrappedResponse): ComputedRef
       {
         fits: distinctProducts >= 15,
         title: t('components.wrapped.archetype.explorer.title'),
-        description: t('components.wrapped.archetype.explorer.description', { count: distinctProducts }),
+        description: t(
+          'components.wrapped.archetype.explorer.description',
+          { count: distinctProducts },
+          distinctProducts,
+        ),
       },
       {
         fits: days >= 100,
         title: t('components.wrapped.archetype.regular.title'),
-        description: t('components.wrapped.archetype.regular.description', { days }),
+        description: t('components.wrapped.archetype.regular.description', { days }, days),
       },
       {
         fits: daytimeTransactionCount >= 0.6 * transactionCount,

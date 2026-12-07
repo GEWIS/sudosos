@@ -43,7 +43,9 @@
       "products": {
         "title": "Je topproducten",
         "bought": "{count} keer gekocht",
-        "variety": "In totaal kocht je {items} items, {products} verschillende producten."
+        "variety": "In totaal kocht je {items} van {products}.",
+        "items": "{count} item | {count} items",
+        "products": "{count} product | {count} verschillende producten"
       },
       "totalSpent": {
         "intro": "In {year} gaf je in totaal",
@@ -86,11 +88,11 @@
         "title": "Dat alles maakt jou",
         "bartender": {
           "title": "De Barman",
-          "description": "Je sloeg {count} transacties aan voor anderen, meer dan je er zelf deed."
+          "description": "Je sloeg {count} transactie aan voor anderen, meer dan je er zelf deed. | Je sloeg {count} transacties aan voor anderen, meer dan je er zelf deed."
         },
         "monsterSjaars": {
           "title": "De Monster Sjaars",
-          "description": "Je kocht dit jaar {count} Monsters. Wie heeft er nou slaap nodig?"
+          "description": "Je kocht dit jaar {count} Monster. Wie heeft er nou slaap nodig? | Je kocht dit jaar {count} Monsters. Wie heeft er nou slaap nodig?"
         },
         "driver": {
           "title": "De Bob",
@@ -98,11 +100,11 @@
         },
         "explorer": {
           "title": "De Ontdekker",
-          "description": "Je probeerde {count} verschillende producten."
+          "description": "Je probeerde {count} product. | Je probeerde {count} verschillende producten."
         },
         "regular": {
           "title": "De Stamgast",
-          "description": "Je kocht iets op {days} verschillende dagen."
+          "description": "Je kocht iets op {days} dag. | Je kocht iets op {days} verschillende dagen."
         },
         "daytimer": {
           "title": "De Dagjesmens",
@@ -122,9 +124,11 @@
         "sellerRank": "Je was hun {rank} verkoper!",
         "rank": "nummer {rank}",
         "title": "Je organen",
-        "summary": "{turnover} uit {transactions} transacties",
+        "summary": "{turnover} uit {transactions}",
         "topShare": "Je zat in hun {top} van verkopers!",
-        "totals": "Je sloeg {transactions} transacties aan voor {customers} klanten, goed voor {turnover}."
+        "totals": "Je sloeg {transactions} aan voor {customers}, goed voor {turnover}.",
+        "transactions": "{count} transactie | {count} transacties",
+        "customers": "{count} klant | {count} klanten"
       },
       "quiet": {
         "title": "Een rustig jaar",

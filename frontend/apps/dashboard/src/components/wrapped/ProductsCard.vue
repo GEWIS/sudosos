@@ -34,10 +34,10 @@
         tag="p"
       >
         <template #items>
-          <span class="font-bold">{{ wrapped.itemCount.toLocaleString(locale) }}</span>
+          <WrappedCount :count="wrapped.itemCount" keypath="components.wrapped.products.items" />
         </template>
         <template #products>
-          <span class="font-bold">{{ wrapped.distinctProducts.toLocaleString(locale) }}</span>
+          <WrappedCount :count="wrapped.distinctProducts" keypath="components.wrapped.products.products" />
         </template>
       </i18n-t>
     </div>
@@ -47,6 +47,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import type { WrappedResponse } from '@gewis/sudosos-client';
+import WrappedCount from '@/components/wrapped/WrappedCount.vue';
 import { useCardReveal } from '@/composables/wrappedCard';
 import { getProductImageSrcFromString } from '@/utils/urlUtils';
 
