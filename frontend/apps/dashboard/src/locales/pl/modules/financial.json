@@ -131,6 +131,7 @@
         "invoice": {
           "reference": "Tytuł",
           "settings": "Ustawienia",
+          "details": "Szczegóły faktury",
           "addressing": "Adresowanie",
           "addressee": "Adresat",
           "attention": "Uwaga",

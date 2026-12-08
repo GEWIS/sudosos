@@ -149,6 +149,7 @@
         "invoice": {
           "reference": "Referentie",
           "settings": "Instellingen",
+          "details": "Factuurgegevens",
           "addressing": "Adressering",
           "addressee": "Geadresseerde",
           "attention": "Ter attentie van",

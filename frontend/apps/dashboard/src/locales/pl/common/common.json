@@ -140,7 +140,8 @@
         "scanNotStarted": "Skanowanie NFC nie zostało rozpoczęte, sprawdź uprawnienia dotyczące NFC.",
         "desktopUnsupported": "Skanowanie NFC można wykonać tylko za pomocą telefonu komórkowego.",
         "androidUnsupported": "Tylko przeglądarka Chrome obsługuje Web NFC.",
-        "iosUnsupported": "System iOS nie obsługuje Web NFC."
+        "iosUnsupported": "System iOS nie obsługuje Web NFC.",
+        "saveFailed": "Nie udało się zapisać zmian."
       },
       "canceled": "Anulowano",
       "reject": {

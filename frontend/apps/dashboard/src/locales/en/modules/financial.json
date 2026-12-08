@@ -131,6 +131,7 @@
         "invoice": {
           "reference": "Reference",
           "settings": "Settings",
+          "details": "Invoice details",
           "addressing": "Addressing",
           "addressee": "Addressee",
           "attention": "Attention",
