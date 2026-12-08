@@ -48,10 +48,10 @@
         tag="h3"
       >
         <template #transactions>
-          <span class="font-bold">{{ organ.transactionsCreated.toLocaleString(locale) }}</span>
+          <WrappedCount :count="organ.transactionsCreated" keypath="components.wrapped.organs.transactions" />
         </template>
         <template #customers>
-          <span class="font-bold">{{ organ.customersServed.toLocaleString(locale) }}</span>
+          <WrappedCount :count="organ.customersServed" keypath="components.wrapped.organs.customers" />
         </template>
         <template #turnover>
           <span class="font-bold">{{ formatDineroObject(organ.turnoverCreated) }}</span>
@@ -66,6 +66,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { WrappedOrganMemberResponse } from '@gewis/sudosos-client';
 import WrappedConfetti from '@/components/wrapped/WrappedConfetti.vue';
+import WrappedCount from '@/components/wrapped/WrappedCount.vue';
 import { useCardReveal } from '@/composables/wrappedCard';
 import { formatDineroObject } from '@/utils/formatterUtils';
 import { organName } from '@/utils/wrappedUtils';
@@ -77,7 +78,7 @@ const props = defineProps<{
   dark: boolean;
 }>();
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 const PODIUM = 3;
 

@@ -51,9 +51,11 @@
  * - `fineCount` and `fineTotal`: the fines handed out to the user.
  * - `syncedFrom` and `syncedTo`: the start of the year and the time of the last update.
  *
- * A {@link WrappedOrganMember} row ranks the user among the sellers of an organ they are a member
- * of, by transactions and by turnover. 0 is first place. It also holds the transactions, turnover
- * and distinct customers the user rang up for that organ.
+ * A {@link WrappedOrganMember} row ranks the user among the sellers of an organ, by transactions
+ * and by turnover. 0 is first place. It also holds the transactions, turnover and distinct
+ * customers the user rang up for that organ. Only transactions rung up for someone else at a point
+ * of sale without authentication, a cashier bar, count. Memberships play no part: they keep no
+ * history, and members who left during the year still helped the organ.
  *
  * ### Updates
  * `src/cron.ts` updates all rows every night at 01:45 in December, and once more on January 1st at

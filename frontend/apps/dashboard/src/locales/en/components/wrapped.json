@@ -43,7 +43,9 @@
       "products": {
         "title": "Your top products",
         "bought": "Bought {count} time | Bought {count} times",
-        "variety": "In total you bought {items} items, {products} different products."
+        "variety": "In total you bought {items} of {products}.",
+        "items": "{count} item | {count} items",
+        "products": "{count} product | {count} different products"
       },
       "totalSpent": {
         "intro": "In {year}, you spent a total of",
@@ -86,11 +88,11 @@
         "title": "All of that makes you",
         "bartender": {
           "title": "The Bartender",
-          "description": "You rang up {count} transactions for others, more than you made yourself."
+          "description": "You rang up {count} transaction for others, more than you made yourself. | You rang up {count} transactions for others, more than you made yourself."
         },
         "monsterSjaars": {
           "title": "The Monster Sjaars",
-          "description": "You bought {count} Monsters this year. Who needs sleep anyway?"
+          "description": "You bought {count} Monster this year. Who needs sleep anyway? | You bought {count} Monsters this year. Who needs sleep anyway?"
         },
         "driver": {
           "title": "The Designated Driver",
@@ -98,11 +100,11 @@
         },
         "explorer": {
           "title": "The Explorer",
-          "description": "You tried {count} different products."
+          "description": "You tried {count} product. | You tried {count} different products."
         },
         "regular": {
           "title": "The Regular",
-          "description": "You bought something on {days} different days."
+          "description": "You bought something on {days} day. | You bought something on {days} different days."
         },
         "daytimer": {
           "title": "The Daytimer",
@@ -122,9 +124,11 @@
         "sellerRank": "You were their {rank} seller!",
         "rank": "number {rank}",
         "title": "Your organs",
-        "summary": "{turnover} from {transactions} transactions",
+        "summary": "{turnover} from {transactions}",
         "topShare": "You were in their {top} of sellers!",
-        "totals": "You rang up {transactions} transactions for {customers} customers, good for {turnover}."
+        "totals": "You rang up {transactions} for {customers}, good for {turnover}.",
+        "transactions": "{count} transaction | {count} transactions",
+        "customers": "{count} customer | {count} customers"
       },
       "quiet": {
         "title": "A quiet year",

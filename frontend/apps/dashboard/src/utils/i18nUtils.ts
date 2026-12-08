@@ -1,4 +1,4 @@
-import { createI18n } from 'vue-i18n';
+import { createI18n, type PluralizationRule } from 'vue-i18n';
 import { setLocale } from 'yup';
 import admin_en from '../locales/en/modules/admin.json';
 import common_en from '../locales/en/common/common.json';
@@ -33,7 +33,20 @@ import footer_pl from '../locales/pl/components/footer.json';
 import general_pl from '../locales/pl/components/general.json';
 import wrapped_pl from '../locales/pl/components/wrapped.json';
 
+/**
+ * Polish has a form for one, for few (2-4, 22-24, …, but not 12-14) and for many. Messages with three forms use
+ * these; messages with fewer keep the default choice.
+ */
+const polishPluralRule: PluralizationRule = (choice, choicesLength, defaultRule) => {
+  const count = Math.abs(choice);
+  if (choicesLength !== 3) return defaultRule!(choice, choicesLength);
+  if (count === 1) return 0;
+  const tens = count % 100;
+  return count % 10 >= 2 && count % 10 <= 4 && (tens < 12 || tens > 14) ? 1 : 2;
+};
+
 const i18n = createI18n({
+  pluralRules: { pl: polishPluralRule },
   locale: localStorage.getItem('locale') || 'en',
   fallbackLocale: 'en',
   legacy: false,

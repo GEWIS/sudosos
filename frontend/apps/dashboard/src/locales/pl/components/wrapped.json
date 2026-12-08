@@ -23,7 +23,7 @@
       },
       "transactions": {
         "intro": "W {year} roku liczba Twoich transakcji to",
-        "unit": "transakcja | transakcji",
+        "unit": "transakcja | transakcje | transakcji",
         "more": "o {count} więcej niż rok temu",
         "fewer": "o {count} mniej niż rok temu",
         "same": "Dokładnie tyle samo co rok temu",
@@ -43,7 +43,9 @@
       "products": {
         "title": "Twoje ulubione produkty",
         "bought": "Liczba zakupów: {count}",
-        "variety": "Łącznie kupione sztuki: {items}, różne produkty: {products}."
+        "variety": "Łącznie kupione sztuki: {items}, różne produkty: {products}.",
+        "items": "{count}",
+        "products": "{count}"
       },
       "totalSpent": {
         "intro": "W {year} roku wydałeś łącznie",
@@ -73,7 +75,7 @@
       },
       "round": {
         "title": "Twoja największa kolejka",
-        "items": "sztuka | sztuk",
+        "items": "sztuka | sztuki | sztuk",
         "details": "w jednej transakcji, za {amount}"
       },
       "balance": {
@@ -124,7 +126,9 @@
         "title": "Twoje organy",
         "summary": "{turnover}, transakcje: {transactions}",
         "topShare": "Byłeś w {top} ich sprzedawców!",
-        "totals": "Nabite transakcje: {transactions}, obsłużeni klienci: {customers}, obrót: {turnover}."
+        "totals": "Nabite transakcje: {transactions}, obsłużeni klienci: {customers}, obrót: {turnover}.",
+        "transactions": "{count}",
+        "customers": "{count}"
       },
       "quiet": {
         "title": "Spokojny rok",
