@@ -1,0 +1,19 @@
+{
+  "name": "@sudosos/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings 0 drivers fixtures specs playwright.config.ts",
+    "test": "playwright test",
+    "build": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "catalog:",
+    "@sudosos/eslint-config": "workspace:*",
+    "@types/node": "^24.19.4",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

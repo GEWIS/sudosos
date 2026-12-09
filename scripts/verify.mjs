@@ -1,0 +1,258 @@
+#!/usr/bin/env node
+/**
+ * Isolated runtime verification CLI (`pnpm verify`) per deslop-repo Mode 4.
+ *
+ * Lifecycle:
+ *   1. Isolate: temp SQLite DB + temp RSA JWT key + dedicated ports (never touches dev DB).
+ *   2. Launch:  reset + dev-seed via Scenario CLI, boot backend + apps/{wallet,pos,backoffice}.
+ *   3. Doctor:  confirm backend `/v1/ping`, real admin local auth, and HTTP 200 on every app.
+ *   4. Drive:   run Playwright behavioral specs against live apps & backend.
+ *   5. Evidence: write report + screenshots into `e2e/proof/<runId>/`.
+ *   6. Cleanup: kill only processes started by this run and delete scratch DB; preserve proof.
+ *
+ * Usage:
+ *   pnpm verify                      # run all Playwright specs in e2e/specs/
+ *   pnpm verify smoke/harness        # run one slice or spec path
+ *   pnpm verify doctor               # launch + health/auth/seed check only, then clean up
+ */
+
+import { spawn, execFile } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(scriptDir, '..');
+const backendDir = path.join(repoRoot, 'backend');
+const e2eDir = path.join(repoRoot, 'e2e');
+const tsNodeBin = path.join(backendDir, 'node_modules', '.bin', 'ts-node');
+const playwrightBin = path.join(e2eDir, 'node_modules', '.bin', 'playwright');
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      if (!addr || typeof addr === 'string') {
+        server.close(() => reject(new Error('Failed to acquire free TCP port')));
+        return;
+      }
+      const { port } = addr;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitForHttp(url, label, timeoutMs = 45_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = 'not started';
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+      lastError = `HTTP ${res.status}`;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error(`Timed out waiting for ${label} at ${url} (last: ${lastError})`);
+}
+
+async function runDoctor({ backendUrl, walletUrl, posUrl, backofficeUrl }) {
+  const pingRes = await fetch(`${backendUrl}/ping`);
+  if (!pingRes.ok) {
+    throw new Error(`Doctor failed: GET ${backendUrl}/ping returned ${pingRes.status}`);
+  }
+
+  const loginRes = await fetch(`${backendUrl}/authentication/local`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountMail: 'admin@sudosos.nl', password: 'admin' }),
+  });
+  if (!loginRes.ok) {
+    throw new Error(`Doctor failed: dev-seed admin login returned ${loginRes.status}`);
+  }
+  const auth = await loginRes.json();
+  if (!auth.token) {
+    throw new Error('Doctor failed: admin login response missing JWT token');
+  }
+
+  for (const [name, url] of [
+    ['wallet', walletUrl],
+    ['pos', posUrl],
+    ['backoffice', backofficeUrl],
+  ]) {
+    const appRes = await fetch(url);
+    if (!appRes.ok) {
+      throw new Error(`Doctor failed: ${name} at ${url} returned ${appRes.status}`);
+    }
+  }
+}
+
+async function main() {
+  const rawArgs = process.argv.slice(2);
+  const doctorOnly = rawArgs[0] === 'doctor';
+  const targetArgs = doctorOnly ? [] : rawArgs;
+
+  const runId = new Date().toISOString().replace(/[:.]/g, '-');
+  const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-verify-'));
+  const dbPath = path.join(scratchDir, 'verify.sqlite');
+  const jwtKeyPath = path.join(scratchDir, 'jwt.key');
+  const proofDir = path.join(e2eDir, 'proof', runId);
+  fs.mkdirSync(path.join(proofDir, 'screenshots'), { recursive: true });
+
+  const { privateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  fs.writeFileSync(jwtKeyPath, privateKey, { mode: 0o600 });
+
+  const [backendPort, wsPort, walletPort, posPort, backofficePort] = await Promise.all([
+    getFreePort(),
+    getFreePort(),
+    getFreePort(),
+    getFreePort(),
+    getFreePort(),
+  ]);
+
+  const backendOrigin = `http://127.0.0.1:${backendPort}`;
+  const backendUrl = `${backendOrigin}/v1`;
+  const walletUrl = `http://127.0.0.1:${walletPort}`;
+  const posUrl = `http://127.0.0.1:${posPort}`;
+  const backofficeUrl = `http://127.0.0.1:${backofficePort}/backoffice/`;
+
+  const backendEnv = {
+    ...process.env,
+    NODE_ENV: 'development',
+    NODE_NO_WARNINGS: '1',
+    HTTP_PORT: String(backendPort),
+    WEBSOCKET_PORT: String(wsPort),
+    API_HOST: `127.0.0.1:${backendPort}`,
+    API_BASEPATH: '/v1',
+    URL: walletUrl,
+    TYPEORM_CONNECTION: 'better-sqlite3',
+    TYPEORM_DATABASE: dbPath,
+    JWT_KEY_PATH: jwtKeyPath,
+    FILE_STORAGE_METHOD: 'disk',
+    STRIPE_PUBLIC_KEY: process.env.STRIPE_PUBLIC_KEY ?? 'pk_test_sudosos_verify',
+    STRIPE_PRIVATE_KEY: process.env.STRIPE_PRIVATE_KEY ?? 'sk_test_sudosos_verify',
+    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec_sudosos_verify',
+    STRIPE_RETURN_URL: process.env.STRIPE_RETURN_URL ?? `${walletUrl}/`,
+    LOG_LEVEL: 'error',
+  };
+
+  const spawned = [];
+  let cleaningUp = false;
+  const logFile = fs.openSync(path.join(proofDir, 'services.log'), 'a');
+
+  function startChild(label, command, args, options) {
+    const child = spawn(command, args, {
+      ...options,
+      stdio: ['ignore', logFile, logFile],
+    });
+    child.on('exit', (code, signal) => {
+      if (!cleaningUp && code !== null && code !== 0 && signal !== 'SIGTERM' && signal !== 'SIGKILL') {
+        process.stderr.write(`[verify] ${label} exited unexpectedly (code ${code})\n`);
+      }
+    });
+    spawned.push(child);
+    return child;
+  }
+
+  async function cleanup() {
+    cleaningUp = true;
+    for (const child of spawned) {
+      if (!child.killed && child.exitCode === null) {
+        child.kill('SIGTERM');
+      }
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    for (const child of spawned) {
+      if (!child.killed && child.exitCode === null) {
+        child.kill('SIGKILL');
+      }
+    }
+    fs.closeSync(logFile);
+    fs.rmSync(scratchDir, { recursive: true, force: true });
+  }
+
+  let exitCode = 0;
+  try {
+    process.stdout.write(`[verify] seeding isolated SQLite DB (${dbPath})...\n`);
+    await execFileAsync(tsNodeBin, ['-T', 'cli/scenario.ts', 'reset'], {
+      cwd: backendDir,
+      env: backendEnv,
+    });
+
+    process.stdout.write(`[verify] launching backend (${backendUrl}) and apps...\n`);
+    startChild('backend', tsNodeBin, ['-T', 'src/index.ts'], {
+      cwd: backendDir,
+      env: backendEnv,
+    });
+
+    for (const [name, appDir, port] of [
+      ['wallet', path.join(repoRoot, 'apps', 'wallet'), walletPort],
+      ['pos', path.join(repoRoot, 'apps', 'pos'), posPort],
+      ['backoffice', path.join(repoRoot, 'apps', 'backoffice'), backofficePort],
+    ]) {
+      const viteBin = path.join(appDir, 'node_modules', '.bin', 'vite');
+      startChild(name, viteBin, ['--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+        cwd: appDir,
+        env: {
+          ...process.env,
+          VITE_API_TARGET: backendOrigin,
+        },
+      });
+    }
+
+    await Promise.all([
+      waitForHttp(`${backendUrl}/ping`, 'backend'),
+      waitForHttp(walletUrl, 'wallet'),
+      waitForHttp(posUrl, 'pos'),
+      waitForHttp(backofficeUrl, 'backoffice'),
+    ]);
+
+    process.stdout.write('[verify] running doctor checks (ping, admin login, app readiness)...\n');
+    await runDoctor({ backendUrl, walletUrl, posUrl, backofficeUrl });
+    process.stdout.write('[verify] doctor OK\n');
+
+    if (!doctorOnly) {
+      const pwArgs = ['test', ...targetArgs];
+      process.stdout.write(`[verify] running Playwright (${pwArgs.join(' ')})...\n`);
+      exitCode = await new Promise((resolve) => {
+        const pw = spawn(playwrightBin, pwArgs, {
+          cwd: e2eDir,
+          stdio: 'inherit',
+          env: {
+            ...backendEnv,
+            VERIFY_BACKEND_URL: backendUrl,
+            VERIFY_WALLET_URL: walletUrl,
+            VERIFY_POS_URL: posUrl,
+            VERIFY_BACKOFFICE_URL: backofficeUrl,
+            VERIFY_PROOF_DIR: proofDir,
+          },
+        });
+        pw.on('exit', (code) => resolve(code ?? 1));
+      });
+    }
+  } catch (err) {
+    exitCode = 1;
+    process.stderr.write(`[verify] error: ${err instanceof Error ? err.message : String(err)}\n`);
+  } finally {
+    await cleanup();
+  }
+
+  process.stdout.write(`[verify] proof saved to ${proofDir}\n`);
+  process.exit(exitCode);
+}
+
+main();

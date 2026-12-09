@@ -1,0 +1,4 @@
+proof/
+.tmp/
+test-results/
+playwright-report/

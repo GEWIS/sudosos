@@ -1,0 +1,172 @@
+import { execFile } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+const fixturesDir = path.dirname(fileURLToPath(import.meta.url));
+const e2eDir = path.resolve(fixturesDir, '..');
+const repoRoot = path.resolve(e2eDir, '..');
+const backendDir = path.join(repoRoot, 'backend');
+const tsNodeBin = path.join(backendDir, 'node_modules', '.bin', 'ts-node');
+
+export interface VerifyEnvironment {
+  backendUrl: string;
+  walletUrl: string;
+  posUrl: string;
+  backofficeUrl: string;
+  proofDir: string;
+}
+
+export function getVerifyEnv(): VerifyEnvironment {
+  return {
+    backendUrl: process.env.VERIFY_BACKEND_URL ?? 'http://127.0.0.1:3100/v1',
+    walletUrl: process.env.VERIFY_WALLET_URL ?? 'http://127.0.0.1:5373',
+    posUrl: process.env.VERIFY_POS_URL ?? 'http://127.0.0.1:5374',
+    backofficeUrl: process.env.VERIFY_BACKOFFICE_URL ?? 'http://127.0.0.1:5375/backoffice/',
+    proofDir: process.env.VERIFY_PROOF_DIR ?? path.join(e2eDir, 'proof', 'latest'),
+  };
+}
+
+export async function runScenario<T>(args: string[]): Promise<T> {
+  const { stdout } = await execFileAsync(tsNodeBin, ['-T', 'cli/scenario.ts', ...args], {
+    cwd: backendDir,
+    env: {
+      ...process.env,
+      NODE_NO_WARNINGS: '1',
+    },
+    maxBuffer: 10 * 1024 * 1024,
+  });
+
+  const lines = stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  const lastLine = lines.at(-1);
+  if (!lastLine) {
+    throw new Error(`Scenario CLI produced empty stdout for args: ${args.join(' ')}`);
+  }
+  return JSON.parse(lastLine) as T;
+}
+
+export interface ArrangedUserResult {
+  ok: true;
+  user: {
+    id: number;
+    email: string;
+    firstName: string;
+    lastName: string;
+    type: string;
+  };
+  credentials: {
+    email: string;
+    password: string;
+    pin: string;
+  };
+  balanceCents: number;
+}
+
+export interface ArrangedPaymentRequestResult {
+  ok: true;
+  paymentRequest: {
+    uuid: string;
+    status: string;
+    amount: { amount: number; currency: string; precision: number };
+    expiresAt: string;
+    description: string | null;
+  };
+}
+
+export interface BalanceVerificationResult {
+  ok: boolean;
+  checkedUsers: number;
+  drifts: Array<{
+    userId: number;
+    recomputedCents: number;
+    serviceCents: number | null;
+    cachedCents: number | null;
+  }>;
+}
+
+export const scenario = {
+  reset() {
+    return runScenario<{ ok: true; seededUsers: number }>(['reset']);
+  },
+
+  arrangeUser(params: {
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    type?: 'LOCAL_USER' | 'LOCAL_ADMIN' | 'MEMBER';
+    password?: string;
+    pin?: string;
+    balanceCents?: number;
+    canGoIntoDebt?: boolean;
+    skipTos?: boolean;
+  }) {
+    const args = ['arrange-user', '--email', params.email];
+    if (params.firstName) args.push('--first-name', params.firstName);
+    if (params.lastName) args.push('--last-name', params.lastName);
+    if (params.type) args.push('--type', params.type);
+    if (params.password) args.push('--password', params.password);
+    if (params.pin) args.push('--pin', params.pin);
+    if (params.balanceCents !== undefined) args.push('--balance', String(params.balanceCents));
+    if (params.canGoIntoDebt) args.push('--can-go-into-debt');
+    if (params.skipTos) args.push('--skip-tos');
+    return runScenario<ArrangedUserResult>(args);
+  },
+
+  arrangePaymentRequest(params: {
+    forUserId: number;
+    createdByUserId?: number;
+    amountCents: number;
+    expiresHours?: number;
+    description?: string;
+  }) {
+    const args = [
+      'arrange-payment-request',
+      '--for-user',
+      String(params.forUserId),
+      '--amount',
+      String(params.amountCents),
+    ];
+    if (params.createdByUserId !== undefined) {
+      args.push('--created-by', String(params.createdByUserId));
+    }
+    if (params.expiresHours !== undefined) {
+      args.push('--expires-hours', String(params.expiresHours));
+    }
+    if (params.description !== undefined) {
+      args.push('--description', params.description);
+    }
+    return runScenario<ArrangedPaymentRequestResult>(args);
+  },
+
+  verifyBalances(userId?: number) {
+    const args = ['verify-balances'];
+    if (userId !== undefined) args.push('--user-id', String(userId));
+    return runScenario<BalanceVerificationResult>(args);
+  },
+};
+
+export interface LocalLoginResponse {
+  token: string;
+  user: { id: number; email: string; firstName: string; lastName: string };
+}
+
+export async function loginLocalViaApi(
+  accountMail: string,
+  password: string,
+): Promise<LocalLoginResponse> {
+  const { backendUrl } = getVerifyEnv();
+  const res = await fetch(`${backendUrl}/authentication/local`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountMail, password }),
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Local login failed (${res.status}): ${body}`);
+  }
+  return (await res.json()) as LocalLoginResponse;
+}

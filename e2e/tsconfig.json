@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.react.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["drivers/**/*.ts", "fixtures/**/*.ts", "specs/**/*.ts", "playwright.config.ts"]
+}

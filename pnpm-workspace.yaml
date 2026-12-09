@@ -2,6 +2,7 @@ packages:
   - backend
   - packages/*
   - apps/*
+  - e2e
   - frontend/apps/dashboard
   - frontend/apps/point-of-sale
   - frontend/lib/common
@@ -77,6 +78,7 @@ catalog:
   '@storybook/addon-docs': ^10.6.10
   '@vitest/browser-playwright': ^5.1.2
   playwright: ^1.65.2
+  '@playwright/test': ^1.65.2
   typescript-eslint: ^8.75.0
   eslint-plugin-react-hooks: ^7.1.1
   eslint-plugin-jsx-a11y: ^6.10.2
