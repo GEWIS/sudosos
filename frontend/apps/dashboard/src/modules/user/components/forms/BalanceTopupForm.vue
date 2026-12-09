@@ -1,6 +1,10 @@
 <template>
   <BalanceTopupModal v-model:visible="visible" :amount="form.model.amount.value.value" />
-  <form class="flex flex-col w-full sm:w-1/2 min-h-[10rem] justify-between" @submit.prevent="handleSubmit">
+  <form
+    class="flex flex-col w-full sm:w-1/2 min-h-[10rem] justify-between"
+    data-tour="top-up"
+    @submit.prevent="handleSubmit"
+  >
     <div>
       <InputSpan
         id="amount"

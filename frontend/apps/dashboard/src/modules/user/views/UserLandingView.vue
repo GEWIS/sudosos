@@ -8,6 +8,7 @@
       <CardComponent
         :action="t('components.mutations.all')"
         class="w-full"
+        data-tour="recent-transactions"
         :header="t('components.mutations.recent')"
         router-link="transactions"
       >
@@ -21,7 +22,8 @@
 import { useAuthStore, useUserStore } from '@sudosos/sudosos-frontend-common';
 import type { PaginatedFinancialMutationResponse } from '@gewis/sudosos-client';
 import { useToast } from 'openvue/usetoast';
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import BalanceWithTopupComponent from '@/modules/user/components/balance/BalanceWithTopup.vue';
@@ -34,6 +36,7 @@ import MutationsBalance from '@/components/mutations/MutationsBalance.vue';
 import PageContainer from '@/layout/PageContainer.vue';
 import { useIsWrapped } from '@/composables/isWrapped';
 import WrappedIsHereBanner from '@/components/wrapped/WrappedIsHereBanner.vue';
+import { useSiteTour } from '@/composables/useSiteTour';
 
 const { t } = useI18n();
 
@@ -43,6 +46,19 @@ const toast = useToast();
 
 const { isWrapped } = useIsWrapped();
 const { user } = storeToRefs(authStore);
+
+const route = useRoute();
+const { startTour, startTourIfNew } = useSiteTour();
+
+onMounted(() => {
+  // "Replay tour" on the profile page sends people here with ?tour=replay.
+  if (route.query.tour === 'replay') {
+    void router.replace({ name: 'home' });
+    startTour();
+  } else {
+    void startTourIfNew();
+  }
+});
 
 const userFirstName = computed(() => {
   return user.value?.firstName;
