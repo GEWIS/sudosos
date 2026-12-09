@@ -3542,6 +3542,12 @@ export interface PatchUserSettingsRequest {
      * @memberof PatchUserSettingsRequest
      */
     'language'?: PatchUserSettingsRequestLanguageEnum;
+    /**
+     * Whether the user finished or skipped the site tour
+     * @type {boolean}
+     * @memberof PatchUserSettingsRequest
+     */
+    'onboardingCompleted'?: boolean;
 }
 
 export const PatchUserSettingsRequestLanguageEnum = {
@@ -6486,6 +6492,12 @@ export interface UserSettingsResponse {
      * @memberof UserSettingsResponse
      */
     'language'?: UserSettingsResponseLanguageEnum;
+    /**
+     * Whether the user finished or skipped the site tour
+     * @type {boolean}
+     * @memberof UserSettingsResponse
+     */
+    'onboardingCompleted': boolean;
 }
 
 export const UserSettingsResponseLanguageEnum = {
