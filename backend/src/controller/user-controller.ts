@@ -37,7 +37,7 @@ import BaseUserRequest, {
   UpdateUserRequest,
 } from './request/user-request';
 import { maxPagination, parseRequestPagination, toResponse } from '../helpers/pagination';
-import ProductService from '../service/product-service';
+import ProductService, { parseGetProductFilters } from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
 import TransactionService, { parseGetTransactionsFilters } from '../service/transaction-service';
 import ContainerService from '../service/container-service';
@@ -1126,16 +1126,30 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @param {integer} take.query - How many products the endpoint should return
    * @param {integer} skip.query - How many products should be skipped (for pagination)
+   * @param {integer} productId.query - Filter by product ID
+   * @param {integer} productRevision.query - Filter by product revision (requires productId)
+   * @param {integer} categoryId.query - Filter by product category ID
+   * @param {string} categoryName.query - Filter by product category name
+   * @param {integer} vatGroupId.query - Filter by VAT group ID
+   * @param {string} productName.query - Filter by partial match on product name
+   * @param {integer} priceInclVat.query - Filter by exact price including VAT in minor units
+   * @param {number} alcoholPercentage.query - Filter by alcohol percentage
+   * @param {boolean} featured.query - Filter by featured status
+   * @param {boolean} preferred.query - Filter by preferred status
+   * @param {boolean} priceList.query - Filter by narrowcasting price list visibility
    * @security JWT
    * @return {PaginatedProductResponse} 200 - List of products.
+   * @return {string} 400 - Invalid filter or pagination parameter
    */
   public async getUsersProducts(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.get_products', { id: parameters.id });
 
+    let filters;
     let take;
     let skip;
     try {
+      filters = parseGetProductFilters(req, { includeOwnerId: false });
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
@@ -1153,7 +1167,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const [revisions, count] = await ProductService.getProducts({}, { take, skip }, owner);
+      const [revisions, count] = await ProductService.getProducts(filters, { take, skip }, owner);
       const records = revisions.map((r) => ProductService.revisionToResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {

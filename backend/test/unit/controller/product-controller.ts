@@ -300,6 +300,61 @@ describe('ProductController', async (): Promise<void> => {
       expect(pagination.count).to.equal(activeProductCount);
       expect(products.length).to.be.at.most(take);
     });
+    it('should filter products by query parameters', async () => {
+      const target = await ProductRevision.findOne({
+        where: { productId: ctx.products[0].id, revision: ctx.products[0].currentRevision },
+        relations: { product: { owner: true }, vat: true, category: true },
+      });
+      const needle = target.name.slice(0, Math.min(target.name.length, 3));
+
+      const res = await request(ctx.app)
+        .get('/products')
+        .query({
+          productName: needle,
+          ownerId: target.product.owner.id,
+          vatGroupId: target.vat.id,
+          priceInclVat: target.priceInclVat.getAmount(),
+          featured: String(target.featured),
+        })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const records = res.body.records as ProductResponse[];
+      expect(records.length).to.be.greaterThan(0);
+      expect(records.some((p) => p.id === target.productId)).to.be.true;
+      records.forEach((p) => {
+        expect(p.name.toLowerCase()).to.include(needle.toLowerCase());
+        expect(p.owner.id).to.equal(target.product.owner.id);
+        expect(p.vat.id).to.equal(target.vat.id);
+        expect(p.priceInclVat.amount).to.equal(target.priceInclVat.getAmount());
+        expect(p.featured).to.equal(target.featured);
+      });
+    });
+    it('should return HTTP 400 for invalid product filter parameters', async () => {
+      const revisionWithoutId = await request(ctx.app)
+        .get('/products')
+        .query({ productRevision: 1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(revisionWithoutId.status).to.equal(400);
+
+      const badPrice = await request(ctx.app)
+        .get('/products')
+        .query({ priceInclVat: 'not-a-number' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badPrice.status).to.equal(400);
+
+      const arrayName = await request(ctx.app)
+        .get('/products')
+        .query({ productName: ['a', 'b'] })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(arrayName.status).to.equal(400);
+
+      const infinityRevision = await request(ctx.app)
+        .get('/products')
+        .query({ productId: ctx.products[0].id, productRevision: 'Infinity' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(infinityRevision.status).to.equal(400);
+    });
   });
 
   function testValidationOnRoute(type: any, route: string) {
