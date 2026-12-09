@@ -75,7 +75,7 @@ When asked to "go over PR feedback" or "handle PR comments":
    - **Nitpick but correct** → apply if trivial, skip if noisy.
    - **Out of scope** → skip (pre-existing patterns unrelated to this PR).
 4. **Apply fixes into the correct original commits** — do NOT create a new `fix: apply PR review feedback` commit. Instead, amend the commit where the issue was introduced. A PR should read as a clean story; review feedback is rewriting that story, not appending errata. See [Commit history philosophy](#commit-history-philosophy) below.
-5. **Verify**: `pnpm backend:lint && pnpm --filter sudosos-backend exec tsc --noEmit` (backend) or `pnpm frontend:lint && pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend).
+5. **Verify**: `pnpm check` (or `pnpm check:backend` / `pnpm check:frontend` for the area you touched).
 6. **Force-push** with `--force-with-lease` to the remote branch.
 7. **Resolve every Copilot thread** via `gh api graphql` (`resolveReviewThread` mutation) — addressed, hallucinated, or skipped. Do **not** use `add_reply_to_pull_request_comment` for Copilot threads — resolve only, no reply. Do **not** reply to human reviewer comments either: list for the user which comments were addressed and how, so they can reply in their own words (see [AI Contribution Policy](#ai-contribution-policy)). The maintainer resolves their own threads.
 
@@ -146,6 +146,7 @@ git commit -m "new combined message"
 
 ```bash
 pnpm install              # root only, once (or via pnpm bootstrap)
+pnpm check                 # lint, format, type-check and test every package; CI runs the same scripts
 pnpm backend:test          # backend full suite
 pnpm backend:lint          # backend eslint
 pnpm backend:build         # backend tsc
@@ -165,10 +166,9 @@ The shell auto-loads nvm; `.nvmrc` pins Node 24. If a command ever fails with "n
 
 Before committing:
 
-- [ ] Run the linter (`pnpm lint` for the whole repo, or `pnpm backend:lint` / `pnpm frontend:lint`).
+- [ ] Run `pnpm check`. It runs lint, Prettier, type-check and tests for every package, the same scripts CI runs (`check:backend` + `check:frontend`). The frontend tests need Playwright's Chromium: `pnpm --filter sudosos-dashboard exec playwright install chromium`.
 - [ ] Check for cascading import cleanup when removing an export (e.g., removing `UserType` from a named import may leave `User` unused too).
 - [ ] Watch for duplicate import statements from the same module.
-- [ ] Type-check: `pnpm --filter sudosos-backend exec tsc --noEmit` (backend) or `pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend apps — swap the filter for `@sudosos/point-of-sale` as needed).
 
 ---
 
