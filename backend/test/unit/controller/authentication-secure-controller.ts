@@ -354,6 +354,7 @@ describe('AuthenticationSecureController', () => {
         roles: [],
         organs: [],
         acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        pinSet: false,
       };
 
       // Setup stubs
@@ -494,6 +495,7 @@ describe('AuthenticationSecureController', () => {
         roles: [],
         organs: [],
         acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        pinSet: false,
       };
 
       qrServiceStub.get.resolves(pendingQr);
@@ -522,6 +524,7 @@ describe('AuthenticationSecureController', () => {
         roles: [],
         organs: [],
         acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        pinSet: false,
       };
 
       qrServiceStub.get.resolves(pendingQr);
@@ -554,6 +557,7 @@ describe('AuthenticationSecureController', () => {
         roles: [],
         organs: [],
         acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        pinSet: false,
       };
 
       qrServiceStub.get.resolves(pendingQr);
@@ -581,6 +585,7 @@ describe('AuthenticationSecureController', () => {
         roles: [],
         organs: [],
         acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        pinSet: false,
       };
 
       qrServiceStub.get.resolves(pendingQr);
@@ -608,6 +613,7 @@ describe('AuthenticationSecureController', () => {
       const mockToken: AuthenticationResponse = AuthenticationService.asAuthenticationResponse({
         user: ctx.memberUser, roles: [], organs: [], token: 'mock-jwt-token',
         acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        pinSet: false,
       });
 
       // Call WebSocketService.emitQRConfirmed directly

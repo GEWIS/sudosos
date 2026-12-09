@@ -36,6 +36,7 @@ import RoleResponse from './rbac/role-response';
   * @property {string} token.required - The JWT token that can be used as Bearer token for authentication.
  *  @property {string} acceptedToS.required - Whether the related user has accepted the Terms of Service
  *  or is not required to.
+ *  @property {boolean} pinSet.required - Whether the related user has set a PIN code
  *  @property {Array<RoleWithPermissionsResponse>} rolesWithPermissions.required - All unique RBAC permissions the user has
   */
 export default interface AuthenticationResponse {
@@ -47,5 +48,6 @@ export default interface AuthenticationResponse {
   organs: UserResponse[],
   token: string,
   acceptedToS: TermsOfServiceStatus;
+  pinSet: boolean;
   rolesWithPermissions: RoleResponse[],
 }

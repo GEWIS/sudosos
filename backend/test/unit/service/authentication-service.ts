@@ -789,6 +789,30 @@ describe('AuthenticationService', (): void => {
         expect(user.lastSeen).to.be.null;
       });
     });
+
+    it('should return pinSet false when the user has no PIN', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const result = await new AuthenticationService().getSaltedToken({
+          user,
+          context: { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler },
+        });
+        expect(result.pinSet).to.be.false;
+        expect(AuthenticationService.asAuthenticationResponse(result).pinSet).to.be.false;
+      });
+    });
+
+    it('should return pinSet true when the user has a PIN', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        await new AuthenticationService().setUserAuthenticationHash(user, '2000', PinAuthenticator);
+
+        const result = await new AuthenticationService().getSaltedToken({
+          user,
+          context: { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler },
+        });
+        expect(result.pinSet).to.be.true;
+        expect(AuthenticationService.asAuthenticationResponse(result).pinSet).to.be.true;
+      });
+    });
   });
 
   describe('HashAuthentication', () => {
