@@ -3546,8 +3546,7 @@ export interface PatchUserSettingsRequest {
 
 export const PatchUserSettingsRequestLanguageEnum = {
     NlNl: 'nl-NL',
-    EnUs: 'en-US',
-    PlPl: 'pl-PL'
+    EnUs: 'en-US'
 } as const;
 
 export type PatchUserSettingsRequestLanguageEnum = typeof PatchUserSettingsRequestLanguageEnum[keyof typeof PatchUserSettingsRequestLanguageEnum];
@@ -6471,7 +6470,7 @@ export interface UserSettingsResponse {
      */
     'dashboardTheme': object;
     /**
-     * ISO language code (e.g., \"nl-NL\", \"en-US\", \"pl-PL\") or undefined
+     * ISO language code (e.g., \"nl-NL\", \"en-US\") or undefined
      * @type {string}
      * @memberof UserSettingsResponse
      */
@@ -6480,8 +6479,7 @@ export interface UserSettingsResponse {
 
 export const UserSettingsResponseLanguageEnum = {
     NlNl: 'nl-NL',
-    EnUs: 'en-US',
-    PlPl: 'pl-PL'
+    EnUs: 'en-US'
 } as const;
 
 export type UserSettingsResponseLanguageEnum = typeof UserSettingsResponseLanguageEnum[keyof typeof UserSettingsResponseLanguageEnum];
