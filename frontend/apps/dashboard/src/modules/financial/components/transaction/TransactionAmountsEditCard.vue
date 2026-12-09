@@ -65,7 +65,10 @@ watch(
   async (newTransaction) => {
     if (newTransaction) {
       try {
-        const posResponse = await apiService.pos.getSinglePointOfSale({ id: newTransaction.pointOfSale.id });
+        const posResponse = await apiService.pos.getSinglePointOfSaleRevision({
+          id: newTransaction.pointOfSale.id,
+          revision: newTransaction.pointOfSale.revision,
+        });
         const posWithContainers = posResponse.data;
 
         productOptions.value = posWithContainers.containers.flatMap((container) => container.products);
