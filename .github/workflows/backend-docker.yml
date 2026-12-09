@@ -39,3 +39,17 @@ jobs:
       projects: '["."]'
       docker-paths: '["pos/sudosos/backend"]'
       dockerfile: './backend/Dockerfile'
+
+  deploy-test:
+    permissions: {}
+    needs: dockerize
+    if: ${{ github.ref == 'refs/heads/develop' }}
+    uses: GEWIS/actions/.github/workflows/deployment-update.yml@v1
+    with:
+      overlay: 'sudosos/overlays/test'
+      images: '["registry.net.gewis.nl/sudosos/backend"]'
+      tag: 'develop'
+      digests: ${{ needs.dockerize.outputs.digests }}
+    secrets:
+      APP_CLIENT_ID: ${{ secrets.ABC_DEPLOYMENTS_APP_CLIENT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.ABC_DEPLOYMENTS_APP_PRIVATE_KEY }}
