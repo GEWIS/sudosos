@@ -3214,11 +3214,11 @@ describe('UserController', (): void => {
       const res = await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
-        .send({ language: 'pl-PL' });
+        .send({ language: 'en-US' });
 
       expect(res.status).to.equal(200);
       expect(res.body.betaEnabled).to.equal(true); // Should remain unchanged
-      expect(res.body.language).to.equal('pl-PL'); // Should be updated
+      expect(res.body.language).to.equal('en-US'); // Should be updated
     });
 
     it('should return HTTP 200 and handle null dashboardTheme', async () => {
@@ -3286,6 +3286,20 @@ describe('UserController', (): void => {
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ invalidField: 'value' });
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.have.property('valid');
+      expect(res.body.valid).to.equal(false);
+    });
+
+    it('should return HTTP 400 for an unsupported language', async () => {
+      const user = ctx.users[0];
+      if (!user) return;
+
+      const res = await request(ctx.app)
+        .patch(`/users/${user.id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ language: 'de-DE' });
 
       expect(res.status).to.equal(400);
       expect(res.body).to.have.property('valid');

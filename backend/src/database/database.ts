@@ -135,6 +135,9 @@ import {
 import { AddHighlightsToWrapped1794864319826 } from '../migrations/1794864319826-add-highlights-to-wrapped';
 import AuditLogEntry from '../entity/audit/audit-log-entry';
 import { AuditLog1796569110701 } from '../migrations/1796569110701-audit-log';
+import {
+  RemovePolishLanguageSetting1796824946966,
+} from '../migrations/1796824946966-remove-polish-language-setting';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -195,6 +198,7 @@ function getDataSourceOptions(): DataSourceOptions {
       AddPurchaseStatisticsToWrapped1794863989728,
       AddHighlightsToWrapped1794864319826,
       AuditLog1796569110701,
+      RemovePolishLanguageSetting1796824946966,
     ],
     extra: {
       authPlugins: {

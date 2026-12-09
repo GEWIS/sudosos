@@ -165,7 +165,7 @@ describe('UserSettingsStore', () => {
       await store.setSetting(ctx.user1.id, 'betaEnabled', true);
       await store.setSetting(ctx.user2.id, 'betaEnabled', false);
       await store.setSetting(ctx.user1.id, 'language', 'nl-NL');
-      await store.setSetting(ctx.user2.id, 'language', 'pl-PL');
+      await store.setSetting(ctx.user2.id, 'language', 'en-US');
 
       const user1Settings = await store.getAllSettings(ctx.user1.id);
       const user2Settings = await store.getAllSettings(ctx.user2.id);
@@ -173,7 +173,7 @@ describe('UserSettingsStore', () => {
       expect(user1Settings.betaEnabled).to.equal(true);
       expect(user1Settings.language).to.equal('nl-NL');
       expect(user2Settings.betaEnabled).to.equal(false);
-      expect(user2Settings.language).to.equal('pl-PL');
+      expect(user2Settings.language).to.equal('en-US');
     });
   });
 
@@ -240,7 +240,7 @@ describe('UserSettingsStore', () => {
     it('should handle language setting', async () => {
       const store = new UserSettingsStore();
 
-      const language: IUserSettings['language'] = 'pl-PL';
+      const language: IUserSettings['language'] = 'en-US';
       await store.setSetting(ctx.user1.id, 'language', language);
 
       const result = await store.getSetting(ctx.user1.id, 'language');
@@ -301,7 +301,7 @@ describe('UserSettingsStore', () => {
       const updates: Partial<IUserSettings> = {
         betaEnabled: true,
         dashboardTheme: theme,
-        language: 'pl-PL',
+        language: 'en-US',
       };
 
       await store.setSettings(ctx.user1.id, updates);
@@ -309,7 +309,7 @@ describe('UserSettingsStore', () => {
       const settings = await store.getAllSettings(ctx.user1.id);
       expect(settings.betaEnabled).to.equal(true);
       expect(settings.dashboardTheme).to.deep.equal(theme);
-      expect(settings.language).to.equal('pl-PL');
+      expect(settings.language).to.equal('en-US');
     });
   });
 

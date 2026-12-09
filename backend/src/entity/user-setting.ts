@@ -47,7 +47,7 @@ export interface DashboardTheme {
   organName: string;
 }
 
-export const SUPPORTED_LANGUAGES = ['nl-NL', 'en-US', 'pl-PL'] as const;
+export const SUPPORTED_LANGUAGES = ['nl-NL', 'en-US'] as const;
 
 export type SupportedLanguage = typeof SUPPORTED_LANGUAGES[number];
 
