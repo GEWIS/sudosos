@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { ESLint } from 'eslint';
+import { createSudososConfig } from './index.js';
+
+async function lintSnippet(
+  code: string,
+  filePath: string,
+  layer: 'app' | 'auth' | 'ui' | 'api' | 'lib' = 'app',
+) {
+  const eslint = new ESLint({
+    overrideConfigFile: true,
+    overrideConfig: createSudososConfig({ layer }),
+  });
+  const [result] = await eslint.lintText(code, { filePath });
+  return result?.messages ?? [];
+}
+
+describe('@sudosos/eslint-config deslop guardrails', () => {
+  it('1. blocks imports from quarantined frontend/ and legacy Vue/OpenVue packages', async () => {
+    const legacyPathMsgs = await lintSnippet(
+      `import { x } from '../../../frontend/lib/common/src/index';\nexport const y = x;\n`,
+      'apps/wallet/src/features/balance/views/TestView.tsx',
+    );
+    expect(legacyPathMsgs.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+
+    const vueMsgs = await lintSnippet(
+      `import { ref } from 'vue';\nexport const x = ref(1);\n`,
+      'apps/wallet/src/features/balance/views/TestView.tsx',
+    );
+    expect(vueMsgs.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+  });
+
+  it('2. blocks Pinia, Redux, and Zustand store libraries', async () => {
+    const msgs = await lintSnippet(
+      `import { create } from 'zustand';\nexport const useStore = create(() => ({}));\n`,
+      'apps/wallet/src/features/balance/hooks/useBalance.ts',
+    );
+    expect(msgs.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+  });
+
+  it('3. blocks direct axios, @gewis/sudosos-client, fetch, and raw useQuery in apps/', async () => {
+    const queryMsgs = await lintSnippet(
+      `import { useQuery } from '@tanstack/react-query';\nexport function useX() { return useQuery({ queryKey: ['x'], queryFn: () => 1 }); }\n`,
+      'apps/wallet/src/features/balance/hooks/useX.ts',
+    );
+    expect(queryMsgs.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+
+    const fetchMsgs = await lintSnippet(
+      `export function load() { return fetch('/api/balance'); }\n`,
+      'apps/wallet/src/features/balance/hooks/useX.ts',
+    );
+    expect(fetchMsgs.some((m) => m.ruleId === 'no-restricted-syntax')).toBe(true);
+
+    const apiLayerMsgs = await lintSnippet(
+      `export function load() { return fetch('/api/balance'); }\n`,
+      'packages/api/src/http.ts',
+      'api',
+    );
+    expect(apiLayerMsgs).toEqual([]);
+  });
+
+  it('4. blocks direct radix-ui imports in apps/ while allowing them in packages/ui', async () => {
+    const appMsgs = await lintSnippet(
+      `import { Dialog } from 'radix-ui';\nexport const D = Dialog;\n`,
+      'apps/wallet/src/features/balance/components/Modal.tsx',
+    );
+    expect(appMsgs.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+
+    const uiMsgs = await lintSnippet(
+      `import { Dialog } from 'radix-ui';\nexport const D = Dialog;\n`,
+      'packages/ui/src/components/Dialog.tsx',
+      'ui',
+    );
+    expect(uiMsgs).toEqual([]);
+  });
+
+  it('5. blocks raw hex colors and CSS imports in app features', async () => {
+    const hexMsgs = await lintSnippet(
+      `export function Box() { return <div className="bg-[#D40000]">hi</div>; }\n`,
+      'apps/wallet/src/features/balance/components/Box.tsx',
+    );
+    expect(hexMsgs.some((m) => m.ruleId === 'sudosos/no-raw-hex-colors')).toBe(true);
+
+    const cssMsgs = await lintSnippet(
+      `import './box.css';\nexport const x = 1;\n`,
+      'apps/wallet/src/features/balance/components/Box.tsx',
+    );
+    expect(cssMsgs.some((m) => m.ruleId === 'sudosos/no-css-in-features')).toBe(true);
+  });
+
+  it('6. blocks raw useEffect, location.reload, and setTimeout in apps/', async () => {
+    const effectMsgs = await lintSnippet(
+      `import { useEffect } from 'react';\nexport function A() { useEffect(() => {}, []); return null; }\n`,
+      'apps/wallet/src/features/balance/views/A.tsx',
+    );
+    expect(effectMsgs.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+
+    const reloadMsgs = await lintSnippet(
+      `export function refresh() { window.location.reload(); }\n`,
+      'apps/wallet/src/features/balance/views/A.tsx',
+    );
+    expect(reloadMsgs.some((m) => m.ruleId === 'no-restricted-syntax')).toBe(true);
+
+    const timerMsgs = await lintSnippet(
+      `export function delay() { setTimeout(() => {}, 100); }\n`,
+      'apps/wallet/src/features/balance/views/A.tsx',
+    );
+    expect(timerMsgs.some((m) => m.ruleId === 'no-restricted-syntax')).toBe(true);
+  });
+
+  it('7. blocks cross-feature imports while allowing intra-feature imports', async () => {
+    const relBadMsgs = await lintSnippet(
+      `import { x } from '../../activity/hooks/useActivity';\nexport const y = x;\n`,
+      'apps/wallet/src/features/balance/views/BalanceView.tsx',
+    );
+    expect(relBadMsgs.some((m) => m.ruleId === 'sudosos/no-cross-feature-imports')).toBe(true);
+
+    const aliasBadMsgs = await lintSnippet(
+      `import { x } from '@/features/activity/hooks/useActivity';\nexport const y = x;\n`,
+      'apps/wallet/src/features/balance/views/BalanceView.tsx',
+    );
+    expect(aliasBadMsgs.some((m) => m.ruleId === 'sudosos/no-cross-feature-imports')).toBe(true);
+
+    const goodMsgs = await lintSnippet(
+      `import { x } from '../hooks/useBalance';\nexport const y = x;\n`,
+      'apps/wallet/src/features/balance/views/BalanceView.tsx',
+    );
+    expect(goodMsgs).toEqual([]);
+  });
+
+  it('8. enforces hook filename conventions under hooks/', async () => {
+    const badMsgs = await lintSnippet(
+      `export const x = 1;\n`,
+      'apps/wallet/src/features/balance/hooks/balanceHelper.ts',
+    );
+    expect(badMsgs.some((m) => m.ruleId === 'sudosos/hook-filename-convention')).toBe(true);
+
+    const goodHookMsgs = await lintSnippet(
+      `export function useBalanceSummary() { return 1; }\n`,
+      'apps/wallet/src/features/balance/hooks/useBalanceSummary.ts',
+    );
+    expect(goodHookMsgs).toEqual([]);
+
+    const goodPureMsgs = await lintSnippet(
+      `export function formatCents(cents: number) { return cents / 100; }\n`,
+      'apps/wallet/src/features/balance/hooks/balance.pure.ts',
+    );
+    expect(goodPureMsgs).toEqual([]);
+  });
+
+  it('9. blocks @ts-ignore, explicit any, and undocumented eslint-disable comments', async () => {
+    const msgs = await lintSnippet(
+      `// eslint-disable-next-line @typescript-eslint/no-explicit-any\nexport const x: any = 1;\n`,
+      'apps/wallet/src/features/balance/hooks/balance.pure.ts',
+    );
+    expect(
+      msgs.some((m) => m.ruleId === '@eslint-community/eslint-comments/require-description'),
+    ).toBe(true);
+
+    const tsIgnoreMsgs = await lintSnippet(
+      `// @ts-ignore\nexport const x: number = 'bad';\n`,
+      'apps/wallet/src/features/balance/hooks/balance.pure.ts',
+    );
+    expect(tsIgnoreMsgs.some((m) => m.ruleId === '@typescript-eslint/ban-ts-comment')).toBe(true);
+  });
+});
