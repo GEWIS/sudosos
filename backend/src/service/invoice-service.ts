@@ -29,6 +29,7 @@ import {
   FindOptionsRelations,
   FindOptionsWhere,
   In,
+  IsNull,
   Raw,
 } from 'typeorm';
 import InvoiceStatus, { InvoiceState } from '../entity/invoices/invoice-status';
@@ -417,12 +418,14 @@ export default class InvoiceService extends WithManager {
 
     const [tRecords] = await transactionService.getTransactions({ fromId: forId, fromDate, tillDate }, {});
     const tIds = tRecords.map((t) => t.id);
+    if (tIds.length === 0) return [];
+
     const paidByTerminal = new Set(tRecords.filter((t) => t.paidByTerminal).map((t) => t.id));
 
     const transactions = await this.manager.find(Transaction, {
       where: {
         id: In(tIds),
-        subTransactions: { subTransactionRows: { invoice: false } },
+        subTransactions: { subTransactionRows: { invoiceId: IsNull() } },
       },
       relations: TransactionService.getRelations({ includeInvoice: true }),
       withDeleted: true,
