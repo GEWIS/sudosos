@@ -10,7 +10,7 @@ const __dirname = dirname(__filename);
 // Get the dashboard directory from command line args or use default
 const dashboardDir = process.argv[2] || join(__dirname, '../apps/dashboard');
 const localesDir = join(dashboardDir, 'src/locales');
-const languages = ['en', 'nl', 'pl'];
+const languages = ['en', 'nl'];
 
 // Check if locales directory exists
 if (!existsSync(localesDir)) {

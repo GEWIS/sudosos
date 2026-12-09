@@ -56,12 +56,6 @@ export default defineConfig([
             localePattern: '^.*\\\\(?<locale>nl)\\\\.*\\.json$', // Regex to capture 'nl' in the path
             localeKey: 'path',
           },
-          // Polish locale configuration
-          {
-            pattern: './src/locales/pl/**/*.json', // Match JSON files in the Polish 'modules' folder
-            localePattern: '^.*\\\\(?<locale>pl)\\\\.*\\.json$', // Regex to capture 'pl' in the path
-            localeKey: 'path',
-          },
         ],
         messageSyntaxVersion: '^9.2.2',
       },

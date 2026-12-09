@@ -68,7 +68,7 @@ Render `<ConfirmDialog :group="groupName" />` **once outside** loops/tables. If 
 
 ### i18n — Search Before Creating
 
-Locale files live in `apps/*/src/locales/` (EN, NL, PL). **Always grep before inventing a key:**
+Locale files live in `apps/*/src/locales/` (EN, NL). **Always grep before inventing a key:**
 
 ```bash
 grep -r "productContainer" apps/dashboard/src/locales/
