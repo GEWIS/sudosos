@@ -4860,12 +4860,23 @@ export interface StripePaymentIntentStatusResponse {
      */
     'version'?: number;
     /**
-     * State of the Stripe deposit. It can be 1 (\'CREATED\'), 2 (\'PROCESSING\'), 3 (\'SUCCEEDED\'), or 4 (\'FAILED\')
+     * State of the Stripe deposit: 1 (CREATED), 2 (PROCESSING), 3 (SUCCEEDED), 4 (FAILED), 5 (CANCELLED)
      * @type {number}
      * @memberof StripePaymentIntentStatusResponse
      */
-    'state': number;
+    'state': StripePaymentIntentStatusResponseStateEnum;
 }
+
+export const StripePaymentIntentStatusResponseStateEnum = {
+    CREATED: 1,
+    PROCESSING: 2,
+    SUCCEEDED: 3,
+    FAILED: 4,
+    CANCELLED: 5
+} as const;
+
+export type StripePaymentIntentStatusResponseStateEnum = typeof StripePaymentIntentStatusResponseStateEnum[keyof typeof StripePaymentIntentStatusResponseStateEnum];
+
 /**
  * 
  * @export
@@ -10156,13 +10167,15 @@ export const BannersApiAxiosParamCreator = function (configuration?: Configurati
          * 
          * @summary Uploads a banner image to the given banner
          * @param {number} id The id of the banner
-         * @param {File} [file] file
+         * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        updateImage: async (id: number, file?: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        updateImage: async (id: number, file: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('updateImage', 'id', id)
+            // verify required parameter 'file' is not null or undefined
+            assertParamExists('updateImage', 'file', file)
             const localVarPath = `/banners/{id}/image`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
@@ -10311,11 +10324,11 @@ export const BannersApiFp = function(configuration?: Configuration) {
          * 
          * @summary Uploads a banner image to the given banner
          * @param {number} id The id of the banner
-         * @param {File} [file] file
+         * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async updateImage(id: number, file?: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+        async updateImage(id: number, file: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.updateImage(id, file, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['BannersApi.updateImage']?.[index]?.url;
@@ -10575,11 +10588,11 @@ export interface BannersApiUpdateImageRequest {
     readonly id: number
 
     /**
-     * file
+     * The file to upload
      * @type {File}
      * @memberof BannersApiUpdateImage
      */
-    readonly file?: File
+    readonly file: File
 }
 
 /**
@@ -12388,13 +12401,15 @@ export const FilesApiAxiosParamCreator = function (configuration?: Configuration
          * 
          * @summary Upload a file with the given name.
          * @param {string} name The name of the file
-         * @param {File} [file] file
+         * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createFile: async (name: string, file?: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        createFile: async (name: string, file: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'name' is not null or undefined
             assertParamExists('createFile', 'name', name)
+            // verify required parameter 'file' is not null or undefined
+            assertParamExists('createFile', 'file', file)
             const localVarPath = `/files`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -12524,11 +12539,11 @@ export const FilesApiFp = function(configuration?: Configuration) {
          * 
          * @summary Upload a file with the given name.
          * @param {string} name The name of the file
-         * @param {File} [file] file
+         * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async createFile(name: string, file?: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SimpleFileResponse>> {
+        async createFile(name: string, file: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SimpleFileResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createFile(name, file, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['FilesApi.createFile']?.[index]?.url;
@@ -12617,11 +12632,11 @@ export interface FilesApiCreateFileRequest {
     readonly name: string
 
     /**
-     * file
+     * The file to upload
      * @type {File}
      * @memberof FilesApiCreateFile
      */
-    readonly file?: File
+    readonly file: File
 }
 
 /**
@@ -17857,13 +17872,15 @@ export const ProductsApiAxiosParamCreator = function (configuration?: Configurat
          * 
          * @summary Upload a new image for a product
          * @param {number} id The id of the product which should be returned
-         * @param {File} [file] file
+         * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        updateProductImage: async (id: number, file?: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        updateProductImage: async (id: number, file: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('updateProductImage', 'id', id)
+            // verify required parameter 'file' is not null or undefined
+            assertParamExists('updateProductImage', 'file', file)
             const localVarPath = `/products/{id}/image`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
@@ -17981,11 +17998,11 @@ export const ProductsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Upload a new image for a product
          * @param {number} id The id of the product which should be returned
-         * @param {File} [file] file
+         * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async updateProductImage(id: number, file?: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+        async updateProductImage(id: number, file: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.updateProductImage(id, file, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ProductsApi.updateProductImage']?.[index]?.url;
@@ -18162,11 +18179,11 @@ export interface ProductsApiUpdateProductImageRequest {
     readonly id: number
 
     /**
-     * file
+     * The file to upload
      * @type {File}
      * @memberof ProductsApiUpdateProductImage
      */
-    readonly file?: File
+    readonly file: File
 }
 
 /**
