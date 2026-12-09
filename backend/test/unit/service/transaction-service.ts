@@ -27,7 +27,8 @@ import dinero from 'dinero.js';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database, { AppDataSource } from '../../../src/database/database';
-import TransactionService, { TransactionFilterParameters } from '../../../src/service/transaction-service';
+import TransactionService, { parseGetTransactionsFilters, TransactionFilterParameters } from '../../../src/service/transaction-service';
+import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import { verifyBaseTransactionEntity } from '../validators';
 import Swagger from '../../../src/start/swagger';
 import {
@@ -643,6 +644,50 @@ describe('TransactionService', (): void => {
       expect(records.length).to.equal(actualTransactions.length);
       records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
       records.map((t) => expect(transactionIds).to.include(t.id));
+    });
+
+    it('should filter on an array of transactionIds (including user-scoped UNION queries)', async () => {
+      const targetUser = ctx.transactions[0].from;
+      const userTransactions = ctx.transactions.filter(
+        (t) => t.from.id === targetUser.id || t.subTransactions.some((s) => s.to.id === targetUser.id),
+      );
+      const selectedIds = userTransactions.slice(0, 2).map((t) => t.id);
+      expect(selectedIds.length).to.be.greaterThan(0);
+
+      const [records, count] = await new TransactionService().getTransactions({
+        transactionId: selectedIds,
+      });
+      expect(count).to.equal(selectedIds.length);
+      expect(records.map((t) => t.id)).to.deep.equalInAnyOrder(selectedIds);
+
+      const [userRecords, userCount] = await new TransactionService().getTransactions(
+        { transactionId: selectedIds },
+        {},
+        targetUser,
+      );
+      expect(userCount).to.equal(selectedIds.length);
+      expect(userRecords.map((t) => t.id)).to.deep.equalInAnyOrder(selectedIds);
+    });
+
+    it('should parse single and array transactionId query parameters in parseGetTransactionsFilters', () => {
+      const single = parseGetTransactionsFilters({
+        query: { transactionId: '42' },
+      } as unknown as RequestWithToken);
+      expect(single.transactionId).to.equal(42);
+
+      const multi = parseGetTransactionsFilters({
+        query: { transactionId: ['1', '2', '3'] },
+      } as unknown as RequestWithToken);
+      expect(multi.transactionId).to.deep.equal([1, 2, 3]);
+
+      const omitted = parseGetTransactionsFilters({
+        query: {},
+      } as unknown as RequestWithToken);
+      expect(omitted.transactionId).to.be.undefined;
+
+      expect(() => parseGetTransactionsFilters({
+        query: { transactionId: ['1', 'abc'] },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
     });
 
     it('should filter on point of sale', async () => {
