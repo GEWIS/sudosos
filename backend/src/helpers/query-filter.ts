@@ -115,7 +115,10 @@ export default class QueryFilter {
           // Where clause is nested, so where clause should be an object
           const newMapping: any = {};
           newMapping[param] = split.slice(1).join('.');
-          where[split[0]] = this.createFilterWhereClause(newMapping, params);
+          where[split[0]] = {
+            ...where[split[0]],
+            ...this.createFilterWhereClause(newMapping, params),
+          };
         }
       }
     });
