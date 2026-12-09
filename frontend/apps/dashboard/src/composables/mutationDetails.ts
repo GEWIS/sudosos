@@ -41,19 +41,22 @@ export function useMutationDetails(type: Ref<FinancialMutationType>, id: Ref<num
 
   // Check if the user can delete the mutation
   const deletable = [FinancialMutationType.FINE, FinancialMutationType.TRANSACTION];
+  const hasDeletePermission = computed(() =>
+    current.value.rolesWithPermissions.some(
+      (r: RoleWithPermissionsResponse) =>
+        (r.name as UserRole) === UserRole.BAC_PM || (r.name as UserRole) === UserRole.BOARD,
+    ),
+  );
+
   const canDelete = computed(() => {
     const isLoaded =
       (type.value === FinancialMutationType.TRANSACTION && transaction.value) ||
       (type.value !== FinancialMutationType.TRANSACTION && transfer.value);
 
-    const hasPermission = current.value.rolesWithPermissions.some(
-      (r: RoleWithPermissionsResponse) =>
-        (r.name as UserRole) === UserRole.BAC_PM || (r.name as UserRole) === UserRole.BOARD,
-    );
+    const isTerminalPaid = type.value === FinancialMutationType.TRANSACTION && !!transaction.value?.paidByTerminal;
+    const isDeletable = deletable.includes(type.value) && !isTerminalPaid;
 
-    const isDeletable = deletable.includes(type.value);
-
-    return isLoaded && hasPermission && isDeletable;
+    return isLoaded && hasDeletePermission.value && isDeletable;
   });
 
   // Fetch on mount & whenever id/type change
@@ -66,5 +69,6 @@ export function useMutationDetails(type: Ref<FinancialMutationType>, id: Ref<num
     products,
     fetchMutation,
     canDelete,
+    hasDeletePermission,
   };
 }
