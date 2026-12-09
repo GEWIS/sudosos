@@ -11,11 +11,12 @@ Checked-in status mirror of the GitHub Project v2 Draft board. Update the row fo
 | `w0-harness` | Core Scenario CLI (Stop 16) + Playwright `pnpm verify` runner | Done |
 | `w0-golden-slice` | `wallet/balance-and-topup` reference slice | Backlog |
 
-## Wave 1: `apps/wallet` (`own` scope)
+## Wave 1: `apps/wallet` (`public` + `pre-tos` + `own` scopes)
 
 | Slice | Spec | Status |
 |---|---|---|
 | `wallet/session` | `specs/wallet/session.md` | Backlog |
+| `wallet/public-pay` | `specs/wallet/public-pay.md` | Backlog |
 | `wallet/balance-and-topup` | `specs/wallet/balance-and-topup.md` | Backlog |
 | `wallet/activity` | `specs/wallet/activity.md` | Backlog |
 | `wallet/account` | `specs/wallet/account.md` | Backlog |

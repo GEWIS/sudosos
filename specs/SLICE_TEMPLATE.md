@@ -6,54 +6,70 @@
 - **Status:** `Draft` | `Approved` | `Verified`
 - **Backend controllers:** `backend/src/controller/...`
 - **Domain docs:** `backend/docs/content/general/...`
-- **Required RBAC permissions:** `action:relation:Resource:attributes`
+- **Backend nuance audit checked:** `docs/backend-nuance-audit.md` + fresh-context Nuance Auditor run (`docs/nuance-auditor-prompt.md`)
 
-> **Quarantine rule:** Author and implement this slice from backend controllers, domain docs, OpenAPI definitions, and product intent. Do not read or copy legacy `frontend/` code.
+> **Quarantine rule:** Author and implement this slice strictly from four backend sources: (1) `backend/docs/content/general/`, (2) entity/service module JSDoc & validators, (3) `git log` / linked issues, and (4) `backend/src/index.ts` mount order + `default-roles.ts`. Do not read or copy legacy `frontend/`.
 
-## 1. Scope & Non-Goals
+## 1. Auth Surface & Account-State Eligibility
+
+Every slice MUST fill this table before writing stories (prevents gating public/pre-ToS routes or locking out `active: false` / `INVOICE` accounts).
+
+| Dimension | Rule for this slice | Backend evidence (`file:line`) |
+|---|---|---|
+| **Auth surface** | `Public (no JWT)` / `Pre-ToS JWT` / `Authenticated (own)` / `Authenticated (organ/all)` / `POS Till` | `backend/src/index.ts:...` |
+| **RBAC permissions** | `<action>:<relation>:<Resource>:<attributes>` (and dynamic role/flag checks like `productSelfService`) | `backend/src/rbac/default-roles.ts:...` |
+| **Allowed `UserType`s** | Explicit allow list (for example `MEMBER`, `LOCAL_USER`, `LOCAL_ADMIN`, `INVOICE`, `ORGAN`, `VOUCHER`, `POINT_OF_SALE`) | `...` |
+| **`active: false` behavior** | Allowed / blocked / partial (for example alumni can top up and pay links, cannot buy) | `...` |
+| **`acceptedToS: NOT_ACCEPTED`** | Allowed / blocked / requires `/refreshToken` after accept | `...` |
+| **`deleted: true` behavior** | Rejected (403/404) / visible in historical read only | `...` |
+| **Maintenance mode (`503`)** | Exempt (`availableDuringMaintenance`) / `overrideMaintenance` only / blocked with maintenance notice | `...` |
+| **Client-enforced-only rules** | Rules NOT checked by backend that the UI MUST enforce (for example `ofAge` alcohol check, `useAuthentication`, `cashierRoles`, `/open/banners` date filter) | `...` |
+
+## 2. Scope & Non-Goals
 
 - **In scope:** Concrete user workflows covered by this slice.
 - **Out of scope:** Adjacent workflows owned by other slices or intentionally excluded.
 
-## 2. User Stories
+## 3. User Stories
 
 Write behavior from the user's perspective, independent of layout or DOM details. Every story maps 1-to-1 to a Playwright test in `e2e/specs/<app>/<slice>.spec.ts`.
 
 ### Story 1: `<short user goal>`
-- **Actor:** `<member | external-user | committee | treasurer | maintainer | pos-operator>`
-- **Precondition (Scenario CLI):** Exact backend state arranged via backend services (for example `arrange user --balance 1000`).
+- **Actor:** `<unauthenticated-payer | member | inactive-alumni | invoice-account | committee | treasurer | maintainer | pos-operator>`
+- **Precondition (Scenario CLI):** Exact backend state arranged via backend services (for example `arrange-user --balance -1250`).
 - **Action:** What the user does in domain terms.
 - **Visible outcome:** What the user sees immediately (updated in place via TanStack Query, no page reload).
 - **Backend side effect:** Exact API/DB state and balance invariant verified after the action.
 
-### Story 2: `<validation, error, or permission boundary>`
-- **Actor:** `<role without permission or invalid input case>`
+### Story 2: `<eligibility, validation, or permission boundary>`
+- **Actor:** `<role without permission, active:false user, pre-ToS user, or invalid input>`
 - **Precondition (Scenario CLI):** ...
 - **Action:** ...
 - **Visible outcome:** ...
 - **Backend side effect:** None / unchanged state.
 
-## 3. Product Decisions & Edge Cases
+## 4. Maintainer Nuance Questions (Stage A Sign-Off)
 
-List domain edge cases or UX questions that need a maintainer call during Stage A review before Stage B starts.
+Surface 3 to 5 pointed product or edge-case questions uncovered by the fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`). Every row must be answered before Stage A merges.
 
-| ID | Question / edge case | Proposed behavior | Maintainer call |
+| ID | Nuance / edge case (with `file:line`) | Proposed behavior | Maintainer call |
 |---|---|---|---|
-| `P1` | Example: invoice document output | Render printable HTML page (Stop 13, no PDF viewer) | Pending |
-| `P2` | Example: empty state when user has no records | Show empty state with primary action if `can('create', ...)` | Pending |
+| `N1` | Example: `/pay/:id` targets unauthenticated `active: false` / `INVOICE` payers (`payment-request-service.ts:224`) | Mount outside `wallet` auth and ToS guards, load Stripe key from unauthenticated `/v1/stripe/public` | Pending |
+| `N2` | Example: `POST /users/acceptTos` returns 204 with stale JWT (`token-handler.ts:100`) | Immediately call `GET /v1/authentication/refreshToken` before navigating | Pending |
 
-## 4. API & Data Contract
+## 5. API & Data Contract
 
-- **Queries (`packages/api/src/domains/<domain>.ts`):** Endpoints, query keys, search-param pagination/filters, `staleTime` (must be `0` for money/POS).
-- **Mutations:** Endpoints and exact query keys invalidated on success.
+- **Generated hooks (`packages/api/src/generated/`):** Operations from `@hey-api/openapi-ts`.
+- **Domain wrappers (`packages/api/src/domains/<domain>.ts`):** `staleTime` (`0` for money/POS) and exact query keys invalidated on mutation success.
 - **Form schemas:** Zod schemas (`react-hook-form` + `@hookform/resolvers/zod`).
 - **Client state (if any):** TanStack Router search params or narrow React Context hook (no store libraries, no raw `useEffect`).
 - **New `@sudosos/ui` primitives needed (if any):** Primitives to land in a small prep PR first.
 
-## 5. Verification Checklist (Stage B Definition of Done)
+## 6. Verification Checklist (Stage B Definition of Done)
 
-- [ ] Stage A stories and product calls approved and merged on `next`.
-- [ ] Playwright specs written in `e2e/specs/<app>/<slice>.spec.ts` using ARIA / accessible handles.
+- [ ] Fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`) ran on Stage A spec; all `N*` questions resolved and merged on `next`.
+- [ ] Any newly discovered doc-only nuance backported to `backend/docs/content/general/`.
+- [ ] Playwright specs written in `e2e/specs/<app>/<slice>.spec.ts` using ARIA handles, including real RBAC/eligibility edge cases (such as `active: false`, `NOT_ACCEPTED` ToS, or unauthenticated access where applicable).
 - [ ] Unit tests cover pure logic (`*.pure.ts`) and hooks (`use*.ts`).
 - [ ] New `@sudosos/ui` primitives (and any complex stateful widgets) have passing Storybook interaction and a11y tests.
 - [ ] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, 0 unhandled suppressions, EN/NL i18n parity).

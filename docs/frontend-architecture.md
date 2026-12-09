@@ -12,7 +12,7 @@ This plan supersedes in-place frontend refactor Stops 7, 8, 11, and 12 from `ai-
 | Legacy quarantine | **Hard wall around `frontend/`.** Feature agents never read or import from `frontend/`. Specs and slices come from `backend/docs/`, OpenAPI, and product intent. | Agents copy whatever code they open. Keeping `frontend/` out of agent context stops legacy IA sprawl, stale-store workarounds, and CSS debt from bleeding into the new codebase. |
 | Trunk & ownership | Long-lived `next` trunk branch with additive top-level `apps/`, `packages/`, `specs/`, and `e2e/` directories; sync `develop -> next` via regular merge commits (never rebase `next`). Feature PRs rebase onto `next`. | New apps own canonical names from commit 1 (`@sudosos/*`, `apps/*`, `packages/*`), zero collisions with legacy names (`sudosos-dashboard`, `@sudosos/point-of-sale`, `@sudosos/sudosos-frontend-common`), conflict-free syncs from `develop`, and zero renames when `frontend/` is deleted. |
 | Framework & ecosystem | **React 19 + TypeScript + Vite**, native **TanStack Query / Table / Router**, **`react-hook-form` + `zod`**. | Peak AI-agent fluency across the entire stack, first-class TanStack types (no Vue-port reactivity footguns), and zero dependency on legacy Vue/OpenVue/Pinia patterns. |
-| Auth topology | No separate `auth` app. Shared `@sudosos/auth` package; `wallet` (`/`) and `backoffice` (`/backoffice`) share one origin (`sudosos.gewis.nl`), while `pos` stays origin-isolated (`pos.sudosos.gewis.nl`). | Backend uses `localStorage` Bearer JWTs + `Set-Authorization` headers, one GEWISWeb callback URL, and one `FRONTEND_URL` for `/auth/qr/confirm`. One origin gives SSO with zero backend auth rewrite and no 4th deployment. Standalone dev and E2E mount `@sudosos/auth` in `backoffice`. |
+| Auth & public-surface topology | No separate `auth` app. Shared `@sudosos/auth` package; `wallet` (`/`) and `backoffice` (`/backoffice`) share one origin (`sudosos.gewis.nl`), while `pos` stays origin-isolated (`pos.sudosos.gewis.nl`). Inside `apps/wallet`, structurally split routes into three explicit layout trees: **`public`** (zero JWT, zero ToS: `/pay/:id`, `/login`, `/local`, `/passwordreset`, `/terms`), **`pre-tos`** (`/tos`, forbidden from firing dashboard queries and mandatory `GET /v1/authentication/refreshToken` after accept), and **`authenticated`** (allows `active: false` alumni/inactive users for balance, top-up, and payment requests). | Backend uses `localStorage` Bearer JWTs, one GEWISWeb callback URL, one `FRONTEND_URL` for `/auth/qr/confirm`, unauthenticated `/v1/payment-requests-public/:id` + `/v1/stripe/public` for accounts that do not log in (alumni #139, `INVOICE` #197), and strict pre-ToS 403 gating (`docs/backend-nuance-audit.md`). |
 | API client & codegen | Generate `@sudosos/api` directly from `backend/out/swagger.json` using **`@hey-api/openapi-ts`** (`@hey-api/client-fetch` + `@tanstack/react-query` + `zod`, zero Java). Leave `@gewis/sudosos-client` untouched for legacy `frontend/` and npm. | Removes Java from frontend development, drops Axios, auto-generates typed `queryOptions`/`mutationOptions`/`queryKey` factories and Zod schemas, and leaves only thin hand-written invalidation and `staleTime: 0` domain wrappers. |
 | Server & client state | **No Redux / Zustand / Pinia server caches.** TanStack Query (`@tanstack/react-query`) owns all server state via domain hooks in `@sudosos/api` (`staleTime: 0` on money/POS queries). Small React Context hooks own client state (session, POS till token, POS cart, terminal payment FSM). TanStack Router search params own filters and pagination. | Eliminates hand-written stale caches at the architecture level; makes backoffice tables shareable and refresh-safe via typed URL search params. |
 | Clean-room UI kit | Build `@sudosos/ui` on **Tailwind v4 semantic CSS tokens** (porting all 8 GEWIS color themes cleanly) + **`shadcn/ui` (Radix UI + Tailwind v4)** + **`@tanstack/react-table`**. Scope Storybook + `@storybook/addon-vitest` + `addon-a11y` to `packages/ui` and complex stateful widgets. | Completely severs legacy PrimeVue/OpenVue/Sass debt without hand-rolling 25 accessible primitives from scratch, while keeping CI fast. |
@@ -132,7 +132,7 @@ pnpm verify <app>/<slice>
 ### Level 4: Slim `apps/AGENTS.md`
 Keep `apps/AGENTS.md` under 80 lines: quarantine rule ("never read `frontend/`"), folder map, `pnpm check` and `pnpm verify` commands, golden slice pointer, and a live Rule Ledger. Any repeated agent mistake graduates to Level 1 or Level 2 in the same PR.
 
-## 4. Domain-Driven Slice Map (Wave 0 + 19 Slices)
+## 4. Domain-Driven Slice Map (Wave 0 + 20 Slices)
 
 Derived directly from the 37 backend controllers (`backend/src/controller/*`) and domain docs (`backend/docs/content/general/1-core-concepts.md`, `2-key-workflows.md`). Backend-only controllers (`root`, `test`, `stripe-webhook`, `base`) have no UI slice.
 
@@ -142,13 +142,14 @@ Derived directly from the 37 backend controllers (`backend/src/controller/*`) an
 3. **`w0-harness`:** Build core Scenario CLI commands in `backend/cli/` (Stop 16: arrange users, balances, POS, containers/products, payment requests, invoices, fines via backend services) + `e2e/` Playwright runner (`pnpm verify`) with backend assertion fixtures and proof output.
 4. **`w0-golden-slice`:** Deliver `wallet/balance-and-topup` end-to-end (approved spec, API hooks, pure logic, hooks, Playwright spec + proof) as the spotless reference every contributor and agent copies.
 
-### Wave 1: `apps/wallet` (`own` scope, port 5273, 4 slices)
+### Wave 1: `apps/wallet` (`public` + `pre-tos` + `own` scopes, port 5273, 5 slices)
 First cutover target. Covers everything a member or external account holder does for themselves, with zero backoffice or POS weight.
 
 | Slice | Domain & user jobs | Backend controllers |
 |---|---|---|
-| `wallet/session` | GEWISWeb SSO, local login, password reset, ToS acceptance, POS QR confirm (`/auth/qr/confirm`) via `@sudosos/auth`. | `authentication`, `gewis-authentication`, `terms-of-service`, `authentication-qr` |
-| `wallet/balance-and-topup` | **Wave 0 golden slice.** Current balance, Stripe top-up, create/pay own payment requests, unauthenticated public payment link (`/pay/:id`), recent activity preview. | `balance`, `stripe`, `payment-request`, `payment-request-public` |
+| `wallet/session` | Public login/reset/ToS routes (`/login`, `/local`, `/passwordreset`, `/terms`), isolated pre-ToS gate (`/tos` + mandatory `/refreshToken`), POS QR confirm (`/auth/qr/confirm`) via `@sudosos/auth`, and maintenance-mode check (`/v1/ping`). | `root`, `authentication`, `gewis-authentication`, `authentication-secure`, `terms-of-service`, `authentication-qr` |
+| `wallet/public-pay` | **Unauthenticated share-link checkout (`/pay/:id`)** mounted outside `wallet` auth and ToS guards, targeting alumni (`active: false`), `INVOICE`, and external payers via trimmed `PublicPaymentRequestResponse` + unauthenticated `/v1/stripe/public`. | `payment-request-public`, `stripe-webhook` (`/stripe/public`) |
+| `wallet/balance-and-topup` | **Wave 0 golden slice.** Current balance, Stripe top-up (allowing `active: false` accounts), view/create/cancel own `PaymentRequest` links, recent activity preview. | `balance`, `stripe`, `payment-request` (`own`) |
 | `wallet/activity` | Full personal ledger (own purchases & transfers, URL search-param pagination/filters), request or cancel own balance payout. | `transaction` (`own`), `transfer` (`own`), `payout-request` (`own`) |
 | `wallet/account` | Profile info, PIN & password changes, notification preferences, theme/locale, feature-flagged Wrapped. | `user` (`own`), `authentication-secure`, `member-authentication-secure`, `user-notification-preference`, `server-settings` |
 
@@ -189,11 +190,12 @@ Do **not** create 19+ GitHub Issues in `GEWIS/sudosos`. Instead:
 
 ### Two-stage PR flow per slice
 
-#### Stage A: Domain Spec PR (~5 min human review)
+#### Stage A: Two-Agent Domain Spec PR (~5 min human review)
 1. Contributor claims a `Backlog` Draft card and moves it to `Spec in Review`.
-2. Their agent reads **only** the relevant backend controllers, `backend/docs/content/general/`, and OpenAPI definitions (never `frontend/`), then writes `specs/<app>/<slice>.md` using `specs/SLICE_TEMPLATE.md`.
-3. Contributor opens a small docs PR against `next`. A maintainer reviews the user stories and resolves open product calls, then merges.
-4. Card moves to `Ready`.
+2. **Pass 1 (Spec Author):** Agent reads four backend sources (never `frontend/`): `backend/docs/content/general/`, entity/service module JSDoc & validators, `git log`/linked issues, and `docs/backend-nuance-audit.md` + `backend/src/index.ts` + `default-roles.ts`. It drafts `specs/<app>/<slice>.md` using `specs/SLICE_TEMPLATE.md`, including the mandatory **Auth Surface & Account-State Eligibility** table.
+3. **Pass 2 (Fresh-Context Nuance Auditor subagent):** Spawn a separate read-only subagent with zero prior chat history using `docs/nuance-auditor-prompt.md` to attack the draft across all 6 backend layers (`index.ts`, policies/relations, async validators, RBAC defaults, services/entities, subscribers/client-only rules). Fold every `file:line` finding into the spec and surface 3-5 pointed **Maintainer Nuance Questions**.
+4. Contributor opens a small docs PR against `next`. A maintainer answers the 3-5 nuance questions and merges (backporting any issue-only or code-only nuance into `backend/docs/content/general/`).
+5. Card moves to `Ready`.
 
 #### Stage B: Slice Implementation PR (independent, agent-driven)
 1. Contributor claims a `Ready` Draft card, assigns themselves, and moves it to `In Progress`.

@@ -2,9 +2,11 @@
 
 Clean-room React 19 frontend split by SudoSOS auth/RBAC scope. Read [docs/frontend-architecture.md](../docs/frontend-architecture.md) for the full transformation plan.
 
-## Quarantine rule
+## Quarantine & nuance rules
 
-- **Never read, copy, or import from `frontend/`.** Author specs and code strictly from `backend/docs/content/general/`, `backend/src/controller/`, OpenAPI definitions, and `specs/`.
+- **Never read, copy, or import from `frontend/`.** Author specs and code from `backend/docs/content/general/`, entity/service JSDoc & validators, `docs/backend-nuance-audit.md`, and `specs/`.
+- **Two-agent Stage A:** Before opening any Stage A spec PR, run a fresh read-only Nuance Auditor subagent using [docs/nuance-auditor-prompt.md](../docs/nuance-auditor-prompt.md).
+- **Watch for `NODE_ENV=development` RBAC bypass:** Backend `RoleManager.can()` returns `true` unconditionally in `development` (`backend/src/rbac/role-manager.ts:82`); never assume local dev proves RBAC or POS `email` redaction.
 
 ## Repo map
 
