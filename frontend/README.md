@@ -35,8 +35,8 @@ Dashboard at `localhost:5173`, point of sale at `localhost:5174`. See the root
 - **Linting and formatting** extend the central [GEWIS JS configs](https://github.com/GEWIS/js-configs).
   Run `pnpm frontend:lint` and `pnpm format` from the repo root (`pnpm format:fix` to autofix); both are
   enforced by CI on every pull request.
-- **Translation consistency.** The dashboard ships English, Dutch, and Polish locale files under
-  `apps/dashboard/src/locales/`; CI runs `frontend/scripts/check-translations.js` to make sure all three
+- **Translation consistency.** The dashboard ships English and Dutch locale files under
+  `apps/dashboard/src/locales/`; CI runs `frontend/scripts/check-translations.js` to make sure both
   stay in sync key-for-key. Run it locally after adding or renaming a translation key:
   `node scripts/check-translations.js` (from `frontend/`).
 

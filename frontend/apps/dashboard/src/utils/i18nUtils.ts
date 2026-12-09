@@ -1,4 +1,4 @@
-import { createI18n, type PluralizationRule } from 'vue-i18n';
+import { createI18n } from 'vue-i18n';
 import { setLocale } from 'yup';
 import admin_en from '../locales/en/modules/admin.json';
 import common_en from '../locales/en/common/common.json';
@@ -22,32 +22,26 @@ import footer_nl from '../locales/nl/components/footer.json';
 import general_nl from '../locales/nl/components/general.json';
 import wrapped_nl from '../locales/nl/components/wrapped.json';
 
-import admin_pl from '../locales/pl/modules/admin.json';
-import common_pl from '../locales/pl/common/common.json';
-import mutations_pl from '../locales/pl/components/mutations.json';
-import auth_pl from '../locales/pl/modules/auth.json';
-import user_pl from '../locales/pl/modules/user.json';
-import seller_pl from '../locales/pl/modules/seller.json';
-import financial_pl from '../locales/pl/modules/financial.json';
-import footer_pl from '../locales/pl/components/footer.json';
-import general_pl from '../locales/pl/components/general.json';
-import wrapped_pl from '../locales/pl/components/wrapped.json';
+const SUPPORTED_LOCALES = ['en', 'nl'] as const;
+type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
-/**
- * Polish has a form for one, for few (2-4, 22-24, …, but not 12-14) and for many. Messages with three forms use
- * these; messages with fewer keep the default choice.
- */
-const polishPluralRule: PluralizationRule = (choice, choicesLength, defaultRule) => {
-  const count = Math.abs(choice);
-  if (choicesLength !== 3) return defaultRule!(choice, choicesLength);
-  if (count === 1) return 0;
-  const tens = count % 100;
-  return count % 10 >= 2 && count % 10 <= 4 && (tens < 12 || tens > 14) ? 1 : 2;
-};
+function isSupportedLocale(value: string): value is SupportedLocale {
+  return (SUPPORTED_LOCALES as readonly string[]).includes(value);
+}
+
+function getInitialLocale(): SupportedLocale {
+  const stored = localStorage.getItem('locale');
+  if (stored && isSupportedLocale(stored)) {
+    return stored;
+  }
+  if (stored !== null) {
+    localStorage.removeItem('locale');
+  }
+  return 'en';
+}
 
 const i18n = createI18n({
-  pluralRules: { pl: polishPluralRule },
-  locale: localStorage.getItem('locale') || 'en',
+  locale: getInitialLocale(),
   fallbackLocale: 'en',
   legacy: false,
   globalInjection: true,
@@ -82,22 +76,6 @@ const i18n = createI18n({
         ...seller_nl.modules,
         ...financial_nl.modules,
         ...admin_nl.modules,
-      },
-    },
-    pl: {
-      ...common_pl,
-      components: {
-        ...general_pl.components,
-        ...mutations_pl.components,
-        ...footer_pl.components,
-        ...wrapped_pl.components,
-      },
-      modules: {
-        ...auth_pl.modules,
-        ...user_pl.modules,
-        ...seller_pl.modules,
-        ...financial_pl.modules,
-        ...admin_pl.modules,
       },
     },
   },

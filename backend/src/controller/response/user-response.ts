@@ -115,7 +115,7 @@ export interface PaginatedUserResponse {
  * @typedef {object} UserSettingsResponse
  * @property {boolean} betaEnabled.required - Whether beta features are enabled
  * @property {object} dashboardTheme.required - Dashboard theme configuration with organId and organName, or null
- * @property {string} language - enum:nl-NL,en-US,pl-PL - ISO language code (e.g., "nl-NL", "en-US", "pl-PL") or undefined
+ * @property {string} language - enum:nl-NL,en-US - ISO language code (e.g., "nl-NL", "en-US") or undefined
  */
 export interface UserSettingsResponse {
   betaEnabled: boolean;

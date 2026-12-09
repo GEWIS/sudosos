@@ -11,7 +11,7 @@ export function isCreditCategory(category: string): boolean {
  * as a title ("Deposit transfers"), so those live under `transfer.types` and share
  * these keys.
  *
- * "Singular" is an English-grammar description of the en/pl strings, which `titleForType`
+ * "Singular" is an English-grammar description of the en strings, which `titleForType`
  * appends a word to ("Deposit" + " transfers"). Dutch grammar does not compose that way, so
  * `transfer.types` under `nl` holds an already-complete plural noun ("Stortingstransacties")
  * that `titleForType` uses as-is.

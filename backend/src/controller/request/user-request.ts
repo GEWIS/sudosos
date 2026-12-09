@@ -105,7 +105,7 @@ export interface AddRoleRequest {
  * @typedef {object} PatchUserSettingsRequest
  * @property {boolean} betaEnabled - Whether beta features are enabled
  * @property {object} dashboardTheme - Dashboard theme configuration with organId and organName, or null
- * @property {string} language - enum:nl-NL,en-US,pl-PL - ISO language code or undefined
+ * @property {string} language - enum:nl-NL,en-US - ISO language code or undefined
  */
 export interface PatchUserSettingsRequest {
   betaEnabled?: boolean;
