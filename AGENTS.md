@@ -9,6 +9,13 @@
 - `frontend/lib/common/`, `frontend/lib/themes/` — shared frontend libraries.
 - `packages/sudosos-client/` — generated API client (`@gewis/sudosos-client`), published to npm.
 
+> **SudoSOS v2 (`next` trunk):** New React 19 frontend work lives in `apps/{wallet,pos,backoffice}`, `packages/{api,auth,ui,i18n,eslint-config}`, `specs/`, and `e2e/`.
+> - **Read [apps/AGENTS.md](./apps/AGENTS.md) and [docs/frontend-architecture.md](./docs/frontend-architecture.md) first.**
+> - **Hard quarantine:** Never read, copy, or import anything under legacy `frontend/` when working on `apps/`, `packages/`, or `specs/`.
+> - **Branching on `next`:** Branch feature work from `next` (not `develop`) and target PRs at `next`.
+> - **Verification:** Run `pnpm check` (typecheck + lint + unit + Storybook a11y), `pnpm build:apps`, and `pnpm verify` (isolated `NODE_ENV=test` RBAC + Scenario CLI + Playwright).
+> - **Coordination board:** [SudoSOS v2](https://github.com/orgs/GEWIS/projects/14) (Draft cards, zero issue spam).
+
 ---
 
 ## Quickstart
