@@ -183,3 +183,5 @@ export default class TerminalPayment extends BaseEntity {
     return TerminalPaymentState.CREATED;
   }
 }
+
+export { TerminalPayment };
