@@ -1,0 +1,52 @@
+# SudoSOS Frontend (`apps/` & `packages/`)
+
+Clean-room React 19 frontend split by SudoSOS auth/RBAC scope. Read [docs/frontend-architecture.md](../docs/frontend-architecture.md) for the full transformation plan.
+
+## Quarantine rule
+
+- **Never read, copy, or import from `frontend/`.** Author specs and code strictly from `backend/docs/content/general/`, `backend/src/controller/`, OpenAPI definitions, and `specs/`.
+
+## Repo map
+
+- `apps/wallet` (`@sudosos/wallet`, `/`): `own`-scoped user self-service (port 5273).
+- `apps/pos` (`@sudosos/pos`, `pos.sudosos.gewis.nl`): `POINT_OF_SALE` kiosk till (port 5274).
+- `apps/backoffice` (`@sudosos/backoffice`, `/backoffice`): `organ` + `all`-scoped management (port 5275).
+- `packages/api` (`@sudosos/api`): single HTTP client, session/RBAC (`useSession`, `can`), TanStack Query domain hooks (`staleTime: 0` on money/POS).
+- `packages/auth` (`@sudosos/auth`): GEWISWeb/local login, password reset, ToS, QR confirm.
+- `packages/ui` (`@sudosos/ui`): Tailwind v4 semantic tokens (8 GEWIS themes), `shadcn/ui` + Radix + TanStack Table primitives, Storybook + Vitest + a11y.
+- `packages/i18n` (`@sudosos/i18n`): shared EN/NL `i18next` setup and locale parity checks.
+- `packages/eslint-config` (`@sudosos/eslint-config`): deslop ESLint rules enforced identically locally and in CI.
+
+## Commands (local = CI)
+
+```bash
+pnpm check                       # typecheck + lint + unit/hook/Storybook tests
+pnpm --filter @sudosos/ui storybook
+```
+
+## Engineering defaults
+
+- Golden reference slice: `apps/wallet/src/features/balance-and-topup/` (once Wave 0 lands).
+- Feature layout: `src/features/<slice>/{routes.tsx, locales/{en,nl}.json, hooks/{use*.ts,*.pure.ts}, components/, views/}`.
+- Forms: `react-hook-form` + `@hookform/resolvers/zod` + `zod`.
+- Client state: TanStack Router search params for table filters/pagination; small Context hooks for session/POS cart/terminal FSM. No store libraries.
+- Storybook: mandatory for `@sudosos/ui` primitives and complex stateful widgets, not thin CRUD views.
+
+## Rule Ledger
+
+Promote any repeated `prose` rule into architecture, types, or `@sudosos/eslint-config` in the same PR and prove it fails on a scratch break. Delete rows once impossible.
+
+| Rule | Enforced by | Target |
+|---|---|---|
+| Never import from `frontend/` or legacy Vue/OpenVue packages | ESLint (`@sudosos/eslint-config`) | Done |
+| No Pinia / Redux / Zustand store libraries | ESLint (`@sudosos/eslint-config`) | Done |
+| No direct HTTP (`fetch`/`axios`) or raw `useQuery`/`useMutation` in `apps/` | ESLint (`@sudosos/eslint-config`) | Done |
+| No raw `radix-ui` / `@radix-ui/*` imports outside `packages/ui` | ESLint (`@sudosos/eslint-config`) | Done |
+| No CSS/SCSS imports in `features/` and no raw hex colors in `apps/` | ESLint (`@sudosos/eslint-config`) | Done |
+| No raw `useEffect`, `location.reload`, `setTimeout`, or `setInterval` in `apps/` | ESLint (`@sudosos/eslint-config`) | Done |
+| No cross-feature imports (`features/A` -> `features/B`) | ESLint (`@sudosos/eslint-config`) | Done |
+| Hook files in `hooks/` must be `use*.ts` or `*.pure.ts` | ESLint (`@sudosos/eslint-config`) | Done |
+| No `@ts-ignore`, no `as any`, every `eslint-disable` requires a description | ESLint (`@sudosos/eslint-config`) | Done |
+| Never read legacy `frontend/` when writing specs or feature code | prose | Process / human review |
+| Money and POS queries in `packages/api` must use `staleTime: 0` | prose | Unit test in `packages/api` |
+| Every mutation in `packages/api` invalidates all affected domain keys | prose | Domain contract test |
