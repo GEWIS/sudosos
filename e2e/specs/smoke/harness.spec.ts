@@ -37,6 +37,13 @@ test.describe('Wave 0 verification harness smoke', () => {
     const balanceBody = (await balanceRes.json()) as { amount: { amount: number } };
     expect(balanceBody.amount.amount).toBe(-1250);
 
+    // Prove real production RBAC is enforced (not bypassed by NODE_ENV=development):
+    // a regular LOCAL_USER must receive 403 on admin-only GET /balances/all.
+    const adminBalancesRes = await fetch(`${backendUrl}/balances/all`, {
+      headers: { Authorization: `Bearer ${session.token}` },
+    });
+    expect(adminBalancesRes.status).toBe(403);
+
     const publicPrRes = await fetch(
       `${backendUrl}/payment-requests-public/${paymentRequest.paymentRequest.uuid}`,
     );

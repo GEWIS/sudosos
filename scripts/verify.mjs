@@ -132,7 +132,8 @@ async function main() {
 
   const backendEnv = {
     ...process.env,
-    NODE_ENV: 'development',
+    // NODE_ENV=test enforces real production RBAC (RoleManager.can() bypasses RBAC in development).
+    NODE_ENV: 'test',
     NODE_NO_WARNINGS: '1',
     HTTP_PORT: String(backendPort),
     WEBSOCKET_PORT: String(wsPort),
