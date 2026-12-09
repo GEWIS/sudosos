@@ -1,0 +1,412 @@
+/**
+ *  SudoSOS back-end API service.
+ *  Copyright (C) 2026 Study association GEWIS
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU Affero General Public License as published
+ *  by the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU Affero General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Affero General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ *  @license
+ */
+
+/**
+ * Composable Scenario CLI for E2E and agent verification (Stop 8 / Stop 16).
+ *
+ * Creates and verifies backend states strictly through backend services
+ * (UserService, AuthenticationService, TransferService, BalanceService,
+ * PaymentRequestService) rather than raw ledger inserts so soft-delete,
+ * revisions, RBAC, and cached balances stay consistent.
+ *
+ * All commands print a single JSON object to stdout for deterministic parsing.
+ */
+
+import 'reflect-metadata';
+import { program } from 'commander';
+import dinero, { Currency } from 'dinero.js';
+import log4js from 'log4js';
+import Config from '../src/config';
+import Database from '../src/database/database';
+import initializeDiskStorage from '../src/files/initialize';
+import ServerSettingsStore from '../src/server-settings/server-settings-store';
+import User, { UserType } from '../src/entity/user/user';
+import LocalAuthenticator from '../src/entity/authenticator/local-authenticator';
+import PinAuthenticator from '../src/entity/authenticator/pin-authenticator';
+import UserService, { AcceptTosResult } from '../src/service/user-service';
+import AuthenticationService from '../src/service/authentication-service';
+import TransferService from '../src/service/transfer-service';
+import BalanceService from '../src/service/balance-service';
+import PaymentRequestService from '../src/service/payment-request-service';
+import TermsOfServiceService from '../src/service/terms-of-service-service';
+import Balance from '../src/entity/transactions/balance';
+import devSeed from './dev-seed';
+
+function emitJson(payload: unknown): void {
+  process.stdout.write(`${JSON.stringify(payload)}\n`);
+}
+
+function parseIntOption(value: string, label: string): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed)) {
+    throw new Error(`${label} must be an integer (received "${value}").`);
+  }
+  return parsed;
+}
+
+async function withBackend<T>(
+  fn: (connection: Awaited<ReturnType<typeof Database.initialize>>) => Promise<T>,
+  options: { dropSchema?: boolean } = {},
+): Promise<T> {
+  // Quiet backend info logs so stdout stays valid JSON for callers.
+  log4js.configure({
+    appenders: { stderr: { type: 'stderr' } },
+    categories: { default: { appenders: ['stderr'], level: process.env.SCENARIO_LOG_LEVEL ?? 'error' } },
+  });
+
+  const config = Config.get();
+  dinero.defaultCurrency = config.currency.code as Currency;
+  dinero.defaultPrecision = config.currency.precision;
+  initializeDiskStorage();
+
+  const connection = await Database.initialize();
+  try {
+    if (options.dropSchema) {
+      await connection.synchronize(true);
+    }
+    const store = ServerSettingsStore.getInstance();
+    if (!store.initialized) {
+      await store.initialize();
+    }
+    return await fn(connection);
+  } finally {
+    if (connection.isInitialized) {
+      await connection.destroy();
+    }
+  }
+}
+
+async function getUserBalanceCents(
+  manager: Awaited<ReturnType<typeof Database.initialize>>['manager'],
+  userId: number,
+): Promise<number> {
+  const balanceService = new BalanceService(manager);
+  const [balances] = await balanceService.getBalances({ ids: [userId], allowDeleted: true });
+  return balances[0]?.amount.amount ?? 0;
+}
+
+program
+  .name('scenario')
+  .description('Composable service-layer Scenario CLI for SudoSOS verification');
+
+program
+  .command('reset')
+  .description('Recreate schema and run the standard dev seed')
+  .action(async () => {
+    const result = await withBackend(async (connection) => {
+      await devSeed();
+      const [users, count] = await UserService.getUsers({}, {});
+      const balanceService = new BalanceService(connection.manager);
+      await balanceService.updateBalances({});
+      return {
+        ok: true,
+        seededUsers: count,
+        users: users.map((u) => ({ id: u.id, email: u.email, type: u.type })),
+      };
+    }, { dropSchema: true });
+    emitJson(result);
+  });
+
+program
+  .command('arrange-user')
+  .description('Create or update a user through services with an exact starting balance (cents)')
+  .requiredOption('--email <email>', 'User email address')
+  .option('--first-name <name>', 'First name', 'Scenario')
+  .option('--last-name <name>', 'Last name', 'User')
+  .option('--type <type>', 'UserType (LOCAL_USER, LOCAL_ADMIN, MEMBER)', 'LOCAL_USER')
+  .option('--password <password>', 'Local account password', 'scenario123')
+  .option('--pin <pin>', '4-digit POS PIN', '2468')
+  .option('--balance <cents>', 'Exact target balance in integer cents (can be negative)')
+  .option('--can-go-into-debt', 'Allow user to go into debt', false)
+  .option('--skip-tos', 'Leave Terms of Service unaccepted', false)
+  .action(async (opts: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    type: string;
+    password: string;
+    pin: string;
+    balance?: string;
+    canGoIntoDebt: boolean;
+    skipTos: boolean;
+  }) => {
+    const userType = UserType[opts.type as keyof typeof UserType];
+    if (!userType) {
+      throw new Error(`Invalid --type "${opts.type}".`);
+    }
+
+    const result = await withBackend(async (connection) => {
+      const { manager } = connection;
+      const existing = await manager.findOne(User, {
+        ...UserService.getOptions({ allowDeleted: false }),
+        where: { email: opts.email, deleted: false },
+      });
+
+      let user = existing ?? undefined;
+      if (!user) {
+        user = await UserService.createUser({
+          firstName: opts.firstName,
+          lastName: opts.lastName,
+          email: opts.email,
+          type: userType,
+          ofAge: true,
+          canGoIntoDebt: opts.canGoIntoDebt,
+        });
+      }
+      if (!user) {
+        throw new Error(`Failed to arrange user for email "${opts.email}".`);
+      }
+
+      const authService = new AuthenticationService(manager);
+      if (userType === UserType.LOCAL_USER || userType === UserType.LOCAL_ADMIN) {
+        await authService.setUserAuthenticationHash(user, opts.password, LocalAuthenticator);
+      }
+      if (opts.pin) {
+        await authService.setUserAuthenticationHash(user, opts.pin, PinAuthenticator);
+      }
+
+      if (!opts.skipTos && user.tosRequired) {
+        const currentVersion = await TermsOfServiceService.getCurrentVersion();
+        const tosResult = await UserService.acceptToS(user.id, {
+          version: currentVersion,
+          extensiveDataProcessing: true,
+        });
+        if (tosResult !== AcceptTosResult.SUCCESS && tosResult !== AcceptTosResult.ALREADY_ACCEPTED) {
+          throw new Error(`Failed to accept ToS for user ${user.id}: ${tosResult}`);
+        }
+      }
+
+      if (opts.balance !== undefined) {
+        const targetCents = parseIntOption(opts.balance, '--balance');
+        const currentCents = await getUserBalanceCents(manager, user.id);
+        const deltaCents = targetCents - currentCents;
+        if (deltaCents !== 0) {
+          const transferService = new TransferService(manager);
+          await transferService.createTransfer({
+            fromId: deltaCents < 0 ? user.id : undefined,
+            toId: deltaCents > 0 ? user.id : undefined,
+            amount: dinero({ amount: Math.abs(deltaCents) }).toObject(),
+            description: `Scenario balance adjustment (${targetCents}c)`,
+          });
+          await new BalanceService(manager).updateBalances({ ids: [user.id] });
+        }
+      }
+
+      const balanceCents = await getUserBalanceCents(manager, user.id);
+      return {
+        ok: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          type: user.type,
+        },
+        credentials: {
+          email: user.email,
+          password: opts.password,
+          pin: opts.pin,
+        },
+        balanceCents,
+      };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('arrange-payment-request')
+  .description('Create a PaymentRequest through PaymentRequestService')
+  .requiredOption('--for-user <userId>', 'Beneficiary user ID')
+  .option('--created-by <userId>', 'Creator user ID (defaults to beneficiary)')
+  .requiredOption('--amount <cents>', 'Fixed amount in positive integer cents')
+  .option('--expires-hours <hours>', 'Hours until expiry', '24')
+  .option('--description <text>', 'Optional description', 'Scenario payment request')
+  .action(async (opts: {
+    forUser: string;
+    createdBy?: string;
+    amount: string;
+    expiresHours: string;
+    description: string;
+  }) => {
+    const forId = parseIntOption(opts.forUser, '--for-user');
+    const createdById = opts.createdBy ? parseIntOption(opts.createdBy, '--created-by') : forId;
+    const amountCents = parseIntOption(opts.amount, '--amount');
+    const expiresHours = parseIntOption(opts.expiresHours, '--expires-hours');
+
+    const result = await withBackend(async (connection) => {
+      const beneficiary = await UserService.getSingleUser(forId);
+      const creator = await UserService.getSingleUser(createdById);
+      if (!beneficiary) throw new Error(`Beneficiary user ${forId} not found.`);
+      if (!creator) throw new Error(`Creator user ${createdById} not found.`);
+
+      const prService = new PaymentRequestService(connection.manager);
+      const expiresAt = new Date(Date.now() + expiresHours * 3_600_000);
+      const created = await prService.createPaymentRequest({
+        for: beneficiary,
+        createdBy: creator,
+        amount: dinero({ amount: amountCents }),
+        expiresAt,
+        description: opts.description,
+      });
+
+      return {
+        ok: true,
+        paymentRequest: PaymentRequestService.asBasePaymentRequestResponse(created),
+      };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('inspect-user')
+  .description('Inspect a user and their current balance through services')
+  .option('--id <userId>', 'User ID')
+  .option('--email <email>', 'User email')
+  .action(async (opts: { id?: string; email?: string }) => {
+    if (!opts.id && !opts.email) {
+      throw new Error('Provide either --id or --email.');
+    }
+
+    const result = await withBackend(async (connection) => {
+      const { manager } = connection;
+      const user = opts.id
+        ? await UserService.getSingleUser(parseIntOption(opts.id, '--id'))
+        : await manager.findOne(User, {
+          ...UserService.getOptions({ allowDeleted: false }),
+          where: { email: opts.email, deleted: false },
+        });
+      if (!user) {
+        throw new Error(`User not found (${opts.id ?? opts.email}).`);
+      }
+
+      const balanceCents = await getUserBalanceCents(manager, user.id);
+      const cachedRow = await manager.findOne(Balance, { where: { userId: user.id } });
+      return {
+        ok: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          type: user.type,
+          active: user.active,
+          deleted: user.deleted,
+        },
+        balanceCents,
+        cachedBalanceCents: cachedRow ? cachedRow.amount.getAmount() : null,
+      };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('verify-balances')
+  .description('Assert cached balance rows match full recomputation from transactions and transfers')
+  .option('--user-id <userId>', 'Optional single user ID to verify')
+  .action(async (opts: { userId?: string }) => {
+    const targetUserId = opts.userId ? parseIntOption(opts.userId, '--user-id') : undefined;
+
+    const result = await withBackend(async (connection) => {
+      const { manager } = connection;
+      const whereClause = targetUserId !== undefined ? 'WHERE u.id = ?' : '';
+      const params = targetUserId !== undefined ? [targetUserId] : [];
+
+      const recomputedRows = await manager.query(
+        `SELECT u.id AS userId, COALESCE(SUM(m.delta), 0) AS recomputedCents
+         FROM "user" u
+         LEFT JOIN (
+           SELECT t.fromId AS uid, (str.amount * pr.priceInclVat * -1) AS delta
+           FROM "transaction" t
+           INNER JOIN sub_transaction st ON st.transactionId = t.id
+           INNER JOIN sub_transaction_row str ON str.subTransactionId = st.id
+           INNER JOIN product_revision pr ON pr.productId = str.productProductId AND pr.revision = str.productRevision
+           UNION ALL
+           SELECT st.toId AS uid, (str.amount * pr.priceInclVat) AS delta
+           FROM sub_transaction st
+           INNER JOIN "transaction" t ON t.id = st.transactionId
+           INNER JOIN sub_transaction_row str ON str.subTransactionId = st.id
+           INNER JOIN product_revision pr ON pr.productId = str.productProductId AND pr.revision = str.productRevision
+           UNION ALL
+           SELECT tr.fromId AS uid, (tr.amountInclVat * -1) AS delta
+           FROM transfer tr WHERE tr.fromId IS NOT NULL
+           UNION ALL
+           SELECT tr.toId AS uid, tr.amountInclVat AS delta
+           FROM transfer tr WHERE tr.toId IS NOT NULL
+         ) m ON m.uid = u.id
+         ${whereClause}
+         GROUP BY u.id`,
+        params,
+      ) as Array<{ userId: number; recomputedCents: number }>;
+
+      const balanceService = new BalanceService(manager);
+      const ids = recomputedRows.map((row) => Number(row.userId));
+      const [serviceBalances] = ids.length > 0
+        ? await balanceService.getBalances({ ids, allowDeleted: true })
+        : [[], 0];
+      const serviceMap = new Map(serviceBalances.map((b) => [b.id, b.amount.amount]));
+
+      const cachedRows = targetUserId !== undefined
+        ? await manager.find(Balance, { where: { userId: targetUserId } })
+        : await manager.find(Balance);
+      const cachedMap = new Map(cachedRows.map((row) => [row.userId, row.amount.getAmount()]));
+
+      const drifts: Array<{
+        userId: number;
+        recomputedCents: number;
+        serviceCents: number | null;
+        cachedCents: number | null;
+      }> = [];
+
+      for (const row of recomputedRows) {
+        const userId = Number(row.userId);
+        const recomputedCents = Number(row.recomputedCents);
+        const serviceCents = serviceMap.has(userId) ? (serviceMap.get(userId) ?? null) : null;
+        const cachedCents = cachedMap.has(userId) ? (cachedMap.get(userId) ?? null) : null;
+
+        const serviceDrift = serviceCents !== null && serviceCents !== recomputedCents;
+        const cacheDrift = cachedCents !== null && cachedCents !== recomputedCents;
+        if (serviceDrift || cacheDrift) {
+          drifts.push({
+            userId,
+            recomputedCents,
+            serviceCents,
+            cachedCents,
+          });
+        }
+      }
+
+      return {
+        ok: drifts.length === 0,
+        checkedUsers: recomputedRows.length,
+        drifts,
+      };
+    });
+
+    emitJson(result);
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program.parseAsync(process.argv).catch((err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  process.stderr.write(`scenario error: ${message}\n`);
+  process.exit(1);
+});

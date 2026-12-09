@@ -14,6 +14,7 @@
     "schema": "ts-node src/database/schema.ts",
     "seed": "ts-node cli/seed.ts",
     "seed:dev": "ts-node cli/dev-seed.ts",
+    "scenario": "ts-node -T cli/scenario.ts",
     "stripe:terminal": "ts-node cli/stripe-terminal.ts",
     "swagger": "ts-node src/start/swagger.ts",
     "migrate": "ts-node src/database/migrate.ts",
