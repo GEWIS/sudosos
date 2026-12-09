@@ -1290,6 +1290,7 @@ export default class UserController extends BaseController {
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {integer | Array<integer>} transactionId.query - Transaction ID(s) for selected transactions
    * @security JWT
    * @return {PaginatedBaseTransactionResponse} 200 - List of transactions.
    */
