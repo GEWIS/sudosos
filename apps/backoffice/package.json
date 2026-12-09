@@ -1,0 +1,36 @@
+{
+  "name": "@sudosos/backoffice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5275",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5275",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings 0 src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@sudosos/api": "workspace:*",
+    "@sudosos/auth": "workspace:*",
+    "@sudosos/i18n": "workspace:*",
+    "@sudosos/ui": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-i18next": "catalog:"
+  },
+  "devDependencies": {
+    "@sudosos/eslint-config": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "eslint": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}
