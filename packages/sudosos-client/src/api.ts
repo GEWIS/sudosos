@@ -405,6 +405,12 @@ export interface AuthenticationResponse {
      */
     'acceptedToS': string;
     /**
+     * Whether the related user has set a PIN code
+     * @type {boolean}
+     * @memberof AuthenticationResponse
+     */
+    'pinSet': boolean;
+    /**
      * All unique RBAC permissions the user has
      * @type {Array<RoleWithPermissionsResponse>}
      * @memberof AuthenticationResponse
