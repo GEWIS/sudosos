@@ -49,12 +49,9 @@ export interface StripePaymentIntentResponse extends BaseResponse {
   clientSecret: string;
 }
 
-// TODO find a fix for integer enums.
-//  * @property {integer} state.required - enum:1,2,3,4 - State of the Stripe deposit. It can be 1 ('CREATED'), 2 ('PROCESSING'), 3 ('SUCCEEDED'), or 4 ('FAILED')
-//  @see https://github.com/BRIKEV/express-jsdoc-swagger/issues/257
 /**
  * @typedef {allOf|BaseResponse} StripePaymentIntentStatusResponse
- * @property {integer} state.required - State of the Stripe deposit. It can be 1 ('CREATED'), 2 ('PROCESSING'), 3 ('SUCCEEDED'), or 4 ('FAILED')
+ * @property {integer} state.required - State of the Stripe deposit: 1 (CREATED), 2 (PROCESSING), 3 (SUCCEEDED), 4 (FAILED), 5 (CANCELLED) - json:{"enum":[1,2,3,4,5],"x-enum-varnames":["CREATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED"]}
  */
 export interface StripePaymentIntentStatusResponse extends BaseResponse {
   state: StripePaymentIntentState;

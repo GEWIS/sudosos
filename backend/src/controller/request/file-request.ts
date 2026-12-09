@@ -24,8 +24,10 @@
  * @module internal/files
  */
 
-// TODO This is most likely not the way to go, but im not sure how to deal with file uploading in express-jsdoc-swagger.
 /**
+ * Multipart body for image uploads. The file goes in the `file` form field.
+ * `format: binary` is how OpenAPI 3 describes a file in multipart/form-data.
+ *
  * @typedef {object} FileRequest
- * @property {string} file - file - binary
+ * @property {string} file.required - The file to upload - binary
  */

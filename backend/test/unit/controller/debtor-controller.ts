@@ -539,6 +539,17 @@ describe('DebtorController', () => {
         .send({ userIds: ['WieDitLeestTrektBak'] });
       expect(res.status).to.equal(400);
     });
+    it('should return 400 if userIds contains a non-existent user ID', async () => {
+      const validId = ctx.users[0].id;
+      const invalidId = 9999999;
+      const res = await request(ctx.app)
+        .post('/fines/handout')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: [validId, invalidId], referenceDate: new Date() });
+      expect(res.status).to.equal(400);
+      expect(res.body.valid).to.be.false;
+      expect(res.body.errors[0]).to.include(`User with ID ${invalidId} does not exist.`);
+    });
     it('should return fines based on reference date', async () => {
       const referenceDate = new Date('2021-02-12');
       const res = await request(ctx.app)
@@ -616,6 +627,17 @@ describe('DebtorController', () => {
         .send({ userIds: ['WieDitLeestTrektBak'] });
       expect(res.status).to.equal(400);
     });
+    it('should return 400 if userIds contains a non-existent user ID', async () => {
+      const validId = ctx.users[0].id;
+      const invalidId = 9999999;
+      const res = await request(ctx.app)
+        .post('/fines/notify')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: [validId, invalidId], referenceDate: new Date() });
+      expect(res.status).to.equal(400);
+      expect(res.body.valid).to.be.false;
+      expect(res.body.errors[0]).to.include(`User with ID ${invalidId} does not exist.`);
+    });
     it('should return 400 if no reference date', async () => {
       const res = await request(ctx.app)
         .post('/fines/notify')
@@ -669,6 +691,17 @@ describe('DebtorController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ['WieDitLeestTrektBak'] });
       expect(res.status).to.equal(400);
+    });
+    it('should return 400 if userIds contains a non-existent user ID', async () => {
+      const validId = ctx.users[0].id;
+      const invalidId = 9999999;
+      const res = await request(ctx.app)
+        .post('/fines/notify/debt')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: [validId, invalidId] });
+      expect(res.status).to.equal(400);
+      expect(res.body.valid).to.be.false;
+      expect(res.body.errors[0]).to.include(`User with ID ${invalidId} does not exist.`);
     });
   });
 

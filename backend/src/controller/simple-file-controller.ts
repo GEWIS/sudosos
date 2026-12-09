@@ -85,7 +85,7 @@ export default class SimpleFileController extends BaseController {
   /**
    * @typedef {object} FileUpload
    * @property {string} name.required - The name of the file
-   * @property {string} file - file - binary
+   * @property {string} file.required - The file to upload - binary
    */
 
   /**
