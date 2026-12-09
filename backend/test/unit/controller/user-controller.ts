@@ -3088,6 +3088,7 @@ describe('UserController', (): void => {
       }
       expect(res.body.betaEnabled).to.equal(false);
       expect(res.body.dashboardTheme).to.be.null;
+      expect(res.body.onboardingCompleted).to.equal(false);
     });
 
     it('should return HTTP 200 with updated settings', async () => {
@@ -3159,6 +3160,19 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
       expect(res.body.betaEnabled).to.equal(true);
       expect(res.body.dashboardTheme).to.be.null;
+    });
+
+    it('should return HTTP 200 and mark the site tour as completed', async () => {
+      const user = ctx.users[0];
+      if (!user) return;
+
+      const res = await request(ctx.app)
+        .patch(`/users/${user.id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ onboardingCompleted: true });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.onboardingCompleted).to.equal(true);
     });
 
     it('should return HTTP 200 and update multiple settings', async () => {

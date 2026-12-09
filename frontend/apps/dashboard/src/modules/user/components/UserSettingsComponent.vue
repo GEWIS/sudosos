@@ -38,6 +38,13 @@
         <p class="flex-grow-1 my-1">{{ t('modules.user.settings.enableBeta') }}</p>
         <ToggleSwitch v-model="betaEnabled" @update:model-value="handleChangeEnableBeta" />
       </div>
+      <div class="items-center flex flex-row w-full">
+        <p class="flex-grow-1 my-1">{{ t('modules.user.settings.replayTour') }}</p>
+        <i
+          class="items-center cursor-pointer flex pi pi-arrow-up-right text-gray-500"
+          @click="router.push({ name: 'home', query: { tour: 'replay' } })"
+        />
+      </div>
     </div>
   </CardComponent>
   <!-- @vue-generic {yup.InferType<typeof editPasswordSchema>} -->
@@ -57,6 +64,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import type { UserResponse } from '@gewis/sudosos-client';
 import { useConfirm } from 'openvue/useconfirm';
 import { useToast } from 'openvue/usetoast';
@@ -72,6 +80,8 @@ import ChangePasswordForm from '@/modules/user/components/forms/ChangePasswordFo
 import apiService from '@/services/ApiService';
 import { handleError } from '@/utils/errorUtils';
 import { isBetaEnabled } from '@/utils/betaUtil';
+
+const router = useRouter();
 
 async function startScan() {
   const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);

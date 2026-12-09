@@ -27,6 +27,7 @@
  * - `betaEnabled`: whether the user opted in to dashboard beta features.
  * - `dashboardTheme`: the organ theme the dashboard shows, as a {@link DashboardTheme}.
  * - `language`: the preferred language, one of {@link SUPPORTED_LANGUAGES}.
+ * - `onboardingCompleted`: whether the user finished or skipped the dashboard site tour.
  *
  * A user only has rows for settings they changed. {@link UserSettingsStore} fills in the defaults.
  * `GET /users/{id}/settings` returns all settings. `PATCH /users/{id}/settings` updates the given
@@ -55,6 +56,7 @@ export interface IUserSettings {
   betaEnabled: boolean;
   dashboardTheme: DashboardTheme | null;
   language: SupportedLanguage | undefined;
+  onboardingCompleted: boolean;
 }
 
 /**

@@ -8,13 +8,14 @@
         </router-link>
       </template>
     </NavbarMenu>
-    <NavbarMenu v-if="isLg" :model="profileNav">
+    <NavbarMenu v-if="isLg" data-tour="profile-menu" :model="profileNav">
       <template #start>
         <img v-if="isAdmin" alt="beer" class="h-4" src="@/assets/img/bier.png" />
       </template>
     </NavbarMenu>
     <NavbarMenu
       v-else
+      data-tour="profile-menu"
       menu-class="flex flex-row flex-wrap justify-between mx-2 my-4 transition-all w-full"
       :model="mobileItems"
     >

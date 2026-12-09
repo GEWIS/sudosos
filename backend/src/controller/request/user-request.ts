@@ -106,11 +106,13 @@ export interface AddRoleRequest {
  * @property {boolean} betaEnabled - Whether beta features are enabled
  * @property {object} dashboardTheme - Dashboard theme configuration with organId and organName, or null
  * @property {string} language - enum:nl-NL,en-US - ISO language code or undefined
+ * @property {boolean} onboardingCompleted - Whether the user finished or skipped the site tour
  */
 export interface PatchUserSettingsRequest {
   betaEnabled?: boolean;
   dashboardTheme?: { organId: number; organName: string } | null;
   language?: SupportedLanguage | undefined;
+  onboardingCompleted?: boolean;
 }
 
 /**

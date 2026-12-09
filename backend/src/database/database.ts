@@ -138,6 +138,9 @@ import { AuditLog1796569110701 } from '../migrations/1796569110701-audit-log';
 import {
   RemovePolishLanguageSetting1796824946966,
 } from '../migrations/1796824946966-remove-polish-language-setting';
+import {
+  SkipSiteTourForExistingUsers1796840581274,
+} from '../migrations/1796840581274-skip-site-tour-for-existing-users';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -199,6 +202,7 @@ function getDataSourceOptions(): DataSourceOptions {
       AddHighlightsToWrapped1794864319826,
       AuditLog1796569110701,
       RemovePolishLanguageSetting1796824946966,
+      SkipSiteTourForExistingUsers1796840581274,
     ],
     extra: {
       authPlugins: {

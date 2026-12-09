@@ -148,6 +148,7 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
       betaEnabled: settings.betaEnabled,
       dashboardTheme: settings.dashboardTheme,
       language: settings.language,
+      onboardingCompleted: settings.onboardingCompleted,
     };
   }
 }
