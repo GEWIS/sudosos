@@ -1,0 +1,11 @@
+{
+  "app": {
+    "name": "SudoSOS",
+    "loading": "Loading...",
+    "error": "Something went wrong",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "save": "Save",
+    "signOut": "Sign out"
+  }
+}

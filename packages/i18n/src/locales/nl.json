@@ -1,0 +1,11 @@
+{
+  "app": {
+    "name": "SudoSOS",
+    "loading": "Laden...",
+    "error": "Er is iets misgegaan",
+    "retry": "Opnieuw proberen",
+    "cancel": "Annuleren",
+    "save": "Opslaan",
+    "signOut": "Uitloggen"
+  }
+}
