@@ -319,6 +319,7 @@ describe('UserSettingsStore', () => {
         betaEnabled: true,
         dashboardTheme: { organId: 1, organName: 'Test' },
         language: 'nl-NL',
+        onboardingCompleted: true,
       };
 
       const response = UserSettingsStore.toResponse(settings);
@@ -327,6 +328,7 @@ describe('UserSettingsStore', () => {
         betaEnabled: true,
         dashboardTheme: { organId: 1, organName: 'Test' },
         language: 'nl-NL',
+        onboardingCompleted: true,
       });
     });
 
@@ -335,6 +337,7 @@ describe('UserSettingsStore', () => {
         betaEnabled: false,
         dashboardTheme: null,
         language: undefined,
+        onboardingCompleted: false,
       };
 
       const response = UserSettingsStore.toResponse(settings);
@@ -343,6 +346,7 @@ describe('UserSettingsStore', () => {
         betaEnabled: false,
         dashboardTheme: null,
         language: undefined,
+        onboardingCompleted: false,
       });
     });
 
@@ -351,6 +355,7 @@ describe('UserSettingsStore', () => {
         betaEnabled: true,
         dashboardTheme: null,
         language: undefined,
+        onboardingCompleted: false,
       };
 
       const response = UserSettingsStore.toResponse(settings);
