@@ -38,7 +38,7 @@
             "confirm": "Confirm"
           },
           "start": "Start fine round",
-          "explanation": "Users who have a balance of -€5.00 or less on both dates will be fined, based on their balance on the measurement date. Users who have a balance of -€5.00 or less on only the measurement date will get a warning instead.",
+          "explanation": "Users who have a balance of -€5.00 or less on both dates will be fined, based on their balance on the previous measurement date. Users who have a balance of -€5.00 or less on only the measurement date will get a warning instead.",
           "measurementDate": "Measurement date",
           "previousMeasurementDate": "Previous measurement date",
           "invalidDates": "The previous measurement date must be before the measurement date.",

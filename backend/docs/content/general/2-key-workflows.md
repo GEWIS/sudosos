@@ -174,10 +174,10 @@ flowchart TD
 **Flow**
 - The admin picks a **measurement date** (usually now) and the **previous measurement date** (defaults to when the last `FineHandoutEvent` was created).
 - `A`: users at or below -5 EUR on the measurement date (`GET /fines/eligible` with one reference date).
-- `F`: users at or below -5 EUR on both dates (`GET /fines/eligible` with both reference dates). These users are fined.
+- `F`: users at or below -5 EUR on both dates (`GET /fines/eligible` with the previous measurement date first, then the measurement date). These users are fined.
 - `W = A \ F`: users in debt now, but not at the previous measurement. These users only get a warning.
-- The dashboard first calls `POST /fines/handout` for `F`, then `POST /fines/notify` for `W`. If the handout fails, no warnings are sent.
-- The handout is called even when `F` is empty. The empty `FineHandoutEvent` records the measurement date, so the next round compares against this round and not an older one.
+- The dashboard first calls `POST /fines/handout` for `F` with the previous measurement date as `referenceDate`, then `POST /fines/notify` for `W` with the measurement date. If the handout fails, no warnings are sent.
+- The handout is called even when `F` is empty. The empty `FineHandoutEvent` is still created, so the next round's previous measurement date defaults to this round and not an older one.
 
 **Emails**
 - Users in `F` get one `UserGotFined` email. It also says they will be fined again if they are still in debt at the next measurement.
@@ -189,7 +189,7 @@ flowchart TD
 - fine transfers (user → void)
 
 **Critical checks**
-- the fine amount is based on the balance on the first reference date (the measurement date), capped at 5 EUR
+- the fine amount is based on the balance on the first reference date (the previous measurement date), capped at 5 EUR
 - `POST /fines/handout` does not re-check eligibility: every listed user gets a `Fine`, possibly of 0 EUR
 
 ## Next pages
