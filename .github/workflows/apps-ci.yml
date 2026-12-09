@@ -1,0 +1,61 @@
+name: Apps CI
+
+on:
+  push:
+    branches: [next]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'e2e/**'
+      - 'scripts/verify.mjs'
+      - 'backend/cli/scenario.ts'
+      - 'tsconfig.react.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - '.github/workflows/apps-ci.yml'
+  pull_request:
+    branches: [next]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'e2e/**'
+      - 'scripts/verify.mjs'
+      - 'backend/cli/scenario.ts'
+      - 'tsconfig.react.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - '.github/workflows/apps-ci.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm --filter @sudosos/e2e exec playwright install --with-deps chromium
+      - name: Typecheck, lint, unit, and Storybook tests
+        run: pnpm check
+      - name: Build wallet, pos, and backoffice apps
+        run: pnpm build:apps
+      - name: Run isolated E2E verification harness
+        run: pnpm verify smoke/harness
+      - name: Upload verification proof artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-proof-${{ github.run_id }}
+          path: e2e/proof/
+          if-no-files-found: ignore
