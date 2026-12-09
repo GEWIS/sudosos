@@ -74,7 +74,8 @@
       "product": "IJs",
       "pos": "GELIMBO",
       "selectFromDate": "Selecteer startdatum",
-      "selectToDate": "Selecteer einddatum"
+      "selectToDate": "Selecteer einddatum",
+      "idOrDescription": "ID of omschrijving"
     },
     "tooltip": {
       "productOwner": "Opmerking: De eigenaar van de container krijgt de opbrengst, niet de producteigenaar. Eigenaar kan na aanmaak niet meer worden bewerkt."
@@ -140,7 +141,8 @@
         "scanNotStarted": "NFC scan niet gestart, kijk of NFC permissies kloppen.",
         "desktopUnsupported": "NFC scans kunnen alleen op telefoons gedaan worden.",
         "androidUnsupported": "Alleen Chrome browsers bieden ondersteuning voor Web NFC.",
-        "iosUnsupported": "iOS heeft geen ondersteuning voor Web NFC."
+        "iosUnsupported": "iOS heeft geen ondersteuning voor Web NFC.",
+        "saveFailed": "De wijzigingen konden niet worden opgeslagen."
       },
       "canceled": "Geannuleerd",
       "reject": {

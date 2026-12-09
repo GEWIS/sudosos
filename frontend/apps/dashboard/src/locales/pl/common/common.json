@@ -74,7 +74,8 @@
       "product": "Lody",
       "pos": "GELIMBO",
       "selectFromDate": "Wybierz datę początkową",
-      "selectToDate": "Wybierz datę końcową"
+      "selectToDate": "Wybierz datę końcową",
+      "idOrDescription": "ID lub opis"
     },
     "tooltip": {
       "productOwner": "Uwaga: Właściciel kontenera otrzymuje przychód, a nie właściciel produktu. Właściciela nie można edytować po utworzeniu."
@@ -140,7 +141,8 @@
         "scanNotStarted": "Skanowanie NFC nie zostało rozpoczęte, sprawdź uprawnienia dotyczące NFC.",
         "desktopUnsupported": "Skanowanie NFC można wykonać tylko za pomocą telefonu komórkowego.",
         "androidUnsupported": "Tylko przeglądarka Chrome obsługuje Web NFC.",
-        "iosUnsupported": "System iOS nie obsługuje Web NFC."
+        "iosUnsupported": "System iOS nie obsługuje Web NFC.",
+        "saveFailed": "Nie udało się zapisać zmian."
       },
       "canceled": "Anulowano",
       "reject": {

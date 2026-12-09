@@ -1,7 +1,7 @@
 <template>
-  <FormCard :create="true" :header="t('modules.financial.invoice.transfer')" @cancel="form.context.resetForm">
+  <FormCard :create="true" :header="t('modules.financial.invoice.create.period')" @cancel="form.context.resetForm">
     <div class="flex flex-col gap-2 justify-between">
-      <InvoiceTransactionsForm :form="form" />
+      <InvoiceTransactionsForm v-model:loading="loading" :form="form" />
     </div>
   </FormCard>
 </template>
@@ -23,6 +23,8 @@ defineProps({
     required: true,
   },
 });
+
+const loading = defineModel<boolean>('loading', { default: false });
 </script>
 
 <style scoped lang="scss"></style>

@@ -74,7 +74,8 @@
       "product": "Ice cream",
       "pos": "GELIMBO",
       "selectFromDate": "Select from date",
-      "selectToDate": "Select to date"
+      "selectToDate": "Select to date",
+      "idOrDescription": "ID or description"
     },
     "tooltip": {
       "productOwner": "Note: Container owner gets the revenue, not the product owner. Owner cannot be edited after creation."
@@ -140,7 +141,8 @@
         "scanNotStarted": "NFC scan not started, please check permissions regarding NFC.",
         "desktopUnsupported": "NFC scans can only be done using a mobile phone.",
         "androidUnsupported": "Only Chrome browsers support Web NFC.",
-        "iosUnsupported": "iOS does not support Web NFC."
+        "iosUnsupported": "iOS does not support Web NFC.",
+        "saveFailed": "The changes could not be saved."
       },
       "canceled": "Canceled",
       "reject": {
