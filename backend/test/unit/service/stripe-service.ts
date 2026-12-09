@@ -20,12 +20,14 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
-import User from '../../../src/entity/user/user';
+import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import StripeService from '../../../src/service/stripe-service';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
-import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import BalanceResponse from '../../../src/controller/response/balance-response';
 import { StripeRequest } from '../../../src/controller/request/stripe-request';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -70,22 +72,62 @@ describe.skipIf(shouldSkipStripe)('StripeService', async (): Promise<void> => {
   describe('getProcessingStripeDepositsFromUser', () => {
     it('should return the correct deposits', async () => {
       const processingDeposits = ctx.stripeDeposits.filter((d) => {
-        return d.stripePaymentIntent.paymentIntentStatuses.length === 2
-          && d.stripePaymentIntent.paymentIntentStatuses
-            .some((s) => s.state === StripePaymentIntentState.PROCESSING);
+        const states = d.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state);
+        return !d.transfer
+          && states.includes(StripePaymentIntentState.PROCESSING)
+          && !states.includes(StripePaymentIntentState.SUCCEEDED)
+          && !states.includes(StripePaymentIntentState.FAILED)
+          && !states.includes(StripePaymentIntentState.CANCELLED);
       });
 
       const user = processingDeposits[0].to;
       const depositsFromUser = processingDeposits.filter((d) => d.to.id === user.id);
 
       const deposits = await StripeService.getProcessingStripeDepositsFromUser(user.id);
-      expect(depositsFromUser.length).to.equal(deposits.length);
+      expect(depositsFromUser.length).to.be.greaterThan(0);
+      expect(deposits.map((d) => d.id)).to.have.members(depositsFromUser.map((d) => d.id));
       deposits.forEach((d) => {
         expect(d.to.id).to.equal(user.id);
         const states = d.stripePaymentIntent.paymentIntentStatuses
           .map((s) => s.state);
         expect(states[states.length - 1]).to.equal(StripePaymentIntentState.PROCESSING);
       });
+    });
+    it('should not return a cancelled or declined deposit, before or after it succeeds', async () => {
+      const user = await User.save({ firstName: 'Declined-Depositor', type: UserType.MEMBER, active: true });
+      const createDeposit = async (stripeId: string, states: StripePaymentIntentState[]) => {
+        const stripePaymentIntent = await StripePaymentIntent.save({
+          stripeId,
+          amount: ctx.dineroTransformer.from(2500),
+          paymentIntentStatuses: [],
+        } as StripePaymentIntent);
+        for (const state of states) {
+          // eslint-disable-next-line no-await-in-loop
+          await StripePaymentIntentStatus.save({ stripePaymentIntent, state } as StripePaymentIntentStatus);
+        }
+        return StripeDeposit.save({ stripePaymentIntent, to: user } as StripeDeposit);
+      };
+      const processing = await createDeposit('FakeProcessingDepositDoNotUse', [
+        StripePaymentIntentState.CREATED, StripePaymentIntentState.PROCESSING,
+      ]);
+      const declined = await createDeposit('FakeDeclinedDepositDoNotUse', [
+        StripePaymentIntentState.CREATED, StripePaymentIntentState.PROCESSING, StripePaymentIntentState.FAILED,
+      ]);
+      await createDeposit('FakeCancelledDepositDoNotUse', [
+        StripePaymentIntentState.CREATED, StripePaymentIntentState.PROCESSING, StripePaymentIntentState.CANCELLED,
+      ]);
+
+      let deposits = await StripeService.getProcessingStripeDepositsFromUser(user.id);
+      expect(deposits.map((d) => d.id)).to.deep.equal([processing.id]);
+
+      // The declined intent still succeeds: the deposit is credited, and still not listed
+      await new StripeWebhookService().createNewPaymentIntentStatus(declined.stripePaymentIntent.id, StripePaymentIntentState.SUCCEEDED);
+      const credited = await StripeService.getStripeDeposit(declined.id, { transfer: { to: true } });
+      expect(credited.transfer).to.not.be.null;
+      expect(credited.transfer.to.id).to.equal(user.id);
+
+      deposits = await StripeService.getProcessingStripeDepositsFromUser(user.id);
+      expect(deposits.map((d) => d.id)).to.deep.equal([processing.id]);
     });
   });
 

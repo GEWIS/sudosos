@@ -5138,7 +5138,7 @@ export interface TerminalPaymentResponse {
      */
     'createdBy': BaseUserResponse;
     /**
-     * The state of the terminal payment. One of \'created\', \'processing\', \'paid\' or \'cancelled\'.
+     * The state of the terminal payment. One of \'created\', \'processing\', \'declined\', \'paid\' or \'cancelled\'.
      * @type {string}
      * @memberof TerminalPaymentResponse
      */
@@ -20540,7 +20540,7 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
     return {
         /**
          * 
-         * @summary Cancel a Terminal Payment that is created/processing
+         * @summary Cancel a Terminal Payment that is created/processing/declined
          * @param {number} id The ID of the terminal payment
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -20744,7 +20744,7 @@ export const TerminalPaymentsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Cancel a Terminal Payment that is created/processing
+         * @summary Cancel a Terminal Payment that is created/processing/declined
          * @param {number} id The ID of the terminal payment
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -20819,7 +20819,7 @@ export const TerminalPaymentsApiFactory = function (configuration?: Configuratio
     return {
         /**
          * 
-         * @summary Cancel a Terminal Payment that is created/processing
+         * @summary Cancel a Terminal Payment that is created/processing/declined
          * @param {TerminalPaymentsApiCancelTerminalPaymentRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -20941,7 +20941,7 @@ export interface TerminalPaymentsApiStartTerminalPaymentRequest {
 export class TerminalPaymentsApi extends BaseAPI {
     /**
      * 
-     * @summary Cancel a Terminal Payment that is created/processing
+     * @summary Cancel a Terminal Payment that is created/processing/declined
      * @param {TerminalPaymentsApiCancelTerminalPaymentRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

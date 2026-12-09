@@ -160,26 +160,32 @@ export default class StripeService extends WithManager {
   }
 
   public static async getProcessingStripeDepositsFromUser(userId: number): Promise<StripeDeposit[]> {
+    // The statuses are filtered below, not in the query: a where on the
+    // statuses would also leave only the matching status loaded.
     const deposits = await StripeDeposit.find({
       where: {
         to: {
           id: userId,
         },
         transfer: IsNull(),
-        stripePaymentIntent: {
-          paymentIntentStatuses: {
-            state: StripePaymentIntentState.PROCESSING,
-          },
-        },
       },
       relations: {
         to: true,
+        stripePaymentIntent: { paymentIntentStatuses: true },
       },
     });
 
-    return deposits.filter((d) => !d.stripePaymentIntent.paymentIntentStatuses.some(
-      (s) => s.state === StripePaymentIntentState.SUCCEEDED
-        || s.state === StripePaymentIntentState.FAILED));
+    // A declined or cancelled deposit is not processing anymore. Unlike a
+    // terminal payment, a deposit never reuses its intent: the dashboard
+    // creates a new deposit for every new attempt. A declined intent can still
+    // succeed, which credits it anyway.
+    return deposits.filter((d) => {
+      const states = d.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state);
+      return states.includes(StripePaymentIntentState.PROCESSING)
+        && !states.includes(StripePaymentIntentState.SUCCEEDED)
+        && !states.includes(StripePaymentIntentState.FAILED)
+        && !states.includes(StripePaymentIntentState.CANCELLED);
+    });
   }
 
   public static async getStripeDeposit(

@@ -26,7 +26,7 @@ import Stripe from 'stripe';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database, { AppDataSource } from '../../../src/database/database';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
-import StripeService, { STRIPE_API_VERSION, StripeFactory } from '../../../src/service/stripe-service';
+import StripeService, { STRIPE_API_VERSION, StripeFactory, StripePaymentTerminal } from '../../../src/service/stripe-service';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
@@ -43,6 +43,7 @@ import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-r
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import PaymentRequestCheckoutService from '../../../src/service/payment-request-checkout-service';
 import Transfer from '../../../src/entity/transactions/transfer';
+import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transaction';
 
 const shouldSkipStripe = (process.env.STRIPE_PUBLIC_KEY === '' || process.env.STRIPE_PUBLIC_KEY === undefined
   || process.env.STRIPE_PRIVATE_KEY === '' || process.env.STRIPE_PRIVATE_KEY === undefined);
@@ -193,6 +194,25 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       expect(terminalPayment.stripePaymentIntent.paymentIntentStatuses.length).to.equal(2);
       expect(cancelPaymentIntentStub).to.not.have.been.called;
     });
+    it('should record a failed status for a terminal payment without ending it', async () => {
+      const { id } = (ctx.terminalPayments.filter((t) => t.getState() === TerminalPaymentState.PROCESSING))[1];
+      let terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
+      expect(terminalPayment).to.not.be.null;
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
+
+      // A soft decline (PIN required) fails the intent while the reader carries on
+      await testStatusCreation(terminalPayment.stripePaymentIntent.id, StripePaymentIntentState.FAILED);
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
+      expect(terminalPayment.temporaryTransaction).to.not.be.null;
+
+      // The customer enters their PIN and the payment goes through
+      await testStatusCreation(terminalPayment.stripePaymentIntent.id, StripePaymentIntentState.SUCCEEDED);
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PAID);
+    });
     it('should not create duplicate created status', async () => {
       const deposit = ctx.stripeDeposits[0];
       const state = StripePaymentIntentState.CREATED;
@@ -200,13 +220,11 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
         .to.eventually.be.rejectedWith(`Status ${state} already exists.`);
     });
-    it('should not create "SUCCEEDED" state when "FAILED" already exists', async () => {
+    it('should create "SUCCEEDED" state when "FAILED" already exists', async () => {
       const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
-        .some((s) => s.state === StripePaymentIntentState.FAILED)))[0];
-      const state = StripePaymentIntentState.SUCCEEDED;
+        .some((s) => s.state === StripePaymentIntentState.FAILED)))[1];
 
-      await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
-        .to.eventually.be.rejectedWith('Cannot create status SUCCEEDED, because FAILED already exists');
+      await testStatusCreation(deposit.stripePaymentIntent.id, StripePaymentIntentState.SUCCEEDED);
     });
     it('should not create "SUCCEEDED" state when "CANCELLED" already exists', async () => {
       const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
@@ -216,14 +234,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
         .to.eventually.be.rejectedWith('Cannot create status SUCCEEDED, because CANCELLED already exists');
     });
-    it('should not create "FAILED" state when "SUCCEEDED" already exists', async () => {
-      const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
-        .some((s) => s.state === StripePaymentIntentState.SUCCEEDED)))[0];
-      const state = StripePaymentIntentState.FAILED;
-
-      await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
-        .to.eventually.be.rejectedWith('Cannot create status FAILED, because SUCCEEDED already exists');
-    });
     it('should not create "CANCELLED" state when "SUCCEEDED" already exists', async () => {
       const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
         .some((s) => s.state === StripePaymentIntentState.SUCCEEDED)))[0];
@@ -232,13 +242,11 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
         .to.eventually.be.rejectedWith('Cannot create status CANCELLED, because SUCCEEDED already exists');
     });
-    it('should not create "CANCELLED" state when "FAILED" already exists', async () => {
+    it('should create "CANCELLED" state when "FAILED" already exists', async () => {
       const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
         .some((s) => s.state === StripePaymentIntentState.FAILED)))[0];
-      const state = StripePaymentIntentState.CANCELLED;
 
-      await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
-        .to.eventually.be.rejectedWith('Cannot create status CANCELLED, because FAILED already exists');
+      await testStatusCreation(deposit.stripePaymentIntent.id, StripePaymentIntentState.CANCELLED);
     });
     it('should throw when paymentIntent does not exist', async () => {
       const id = ctx.stripeDeposits.length + ctx.terminalPayments.length + 100;
@@ -407,6 +415,404 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       } finally {
         errorStub.restore();
       }
+    });
+  });
+
+  describe('handleWebhookEvent with payment_intent.succeeded after a decline', () => {
+    const event = (type: string, stripeId: string) => ({
+      type,
+      api_version: STRIPE_API_VERSION,
+      data: { object: { id: stripeId } as any },
+    } as Stripe.Event);
+
+    it('should credit a deposit that succeeds after it was declined', async () => {
+      const ctxDeposit = ctx.stripeDeposits.filter((d) => !d.transfer && d.stripePaymentIntent.paymentIntentStatuses
+        .some((s) => s.state === StripePaymentIntentState.FAILED))[2];
+      expect(ctxDeposit).to.not.be.undefined;
+      const { stripeId } = ctxDeposit.stripePaymentIntent;
+      const transfersBefore = await Transfer.count({ where: { to: { id: ctxDeposit.to.id } } });
+
+      await ctx.stripeWebhookService.handleWebhookEvent(event('payment_intent.succeeded', stripeId));
+
+      const deposit = await StripeService.getStripeDeposit(ctxDeposit.id, { transfer: { to: true } });
+      expect(deposit.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state))
+        .to.include.members([StripePaymentIntentState.FAILED, StripePaymentIntentState.SUCCEEDED]);
+      expect(deposit.transfer).to.not.be.null;
+      expect(deposit.transfer.to.id).to.equal(ctxDeposit.to.id);
+      expect(deposit.transfer.amountInclVat.getAmount()).to.equal(ctxDeposit.stripePaymentIntent.amount.getAmount());
+      expect(await Transfer.count({ where: { to: { id: ctxDeposit.to.id } } })).to.equal(transfersBefore + 1);
+
+      // A repeated webhook credits nothing twice
+      await ctx.stripeWebhookService.handleWebhookEvent(event('payment_intent.succeeded', stripeId));
+      expect(await Transfer.count({ where: { to: { id: ctxDeposit.to.id } } })).to.equal(transfersBefore + 1);
+    });
+    it('should mark a PaymentRequest PAID when its intent succeeds after it was declined', async () => {
+      const admin = await User.save({ firstName: 'PR-Admin-Declined', type: UserType.LOCAL_ADMIN, active: true });
+      const member = await User.save({ firstName: 'PR-Member-Declined', type: UserType.MEMBER, active: true });
+
+      const paymentIntentsCreateStub = sinon.stub().resolves({
+        id: `pi_${Math.random().toString(36).slice(2)}`,
+        client_secret: 'secret_test',
+      });
+      const stripeFactoryStub = sinon.stub(StripeFactory, 'create').returns({
+        paymentIntents: { create: paymentIntentsCreateStub },
+      } as any);
+      stubs.push(stripeFactoryStub);
+
+      const request = await new PaymentRequestService().createPaymentRequest({
+        for: member,
+        createdBy: admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const { intentId } = await new PaymentRequestCheckoutService().startPayment(request);
+
+      await ctx.stripeWebhookService.handleWebhookEvent(event('payment_intent.payment_failed', intentId));
+      expect((await PaymentRequest.findOne({ where: { id: request.id } })).status).to.not.equal(PaymentRequestStatus.PAID);
+
+      await ctx.stripeWebhookService.handleWebhookEvent(event('payment_intent.succeeded', intentId));
+
+      const reloadedRequest = await PaymentRequest.findOne({ where: { id: request.id } });
+      expect(reloadedRequest.status).to.equal(PaymentRequestStatus.PAID);
+      const transfers = await Transfer.find({ where: { description: intentId }, relations: { to: true } });
+      expect(transfers).to.have.length(1);
+      expect(transfers[0].to.id).to.equal(member.id);
+      expect(ctx.dineroTransformer.to(transfers[0].amountInclVat)).to.equal(1500);
+    });
+  });
+
+  describe('handleWebhookEvent with terminal.reader.action_failed', () => {
+    const readerActionFailedEvent = (stripeId: string, failureCode: string, readerId = 'test_terminal_id') => ({
+      type: 'terminal.reader.action_failed',
+      api_version: STRIPE_API_VERSION,
+      data: {
+        object: {
+          id: readerId,
+          object: 'terminal.reader',
+          action: {
+            type: 'process_payment_intent',
+            status: 'failed',
+            failure_code: failureCode,
+            process_payment_intent: { payment_intent: stripeId },
+          },
+        } as any,
+      },
+    } as Stripe.Event);
+
+    const paymentFailedEvent = (stripeId: string) => ({
+      type: 'payment_intent.payment_failed',
+      api_version: STRIPE_API_VERSION,
+      data: { object: { id: stripeId } as any },
+    } as Stripe.Event);
+
+    const getTerminalPayment = async (state: TerminalPaymentState, index: number) => {
+      const { id } = ctx.terminalPayments.filter((t) => t.getState() === state)[index];
+      const terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
+      expect(terminalPayment.getState()).to.equal(state);
+      return terminalPayment;
+    };
+
+    /**
+     * A PROCESSING terminal payment whose transaction can still be created,
+     * for the tests that pay it. Skips the payments the other tests use by index.
+     */
+    const getPayableTerminalPayment = async (index: number) => {
+      const { id } = ctx.terminalPayments
+        .filter((t) => t.getState() === TerminalPaymentState.PROCESSING)
+        .slice(11)
+        .filter((t) => t.temporaryTransaction.from.active && t.temporaryTransaction.from.type === UserType.MEMBER)[index];
+      return new TerminalPaymentService().getTerminalPayment(id);
+    };
+
+    const countFailedStatuses = (terminalPayment: TerminalPayment) => terminalPayment.stripePaymentIntent.paymentIntentStatuses
+      .filter((s) => s.state === StripePaymentIntentState.FAILED).length;
+
+    // Ending a declined payment must never call Stripe back
+    const stubStripeCancellation = () => {
+      const cancelPaymentIntentStub = sinon.stub(StripeService.prototype, 'cancelPaymentIntent');
+      const cancelTerminalActionStub = sinon.stub(StripeService.prototype, 'cancelTerminalAction');
+      stubs.push(cancelPaymentIntentStub, cancelTerminalActionStub);
+      return { cancelPaymentIntentStub, cancelTerminalActionStub };
+    };
+
+    it('should decline the terminal payment when the card is declined', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.PROCESSING, 2);
+      const tmpTransactionId = terminalPayment.temporaryTransaction.id;
+      const { cancelPaymentIntentStub, cancelTerminalActionStub } = stubStripeCancellation();
+
+      await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(terminalPayment.stripePaymentIntent.stripeId, 'card_declined'));
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
+      expect(terminalPayment.processedByTerminal).to.be.null;
+      // The payment stays open with the same intent, so it keeps its transaction
+      expect(terminalPayment.temporaryTransaction.id).to.equal(tmpTransactionId);
+      expect(await TmpTransaction.findOne({ where: { id: tmpTransactionId } })).to.not.be.null;
+      expect(countFailedStatuses(terminalPayment)).to.equal(1);
+      expect(cancelPaymentIntentStub).to.not.have.been.called;
+      expect(cancelTerminalActionStub).to.not.have.been.called;
+    });
+    it('should record the decline once, whichever webhook arrives first', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.PROCESSING, 3);
+      const { stripeId } = terminalPayment.stripePaymentIntent;
+      stubStripeCancellation();
+
+      await ctx.stripeWebhookService.handleWebhookEvent(paymentFailedEvent(stripeId));
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
+      expect(countFailedStatuses(terminalPayment)).to.equal(1);
+
+      await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(stripeId, 'card_declined'));
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
+      expect(countFailedStatuses(terminalPayment)).to.equal(1);
+
+      await ctx.stripeWebhookService.handleWebhookEvent(paymentFailedEvent(stripeId));
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
+      expect(countFailedStatuses(terminalPayment)).to.equal(1);
+    });
+    it('should still decline the terminal payment when the other webhook records the decline first', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.PROCESSING, 6);
+      const intentId = terminalPayment.stripePaymentIntent.id;
+      stubStripeCancellation();
+
+      // payment_intent.payment_failed commits its FAILED status right after
+      // this webhook has read the intent, so this webhook does not see it
+      const findOne = StripePaymentIntent.findOne.bind(StripePaymentIntent);
+      const findOneStub = sinon.stub(StripePaymentIntent, 'findOne').callsFake(async (options) => {
+        const intent = await findOne(options);
+        await StripePaymentIntentStatus.save({ stripePaymentIntentId: intentId, state: StripePaymentIntentState.FAILED } as StripePaymentIntentStatus);
+        return intent;
+      });
+      try {
+        await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(terminalPayment.stripePaymentIntent.stripeId, 'card_declined'));
+      } finally {
+        findOneStub.restore();
+      }
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
+      expect(countFailedStatuses(terminalPayment)).to.equal(1);
+    });
+
+    describe('when the customer cancels on the reader', () => {
+      // Let StripeService cancel the intent for real, minus the API call
+      const stubStripeApi = () => {
+        const sampleStripe = new Stripe('sk_test_dummy', { apiVersion: STRIPE_API_VERSION });
+        const paymentIntentsCancelStub = sinon.stub(Object.getPrototypeOf(sampleStripe.paymentIntents), 'cancel')
+          .resolves({ status: 'canceled' } as any);
+        const cancelTerminalActionStub = sinon.stub(StripeService.prototype, 'cancelTerminalAction');
+        stubs.push(paymentIntentsCancelStub, cancelTerminalActionStub);
+        return { paymentIntentsCancelStub, cancelTerminalActionStub };
+      };
+
+      it('should cancel the terminal payment and its intent at Stripe', async () => {
+        let terminalPayment = await getTerminalPayment(TerminalPaymentState.PROCESSING, 4);
+        const { stripeId } = terminalPayment.stripePaymentIntent;
+        const { paymentIntentsCancelStub, cancelTerminalActionStub } = stubStripeApi();
+
+        await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(stripeId, 'customer_canceled'));
+
+        terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+        expect(terminalPayment.getState()).to.equal(TerminalPaymentState.CANCELLED);
+        expect(terminalPayment.stripePaymentIntent.cancelledWithAPI).to.be.true;
+        expect(countFailedStatuses(terminalPayment)).to.equal(0);
+        expect(paymentIntentsCancelStub).to.have.been.calledOnceWith(stripeId);
+        // The reader action has already ended
+        expect(cancelTerminalActionStub).to.not.have.been.called;
+      });
+      it('should report the terminal payment as cancelled after a soft decline', async () => {
+        let terminalPayment = await getTerminalPayment(TerminalPaymentState.PROCESSING, 7);
+        const { stripeId } = terminalPayment.stripePaymentIntent;
+        stubStripeApi();
+
+        await ctx.stripeWebhookService.handleWebhookEvent(paymentFailedEvent(stripeId));
+        await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(stripeId, 'customer_canceled'));
+
+        terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+        expect(countFailedStatuses(terminalPayment)).to.equal(1);
+        expect(terminalPayment.getState()).to.equal(TerminalPaymentState.CANCELLED);
+
+        // Stripe confirms the cancellation afterwards
+        await ctx.stripeWebhookService.handleWebhookEvent({
+          type: 'payment_intent.canceled',
+          api_version: STRIPE_API_VERSION,
+          data: { object: { id: stripeId } as any },
+        } as Stripe.Event);
+        terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+        expect(terminalPayment.getState()).to.equal(TerminalPaymentState.CANCELLED);
+      });
+    });
+    it('should leave the terminal payment open when the reader loses its connection', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.PROCESSING, 5);
+
+      await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(terminalPayment.stripePaymentIntent.stripeId, 'connection_error'));
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
+      expect(terminalPayment.temporaryTransaction).to.not.be.null;
+      expect(countFailedStatuses(terminalPayment)).to.equal(0);
+    });
+    it('should decline the terminal payment on a processing error, as the reader has stopped', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.PROCESSING, 9);
+      stubStripeCancellation();
+
+      await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(terminalPayment.stripePaymentIntent.stripeId, 'processing_error'));
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
+      expect(countFailedStatuses(terminalPayment)).to.equal(1);
+    });
+    it('should leave the terminal payment open on an unknown failure code', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.PROCESSING, 10);
+      const { cancelPaymentIntentStub } = stubStripeCancellation();
+
+      await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(terminalPayment.stripePaymentIntent.stripeId, 'some_new_failure_code'));
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
+      expect(terminalPayment.temporaryTransaction).to.not.be.null;
+      expect(countFailedStatuses(terminalPayment)).to.equal(0);
+      expect(cancelPaymentIntentStub).to.not.have.been.called;
+    });
+    it('should ignore a failed action of a reader that no longer processes the terminal payment', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.PROCESSING, 8);
+      const { cancelPaymentIntentStub } = stubStripeCancellation();
+
+      await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(terminalPayment.stripePaymentIntent.stripeId, 'card_declined', 'old_terminal_id'));
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
+      expect(terminalPayment.temporaryTransaction).to.not.be.null;
+      expect(countFailedStatuses(terminalPayment)).to.equal(0);
+      expect(cancelPaymentIntentStub).to.not.have.been.called;
+    });
+    it('should let a declined terminal payment be retried with the same intent until it is paid', async () => {
+      let terminalPayment = await getPayableTerminalPayment(0);
+      const { id } = terminalPayment;
+      const { stripeId } = terminalPayment.stripePaymentIntent;
+      const readerId = terminalPayment.processedByTerminal;
+      const { cancelPaymentIntentStub } = stubStripeCancellation();
+      const startStub = sinon.stub(StripeService.prototype, 'startTerminalPayment').resolves();
+      const getTerminalStub = sinon.stub(StripeService.prototype, 'getSingleTerminal')
+        .resolves({ id: readerId } as StripePaymentTerminal);
+      stubs.push(startStub, getTerminalStub);
+      const retry = () => AppDataSource.manager.transaction(async (manager) => new TerminalPaymentService(manager)
+        .startTerminalPayment(id, { stripeTerminalId: readerId }));
+
+      // Declined twice on the same reader
+      for (let i = 0; i < 2; i += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(stripeId, 'card_declined', readerId));
+        // eslint-disable-next-line no-await-in-loop
+        terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
+        expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
+        expect(countFailedStatuses(terminalPayment)).to.equal(1);
+
+        // eslint-disable-next-line no-await-in-loop
+        await retry();
+        // eslint-disable-next-line no-await-in-loop
+        terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
+        expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
+      }
+      expect(startStub).to.have.been.calledTwice;
+      startStub.getCalls().forEach((call) => expect(call.args).to.deep.equal([readerId, stripeId]));
+
+      // Paid at the third attempt
+      const transfersBefore = await Transfer.count();
+      await ctx.stripeWebhookService.handleWebhookEvent({
+        type: 'payment_intent.succeeded',
+        api_version: STRIPE_API_VERSION,
+        data: { object: { id: stripeId } as any },
+      } as Stripe.Event);
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PAID);
+      expect(terminalPayment.finalTransaction).to.not.be.null;
+      expect(await Transfer.count()).to.equal(transfersBefore + 1);
+      expect(cancelPaymentIntentStub).to.not.have.been.called;
+    });
+    it('should record a sale when the intent of a declined terminal payment still succeeds', async () => {
+      let terminalPayment = await getPayableTerminalPayment(1);
+      const { stripeId } = terminalPayment.stripePaymentIntent;
+      stubStripeCancellation();
+
+      await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(stripeId, 'processing_error'));
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
+
+      // The customer was charged after all
+      await ctx.stripeWebhookService.handleWebhookEvent({
+        type: 'payment_intent.succeeded',
+        api_version: STRIPE_API_VERSION,
+        data: { object: { id: stripeId } as any },
+      } as Stripe.Event);
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PAID);
+      expect(terminalPayment.finalTransaction).to.not.be.null;
+      expect(terminalPayment.transfer).to.not.be.null;
+      expect(terminalPayment.transfer.amountInclVat.getAmount())
+        .to.equal(terminalPayment.stripePaymentIntent.amount.getAmount());
+    });
+    it('should ignore a late failed reader action for a declined terminal payment', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.DECLINED, 0);
+      const statusCount = terminalPayment.stripePaymentIntent.paymentIntentStatuses.length;
+
+      await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(terminalPayment.stripePaymentIntent.stripeId, 'card_declined'));
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
+      expect(terminalPayment.temporaryTransaction).to.not.be.null;
+      expect(terminalPayment.stripePaymentIntent.paymentIntentStatuses.length).to.equal(statusCount);
+    });
+    it('should cancel a declined terminal payment when Stripe cancels its intent', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.DECLINED, 1);
+
+      await ctx.stripeWebhookService.handleWebhookEvent({
+        type: 'payment_intent.canceled',
+        api_version: STRIPE_API_VERSION,
+        data: { object: { id: terminalPayment.stripePaymentIntent.stripeId } as any },
+      } as Stripe.Event);
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.CANCELLED);
+      expect(terminalPayment.temporaryTransaction).to.be.null;
+    });
+    it('should keep a paid terminal payment paid when a decline arrives after the success', async () => {
+      // Stripe does not guarantee the order of its events, so the
+      // payment_failed of a soft decline can arrive after the succeeded event
+      let terminalPayment = await getPayableTerminalPayment(2);
+      const { stripeId } = terminalPayment.stripePaymentIntent;
+      await ctx.stripeWebhookService.handleWebhookEvent({
+        type: 'payment_intent.succeeded',
+        api_version: STRIPE_API_VERSION,
+        data: { object: { id: stripeId } as any },
+      } as Stripe.Event);
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PAID);
+
+      const loggerProto = Object.getPrototypeOf(log4js.getLogger('StripeWebhookService'));
+      const errorStub = sinon.stub(loggerProto, 'error');
+      stubs.push(errorStub);
+      await ctx.stripeWebhookService.handleWebhookEvent(paymentFailedEvent(stripeId));
+      errorStub.restore();
+
+      expect(errorStub).to.not.have.been.called;
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(countFailedStatuses(terminalPayment)).to.equal(1);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PAID);
+    });
+    it('should ignore a failed reader action for a terminal payment that has already ended', async () => {
+      let terminalPayment = await getTerminalPayment(TerminalPaymentState.CANCELLED, 1);
+      const statusCount = terminalPayment.stripePaymentIntent.paymentIntentStatuses.length;
+
+      await ctx.stripeWebhookService.handleWebhookEvent(readerActionFailedEvent(terminalPayment.stripePaymentIntent.stripeId, 'card_declined'));
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.CANCELLED);
+      expect(terminalPayment.stripePaymentIntent.paymentIntentStatuses.length).to.equal(statusCount);
     });
   });
 });

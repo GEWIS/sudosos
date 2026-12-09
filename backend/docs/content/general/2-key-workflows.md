@@ -104,6 +104,7 @@ flowchart TD
 **Critical checks**
 - Amount is fixed at creation. When transaction needs to be edited, a new TerminalPayment must be created.
 - Terminal can only process one TerminalPayment at a time.
+- A failed reader action (`terminal.reader.action_failed`) takes a TerminalPayment off its reader. A decline (`card_declined`, `expired_card` or `processing_error`) makes it `declined`: it keeps its temporary transaction and its payment intent, so the cashier sends it to a reader again or cancels it. A late `payment_intent.succeeded` still pays it. A lost connection or an unknown failure code leaves it `processing` for the cashier to cancel. A customer cancel on the reader makes it `cancelled` and also cancels the intent at Stripe. `payment_intent.payment_failed` alone does not change it: a soft decline (PIN required) fails the intent while the reader continues.
 
 **Simplified flow**
 1. Temporary transaction is created (as if you are creating an actual transaction).

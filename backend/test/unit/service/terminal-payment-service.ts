@@ -42,6 +42,7 @@ import Transaction from '../../../src/entity/transactions/transaction';
 import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 
 const FAKE_PAYMENT_INTENT = 'fake_payment_intent_for_testing_do_not_use';
 const FAKE_READER_ID = 'fake_reader_id_do_not_use';
@@ -252,6 +253,30 @@ describe('TerminalPaymentService', () => {
       // The transfer should be mapped
       expect(response.transfer).to.not.be.undefined;
       expect(response.transfer!.id).to.equal(tp!.transfer!.id);
+    });
+
+    it('should map a DECLINED terminal payment using its temporary transaction', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      // Sanity check
+      expect(
+        ctxTerminalPayment,
+        'Precondition failed: could not find terminal payment with state "DECLINED"',
+      ).to.not.be.undefined;
+
+      const service = new TerminalPaymentService();
+      const tp = await service.getTerminalPayment(ctxTerminalPayment!.id);
+      expect(tp).to.not.be.null;
+
+      const response = await TerminalPaymentService.asTerminalPaymentResponse(tp!);
+
+      expect(response.id).to.equal(tp!.id);
+      expect(response.state).to.equal(TerminalPaymentState.DECLINED);
+      // The payment can still be paid, so it keeps its temporary transaction
+      expect(response.transaction).to.not.be.undefined;
+      expect(response.transaction!.id).to.equal(tp!.temporaryTransaction!.id);
+      expect(response.transfer).to.be.undefined;
     });
 
     it('should map a CANCELLED terminal payment without a transaction or transfer', async () => {
@@ -683,7 +708,37 @@ describe('TerminalPaymentService', () => {
       );
 
       await expect(promise).to.eventually.be
-        .rejectedWith('TerminalPayment has state "created", but expected state "processing"');
+        .rejectedWith('TerminalPayment has state "created", but expected state "processing" or "declined"');
+    });
+    it('should create transaction and transfer for a declined terminal payment', async () => {
+      // The reader stopped after a decline, but the intent still succeeded
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      expect(ctxTerminalPayment).to.not.be.undefined;
+      const tmpTransaction = ctxTerminalPayment!.temporaryTransaction!;
+      ctxTerminalPayment!.stripePaymentIntent.terminalPayment = ctxTerminalPayment;
+
+      const res = await new TerminalPaymentService().handleTerminalPaymentSuccess(
+        ctxTerminalPayment!.stripePaymentIntent,
+      );
+      expect(res.getState()).to.equal(TerminalPaymentState.PAID);
+      expect(res.finalTransaction.from.id).to.equal(tmpTransaction.from.id);
+      expect(res.transfer.to.id).to.equal(tmpTransaction.from.id);
+      expect(res.transfer.amountInclVat.getAmount()).to.equal(
+        ctxTerminalPayment!.stripePaymentIntent.amount.getAmount(),
+      );
+      expect(await ctx.connection.getRepository(TmpTransaction).findOne({ where: { id: tmpTransaction.id } })).to.be.null;
+
+      // Cleanup, so the seeded DECLINED terminal payment is left intact
+      const { finalTransaction, transfer } = res;
+      res.finalTransaction = null;
+      res.transfer = null;
+      await ctx.connection.getRepository(TerminalPayment).save(res);
+      await ctx.connection.getRepository(TmpTransaction).save(tmpTransaction);
+      await ctx.connection.getRepository(TerminalPayment).save(ctxTerminalPayment!);
+      await ctx.connection.manager.delete(Transaction, finalTransaction.id);
+      await ctx.connection.getRepository(Transfer).remove(transfer);
     });
     it('should raise error if terminalPayment is already successful', async () => {
       const tp = ctx.terminalPayments.find(
@@ -781,6 +836,65 @@ describe('TerminalPaymentService', () => {
     });
   });
 
+  describe('#declineTerminalPayment', () => {
+    it('should take a processing terminal payment off its reader without calling Stripe', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.PROCESSING,
+      );
+      // Sanity check
+      expect(
+        ctxTerminalPayment,
+        'Precondition failed: could not find terminal payment with state "PROCESSING"',
+      ).to.not.be.undefined;
+      const { processedByTerminal } = ctxTerminalPayment!;
+      const tmpTransactionId = ctxTerminalPayment!.temporaryTransaction!.id;
+
+      // The webhook records the decline before taking the payment off its reader
+      const status = await ctx.connection.getRepository(StripePaymentIntentStatus).save({
+        stripePaymentIntent: ctxTerminalPayment!.stripePaymentIntent,
+        state: StripePaymentIntentState.FAILED,
+      });
+      const result = await new TerminalPaymentService().declineTerminalPayment(ctxTerminalPayment!.id);
+
+      // The reader action already ended, and the intent is kept
+      expect(readersCancelActionStub).to.not.be.called;
+      expect(paymentIntentsCancelStub).to.not.be.called;
+      expect(result.processedByTerminal).to.be.null;
+
+      // The payment keeps its temporary transaction, so it can be sent again
+      const dbTerminalPayment = await new TerminalPaymentService().getTerminalPayment(ctxTerminalPayment!.id);
+      expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.DECLINED);
+      expect(dbTerminalPayment!.processedByTerminal).to.be.null;
+      expect(dbTerminalPayment!.temporaryTransaction!.id).to.equal(tmpTransactionId);
+
+      // Cleanup
+      await ctx.connection.getRepository(StripePaymentIntentStatus).remove(status);
+      await ctx.connection.getRepository(TerminalPayment).update(ctxTerminalPayment!.id, { processedByTerminal });
+    });
+    it('should throw when terminal payment is not processing', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      // Sanity check
+      expect(
+        ctxTerminalPayment,
+        'Precondition failed: could not find terminal payment with state "CREATED"',
+      ).to.not.be.undefined;
+
+      const promise = new TerminalPaymentService().declineTerminalPayment(ctxTerminalPayment!.id);
+
+      await expect(promise).to.eventually.be.rejectedWith('TerminalPayment has state "created", but expected state "processing"');
+      expect(paymentIntentsCancelStub).to.not.have.been.called;
+    });
+    it('should throw when terminal payment does not exist', async () => {
+      const id = ctx.terminalPayments.length + 100;
+
+      const promise = new TerminalPaymentService().declineTerminalPayment(id);
+
+      await expect(promise).to.eventually.be.rejectedWith(`TerminalPayment with ID "${id}" not found`);
+    });
+  });
+
   describe('#cancelTerminalPayment', () => {
     it('should correctly cancel a terminal payment', async () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
@@ -838,6 +952,40 @@ describe('TerminalPaymentService', () => {
       // Cleanup: restore the temporary transaction and re-attach it, and reset
       // the payment intent's cancelledWithAPI flag, so the seeded CREATED
       // terminal payment is left intact for other tests.
+      ctxTerminalPayment!.stripePaymentIntent.cancelledWithAPI = false;
+      await ctx.connection
+        .getRepository(StripePaymentIntent)
+        .save(ctxTerminalPayment!.stripePaymentIntent);
+      await ctx.connection
+        .getRepository(TmpTransaction)
+        .save(ctxTerminalPayment!.temporaryTransaction!);
+      await ctx.connection
+        .getRepository(TerminalPayment)
+        .save(ctxTerminalPayment!);
+    });
+    it('should cancel a declined terminal payment and its intent at Stripe', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      // Sanity check
+      expect(
+        ctxTerminalPayment,
+        'Precondition failed: could not find terminal payment with state "DECLINED"',
+      ).to.not.be.undefined;
+
+      const service = new TerminalPaymentService();
+      const result = await service.cancelTerminalPayment(ctxTerminalPayment!.id);
+
+      // No reader is processing it, but its intent is still open at Stripe
+      expect(readersCancelActionStub).to.not.be.called;
+      expect(paymentIntentsCancelStub).to.be.calledOnceWith(
+        ctxTerminalPayment!.stripePaymentIntent.stripeId,
+      );
+      expect(result.getState()).to.equal(TerminalPaymentState.CANCELLED);
+      const dbTerminalPayment = await service.getTerminalPayment(ctxTerminalPayment!.id);
+      expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CANCELLED);
+
+      // Cleanup, as in the test above
       ctxTerminalPayment!.stripePaymentIntent.cancelledWithAPI = false;
       await ctx.connection
         .getRepository(StripePaymentIntent)
@@ -989,7 +1137,7 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const promise = service.cancelTerminalPayment(ctxTerminalPayment!.id, false);
 
-      await expect(promise).to.eventually.be.rejectedWith('TerminalPayment has state "paid", but expected state "created" or "processing"');
+      await expect(promise).to.eventually.be.rejectedWith('TerminalPayment has state "paid", but expected state "created", "processing" or "declined"');
       expect(readersCancelActionStub).to.not.have.been.called;
       expect(paymentIntentsCancelStub).to.not.have.been.called;
     });

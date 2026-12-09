@@ -135,6 +135,7 @@ import {
 import { AddHighlightsToWrapped1794864319826 } from '../migrations/1794864319826-add-highlights-to-wrapped';
 import AuditLogEntry from '../entity/audit/audit-log-entry';
 import { AuditLog1796569110701 } from '../migrations/1796569110701-audit-log';
+import { StripePaymentIntentStatusUnique1796737874000 } from '../migrations/1796737874000-stripe-payment-intent-status-unique';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -195,6 +196,7 @@ function getDataSourceOptions(): DataSourceOptions {
       AddPurchaseStatisticsToWrapped1794863989728,
       AddHighlightsToWrapped1794864319826,
       AuditLog1796569110701,
+      StripePaymentIntentStatusUnique1796737874000,
     ],
     extra: {
       authPlugins: {
