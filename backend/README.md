@@ -4,7 +4,7 @@ This is the `backend/` half of the [GEWIS/sudosos](https://github.com/GEWIS/sudo
 Express API, TypeORM entities, and RBAC layer behind SudoSOS. It assumes you already have a bootstrapped
 monorepo checkout; see the [root README](../README.md) if you don't (`pnpm bootstrap && pnpm dev` is the
 one-command version of everything below). For architecture, domain model, and agent-facing conventions,
-see [../CLAUDE.md](../CLAUDE.md) and [./CLAUDE.md](./CLAUDE.md).
+see [../AGENTS.md](../AGENTS.md) and [./AGENTS.md](./AGENTS.md).
 
 ## Overview
 

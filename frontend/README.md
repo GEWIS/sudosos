@@ -4,7 +4,7 @@ This is the `frontend/` half of the [GEWIS/sudosos](https://github.com/GEWIS/sud
 dashboard and point-of-sale Vue apps, plus the shared libraries they depend on. It assumes you already
 have a bootstrapped monorepo checkout; see the [root README](../README.md) if you don't (`pnpm bootstrap
 && pnpm dev` is the one-command version). For component/store/i18n conventions, see
-[../CLAUDE.md](../CLAUDE.md) and [./CLAUDE.md](./CLAUDE.md).
+[../AGENTS.md](../AGENTS.md) and [./AGENTS.md](./AGENTS.md).
 
 ## Projects
 

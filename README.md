@@ -44,9 +44,9 @@ sudosos/
 Backend and frontend share one pnpm workspace, one lockfile, and one release train. This README covers
 what's common to the whole repo; for area-specific detail once you're up and running, see
 [backend/README.md](./backend/README.md) or [frontend/README.md](./frontend/README.md). Agent-facing
-conventions (the exhaustive version of "Contributing" below) live in [CLAUDE.md](./CLAUDE.md), with
-per-area follow-ups in [backend/CLAUDE.md](./backend/CLAUDE.md) and
-[frontend/CLAUDE.md](./frontend/CLAUDE.md).
+conventions (the exhaustive version of "Contributing" below) live in [AGENTS.md](./AGENTS.md), with
+per-area follow-ups in [backend/AGENTS.md](./backend/AGENTS.md) and
+[frontend/AGENTS.md](./frontend/AGENTS.md).
 
 ---
 
@@ -134,7 +134,7 @@ short version:
   See the [AI Contribution Policy](./AI_POLICY.md).
 
 This covers the everyday flow. For the exhaustive version, including commit history philosophy, how we
-triage automated review feedback, and the full code quality checklist, see [CLAUDE.md](./CLAUDE.md).
+triage automated review feedback, and the rule ledger, see [AGENTS.md](./AGENTS.md).
 
 ---
 
