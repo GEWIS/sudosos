@@ -29,10 +29,10 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import DebtorService from '../service/debtor-service';
-import User from '../entity/user/user';
-import { asArrayOfDates, asArrayOfUserTypes, asDate, asFromAndTillDate, asReturnFileType } from '../helpers/validators';
-import { In } from 'typeorm';
+import { asArrayOfDates, asArrayOfUserTypes, asFromAndTillDate, asReturnFileType } from '../helpers/validators';
 import { HandoutFinesRequest, NotifyDebtRequest } from './request/debtor-request';
+import { handoutFinesRequestSpec, notifyDebtRequestSpec } from './request/validators/debtor-request-spec';
+import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { ReturnFileType } from '../helpers/pdf';
 import { sendPdfOrHtml } from '../helpers/express-pdf';
 import { PdfError } from '../errors';
@@ -54,6 +54,8 @@ export default class DebtorController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
+    globalAsyncValidatorRegistry.register('HandoutFinesRequest', handoutFinesRequestSpec);
+    globalAsyncValidatorRegistry.register('NotifyDebtRequest', notifyDebtRequestSpec);
   }
 
   public getPolicy(): Policy {
@@ -277,27 +279,14 @@ export default class DebtorController extends BaseController {
    * @security JWT
    * @param {HandoutFinesRequest} request.body.required
    * @return {FineHandoutEventResponse} 200 - Created fine handout event with corresponding fines
-   * @return {string} 400 - Validation error
+   * @return {ValidationResponse} 400 - Validation error
    * @return {string} 500 - Internal server error
    */
   public async handoutFines(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as HandoutFinesRequest;
     this.logger.trace('fine.handout', { request: body });
 
-    let referenceDate: Date;
-    try {
-      // Todo: write code-consistent validator (either /src/controller/request/validators or custom validator.js function)
-      if (!Array.isArray(body.userIds)) throw new Error('userIds is not an array');
-      const users = await User.find({ where: { id: In(body.userIds) } });
-      if (users.length !== body.userIds.length) throw new Error('userIds is not a valid array of user IDs');
-
-      if (body.referenceDate !== undefined) {
-        referenceDate = asDate(body.referenceDate);
-      }
-    } catch (e) {
-      res.status(400).json(e.message);
-      return;
-    }
+    const referenceDate = new Date(body.referenceDate);
 
     let event;
     try {
@@ -381,27 +370,14 @@ export default class DebtorController extends BaseController {
    * @security JWT
    * @param {HandoutFinesRequest} request.body.required
    * @return 204 - Success
-   * @return {string} 400 - Validation error
+   * @return {ValidationResponse} 400 - Validation error
    * @return {string} 500 - Internal server error
    */
   public async notifyAboutFutureFines(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as HandoutFinesRequest;
     this.logger.trace('fine.notify_future', { request: body });
 
-    let referenceDate: Date;
-    try {
-      // Todo: write code-consistent validator (either /src/controller/request/validators or custom validator.js function)
-      if (!Array.isArray(body.userIds)) throw new Error('userIds is not an array');
-      const users = await User.find({ where: { id: In(body.userIds) } });
-      if (users.length !== body.userIds.length) throw new Error('userIds is not a valid array of user IDs');
-
-      if (body.referenceDate !== undefined) {
-        referenceDate = asDate(body.referenceDate);
-      }
-    } catch (e) {
-      res.status(400).json(e.message);
-      return;
-    }
+    const referenceDate = new Date(body.referenceDate);
 
     try {
       await new DebtorService().sendFineWarnings({ referenceDate, userIds: body.userIds });
@@ -420,21 +396,12 @@ export default class DebtorController extends BaseController {
    * @security JWT
    * @param {NotifyDebtRequest} request.body.required
    * @return 204 - Success
-   * @return {string} 400 - Validation error
+   * @return {ValidationResponse} 400 - Validation error
    * @return {string} 500 - Internal server error
    */
   public async notifyAboutDebt(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as NotifyDebtRequest;
     this.logger.trace('fine.notify_debt', { request: body });
-
-    try {
-      if (!Array.isArray(body.userIds)) throw new Error('userIds is not an array');
-      const users = await User.find({ where: { id: In(body.userIds) } });
-      if (users.length !== body.userIds.length) throw new Error('userIds is not a valid array of user IDs');
-    } catch (e) {
-      res.status(400).json(e.message);
-      return;
-    }
 
     try {
       await new DebtorService().sendDebtNotifications({ userIds: body.userIds });

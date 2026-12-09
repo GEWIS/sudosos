@@ -32,6 +32,7 @@ import {
   INVALID_ORGAN_ID,
   INVALID_ROLE_ID,
   INVALID_USER_ID, TOS_NOT_ACCEPTED,
+  UNKNOWN_USER_ID,
 } from './validation-errors';
 import { In } from 'typeorm';
 import Role from '../../../entity/rbac/role';
@@ -81,6 +82,18 @@ export const rolesMustExist = async (ids: number[] | undefined) => {
   for (let id of ids) {
     if (!foundIds.includes(id)) {
       return toFail(INVALID_ROLE_ID(id));
+    }
+  }
+  return toPass(ids);
+};
+
+export const usersMustExist = async (ids: number[] | undefined) => {
+  if (ids == undefined || ids.length === 0) return toPass(ids);
+  const users = await User.find({ where: { id: In(ids) }, select: { id: true } });
+  const foundIds = new Set(users.map((u) => u.id));
+  for (const id of ids) {
+    if (!foundIds.has(id)) {
+      return toFail(UNKNOWN_USER_ID(id));
     }
   }
   return toPass(ids);
