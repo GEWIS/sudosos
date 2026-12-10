@@ -14,7 +14,6 @@ When Stage A (or Stage B) uncovers a backend bug, wrong Swagger type, or missing
 
 | ID | Summary | Affected Slices | Evidence (`file:line`) | Why Fix Beats Frontend Workaround | Status |
 |---|---|---|---|---|---|
-| `BE-01` | Wrong Swagger `@return` types on `GET /v1/stripe/public` (`string` instead of `StripePublicKeyResponse`) and `GET /v1/users/:id/deposits` (`Array.<RoleResponse>` instead of `Array.<StripeDepositResponse>`) | `wallet/public-pay`, `wallet/balance-and-topup` | `backend/src/controller/stripe-webhook-controller.ts:78`, `backend/src/controller/user-controller.ts:1702` | Prevents unsafe type casts in `@sudosos/api` and keeps `@hey-api/openapi-ts` generated types accurate. | In Review (PR #263 on `develop`) |
 | `BE-02` | `PayoutRequestController` omits `await` on `this.roleManager.can(...)` (Promise is always truthy); blocks admins from cancelling another user's request (`DENIED` required) | `wallet/activity`, `backoffice/member-payouts` | `backend/src/controller/payout-request-controller.ts:266` | Security and RBAC enforcement cannot be masked in UI. | Backlog |
 | `BE-03` | `UserService.parseGetUsersFilters` ignores `ofAge` and `deleted` query params unless `active` is also sent | `backoffice/users` | `backend/src/service/user-service.ts:99-104` | Avoids injecting dummy `active` filters or doing broken client-side filtering in backoffice tables. | Backlog |
 | `BE-04` | `TransactionController` registers validation route as `/:validate` instead of `/validate` | `pos/checkout` | `backend/src/controller/transaction-controller.ts:137` | Prevents POS checkout from targeting a broken path-parameter route. | Backlog |
@@ -38,3 +37,4 @@ When Stage A (or Stage B) uncovers a backend bug, wrong Swagger type, or missing
 |---|---|---|
 | `B1`, `B2`, `B6`, `B11` | QR sessions moved behind `TokenMiddleware`, bound to a `PointOfSale` (`pointOfSaleId`), atomic conditional-UPDATE confirm, authenticated POS WebSocket room, lesser `posId` token | PR #260 (merged to `develop` + `next`) |
 | `B4`, `B12` | GEWISWeb SSO verifies `gewisweb.nonce === body.nonce`, reads `sub` instead of deprecated `lidnr`, guards missing `middle_name` | PR #260 (merged to `develop` + `next`; legacy dashboard nonce fix in PR #262) |
+| `BE-01` | Fixed Swagger `@return` types on `GET /v1/stripe/public` (`StripePublicKeyResponse`) and `GET /v1/users/:id/deposits` (`Array.<StripeDepositResponse>`) and regenerated `@sudosos/api` | PR #263 (merged to `develop` + `next`; Verified) |

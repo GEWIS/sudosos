@@ -7283,9 +7283,9 @@ export type GetStripePublicKeyData = {
 
 export type GetStripePublicKeyResponses = {
     /**
-     * Public key
+     * Public key and return URL
      */
-    200: string;
+    200: StripePublicKeyResponse;
 };
 
 export type GetStripePublicKeyResponse = GetStripePublicKeyResponses[keyof GetStripePublicKeyResponses];
@@ -9390,7 +9390,7 @@ export type GetUsersProcessingDepositsResponses = {
     /**
      * The processing deposits of a user
      */
-    200: Array<RoleResponse>;
+    200: Array<StripeDepositResponse>;
 };
 
 export type GetUsersProcessingDepositsResponse = GetUsersProcessingDepositsResponses[keyof GetUsersProcessingDepositsResponses];

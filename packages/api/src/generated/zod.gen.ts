@@ -2763,9 +2763,9 @@ export const zDepositBody = zStripeRequest;
 export const zDepositResponse = zStripePaymentIntentResponse;
 
 /**
- * Public key
+ * Public key and return URL
  */
-export const zGetStripePublicKeyResponse = z.string();
+export const zGetStripePublicKeyResponse = zStripePublicKeyResponse;
 
 /**
  * Success
@@ -3299,7 +3299,7 @@ export const zGetUsersProcessingDepositsPath = z.object({
 /**
  * The processing deposits of a user
  */
-export const zGetUsersProcessingDepositsResponse = z.array(zRoleResponse);
+export const zGetUsersProcessingDepositsResponse = z.array(zStripeDepositResponse);
 
 export const zGetUsersTransactionsReportPath = z.object({
     id: z.int()
