@@ -33,3 +33,16 @@ Different apps carry very different user-friction budgets. Choose how much to pr
 - **Semantic data over raw database values:** Never display raw `true`/`false` booleans or raw enum names (`LOCAL_ADMIN`, `INVOICE`) in tables; render human-readable `<Badge />` pills and formatted `<Money />`.
 - **No mobile clipping:** Narrow viewports must never slice tables or tabs horizontally; adapt narrow lists into stacked touch-friendly rows or drawers.
 - **Compose `@sudosos/ui`:** If two slices need the same visual primitive (money formatting, page header, empty state, tabs, select, shell, toast), build and Storybook-test it once in `packages/ui` rather than hand-styling ad-hoc Tailwind stacks in features.
+
+## 5. Visual References (`docs/design/references/`)
+
+Curated screenshots from synthetic dev data, matched to the 3-app Freedom Gradient. These replace any need for slice agents to inspect legacy `frontend/` code:
+
+| Reference | App | How to use it |
+|---|---|---|
+| [pos-select.png](./references/pos-select.png) | `pos` | **Preserve spatial muscle memory** (full-brand red splash + beer-mug mark for till pairing/selection). |
+| [pos-unlock.png](./references/pos-unlock.png) | `pos` | **Preserve spatial muscle memory** (floating white kiosk sheet over sweeping diagonal brand wave + touch PIN keypad layout). |
+| [pos-checkout.png](./references/pos-checkout.png) | `pos` | **Preserve spatial muscle memory** (left product grid with top accent strip + right receipt rail + bottom-right Checkout/Lock); upgrade the underlying state machine and buyer-search drawer. |
+| [wallet-login.png](./references/wallet-login.png) | `wallet` | **Brand mood only** (playful beer-mug personality, GEWIS crest, slim footer); do not clone the legacy two-screen `/login` + `/local` split. |
+| [wallet-home-dark.png](./references/wallet-home-dark.png) | `wallet` | **Brand mood only** (neutral pitch-dark charcoal surfaces, crimson topbar, uppercase red section labels, prominent hero balance). |
+| *(none)* | `backoffice` | **Zero legacy references.** Redesign freely from this charter and `@sudosos/ui` Storybook (domain sidebar, semantic `Badge` pills, URL-synced tables). |
