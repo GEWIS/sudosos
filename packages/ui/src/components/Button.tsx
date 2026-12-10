@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
-import type { ButtonHTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn';
 
 export const buttonVariants = cva(
@@ -13,6 +13,7 @@ export const buttonVariants = cva(
         outline: 'border border-border bg-card text-foreground hover:bg-muted',
         ghost: 'text-foreground hover:bg-muted',
         destructive: 'bg-destructive text-destructive-foreground hover:opacity-90',
+        link: 'text-primary underline underline-offset-2 hover:opacity-80',
       },
       size: {
         sm: 'h-8 px-3 text-xs',
@@ -20,6 +21,7 @@ export const buttonVariants = cva(
         lg: 'h-12 px-6 text-base',
       },
     },
+    compoundVariants: [{ variant: 'link', className: 'h-auto px-0' }],
     defaultVariants: {
       variant: 'primary',
       size: 'md',
@@ -28,7 +30,7 @@ export const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
+  extends ComponentProps<'button'>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
 }
