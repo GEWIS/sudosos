@@ -1,17 +1,239 @@
-import { describe, expect, it } from 'vitest';
-import { buildLoginRedirectUrl, sanitizeNextPath } from './index';
+import { ApiError, MaintenanceModeError, TermsVersionChangedError } from '@sudosos/api';
+import { collectLeafKeys, diffLocaleKeys } from '@sudosos/i18n';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  acceptTermsErrorKey,
+  buildGewiswebLoginUrl,
+  buildLoginRedirectUrl,
+  clearGewiswebLogin,
+  createNonce,
+  CredentialHandoff,
+  gewisLdapLoginSchema,
+  isStrongPassword,
+  localLoginSchema,
+  loginErrorKey,
+  passwordResetErrorKey,
+  passwordResetRequestSchema,
+  passwordResetSchema,
+  qrErrorKey,
+  qrStatusView,
+  readGewiswebCallbackToken,
+  readGewiswebLogin,
+  sanitizeNextPath,
+  storeGewiswebLogin,
+} from './index';
+import en from './locales/en.json';
+import nl from './locales/nl.json';
+
+const messageKeys = new Set(collectLeafKeys(en));
 
 describe('@sudosos/auth redirect helpers', () => {
-  it('preserves safe same-origin paths', () => {
+  it('preserves safe same-origin paths and supports custom login paths', () => {
     expect(sanitizeNextPath('/backoffice/invoices?page=2')).toBe('/backoffice/invoices?page=2');
     expect(buildLoginRedirectUrl('/backoffice/users')).toBe(
       '/login?next=%2Fbackoffice%2Fusers',
     );
+    expect(buildLoginRedirectUrl('/backoffice/users', '/backoffice/login')).toBe(
+      '/backoffice/login?next=%2Fbackoffice%2Fusers',
+    );
+    expect(buildLoginRedirectUrl('/backoffice/users', 'https://evil.example')).toBe(
+      '/login?next=%2Fbackoffice%2Fusers',
+    );
   });
 
-  it('rejects external and protocol-relative redirect targets', () => {
+  it('rejects external, protocol-relative, backslash and control-character redirect targets', () => {
     expect(sanitizeNextPath('https://evil.example/steal')).toBe('/');
     expect(sanitizeNextPath('//evil.example/steal')).toBe('/');
     expect(sanitizeNextPath('')).toBe('/');
+    expect(sanitizeNextPath('/\\evil.example')).toBe('/');
+    expect(sanitizeNextPath('/a\\b')).toBe('/');
+    expect(sanitizeNextPath('/\t/evil.example')).toBe('/');
+    expect(sanitizeNextPath('/\n/evil.example')).toBe('/');
+    expect(sanitizeNextPath('/\r/evil.example')).toBe('/');
+    expect(sanitizeNextPath('/path\u0000/evil')).toBe('/');
+    expect(sanitizeNextPath('/path\u001f/evil')).toBe('/');
+    expect(sanitizeNextPath('/path\u007f/evil')).toBe('/');
+  });
+});
+
+describe('@sudosos/auth schemas', () => {
+  it('requires a password without sending anything for an empty one', () => {
+    const result = localLoginSchema.safeParse({ accountMail: 'user@sudosos.nl', password: '' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe('validation.passwordRequired');
+  });
+
+  it('mirrors the backend password strength defaults', () => {
+    expect(isStrongPassword('Aa1!aaaa')).toBe(true);
+    expect(isStrongPassword('Aa1!aaa')).toBe(false);
+    expect(isStrongPassword('aa1!aaaa')).toBe(false);
+    expect(isStrongPassword('AA1!AAAA')).toBe(false);
+    expect(isStrongPassword('Aa!aaaaa')).toBe(false);
+    expect(isStrongPassword('Aa1aaaaa')).toBe(false);
+  });
+
+  it('requires both reset passwords to match', () => {
+    const result = passwordResetSchema.safeParse({ password: 'Aa1!aaaa', confirmPassword: 'Aa1!aaab' });
+    expect(result.error?.issues[0]).toMatchObject({
+      message: 'validation.passwordMismatch',
+      path: ['confirmPassword'],
+    });
+  });
+
+  it('only uses message keys as schema messages', () => {
+    const messages = [
+      localLoginSchema.safeParse({ accountMail: 'x', password: '' }),
+      gewisLdapLoginSchema.safeParse({ accountName: ' ', password: '' }),
+      passwordResetRequestSchema.safeParse({ accountMail: 'x' }),
+      passwordResetSchema.safeParse({ password: 'x', confirmPassword: 'y' }),
+    ].flatMap((result) => result.error?.issues.map((issue) => issue.message) ?? []);
+    expect(messages.length).toBeGreaterThan(0);
+    expect(messages.filter((message) => !messageKeys.has(message))).toEqual([]);
+  });
+});
+
+describe('@sudosos/auth error mapping', () => {
+  it('shows one message for every rejected login', () => {
+    expect(loginErrorKey(new ApiError(403, 'Invalid credentials.'))).toBe('local.invalidCredentials');
+    expect(loginErrorKey(new ApiError(403, 'Invalid credentials.'), 'ldap')).toBe(
+      'ldap.invalidCredentials',
+    );
+    expect(loginErrorKey(new MaintenanceModeError())).toBe('local.maintenanceBlocked');
+    expect(loginErrorKey(new ApiError(0, 'fetch failed'))).toBe('common.network');
+    expect(loginErrorKey(new ApiError(500, 'boom'))).toBe('common.unexpected');
+  });
+
+  it('tells expired reset links from invalid ones', () => {
+    expect(passwordResetErrorKey(new ApiError(403, 'Token expired.'))).toBe('reset.expired');
+    expect(passwordResetErrorKey(new ApiError(403, 'Invalid request.'))).toBe('reset.invalid');
+    expect(passwordResetErrorKey(new ApiError(503, 'Maintenance'))).toBe('maintenance.body');
+  });
+
+  it('re-prompts when a newer ToS replaced the one shown', () => {
+    expect(acceptTermsErrorKey(new TermsVersionChangedError('2.0'))).toBe('tos.versionChanged');
+    expect(acceptTermsErrorKey(new ApiError(400, 'x'))).toBe('common.unexpected');
+  });
+
+  it('maps QR failures that have no view of their own', () => {
+    expect(qrErrorKey(new ApiError(503, 'Maintenance'))).toBe('maintenance.body');
+    expect(qrErrorKey(new ApiError(0, 'fetch failed'))).toBe('common.network');
+    expect(qrErrorKey(new ApiError(500, 'boom'))).toBe('common.unexpected');
+  });
+});
+
+describe('@sudosos/auth locales', () => {
+  it('keeps EN and NL in exact parity', () => {
+    expect(diffLocaleKeys(en, nl)).toEqual({ missingInEn: [], missingInNl: [] });
+  });
+});
+
+describe('@sudosos/auth QR view', () => {
+  it('maps backend statuses to views', () => {
+    expect(qrStatusView({})).toBe('loading');
+    expect(qrStatusView({ status: 'PENDING' })).toBe('confirmable');
+    // The status does not say who confirmed, so only this page's own confirm is a success.
+    expect(qrStatusView({ status: 'CONFIRMED' })).toBe('used');
+    expect(qrStatusView({ status: 'CANCELLED' })).toBe('cancelled');
+    expect(qrStatusView({ status: 'EXPIRED' })).toBe('expired');
+  });
+
+  it('maps errors and the confirm result', () => {
+    expect(qrStatusView({ statusError: new ApiError(404, 'Session not found.') })).toBe('not-found');
+    expect(qrStatusView({ statusError: new ApiError(500, 'x') })).toBe('error');
+    expect(qrStatusView({ status: 'PENDING', confirmError: new ApiError(410, 'expired') })).toBe(
+      'expired',
+    );
+    expect(qrStatusView({ status: 'PENDING', confirmed: true })).toBe('confirmed');
+  });
+});
+
+describe('@sudosos/auth GEWIS Web SSO', () => {
+  function memoryStorage() {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    };
+  }
+
+  it('builds the GEWIS Web login URL with the nonce', () => {
+    const url = new URL(buildGewiswebLoginUrl('sudosos', 'abc-_123'));
+    expect(url.origin + url.pathname).toBe('https://gewis.nl/user/token/sudosos');
+    expect(url.searchParams.get('nonce')).toBe('abc-_123');
+  });
+
+  it('creates URL-safe nonces within the GEWIS Web limit', () => {
+    const nonce = createNonce();
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(createNonce()).not.toBe(nonce);
+  });
+
+  it('keeps the stored login when read, until it is cleared', () => {
+    const storage = memoryStorage();
+    storeGewiswebLogin({ nonce: 'n', next: '/' }, storage);
+    expect(readGewiswebLogin(storage)).toEqual({ nonce: 'n', next: '/' });
+    expect(readGewiswebLogin(storage)).toEqual({ nonce: 'n', next: '/' });
+    clearGewiswebLogin(storage);
+    expect(readGewiswebLogin(storage)).toBeNull();
+  });
+
+  it('reads the token from the fragment only', () => {
+    expect(readGewiswebCallbackToken('#token=a.b.c')).toBe('a.b.c');
+    expect(readGewiswebCallbackToken('token=a.b.c')).toBe('a.b.c');
+    expect(readGewiswebCallbackToken('')).toBeNull();
+  });
+});
+
+describe('@sudosos/auth credential handoff', () => {
+  const session = { user: null } as never;
+
+  it('deduplicates in-flight GEWIS Web sign-in and clears it after completion', async () => {
+    const handoff = new CredentialHandoff();
+    let finish!: (value: never) => void;
+    const signIn = vi.fn(
+      () =>
+        new Promise<never>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    handoff.holdGewiswebCallback({ token: 't', nonce: 'n', next: '/x' });
+    const first = handoff.signInWithGewisweb(signIn);
+    const second = handoff.signInWithGewisweb(signIn);
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(signIn).toHaveBeenCalledWith({ token: 't', nonce: 'n' });
+    expect(second).toBe(first);
+    expect(first?.next).toBe('/x');
+
+    finish(session);
+    await expect(first?.attempt).resolves.toBe(session);
+    // Once settled, the session promise is not retained for later visits.
+    expect(handoff.signInWithGewisweb(signIn)).toBeNull();
+    expect(signIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears a failed GEWIS Web sign-in so re-runs do not stay stuck on the rejection', async () => {
+    const handoff = new CredentialHandoff();
+    const signIn = vi.fn(() => Promise.reject(new Error('invalid nonce')));
+    handoff.holdGewiswebCallback({ token: 't', nonce: 'n', next: '/x' });
+    const first = handoff.signInWithGewisweb(signIn);
+    await expect(first?.attempt).rejects.toThrow('invalid nonce');
+    expect(handoff.signInWithGewisweb(signIn)).toBeNull();
+  });
+
+  it('does not sign in without the nonce of this tab', () => {
+    const handoff = new CredentialHandoff();
+    const signIn = vi.fn(() => Promise.resolve(session));
+    handoff.holdGewiswebCallback({ token: 't', nonce: null, next: '/' });
+    expect(handoff.signInWithGewisweb(signIn)).toBeNull();
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('forgets a reset link when cleared', () => {
+    const handoff = new CredentialHandoff();
+    handoff.holdResetLink({ accountMail: 'a@b.nl', token: 'x' });
+    expect(handoff.resetLink()).toEqual({ accountMail: 'a@b.nl', token: 'x' });
+    handoff.clearResetLink();
+    expect(handoff.resetLink()).toBeNull();
   });
 });
