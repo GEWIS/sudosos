@@ -1,0 +1,218 @@
+import { Slot } from 'radix-ui';
+import type { ComponentProps, ReactNode } from 'react';
+import { cn } from '../lib/cn';
+import { GewisCrest } from './BrandMarks';
+
+export interface BrandLockupProps extends ComponentProps<'div'> {
+  label?: string;
+}
+
+export function BrandLockup({ label = 'SudoSOS', className, ...props }: BrandLockupProps) {
+  return (
+    <div className={cn('inline-flex items-center gap-2.5 select-none', className)} {...props}>
+      <span className="text-lg font-bold tracking-[-0.02em]">{label}</span>
+      <GewisCrest className="h-7 w-auto" />
+    </div>
+  );
+}
+
+export interface TopbarProps extends ComponentProps<'header'> {
+  brand?: ReactNode;
+  nav?: ReactNode;
+  utilities?: ReactNode;
+}
+
+export function Topbar({ brand, nav, utilities, className, children, ...props }: TopbarProps) {
+  return (
+    <header
+      className={cn(
+        'sticky top-0 z-40 w-full bg-navbar text-navbar-foreground shadow-xs',
+        className,
+      )}
+      {...props}
+    >
+      <div className="mx-auto flex min-h-14 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-6">
+          {brand ?? <BrandLockup />}
+          {nav ? <div className="hidden items-center gap-1 md:flex">{nav}</div> : null}
+        </div>
+        {children}
+        {utilities ? <div className="flex shrink-0 items-center gap-2">{utilities}</div> : null}
+      </div>
+    </header>
+  );
+}
+
+export interface AppFooterProps extends ComponentProps<'footer'> {
+  brand?: ReactNode;
+  links?: ReactNode[];
+  navLabel?: string;
+}
+
+export function AppFooter({
+  brand = `\u00A9 ${new Date().getFullYear()} GEWIS`,
+  links,
+  navLabel = 'Footer',
+  className,
+  children,
+  ...props
+}: AppFooterProps) {
+  return (
+    <footer
+      className={cn(
+        'w-full border-t border-border bg-card/60 text-xs text-muted-foreground',
+        className,
+      )}
+      {...props}
+    >
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-4 sm:justify-between sm:px-6">
+        <span className="font-medium text-foreground">{brand}</span>
+        {links && links.length > 0 ? (
+          <nav aria-label={navLabel} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {links.map((link, index) => (
+              <span key={index} className="inline-flex items-center gap-3">
+                {index > 0 ? (
+                  <span aria-hidden="true" className="text-border">
+                    |
+                  </span>
+                ) : null}
+                {link}
+              </span>
+            ))}
+          </nav>
+        ) : (
+          children
+        )}
+      </div>
+    </footer>
+  );
+}
+
+export interface SidebarProps extends ComponentProps<'aside'> {
+  label?: string;
+  header?: ReactNode;
+  footer?: ReactNode;
+}
+
+export function Sidebar({
+  label = 'Sidebar navigation',
+  header,
+  footer,
+  className,
+  children,
+  ...props
+}: SidebarProps) {
+  return (
+    <aside
+      className={cn(
+        'flex w-64 shrink-0 flex-col border-r border-border bg-card text-card-foreground',
+        className,
+      )}
+      {...props}
+    >
+      {header ? <div className="border-b border-border p-4">{header}</div> : null}
+      <nav aria-label={label} className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
+        {children}
+      </nav>
+      {footer ? <div className="border-t border-border p-4">{footer}</div> : null}
+    </aside>
+  );
+}
+
+export interface SidebarGroupProps extends Omit<ComponentProps<'div'>, 'title'> {
+  title: ReactNode;
+}
+
+export function SidebarGroup({ title, className, children, ...props }: SidebarGroupProps) {
+  return (
+    <div className={cn('flex flex-col gap-1', className)} {...props}>
+      <p className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        {title}
+      </p>
+      <div className="flex flex-col gap-0.5">{children}</div>
+    </div>
+  );
+}
+
+export interface SidebarItemProps extends ComponentProps<'a'> {
+  active?: boolean;
+  asChild?: boolean;
+}
+
+export function SidebarItem({
+  active = false,
+  asChild = false,
+  className,
+  ...props
+}: SidebarItemProps) {
+  const Comp = asChild ? Slot.Root : 'a';
+  return (
+    <Comp
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-[color,background-color,transform] duration-100 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        active
+          ? 'bg-primary-soft font-semibold text-accent-text'
+          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export interface MobileBottomNavProps extends ComponentProps<'nav'> {
+  label?: string;
+}
+
+export function MobileBottomNav({
+  label = 'Primary navigation',
+  className,
+  children,
+  ...props
+}: MobileBottomNavProps) {
+  return (
+    <nav
+      aria-label={label}
+      className={cn(
+        'fixed inset-x-0 bottom-0 z-40 border-t border-border bg-glass backdrop-blur-md',
+        className,
+      )}
+      {...props}
+    >
+      <div className="mx-auto flex w-full max-w-lg items-stretch justify-around px-2 py-1.5">
+        {children}
+      </div>
+    </nav>
+  );
+}
+
+export interface MobileBottomNavItemProps extends ComponentProps<'a'> {
+  active?: boolean;
+  asChild?: boolean;
+}
+
+export function MobileBottomNavItem({
+  active = false,
+  asChild = false,
+  className,
+  children,
+  ...props
+}: MobileBottomNavItemProps) {
+  const Comp = asChild ? Slot.Root : 'a';
+  return (
+    <Comp
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'relative flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-medium transition-[color,transform] duration-100 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        active
+          ? 'font-semibold text-accent-text after:absolute after:bottom-0.5 after:h-0.5 after:w-6 after:rounded-full after:bg-accent-text'
+          : 'text-muted-foreground hover:text-foreground',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </Comp>
+  );
+}
