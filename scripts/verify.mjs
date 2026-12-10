@@ -17,7 +17,7 @@
  */
 
 import { spawn, execFile } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -148,6 +148,9 @@ async function main() {
     STRIPE_PRIVATE_KEY: process.env.STRIPE_PRIVATE_KEY ?? 'sk_test_sudosos_verify',
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec_sudosos_verify',
     STRIPE_RETURN_URL: process.env.STRIPE_RETURN_URL ?? `${walletUrl}/`,
+    // Test-only GEWIS Web app: specs sign their own HS512 tokens with this secret.
+    GEWISWEB_PUBLIC_TOKEN: 'sudosos-verify',
+    GEWISWEB_JWT_SECRET: randomBytes(32).toString('hex'),
     LOG_LEVEL: 'error',
   };
 

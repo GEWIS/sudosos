@@ -57,6 +57,7 @@ export interface ArrangedUserResult {
     firstName: string;
     lastName: string;
     type: string;
+    active: boolean;
   };
   credentials: {
     email: string;
@@ -75,6 +76,44 @@ export interface ArrangedPaymentRequestResult {
     expiresAt: string;
     description: string | null;
   };
+}
+
+export interface InspectedUserResult {
+  ok: true;
+  user: {
+    id: number;
+    email: string;
+    active: boolean;
+    deleted: boolean;
+    extensiveDataProcessing: boolean;
+    lastSeen: string | null;
+    tosStatus: 'ACCEPTED' | 'NOT_ACCEPTED' | 'NOT_REQUIRED';
+  };
+}
+
+export interface ArrangedResetTokenResult {
+  ok: true;
+  accountMail: string;
+  token: string;
+  expires: string;
+}
+
+export interface InspectedResetTokenResult {
+  ok: true;
+  userExists: boolean;
+  resetToken: { hash: string; expires: string } | null;
+}
+
+export interface ArrangedQrSessionResult {
+  ok: true;
+  sessionId: string;
+  pointOfSale: { id: number; name: string };
+}
+
+export interface InspectedQrSessionResult {
+  ok: true;
+  status: 'PENDING' | 'CONFIRMED' | 'EXPIRED' | 'CANCELLED';
+  userId: number | null;
 }
 
 export interface BalanceVerificationResult {
@@ -103,6 +142,7 @@ export const scenario = {
     balanceCents?: number;
     canGoIntoDebt?: boolean;
     skipTos?: boolean;
+    inactive?: boolean;
   }) {
     const args = ['arrange-user', '--email', params.email];
     if (params.firstName) args.push('--first-name', params.firstName);
@@ -113,7 +153,55 @@ export const scenario = {
     if (params.balanceCents !== undefined) args.push('--balance', String(params.balanceCents));
     if (params.canGoIntoDebt) args.push('--can-go-into-debt');
     if (params.skipTos) args.push('--skip-tos');
+    if (params.inactive) args.push('--inactive');
     return runScenario<ArrangedUserResult>(args);
+  },
+
+  updateUser(params: { email: string; firstName?: string; lastName?: string }) {
+    const args = ['update-user', '--email', params.email];
+    if (params.firstName !== undefined) args.push('--first-name', params.firstName);
+    if (params.lastName !== undefined) args.push('--last-name', params.lastName);
+    return runScenario<{ ok: true; user: { id: number; firstName: string; lastName: string } }>(args);
+  },
+
+  deleteUser(email: string) {
+    return runScenario<{ ok: true; user: { id: number; deleted: boolean } }>([
+      'delete-user',
+      '--email',
+      email,
+    ]);
+  },
+
+  inspectUser(email: string) {
+    return runScenario<InspectedUserResult>(['inspect-user', '--email', email]);
+  },
+
+  arrangeResetToken(params: { email: string; expired?: boolean }) {
+    const args = ['arrange-reset-token', '--email', params.email];
+    if (params.expired) args.push('--expired');
+    return runScenario<ArrangedResetTokenResult>(args);
+  },
+
+  inspectResetToken(email: string) {
+    return runScenario<InspectedResetTokenResult>(['inspect-reset-token', '--email', email]);
+  },
+
+  setMaintenance(enabled: boolean) {
+    return runScenario<{ ok: true; maintenanceMode: boolean }>([
+      'set-maintenance',
+      enabled ? '--on' : '--off',
+    ]);
+  },
+
+  arrangeQrSession(params: { name?: string; cancelled?: boolean } = {}) {
+    const args = ['arrange-qr-session'];
+    if (params.name) args.push('--name', params.name);
+    if (params.cancelled) args.push('--cancelled');
+    return runScenario<ArrangedQrSessionResult>(args);
+  },
+
+  inspectQrSession(sessionId: string) {
+    return runScenario<InspectedQrSessionResult>(['inspect-qr-session', '--session-id', sessionId]);
   },
 
   arrangePaymentRequest(params: {
