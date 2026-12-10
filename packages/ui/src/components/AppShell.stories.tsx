@@ -1,0 +1,222 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Home, ReceiptText, Wallet } from 'lucide-react';
+import { expect, within } from 'storybook/test';
+import { GEWIS_THEMES } from '../themes/theme';
+import {
+  AppFooter,
+  BrandLockup,
+  MobileBottomNav,
+  MobileBottomNavItem,
+  Sidebar,
+  SidebarGroup,
+  SidebarItem,
+  Topbar,
+} from './AppShell';
+import { Badge } from './Badge';
+import { BeerMugMark, GewisCrest, PosWaveBackdrop } from './BrandMarks';
+import { Button } from './Button';
+import { Card, CardContent, CardHeader } from './Card';
+import { Money } from './Money';
+import { SectionLabel } from './PageHeader';
+
+const meta: Meta = {
+  title: 'Primitives/AppShell',
+};
+
+export default meta;
+type Story = StoryObj;
+
+export const WalletShell: Story = {
+  render: () => (
+    <div className="flex min-h-[28rem] flex-col overflow-hidden rounded-2xl border border-border bg-background">
+      <Topbar
+        brand={<BrandLockup />}
+        className="static"
+        utilities={
+          <Button size="sm" variant="secondary">
+            Sign out
+          </Button>
+        }
+      />
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 p-6">
+        <Card>
+          <CardHeader>
+            <SectionLabel>Balance</SectionLabel>
+          </CardHeader>
+          <CardContent>
+            <Money cents={1850} variant="hero" />
+          </CardContent>
+        </Card>
+      </main>
+      <AppFooter
+        links={[
+          <a key="terms" className="hover:text-foreground" href="#terms">
+            Terms of service
+          </a>,
+          <a key="contact" className="hover:text-foreground" href="#contact">
+            Contact
+          </a>,
+        ]}
+      />
+      <MobileBottomNav className="static">
+        <MobileBottomNavItem active href="#home">
+          <Home aria-hidden="true" className="size-4" />
+          <span>Home</span>
+        </MobileBottomNavItem>
+        <MobileBottomNavItem href="#activity">
+          <ReceiptText aria-hidden="true" className="size-4" />
+          <span>Activity</span>
+        </MobileBottomNavItem>
+        <MobileBottomNavItem href="#topup">
+          <Wallet aria-hidden="true" className="size-4" />
+          <span>Top up</span>
+        </MobileBottomNavItem>
+      </MobileBottomNav>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('banner')).toHaveTextContent('SudoSOS');
+    await expect(canvas.getByRole('contentinfo')).toHaveTextContent('GEWIS');
+    await expect(canvas.getByRole('link', { name: 'Home' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  },
+};
+
+export const BackofficeSidebar: Story = {
+  render: () => (
+    <div className="flex min-h-[28rem] overflow-hidden rounded-2xl border border-border bg-background">
+      <Sidebar header={<SectionLabel>Backoffice</SectionLabel>}>
+        <SidebarGroup title="Members">
+          <SidebarItem active href="#users">
+            Users
+          </SidebarItem>
+          <SidebarItem href="#roles">Roles</SidebarItem>
+        </SidebarGroup>
+        <SidebarGroup title="Inventory">
+          <SidebarItem href="#products">Products</SidebarItem>
+          <SidebarItem href="#containers">Containers</SidebarItem>
+        </SidebarGroup>
+        <SidebarGroup title="Financials">
+          <SidebarItem href="#transactions">Transactions</SidebarItem>
+          <SidebarItem href="#payouts">Payouts</SidebarItem>
+        </SidebarGroup>
+        <SidebarGroup title="Point of Sale">
+          <SidebarItem href="#tills">POS terminals</SidebarItem>
+        </SidebarGroup>
+        <SidebarGroup title="Invoices">
+          <SidebarItem href="#invoices">Invoices</SidebarItem>
+        </SidebarGroup>
+        <SidebarGroup title="System">
+          <SidebarItem href="#audit">Audit log</SidebarItem>
+        </SidebarGroup>
+      </Sidebar>
+      <div className="flex-1 p-6">
+        <h1 className="text-xl font-bold tracking-tight text-foreground">Users</h1>
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('navigation', { name: 'Sidebar navigation' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Users' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  },
+};
+
+export const ThemeContrastMatrix: Story = {
+  render: () => (
+    <div className="grid gap-4 md:grid-cols-2">
+      {GEWIS_THEMES.map((theme) =>
+        (['light', 'dark'] as const).map((mode) => (
+          <div
+            key={`${theme}-${mode}`}
+            className={
+              mode === 'dark'
+                ? 'dark overflow-hidden rounded-2xl border border-border bg-background text-foreground'
+                : 'overflow-hidden rounded-2xl border border-border bg-background text-foreground'
+            }
+            data-testid={`theme-${theme}-${mode}`}
+            data-theme={theme}
+          >
+            <div className="flex items-center justify-between bg-navbar px-4 py-2.5 text-navbar-foreground">
+              <span className="text-sm font-semibold">
+                {theme} ({mode})
+              </span>
+              <span className="text-xs font-medium">SudoSOS</span>
+            </div>
+            <div className="flex flex-col gap-3 p-4">
+              <SectionLabel>Section eyebrow</SectionLabel>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="primary">
+                  Primary
+                </Button>
+                <Button size="sm" variant="secondary">
+                  Secondary
+                </Button>
+                <Button size="sm" variant="destructive">
+                  Delete
+                </Button>
+                <Button size="sm" variant="link">
+                  Details
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="default">Brand</Badge>
+                <Badge variant="success">Paid</Badge>
+                <Badge variant="warning">Pending</Badge>
+                <Badge variant="destructive">Debt</Badge>
+              </div>
+            </div>
+          </div>
+        )),
+      )}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const darkRed = canvas.getByTestId('theme-sudosos-red-dark');
+    await expect(getComputedStyle(darkRed).backgroundColor).toBe('rgb(11, 11, 12)');
+
+    const darkMango = canvas.getByTestId('theme-boom-mango-dark');
+    const mangoBtn = within(darkMango).getByRole('button', { name: 'Primary' });
+    await expect(getComputedStyle(mangoBtn).backgroundColor).toBe('rgb(158, 255, 0)');
+    await expect(getComputedStyle(mangoBtn).color).toBe('rgb(17, 17, 19)');
+  },
+};
+
+export const BrandMarks: Story = {
+  render: () => (
+    <div className="grid max-w-2xl gap-4 sm:grid-cols-3">
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-navbar p-6 text-navbar-foreground">
+        <GewisCrest className="h-12 w-auto" data-testid="gewis-crest" />
+        <span className="text-xs font-semibold">GewisCrest</span>
+      </div>
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card p-6 text-card-foreground">
+        <div className="flex items-center gap-3">
+          <BeerMugMark className="size-12" data-testid="beer-mug" />
+          <BeerMugMark className="size-12" data-testid="beer-mug-gray" grayscale />
+        </div>
+        <span className="text-xs font-semibold">BeerMugMark</span>
+      </div>
+      <div className="relative flex flex-col items-center justify-end overflow-hidden rounded-2xl border border-border bg-card p-6 text-card-foreground">
+        <PosWaveBackdrop
+          className="pointer-events-none absolute inset-y-0 right-0 h-full w-16"
+          data-testid="pos-wave"
+        />
+        <span className="relative z-10 text-xs font-semibold">PosWaveBackdrop</span>
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('gewis-crest')).toBeVisible();
+    await expect(canvas.getByTestId('beer-mug')).toBeVisible();
+    await expect(canvas.getByTestId('beer-mug-gray')).toHaveClass('grayscale');
+    await expect(canvas.getByTestId('pos-wave')).toBeVisible();
+  },
+};

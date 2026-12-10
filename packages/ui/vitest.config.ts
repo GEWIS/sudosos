@@ -9,10 +9,16 @@ import { playwright } from '@vitest/browser-playwright';
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  resolve: {
+    dedupe: ['react', 'react-dom'],
+  },
   test: {
     projects: [
       {
         plugins: [react()],
+        resolve: {
+          dedupe: ['react', 'react-dom'],
+        },
         test: {
           name: 'unit',
           environment: 'happy-dom',
@@ -25,6 +31,9 @@ export default defineConfig({
           tailwindcss(),
           storybookTest({ configDir: path.join(dirname, '.storybook') }),
         ],
+        resolve: {
+          dedupe: ['react', 'react-dom'],
+        },
         test: {
           name: 'storybook',
           browser: {
