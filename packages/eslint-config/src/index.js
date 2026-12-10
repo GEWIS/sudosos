@@ -101,12 +101,12 @@ export function createSudososConfig(options) {
     });
   }
 
-  if (isApp) {
+  if (isAppLike) {
     restrictedPaths.push({
       name: 'react',
       importNames: ['useEffect', 'useLayoutEffect'],
       message:
-        'Do not call useEffect in app feature code. Derive state during render, handle side effects in event handlers or TanStack Query callbacks, or wrap browser/hardware subscriptions inside @sudosos/api or @sudosos/ui.',
+        'Do not call useEffect in app or @sudosos/auth UI code. Derive state during render, handle side effects in event handlers, route loaders, or TanStack Query callbacks, or wrap browser/hardware subscriptions inside @sudosos/api or @sudosos/ui.',
     });
   }
 
@@ -126,31 +126,28 @@ export function createSudososConfig(options) {
   ];
 
   if (isAppLike) {
-    restrictedSyntax.push({
-      selector: "CallExpression[callee.type='Identifier'][callee.name='fetch']",
-      message:
-        'Do not call fetch() directly in UI code. Add an endpoint wrapper and domain hook in @sudosos/api instead.',
-    });
-  }
-
-  if (isApp) {
     restrictedSyntax.push(
+      {
+        selector: "CallExpression[callee.type='Identifier'][callee.name='fetch']",
+        message:
+          'Do not call fetch() directly in UI code. Add an endpoint wrapper and domain hook in @sudosos/api instead.',
+      },
       {
         selector:
           "CallExpression[callee.type='MemberExpression'][callee.object.name='React'][callee.property.name=/^use(Layout)?Effect$/]",
         message:
-          'Do not call React.useEffect in app feature code. Derive state during render or wrap subscriptions in @sudosos/api or @sudosos/ui.',
+          'Do not call React.useEffect in app or @sudosos/auth UI code. Derive state during render or wrap subscriptions in @sudosos/api or @sudosos/ui.',
       },
       {
         selector: "CallExpression[callee.type='Identifier'][callee.name=/^set(Timeout|Interval)$/]",
         message:
-          'Do not call raw setTimeout/setInterval in app feature code. Derive state synchronously or use a vetted timer hook from @sudosos/ui.',
+          'Do not call raw setTimeout/setInterval in app or @sudosos/auth UI code. Derive state synchronously or use a vetted timer hook from @sudosos/ui.',
       },
       {
         selector:
           "CallExpression[callee.type='MemberExpression'][callee.object.name='window'][callee.property.name=/^set(Timeout|Interval)$/]",
         message:
-          'Do not call window.setTimeout/setInterval in app feature code. Derive state synchronously or use a vetted timer hook from @sudosos/ui.',
+          'Do not call window.setTimeout/setInterval in app or @sudosos/auth UI code. Derive state synchronously or use a vetted timer hook from @sudosos/ui.',
       },
     );
   }
@@ -195,15 +192,19 @@ export function createSudososConfig(options) {
         ],
         'no-restricted-syntax': ['error', ...restrictedSyntax],
         'sudosos/hook-filename-convention': 'error',
+        ...(isAppLike
+          ? {
+              'sudosos/no-raw-hex-colors': 'error',
+              'sudosos/no-module-mutable-state': 'error',
+            }
+          : {}),
         ...(isApp
           ? {
               'sudosos/no-cross-feature-imports': 'error',
-              'sudosos/no-raw-hex-colors': 'error',
             }
           : {}),
         ...(layer === 'auth'
           ? {
-              'sudosos/no-raw-hex-colors': 'error',
               'sudosos/no-css-in-features': 'error',
             }
           : {}),

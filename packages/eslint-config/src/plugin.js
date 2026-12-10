@@ -11,8 +11,13 @@ function normalizeSlashes(filePath) {
 
 function getFeatureNameFromPath(filePath) {
   const normalized = normalizeSlashes(filePath);
-  const match = normalized.match(/\/src\/features\/([^/]+)\//);
+  const match = normalized.match(/(?:^|\/)src\/features\/([^/]+)\//);
   return match ? match[1] : null;
+}
+
+function isInAppSrc(filePath) {
+  const normalized = normalizeSlashes(filePath);
+  return /(?:^|\/)src\//.test(normalized);
 }
 
 function getTargetFeatureName(currentFile, importSource) {
@@ -39,23 +44,38 @@ export const sudososPlugin = {
       meta: {
         type: 'problem',
         docs: {
-          description: 'Forbid direct imports between sibling feature modules.',
+          description:
+            'Forbid direct imports between sibling feature modules and static imports from app shell into feature internals.',
         },
         schema: [],
         messages: {
           crossFeature:
             'Cross-feature import from "features/{{from}}" into "features/{{to}}" is forbidden. Move shared code to a @sudosos/* package or pass data through routes/props.',
+          shellToFeature:
+            'App shell file must not statically import from "features/{{to}}". Use import.meta.glob for routes/locales, or move shared app layouts/guards to src/layouts/ or a @sudosos/* package.',
         },
       },
       create(context) {
         const currentFile = context.filename;
         const fromFeature = getFeatureNameFromPath(currentFile);
-        if (!fromFeature) return {};
+        const inAppSrc = isInAppSrc(currentFile);
+        if (!fromFeature && !inAppSrc) return {};
 
         function checkSource(node, sourceValue) {
           if (typeof sourceValue !== 'string') return;
           const toFeature = getTargetFeatureName(currentFile, sourceValue);
-          if (toFeature && toFeature !== fromFeature) {
+          if (!toFeature) return;
+
+          if (!fromFeature) {
+            context.report({
+              node,
+              messageId: 'shellToFeature',
+              data: { to: toFeature },
+            });
+            return;
+          }
+
+          if (toFeature !== fromFeature) {
             context.report({
               node,
               messageId: 'crossFeature',
@@ -78,6 +98,47 @@ export const sudososPlugin = {
             if (node.source.type === 'Literal') {
               checkSource(node.source, node.source.value);
             }
+          },
+        };
+      },
+    },
+
+    'no-module-mutable-state': {
+      meta: {
+        type: 'problem',
+        docs: {
+          description: 'Forbid module-level mutable let/var declarations in UI code.',
+        },
+        schema: [],
+        messages: {
+          moduleMutable:
+            'Module-level mutable "{{kind}} {{name}}" is forbidden in UI code. Hold transient state in React state/Context, router context, URL search params, or TanStack Query cache in @sudosos/api.',
+        },
+      },
+      create(context) {
+        const normalized = normalizeSlashes(context.filename);
+        if (/\.(?:test|spec|stories)\.tsx?$/.test(normalized)) {
+          return {};
+        }
+
+        function checkDeclaration(node) {
+          if (node.kind !== 'let' && node.kind !== 'var') return;
+          for (const decl of node.declarations) {
+            const name = decl.id.type === 'Identifier' ? decl.id.name : '<binding>';
+            context.report({
+              node: decl,
+              messageId: 'moduleMutable',
+              data: { kind: node.kind, name },
+            });
+          }
+        }
+
+        return {
+          'Program > VariableDeclaration'(node) {
+            checkDeclaration(node);
+          },
+          'Program > ExportNamedDeclaration > VariableDeclaration'(node) {
+            checkDeclaration(node);
           },
         };
       },

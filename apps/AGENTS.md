@@ -48,8 +48,9 @@ Promote any repeated `prose` rule into architecture, types, or `@sudosos/eslint-
 | No direct HTTP (`fetch`/`axios`) or raw `useQuery`/`useMutation` in `apps/` | ESLint (`@sudosos/eslint-config`) | Done |
 | No raw `radix-ui` / `@radix-ui/*` imports outside `packages/ui` | ESLint (`@sudosos/eslint-config`) | Done |
 | No CSS/SCSS imports in `features/` and no raw hex colors in `apps/` | ESLint (`@sudosos/eslint-config`) | Done |
-| No raw `useEffect`, `location.reload`, `setTimeout`, or `setInterval` in `apps/` | ESLint (`@sudosos/eslint-config`) | Done |
-| No cross-feature imports (`features/A` -> `features/B`) | ESLint (`@sudosos/eslint-config`) | Done |
+| No raw `useEffect`, `location.reload`, `setTimeout`, or `setInterval` in `apps/` and `packages/auth` | ESLint (`@sudosos/eslint-config`) | Done |
+| No cross-feature imports (`features/A` -> `features/B`) or app-shell -> `features/*` static imports | ESLint (`@sudosos/eslint-config`) | Done |
+| No module-level mutable `let`/`var` stores in `apps/` and `packages/auth` | ESLint (`@sudosos/eslint-config`) | Done |
 | Hook files in `hooks/` must be `use*.ts` or `*.pure.ts` | ESLint (`@sudosos/eslint-config`) | Done |
 | No `@ts-ignore`, no `as any`, every `eslint-disable` requires a description | ESLint (`@sudosos/eslint-config`) | Done |
 | Never read legacy `frontend/` when writing specs or feature code | prose | Process / human review |

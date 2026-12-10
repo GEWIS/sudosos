@@ -88,12 +88,33 @@ describe('@sudosos/eslint-config deslop guardrails', () => {
     expect(cssMsgs.some((m) => m.ruleId === 'sudosos/no-css-in-features')).toBe(true);
   });
 
-  it('6. blocks raw useEffect, location.reload, and setTimeout in apps/', async () => {
+  it('6. blocks raw useEffect, location.reload, and setTimeout in apps/ and packages/auth', async () => {
     const effectMsgs = await lintSnippet(
       `import { useEffect } from 'react';\nexport function A() { useEffect(() => {}, []); return null; }\n`,
       'apps/wallet/src/features/balance/views/A.tsx',
     );
     expect(effectMsgs.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+
+    const authEffectMsgs = await lintSnippet(
+      `import { useEffect } from 'react';\nexport function Callback() { useEffect(() => {}, []); return null; }\n`,
+      'packages/auth/src/components/GewiswebCallback.tsx',
+      'auth',
+    );
+    expect(authEffectMsgs.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+
+    const authTimerMsgs = await lintSnippet(
+      `export function delay() { setTimeout(() => {}, 100); }\n`,
+      'packages/auth/src/components/GewiswebCallback.tsx',
+      'auth',
+    );
+    expect(authTimerMsgs.some((m) => m.ruleId === 'no-restricted-syntax')).toBe(true);
+
+    const apiEffectMsgs = await lintSnippet(
+      `import { useEffect } from 'react';\nexport function useSub() { useEffect(() => {}, []); }\n`,
+      'packages/api/src/session.tsx',
+      'api',
+    );
+    expect(apiEffectMsgs).toEqual([]);
 
     const reloadMsgs = await lintSnippet(
       `export function refresh() { window.location.reload(); }\n`,
@@ -108,7 +129,7 @@ describe('@sudosos/eslint-config deslop guardrails', () => {
     expect(timerMsgs.some((m) => m.ruleId === 'no-restricted-syntax')).toBe(true);
   });
 
-  it('7. blocks cross-feature imports while allowing intra-feature imports', async () => {
+  it('7. blocks cross-feature and app-shell-to-feature imports while allowing intra-feature imports', async () => {
     const relBadMsgs = await lintSnippet(
       `import { x } from '../../activity/hooks/useActivity';\nexport const y = x;\n`,
       'apps/wallet/src/features/balance/views/BalanceView.tsx',
@@ -120,6 +141,20 @@ describe('@sudosos/eslint-config deslop guardrails', () => {
       'apps/wallet/src/features/balance/views/BalanceView.tsx',
     );
     expect(aliasBadMsgs.some((m) => m.ruleId === 'sudosos/no-cross-feature-imports')).toBe(true);
+
+    const shellToFeatureMsgs = await lintSnippet(
+      `import { PublicLayout } from './features/session/layouts';\nexport const L = PublicLayout;\n`,
+      'apps/wallet/src/router.tsx',
+    );
+    expect(shellToFeatureMsgs.some((m) => m.ruleId === 'sudosos/no-cross-feature-imports')).toBe(
+      true,
+    );
+
+    const shellToLayoutMsgs = await lintSnippet(
+      `import { PublicLayout } from './layouts/PublicLayout';\nexport const L = PublicLayout;\n`,
+      'apps/wallet/src/router.tsx',
+    );
+    expect(shellToLayoutMsgs).toEqual([]);
 
     const goodMsgs = await lintSnippet(
       `import { x } from '../hooks/useBalance';\nexport const y = x;\n`,
@@ -162,5 +197,32 @@ describe('@sudosos/eslint-config deslop guardrails', () => {
       'apps/wallet/src/features/balance/hooks/balance.pure.ts',
     );
     expect(tsIgnoreMsgs.some((m) => m.ruleId === '@typescript-eslint/ban-ts-comment')).toBe(true);
+  });
+
+  it('10. blocks module-level mutable let/var state in apps/ and packages/auth while allowing local let and tests', async () => {
+    const appMutableMsgs = await lintSnippet(
+      `let resetLink: string | null = null;\nexport function take() { const v = resetLink; resetLink = null; return v; }\n`,
+      'apps/wallet/src/features/session/credential-handoff.ts',
+    );
+    expect(appMutableMsgs.some((m) => m.ruleId === 'sudosos/no-module-mutable-state')).toBe(true);
+
+    const authMutableMsgs = await lintSnippet(
+      `export let cachedNonce = '';\n`,
+      'packages/auth/src/gewisweb.ts',
+      'auth',
+    );
+    expect(authMutableMsgs.some((m) => m.ruleId === 'sudosos/no-module-mutable-state')).toBe(true);
+
+    const localLetMsgs = await lintSnippet(
+      `export function sum(xs: number[]) { let total = 0; for (const x of xs) total += x; return total; }\n`,
+      'apps/wallet/src/features/balance/hooks/balance.pure.ts',
+    );
+    expect(localLetMsgs).toEqual([]);
+
+    const testMutableMsgs = await lintSnippet(
+      `let count = 0;\nexport function inc() { count += 1; return count; }\n`,
+      'apps/wallet/src/features/session/session.test.ts',
+    );
+    expect(testMutableMsgs).toEqual([]);
   });
 });
