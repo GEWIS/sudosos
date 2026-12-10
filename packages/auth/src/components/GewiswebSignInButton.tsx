@@ -1,5 +1,5 @@
 import { useGewiswebPublicToken } from '@sudosos/api';
-import { Button } from '@sudosos/ui';
+import { Button, GewisCrest } from '@sudosos/ui';
 import { buildGewiswebLoginUrl, createNonce, storeGewiswebLogin } from '../gewisweb';
 import { useAuthTranslation } from '../i18n';
 
@@ -23,7 +23,8 @@ export function GewiswebSignInButton({ next, navigate }: GewiswebSignInButtonPro
   };
 
   return (
-    <Button className="w-full" onClick={start}>
+    <Button className="w-full" onClick={start} size="lg">
+      <GewisCrest className="h-5 w-auto" />
       {t('gewisweb.signIn')}
     </Button>
   );

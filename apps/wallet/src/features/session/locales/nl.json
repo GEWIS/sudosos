@@ -5,7 +5,8 @@
     "forgotPassword": "Wachtwoord vergeten?",
     "terms": "Algemene voorwaarden",
     "back": "Terug naar inloggen",
-    "local": "Inloggen met een lokaal account"
+    "local": "Inloggen met een lokaal account",
+    "localToggle": "Lokaal account"
   },
   "passwordReset": {
     "requestTitle": "Wachtwoord herstellen",

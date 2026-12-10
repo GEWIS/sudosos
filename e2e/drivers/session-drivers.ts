@@ -60,6 +60,11 @@ export class WalletSessionDriver {
 
   public async fillLocalLogin(email: string, password: string): Promise<void> {
     const form = this.localLoginForm();
+    const toggle = this.button('Local account');
+    await form.or(toggle).first().waitFor({ state: 'visible' });
+    if (!(await form.isVisible()) && (await toggle.isVisible())) {
+      await toggle.click();
+    }
     await form.getByLabel('Email', { exact: true }).fill(email);
     await form.getByLabel('Password', { exact: true }).fill(password);
   }

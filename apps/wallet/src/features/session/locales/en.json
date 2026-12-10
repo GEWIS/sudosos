@@ -5,7 +5,8 @@
     "forgotPassword": "Forgot your password?",
     "terms": "Terms of Service",
     "back": "Back to sign-in",
-    "local": "Sign in with a local account"
+    "local": "Sign in with a local account",
+    "localToggle": "Local account"
   },
   "passwordReset": {
     "requestTitle": "Reset your password",
