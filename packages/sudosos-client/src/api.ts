@@ -20334,7 +20334,7 @@ export const StripeApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getStripePublicKey(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async getStripePublicKey(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<StripePublicKeyResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getStripePublicKey(options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['StripeApi.getStripePublicKey']?.[index]?.url;
@@ -20378,7 +20378,7 @@ export const StripeApiFactory = function (configuration?: Configuration, basePat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getStripePublicKey(options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        getStripePublicKey(options?: RawAxiosRequestConfig): AxiosPromise<StripePublicKeyResponse> {
             return localVarFp.getStripePublicKey(options).then((request) => request(axios, basePath));
         },
         /**
@@ -25716,7 +25716,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersProcessingDeposits(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<RoleResponse>>> {
+        async getUsersProcessingDeposits(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<StripeDepositResponse>>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersProcessingDeposits(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersProcessingDeposits']?.[index]?.url;
@@ -26214,7 +26214,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersProcessingDeposits(requestParameters: UsersApiGetUsersProcessingDepositsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<RoleResponse>> {
+        getUsersProcessingDeposits(requestParameters: UsersApiGetUsersProcessingDepositsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<StripeDepositResponse>> {
             return localVarFp.getUsersProcessingDeposits(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
