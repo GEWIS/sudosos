@@ -1011,11 +1011,30 @@ export type QrCodeResponse = {
     expiresAt: string;
 };
 
+/**
+ * The point of sale that requested a QR session, shown to the user before confirming.
+ */
+export type QrPointOfSaleResponse = {
+    /**
+     * The ID of the point of sale
+     */
+    id: number;
+    /**
+     * The current name of the point of sale
+     */
+    name: string;
+};
+
 export type QrStatusResponse = {
     /**
      * The status of the QR code
      */
     status: 'PENDING' | 'CONFIRMED' | 'EXPIRED' | 'CANCELLED';
+    /**
+     * When the session expires
+     */
+    expiresAt: string;
+    pointOfSale: QrPointOfSaleResponse;
 };
 
 export type AuthenticationResponse = {
@@ -2826,7 +2845,7 @@ export type GewiswebAuthenticationRequest = {
      */
     token: string;
     /**
-     * The nonce used in the newly signed JWT token.
+     * The nonce passed to GEWIS Web when starting the login. Must equal the token's `nonce` claim; also salts the SudoSOS token.
      */
     nonce: string;
 };
@@ -3089,6 +3108,10 @@ export type GenerateQrCodeData = {
 
 export type GenerateQrCodeErrors = {
     /**
+     * The token does not belong to a point of sale
+     */
+    403: string;
+    /**
      * Internal server error
      */
     500: string;
@@ -3153,6 +3176,10 @@ export type CancelQrCodeData = {
 
 export type CancelQrCodeErrors = {
     /**
+     * The session belongs to another point of sale
+     */
+    403: string;
+    /**
      * Internal server error
      */
     500: string;
@@ -3162,7 +3189,7 @@ export type CancelQrCodeError = CancelQrCodeErrors[keyof CancelQrCodeErrors];
 
 export type CancelQrCodeResponses = {
     /**
-     * Successfully cancelled
+     * Successfully cancelled, or the session does not exist
      */
     204: void;
 };
@@ -3233,7 +3260,7 @@ export type ConfirmQrCodeData = {
 
 export type ConfirmQrCodeErrors = {
     /**
-     * Validation error
+     * Session is no longer pending
      */
     400: string;
     /**

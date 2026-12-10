@@ -106,17 +106,25 @@ export const mockAuthentication = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Generate a QR code for authentication
+ * Generate a QR code for authentication at the calling point of sale
  */
-export const generateQrCode = <ThrowOnError extends boolean = false>(options?: Options<GenerateQrCodeData, ThrowOnError>): RequestResult<GenerateQrCodeResponses, GenerateQrCodeErrors, ThrowOnError> => (options?.client ?? client).post<GenerateQrCodeResponses, GenerateQrCodeErrors, ThrowOnError>({ url: '/authentication/qr/generate', ...options });
+export const generateQrCode = <ThrowOnError extends boolean = false>(options?: Options<GenerateQrCodeData, ThrowOnError>): RequestResult<GenerateQrCodeResponses, GenerateQrCodeErrors, ThrowOnError> => (options?.client ?? client).post<GenerateQrCodeResponses, GenerateQrCodeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/authentication/qr/generate',
+    ...options
+});
 
 /**
- * Get the status of a QR authentication session
+ * Get the status of a QR authentication session and the point of sale that requested it
  */
-export const getQrStatus = <ThrowOnError extends boolean = false>(options: Options<GetQrStatusData, ThrowOnError>): RequestResult<GetQrStatusResponses, GetQrStatusErrors, ThrowOnError> => (options.client ?? client).get<GetQrStatusResponses, GetQrStatusErrors, ThrowOnError>({ url: '/authentication/qr/{sessionId}/status', ...options });
+export const getQrStatus = <ThrowOnError extends boolean = false>(options: Options<GetQrStatusData, ThrowOnError>): RequestResult<GetQrStatusResponses, GetQrStatusErrors, ThrowOnError> => (options.client ?? client).get<GetQrStatusResponses, GetQrStatusErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/authentication/qr/{sessionId}/status',
+    ...options
+});
 
 /**
- * Cancel QR code authentication
+ * Cancel QR code authentication. Only the point of sale that started the session can cancel it.
  */
 export const cancelQrCode = <ThrowOnError extends boolean = false>(options: Options<CancelQrCodeData, ThrowOnError>): RequestResult<CancelQrCodeResponses, CancelQrCodeErrors, ThrowOnError> => (options.client ?? client).post<CancelQrCodeResponses, CancelQrCodeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -143,7 +151,8 @@ export const authenticatePointOfSale = <ThrowOnError extends boolean = false>(op
 });
 
 /**
- * Confirm QR code authentication from mobile app
+ * Confirm a point of sale's QR code session from the wallet. The point of sale receives
+ * a lesser token for the confirming user, scoped to that point of sale.
  */
 export const confirmQrCode = <ThrowOnError extends boolean = false>(options: Options<ConfirmQrCodeData, ThrowOnError>): RequestResult<ConfirmQrCodeResponses, ConfirmQrCodeErrors, ThrowOnError> => (options.client ?? client).post<ConfirmQrCodeResponses, ConfirmQrCodeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

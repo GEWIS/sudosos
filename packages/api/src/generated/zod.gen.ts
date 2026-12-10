@@ -474,13 +474,23 @@ export const zQrCodeResponse = z.object({
     expiresAt: z.string()
 });
 
+/**
+ * The point of sale that requested a QR session, shown to the user before confirming.
+ */
+export const zQrPointOfSaleResponse = z.object({
+    id: z.int(),
+    name: z.string()
+});
+
 export const zQrStatusResponse = z.object({
     status: z.enum([
         'PENDING',
         'CONFIRMED',
         'EXPIRED',
         'CANCELLED'
-    ])
+    ]),
+    expiresAt: z.string(),
+    pointOfSale: zQrPointOfSaleResponse
 });
 
 /**
@@ -1682,7 +1692,7 @@ export const zCancelQrCodePath = z.object({
 });
 
 /**
- * Successfully cancelled
+ * Successfully cancelled, or the session does not exist
  */
 export const zCancelQrCodeResponse = z.void();
 

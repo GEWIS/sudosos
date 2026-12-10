@@ -179,7 +179,7 @@ export const mockAuthenticationMutation = (options?: Partial<Options<MockAuthent
 };
 
 /**
- * Generate a QR code for authentication
+ * Generate a QR code for authentication at the calling point of sale
  */
 export const generateQrCodeMutation = (options?: Partial<Options<GenerateQrCodeData>>): UseMutationOptions<GenerateQrCodeResponse, GenerateQrCodeError, Options<GenerateQrCodeData>> => {
     const mutationOptions: UseMutationOptions<GenerateQrCodeResponse, GenerateQrCodeError, Options<GenerateQrCodeData>> = {
@@ -198,7 +198,7 @@ export const generateQrCodeMutation = (options?: Partial<Options<GenerateQrCodeD
 export const getQrStatusQueryKey = (options: Options<GetQrStatusData>) => createQueryKey('getQrStatus', options);
 
 /**
- * Get the status of a QR authentication session
+ * Get the status of a QR authentication session and the point of sale that requested it
  */
 export const getQrStatusOptions = (options: Options<GetQrStatusData>) => queryOptions<GetQrStatusResponse, GetQrStatusError, GetQrStatusResponse, ReturnType<typeof getQrStatusQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -214,7 +214,7 @@ export const getQrStatusOptions = (options: Options<GetQrStatusData>) => queryOp
 });
 
 /**
- * Cancel QR code authentication
+ * Cancel QR code authentication. Only the point of sale that started the session can cancel it.
  */
 export const cancelQrCodeMutation = (options?: Partial<Options<CancelQrCodeData>>): UseMutationOptions<CancelQrCodeResponse, CancelQrCodeError, Options<CancelQrCodeData>> => {
     const mutationOptions: UseMutationOptions<CancelQrCodeResponse, CancelQrCodeError, Options<CancelQrCodeData>> = {
@@ -267,7 +267,8 @@ export const authenticatePointOfSaleOptions = (options: Options<AuthenticatePoin
 });
 
 /**
- * Confirm QR code authentication from mobile app
+ * Confirm a point of sale's QR code session from the wallet. The point of sale receives
+ * a lesser token for the confirming user, scoped to that point of sale.
  */
 export const confirmQrCodeMutation = (options?: Partial<Options<ConfirmQrCodeData>>): UseMutationOptions<unknown, ConfirmQrCodeError, Options<ConfirmQrCodeData>> => {
     const mutationOptions: UseMutationOptions<unknown, ConfirmQrCodeError, Options<ConfirmQrCodeData>> = {
