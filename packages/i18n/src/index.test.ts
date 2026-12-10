@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseEn, baseNl, collectFeatureLocales, diffLocaleKeys } from './index';
+import { baseEn, baseNl, collectFeatureLocales, createSudososI18n, diffLocaleKeys } from './index';
 
 describe('@sudosos/i18n', () => {
   it('keeps base EN and NL locale keys in exact parity', () => {
@@ -31,5 +31,14 @@ describe('@sudosos/i18n', () => {
       missingInEn: [],
       missingInNl: [],
     });
+  });
+
+  it('merges bundles in order, later bundles winning', () => {
+    const i18n = createSudososI18n(
+      { en: { auth: { title: 'Sign in' } }, nl: { auth: { title: 'Inloggen' } } },
+      { en: { auth: { title: 'Log in to the wallet' } } },
+    );
+    expect(i18n.t('auth.title')).toBe('Log in to the wallet');
+    expect(i18n.t('app.name')).toBe('SudoSOS');
   });
 });
