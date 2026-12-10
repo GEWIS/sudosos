@@ -10,7 +10,15 @@
 
 > **Quarantine rule:** Author and implement this slice strictly from four backend sources: (1) `backend/docs/content/general/`, (2) entity/service module JSDoc & validators, (3) `git log` / linked issues, and (4) `backend/src/index.ts` mount order + `default-roles.ts`. Do not read or copy legacy `frontend/`.
 
-## 1. Auth Surface & Account-State Eligibility
+## 1. User Stories (Parity Checklist)
+
+Write 5 to 10 plain-English `"The user can ..."` bullets at the top of the spec so maintainers can verify product parity in 30 seconds. Link each bullet to its detailed scenario IDs (`S1`, `S2`, ...) in Section 4, and copy this same checklist into the slice's `SudoSOS v2` Draft card body.
+
+- [ ] A `<role>` can `<core user capability>` (`S1`)
+- [ ] A `<role>` can `<secondary capability>` (`S2`)
+- [ ] An `<edge-case role, e.g. inactive alumni or unauthorized user>` `<expected boundary>` (`S3`)
+
+## 2. Auth Surface & Account-State Eligibility
 
 Every slice MUST fill this table before writing stories (prevents gating public/pre-ToS routes or locking out `active: false` / `INVOICE` accounts).
 
@@ -25,30 +33,30 @@ Every slice MUST fill this table before writing stories (prevents gating public/
 | **Maintenance mode (`503`)** | Exempt (`availableDuringMaintenance`) / `overrideMaintenance` only / blocked with maintenance notice | `...` |
 | **Client-enforced-only rules** | Rules NOT checked by backend that the UI MUST enforce (for example `ofAge` alcohol check, `useAuthentication`, `cashierRoles`, `/open/banners` date filter) | `...` |
 
-## 2. Scope & Non-Goals
+## 3. Scope & Non-Goals
 
 - **In scope:** Concrete user workflows covered by this slice.
 - **Out of scope:** Adjacent workflows owned by other slices or intentionally excluded.
 
-## 3. User Stories
+## 4. Acceptance Scenarios
 
-Write behavior from the user's perspective, independent of layout or DOM details. Every story maps 1-to-1 to a Playwright test in `e2e/specs/<app>/<slice>.spec.ts`.
+Write behavior from the user's perspective, independent of layout or DOM details. Every scenario (`S1`, `S2`, ...) maps 1-to-1 to a Playwright test in `e2e/specs/<app>/<slice>.spec.ts` and backs the Section 1 parity checklist.
 
-### Story 1: `<short user goal>`
+### Story S1: `<short user goal>`
 - **Actor:** `<unauthenticated-payer | member | inactive-alumni | invoice-account | committee | treasurer | maintainer | pos-operator>`
 - **Precondition (Scenario CLI):** Exact backend state arranged via backend services (for example `arrange-user --balance -1250`).
 - **Action:** What the user does in domain terms.
 - **Visible outcome:** What the user sees immediately (updated in place via TanStack Query, no page reload).
 - **Backend side effect:** Exact API/DB state and balance invariant verified after the action.
 
-### Story 2: `<eligibility, validation, or permission boundary>`
+### Story S2: `<eligibility, validation, or permission boundary>`
 - **Actor:** `<role without permission, active:false user, pre-ToS user, or invalid input>`
 - **Precondition (Scenario CLI):** ...
 - **Action:** ...
 - **Visible outcome:** ...
 - **Backend side effect:** None / unchanged state.
 
-## 4. Maintainer Nuance Questions (Stage A Sign-Off)
+## 5. Maintainer Nuance Questions (Stage A Sign-Off)
 
 Surface 3 to 5 pointed product or edge-case questions uncovered by the fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`). Every row must be answered before Stage A merges.
 
@@ -57,7 +65,7 @@ Surface 3 to 5 pointed product or edge-case questions uncovered by the fresh-con
 | `N1` | Example: `/pay/:id` targets unauthenticated `active: false` / `INVOICE` payers (`payment-request-service.ts:224`) | Mount outside `wallet` auth and ToS guards, load Stripe key from unauthenticated `/v1/stripe/public` | Pending |
 | `N2` | Example: `POST /users/acceptTos` returns 204 with stale JWT (`token-handler.ts:100`) | Immediately call `GET /v1/authentication/refreshToken` before navigating | Pending |
 
-## 5. API & Data Contract
+## 6. API & Data Contract
 
 - **Generated hooks (`packages/api/src/generated/`):** Operations from `@hey-api/openapi-ts`.
 - **Domain wrappers (`packages/api/src/domains/<domain>.ts`):** `staleTime` (`0` for money/POS) and exact query keys invalidated on mutation success.
@@ -65,7 +73,7 @@ Surface 3 to 5 pointed product or edge-case questions uncovered by the fresh-con
 - **Client state (if any):** TanStack Router search params or narrow React Context hook (no store libraries, no raw `useEffect`).
 - **New `@sudosos/ui` primitives needed (if any):** Primitives to land in a small prep PR first.
 
-## 6. Verification Checklist (Stage B Definition of Done)
+## 7. Verification Checklist (Stage B Definition of Done)
 
 - [ ] Fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`) ran on Stage A spec; all `N*` questions resolved and merged on `next`.
 - [ ] Any newly discovered doc-only nuance backported to `backend/docs/content/general/`.
@@ -76,7 +84,7 @@ Surface 3 to 5 pointed product or edge-case questions uncovered by the fresh-con
 - [ ] `pnpm verify <app>/<slice>` passes against real backend state with proof artifacts saved in `e2e/proof/<slice>/`.
 - [ ] `specs/STATUS.md` updated and GitHub Project Draft card moved to `In Review`.
 
-## 7. Backend Defects Observed (Perfect-World Policy)
+## 8. Backend Defects Observed (Perfect-World Policy)
 
 Record every backend bug, Swagger mismatch, or missing server-side check uncovered during Stage A/B and mirror it into `specs/BACKEND_ISSUES.md` plus an `App: backend` Draft card on `SudoSOS v2`. Do not mask Tier 1 blockers with frontend casts or workaround shims; fix them on `develop` first, merge `develop -> next`, and run `pnpm generate:api`.
 
