@@ -1,0 +1,30 @@
+{
+  "login": {
+    "title": "Inloggen bij SudoSOS",
+    "description": "Gebruik je GEWIS-account of een lokaal SudoSOS-account.",
+    "forgotPassword": "Wachtwoord vergeten?",
+    "terms": "Algemene voorwaarden",
+    "back": "Terug naar inloggen",
+    "local": "Inloggen met een lokaal account"
+  },
+  "passwordReset": {
+    "requestTitle": "Wachtwoord herstellen",
+    "requestDescription": "Vul het e-mailadres van je lokale SudoSOS-account in. We sturen je een link om een nieuw wachtwoord te kiezen.",
+    "setTitle": "Kies een nieuw wachtwoord",
+    "signIn": "Inloggen met je nieuwe wachtwoord",
+    "requestNew": "Nieuwe link aanvragen"
+  },
+  "terms": {
+    "title": "Algemene voorwaarden"
+  },
+  "tos": {
+    "title": "Algemene voorwaarden",
+    "description": "Lees en accepteer de algemene voorwaarden om SudoSOS te blijven gebruiken."
+  },
+  "gewisweb": {
+    "title": "Inloggen met GEWIS"
+  },
+  "qr": {
+    "title": "Inloggen bij een kassa"
+  }
+}

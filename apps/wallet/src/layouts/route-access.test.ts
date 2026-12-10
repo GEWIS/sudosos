@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isGewiswebCallbackPath,
+  isOtherAppPath,
+  postSignInTarget,
+  readNextParam,
+  routeRedirect,
+  safeNext,
+} from './route-access.pure';
+
+const at = (href: string) => ({ href, searchStr: href.includes('?') ? href.slice(href.indexOf('?')) : '' });
+
+describe('session route trees', () => {
+  it('sends anonymous visitors of authenticated routes to /login with next', () => {
+    expect(routeRedirect('authenticated', 'anonymous', at('/'))).toBe('/login?next=%2F');
+    expect(routeRedirect('authenticated', 'anonymous', at('/auth/qr/confirm?sessionId=a-b'))).toBe(
+      '/login?next=%2Fauth%2Fqr%2Fconfirm%3FsessionId%3Da-b',
+    );
+  });
+
+  it('locks pre-ToS sessions to /tos and keeps next', () => {
+    expect(routeRedirect('authenticated', 'pre-tos', at('/'))).toBe('/tos?next=%2F');
+    expect(routeRedirect('pre-tos', 'pre-tos', at('/tos?next=%2F'))).toBeNull();
+  });
+
+  it('lets accepted sessions in, whatever user.active says', () => {
+    expect(routeRedirect('authenticated', 'authenticated', at('/'))).toBeNull();
+  });
+
+  it('moves sessions out of /tos once accepted, and anonymous visitors to /login', () => {
+    expect(routeRedirect('pre-tos', 'authenticated', at('/tos?next=%2Fauth%2Fqr%2Fconfirm%3FsessionId%3Dx'))).toBe(
+      '/auth/qr/confirm?sessionId=x',
+    );
+    expect(routeRedirect('pre-tos', 'anonymous', at('/tos?next=%2F'))).toBe('/login?next=%2F');
+  });
+
+  it('sends signed-in users past /login to next, and pre-ToS users always to /tos', () => {
+    expect(routeRedirect('guest', 'authenticated', at('/login?next=%2Fauth%2Fqr%2Fconfirm%3FsessionId%3Dx'))).toBe(
+      '/auth/qr/confirm?sessionId=x',
+    );
+    expect(routeRedirect('guest', 'pre-tos', at('/login'))).toBe('/tos?next=%2F');
+    expect(routeRedirect('guest', 'pre-tos', at('/login?next=%2Fbackoffice%2Ffoo'))).toBe(
+      '/tos?next=%2Fbackoffice%2Ffoo',
+    );
+    expect(routeRedirect('guest', 'pre-tos', at('/login?next=%2Fterms'))).toBe(
+      '/tos?next=%2Fterms',
+    );
+    expect(routeRedirect('guest', 'anonymous', at('/login'))).toBeNull();
+    expect(routeRedirect('public', 'authenticated', at('/terms'))).toBeNull();
+  });
+
+  it('always routes pre-ToS sessions through /tos after sign-in, never directly to next', () => {
+    expect(postSignInTarget('pre-tos', '/backoffice/foo')).toBe('/tos?next=%2Fbackoffice%2Ffoo');
+    expect(postSignInTarget('pre-tos', '/terms')).toBe('/tos?next=%2Fterms');
+    expect(postSignInTarget('authenticated', '/backoffice/foo')).toBe('/backoffice/foo');
+    expect(postSignInTarget('authenticated', '/terms')).toBe('/terms');
+  });
+});
+
+describe('next', () => {
+  it('keeps same-origin paths with their query', () => {
+    expect(readNextParam('?next=%2Fauth%2Fqr%2Fconfirm%3FsessionId%3Dx')).toBe('/auth/qr/confirm?sessionId=x');
+  });
+
+  it('rejects external targets, control chars and loops into the sign-in flow', () => {
+    expect(safeNext('https://evil.example')).toBe('/');
+    expect(safeNext('//evil.example')).toBe('/');
+    expect(safeNext('/login?next=%2F')).toBe('/');
+    expect(safeNext('/tos')).toBe('/');
+    expect(safeNext('/login/')).toBe('/');
+    expect(safeNext('/auth/gewisweb/callback')).toBe('/');
+    expect(safeNext('/\\evil.example')).toBe('/');
+    expect(safeNext('/\t/evil.example')).toBe('/');
+    expect(safeNext('/\n/evil.example')).toBe('/');
+    expect(safeNext('/\r/evil.example')).toBe('/');
+    expect(readNextParam('')).toBe('/');
+  });
+
+  it('tells paths of other apps on this origin apart', () => {
+    expect(isOtherAppPath('/backoffice')).toBe(true);
+    expect(isOtherAppPath('/backoffice/invoices?page=2')).toBe(true);
+    expect(isOtherAppPath('/backofficer')).toBe(false);
+    expect(isOtherAppPath('/auth/qr/confirm?sessionId=x')).toBe(false);
+  });
+
+  it('identifies the GEWIS Web callback path', () => {
+    expect(isGewiswebCallbackPath('/auth/gewisweb/callback')).toBe(true);
+    expect(isGewiswebCallbackPath('/auth/gewisweb/callback/')).toBe(true);
+    expect(isGewiswebCallbackPath('/login')).toBe(false);
+  });
+});

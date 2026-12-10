@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Apps only scan their own folder; the primitives' classes live here. */
+@source "../";
+
 @theme inline {
   --color-background: var(--surface-background);
   --color-foreground: var(--surface-foreground);
