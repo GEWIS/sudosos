@@ -75,3 +75,12 @@ Surface 3 to 5 pointed product or edge-case questions uncovered by the fresh-con
 - [ ] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, 0 unhandled suppressions, EN/NL i18n parity).
 - [ ] `pnpm verify <app>/<slice>` passes against real backend state with proof artifacts saved in `e2e/proof/<slice>/`.
 - [ ] `specs/STATUS.md` updated and GitHub Project Draft card moved to `In Review`.
+
+## 7. Backend Defects Observed (Perfect-World Policy)
+
+Record every backend bug, Swagger mismatch, or missing server-side check uncovered during Stage A/B and mirror it into `specs/BACKEND_ISSUES.md` plus an `App: backend` Draft card on `SudoSOS v2`. Do not mask Tier 1 blockers with frontend casts or workaround shims; fix them on `develop` first, merge `develop -> next`, and run `pnpm generate:api`.
+
+| ID | Tier (`Blocker` / `Hardening`) | Defect & Evidence (`file:line`) | Action (`develop` PR or tracked card) |
+|---|---|---|---|
+| `BE-XX` | Blocker | Example: `GET /v1/stripe/public` declares `@returns {string}` (`stripe-webhook-controller.ts:78`) | Fix on `develop` before Stage B |
+
