@@ -5,7 +5,7 @@ export function Card({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={cn(
-        'rounded-lg border border-border bg-card text-card-foreground shadow-sm',
+        'rounded-2xl border border-border bg-card text-card-foreground shadow-xs',
         className,
       )}
       {...props}
@@ -18,7 +18,6 @@ export function CardHeader({ className, ...props }: ComponentProps<'div'>) {
 }
 
 export interface CardTitleProps extends ComponentProps<'h2'> {
-  /** Heading level, so a card can title the whole page. Default 2. */
   level?: 1 | 2 | 3 | 4 | 5 | 6;
 }
 
