@@ -21,6 +21,7 @@
 import WithManager from '../../src/database/with-manager';
 import QRAuthenticator, { QRAuthenticatorStatus } from '../../src/entity/authenticator/qr-authenticator';
 import User from '../../src/entity/user/user';
+import PointOfSale from '../../src/entity/point-of-sale/point-of-sale';
 import { getRandomDate } from './helpers';
 
 /**
@@ -32,12 +33,14 @@ export default class QRAuthenticatorSeeder extends WithManager {
    *
    * @param count - The number of objects to define.
    * @param status - The status of the QR authenticators.
+   * @param pointsOfSale - Points of sale that requested the sessions, assigned round-robin.
    * @param users - Optional users to associate with confirmed authenticators.
    * @param expired - Whether to create expired authenticators.
    */
   public defineQRAuthenticators(
     count: number,
     status: QRAuthenticatorStatus,
+    pointsOfSale: PointOfSale[],
     users?: User[],
     expired = false,
   ): QRAuthenticator[] {
@@ -47,7 +50,8 @@ export default class QRAuthenticatorSeeder extends WithManager {
 
     for (let nr = 0; nr < count; nr += 1) {
       const authenticator = new QRAuthenticator();
-      
+      authenticator.pointOfSale = pointsOfSale[nr % pointsOfSale.length];
+
       if (expired) {
         // Create expired authenticators (expired 1 hour ago)
         authenticator.expiresAt = new Date(now.getTime() - 60 * 60 * 1000);
@@ -81,26 +85,27 @@ export default class QRAuthenticatorSeeder extends WithManager {
 
   /**
    * Seeds a default dataset of QR authenticators and stores them in the database.
-   * 
+   *
+   * @param pointsOfSale - Points of sale that requested the sessions.
    * @param users - Optional users to associate with confirmed authenticators.
    */
-  public async seed(users?: User[]): Promise<QRAuthenticator[]> {
+  public async seed(pointsOfSale: PointOfSale[], users?: User[]): Promise<QRAuthenticator[]> {
     const authenticators: QRAuthenticator[] = [];
 
     // Create pending authenticators
-    const pendingAuths = this.defineQRAuthenticators(5, QRAuthenticatorStatus.PENDING);
+    const pendingAuths = this.defineQRAuthenticators(5, QRAuthenticatorStatus.PENDING, pointsOfSale);
     authenticators.push(...pendingAuths);
 
     // Create confirmed authenticators
-    const confirmedAuths = this.defineQRAuthenticators(3, QRAuthenticatorStatus.CONFIRMED, users);
+    const confirmedAuths = this.defineQRAuthenticators(3, QRAuthenticatorStatus.CONFIRMED, pointsOfSale, users);
     authenticators.push(...confirmedAuths);
 
     // Create expired authenticators
-    const expiredAuths = this.defineQRAuthenticators(2, QRAuthenticatorStatus.EXPIRED, undefined, true);
+    const expiredAuths = this.defineQRAuthenticators(2, QRAuthenticatorStatus.EXPIRED, pointsOfSale, undefined, true);
     authenticators.push(...expiredAuths);
 
     // Create cancelled authenticators
-    const cancelledAuths = this.defineQRAuthenticators(2, QRAuthenticatorStatus.CANCELLED);
+    const cancelledAuths = this.defineQRAuthenticators(2, QRAuthenticatorStatus.CANCELLED, pointsOfSale);
     authenticators.push(...cancelledAuths);
 
     // Save all authenticators to the database

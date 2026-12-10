@@ -89,7 +89,7 @@ describe('AuthenticationSecureController', () => {
     );
 
     const { pointsOfSale, pointOfSaleUsers } = await new PointOfSaleSeeder().seed(users);
-    const qrAuthenticators = await new QRAuthenticatorSeeder().seed(users);
+    const qrAuthenticators = await new QRAuthenticatorSeeder().seed(pointsOfSale, users);
 
     await DefaultRoles.synchronize();
     const roleManager = new RoleManager();
@@ -358,7 +358,7 @@ describe('AuthenticationSecureController', () => {
 
       // Setup stubs
       qrServiceStub.get.resolves(pendingQr);
-      qrServiceStub.confirm.resolves();
+      qrServiceStub.confirm.resolves(true);
       authenticationServiceStub.getSaltedToken.resolves(mockToken);
 
       const res = await request(ctx.app)
@@ -471,6 +471,7 @@ describe('AuthenticationSecureController', () => {
     it('should return 500 on authentication service error', async () => {
       const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
       qrServiceStub.get.resolves(pendingQr);
+      qrServiceStub.confirm.resolves(true);
       authenticationServiceStub.getSaltedToken.rejects(new Error('Token generation error'));
 
       const res = await request(ctx.app)
@@ -525,7 +526,7 @@ describe('AuthenticationSecureController', () => {
       };
 
       qrServiceStub.get.resolves(pendingQr);
-      qrServiceStub.confirm.resolves();
+      qrServiceStub.confirm.resolves(true);
       authenticationServiceStub.getSaltedToken.resolves(mockToken);
 
       const res = await request(ctx.app)
@@ -557,7 +558,7 @@ describe('AuthenticationSecureController', () => {
       };
 
       qrServiceStub.get.resolves(pendingQr);
-      qrServiceStub.confirm.resolves();
+      qrServiceStub.confirm.resolves(true);
       authenticationServiceStub.getSaltedToken.resolves(mockToken);
 
       // Make WebSocket emission throw an error
@@ -584,7 +585,7 @@ describe('AuthenticationSecureController', () => {
       };
 
       qrServiceStub.get.resolves(pendingQr);
-      qrServiceStub.confirm.resolves();
+      qrServiceStub.confirm.resolves(true);
       authenticationServiceStub.getSaltedToken.resolves(mockToken);
 
       const res = await request(ctx.app)
@@ -599,6 +600,39 @@ describe('AuthenticationSecureController', () => {
       expect(params.user.id).to.equal(ctx.memberUser.id);
       expect(params.context.roleManager).to.be.an('object');
       expect(params.context.tokenHandler).to.equal(ctx.tokenHandler);
+      // The point of sale gets a lesser token, scoped to the point of sale that started the session
+      expect(params.posId).to.equal(pendingQr.pointOfSale.id);
+    });
+
+    it('should return 400 and emit nothing when another confirm claimed the session first', async () => {
+      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
+      qrServiceStub.get.resolves(pendingQr);
+      qrServiceStub.confirm.resolves(false);
+
+      const res = await request(ctx.app)
+        .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.equal('Session is no longer pending.');
+      expect(authenticationServiceStub.getSaltedToken.called).to.be.false;
+      expect(mockToMethod.called).to.be.false;
+    });
+
+    it('should claim the session before signing a token', async () => {
+      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
+      qrServiceStub.get.resolves(pendingQr);
+      qrServiceStub.confirm.resolves(true);
+      authenticationServiceStub.getSaltedToken.resolves({
+        token: 'mock-jwt-token', user: ctx.memberUser, roles: [], organs: [], acceptedToS: TermsOfServiceStatus.ACCEPTED,
+      });
+
+      const res = await request(ctx.app)
+        .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(qrServiceStub.confirm.calledBefore(authenticationServiceStub.getSaltedToken)).to.be.true;
     });
 
     it('should test WebSocketService.emitQRConfirmed method directly', async () => {
