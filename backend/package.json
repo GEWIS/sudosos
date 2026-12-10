@@ -135,6 +135,7 @@
     "typedoc-plugin-markdown": "4.14.1",
     "typedoc-plugin-merge-modules": "7.0.0",
     "typedoc-vitepress-theme": "1.1.4",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "typescript": "5.9.3",
     "unplugin-swc": "1.6.0",
     "vitepress": "1.6.4",
