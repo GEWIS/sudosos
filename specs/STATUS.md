@@ -9,13 +9,13 @@ Checked-in status mirror of the GitHub Project v2 Draft board. Update the row fo
 | `w0-workspace` | pnpm workspaces, strict TS, `pnpm check`, `apps/AGENTS.md` | Done |
 | `w0-packages` | `@sudosos/{eslint-config,i18n,api,ui,auth}` + Hey API codegen + 3 app shells | Done |
 | `w0-harness` | Core Scenario CLI (Stop 16) + Playwright `pnpm verify` runner | Done |
-| `w0-golden-slice` | `wallet/balance-and-topup` reference slice | Backlog |
+| `w0-golden-slice` | `wallet/session` reference slice | In Review |
 
 ## Wave 1: `apps/wallet` (`public` + `pre-tos` + `own` scopes)
 
 | Slice | Spec | Status |
 |---|---|---|
-| `wallet/session` | `specs/wallet/session.md` | Backlog |
+| `wallet/session` | `specs/wallet/session.md` | In Review |
 | `wallet/public-pay` | `specs/wallet/public-pay.md` | Backlog |
 | `wallet/balance-and-topup` | `specs/wallet/balance-and-topup.md` | Backlog |
 | `wallet/activity` | `specs/wallet/activity.md` | Backlog |
