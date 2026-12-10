@@ -6,6 +6,7 @@
     "retry": "Try again",
     "cancel": "Cancel",
     "save": "Save",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "signedInAs": "Signed in as {{name}}"
   }
 }

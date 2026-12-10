@@ -98,9 +98,20 @@ export function setStoredLocale(locale: SupportedLocale): void {
   }
 }
 
-export function createSudososI18n(extra?: Partial<FeatureLocaleBundles>): I18nInstance {
-  const en = mergeLocaleTrees(baseEn as LocaleTree, extra?.en ?? {});
-  const nl = mergeLocaleTrees(baseNl as LocaleTree, extra?.nl ?? {});
+/**
+ * Create an i18next instance from the base strings plus any bundles, in order: an app's own
+ * feature locales usually come last, after the bundles of shared packages such as
+ * `@sudosos/auth`.
+ */
+export function createSudososI18n(...bundles: Partial<FeatureLocaleBundles>[]): I18nInstance {
+  const en = bundles.reduce<LocaleTree>(
+    (tree, bundle) => mergeLocaleTrees(tree, bundle.en ?? {}),
+    baseEn as LocaleTree,
+  );
+  const nl = bundles.reduce<LocaleTree>(
+    (tree, bundle) => mergeLocaleTrees(tree, bundle.nl ?? {}),
+    baseNl as LocaleTree,
+  );
   const instance = i18next.createInstance();
 
   void instance.use(initReactI18next).init({

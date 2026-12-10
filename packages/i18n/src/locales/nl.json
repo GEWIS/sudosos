@@ -6,6 +6,7 @@
     "retry": "Opnieuw proberen",
     "cancel": "Annuleren",
     "save": "Opslaan",
-    "signOut": "Uitloggen"
+    "signOut": "Uitloggen",
+    "signedInAs": "Ingelogd als {{name}}"
   }
 }
