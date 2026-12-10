@@ -31,7 +31,7 @@ pnpm --filter @sudosos/ui storybook
 
 ## Engineering defaults
 
-- Golden reference slice: `apps/wallet/src/features/balance-and-topup/` (once Wave 0 lands).
+- Golden reference slice: `apps/wallet/src/features/session/` and `packages/api/src/domains/auth.ts`.
 - Feature layout: `src/features/<slice>/{routes.tsx, locales/{en,nl}.json, hooks/{use*.ts,*.pure.ts}, components/, views/}`.
 - Forms: `react-hook-form` + `@hookform/resolvers/zod` + `zod`.
 - Client state: TanStack Router search params for table filters/pagination; small Context hooks for session/POS cart/terminal FSM. No store libraries.
