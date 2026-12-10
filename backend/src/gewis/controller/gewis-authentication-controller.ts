@@ -146,7 +146,16 @@ export default class GewisAuthenticationController extends BaseController {
         });
         return;
       }
-      this.logger.trace('authentication.gewisweb_login', { memberId: gewisweb.lidnr });
+      // GEWIS Web echoes the nonce the wallet sent when starting the login. A token issued for
+      // another login attempt is a replay.
+      const memberId = Number(gewisweb.sub);
+      if (gewisweb.nonce !== body.nonce || !Number.isInteger(memberId) || memberId <= 0) {
+        res.status(403).json({
+          message: 'Invalid credentials.',
+        });
+        return;
+      }
+      this.logger.trace('authentication.gewisweb_login', { memberId });
 
       const memberUser = await new Gewis().findOrCreateUserFromWeb(gewisweb);
       if (!memberUser) {

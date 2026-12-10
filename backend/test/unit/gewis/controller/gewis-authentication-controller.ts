@@ -151,7 +151,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
   describe('POST /authentication/gewisweb', () => {
     it('should be able to create token', async () => {
       const req = {
-        token: jwt.sign({ lidnr: ctx.memberUser1.memberId } as GewiswebToken, ctx.secret, {
+        token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS512',
         }),
         nonce: 'HelloWorld',
@@ -176,7 +176,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     });
     it('should contain the correct roles', async () => {
       let req = {
-        token: jwt.sign({ lidnr: ctx.memberUser1.memberId } as GewiswebToken, ctx.secret, {
+        token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS512',
         }),
         nonce: 'HelloWorld',
@@ -191,7 +191,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       expect(token.roles).to.be.empty;
 
       req = {
-        token: jwt.sign({ lidnr: ctx.memberUser2.memberId } as GewiswebToken, ctx.secret, {
+        token: jwt.sign({ sub: String(ctx.memberUser2.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS512',
         }),
         nonce: 'HelloWorld',
@@ -207,7 +207,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     });
     it('should give an HTTP 403 when user does not exist', async () => {
       const req = {
-        token: jwt.sign({ lidnr: ctx.memberUser2.memberId + 1 } as GewiswebToken, ctx.secret, {
+        token: jwt.sign({ sub: String(ctx.memberUser2.memberId + 1), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS256',
         }),
         nonce: 'HelloWorld',
@@ -222,7 +222,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       await User.update(userId, { deleted: true, active: false });
       try {
         const req = {
-          token: jwt.sign({ lidnr: ctx.memberUser1.memberId } as GewiswebToken, ctx.secret, {
+          token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
             algorithm: 'HS512',
           }),
           nonce: 'HelloWorld',
@@ -245,7 +245,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       await User.update(userId, { active: false, type: UserType.LOCAL_USER });
       try {
         const req = {
-          token: jwt.sign({ lidnr: ctx.memberUser1.memberId, given_name: 'Renamed' } as GewiswebToken, ctx.secret, {
+          token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld', given_name: 'Renamed' } as GewiswebToken, ctx.secret, {
             algorithm: 'HS512',
           }),
           nonce: 'HelloWorld',
@@ -264,9 +264,60 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         await User.update(userId, { firstName, type, active: true });
       }
     });
+    it('should give an HTTP 403 when the nonce does not match the token', async () => {
+      const req = {
+        token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
+          algorithm: 'HS512',
+        }),
+        nonce: 'AnotherLoginAttempt',
+      };
+      const res = await request(ctx.app)
+        .post('/authentication/gewisweb')
+        .send(req);
+      expect(res.status).to.equal(403);
+      expect(res.body.message).to.equal('Invalid credentials.');
+    });
+    it('should give an HTTP 403 when the subject is not a member number', async () => {
+      const req = {
+        token: jwt.sign({ sub: 'not-a-number', nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
+          algorithm: 'HS512',
+        }),
+        nonce: 'HelloWorld',
+      };
+      const res = await request(ctx.app)
+        .post('/authentication/gewisweb')
+        .send(req);
+      expect(res.status).to.equal(403);
+      expect(res.body.message).to.equal('Invalid credentials.');
+    });
+    it('should create a new member from a token without a middle_name claim', async () => {
+      const memberId = ctx.memberUser2.memberId + 1000;
+      const req = {
+        token: jwt.sign({
+          sub: String(memberId),
+          nonce: 'HelloWorld',
+          given_name: 'New',
+          family_name: 'Member',
+          email: 'new.member@gewis.nl',
+          is_18_plus: true,
+        } as GewiswebToken, ctx.secret, {
+          algorithm: 'HS512',
+        }),
+        nonce: 'HelloWorld',
+      };
+      const res = await request(ctx.app)
+        .post('/authentication/gewisweb')
+        .send(req);
+      expect(res.status).to.equal(200);
+
+      const memberUser = await MemberUser.findOne({ where: { memberId }, relations: { user: true } });
+      expect(memberUser).to.not.be.null;
+      expect(memberUser.user.lastName).to.equal('Member');
+      expect(memberUser.user.type).to.equal(UserType.MEMBER);
+    });
     it('should give an HTTP 403 with invalid JWT signature', async () => {
       const req = {
-        token: jwt.sign({ lidnr: ctx.memberUser2.memberId } as GewiswebToken, 'Imposter', {
+        token: jwt.sign({ sub: String(ctx.memberUser2.memberId), nonce: 'HelloWorld' } as GewiswebToken, 'Imposter', {
           algorithm: 'HS256',
         }),
         nonce: 'HelloWorld',

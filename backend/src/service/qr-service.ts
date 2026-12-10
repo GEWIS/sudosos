@@ -26,17 +26,26 @@
 import WithManager from '../database/with-manager';
 import QRAuthenticator, { QRAuthenticatorStatus } from '../entity/authenticator/qr-authenticator';
 import User from '../entity/user/user';
+import PointOfSale from '../entity/point-of-sale/point-of-sale';
+import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import log4js from 'log4js';
 
 export default class QRService extends WithManager {
   /**
-   * Fetches a QR authenticator by session ID.
+   * Fetches a QR authenticator by session ID, with the point of sale that requested it
+   * and that point of sale's user.
    * @param {string} sessionId - The session identifier.
-   * @returns {Promise<QRAuthenticator|null>} The found QR authenticator or null.
+   * @returns {Promise<QRAuthenticator|null>} The found QR authenticator, or null if it does not
+   * exist or its point of sale has been deleted.
    */
   async get(sessionId: string): Promise<QRAuthenticator | null> {
     try {
-      return await this.manager.findOne<QRAuthenticator>(QRAuthenticator, { where: { sessionId } });
+      const qr = await this.manager.findOne<QRAuthenticator>(QRAuthenticator, {
+        where: { sessionId },
+        relations: { pointOfSale: { user: true } },
+      });
+      // Soft-deleted points of sale are not joined.
+      return qr?.pointOfSale ? qr : null;
     } catch (error) {
       const logger = log4js.getLogger('QRService');
       logger.error('qr_authenticator.get.failed', error);
@@ -45,29 +54,67 @@ export default class QRService extends WithManager {
   }
 
   /**
-   * Creates and saves a new QR authenticator.
+   * Returns the point of sale that the given user is the point-of-sale user of.
+   * @param {number} userId - ID of the (point-of-sale) user.
+   * @returns {Promise<PointOfSale|null>} The point of sale, or null if the user is not a
+   * point-of-sale user or the point of sale is deleted.
+   */
+  async getPointOfSaleOfUser(userId: number): Promise<PointOfSale | null> {
+    return this.manager.findOne(PointOfSale, {
+      where: { user: { id: userId } },
+      relations: { user: true },
+    });
+  }
+
+  /**
+   * Returns the current name of the point of sale that requested the session.
+   * @param {QRAuthenticator} qr - The QR authenticator, with its point of sale loaded.
+   * @returns {Promise<string>} The name of the current revision of the point of sale.
+   */
+  async getPointOfSaleName(qr: QRAuthenticator): Promise<string> {
+    const revision = await this.manager.findOne(PointOfSaleRevision, {
+      where: { pointOfSale: { id: qr.pointOfSale.id }, revision: qr.pointOfSale.currentRevision },
+    });
+    return revision?.name ?? '';
+  }
+
+  /**
+   * Creates and saves a new QR authenticator for the given point of sale.
+   * @param {PointOfSale} pointOfSale - The point of sale that requests the session.
    * @returns {Promise<QRAuthenticator>} The created QR authenticator.
    */
-  async create(): Promise<QRAuthenticator> {
+  async create(pointOfSale: PointOfSale): Promise<QRAuthenticator> {
     const qr = this.manager.create(QRAuthenticator);
+    qr.pointOfSale = pointOfSale;
     await this.manager.save(QRAuthenticator, qr);
     return qr;
   }
 
   /**
-   * Confirms a QR authenticator for a given user.
+   * Confirms a QR authenticator for a given user. The session is claimed with a single
+   * conditional update, so concurrent confirmations cannot both succeed.
    * @param {QRAuthenticator} qr - The QR authenticator to confirm.
    * @param {User} user - The user to associate with the authenticator.
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} Whether this call confirmed the session. False if the session
+   * was already confirmed, cancelled, or expired.
    */
-  async confirm(qr: QRAuthenticator, user: User): Promise<void> {
-    if (qr.status !== QRAuthenticatorStatus.PENDING) {
-      throw new Error(`QR authenticator cannot be confirmed. Current status: ${qr.status}`);
-    }
+  async confirm(qr: QRAuthenticator, user: User): Promise<boolean> {
+    if (qr.status !== QRAuthenticatorStatus.PENDING) return false;
+
+    const now = new Date();
+    const result = await this.manager.createQueryBuilder()
+      .update(QRAuthenticator)
+      .set({ user: { id: user.id }, confirmedAt: now })
+      .where('sessionId = :sessionId', { sessionId: qr.sessionId })
+      .andWhere('confirmedAt IS NULL')
+      .andWhere('cancelled = :cancelled', { cancelled: false })
+      .andWhere('expiresAt > :now', { now })
+      .execute();
+    if (result.affected !== 1) return false;
 
     qr.user = user;
-    qr.confirmedAt = new Date();
-    await this.manager.save(QRAuthenticator, qr);
+    qr.confirmedAt = now;
+    return true;
   }
 
   /**

@@ -24,7 +24,8 @@ import { Server, Socket } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import ServerSettingsStore from '../server-settings/server-settings-store';
-import QRAuthenticator from '../entity/authenticator/qr-authenticator';
+import QRAuthenticator, { QRAuthenticatorStatus } from '../entity/authenticator/qr-authenticator';
+import QRService from './qr-service';
 import AuthenticationResponse from '../controller/response/authentication-response';
 import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
@@ -411,8 +412,8 @@ export default class WebSocketService {
       this.handleUnsubscribe(client, room);
     });
 
-    client.on('subscribe-qr-session', (sessionId: string) => {
-      this.handleQRSessionSubscribe(client, sessionId);
+    client.on('subscribe-qr-session', async (sessionId: unknown) => {
+      await this.handleQRSessionSubscribe(client, sessionId);
     });
 
     client.on('unsubscribe-qr-session', (sessionId: string) => {
@@ -500,13 +501,28 @@ export default class WebSocketService {
   }
 
   /**
-   * Handles QR session subscription requests.
+   * Handles QR session subscription requests. Only a socket authenticated as the point of sale
+   * that started the session may join, and only while the session is pending, because the
+   * room receives the confirming user's token.
    * @param client - The socket client requesting subscription.
    * @param sessionId - The QR session ID to subscribe to.
    */
-  private handleQRSessionSubscribe(client: Socket, sessionId: string): void {
+  private async handleQRSessionSubscribe(client: Socket, sessionId: unknown): Promise<void> {
     this.logger.trace('websocket.qr_session_subscribe', { clientId: client.id });
-    void client.join(`qr-session-${sessionId}`);
+    const socketData = client.data as Partial<SocketData>;
+    if (typeof sessionId !== 'string' || !socketData.user) {
+      client.emit('error', { message: 'QR session subscription requires an authenticated point of sale.' });
+      return;
+    }
+
+    const qr = await new QRService().get(sessionId);
+    if (!qr || qr.status !== QRAuthenticatorStatus.PENDING || qr.pointOfSale.user.id !== socketData.user.id) {
+      this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id });
+      client.emit('error', { message: 'QR session not found.' });
+      return;
+    }
+
+    await client.join(`qr-session-${sessionId}`);
   }
 
   /**

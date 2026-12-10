@@ -86,3 +86,16 @@ jobs:
       build-args: |
         GIT_COMMIT_BRANCH=${{ github.head_ref || github.ref_name }}
         GIT_COMMIT_SHA=${{ needs.commit-sha.outputs.short }}
+
+  deploy:
+    permissions: {}
+    needs: [versioning, backend-release, frontend-release]
+    if: ${{ needs.versioning.outputs['next-version'] != '' }}
+    uses: GEWIS/actions/.github/workflows/deployment-update.yml@v1
+    with:
+      overlay: 'sudosos/overlays/production'
+      images: '["registry.net.gewis.nl/sudosos/backend", "registry.net.gewis.nl/sudosos/dashboard", "registry.net.gewis.nl/sudosos/point-of-sale"]'
+      tag: ${{ needs.versioning.outputs['next-version'] }}
+    secrets:
+      APP_CLIENT_ID: ${{ secrets.ABC_DEPLOYMENTS_APP_CLIENT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.ABC_DEPLOYMENTS_APP_PRIVATE_KEY }}

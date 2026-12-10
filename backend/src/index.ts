@@ -182,16 +182,6 @@ async function setupAuthentication(tokenHandler: TokenHandler, application: Appl
   );
   application.app.use('/v1/authentication', gewisController.getRouter());
 
-  // Define QR authentication controller and bind before middleware.
-  const qrController = new AuthenticationQRController(
-    {
-      specification: application.specification,
-      roleManager: application.roleManager,
-    },
-    tokenHandler,
-  );
-  application.app.use('/v1/authentication/qr', qrController.getRouter());
-
   // Define middleware to be used by any other route.
   const tokenMiddleware = new TokenMiddleware({ refreshFactor: 0.5, tokenHandler });
   application.app.use(tokenMiddleware.getMiddleware());
@@ -297,6 +287,7 @@ export default async function createApp(): Promise<Application> {
   // REMOVE LATER
   application.app.use('/v1/rbac', new RbacController(options).getRouter());
   application.app.use('/v1/authentication', new AuthenticationSecureController(options, tokenHandler).getRouter());
+  application.app.use('/v1/authentication/qr', new AuthenticationQRController(options, tokenHandler).getRouter());
   application.app.use('/v1/authentication', new MemberAuthenticationSecureController(options, tokenHandler).getRouter());
   application.app.use('/v1/balances', new BalanceController(options).getRouter());
   application.app.use('/v1/banners', new BannerController(options).getRouter());

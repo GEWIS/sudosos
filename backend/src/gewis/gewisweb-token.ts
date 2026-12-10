@@ -30,9 +30,9 @@ export default interface GewiswebToken {
    */
   iss: string,
   /**
-   * The GEWIS membership number.
+   * The GEWIS membership number, as a string (standard JWT subject claim).
    */
-  lidnr: number,
+  sub: string,
   /**
    * The user's email
    */
@@ -50,9 +50,9 @@ export default interface GewiswebToken {
    */
   is_18_plus: boolean,
   /**
-   * The member's middle name
+   * The member's middle name. Only present if the application requests the claim.
    */
-  middle_name: string,
+  middle_name?: string,
   /**
    * The JWT expiration timestamp.
    */
@@ -62,7 +62,7 @@ export default interface GewiswebToken {
    */
   iat: number,
   /**
-   * A nonce for the JWT token.
+   * The nonce the application passed to GEWIS Web when starting the login, echoed back.
    */
   nonce: string
 }
