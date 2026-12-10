@@ -47,13 +47,14 @@ All UI code uses semantic Tailwind v4 tokens only (raw hex colors are banned by 
 
 All 8 GEWIS themes (`sudosos-red`, `athena-pink-blue`, `beta-blue`, `boom-mango`, `defi-lilac`, `gepwnage-yellow`, `grolsch-green`, `ivv-navy`) override only `--brand-*` tokens and must maintain WCAG AA (`>= 4.5:1`) contrast on buttons, navbar text, and section labels in both light and dark modes (for high-luminance themes like `boom-mango`, use dark text `--brand-primary-foreground: #000000` and a darkened readable section-label accent).
 
-### Type & Spacing Scale
-- **Page title (`h1`):** `24px / 32px`, `font-semibold`, tight tracking (`-0.02em`).
-- **Card section label:** `12px / 16px`, `font-bold`, `uppercase`, `tracking-wider`, `text-primary`.
-- **Hero balance:** `44px / 48px` desktop (`36px` mobile), `font-bold`, `tabular-nums`.
-- **Body / table cell:** `14px / 20px`, `font-normal`; numeric cells right-aligned `tabular-nums`.
-- **Radii:** Cards `12px` (`rounded-xl`), inputs/buttons `8px` (`rounded-lg`), badges `9999px` (`rounded-full`).
-- **Touch targets:** Minimum `44x44px` on mobile `wallet`; minimum `56x56px` on `pos` keypad and checkout controls.
+### Type, Motion & Spacing Scale (Optical & Tactile)
+- **Font family:** Platform system UI stack (`-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif`) with `font-optical-sizing: auto`.
+- **Page title (`h1`):** `26px-30px`, `font-semibold`/`700`, tight leading (`1.15`), negative tracking (`-0.028em`).
+- **Card section label:** `11.5px / 16px`, `font-bold`, `uppercase`, `tracking-wider` (`+0.07em`), `text-primary`.
+- **Hero balance:** `clamp(3.35rem, 5vw, 4.35rem)` (~54-70px) desktop / `52px` mobile, `font-extrabold`, `line-height: 1`, `letter-spacing: -0.042em`, `tabular-nums`, with optically quieter currency symbol (`0.58em`, muted foreground) and **zero filler status subtitles**.
+- **Body / table cell:** `14px / 21px`, `font-normal`, tracking `0`; numeric cells right-aligned `tabular-nums`.
+- **Radii:** Cards `16px` (`rounded-2xl`), controls/presets `11px-12px`, badges `9999px` (`rounded-full`).
+- **Touch targets & tactile feedback:** Minimum `44x44px` on `wallet` (`50px+` for top-up preset tiles and primary CTA); `58px+` on `pos` keypad and Checkout. Interactive controls respond immediately on pointer-down (`:active { transform: scale(0.97) }` in `90-95ms`); drawers/modals use critically damped spring easing (`cubic-bezier(0.22, 1, 0.36, 1)`), translucent mobile chrome uses `backdrop-filter: blur(20px)`, and all motion/blur respects `prefers-reduced-motion` and `prefers-reduced-transparency`.
 
 ## 3. Surface Specifications
 
@@ -62,7 +63,7 @@ All 8 GEWIS themes (`sudosos-red`, `athena-pink-blue`, `beta-blue`, `boom-mango`
 - **Authenticated shell (`/`):**
   - Topbar: `SudoSOS` + GEWIS crest, concise links (`Overview`, `Activity`, `Payment links`), right utility cluster (user menu with E-number/profile/sign-out, locale toggle, theme/dark toggle).
   - Mobile (`< 640px`): Compact topbar + hamburger/drawer or clean bottom navigation bar (`Overview`, `Activity`, `Account`); quick member ID chip (`E2`) integrated beside the greeting instead of consuming a full empty card.
-  - Home (`wallet/balance-and-topup`): Two-column `BALANCE` card (hero balance + `Increase balance` input with quick-amount chips `+5`, `+10`, `+20` + `Top up` button; collapses to stacked vertical on mobile), followed by `RECENT TRANSACTIONS` (clean desktop table / stacked mobile cards, zero clipping) and `PAYMENT LINKS` summary.
+  - Home (`wallet/balance-and-topup`): Two-column `BALANCE` card (hero balance `~68px` with zero filler status copy + large tactile top-up preset buttons `EUR 5`, `EUR 10`, `EUR 20`, `Custom` where `Custom` progressively reveals and focuses the euro input + large live CTA `Top up EUR 10,00`; collapses cleanly to 2x2 preset grid on mobile), followed by `RECENT TRANSACTIONS` (clean desktop table / stacked mobile cards, zero clipping) and `PAYMENT LINKS` summary.
 
 ### 3.2 `apps/pos` (Touch Kiosk & Explicit 6-State Machine)
 Every POS screen lives inside the signature floating white sheet over the sweeping diagonal brand wave, with a persistent compact status strip at the bottom (`Till name`, `Online / Offline`, `Cashier / Operator`, `Auto-lock countdown`).
