@@ -50,7 +50,7 @@ describe('@sudosos/api token guards', () => {
 });
 
 describe('@sudosos/api QueryClient defaults', () => {
-  it('defaults to staleTime 0 and does not retry 4xx ApiError responses', () => {
+  it('defaults to staleTime 0 and does not retry 4xx or 503 ApiError responses', () => {
     const client = createSudososQueryClient();
     const defaults = client.getDefaultOptions().queries;
     expect(defaults?.staleTime).toBe(0);
@@ -58,7 +58,8 @@ describe('@sudosos/api QueryClient defaults', () => {
     expect(typeof retry).toBe('function');
     if (typeof retry === 'function') {
       expect(retry(0, new ApiError(403, 'Forbidden'))).toBe(false);
-      expect(retry(0, new ApiError(503, 'Unavailable'))).toBe(true);
+      expect(retry(0, new ApiError(503, 'Unavailable'))).toBe(false);
+      expect(retry(0, new ApiError(500, 'Server error'))).toBe(true);
     }
   });
 });

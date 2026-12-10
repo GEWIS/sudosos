@@ -1,4 +1,9 @@
-import { getValidToken, setTokenInStorage, type TokenKey } from './token';
+import {
+  getTokenFromStorage,
+  setTokenInStorage,
+  shouldApplyRotatedToken,
+  type TokenKey,
+} from './token';
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -12,79 +17,45 @@ export class ApiError extends Error {
   }
 }
 
-export interface ApiFetchOptions extends Omit<RequestInit, 'body'> {
-  baseUrl?: string;
-  body?: unknown;
-  tokenKey?: TokenKey;
-  skipAuth?: boolean;
+function errorMessage(error: unknown, status: number): string {
+  if (typeof error === 'string' && error.length > 0) return error;
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string'
+  ) {
+    return error.message;
+  }
+  return `Request failed with status ${status}`;
 }
 
-const DEFAULT_BASE_URL = '/api/v1';
+/** A failed request as an `ApiError`. The status is 0 when no response arrived (network error). */
+export function toApiError(error: unknown, response: Response | undefined): ApiError {
+  if (error instanceof ApiError) return error;
+  const status = response?.status ?? 0;
+  return new ApiError(status, errorMessage(error, status), error);
+}
+
+export interface SdkResult<T> {
+  data?: T;
+  error?: unknown;
+  response?: Response;
+}
+
+export async function unwrap<T>(request: Promise<SdkResult<T>>): Promise<T> {
+  const { data, error, response } = await request;
+  if (!response?.ok) throw toApiError(error, response);
+  return data as T;
+}
 
 export function applyRotatedTokenHeader(headers: Headers, tokenKey: TokenKey = 'jwt_token'): void {
   const rotated = headers.get('Set-Authorization');
-  if (rotated) {
-    setTokenInStorage(rotated, tokenKey);
-  }
-}
-
-export async function apiFetch<TResponse>(
-  path: string,
-  options: ApiFetchOptions = {},
-): Promise<TResponse> {
-  const {
-    baseUrl = DEFAULT_BASE_URL,
-    body,
-    tokenKey = 'jwt_token',
-    skipAuth = false,
-    headers: rawHeaders,
-    ...rest
-  } = options;
-
-  const headers = new Headers(rawHeaders);
-  if (!skipAuth) {
-    const token = getValidToken(tokenKey);
-    if (token && !headers.has('Authorization')) {
-      headers.set('Authorization', `Bearer ${token}`);
-    }
-  }
-  if (body !== undefined && !(body instanceof FormData) && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  const url = `${baseUrl.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
-  const response = await fetch(url, {
-    ...rest,
-    headers,
-    body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
-  });
-
-  applyRotatedTokenHeader(response.headers, tokenKey);
-
-  if (!response.ok) {
-    let details: unknown;
+  if (rotated && shouldApplyRotatedToken(getTokenFromStorage(tokenKey)?.token ?? null, rotated)) {
     try {
-      details = await response.json();
+      setTokenInStorage(rotated, tokenKey);
     } catch {
-      details = await response.text().catch(() => undefined);
+      // Keep the previous stored token if storage rejects the write.
     }
-    const message =
-      typeof details === 'object' &&
-      details !== null &&
-      'message' in details &&
-      typeof (details as { message: unknown }).message === 'string'
-        ? (details as { message: string }).message
-        : `Request failed with status ${response.status}`;
-    throw new ApiError(response.status, message, details);
   }
-
-  if (response.status === 204) {
-    return undefined as TResponse;
-  }
-
-  const contentType = response.headers.get('Content-Type') ?? '';
-  if (contentType.includes('application/json')) {
-    return (await response.json()) as TResponse;
-  }
-  return (await response.text()) as TResponse;
 }

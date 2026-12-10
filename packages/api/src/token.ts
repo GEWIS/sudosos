@@ -7,14 +7,29 @@ export interface StoredToken {
   expires: string;
 }
 
+export type TermsOfServiceStatus = 'ACCEPTED' | 'NOT_ACCEPTED' | 'NOT_REQUIRED';
+
+/**
+ * Claims SudoSOS signs into its JWTs. They are a snapshot taken at signing time: the sliding
+ * `Set-Authorization` refresh re-signs them unchanged, so only a login or
+ * `GET /authentication/refreshToken` updates them.
+ */
 export interface DecodedSudososToken extends JwtPayload {
   user?: {
     id: number;
     firstName?: string;
     lastName?: string;
     nickname?: string;
+    email?: string;
+    type?: string;
+    active?: boolean;
+    extensiveDataProcessing?: boolean;
     pointOfSale?: { id: number; name?: string };
   };
+  acceptedToS?: TermsOfServiceStatus;
+  overrideMaintenance?: boolean;
+  /** Set on lesser tokens (PIN/NFC/EAN/QR login at a point of sale). */
+  posId?: number;
 }
 
 export function parseToken(rawToken: string): StoredToken {
@@ -80,4 +95,32 @@ export function getValidToken(key: TokenKey = 'jwt_token', nowMs = Date.now()): 
 
 export function decodeSudososToken(rawToken: string): DecodedSudososToken {
   return jwtDecode<DecodedSudososToken>(rawToken);
+}
+
+/**
+ * Whether a token from a `Set-Authorization` header may replace the stored token.
+ *
+ * The backend re-signs the claims of the token the request carried. A response can arrive after
+ * logout, after a login as someone else, after `/refreshToken` stored newer claims (for example
+ * an accepted ToS), or after a later response already rotated the token. Only a newer re-signed
+ * copy of the stored identity and claims may replace it.
+ */
+export function shouldApplyRotatedToken(currentRaw: string | null, rotatedRaw: string): boolean {
+  if (!currentRaw) return false;
+  try {
+    const current = decodeSudososToken(currentRaw);
+    const rotated = decodeSudososToken(rotatedRaw);
+    return (
+      current.user?.id !== undefined &&
+      current.user.id === rotated.user?.id &&
+      current.posId === rotated.posId &&
+      current.acceptedToS === rotated.acceptedToS &&
+      current.overrideMaintenance === rotated.overrideMaintenance &&
+      typeof rotated.exp === 'number' &&
+      typeof current.exp === 'number' &&
+      rotated.exp > current.exp
+    );
+  } catch {
+    return false;
+  }
 }
