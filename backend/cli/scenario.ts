@@ -46,7 +46,11 @@ import TransferService from '../src/service/transfer-service';
 import BalanceService from '../src/service/balance-service';
 import PaymentRequestService from '../src/service/payment-request-service';
 import TermsOfServiceService from '../src/service/terms-of-service-service';
+import PointOfSaleService from '../src/service/point-of-sale-service';
+import QRService from '../src/service/qr-service';
 import Balance from '../src/entity/transactions/balance';
+import ResetToken from '../src/entity/authenticator/reset-token';
+import QRAuthenticator from '../src/entity/authenticator/qr-authenticator';
 import devSeed from './dev-seed';
 
 function emitJson(payload: unknown): void {
@@ -93,6 +97,16 @@ async function withBackend<T>(
   }
 }
 
+async function findUserByEmail(
+  manager: Awaited<ReturnType<typeof Database.initialize>>['manager'],
+  email: string,
+): Promise<User | null> {
+  return manager.findOne(User, {
+    ...UserService.getOptions({ allowDeleted: false }),
+    where: { email, deleted: false },
+  });
+}
+
 async function getUserBalanceCents(
   manager: Awaited<ReturnType<typeof Database.initialize>>['manager'],
   userId: number,
@@ -136,6 +150,7 @@ program
   .option('--balance <cents>', 'Exact target balance in integer cents (can be negative)')
   .option('--can-go-into-debt', 'Allow user to go into debt', false)
   .option('--skip-tos', 'Leave Terms of Service unaccepted', false)
+  .option('--inactive', 'Leave the user inactive (active: false), like an alumnus', false)
   .action(async (opts: {
     email: string;
     firstName: string;
@@ -146,6 +161,7 @@ program
     balance?: string;
     canGoIntoDebt: boolean;
     skipTos: boolean;
+    inactive: boolean;
   }) => {
     const userType = UserType[opts.type as keyof typeof UserType];
     if (!userType) {
@@ -154,10 +170,7 @@ program
 
     const result = await withBackend(async (connection) => {
       const { manager } = connection;
-      const existing = await manager.findOne(User, {
-        ...UserService.getOptions({ allowDeleted: false }),
-        where: { email: opts.email, deleted: false },
-      });
+      const existing = await findUserByEmail(manager, opts.email);
 
       let user = existing ?? undefined;
       if (!user) {
@@ -173,6 +186,8 @@ program
       if (!user) {
         throw new Error(`Failed to arrange user for email "${opts.email}".`);
       }
+      // createUser leaves users inactive; real members are active unless --inactive.
+      user = await UserService.updateUser(user.id, { active: !opts.inactive }) ?? user;
 
       const authService = new AuthenticationService(manager);
       if (userType === UserType.LOCAL_USER || userType === UserType.LOCAL_ADMIN) {
@@ -218,6 +233,7 @@ program
           firstName: user.firstName,
           lastName: user.lastName,
           type: user.type,
+          active: user.active,
         },
         credentials: {
           email: user.email,
@@ -288,10 +304,7 @@ program
       const { manager } = connection;
       const user = opts.id
         ? await UserService.getSingleUser(parseIntOption(opts.id, '--id'))
-        : await manager.findOne(User, {
-          ...UserService.getOptions({ allowDeleted: false }),
-          where: { email: opts.email, deleted: false },
-        });
+        : await findUserByEmail(manager, opts.email ?? '');
       if (!user) {
         throw new Error(`User not found (${opts.id ?? opts.email}).`);
       }
@@ -308,10 +321,154 @@ program
           type: user.type,
           active: user.active,
           deleted: user.deleted,
+          extensiveDataProcessing: user.extensiveDataProcessing,
+          lastSeen: user.lastSeen ? user.lastSeen.toISOString() : null,
+          tosStatus: await TermsOfServiceService.getUserTosStatus(user),
         },
         balanceCents,
         cachedBalanceCents: cachedRow ? cachedRow.amount.getAmount() : null,
       };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('update-user')
+  .description('Change a user\'s name through UserService, as an admin edit would')
+  .requiredOption('--email <email>', 'User email')
+  .option('--first-name <firstName>', 'New first name')
+  .option('--last-name <lastName>', 'New last name')
+  .action(async (opts: { email: string; firstName?: string; lastName?: string }) => {
+    const result = await withBackend(async (connection) => {
+      const user = await findUserByEmail(connection.manager, opts.email);
+      if (!user) throw new Error(`User not found (${opts.email}).`);
+      const updated = await UserService.updateUser(user.id, {
+        ...(opts.firstName !== undefined ? { firstName: opts.firstName } : {}),
+        ...(opts.lastName !== undefined ? { lastName: opts.lastName } : {}),
+      });
+      return { ok: true, user: { id: user.id, firstName: updated?.firstName, lastName: updated?.lastName } };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('delete-user')
+  .description('Soft-delete a user through UserService. Their tokens stop working at once.')
+  .requiredOption('--email <email>', 'User email')
+  .action(async (opts: { email: string }) => {
+    const result = await withBackend(async (connection) => {
+      const user = await findUserByEmail(connection.manager, opts.email);
+      if (!user) throw new Error(`User not found (${opts.email}).`);
+      const closed = await UserService.closeUser(user.id, true);
+      return { ok: true, user: { id: user.id, deleted: closed?.deleted ?? false } };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('arrange-reset-token')
+  .description('Issue a password reset token through AuthenticationService and print it')
+  .requiredOption('--email <email>', 'Email of the local user')
+  .option('--expired', 'Make the token expire in the past', false)
+  .action(async (opts: { email: string; expired: boolean }) => {
+    const result = await withBackend(async (connection) => {
+      const { manager } = connection;
+      const user = await findUserByEmail(manager, opts.email);
+      if (!user) throw new Error(`User not found (${opts.email}).`);
+      const { resetToken, password } = await new AuthenticationService(manager).createResetToken(user);
+      if (opts.expired) {
+        resetToken.expires = new Date(Date.now() - 60_000);
+        await manager.save(resetToken);
+      }
+      return {
+        ok: true,
+        accountMail: user.email,
+        token: password,
+        expires: resetToken.expires.toISOString(),
+      };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('inspect-reset-token')
+  .description('Show the stored reset token row of a user (hash and expiry), if any')
+  .requiredOption('--email <email>', 'User email')
+  .action(async (opts: { email: string }) => {
+    const result = await withBackend(async (connection) => {
+      const { manager } = connection;
+      const user = await findUserByEmail(manager, opts.email);
+      const row = user
+        ? await manager.findOne(ResetToken, { where: { user: { id: user.id } } })
+        : null;
+      return {
+        ok: true,
+        userExists: user !== null,
+        resetToken: row ? { hash: row.hash, expires: row.expires.toISOString() } : null,
+      };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('set-maintenance')
+  .description('Turn maintenance mode on or off through ServerSettingsStore')
+  .option('--on', 'Enable maintenance mode')
+  .option('--off', 'Disable maintenance mode')
+  .action(async (opts: { on?: boolean; off?: boolean }) => {
+    if (opts.on === opts.off) throw new Error('Pass exactly one of --on or --off.');
+    const result = await withBackend(async () => {
+      await ServerSettingsStore.getInstance().setSetting('maintenanceMode', opts.on === true);
+      return { ok: true, maintenanceMode: opts.on === true };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('arrange-qr-session')
+  .description('Create a point of sale and a QR sign-in session bound to it through QRService')
+  .option('--name <name>', 'Name of the point of sale', 'Scenario Till')
+  .option('--cancelled', 'Cancel the session after creating it', false)
+  .action(async (opts: { name: string; cancelled: boolean }) => {
+    const result = await withBackend(async (connection) => {
+      const { manager } = connection;
+      const owner = await manager.findOne(User, {
+        ...UserService.getOptions({ allowDeleted: false }),
+        where: { type: UserType.ORGAN, deleted: false },
+      });
+      if (!owner) throw new Error('No organ found to own the point of sale; run reset first.');
+      const revision = await PointOfSaleService.createPointOfSale({
+        ownerId: owner.id,
+        name: opts.name,
+        containers: [],
+        useAuthentication: true,
+      });
+      if (!revision) throw new Error('Failed to create the point of sale.');
+
+      const qrService = new QRService(manager);
+      const qr = await qrService.create(revision.pointOfSale);
+      if (opts.cancelled) await qrService.cancel(qr);
+      return {
+        ok: true,
+        sessionId: qr.sessionId,
+        pointOfSale: { id: revision.pointOfSale.id, name: revision.name },
+      };
+    });
+    emitJson(result);
+  });
+
+program
+  .command('inspect-qr-session')
+  .description('Show the status and confirming user of a QR sign-in session')
+  .requiredOption('--session-id <id>', 'QR session ID')
+  .action(async (opts: { sessionId: string }) => {
+    const result = await withBackend(async (connection) => {
+      const qr = await connection.manager.findOne(QRAuthenticator, {
+        where: { sessionId: opts.sessionId },
+        relations: { user: true },
+      });
+      if (!qr) throw new Error(`QR session not found (${opts.sessionId}).`);
+      return { ok: true, status: qr.status, userId: qr.user?.id ?? null };
     });
     emitJson(result);
   });
