@@ -20,6 +20,7 @@ import { useI18n } from 'vue-i18n';
 import apiService from '@/services/ApiService';
 import router from '@/router';
 import { useSettingsStore } from '@/stores/settings.store';
+import { buildGewisWebLoginUrl, takeGewisWebNonce } from '@/utils/gewisWebNonce';
 
 const { t } = useI18n();
 
@@ -39,9 +40,14 @@ const hasToken = () => {
 
 onBeforeMount(() => {
   if (route.query.token !== undefined) {
-    const token = route.query.token as string;
+    const token = typeof route.query.token === 'string' ? route.query.token : null;
+    const nonce = takeGewisWebNonce();
+    if (!token || !nonce) {
+      void router.replace({ path: '/error' });
+      return;
+    }
     authStore
-      .gewisWebLogin(crypto.randomUUID(), token, apiService)
+      .gewisWebLogin(nonce, token, apiService)
       .then(() => {
         void router.push(sessionStorage.getItem('fromPath') || '/');
         sessionStorage.removeItem('fromPath');
@@ -53,7 +59,12 @@ onBeforeMount(() => {
   returning.value = hasToken();
 });
 const loginViaGEWIS = () => {
-  window.location.href = `https://gewis.nl/user/token/${settingStore.getToken}`;
+  const loginUrl = buildGewisWebLoginUrl(settingStore.getToken);
+  if (!loginUrl) {
+    void router.replace({ path: '/error' });
+    return;
+  }
+  window.location.href = loginUrl;
 };
 </script>
 

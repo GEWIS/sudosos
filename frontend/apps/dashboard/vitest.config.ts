@@ -17,6 +17,19 @@ export default defineConfig({
   test: {
     projects: [
       {
+        resolve: {
+          alias: {
+            '@': path.join(dirname, 'src'),
+            'sudosos-dashboard': dirname,
+          },
+        },
+        test: {
+          name: 'unit',
+          include: ['src/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+      {
         extends: true,
         plugins: [
           // A sibling vitest.config.ts takes full precedence over vite.config.ts (it does

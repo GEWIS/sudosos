@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n';
 import router from '@/router';
 import apiService from '@/services/ApiService';
 import { schemaToForm } from '@/utils/formUtils';
+import { takeGewisWebNonce } from '@/utils/gewisWebNonce';
 import { localAuthForm } from '@/utils/validation-schema';
 import AuthLocalForm from '@/modules/auth/components/forms/AuthLocalForm.vue';
 import AuthLocalCard from '@/modules/auth/components/AuthLocalCard.vue';
@@ -30,8 +31,13 @@ const route = useRoute();
 
 onBeforeMount(() => {
   if (route.query.token !== undefined) {
-    const token = route.query.token as string;
-    authStore.gewisWebLogin(crypto.randomUUID(), token, apiService).catch(() => {
+    const token = typeof route.query.token === 'string' ? route.query.token : null;
+    const nonce = takeGewisWebNonce();
+    if (!token || !nonce) {
+      void router.replace({ path: '/error' });
+      return;
+    }
+    authStore.gewisWebLogin(nonce, token, apiService).catch(() => {
       void router.replace({ path: '/error' });
     });
   }
