@@ -28,6 +28,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import User from '../user/user';
+import PointOfSale from '../point-of-sale/point-of-sale';
 import { QRCodeResponse } from '../../controller/response/authentication-qr-response';
 import Config from '../../config';
 
@@ -39,22 +40,19 @@ export enum QRAuthenticatorStatus {
 }
 
 /**
- * The QR Authenticator enables QR code-based authentication in SudoSOS.
- * This authentication method allows users to authenticate by scanning a QR code
- * with their mobile device, providing a convenient and secure authentication flow.
- *
- * QR Authentication is a _session-based authentication method_. It creates temporary
- * sessions that can be confirmed by authenticated users, allowing for secure
- * authentication flows without requiring direct credential input.
+ * The QR Authenticator lets a member sign in at a point of sale by scanning a QR code
+ * with a phone on which they are already signed in to the wallet.
  *
  * ## QR Authentication Flow
- * 1. **Client** requests a QR code via `/authentication/qr/generate`.
- * 2. **QR Service** creates a QRAuthenticator with a unique session ID and expiration time.
- * 3. **Client** displays the QR code to the user.
- * 4. **User** scans the QR code with their mobile device.
- * 5. **Mobile App** opens the confirmation URL with the session ID.
- * 6. **Authenticated User** confirms the session via `/authentication/qr/{sessionId}/confirm`.
- * 7. **System** generates a JWT token and notifies the original client via WebSocket.
+ * 1. **Point of sale** (signed in with its own `POINT_OF_SALE` token) requests a session via
+ *    `/authentication/qr/generate`. The session is bound to that point of sale.
+ * 2. **Point of sale** subscribes to `subscribe-qr-session` on the WebSocket with the same token
+ *    and shows the QR code.
+ * 3. **User** scans the QR code; the wallet opens the confirmation URL with the session ID.
+ * 4. **Wallet** shows which point of sale is asking (`/authentication/qr/{sessionId}/status`).
+ * 5. **User** confirms via `/authentication/qr/{sessionId}/confirm`.
+ * 6. **System** claims the session once and sends a lesser token, scoped to that point of sale,
+ *    to the point of sale's socket only.
  *
  * ## Session States
  * - **PENDING**: Session is waiting for user confirmation
@@ -62,16 +60,18 @@ export enum QRAuthenticatorStatus {
  * - **EXPIRED**: Session has exceeded its expiration time
  * - **CANCELLED**: Session was explicitly cancelled
  *
- * ## Security Features
- * - Sessions have a configurable expiration time (default: 5 minutes)
- * - Each session has a unique UUID that cannot be guessed
- * - Sessions can be cancelled to prevent unauthorized access
- * - JWT tokens are only delivered via WebSocket, making them difficult to intercept
+ * ## Security Properties
+ * - Only a point of sale can create, cancel, or receive the result of a session.
+ * - The confirming user sees the point of sale's name before confirming.
+ * - A session can be confirmed at most once.
+ * - The resulting token is a lesser token (`posId` set), the same scope as PIN/NFC/EAN login.
+ * - Sessions expire after a configurable time (default: 5 minutes).
  *
  *
  * @typedef {BaseEntityWithoutId} QRAuthenticator
  * @property {string} sessionId.required - Unique session identifier (UUID)
  * @property {User.model} user - The user that confirmed the session (null if pending)
+ * @property {PointOfSale.model} pointOfSale.required - The point of sale that requested the session
  * @property {boolean} cancelled.required - Whether the session was cancelled
  * @property {string} expiresAt.required - When the session expires
  * @property {string} createdAt.required - When the session was created
@@ -90,6 +90,10 @@ export default class QRAuthenticator extends BaseEntityWithoutId {
   @ManyToOne(() => User, { nullable: true, eager: true })
   @JoinColumn({ name: 'userId' })
   public user: User | null;
+
+  @ManyToOne(() => PointOfSale, { nullable: false })
+  @JoinColumn({ name: 'pointOfSaleId' })
+  public pointOfSale: PointOfSale;
 
   @Column({
     default: false,

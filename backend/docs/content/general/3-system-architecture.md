@@ -28,7 +28,7 @@ Most endpoints follow the same shape:
 1. `RequestContextMiddleware` assigns a request id, which every log line of the request carries.
 2. `TokenMiddleware` authenticates the request and attaches a token. It rejects tokens of deleted users.
 3. `RequestValidatorMiddleware` validates the request body structure against the Swagger spec.
-4. `PolicyMiddleware` checks RBAC and `RestrictionMiddleware` applies row-level restrictions.
+4. `PolicyMiddleware` checks RBAC. `RestrictionMiddleware` then enforces maintenance mode, lesser (point-of-sale) tokens and Terms of Service acceptance.
 5. `AsyncValidatorMiddleware` runs registered business-rule specs (which may include async/DB checks). Runs after authorization so unauthorized requests never trigger DB-hitting validation.
 6. **Controller handler** translates HTTP to typed input/output.
 7. **Service** orchestrates domain logic across multiple entities.
@@ -155,6 +155,20 @@ RBAC checks live in controller policies. A request is authorised based on:
 - attributes (which fields may be accessed)
 
 The important part for contributors: **relation is computed per request** (often by loading a resource and comparing its ownership).
+
+## Sessions, terms of service and maintenance
+
+A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) re-signs that payload unchanged. Only a login or `GET /authentication/refreshToken` reads the database again. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`.
+
+Nothing revokes a token except deleting the user. There is no logout endpoint, and a password reset or deactivation leaves issued tokens valid until they expire.
+
+**Terms of Service.** Until a user accepts the current version, `RestrictionMiddleware` returns `403` on every route except `POST /users/acceptTos`, `GET /users/:id/tos` and `GET /authentication/refreshToken`. `acceptTos` returns `204` without a new token, so clients must call `/authentication/refreshToken` afterwards. The old token keeps `acceptedToS: NOT_ACCEPTED`.
+
+**Maintenance.** Maintenance mode is read from the database on every request (`ServerSettingsStore.getSettingFromDatabase`). Authenticated routes return `503` unless the token has `overrideMaintenance`. Routes mounted before `TokenMiddleware` have no token, so they ignore `overrideMaintenance`: in maintenance only `POST /authentication/local` and `POST /authentication/GEWIS/LDAP` still answer there. A login in maintenance succeeds, but a token without `overrideMaintenance` cannot be used.
+
+**Inactive is not deleted.** `active: false` users (for example alumni) can sign in and use their own account. Deleted users cannot.
+
+**QR sign-in at a till.** Only a point of sale starts a session (`POST /authentication/qr/generate` with a `POINT_OF_SALE` token); the session records that point of sale. A user confirms it in the wallet with `POST /authentication/qr/:sessionId/confirm`. The confirm claims the session with one conditional update and signs a lesser token scoped to that point of sale, like PIN, NFC and EAN login. Only a WebSocket client authenticated as that point of sale can subscribe to the session and receive the token.
 
 ## What lives where (backend structure)
 

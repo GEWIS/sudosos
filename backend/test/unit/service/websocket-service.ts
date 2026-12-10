@@ -27,6 +27,8 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
 import User from '../../../src/entity/user/user';
+import QRService from '../../../src/service/qr-service';
+import { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 import type { Redis } from 'ioredis';
 
 // Bridges socket.io's callback-style flow (e.g. `clientSocket.on('event', () => done())`)
@@ -501,50 +503,98 @@ describe('WebSocketService', () => {
   });
 
   describe('QR session handling', () => {
-    it('should emit QR confirmed event to subscribed clients', asPromise((done) => {
-      const mockQR = { sessionId: 'test-session-123' } as any;
-      const mockToken = { user: { id: 1 } } as any;
+    const posUserId = 42;
+    const pendingSession = (sessionId: string, status = QRAuthenticatorStatus.PENDING) => ({
+      sessionId,
+      status,
+      pointOfSale: { id: 3, user: { id: posUserId } },
+    }) as any;
 
-      // Set up listener before subscribing
-      clientSocket.once('qr-confirmed', (data: any) => {
-        expect(data.sessionId).to.equal('test-session-123');
+    // Connects a socket authenticated as the given user and resolves once connected.
+    const connectAs = (userId: number): Promise<any> => new Promise((resolve, reject) => {
+      verifyTokenStub.resolves({ user: { id: userId }, roles: [] } as any);
+      sinon.stub(User, 'findOne').resolves({ id: userId } as any);
+      const client = io(`http://localhost:${getPort()}`, {
+        auth: { token: 'test-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      client.once('connect', () => resolve(client));
+      client.once('connect_error', reject);
+    });
+
+    afterEach(() => {
+      sinon.restore();
+      // Keep the ServerSettingsStore stub from beforeAll in place for the remaining tests.
+      getInstanceStub = sinon.stub(ServerSettingsStore, 'getInstance').returns(serverSettingsMock);
+    });
+
+    it('should deliver the confirmation to the point of sale that started the session', async () => {
+      sinon.stub(QRService.prototype, 'get').resolves(pendingSession('session-pos'));
+      const posClient = await connectAs(posUserId);
+      try {
+        const received = new Promise<any>((resolve) => posClient.once('qr-confirmed', resolve));
+        posClient.emit('subscribe-qr-session', 'session-pos');
+        await new Promise((r) => setTimeout(r, 100));
+
+        webSocketService.emitQRConfirmed({ sessionId: 'session-pos' } as any, { user: { id: 1 } } as any);
+        const data = await received;
+        expect(data.sessionId).to.equal('session-pos');
         expect(data.token.user.id).to.equal(1);
-        done();
-      });
+      } finally {
+        posClient.disconnect();
+      }
+    });
 
-      // Subscribe to QR session
-      clientSocket.emit('subscribe-qr-session', 'test-session-123');
-
-      // Wait for subscription, then emit
-      setTimeout(() => {
-        webSocketService.emitQRConfirmed(mockQR, mockToken);
-      }, 200);
-    }));
-
-    it('should not emit QR confirmed to unsubscribed clients', asPromise((done) => {
-      const mockQR = { sessionId: 'test-session-456' } as any;
-      const mockToken = { user: { id: 1 } } as any;
-
-      let eventReceived = false;
-
-      // Subscribe to different session
-      clientSocket.emit('subscribe-qr-session', 'test-session-123');
-
-      // Listen for QR confirmed event
-      clientSocket.on('qr-confirmed', () => {
-        eventReceived = true;
-      });
-
-      setTimeout(() => {
-        // Emit to different session
-        webSocketService.emitQRConfirmed(mockQR, mockToken);
-        
+    it('should reject an unauthenticated subscription', asPromise((done) => {
+      const getStub = sinon.stub(QRService.prototype, 'get').resolves(pendingSession('session-anon'));
+      let leaked = false;
+      clientSocket.on('qr-confirmed', () => { leaked = true; });
+      clientSocket.once('error', (e: any) => {
+        expect(e.message).to.equal('QR session subscription requires an authenticated point of sale.');
+        expect(getStub.called).to.be.false;
+        webSocketService.emitQRConfirmed({ sessionId: 'session-anon' } as any, { user: { id: 1 } } as any);
         setTimeout(() => {
-          expect(eventReceived).to.be.false;
+          expect(leaked).to.be.false;
           done();
         }, 100);
-      }, 100);
+      });
+      clientSocket.emit('subscribe-qr-session', 'session-anon');
     }));
+
+    it.each([
+      ['another user', 7, QRAuthenticatorStatus.PENDING],
+      ['the point of sale, for a session that is no longer pending', posUserId, QRAuthenticatorStatus.CONFIRMED],
+    ])('should reject a subscription by %s', async (_label, userId, status) => {
+      sinon.stub(QRService.prototype, 'get').resolves(pendingSession('session-other', status));
+      const client = await connectAs(userId);
+      try {
+        let leaked = false;
+        client.on('qr-confirmed', () => { leaked = true; });
+        const error = new Promise<any>((resolve) => client.once('error', resolve));
+        client.emit('subscribe-qr-session', 'session-other');
+        expect((await error).message).to.equal('QR session not found.');
+
+        webSocketService.emitQRConfirmed({ sessionId: 'session-other' } as any, { user: { id: 1 } } as any);
+        await new Promise((r) => setTimeout(r, 100));
+        expect(leaked).to.be.false;
+      } finally {
+        client.disconnect();
+      }
+    });
+
+    it('should reject a subscription for an unknown session', async () => {
+      sinon.stub(QRService.prototype, 'get').resolves(null);
+      const client = await connectAs(posUserId);
+      try {
+        const error = new Promise<any>((resolve) => client.once('error', resolve));
+        client.emit('subscribe-qr-session', 'session-unknown');
+        expect((await error).message).to.equal('QR session not found.');
+      } finally {
+        client.disconnect();
+      }
+    });
   });
 
   describe('static methods', () => {

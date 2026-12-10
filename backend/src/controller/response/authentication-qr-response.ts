@@ -39,9 +39,24 @@ export interface QRCodeResponse {
 }
 
 /**
+ * The point of sale that requested a QR session, shown to the user before confirming.
+ * @typedef {object} QRPointOfSaleResponse
+ * @property {integer} id.required - The ID of the point of sale
+ * @property {string} name.required - The current name of the point of sale
+ */
+export interface QRPointOfSaleResponse {
+  id: number;
+  name: string;
+}
+
+/**
  * @typedef {object} QRStatusResponse
  * @property {string} status.required - enum:PENDING,CONFIRMED,EXPIRED,CANCELLED - The status of the QR code
+ * @property {string} expiresAt.required - When the session expires
+ * @property {QRPointOfSaleResponse} pointOfSale.required - The point of sale that requested the session
  */
 export interface QRStatusResponse {
   status: QRAuthenticatorStatus;
+  expiresAt: string;
+  pointOfSale: QRPointOfSaleResponse;
 }

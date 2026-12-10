@@ -20,6 +20,13 @@ The system-level diagram lives in **[System Architecture](/general/3-system-arch
 - Check logs for sync decisions (users created/updated/deactivated).
 - Verify that the synced user type matches the expected use (member vs local user, etc.).
 
+## GEWIS Web (single sign-on)
+
+- **What it does**: members sign in with their GEWIS website account.
+- **Flow**: the app sends the member to `https://gewis.nl/user/token/<GEWISWEB_PUBLIC_TOKEN>?nonce=<nonce>`. GEWIS Web returns an HS512 token, signed with `GEWISWEB_JWT_SECRET`, to the callback registered for the app. The app posts it with the same nonce to `POST /authentication/gewisweb`.
+- **Checks**: the token's `nonce` claim must equal the posted nonce, so a token cannot be replayed for another login. The member number is the `sub` claim.
+- **Side effects**: a first login creates a `MEMBER` user; a later login updates the user and re-activates it.
+
 ## LDAP/AD (organs, groups, roles)
 
 - **Source of truth**: GEWIS LDAP / Active Directory groups.

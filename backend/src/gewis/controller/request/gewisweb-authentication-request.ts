@@ -27,7 +27,7 @@
 /**
  * @typedef {object} GewiswebAuthenticationRequest
  * @property {string} token.required The gewisweb JWT token.
- * @property {string} nonce.required The nonce used in the newly signed JWT token.
+ * @property {string} nonce.required The nonce passed to GEWIS Web when starting the login. Must equal the token's `nonce` claim; also salts the SudoSOS token.
  */
 export default interface GewiswebAuthenticationRequest {
   token: string,
