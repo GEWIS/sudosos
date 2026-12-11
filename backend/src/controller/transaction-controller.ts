@@ -161,6 +161,7 @@ export default class TransactionController extends BaseController {
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {integer | Array<integer>} transactionId.query - Transaction ID(s) for selected transactions
    * @return {PaginatedBaseTransactionResponse} 200 - A list of all transactions
    */
   public async getAllTransactions(req: RequestWithToken, res: Response): Promise<void> {

@@ -126,8 +126,7 @@ export function parseGetTransactionsFilters(req: RequestWithToken): TransactionF
   }
 
   const filters: TransactionFilterParameters = {
-    // TODO Make this work on arrays
-    transactionId: asNumber(req.query.transactionId),
+    transactionId: QueryFilter.extractUndefinedNumberOrArray(req.query.transactionId),
     fromId: asNumber(req.query.fromId),
     createdById: asNumber(req.query.createdById),
     toId: asNumber(req.query.toId),

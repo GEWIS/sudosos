@@ -26,7 +26,9 @@ import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
-import ProductService, { ProductFilterParameters } from '../../../src/service/product-service';
+import ProductService, { parseGetProductFilters, ProductFilterParameters } from '../../../src/service/product-service';
+import { RequestWithToken } from '../../../src/middleware/token-middleware';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import Product from '../../../src/entity/product/product';
 import {
   ProductResponse,
@@ -271,6 +273,144 @@ describe('ProductService', async (): Promise<void> => {
         .filter((rev) => rev.revision === rev.product.currentRevision);
 
       returnsAllRevisions(records, products);
+    });
+    it('should filter products by fuzzy productName', async () => {
+      const targetRev = ctx.productRevisions.find(
+        (rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision && rev.name.length >= 3,
+      );
+      const needle = targetRev.name.slice(1, Math.min(targetRev.name.length, 4));
+
+      const [revisions] = await ProductService.getProducts({ productName: needle });
+      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+
+      const expected = ctx.productRevisions
+        .filter((rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision)
+        .filter((rev) => rev.name.toLowerCase().includes(needle.toLowerCase()));
+
+      returnsAllRevisions(records, expected);
+    });
+    it('should filter products by exact categoryName and combined categoryId', async () => {
+      const targetRev = ctx.productRevisions.find(
+        (rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision && rev.category.name.length >= 2,
+      );
+
+      const [revisions] = await ProductService.getProducts({ categoryName: targetRev.category.name });
+      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+
+      const expected = ctx.productRevisions
+        .filter((rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision)
+        .filter((rev) => rev.category.name === targetRev.category.name);
+
+      returnsAllRevisions(records, expected);
+
+      const partialName = targetRev.category.name.slice(0, -1);
+      const [partialMatches] = await ProductService.getProducts({ categoryName: partialName });
+      expect(partialMatches.some((r) => r.category.name === targetRev.category.name)).to.be.false;
+
+      const [combined] = await ProductService.getProducts({
+        categoryId: targetRev.category.id,
+        categoryName: 'definitely-non-matching-category-name',
+      });
+      expect(combined).to.be.empty;
+    });
+    it('should filter products by priceInclVat and alcoholPercentage', async () => {
+      const targetRev = ctx.productRevisions.find(
+        (rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision,
+      );
+
+      const [byPrice] = await ProductService.getProducts({
+        priceInclVat: DineroTransformer.Instance.from(targetRev.priceInclVat.getAmount()),
+      });
+      expect(byPrice).to.not.be.empty;
+      byPrice.forEach((r) => expect(r.priceInclVat.getAmount()).to.equal(targetRev.priceInclVat.getAmount()));
+
+      // alcoholPercentage is DECIMAL(5,2): MariaDB rounds the seeded value on save, SQLite does not.
+      // Read back what the database actually stored instead of using the in-memory seed value.
+      const { alcoholPercentage } = await ProductRevision.findOne({
+        where: { product: { id: targetRev.product.id }, revision: targetRev.revision },
+      });
+      const storedAlcohol = Number(alcoholPercentage);
+      const [byAlcohol] = await ProductService.getProducts({
+        alcoholPercentage: storedAlcohol,
+      });
+      expect(byAlcohol).to.not.be.empty;
+      byAlcohol.forEach((r) => expect(Number(r.alcoholPercentage)).to.equal(storedAlcohol));
+    });
+    it('should filter products by boolean flags only when explicitly specified', async () => {
+      const [allRevs] = await ProductService.getProducts({});
+      const [featuredTrue] = await ProductService.getProducts({ featured: true });
+      const [featuredFalse] = await ProductService.getProducts({ featured: false });
+
+      featuredTrue.forEach((r) => expect(r.featured).to.be.true);
+      featuredFalse.forEach((r) => expect(r.featured).to.be.false);
+      expect(featuredTrue.length + featuredFalse.length).to.equal(allRevs.length);
+    });
+    it('should parse product query filters correctly in parseGetProductFilters', () => {
+      const emptyReq = { query: {} } as unknown as RequestWithToken;
+      const emptyFilters = parseGetProductFilters(emptyReq);
+      expect(emptyFilters.featured).to.be.undefined;
+      expect(emptyFilters.preferred).to.be.undefined;
+      expect(emptyFilters.priceList).to.be.undefined;
+      expect(emptyFilters.productName).to.be.undefined;
+
+      const req = {
+        query: {
+          productId: '5',
+          productRevision: '2',
+          ownerId: '3',
+          categoryId: '4',
+          categoryName: 'Drink',
+          vatGroupId: '1',
+          productName: 'Pils',
+          priceInclVat: '150',
+          alcoholPercentage: '5.2',
+          featured: 'true',
+          preferred: 'false',
+          priceList: '1',
+        },
+      } as unknown as RequestWithToken;
+      const parsed = parseGetProductFilters(req);
+      expect(parsed.productId).to.equal(5);
+      expect(parsed.productRevision).to.equal(2);
+      expect(parsed.ownerId).to.equal(3);
+      expect(parsed.categoryId).to.equal(4);
+      expect(parsed.categoryName).to.equal('Drink');
+      expect(parsed.vatGroupId).to.equal(1);
+      expect(parsed.productName).to.equal('Pils');
+      expect(parsed.priceInclVat.getAmount()).to.equal(150);
+      expect(parsed.alcoholPercentage).to.equal(5.2);
+      expect(parsed.featured).to.be.true;
+      expect(parsed.preferred).to.be.false;
+      expect(parsed.priceList).to.be.true;
+
+      expect(() => parseGetProductFilters({
+        query: { productRevision: '2' },
+      } as unknown as RequestWithToken)).to.throw('Cannot filter on a revision, when there is no id given');
+
+      expect(() => parseGetProductFilters({
+        query: { productName: ['a', 'b'] },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
+
+      expect(() => parseGetProductFilters({
+        query: { productId: '1', productRevision: 'Infinity' },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
+
+      expect(() => parseGetProductFilters({
+        query: { productId: '1', productRevision: '1.5' },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
+
+      const withoutOwner = parseGetProductFilters({
+        query: { ownerId: 'not-a-number', productName: 'Pils' },
+      } as unknown as RequestWithToken, { includeOwnerId: false });
+      expect(withoutOwner.ownerId).to.be.undefined;
+      expect(withoutOwner.productName).to.equal('Pils');
+    });
+    it('should not fall back to currentRevision when productRevision is 0', async () => {
+      const [revisions] = await ProductService.getProducts({
+        productId: ctx.products[0].id,
+        productRevision: 0,
+      });
+      expect(revisions).to.be.empty;
     });
     it('should adhere to pagination', async () => {
       const take = 5;

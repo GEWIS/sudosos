@@ -39,13 +39,13 @@ import { ReturnFileType } from './pdf';
 export function isNumber(number: any, canBeUndefined?: boolean): boolean {
   if (canBeUndefined && number === undefined) return true;
 
-  // If the object is of type number, simply return true
-  if (typeof number === 'number') return true;
+  // If the object is of type number, ensure it is finite (not NaN or Infinity)
+  if (typeof number === 'number') return Number.isFinite(number);
 
   // Parse the object to a number
   const p = Number(number);
-  // If it is NaN, return false
-  if (Number.isNaN(p)) return false;
+  // If it is NaN or Infinity, return false
+  if (!Number.isFinite(p)) return false;
   // If the length of the number is not equal to the length of the string, return false
   // Otherwise, return true
   return p.toString().length === number.length;
@@ -59,6 +59,18 @@ export function isNumber(number: any, canBeUndefined?: boolean): boolean {
 export function isDate(date: any, canBeUndefined?: boolean): boolean {
   if (canBeUndefined && date === undefined) return true;
   return !Number.isNaN(new Date(date).getTime());
+}
+
+/**
+ * Converts the input to a string.
+ * @param input - The input which should be converted.
+ * @returns The string value, or undefined if omitted or empty.
+ * @throws TypeError - If the input is not a string.
+ */
+export function asString(input: any): string | undefined {
+  if (input === undefined || input === '') return undefined;
+  if (typeof input !== 'string') throw new TypeError(`Input '${input}' is not a string.`);
+  return input;
 }
 
 /**

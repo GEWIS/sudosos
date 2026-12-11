@@ -30,7 +30,7 @@ import { UploadedFile } from 'express-fileupload';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import ProductService from '../service/product-service';
+import ProductService, { parseGetProductFilters } from '../service/product-service';
 import CreateProductParams, {
   CreateProductRequest,
   UpdateProductParams,
@@ -153,16 +153,28 @@ export default class ProductController extends BaseController {
    * @security JWT
    * @param {integer} take.query - How many products the endpoint should return
    * @param {integer} skip.query - How many products should be skipped (for pagination)
+   * @param {integer} productId.query - Filter by product ID
+   * @param {integer} productRevision.query - Filter by product revision (requires productId)
+   * @param {integer} ownerId.query - Filter by product owner ID
+   * @param {integer} categoryId.query - Filter by product category ID
+   * @param {string} categoryName.query - Filter by product category name
+   * @param {integer} vatGroupId.query - Filter by VAT group ID
+   * @param {string} productName.query - Filter by partial match on product name
+   * @param {integer} priceInclVat.query - Filter by exact price including VAT in minor units
+   * @param {number} alcoholPercentage.query - Filter by alcohol percentage
+   * @param {boolean} featured.query - Filter by featured status
+   * @param {boolean} preferred.query - Filter by preferred status
+   * @param {boolean} priceList.query - Filter by narrowcasting price list visibility
    * @return {PaginatedProductResponse} 200 - All existing products
+   * @return {string} 400 - Invalid filter or pagination parameter
    * @return {string} 500 - Internal server error
    */
   public async getAllProducts(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('product.list', { filters: body });
-
+    let filters;
     let take;
     let skip;
     try {
+      filters = parseGetProductFilters(req);
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
@@ -171,9 +183,11 @@ export default class ProductController extends BaseController {
       return;
     }
 
+    this.logger.trace('product.list', { filters });
+
     // Handle request
     try {
-      const [revisions, count] = await ProductService.getProducts({}, { take, skip });
+      const [revisions, count] = await ProductService.getProducts(filters, { take, skip });
       const records = revisions.map((r) => ProductService.revisionToResponse(r));
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {

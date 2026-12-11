@@ -17784,10 +17784,22 @@ export const ProductsApiAxiosParamCreator = function (configuration?: Configurat
          * @summary Returns all existing products
          * @param {number} [take] How many products the endpoint should return
          * @param {number} [skip] How many products should be skipped (for pagination)
+         * @param {number} [productId] Filter by product ID
+         * @param {number} [productRevision] Filter by product revision (requires productId)
+         * @param {number} [ownerId] Filter by product owner ID
+         * @param {number} [categoryId] Filter by product category ID
+         * @param {string} [categoryName] Filter by product category name
+         * @param {number} [vatGroupId] Filter by VAT group ID
+         * @param {string} [productName] Filter by partial match on product name
+         * @param {number} [priceInclVat] Filter by exact price including VAT in minor units
+         * @param {number} [alcoholPercentage] Filter by alcohol percentage
+         * @param {boolean} [featured] Filter by featured status
+         * @param {boolean} [preferred] Filter by preferred status
+         * @param {boolean} [priceList] Filter by narrowcasting price list visibility
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllProducts: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllProducts: async (take?: number, skip?: number, productId?: number, productRevision?: number, ownerId?: number, categoryId?: number, categoryName?: string, vatGroupId?: number, productName?: string, priceInclVat?: number, alcoholPercentage?: number, featured?: boolean, preferred?: boolean, priceList?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/products`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -17810,6 +17822,54 @@ export const ProductsApiAxiosParamCreator = function (configuration?: Configurat
 
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
+            }
+
+            if (productId !== undefined) {
+                localVarQueryParameter['productId'] = productId;
+            }
+
+            if (productRevision !== undefined) {
+                localVarQueryParameter['productRevision'] = productRevision;
+            }
+
+            if (ownerId !== undefined) {
+                localVarQueryParameter['ownerId'] = ownerId;
+            }
+
+            if (categoryId !== undefined) {
+                localVarQueryParameter['categoryId'] = categoryId;
+            }
+
+            if (categoryName !== undefined) {
+                localVarQueryParameter['categoryName'] = categoryName;
+            }
+
+            if (vatGroupId !== undefined) {
+                localVarQueryParameter['vatGroupId'] = vatGroupId;
+            }
+
+            if (productName !== undefined) {
+                localVarQueryParameter['productName'] = productName;
+            }
+
+            if (priceInclVat !== undefined) {
+                localVarQueryParameter['priceInclVat'] = priceInclVat;
+            }
+
+            if (alcoholPercentage !== undefined) {
+                localVarQueryParameter['alcoholPercentage'] = alcoholPercentage;
+            }
+
+            if (featured !== undefined) {
+                localVarQueryParameter['featured'] = featured;
+            }
+
+            if (preferred !== undefined) {
+                localVarQueryParameter['preferred'] = preferred;
+            }
+
+            if (priceList !== undefined) {
+                localVarQueryParameter['priceList'] = priceList;
             }
 
 
@@ -17995,11 +18055,23 @@ export const ProductsApiFp = function(configuration?: Configuration) {
          * @summary Returns all existing products
          * @param {number} [take] How many products the endpoint should return
          * @param {number} [skip] How many products should be skipped (for pagination)
+         * @param {number} [productId] Filter by product ID
+         * @param {number} [productRevision] Filter by product revision (requires productId)
+         * @param {number} [ownerId] Filter by product owner ID
+         * @param {number} [categoryId] Filter by product category ID
+         * @param {string} [categoryName] Filter by product category name
+         * @param {number} [vatGroupId] Filter by VAT group ID
+         * @param {string} [productName] Filter by partial match on product name
+         * @param {number} [priceInclVat] Filter by exact price including VAT in minor units
+         * @param {number} [alcoholPercentage] Filter by alcohol percentage
+         * @param {boolean} [featured] Filter by featured status
+         * @param {boolean} [preferred] Filter by preferred status
+         * @param {boolean} [priceList] Filter by narrowcasting price list visibility
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllProducts(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedProductResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllProducts(take, skip, options);
+        async getAllProducts(take?: number, skip?: number, productId?: number, productRevision?: number, ownerId?: number, categoryId?: number, categoryName?: string, vatGroupId?: number, productName?: string, priceInclVat?: number, alcoholPercentage?: number, featured?: boolean, preferred?: boolean, priceList?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedProductResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllProducts(take, skip, productId, productRevision, ownerId, categoryId, categoryName, vatGroupId, productName, priceInclVat, alcoholPercentage, featured, preferred, priceList, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ProductsApi.getAllProducts']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -18083,7 +18155,7 @@ export const ProductsApiFactory = function (configuration?: Configuration, baseP
          * @throws {RequiredError}
          */
         getAllProducts(requestParameters: ProductsApiGetAllProductsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedProductResponse> {
-            return localVarFp.getAllProducts(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllProducts(requestParameters.take, requestParameters.skip, requestParameters.productId, requestParameters.productRevision, requestParameters.ownerId, requestParameters.categoryId, requestParameters.categoryName, requestParameters.vatGroupId, requestParameters.productName, requestParameters.priceInclVat, requestParameters.alcoholPercentage, requestParameters.featured, requestParameters.preferred, requestParameters.priceList, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -18165,6 +18237,90 @@ export interface ProductsApiGetAllProductsRequest {
      * @memberof ProductsApiGetAllProducts
      */
     readonly skip?: number
+
+    /**
+     * Filter by product ID
+     * @type {number}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly productId?: number
+
+    /**
+     * Filter by product revision (requires productId)
+     * @type {number}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly productRevision?: number
+
+    /**
+     * Filter by product owner ID
+     * @type {number}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly ownerId?: number
+
+    /**
+     * Filter by product category ID
+     * @type {number}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly categoryId?: number
+
+    /**
+     * Filter by product category name
+     * @type {string}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly categoryName?: string
+
+    /**
+     * Filter by VAT group ID
+     * @type {number}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly vatGroupId?: number
+
+    /**
+     * Filter by partial match on product name
+     * @type {string}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly productName?: string
+
+    /**
+     * Filter by exact price including VAT in minor units
+     * @type {number}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly priceInclVat?: number
+
+    /**
+     * Filter by alcohol percentage
+     * @type {number}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly alcoholPercentage?: number
+
+    /**
+     * Filter by featured status
+     * @type {boolean}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly featured?: boolean
+
+    /**
+     * Filter by preferred status
+     * @type {boolean}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly preferred?: boolean
+
+    /**
+     * Filter by narrowcasting price list visibility
+     * @type {boolean}
+     * @memberof ProductsApiGetAllProducts
+     */
+    readonly priceList?: boolean
 }
 
 /**
@@ -18263,7 +18419,7 @@ export class ProductsApi extends BaseAPI {
      * @memberof ProductsApi
      */
     public getAllProducts(requestParameters: ProductsApiGetAllProductsRequest = {}, options?: RawAxiosRequestConfig) {
-        return ProductsApiFp(this.configuration).getAllProducts(requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return ProductsApiFp(this.configuration).getAllProducts(requestParameters.take, requestParameters.skip, requestParameters.productId, requestParameters.productRevision, requestParameters.ownerId, requestParameters.categoryId, requestParameters.categoryName, requestParameters.vatGroupId, requestParameters.productName, requestParameters.priceInclVat, requestParameters.alcoholPercentage, requestParameters.featured, requestParameters.preferred, requestParameters.priceList, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -21580,10 +21736,11 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllTransactions: async (fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllTransactions: async (fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/transactions`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -21646,6 +21803,12 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
 
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
+            }
+
+            if (transactionId !== undefined) {
+                for (const [key, value] of Object.entries(transactionId)) {
+                    localVarQueryParameter[key] = value;
+                }
             }
 
 
@@ -21908,11 +22071,12 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllTransactions(fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllTransactions(fromId, createdById, toId, excludeById, excludeFromId, pointOfSaleId, productId, productRevision, fromDate, tillDate, take, skip, options);
+        async getAllTransactions(fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllTransactions(fromId, createdById, toId, excludeById, excludeFromId, pointOfSaleId, productId, productRevision, fromDate, tillDate, take, skip, transactionId, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['TransactionsApi.getAllTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -22021,7 +22185,7 @@ export const TransactionsApiFactory = function (configuration?: Configuration, b
          * @throws {RequiredError}
          */
         getAllTransactions(requestParameters: TransactionsApiGetAllTransactionsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
-            return localVarFp.getAllTransactions(requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.excludeById, requestParameters.excludeFromId, requestParameters.pointOfSaleId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllTransactions(requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.excludeById, requestParameters.excludeFromId, requestParameters.pointOfSaleId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -22193,6 +22357,13 @@ export interface TransactionsApiGetAllTransactionsRequest {
      * @memberof TransactionsApiGetAllTransactions
      */
     readonly skip?: number
+
+    /**
+     * Transaction ID(s) for selected transactions
+     * @type {GetAllPayoutRequestsRequestedByIdParameter}
+     * @memberof TransactionsApiGetAllTransactions
+     */
+    readonly transactionId?: GetAllPayoutRequestsRequestedByIdParameter
 }
 
 /**
@@ -22312,7 +22483,7 @@ export class TransactionsApi extends BaseAPI {
      * @memberof TransactionsApi
      */
     public getAllTransactions(requestParameters: TransactionsApiGetAllTransactionsRequest = {}, options?: RawAxiosRequestConfig) {
-        return TransactionsApiFp(this.configuration).getAllTransactions(requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.excludeById, requestParameters.excludeFromId, requestParameters.pointOfSaleId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return TransactionsApiFp(this.configuration).getAllTransactions(requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.excludeById, requestParameters.excludeFromId, requestParameters.pointOfSaleId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -24513,10 +24684,21 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {number} id The id of the user
          * @param {number} [take] How many products the endpoint should return
          * @param {number} [skip] How many products should be skipped (for pagination)
+         * @param {number} [productId] Filter by product ID
+         * @param {number} [productRevision] Filter by product revision (requires productId)
+         * @param {number} [categoryId] Filter by product category ID
+         * @param {string} [categoryName] Filter by product category name
+         * @param {number} [vatGroupId] Filter by VAT group ID
+         * @param {string} [productName] Filter by partial match on product name
+         * @param {number} [priceInclVat] Filter by exact price including VAT in minor units
+         * @param {number} [alcoholPercentage] Filter by alcohol percentage
+         * @param {boolean} [featured] Filter by featured status
+         * @param {boolean} [preferred] Filter by preferred status
+         * @param {boolean} [priceList] Filter by narrowcasting price list visibility
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersProducts: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersProducts: async (id: number, take?: number, skip?: number, productId?: number, productRevision?: number, categoryId?: number, categoryName?: string, vatGroupId?: number, productName?: string, priceInclVat?: number, alcoholPercentage?: number, featured?: boolean, preferred?: boolean, priceList?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersProducts', 'id', id)
             const localVarPath = `/users/{id}/products`
@@ -24542,6 +24724,50 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
 
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
+            }
+
+            if (productId !== undefined) {
+                localVarQueryParameter['productId'] = productId;
+            }
+
+            if (productRevision !== undefined) {
+                localVarQueryParameter['productRevision'] = productRevision;
+            }
+
+            if (categoryId !== undefined) {
+                localVarQueryParameter['categoryId'] = categoryId;
+            }
+
+            if (categoryName !== undefined) {
+                localVarQueryParameter['categoryName'] = categoryName;
+            }
+
+            if (vatGroupId !== undefined) {
+                localVarQueryParameter['vatGroupId'] = vatGroupId;
+            }
+
+            if (productName !== undefined) {
+                localVarQueryParameter['productName'] = productName;
+            }
+
+            if (priceInclVat !== undefined) {
+                localVarQueryParameter['priceInclVat'] = priceInclVat;
+            }
+
+            if (alcoholPercentage !== undefined) {
+                localVarQueryParameter['alcoholPercentage'] = alcoholPercentage;
+            }
+
+            if (featured !== undefined) {
+                localVarQueryParameter['featured'] = featured;
+            }
+
+            if (preferred !== undefined) {
+                localVarQueryParameter['preferred'] = preferred;
+            }
+
+            if (priceList !== undefined) {
+                localVarQueryParameter['priceList'] = priceList;
             }
 
 
@@ -24791,10 +25017,11 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersTransactions: async (id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersTransactions: async (id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersTransactions', 'id', id)
             const localVarPath = `/users/{id}/transactions`
@@ -24848,6 +25075,12 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
 
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
+            }
+
+            if (transactionId !== undefined) {
+                for (const [key, value] of Object.entries(transactionId)) {
+                    localVarQueryParameter[key] = value;
+                }
             }
 
 
@@ -25728,11 +25961,22 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {number} id The id of the user
          * @param {number} [take] How many products the endpoint should return
          * @param {number} [skip] How many products should be skipped (for pagination)
+         * @param {number} [productId] Filter by product ID
+         * @param {number} [productRevision] Filter by product revision (requires productId)
+         * @param {number} [categoryId] Filter by product category ID
+         * @param {string} [categoryName] Filter by product category name
+         * @param {number} [vatGroupId] Filter by VAT group ID
+         * @param {string} [productName] Filter by partial match on product name
+         * @param {number} [priceInclVat] Filter by exact price including VAT in minor units
+         * @param {number} [alcoholPercentage] Filter by alcohol percentage
+         * @param {boolean} [featured] Filter by featured status
+         * @param {boolean} [preferred] Filter by preferred status
+         * @param {boolean} [priceList] Filter by narrowcasting price list visibility
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersProducts(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedProductResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersProducts(id, take, skip, options);
+        async getUsersProducts(id: number, take?: number, skip?: number, productId?: number, productRevision?: number, categoryId?: number, categoryName?: string, vatGroupId?: number, productName?: string, priceInclVat?: number, alcoholPercentage?: number, featured?: boolean, preferred?: boolean, priceList?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedProductResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersProducts(id, take, skip, productId, productRevision, categoryId, categoryName, vatGroupId, productName, priceInclVat, alcoholPercentage, featured, preferred, priceList, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersProducts']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -25813,11 +26057,12 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersTransactions(id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersTransactions(id, fromId, createdById, toId, productId, productRevision, fromDate, tillDate, take, skip, options);
+        async getUsersTransactions(id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersTransactions(id, fromId, createdById, toId, productId, productRevision, fromDate, tillDate, take, skip, transactionId, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -26225,7 +26470,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @throws {RequiredError}
          */
         getUsersProducts(requestParameters: UsersApiGetUsersProductsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedProductResponse> {
-            return localVarFp.getUsersProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getUsersProducts(requestParameters.id, requestParameters.take, requestParameters.skip, requestParameters.productId, requestParameters.productRevision, requestParameters.categoryId, requestParameters.categoryName, requestParameters.vatGroupId, requestParameters.productName, requestParameters.priceInclVat, requestParameters.alcoholPercentage, requestParameters.featured, requestParameters.preferred, requestParameters.priceList, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -26275,7 +26520,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @throws {RequiredError}
          */
         getUsersTransactions(requestParameters: UsersApiGetUsersTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
-            return localVarFp.getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -26903,6 +27148,83 @@ export interface UsersApiGetUsersProductsRequest {
      * @memberof UsersApiGetUsersProducts
      */
     readonly skip?: number
+
+    /**
+     * Filter by product ID
+     * @type {number}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly productId?: number
+
+    /**
+     * Filter by product revision (requires productId)
+     * @type {number}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly productRevision?: number
+
+    /**
+     * Filter by product category ID
+     * @type {number}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly categoryId?: number
+
+    /**
+     * Filter by product category name
+     * @type {string}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly categoryName?: string
+
+    /**
+     * Filter by VAT group ID
+     * @type {number}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly vatGroupId?: number
+
+    /**
+     * Filter by partial match on product name
+     * @type {string}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly productName?: string
+
+    /**
+     * Filter by exact price including VAT in minor units
+     * @type {number}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly priceInclVat?: number
+
+    /**
+     * Filter by alcohol percentage
+     * @type {number}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly alcoholPercentage?: number
+
+    /**
+     * Filter by featured status
+     * @type {boolean}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly featured?: boolean
+
+    /**
+     * Filter by preferred status
+     * @type {boolean}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly preferred?: boolean
+
+    /**
+     * Filter by narrowcasting price list visibility
+     * @type {boolean}
+     * @memberof UsersApiGetUsersProducts
+     */
+    readonly priceList?: boolean
 }
 
 /**
@@ -27113,6 +27435,13 @@ export interface UsersApiGetUsersTransactionsRequest {
      * @memberof UsersApiGetUsersTransactions
      */
     readonly skip?: number
+
+    /**
+     * Transaction ID(s) for selected transactions
+     * @type {GetAllPayoutRequestsRequestedByIdParameter}
+     * @memberof UsersApiGetUsersTransactions
+     */
+    readonly transactionId?: GetAllPayoutRequestsRequestedByIdParameter
 }
 
 /**
@@ -27677,7 +28006,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getUsersProducts(requestParameters: UsersApiGetUsersProductsRequest, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getUsersProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getUsersProducts(requestParameters.id, requestParameters.take, requestParameters.skip, requestParameters.productId, requestParameters.productRevision, requestParameters.categoryId, requestParameters.categoryName, requestParameters.vatGroupId, requestParameters.productName, requestParameters.priceInclVat, requestParameters.alcoholPercentage, requestParameters.featured, requestParameters.preferred, requestParameters.priceList, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -27737,7 +28066,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getUsersTransactions(requestParameters: UsersApiGetUsersTransactionsRequest, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
