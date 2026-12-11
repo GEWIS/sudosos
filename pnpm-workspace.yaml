@@ -42,7 +42,7 @@ catalog:
   tailwindcss-primeui: ^0.6.1
   openvue: 1.1.1
   primeicons: ^7.0.0
-  '@openvue/themes': 1.1.1
+  '@openvue/themes': 1.2.0
   '@gewis/eslint-config-typescript': ^2.4.0
   '@gewis/eslint-config-vue': ^2.4.0
   '@gewis/prettier-config': ^2.2.2
