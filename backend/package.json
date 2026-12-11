@@ -65,7 +65,7 @@
     "ldapts": "7.4.0",
     "log4js": "6.9.1",
     "mime-types": "2.1.35",
-    "mysql2": "3.24.6",
+    "mysql2": "3.26.1",
     "node-cron": "3.0.3",
     "nodemailer": "10.6.4",
     "reflect-metadata": "0.2.2",
