@@ -561,8 +561,8 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/sudosos-client
       '@openvue/core':
-        specifier: 1.1.1
-        version: 1.1.1(vue@3.5.47(typescript@5.9.3))
+        specifier: 1.2.0
+        version: 1.2.0(vue@3.5.47(typescript@5.9.3))
       '@openvue/themes':
         specifier: 'catalog:'
         version: 1.2.0
@@ -2117,6 +2117,12 @@ packages:
     peerDependencies:
       vue: ^3.5.0
 
+  '@openvue/core@1.2.0':
+    resolution: {integrity: sha512-92e2dg55L0GuWhp2iY8PNutnqh+t4gVtOV4TM2qkHdeXfZQY1EOzIPFQs6v+QnoFkIIB3dlwyAF1VRfrQ7h7/A==}
+    engines: {node: '>=12.11.0'}
+    peerDependencies:
+      vue: ^3.5.0
+
   '@openvue/icons@1.1.1':
     resolution: {integrity: sha512-2dVYu9TjPb2E/11wqVwprB58HS5rAaThhrAFkDCrUv+NlCrwIF3MwHh+Pc7oP1cTlxfH1UNTzAjPftxyBH8DUA==}
     engines: {node: '>=12.11.0'}
@@ -2651,9 +2657,6 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
-
-  '@rolldown/pluginutils@1.0.1':
-    resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
@@ -10368,6 +10371,13 @@ snapshots:
       '@openuxkit/utils': 1.0.0
       vue: 3.5.47(typescript@5.9.3)
 
+  '@openvue/core@1.2.0(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@openuxkit/styled': 1.0.0
+      '@openuxkit/styles': 1.1.0
+      '@openuxkit/utils': 1.0.0
+      vue: 3.5.47(typescript@5.9.3)
+
   '@openvue/icons@1.1.1(vue@3.5.47(typescript@5.9.3))':
     dependencies:
       '@openuxkit/utils': 1.0.0
@@ -10669,8 +10679,6 @@ snapshots:
 
   '@rolldown/binding-win32-x64-msvc@1.2.18':
     optional: true
-
-  '@rolldown/pluginutils@1.0.1': {}
 
   '@rolldown/pluginutils@1.1.1': {}
 
@@ -16386,7 +16394,7 @@ snapshots:
   rolldown@1.2.11:
     dependencies:
       '@oxc-project/types': 0.151.0
-      '@rolldown/pluginutils': 1.0.1
+      '@rolldown/pluginutils': 1.1.1
     optionalDependencies:
       '@rolldown/binding-android-arm-eabi': 1.2.11
       '@rolldown/binding-android-arm64': 1.2.11
@@ -16408,7 +16416,7 @@ snapshots:
   rolldown@1.2.18:
     dependencies:
       '@oxc-project/types': 0.156.0
-      '@rolldown/pluginutils': 1.0.1
+      '@rolldown/pluginutils': 1.1.1
     optionalDependencies:
       '@rolldown/binding-android-arm-eabi': 1.2.18
       '@rolldown/binding-android-arm64': 1.2.18
