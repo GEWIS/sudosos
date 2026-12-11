@@ -51,7 +51,7 @@ export async function getTerminalPaymentRelation(
   userId: number,
   terminalPaymentId: number,
 ): Promise<'all' | 'own'> {
-  const { default: TerminalPayment } = await import('../../entity/transactions/terminal/terminal-payment');
+  const { TerminalPayment } = await import('../../entity/transactions/terminal/terminal-payment.js');
 
   const terminalPayment = await TerminalPayment.findOne({
     where: { id: terminalPaymentId },

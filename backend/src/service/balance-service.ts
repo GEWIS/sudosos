@@ -430,3 +430,4 @@ export default class BalanceService extends WithManager {
     return DineroTransformer.Instance.from(balanceResponse.reduce((sum, value) => sum + value.amount.amount, 0)).toObject();
   }
 }
+

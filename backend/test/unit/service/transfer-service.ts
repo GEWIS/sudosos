@@ -28,6 +28,7 @@ import TransferRequest from '../../../src/controller/request/transfer-request';
 import Database from '../../../src/database/database';
 import Transfer from '../../../src/entity/transactions/transfer';
 import User from '../../../src/entity/user/user';
+import BalanceService from '../../../src/service/balance-service';
 import TransferService, { TransferCategory } from '../../../src/service/transfer-service';
 import Invoice from '../../../src/entity/invoices/invoice';
 import Swagger from '../../../src/start/swagger';
@@ -777,10 +778,12 @@ describe('TransferService', async (): Promise<void> => {
   describe('invalidateBalanceCaches function', async () => {
     let clearStub: sinon.SinonStub;
 
-    beforeEach(async () => {
-      const BalanceModule = await import('../../../src/service/balance-service');
-      const BalanceService = BalanceModule.default;
-      // Stub the prototype method directly and make it return a resolved promise
+    beforeEach(() => {
+      // Stub the prototype method directly and make it return a resolved promise.
+      // A static import is required: under nodenext the dynamic import() is kept
+      // as a real import, which vitest evaluates in a separate module instance
+      // from the require() graph the compiled service runs on, so stubbing the
+      // dynamically imported class would never intercept production calls.
       clearStub = sinon.stub(BalanceService.prototype, 'clearBalanceCache').resolves();
     });
 

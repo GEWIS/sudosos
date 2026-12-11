@@ -2450,7 +2450,7 @@ export interface GewiswebAuthenticationRequest {
      */
     'token': string;
     /**
-     * The nonce used in the newly signed JWT token.
+     * The nonce passed to GEWIS Web when starting the login. Must equal the token\'s `nonce` claim; also salts the SudoSOS token.
      * @type {string}
      * @memberof GewiswebAuthenticationRequest
      */
@@ -4211,6 +4211,25 @@ export interface QRCodeResponse {
     'expiresAt': string;
 }
 /**
+ * The point of sale that requested a QR session, shown to the user before confirming.
+ * @export
+ * @interface QRPointOfSaleResponse
+ */
+export interface QRPointOfSaleResponse {
+    /**
+     * The ID of the point of sale
+     * @type {number}
+     * @memberof QRPointOfSaleResponse
+     */
+    'id': number;
+    /**
+     * The current name of the point of sale
+     * @type {string}
+     * @memberof QRPointOfSaleResponse
+     */
+    'name': string;
+}
+/**
  * 
  * @export
  * @interface QRStatusResponse
@@ -4222,6 +4241,18 @@ export interface QRStatusResponse {
      * @memberof QRStatusResponse
      */
     'status': QRStatusResponseStatusEnum;
+    /**
+     * When the session expires
+     * @type {string}
+     * @memberof QRStatusResponse
+     */
+    'expiresAt': string;
+    /**
+     * 
+     * @type {QRPointOfSaleResponse}
+     * @memberof QRStatusResponse
+     */
+    'pointOfSale': QRPointOfSaleResponse;
 }
 
 export const QRStatusResponseStatusEnum = {
@@ -7680,7 +7711,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
-         * @summary Cancel QR code authentication
+         * @summary Cancel QR code authentication. Only the point of sale that started the session can cancel it.
          * @param {string} sessionId The session ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -7718,7 +7749,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
-         * @summary Confirm QR code authentication from mobile app
+         * @summary Confirm a point of sale\'s QR code session from the wallet. The point of sale receives a lesser token for the confirming user, scoped to that point of sale.
          * @param {string} sessionId The session ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -7796,7 +7827,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
-         * @summary Generate a QR code for authentication
+         * @summary Generate a QR code for authentication at the calling point of sale
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -7812,6 +7843,10 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
             const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -7886,7 +7921,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
-         * @summary Get the status of a QR authentication session
+         * @summary Get the status of a QR authentication session and the point of sale that requested it
          * @param {string} sessionId The session ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -7906,6 +7941,10 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
             const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -8385,7 +8424,7 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Cancel QR code authentication
+         * @summary Cancel QR code authentication. Only the point of sale that started the session can cancel it.
          * @param {string} sessionId The session ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8398,7 +8437,7 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Confirm QR code authentication from mobile app
+         * @summary Confirm a point of sale\'s QR code session from the wallet. The point of sale receives a lesser token for the confirming user, scoped to that point of sale.
          * @param {string} sessionId The session ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8424,7 +8463,7 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Generate a QR code for authentication
+         * @summary Generate a QR code for authentication at the calling point of sale
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -8460,7 +8499,7 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get the status of a QR authentication session
+         * @summary Get the status of a QR authentication session and the point of sale that requested it
          * @param {string} sessionId The session ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8648,7 +8687,7 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
-         * @summary Cancel QR code authentication
+         * @summary Cancel QR code authentication. Only the point of sale that started the session can cancel it.
          * @param {AuthenticateApiCancelQRCodeRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8658,7 +8697,7 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
-         * @summary Confirm QR code authentication from mobile app
+         * @summary Confirm a point of sale\'s QR code session from the wallet. The point of sale receives a lesser token for the confirming user, scoped to that point of sale.
          * @param {AuthenticateApiConfirmQRCodeRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8678,7 +8717,7 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
-         * @summary Generate a QR code for authentication
+         * @summary Generate a QR code for authentication at the calling point of sale
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -8705,7 +8744,7 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
-         * @summary Get the status of a QR authentication session
+         * @summary Get the status of a QR authentication session and the point of sale that requested it
          * @param {AuthenticateApiGetQRStatusRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -9080,7 +9119,7 @@ export class AuthenticateApi extends BaseAPI {
 
     /**
      * 
-     * @summary Cancel QR code authentication
+     * @summary Cancel QR code authentication. Only the point of sale that started the session can cancel it.
      * @param {AuthenticateApiCancelQRCodeRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -9092,7 +9131,7 @@ export class AuthenticateApi extends BaseAPI {
 
     /**
      * 
-     * @summary Confirm QR code authentication from mobile app
+     * @summary Confirm a point of sale\'s QR code session from the wallet. The point of sale receives a lesser token for the confirming user, scoped to that point of sale.
      * @param {AuthenticateApiConfirmQRCodeRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -9116,7 +9155,7 @@ export class AuthenticateApi extends BaseAPI {
 
     /**
      * 
-     * @summary Generate a QR code for authentication
+     * @summary Generate a QR code for authentication at the calling point of sale
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AuthenticateApi
@@ -9149,7 +9188,7 @@ export class AuthenticateApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get the status of a QR authentication session
+     * @summary Get the status of a QR authentication session and the point of sale that requested it
      * @param {AuthenticateApiGetQRStatusRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -20295,7 +20334,7 @@ export const StripeApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getStripePublicKey(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async getStripePublicKey(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<StripePublicKeyResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getStripePublicKey(options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['StripeApi.getStripePublicKey']?.[index]?.url;
@@ -20339,7 +20378,7 @@ export const StripeApiFactory = function (configuration?: Configuration, basePat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getStripePublicKey(options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        getStripePublicKey(options?: RawAxiosRequestConfig): AxiosPromise<StripePublicKeyResponse> {
             return localVarFp.getStripePublicKey(options).then((request) => request(axios, basePath));
         },
         /**
@@ -25677,7 +25716,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersProcessingDeposits(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<RoleResponse>>> {
+        async getUsersProcessingDeposits(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<StripeDepositResponse>>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersProcessingDeposits(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersProcessingDeposits']?.[index]?.url;
@@ -26175,7 +26214,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersProcessingDeposits(requestParameters: UsersApiGetUsersProcessingDepositsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<RoleResponse>> {
+        getUsersProcessingDeposits(requestParameters: UsersApiGetUsersProcessingDepositsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<StripeDepositResponse>> {
             return localVarFp.getUsersProcessingDeposits(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**

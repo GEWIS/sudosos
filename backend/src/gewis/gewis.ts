@@ -88,7 +88,7 @@ export default class Gewis extends WithManager {
    */
   public async findOrCreateUserFromWeb(token: GewiswebToken): Promise<MemberUser | undefined> {
     let memberUser = await MemberUser.findOne({
-      where: { memberId: token.lidnr },
+      where: { memberId: Number(token.sub) },
       relations: UserService.getRelations<MemberUser>(),
     });
     // Reject before updateUser below re-activates the account
@@ -116,7 +116,7 @@ export default class Gewis extends WithManager {
   public async createUserFromWeb(token: GewiswebToken): Promise<MemberUser> {
     const user = Object.assign(new User(), {
       firstName: token.given_name,
-      lastName: (token.middle_name.length > 0 ? `${token.middle_name} ` : '') + token.family_name,
+      lastName: (token.middle_name ? `${token.middle_name} ` : '') + token.family_name,
       type: UserType.MEMBER,
       active: true,
       email: token.email,
@@ -124,7 +124,7 @@ export default class Gewis extends WithManager {
       canGoIntoDebt: true,
     } as User) as User;
     const u = await this.manager.save(user);
-    return this.createMemberUser(u, token.lidnr);
+    return this.createMemberUser(u, Number(token.sub));
   }
 
   /**

@@ -1699,7 +1699,7 @@ export default class UserController extends BaseController {
    * @tags users - Operations of user controller
    * @param {integer} id.path.required - The id of the user to get the deposits from
    * @security JWT
-   * @return {Array.<RoleResponse>} 200 - The processing deposits of a user
+   * @return {Array.<StripeDepositResponse>} 200 - The processing deposits of a user
    * @return {string} 404 - User not found error.
    */
   public async getUsersProcessingDeposits(req: RequestWithToken, res: Response): Promise<void> {

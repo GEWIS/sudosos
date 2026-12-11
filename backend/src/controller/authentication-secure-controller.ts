@@ -54,7 +54,8 @@ import UserService from '../service/user-service';
  * ## Internal Implementation Notes
  * - Token refresh maintains the same access level by preserving the posId property (if present)
  * - POS authentication uses custom expiry settings from server settings
- * - QR confirmation integrates with WebSocket service for real-time notifications
+ * - QR confirmation claims the session once and sends a lesser token, scoped to the session's
+ *   point of sale, to that point of sale's socket
  * - All methods use the role manager for permission validation
  *
  * @promote
@@ -209,13 +210,14 @@ export default class AuthenticationSecureController extends BaseController {
 
   /**
    * POST /authentication/qr/{sessionId}/confirm
-   * @summary Confirm QR code authentication from mobile app
+   * @summary Confirm a point of sale's QR code session from the wallet. The point of sale receives
+   * a lesser token for the confirming user, scoped to that point of sale.
    * @operationId confirmQRCode
    * @tags authenticate - Operations of authentication controller
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
    * @return 200 - Successfully confirmed
-   * @return {string} 400 - Validation error
+   * @return {string} 400 - Session is no longer pending
    * @return {string} 404 - Session not found
    * @return {string} 410 - Session expired
    * @return {string} 500 - Internal server error
@@ -225,7 +227,8 @@ export default class AuthenticationSecureController extends BaseController {
     this.logger.trace('authentication.qr_confirm');
 
     try {
-      const qrAuthenticator = await (new QRService()).get(sessionId);
+      const service = new QRService();
+      const qrAuthenticator = await service.get(sessionId);
       if (!qrAuthenticator) {
         res.status(404).json('Session not found.');
         return;
@@ -241,27 +244,29 @@ export default class AuthenticationSecureController extends BaseController {
         return;
       }
 
-      const userOptions = UserService.getOptions({ id: req.token.user.id, allowPos: true });
-      const user = await User.findOne(userOptions);
+      const user = await User.findOne(UserService.getOptions({ id: req.token.user.id }));
       if (!user) {
         res.status(404).json('User not found.');
         return;
       }
+
+      // Claim the session before signing, so a concurrent confirm cannot also succeed.
+      if (!await service.confirm(qrAuthenticator, user)) {
+        res.status(400).json('Session is no longer pending.');
+        return;
+      }
+
       const result = await new AuthenticationService().getSaltedToken({
         user,
         context: {
           roleManager: this.roleManager,
           tokenHandler: this.tokenHandler,
         },
-        posId: req.token.posId,
+        posId: qrAuthenticator.pointOfSale.id,
       });
-      const authResponse = AuthenticationService.asAuthenticationResponse(result);
 
-      // Let the service handle all business logic validation
-      await (new QRService()).confirm(qrAuthenticator, user);
-
-      // Notify WebSocket clients about the confirmation
-      WebSocketService.emitQRConfirmed(qrAuthenticator, authResponse);
+      // Only sockets authenticated as this point of sale are in the session's room.
+      WebSocketService.emitQRConfirmed(qrAuthenticator, AuthenticationService.asAuthenticationResponse(result));
       res.status(200).json({ message: 'QR code confirmed successfully.' });
     } catch (error) {
       this.logger.error('authentication.qr_confirm.failed', error);

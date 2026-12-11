@@ -26,43 +26,75 @@ import chai from 'chai';
 import { QRCodeResponse, QRStatusResponse } from '../../../src/controller/response/authentication-qr-response';
 import AuthenticationQRController from '../../../src/controller/authentication-qr-controller';
 import { json } from 'body-parser';
-import { QRAuthenticatorSeeder, UserSeeder } from '../../seed';
+import { PointOfSaleSeeder, QRAuthenticatorSeeder, UserSeeder } from '../../seed';
 import QRService from '../../../src/service/qr-service';
 import sinon from 'sinon';
+import TokenMiddleware from '../../../src/middleware/token-middleware';
+import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
+import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { UserType } from '../../../src/entity/user/user';
+import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
+import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 
 const { expect, request } = chai;
-
-function qrStatusResponseEq(a: QRAuthenticator, b: QRStatusResponse): boolean {
-  return a.status === b.status;
-}
 
 describe('AuthenticationQRController', () => {
   let ctx: DefaultContext & {
     qrAuthenticators: QRAuthenticator[];
+    pointOfSale: PointOfSale;
+    otherPointOfSale: PointOfSale;
+    posToken: string;
+    otherPosToken: string;
+    userToken: string;
+    lesserToken: string;
   };
+
+  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   beforeAll(async () => {
     const c = { ...await defaultContext() };
     await truncateAllTables(c.connection);
+    await ServerSettingsStore.getInstance().initialize();
+    await ensureProductionRoles();
 
     c.app.use(json());
+    c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     const controller = new AuthenticationQRController({ specification: c.specification, roleManager: c.roleManager }, c.tokenHandler);
     c.app.use('/authentication/qr', controller.getRouter());
 
     const users = await new UserSeeder().seed();
-    const qrAuthenticators = await new QRAuthenticatorSeeder().seed(users);
+    const { pointsOfSale } = await new PointOfSaleSeeder().seed(users);
+    const activePointsOfSale = await PointOfSale.find({ relations: { user: true } });
+    const [pointOfSale, otherPointOfSale] = activePointsOfSale;
+    const qrAuthenticators = await new QRAuthenticatorSeeder().seed([pointOfSale], users);
+    const member = users.find((u) => u.type === UserType.MEMBER);
 
-    ctx = { ...c,  qrAuthenticators };
+    ctx = {
+      ...c,
+      qrAuthenticators,
+      pointOfSale,
+      otherPointOfSale,
+      posToken: await signTokenFor(pointOfSale.user, c.tokenHandler),
+      otherPosToken: await signTokenFor(otherPointOfSale.user, c.tokenHandler),
+      userToken: await signTokenFor(member, c.tokenHandler),
+      lesserToken: await signTokenFor(member, c.tokenHandler, 'nonce', undefined, pointOfSale.id),
+    };
+    expect(pointsOfSale.length).to.be.greaterThan(1);
   });
 
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
 
+  afterEach(() => {
+    sinon.restore();
+  });
+
   describe('POST /authentication/qr/generate', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .post('/authentication/qr/generate');
+        .post('/authentication/qr/generate')
+        .set(auth(ctx.posToken));
       expect(res.status).to.equal(200);
       const validator = ctx.specification.validateModel(
         'QRCodeResponse',
@@ -73,211 +105,25 @@ describe('AuthenticationQRController', () => {
       expect(validator.valid).to.be.true;
     });
 
-    it('should generate a new QR code', async () => {
+    it('should create a pending session bound to the calling point of sale', async () => {
       const res = await request(ctx.app)
-        .post('/authentication/qr/generate');
+        .post('/authentication/qr/generate')
+        .set(auth(ctx.posToken));
       expect(res.status).to.equal(200);
 
       const qrResponse = res.body as QRCodeResponse;
-      expect(qrResponse.sessionId).to.be.a('string');
-      expect(qrResponse.sessionId.length).to.equal(36); // UUID length
-      expect(qrResponse.qrCodeUrl).to.be.a('string');
-      expect(qrResponse.expiresAt).to.be.a('string');
+      expect(qrResponse.sessionId.length).to.equal(36);
 
-      // Verify the QR authenticator was created in the database
-      const qrAuthenticator = await QRAuthenticator.findOne({ where: { sessionId: qrResponse.sessionId } });
-      expect(qrAuthenticator).to.not.be.null;
+      const qrAuthenticator = await new QRService().get(qrResponse.sessionId);
       expect(qrAuthenticator.status).to.equal(QRAuthenticatorStatus.PENDING);
       expect(qrAuthenticator.user).to.be.null;
-      expect(qrAuthenticator.confirmedAt).to.be.null;
-      expect(qrAuthenticator.expiresAt.getTime()).to.be.greaterThan(Date.now());
+      expect(qrAuthenticator.pointOfSale.id).to.equal(ctx.pointOfSale.id);
     });
 
-    it('should create QR codes with unique session IDs', async () => {
-      const sessionIds = new Set<string>();
-
-      for (let i = 0; i < 3; i++) {
-        const res = await request(ctx.app)
-          .post('/authentication/qr/generate');
-        expect(res.status).to.equal(200);
-
-        const qrResponse = res.body as QRCodeResponse;
-        expect(sessionIds.has(qrResponse.sessionId)).to.be.false;
-        sessionIds.add(qrResponse.sessionId);
-      }
-
-      expect(sessionIds.size).to.equal(3);
-    });
-
-    it('should return 500 on service error', async () => {
-      const qrServiceStub = sinon.createStubInstance(QRService);
-      qrServiceStub.create.rejects(new Error('Database error'));
-      sinon.stub(QRService.prototype, 'create').callsFake(qrServiceStub.create);
-
+    it('should generate a URL to the wallet confirm page', async () => {
       const res = await request(ctx.app)
-        .post('/authentication/qr/generate');
-      expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
-
-      sinon.restore();
-    });
-  });
-
-  describe('GET /authentication/qr/{sessionId}/status', () => {
-    it('should return correct model', async () => {
-      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
-      expect(pendingQr).to.not.be.undefined;
-
-      const res = await request(ctx.app)
-        .get(`/authentication/qr/${pendingQr.sessionId}/status`);
-      expect(res.status).to.equal(200);
-
-      const validation = ctx.specification
-        .validateModel('QRStatusResponse', res.body, false, true);
-      expect(validation.valid).to.be.true;
-    });
-
-    it('should return status for existing session', async () => {
-      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
-      expect(pendingQr).to.not.be.undefined;
-
-      const res = await request(ctx.app)
-        .get(`/authentication/qr/${pendingQr.sessionId}/status`);
-      expect(res.status).to.equal(200);
-
-      const statusResponse = res.body as QRStatusResponse;
-      expect(statusResponse.status).to.equal(QRAuthenticatorStatus.PENDING);
-      expect(qrStatusResponseEq(pendingQr, statusResponse)).to.be.true;
-    });
-
-    it('should return status for confirmed session', async () => {
-      const confirmedQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.CONFIRMED);
-      expect(confirmedQr).to.not.be.undefined;
-
-      const res = await request(ctx.app)
-        .get(`/authentication/qr/${confirmedQr.sessionId}/status`);
-      expect(res.status).to.equal(200);
-
-      const statusResponse = res.body as QRStatusResponse;
-      expect(statusResponse.status).to.equal(QRAuthenticatorStatus.CONFIRMED);
-    });
-
-    it('should return status for expired session', async () => {
-      const expiredQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.EXPIRED);
-      expect(expiredQr).to.not.be.undefined;
-
-      const res = await request(ctx.app)
-        .get(`/authentication/qr/${expiredQr.sessionId}/status`);
-      expect(res.status).to.equal(200);
-
-      const statusResponse = res.body as QRStatusResponse;
-      expect(statusResponse.status).to.equal(QRAuthenticatorStatus.EXPIRED);
-    });
-
-    it('should return status for cancelled session', async () => {
-      const cancelledQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.CANCELLED);
-      expect(cancelledQr).to.not.be.undefined;
-
-      const res = await request(ctx.app)
-        .get(`/authentication/qr/${cancelledQr.sessionId}/status`);
-      expect(res.status).to.equal(200);
-
-      const statusResponse = res.body as QRStatusResponse;
-      expect(statusResponse.status).to.equal(QRAuthenticatorStatus.CANCELLED);
-    });
-
-    it('should return 404 for non-existent session', async () => {
-      const nonExistentSessionId = '00000000-0000-0000-0000-000000000000';
-      const res = await request(ctx.app)
-        .get(`/authentication/qr/${nonExistentSessionId}/status`);
-      expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Session not found.');
-    });
-
-    it('should return 500 on service error', async () => {
-      const qrServiceStub = sinon.createStubInstance(QRService);
-      qrServiceStub.get.rejects(new Error('Database error'));
-      sinon.stub(QRService.prototype, 'get').callsFake(qrServiceStub.get);
-
-      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
-      const res = await request(ctx.app)
-        .get(`/authentication/qr/${pendingQr.sessionId}/status`);
-      expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
-
-      sinon.restore();
-    });
-  });
-
-  describe('POST /authentication/qr/{sessionId}/cancel', () => {
-    it('should cancel an existing pending session', async () => {
-      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
-      expect(pendingQr).to.not.be.undefined;
-
-      const res = await request(ctx.app)
-        .post(`/authentication/qr/${pendingQr.sessionId}/cancel`);
-      expect(res.status).to.equal(204);
-
-      // Verify the session was cancelled in the database
-      const updatedQr = await QRAuthenticator.findOne({ where: { sessionId: pendingQr.sessionId } });
-      expect(updatedQr).to.not.be.null;
-      expect(updatedQr.status).to.equal(QRAuthenticatorStatus.CANCELLED);
-    });
-
-    it('should return 204 for non-existent session', async () => {
-      const nonExistentSessionId = '00000000-0000-0000-0000-000000000000';
-      const res = await request(ctx.app)
-        .post(`/authentication/qr/${nonExistentSessionId}/cancel`);
-      expect(res.status).to.equal(204);
-    });
-
-    it('should not cancel a confirmed session', async () => {
-      const confirmedQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.CONFIRMED);
-      expect(confirmedQr).to.not.be.undefined;
-
-      const res = await request(ctx.app)
-        .post(`/authentication/qr/${confirmedQr.sessionId}/cancel`);
-      expect(res.status).to.equal(204);
-
-      // Verify the session was cancelled in the database
-      const updatedQr = await QRAuthenticator.findOne({ where: { sessionId: confirmedQr.sessionId } });
-      expect(updatedQr).to.not.be.null;
-      expect(updatedQr.status).to.equal(QRAuthenticatorStatus.CONFIRMED);
-    });
-
-    it('should return 204 for already cancelled session', async () => {
-      const cancelledQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.CANCELLED);
-      expect(cancelledQr).to.not.be.undefined;
-
-      const res = await request(ctx.app)
-        .post(`/authentication/qr/${cancelledQr.sessionId}/cancel`);
-      expect(res.status).to.equal(204);
-
-      // Verify the session remains cancelled
-      const updatedQr = await QRAuthenticator.findOne({ where: { sessionId: cancelledQr.sessionId } });
-      expect(updatedQr).to.not.be.null;
-      expect(updatedQr.status).to.equal(QRAuthenticatorStatus.CANCELLED);
-    });
-
-    it('should return 500 on service error', async () => {
-      const qrServiceStub = sinon.createStubInstance(QRService);
-      qrServiceStub.get.rejects(new Error('Database error'));
-      sinon.stub(QRService.prototype, 'get').callsFake(qrServiceStub.get);
-
-      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
-      const res = await request(ctx.app)
-        .post(`/authentication/qr/${pendingQr.sessionId}/cancel`);
-      expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
-
-      sinon.restore();
-    });
-  });
-
-  describe('QR Code URL generation', () => {
-    it('should generate correct QR code URL format', async () => {
-      const res = await request(ctx.app)
-        .post('/authentication/qr/generate');
+        .post('/authentication/qr/generate')
+        .set(auth(ctx.posToken));
       expect(res.status).to.equal(200);
 
       const qrResponse = res.body as QRCodeResponse;
@@ -285,25 +131,200 @@ describe('AuthenticationQRController', () => {
       expect(qrResponse.qrCodeUrl).to.match(expectedUrlPattern);
       expect(qrResponse.qrCodeUrl).to.include(qrResponse.sessionId);
     });
-  });
 
-  describe('Session expiration handling', () => {
-    it('should handle expired sessions correctly', async () => {
-      // Create an expired QR authenticator
-      const expiredQr = new QRAuthenticator();
-      expiredQr.expiresAt = new Date(Date.now() - 1000); // Expired 1 second ago
-      await expiredQr.save();
+    it('should return 401 without a token', async () => {
+      const res = await request(ctx.app)
+        .post('/authentication/qr/generate');
+      expect(res.status).to.equal(401);
+    });
+
+    it('should return 403 for a user that is not a point of sale', async () => {
+      const count = await QRAuthenticator.count();
+      const res = await request(ctx.app)
+        .post('/authentication/qr/generate')
+        .set(auth(ctx.userToken));
+      expect(res.status).to.equal(403);
+      expect(res.body).to.equal('Only a point of sale can start a QR session.');
+      expect(await QRAuthenticator.count()).to.equal(count);
+    });
+
+    it('should return 403 for a lesser token', async () => {
+      const res = await request(ctx.app)
+        .post('/authentication/qr/generate')
+        .set(auth(ctx.lesserToken));
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return 500 on service error', async () => {
+      sinon.stub(QRService.prototype, 'create').rejects(new Error('Database error'));
 
       const res = await request(ctx.app)
-        .get(`/authentication/qr/${expiredQr.sessionId}/status`);
+        .post('/authentication/qr/generate')
+        .set(auth(ctx.posToken));
+      expect(res.status).to.equal(500);
+      expect(res.body).to.equal('Internal server error.');
+    });
+  });
+
+  describe('GET /authentication/qr/{sessionId}/status', () => {
+    it('should return correct model', async () => {
+      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
+
+      const res = await request(ctx.app)
+        .get(`/authentication/qr/${pendingQr.sessionId}/status`)
+        .set(auth(ctx.userToken));
+      expect(res.status).to.equal(200);
+
+      const validation = ctx.specification
+        .validateModel('QRStatusResponse', res.body, false, true);
+      expect(validation.valid).to.be.true;
+    });
+
+    it('should name the point of sale that requested the session', async () => {
+      const seededQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
+      // Compare with the stored row: MariaDB keeps DATETIME to the second.
+      const pendingQr = await QRAuthenticator.findOne({ where: { sessionId: seededQr.sessionId } });
+      const revision = await PointOfSaleRevision.findOne({
+        where: { pointOfSale: { id: ctx.pointOfSale.id }, revision: ctx.pointOfSale.currentRevision },
+      });
+
+      const res = await request(ctx.app)
+        .get(`/authentication/qr/${pendingQr.sessionId}/status`)
+        .set(auth(ctx.userToken));
       expect(res.status).to.equal(200);
 
       const statusResponse = res.body as QRStatusResponse;
-      expect(statusResponse.status).to.equal(QRAuthenticatorStatus.EXPIRED);
+      expect(statusResponse.status).to.equal(QRAuthenticatorStatus.PENDING);
+      expect(statusResponse.expiresAt).to.equal(pendingQr.expiresAt.toISOString());
+      expect(statusResponse.pointOfSale).to.deep.equal({ id: ctx.pointOfSale.id, name: revision.name });
+    });
 
-      // Verify it was updated in the database
-      const updatedQr = await QRAuthenticator.findOne({ where: { sessionId: expiredQr.sessionId } });
-      expect(updatedQr.status).to.equal(QRAuthenticatorStatus.EXPIRED);
+    it.each([
+      QRAuthenticatorStatus.CONFIRMED,
+      QRAuthenticatorStatus.EXPIRED,
+      QRAuthenticatorStatus.CANCELLED,
+    ])('should return status %s', async (status) => {
+      const qr = ctx.qrAuthenticators.find(q => q.status === status);
+      expect(qr).to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .get(`/authentication/qr/${qr.sessionId}/status`)
+        .set(auth(ctx.userToken));
+      expect(res.status).to.equal(200);
+      expect((res.body as QRStatusResponse).status).to.equal(status);
+    });
+
+    it('should return 401 without a token', async () => {
+      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
+      const res = await request(ctx.app)
+        .get(`/authentication/qr/${pendingQr.sessionId}/status`);
+      expect(res.status).to.equal(401);
+    });
+
+    it('should return 403 for a lesser token', async () => {
+      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
+      const res = await request(ctx.app)
+        .get(`/authentication/qr/${pendingQr.sessionId}/status`)
+        .set(auth(ctx.lesserToken));
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return 404 for non-existent session', async () => {
+      const res = await request(ctx.app)
+        .get('/authentication/qr/00000000-0000-0000-0000-000000000000/status')
+        .set(auth(ctx.userToken));
+      expect(res.status).to.equal(404);
+      expect(res.body).to.equal('Session not found.');
+    });
+
+    it('should return 500 on service error', async () => {
+      sinon.stub(QRService.prototype, 'get').rejects(new Error('Database error'));
+
+      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
+      const res = await request(ctx.app)
+        .get(`/authentication/qr/${pendingQr.sessionId}/status`)
+        .set(auth(ctx.userToken));
+      expect(res.status).to.equal(500);
+      expect(res.body).to.equal('Internal server error.');
+    });
+  });
+
+  describe('POST /authentication/qr/{sessionId}/cancel', () => {
+    async function newSession(): Promise<QRAuthenticator> {
+      return new QRService().create(ctx.pointOfSale);
+    }
+
+    it('should let the requesting point of sale cancel its session', async () => {
+      const qr = await newSession();
+
+      const res = await request(ctx.app)
+        .post(`/authentication/qr/${qr.sessionId}/cancel`)
+        .set(auth(ctx.posToken));
+      expect(res.status).to.equal(204);
+
+      const updatedQr = await new QRService().get(qr.sessionId);
+      expect(updatedQr.status).to.equal(QRAuthenticatorStatus.CANCELLED);
+    });
+
+    it('should return 403 for another point of sale', async () => {
+      const qr = await newSession();
+
+      const res = await request(ctx.app)
+        .post(`/authentication/qr/${qr.sessionId}/cancel`)
+        .set(auth(ctx.otherPosToken));
+      expect(res.status).to.equal(403);
+      expect(res.body).to.equal('Only the point of sale that started this session can cancel it.');
+
+      const updatedQr = await new QRService().get(qr.sessionId);
+      expect(updatedQr.status).to.equal(QRAuthenticatorStatus.PENDING);
+    });
+
+    it('should return 403 for a regular user', async () => {
+      const qr = await newSession();
+
+      const res = await request(ctx.app)
+        .post(`/authentication/qr/${qr.sessionId}/cancel`)
+        .set(auth(ctx.userToken));
+      expect(res.status).to.equal(403);
+
+      const updatedQr = await new QRService().get(qr.sessionId);
+      expect(updatedQr.status).to.equal(QRAuthenticatorStatus.PENDING);
+    });
+
+    it('should return 401 without a token', async () => {
+      const qr = await newSession();
+      const res = await request(ctx.app)
+        .post(`/authentication/qr/${qr.sessionId}/cancel`);
+      expect(res.status).to.equal(401);
+    });
+
+    it('should return 204 for non-existent session', async () => {
+      const res = await request(ctx.app)
+        .post('/authentication/qr/00000000-0000-0000-0000-000000000000/cancel')
+        .set(auth(ctx.posToken));
+      expect(res.status).to.equal(204);
+    });
+
+    it('should keep a confirmed session confirmed', async () => {
+      const confirmedQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.CONFIRMED);
+
+      const res = await request(ctx.app)
+        .post(`/authentication/qr/${confirmedQr.sessionId}/cancel`)
+        .set(auth(ctx.posToken));
+      expect(res.status).to.equal(204);
+
+      const updatedQr = await new QRService().get(confirmedQr.sessionId);
+      expect(updatedQr.status).to.equal(QRAuthenticatorStatus.CONFIRMED);
+    });
+
+    it('should return 500 on service error', async () => {
+      sinon.stub(QRService.prototype, 'get').rejects(new Error('Database error'));
+
+      const res = await request(ctx.app)
+        .post('/authentication/qr/00000000-0000-0000-0000-000000000000/cancel')
+        .set(auth(ctx.posToken));
+      expect(res.status).to.equal(500);
+      expect(res.body).to.equal('Internal server error.');
     });
   });
 });

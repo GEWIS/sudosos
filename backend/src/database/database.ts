@@ -138,6 +138,7 @@ import { AuditLog1796569110701 } from '../migrations/1796569110701-audit-log';
 import {
   RemovePolishLanguageSetting1796824946966,
 } from '../migrations/1796824946966-remove-polish-language-setting';
+import { QrAuthenticatorPointOfSale1796883099000 } from '../migrations/1796883099000-qr-authenticator-point-of-sale';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -199,6 +200,7 @@ function getDataSourceOptions(): DataSourceOptions {
       AddHighlightsToWrapped1794864319826,
       AuditLog1796569110701,
       RemovePolishLanguageSetting1796824946966,
+      QrAuthenticatorPointOfSale1796883099000,
     ],
     extra: {
       authPlugins: {

@@ -135,7 +135,7 @@ export default async function seedDatabase(beginDate?: Date, endDate?: Date): Pr
   const { stripeDeposits, stripeDepositTransfers } = await new DepositSeeder().seed(users);
   const writeOffs = await new WriteOffSeeder().seed();
   const { banners } = await new BannerSeeder().seed(users);
-  const qrAuthenticators = await new QRAuthenticatorSeeder().seed(users);
+  const qrAuthenticators = await new QRAuthenticatorSeeder().seed(pointsOfSale, users);
   const userNotificationPreferences = await new UserNotificationSeeder().seed(users);
 
   return {

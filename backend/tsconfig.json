@@ -1,7 +1,14 @@
 {
     "compilerOptions": {
         "target": "ES2023",
-        "module": "commonjs",
+        "module": "nodenext",
+        "strict": false,
+        "types": [
+            "node",
+            "express-swagger-generator",
+            "express-swaggerize-ui",
+            "swagger-model-validator"
+        ],
         "useDefineForClassFields": false,
         "noImplicitAny": true,
         "removeComments": true,
