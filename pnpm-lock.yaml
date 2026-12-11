@@ -174,8 +174,8 @@ catalogs:
       specifier: ^2.2.2
       version: 2.2.2
     '@openvue/themes':
-      specifier: 1.1.1
-      version: 1.1.1
+      specifier: 1.2.0
+      version: 1.2.0
     '@tailwindcss/vite':
       specifier: ^4.3.5
       version: 4.3.5
@@ -565,7 +565,7 @@ importers:
         version: 1.1.1(vue@3.5.46(typescript@5.9.3))
       '@openvue/themes':
         specifier: 'catalog:'
-        version: 1.1.1
+        version: 1.2.0
       '@stripe/stripe-js':
         specifier: ^8.5.3
         version: 8.11.0
@@ -737,7 +737,7 @@ importers:
         version: link:../../../packages/sudosos-client
       '@openvue/themes':
         specifier: 'catalog:'
-        version: 1.1.1
+        version: 1.2.0
       '@sudosos/sudosos-frontend-common':
         specifier: workspace:^
         version: link:../../lib/common
@@ -910,7 +910,7 @@ importers:
     dependencies:
       '@openvue/themes':
         specifier: 'catalog:'
-        version: 1.1.1
+        version: 1.2.0
       openvue:
         specifier: 'catalog:'
         version: 1.1.1(vue@3.5.46(typescript@5.9.3))
@@ -2121,8 +2121,8 @@ packages:
     resolution: {integrity: sha512-2dVYu9TjPb2E/11wqVwprB58HS5rAaThhrAFkDCrUv+NlCrwIF3MwHh+Pc7oP1cTlxfH1UNTzAjPftxyBH8DUA==}
     engines: {node: '>=12.11.0'}
 
-  '@openvue/themes@1.1.1':
-    resolution: {integrity: sha512-cwom9ZD1wT70KEobBOuZyHfI8tf50viYY12NCVvE28yWxzLNcp2aYZ1v3t+s380VEzmRmYE/unSmFifz671xew==}
+  '@openvue/themes@1.2.0':
+    resolution: {integrity: sha512-VdwFD3u0VrvqXRXAqMCQXbDxCLvOn3Tn6+4zq5heP/IFbTVg+AOdOoa1PqcQNB+ZTJuwVZSWb8GHaRkp4MfZPg==}
     engines: {node: '>=12.11.0'}
 
   '@oxc-parser/binding-android-arm-eabi@0.127.0':
@@ -10348,7 +10348,7 @@ snapshots:
     transitivePeerDependencies:
       - vue
 
-  '@openvue/themes@1.1.1':
+  '@openvue/themes@1.2.0':
     dependencies:
       '@openuxkit/styled': 1.0.0
       '@openuxkit/themes': 1.2.0
