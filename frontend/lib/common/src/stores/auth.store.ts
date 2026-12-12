@@ -50,6 +50,8 @@ interface AuthStoreState {
   organs: UserResponse[];
   token: string | null;
   acceptedToS: string | null;
+  // Only known right after a login or token refresh; it is not part of the JWT.
+  pinSet: boolean | null;
 }
 
 // The JWT embeds the backend's raw User entity, not the UserResponse DTO a real
@@ -63,6 +65,7 @@ export const useAuthStore = defineStore('auth', {
     token: null,
     organs: [],
     acceptedToS: null,
+    pinSet: null,
   }),
   getters: {
     getToken(): string | null {
@@ -87,6 +90,7 @@ export const useAuthStore = defineStore('auth', {
       setTokenInStorage(this.token, service.tokenKey);
       this.organs = organs;
       this.acceptedToS = acceptedToS;
+      this.pinSet = res.pinSet ?? null;
       if (this.acceptedToS === 'ACCEPTED') {
         const userStore = useUserStore();
         void userStore.fetchCurrentUserBalance(user.id, service);
@@ -247,6 +251,7 @@ export const useAuthStore = defineStore('auth', {
       this.token = null;
       this.organs = [];
       this.acceptedToS = null;
+      this.pinSet = null;
 
       clearTokenInStorage(tokenKey);
       useUserSettingsStore().clearSettings();

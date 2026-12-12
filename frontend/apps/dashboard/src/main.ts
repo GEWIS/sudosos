@@ -19,6 +19,7 @@ import Steps from 'openvue/steps';
 import 'primeicons/primeicons.css';
 import Select from 'openvue/select';
 import Checkbox from 'openvue/checkbox';
+import InputOtp from 'openvue/inputotp';
 import Tabs from 'openvue/tabs';
 import TabList from 'openvue/tablist';
 import ScrollPanel from 'openvue/scrollpanel';
@@ -102,6 +103,7 @@ app.component('Dialog', Dialog);
 // eslint-disable-next-line vue/no-reserved-component-names
 app.component('Select', Select);
 app.component('Checkbox', Checkbox);
+app.component('InputOtp', InputOtp);
 app.component('ScrollPanel', ScrollPanel);
 app.component('FileUpload', FileUpload);
 app.component('Toast', Toast);

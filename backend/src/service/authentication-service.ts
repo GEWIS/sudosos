@@ -69,6 +69,7 @@ export interface AuthenticationResult {
   organs: User[],
   token: string,
   acceptedToS: TermsOfServiceStatus,
+  pinSet: boolean,
 }
 
 /**
@@ -218,13 +219,14 @@ export default class AuthenticationService extends WithManager {
   public static asAuthenticationResponse(
     result: AuthenticationResult,
   ): AuthenticationResponse {
-    const { user, roles, organs, token, acceptedToS } = result;
+    const { user, roles, organs, token, acceptedToS, pinSet } = result;
     return {
       user: asUserResponse(user, true),
       organs: organs.map((organ) => asUserResponse(organ, false)),
       roles: roles.map((r) => r.name),
       token,
       acceptedToS,
+      pinSet,
       rolesWithPermissions: roles.map((r) => RBACService.asRoleResponse(r)),
     };
   }
@@ -568,11 +570,14 @@ export default class AuthenticationService extends WithManager {
     const roles = froles.filter((role) => role);
     const roleNames = roles.map((r) => r.name);
     const overrideMaintenance = await context.roleManager.can(roleNames, 'override', 'all', 'Maintenance', ['*']);
-    const contents = await this.makeJsonWebToken(user, roles, organs, overrideMaintenance, posId);
+    const [contents, pinSet] = await Promise.all([
+      this.makeJsonWebToken(user, roles, organs, overrideMaintenance, posId),
+      this.manager.exists(PinAuthenticator, { where: { userId: user.id } }),
+    ]);
     const finalSalt = salt || (await bcrypt.genSalt(AuthenticationService.BCRYPT_ROUNDS));
     const token = await context.tokenHandler.signToken(contents, finalSalt, expiry);
 
-    return { user: contents.user, roles, organs: contents.organs, token, acceptedToS: contents.acceptedToS };
+    return { user: contents.user, roles, organs: contents.organs, token, acceptedToS: contents.acceptedToS, pinSet };
   }
 
   public async compareHash(password: string, hash: string): Promise<boolean> {
