@@ -95,34 +95,33 @@ export default class AuthenticationSecureController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'authenticate', await PointOfSaleController.getRelation(req), 'User', ['pointOfSale']),
           handler: this.authenticatePointOfSale.bind(this),
+          // The POS device requests its own token while holding the buyer's
+          // lesser (posId) token.
+          restrictions: { lesser: true },
         },
       },
       '/qr/:sessionId/confirm': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.confirmQRCode.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/pin': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.pinLogin.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/nfc': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.nfcLogin.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/ean': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.eanLogin.bind(this),
-          restrictions: { lesser: false },
         },
       },
     };

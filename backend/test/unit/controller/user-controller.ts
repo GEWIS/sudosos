@@ -3460,4 +3460,71 @@ describe('UserController', (): void => {
       expect((res.body as UserResponse[]).length).to.be.at.most(1);
     });
   });
+
+  describe('Lesser token restrictions', () => {
+    /**
+     * Signs a lesser (posId) token for the given user id with roles that pass the
+     * RBAC policies, so the restriction middleware behaviour is exercised in
+     * isolation from authorization. The payload is a plain object: signToken
+     * JSON-stringifies it, and a loaded User entity can carry circular
+     * relations (e.g. currentFines) at this point in the suite.
+     */
+    const lesserToken = (userId: number): Promise<string> => ctx.tokenHandler.signToken(
+      { user: { id: userId } as User, roles: ['Super admin'], acceptedToS: TermsOfServiceStatus.ACCEPTED, posId: 1 },
+      '39',
+    );
+
+    it('should reject lesser tokens on the PIN reset endpoint', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .put(`/users/${ctx.users[1].id}/authenticator/pin`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ pin: '1000' } as UpdatePinRequest);
+      expect(res.status).to.equal(403);
+      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+    });
+
+    it('should reject lesser tokens on the key reset endpoint', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .post(`/users/${ctx.users[1].id}/authenticator/key`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(403);
+      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+    });
+
+    it('should reject lesser tokens on the local password endpoint', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .put(`/users/${ctx.users[1].id}/authenticator/local`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ password: 'P4ssword1!@' } as UpdateLocalRequest);
+      expect(res.status).to.equal(403);
+      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+    });
+
+    it('should allow lesser tokens for their own account on GET /users/{id}/transactions', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/transactions`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(200);
+    });
+
+    it('should reject lesser tokens for another account on GET /users/{id}/transactions', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[1].id}/transactions`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(403);
+      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts requests for your own account.');
+    });
+
+    it('should allow full tokens for another account on GET /users/{id}/transactions', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[1].id}/transactions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+    });
+  });
 });

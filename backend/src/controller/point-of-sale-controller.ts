@@ -87,6 +87,8 @@ export default class PointOfSaleController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'PointOfSale', ['*']),
           handler: this.returnAllPointsOfSale.bind(this),
+          // The POS loads its catalog with the buyer's lesser (posId) token.
+          restrictions: { lesser: true },
         },
         POST: {
           body: { modelName: 'CreatePointOfSaleRequest' },

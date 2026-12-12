@@ -33,10 +33,19 @@ import log4js from 'log4js';
 
 export interface TokenRestrictions {
   /**
-   * Whether the token has "less" rights compared to a full access token. True by default.
-   * A token is considered "lesser" if it has a posId property set.
+   * Whether lesser tokens are accepted on this endpoint. A token is considered
+   * "lesser" if it has a posId property set (PIN/NFC/EAN login at a point of
+   * sale). Endpoints must explicitly opt in with `lesser: true`; the default
+   * is to reject lesser tokens.
    */
   lesser: boolean;
+
+  /**
+   * Whether lesser tokens are restricted to the user identified by the `id`
+   * path parameter (their own account). Only meaningful together with
+   * `lesser: true`; full tokens are unaffected.
+   */
+  own: boolean;
 
   /**
    * Whether the TOS should be accepted to access this endpoint. True by default.
@@ -66,7 +75,7 @@ export default class RestrictionMiddleware {
    * @param next - the express next function to continue processing of the request.
    */
   public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
-    const { lesser, acceptedTOS, availableDuringMaintenance } = this.restrictionsImpl();
+    const { lesser, own, acceptedTOS, availableDuringMaintenance } = this.restrictionsImpl();
 
     try {
       const maintenance = await ServerSettingsStore.getSettingFromDatabase('maintenanceMode') as ISettings['maintenanceMode'];
@@ -86,8 +95,19 @@ export default class RestrictionMiddleware {
       return;
     }
 
-    if ((lesser !== undefined && !lesser) && req.token.posId) {
+    // Default-deny: a token that carries a posId ("lesser" token, minted by PIN/NFC/EAN
+    // login at a point of sale) is only accepted on endpoints that explicitly opt in via
+    // `restrictions: { lesser: true }`. Endpoints without a lesser opt-in reject such
+    // tokens so a PIN-derived token can never be used as a full member identity.
+    if (!lesser && req.token.posId) {
       res.status(403).end('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+      return;
+    }
+
+    // Lesser tokens may only act on their own account: the `id` path parameter
+    // must reference the user the token was minted for. Full tokens are unaffected.
+    if (own && req.token.posId && Number(req.params.id) !== req.token.user.id) {
+      res.status(403).end('You have a lesser token, but this endpoint only accepts requests for your own account.');
       return;
     }
 
