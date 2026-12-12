@@ -41,14 +41,14 @@ No `.editorconfig` or `.prettierrc` under `frontend/`. Prettier config is the ro
 
 ### Type Checking
 
-Type-check **specific apps only**, not the root:
+Type-check through each package's `type-check` script, not the root. Build the client and libraries first, or `@gewis/sudosos-client` does not resolve and every API type turns into an error:
 
 ```bash
 # ✅ Correct
-pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json
-pnpm --filter @sudosos/point-of-sale exec vue-tsc --noEmit -p tsconfig.app.json
+pnpm frontend:build-libs
+pnpm frontend:type-check   # dashboard, POS, lib/common, lib/themes
 
-# ❌ Wrong — lib/common has pre-existing errors not checked by build
+# ❌ Wrong — not a project, and skips the per-package tsconfigs
 tsc --noEmit
 ```
 

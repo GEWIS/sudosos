@@ -33,23 +33,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - name: Prettier check
-        run: pnpm run format
-      - name: Build client + libraries (lint configs need built dist)
-        run: |
-          pnpm --filter @gewis/sudosos-client build
-          pnpm --filter @sudosos/themes build
-          pnpm --filter @sudosos/sudosos-frontend-common build
-      - name: Lint all frontend workspaces
-        run: pnpm run frontend:lint
       - name: Install Playwright browser for Storybook tests
         run: pnpm --filter sudosos-dashboard exec playwright install --with-deps chromium
+      - name: Format, lint, type-check and test (same as pnpm check)
+        run: pnpm run check:frontend
       - name: Build Storybook
         run: pnpm --filter sudosos-dashboard build-storybook
-      - name: Run Storybook tests
-        run: pnpm --filter sudosos-dashboard test
       - name: Build apps
         run: pnpm run frontend:build
-      - name: i18n translation consistency
-        working-directory: frontend
-        run: node scripts/check-translations.js

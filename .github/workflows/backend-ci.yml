@@ -33,6 +33,7 @@ jobs:
       - name: No stray lockfiles
         run: '! (find . -name yarn.lock -o -name package-lock.json | grep -v node_modules | grep .)'
       - run: pnpm run backend:lint
+      - run: pnpm run backend:type-check
 
   build:
     needs: [lint]
