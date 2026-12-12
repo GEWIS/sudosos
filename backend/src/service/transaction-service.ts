@@ -24,7 +24,7 @@
  * @module transactions
  */
 
-import { EntityManager, In, IsNull, SelectQueryBuilder } from 'typeorm';
+import { EntityManager, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
 import dinero from 'dinero.js';
 import { RequestWithToken } from '../middleware/token-middleware';
 import {
@@ -1044,6 +1044,37 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Standard relation tree for loading a full `Transaction` entity via `find`/`findOne`.
+   * @param options - Optional extra relations to load
+   */
+  public static getRelations(options?: { includeInvoice?: boolean }): FindOptionsRelations<Transaction> {
+    return {
+      from: true,
+      createdBy: true,
+
+      subTransactions: {
+        to: true,
+
+        subTransactionRows: {
+          ...(options?.includeInvoice ? { invoice: true } : {}),
+          product: {
+            product: true,
+            vat: true,
+          },
+        },
+
+        container: {
+          container: true,
+        },
+      },
+
+      pointOfSale: {
+        pointOfSale: true,
+      },
+    };
+  }
+
+  /**
    * Gets a single transaction from the database by id
    * @param {integer} id - the id of the requested transaction
    * @returns {Transaction.model} - the requested transaction transaction
@@ -1051,29 +1082,7 @@ export default class TransactionService extends WithManager {
   public async getSingleTransaction(id: number): Promise<Transaction | undefined> {
     const transaction = await this.manager.findOne(Transaction, {
       where: { id },
-      relations: {
-        from: true,
-        createdBy: true,
-
-        subTransactions: {
-          to: true,
-
-          subTransactionRows: {
-            product: {
-              product: true,
-              vat: true,
-            },
-          },
-
-          container: {
-            container: true,
-          },
-        },
-
-        pointOfSale: {
-          pointOfSale: true,
-        },
-      },
+      relations: TransactionService.getRelations(),
       withDeleted: true,
     });
 

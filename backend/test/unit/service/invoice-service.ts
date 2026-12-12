@@ -1123,4 +1123,64 @@ describe('InvoiceService', () => {
       );
     });
   });
+
+  describe('getEligibleTransactions', () => {
+    it('should exclude already-invoiced transactions and return only uninvoiced ones', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const transactionRequests: TransactionRequest[] =
+            await createTransactionRequest(debtor.id, creditor.id, 3);
+          const { transactions } = await requestToTransaction(transactionRequests);
+
+          const toInvoice = transactions.slice(0, 2);
+          const uninvoiced = transactions[2];
+
+          const createInvoiceRequest: CreateInvoiceParams = {
+            city: 'city',
+            country: 'country',
+            postalCode: 'postalCode',
+            street: 'street',
+            reference: 'BAC-42',
+            byId: creditor.id,
+            addressee: 'Addressee',
+            description: 'Description',
+            forId: debtor.id,
+            date: new Date(),
+            transactionIDs: toInvoice.map((t) => t.tId),
+            amount: {
+              amount: toInvoice.reduce((acc, curr) => acc + curr.amount, 0),
+              currency: 'EUR',
+              precision: 2,
+            },
+          };
+
+          await AppDataSource.manager.transaction(async (manager) => {
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+          });
+
+          const eligible = await new InvoiceService().getEligibleTransactions({
+            forId: debtor.id,
+          });
+
+          expect(eligible).to.not.equal(false);
+          const eligibleIds = (eligible as TransactionResponse[]).map((t) => t.id);
+          expect(eligibleIds).to.deep.equal([uninvoiced.tId]);
+        },
+      );
+    });
+
+    it('should return an empty array when the user has no transactions', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(1),
+        async (debtor: User) => {
+          const eligible = await new InvoiceService().getEligibleTransactions({
+            forId: debtor.id,
+          });
+
+          expect(eligible).to.deep.equal([]);
+        },
+      );
+    });
+  });
 });
