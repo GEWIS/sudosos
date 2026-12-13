@@ -125,7 +125,6 @@
         "rank": "number {rank}",
         "title": "Your organs",
         "summary": "{turnover} from {transactions}",
-        "topShare": "You were in their {top} of sellers!",
         "totals": "You rang up {transactions} for {customers}, good for {turnover}.",
         "transactions": "{count} transaction | {count} transactions",
         "customers": "{count} customer | {count} customers"

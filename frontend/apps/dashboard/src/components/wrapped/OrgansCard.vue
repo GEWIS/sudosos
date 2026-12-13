@@ -15,7 +15,6 @@
         </template>
       </i18n-t>
       <i18n-t
-        v-if="organ.ordinalTurnoverCreated < PODIUM"
         :aria-hidden="step < 2"
         class="text-4xl mb-4 fade-slide"
         keypath="components.wrapped.organs.sellerRank"
@@ -26,18 +25,6 @@
           <span class="mark font-bold">
             {{ t('components.wrapped.organs.rank', { rank: organ.ordinalTurnoverCreated + 1 }) }}
           </span>
-        </template>
-      </i18n-t>
-      <i18n-t
-        v-else-if="topShare <= 50"
-        :aria-hidden="step < 2"
-        class="text-4xl mb-4 fade-slide"
-        keypath="components.wrapped.organs.topShare"
-        scope="global"
-        tag="h1"
-      >
-        <template #top>
-          <span class="mark font-bold">{{ t('components.wrapped.top', { percentile: topShare }) }}</span>
         </template>
       </i18n-t>
       <i18n-t
@@ -62,7 +49,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { WrappedOrganMemberResponse } from '@gewis/sudosos-client';
 import WrappedConfetti from '@/components/wrapped/WrappedConfetti.vue';
@@ -79,10 +65,6 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-
-const PODIUM = 3;
-
-const topShare = computed(() => Math.ceil(((props.organ.ordinalTurnoverCreated + 1) / props.organ.sellerCount) * 100));
 
 const { step } = useCardReveal(() => props.active, [500, 1500, 800]);
 </script>

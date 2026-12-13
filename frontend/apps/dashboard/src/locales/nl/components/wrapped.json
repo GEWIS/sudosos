@@ -125,7 +125,6 @@
         "rank": "nummer {rank}",
         "title": "Je organen",
         "summary": "{turnover} uit {transactions}",
-        "topShare": "Je zat in hun {top} van verkopers!",
         "totals": "Je sloeg {transactions} aan voor {customers}, goed voor {turnover}.",
         "transactions": "{count} transactie | {count} transacties",
         "customers": "{count} klant | {count} klanten"
