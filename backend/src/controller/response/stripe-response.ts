@@ -50,6 +50,30 @@ export interface StripePaymentIntentResponse extends BaseResponse {
 }
 
 /**
+ * @typedef {object} StripeDepositLimitResponse
+ * @property {string} code.required - enum:AMOUNT_TOO_LOW,AMOUNT_TOO_HIGH - Violated top-up limit
+ * @property {string} error.required - Description of the limit violation
+ */
+export interface StripeDepositLimitResponse {
+  code: 'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH';
+  error: string;
+}
+
+/**
+ * @typedef {object} StripeDepositReceiptResponse
+ * @property {integer} id.required - Deposit ID returned by deposit
+ * @property {DineroObjectResponse} amount.required - Requested deposit amount
+ * @property {string} status.required - enum:PENDING,PROCESSING,POSTED,FAILED,CANCELLED - Only POSTED confirms credit
+ * @property {integer} transferId.required - Verified credit ID, null unless POSTED - json:{"nullable":true}
+ */
+export interface StripeDepositReceiptResponse {
+  id: number;
+  amount: DineroObjectResponse;
+  status: 'PENDING' | 'PROCESSING' | 'POSTED' | 'FAILED' | 'CANCELLED';
+  transferId: number | null;
+}
+
+/**
  * @typedef {allOf|BaseResponse} StripePaymentIntentStatusResponse
  * @property {integer} state.required - State of the Stripe deposit: 1 (CREATED), 2 (PROCESSING), 3 (SUCCEEDED), 4 (FAILED), 5 (CANCELLED) - json:{"enum":[1,2,3,4,5],"x-enum-varnames":["CREATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED"]}
  */

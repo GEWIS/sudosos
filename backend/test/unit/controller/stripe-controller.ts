@@ -200,6 +200,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
 
       expect(res.status).to.equal(422);
       expect(res.body).to.deep.equal({
+        code: 'AMOUNT_TOO_LOW',
         error: 'Top-up amount is too low',
       });
     });
@@ -211,6 +212,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
 
       expect(res.status).to.equal(422);
       expect(res.body).to.deep.equal({
+        code: 'AMOUNT_TOO_HIGH',
         error: 'Top-up amount is too high',
       });
     });
