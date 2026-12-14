@@ -200,7 +200,7 @@ export default class StripeService extends WithManager {
    * @param stripeId
    */
   public async getPaymentIntent(stripeId: string): Promise<StripePaymentIntent | null> {
-    return this.manager.getRepository(StripePaymentIntent).findOne({ where: { stripeId } });
+    return this.manager.getRepository(StripePaymentIntent).findOne({ where: { stripeId }, relations: { deposit: { transfer: true } } });
   }
 
   /**
@@ -288,14 +288,17 @@ export default class StripeService extends WithManager {
     if (!paymentIntent.deposit) throw new Error('Given paymentIntent does not have a deposit');
     if (paymentIntent.deposit.transfer) throw new Error('Given paymentIntent\'s deposit already has a transfer attached');
 
-    paymentIntent.deposit.transfer = await new TransferService(this.manager).createTransfer({
+    const transfer = await new TransferService(this.manager).createTransfer({
       amount: paymentIntent.amount.toObject(),
       toId: paymentIntent.deposit.to.id,
       description: paymentIntent.stripeId,
       fromId: undefined,
     });
 
-    await this.manager.save(paymentIntent.deposit);
+    // Another delivery may have settled the deposit since we read it. Roll back the losing transfer.
+    const { affected } = await this.manager.update(StripeDeposit, { id: paymentIntent.deposit.id, transfer: IsNull() }, { transfer });
+    if (affected !== 1) throw new Error('Deposit already settled');
+    paymentIntent.deposit.transfer = transfer;
   }
 
   /**
