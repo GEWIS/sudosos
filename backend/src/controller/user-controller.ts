@@ -369,11 +369,14 @@ export default class UserController extends BaseController {
       },
       '/:id(\\d+)/financialmutations': {
         GET: {
-          policy: async (req) => this.roleManager.can(
-            req.token.roles, 'get', UserController.getRelation(req), 'Transfer', ['*'],
-          ) && this.roleManager.can(
-            req.token.roles, 'get', UserController.getRelation(req), 'Transaction', ['*'],
-          ),
+          policy: async (req) => {
+            const relation = UserController.getRelation(req);
+            const [canGetTransfers, canGetTransactions] = await Promise.all([
+              this.roleManager.can(req.token.roles, 'get', relation, 'Transfer', ['*']),
+              this.roleManager.can(req.token.roles, 'get', relation, 'Transaction', ['*']),
+            ]);
+            return canGetTransfers && canGetTransactions;
+          },
           handler: this.getUsersFinancialMutations.bind(this),
         },
       },
