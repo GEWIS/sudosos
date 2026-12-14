@@ -50,8 +50,8 @@ jobs:
         run: pnpm check
       - name: Build wallet, pos, and backoffice apps
         run: pnpm build:apps
-      - name: Run isolated E2E verification harness
-        run: pnpm verify smoke/harness
+      - name: Verify smoke and all app slices
+        run: pnpm verify
       - name: Upload verification proof artifacts
         if: always()
         uses: actions/upload-artifact@v4
