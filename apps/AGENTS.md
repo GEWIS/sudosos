@@ -33,7 +33,7 @@ pnpm --filter @sudosos/ui storybook
 ## Engineering defaults
 
 - Golden reference slice: `apps/wallet/src/features/session/` and `packages/api/src/domains/auth.ts`.
-- Visual design system: [docs/design/DESIGN.md](../docs/design/DESIGN.md) (tokens, `Keep / Evolve / Drop`, mobile wallet, 6-state POS machine, and backoffice workbench).
+- Read the [design charter](../docs/design/DESIGN.md) for app density, shared UI conventions and visual review. Keep screen-specific decisions in the slice spec.
 - Feature layout: `src/features/<slice>/{routes.tsx, locales/{en,nl}.json, hooks/{use*.ts,*.pure.ts}, components/, views/}`.
 - Forms: `react-hook-form` + `@hookform/resolvers/zod` + `zod`.
 - Client state: TanStack Router search params for table filters/pagination; small Context hooks for session/POS cart/terminal FSM. No store libraries.

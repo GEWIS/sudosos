@@ -1,48 +1,49 @@
-# SudoSOS Design Charter
+# SudoSOS design charter
 
-Guiding visual and interaction principles for `apps/wallet`, `apps/pos`, `apps/backoffice`, and `packages/ui`.
-Exact tokens, radii, spacing, and component anatomy live in `packages/ui` and Storybook (never duplicate pixel specs here, and never read legacy `frontend/` code).
+Start with the task. Who is using this screen, what do they need to know before acting, and what would a mistake cost? Use those answers to choose the layout. The [slice spec](../../specs/) owns screen content, defaults, business rules and acceptance scenarios. The [UI package](../../packages/ui/) and its Storybook stories own tokens, sizing and component behavior.
 
-## 1. The 3-App Muscle-Memory Freedom Gradient
+## Choose density by context
 
-Different apps carry very different user-friction budgets. Choose how much to preserve vs redesign based on who uses the app and how often:
+| App | Design for | Tradeoff |
+| --- | --- | --- |
+| Wallet | One-handed use on a phone, often for a quick check | Put the answer and the next action within easy reach. Keep secondary tasks out of the way. On desktop, limit reading width unless the task benefits from comparison. |
+| POS | Repeated taps at a busy till | Preserve familiar positions and large touch targets. Keep the operator's context visible. When a state changes, explain what is blocked without moving the controls under someone's finger. |
+| Backoffice | Frequent keyboard use and comparison across many records | Use the available width. Align columns, keep filters and selection in context, and preserve the user's place on return. Redesign freely when it saves work. |
 
-- **`apps/pos` (Highest friction -> Preserve muscle memory, upgrade reliability):**
-  Used daily on autopilot at the bar and canteen by dozens of members. Keep spatial muscle memory intact: the floating kiosk sheet over the sweeping diagonal brand wave, familiar PIN/E-number touch keypad layout, left product grid with category/promo accent strips, right order rail (`Order for`, recent purchases, total, balance after purchase), and prominent bottom-right Checkout + Lock controls. Focus changes on making the underlying state machine explicit and unambiguous: clear buyer-search ("Buy as") drawer, unmistakable `18+` alcohol lock and inactive/debt alerts, visible Stripe Terminal payment states, and instant touch feedback.
-- **`apps/wallet` (Low friction -> Optimize ruthlessly for the 99.9% job):**
-  Members open the wallet almost exclusively on their phone to check their balance and top up. As long as balance and top-up are immediate, unmistakable, and thumb-friendly (with activity and payment links cleanly reachable), keep the surface calm, minimal, and free of chrome. Show the common path first (tactile preset amounts + primary top-up CTA) and keep advanced options (custom amount, details) one level deeper.
-- **`apps/backoffice` (Maximum freedom -> Optimize for ~5 power users):**
-  Only a handful of treasurers and admins use backoffice regularly, so carry zero legacy UI baggage. Prioritize desktop task clarity, domain-grouped sidebar navigation (replacing legacy topbar dropdowns), dense URL-synced tables, keyboard efficiency, and a topbar `"Go to Wallet"` link sharing the same-origin session.
+For example, an invoice queue should let a treasurer compare due dates and totals down a column. A card per invoice would make that harder. At narrow widths, keep the identifying fields and actions visible and move secondary fields into details.
 
-## 2. Brand & Surface Invariants
+## Group by task
 
-- **Recognizably GEWIS & SudoSOS:** Full-width brand topbar carrying the `SudoSOS` wordmark and vertical GEWIS crest, locale and light/dark controls, slim GEWIS footer on public/member pages, and playful beer-mug personality on `/login`.
-- **8 GEWIS themes in light and pitch-dark:** All UI code uses semantic Tailwind v4 tokens from `@sudosos/ui` (raw hex colors are banned by ESLint). Dark mode uses neutral pitch-dark charcoal surfaces rather than blue-tinted slate so GEWIS crimson and all 7 alternate themes stay sharp. Every theme must maintain WCAG AA (`>= 4.5:1`) contrast in both light and dark modes.
-- **Section rhythm:** Elevated cards with uppercase brand-accent section labels establish scannable hierarchy across wallet and backoffice without heavy borders or decorative boxes.
+- Give the page a clear heading. Make the most important value or decision easy to find before adding labels, badges or supporting copy.
+- Use cards for distinct groups of work. Align adjacent edges and match padding, outlines and corner radii. Use less space within a group than between groups. Separate rows with spacing or fine rules, not nested cards.
+- Give each task one primary action. Reveal less common controls when needed, but keep consequences, restrictions and recovery visible. Remove copy and decoration that repeat information. Use a badge only when it helps someone scan for a meaningful distinction.
 
-## 3. Interaction, Typography & Craft
+## Share a visual language
 
-- **Optical typography:** Default to the platform system UI font stack with optical sizing, tighter leading and slightly negative tracking on large display headings/balances, neutral tracking on body copy, and mandatory `tabular-nums` on every currency amount, quantity, and table number (via `@sudosos/ui` `<Money />`).
-- **Response on press:** Interactive controls (buttons, preset tiles, keypad keys, product tiles, tabs) acknowledge pointer-down immediately (`:active` compression) rather than waiting for release.
-- **Spatial consistency & restraint:** Sheets and drawers enter and dismiss along symmetric paths with critically damped spring motion; reserve bounce for physical momentum. Use translucent materials sparingly where content scrolls underneath (such as mobile bottom bars).
-- **Accessible by default:** Every component honors `prefers-reduced-motion` (cross-fade instead of slide/scale), `prefers-reduced-transparency` (solid fallback), keyboard focus rings, touch-sized hit targets (especially on mobile wallet and POS), and state cues that never rely on color alone.
+- Use the SudoSOS wordmark and official GEWIS crest in the app shell. Keep navigation and utilities predictable. Use the shared brand assets rather than redrawing them.
+- Compose `@sudosos/ui` before adding components. Keep single-use compositions in the feature. When another slice needs the same behavior, extract it into the UI package with Storybook interaction and accessibility coverage.
+- Use semantic Tailwind tokens across all eight GEWIS themes, in light and neutral charcoal dark modes. Reserve brand emphasis for navigation and primary actions. A negative value is not an error. Pair status color with understandable text, never a raw enum or color alone.
+- Use the system font, tighter tracking for large headings and normal tracking for body copy. Format currency with `Money`. Keep signs and units readable, use tabular digits and right-align comparable figures.
 
-## 4. Anti-Slop Rules
+## Make state changes clear
 
-- **Cut filler copy:** Remove any subtitle, status line, helper badge, or kicker that restates its heading or changes no user decision.
-- **Semantic data over raw database values:** Never display raw `true`/`false` booleans or raw enum names (`LOCAL_ADMIN`, `INVOICE`) in tables; render human-readable `<Badge />` pills and formatted `<Money />`.
-- **No mobile clipping:** Narrow viewports must never slice tables or tabs horizontally; adapt narrow lists into stacked touch-friendly rows or drawers.
-- **Compose `@sudosos/ui`:** If two slices need the same visual primitive (money formatting, page header, empty state, tabs, select, shell, toast), build and Storybook-test it once in `packages/ui` rather than hand-styling ad-hoc Tailwind stacks in features.
+- Acknowledge a press immediately. Show progress while work is pending and prevent accidental repeats. Keep motion brief and respect reduced motion and transparency preferences.
+- Distinguish loading, empty, stale and failed states. Never replace unknown data with zero. Explain how to recover without discarding user input.
+- Show success only when the system confirms it. If the result is already unmistakable, avoid a duplicate banner. Announce important changes to assistive technology.
 
-## 5. Visual References (`docs/design/references/`)
+## Review before handoff
 
-Curated screenshots from synthetic dev data, matched to the 3-app Freedom Gradient. These replace any need for slice agents to inspect legacy `frontend/` code:
+Walk through the main task and a failure path at the intended device size and a narrower width. Check long Dutch and English labels, realistic data, empty states, keyboard order, visible focus, touch targets and focus return. Check WCAG AA contrast in both modes. Record what you tested, any gaps and why a departure from a shared pattern helps this task.
 
-| Reference | App | How to use it |
-|---|---|---|
-| [pos-select.png](./references/pos-select.png) | `pos` | **Preserve spatial muscle memory** (full-brand red splash + beer-mug mark for till pairing/selection). |
-| [pos-unlock.png](./references/pos-unlock.png) | `pos` | **Preserve spatial muscle memory** (floating white kiosk sheet over sweeping diagonal brand wave + touch PIN keypad layout). |
-| [pos-checkout.png](./references/pos-checkout.png) | `pos` | **Preserve spatial muscle memory** (left product grid with top accent strip + right receipt rail + bottom-right Checkout/Lock); upgrade the underlying state machine and buyer-search drawer. |
-| [wallet-login.png](./references/wallet-login.png) | `wallet` | **Brand mood only** (playful beer-mug personality, GEWIS crest, slim footer); do not clone the legacy two-screen `/login` + `/local` split. |
-| [wallet-home-dark.png](./references/wallet-home-dark.png) | `wallet` | **Brand mood only** (neutral pitch-dark charcoal surfaces, crimson topbar, uppercase red section labels, prominent hero balance). |
-| *(none)* | `backoffice` | **Zero legacy references.** Redesign freely from this charter and `@sudosos/ui` Storybook (domain sidebar, semantic `Badge` pills, URL-synced tables). |
+### POS screen sizes
+
+Design for the **1280 x 1024** till (5:4) and check the **1333 x 800** Galaxy Tab S6 Lite viewport. These are landscape CSS pixels. The shorter tablet has more width but less room for rows. Keep the order total and primary controls reachable without scrolling the whole page. Scroll long lists within their own area.
+
+Put POS journeys in `e2e/specs/pos/`. `pnpm verify` runs each one under both touch-enabled Chromium profiles. Use the project viewport, not a per-test resize. Capture the visible viewport at CSS scale and include the project name in proof filenames.
+
+## Visual references
+
+Use these synthetic examples instead of inspecting legacy `frontend/`. They illustrate specific decisions, not templates for new slices.
+
+- **POS:** Compare [all 18 states at both sizes](./references/pos/README.md). Start with [member checkout](./references/pos/1280x1024/pos-checkout.png) and [guest checkout](./references/pos/1280x1024/pos-guest-checkout.png). Preserve familiar keypad, product grid, order rail and action positions.
+- **Wallet:** [Login](./references/wallet-login.png) and [dark home](./references/wallet-home-dark.png) show brand personality and contrast. Follow the relevant slice spec for layout and behavior.

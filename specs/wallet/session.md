@@ -85,6 +85,12 @@ The QR link `${URL}/auth/qr/confirm?sessionId=<uuid>` and the reset link `${URL}
   - Non-GEWIS `POST /authentication/LDAP` and `POST /authentication/key` (API integrations).
   - Backend fixes for B3, B5, B7-B10 (Section 7); this slice only flags them.
 
+### Wallet sign-in and shell
+
+- Lead with the large beer mug and GEWIS sign-in. Let the background mugs fall slowly or stay still under reduced motion. Reveal the local form with a short fade. Keep password recovery inside it. If GEWIS sign-in is unavailable, show the form immediately unless maintenance blocks login.
+- Keep the wordmark, crest and sign-out action in the signed-in topbar. The home heading identifies the member. Keep the full signed-in identity accessible without repeating the greeting.
+- The slim footer shows the copyright symbol, current year, GEWIS and a Contact dialog. Include the Terms of Service link only where the route permits it.
+
 ## 3. User Stories
 
 Each story maps 1-to-1 to a test in `e2e/specs/wallet/session.spec.ts` (`S<n>` in the test title). **S1-S4 are required for Stage B.** S5-S17 cover the other session flows and failure cases.
