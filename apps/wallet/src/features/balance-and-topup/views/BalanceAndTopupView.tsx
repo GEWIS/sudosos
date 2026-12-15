@@ -62,7 +62,7 @@ function Wallet({ id }: { id: number }) {
           {balance.isPending ? <p role="status">{t('loading')}</p> : null}
           {amount && supported(amount) ? (
             <Money
-              className="text-[clamp(2rem,11vw,3.5rem)] font-semibold text-foreground sm:text-[3.5rem]"
+              className="text-[clamp(2.75rem,13vw,4rem)] font-semibold text-foreground sm:text-[4rem]"
               data-testid="balance"
               cents={amount.amount}
               variant="hero"
