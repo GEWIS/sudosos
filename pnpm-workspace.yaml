@@ -80,6 +80,7 @@ catalog:
   '@storybook/addon-a11y': ^10.6.10
   '@storybook/addon-docs': ^10.6.10
   '@vitest/browser-playwright': ^5.1.2
+  '@vitest/coverage-v8': ^5.1.2
   playwright: ^1.65.2
   '@playwright/test': ^1.65.2
   typescript-eslint: ^8.75.0

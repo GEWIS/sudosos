@@ -21,7 +21,8 @@
     "frontend:lint": "pnpm --filter './frontend/**' lint",
     "frontend:build": "pnpm --filter @gewis/sudosos-client build && pnpm --filter './frontend/**' build",
     "check:ledger": "node --test scripts/check-backend-issues.test.mjs && node scripts/check-backend-issues.mjs",
-    "check": "pnpm check:ledger && pnpm --filter './packages/*' --filter '!@gewis/sudosos-client' --filter './apps/*' --filter '@sudosos/e2e' typecheck && pnpm --filter './packages/*' --filter '!@gewis/sudosos-client' --filter './apps/*' --filter '@sudosos/e2e' lint && pnpm --filter './packages/*' --filter '!@gewis/sudosos-client' --filter './apps/*' test",
+    "check": "pnpm check:ledger && pnpm --filter './packages/*' --filter '!@gewis/sudosos-client' --filter './apps/*' --filter '@sudosos/e2e' typecheck && pnpm --filter './packages/*' --filter '!@gewis/sudosos-client' --filter './apps/*' --filter '@sudosos/e2e' lint && pnpm test:apps",
+    "test:apps": "vitest run --coverage",
     "generate:api": "pnpm --filter sudosos-backend swagger && pnpm --filter @sudosos/api gen",
     "scenario": "pnpm --filter sudosos-backend run -s scenario",
     "verify": "node scripts/verify.mjs",
@@ -42,11 +43,13 @@
     "@commitlint/config-conventional": "^20.3.0",
     "@gewis/prettier-config": "^2.2.2",
     "@gewis/release-config": "^2.4.0",
+    "@vitest/coverage-v8": "catalog:",
     "concurrently": "^9.2.5",
     "husky": "^9.1.7",
     "lint-staged": "^16.2.7",
     "prettier": "^3.10.2",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "vitest": "catalog:"
   },
   "lint-staged": {
     "frontend/**/*": "prettier --write --ignore-unknown"

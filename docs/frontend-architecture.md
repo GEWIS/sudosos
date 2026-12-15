@@ -114,6 +114,8 @@ pnpm check
 
 Runs in order across all new workspaces (`packages/{api,auth,ui,i18n,eslint-config}` and `apps/{wallet,pos,backoffice}`): `tsc --noEmit` -> ESLint (all 9 deslop rules) -> Vitest unit/hook/i18n tests -> Storybook interaction + a11y tests (`packages/ui`).
 
+The tests run once from the root `vitest.config.mts` (`pnpm test:apps`), which writes one coverage report to `coverage/`. On PRs to `next`, Apps CI posts that coverage per package and per changed file, against the latest `next` run.
+
 ### Level 3: Verification (User Stories + Backend-Asserted Playwright + Storybook)
 - **Storybook in `packages/ui` (+ complex widgets):** Every `@sudosos/ui` primitive ships stories across light/dark and GEWIS themes, verified via `@storybook/addon-vitest` and `@storybook/addon-a11y`. Complex stateful widgets (POS keypad, fine-round stepper) add focused stories; thin CRUD views rely on Playwright.
 - **Behavioral Playwright specs (`e2e/`):**
