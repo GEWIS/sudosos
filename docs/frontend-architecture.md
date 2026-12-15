@@ -83,6 +83,7 @@ Following `deslop-repo`, enforce rules as high on the ladder as possible before 
 - **No store libraries:** no Pinia, Redux, or Zustand anywhere in `apps/` or `packages/`.
 - **One API layer:** `@sudosos/api` owns the HTTP client, token refresh (`Set-Authorization`), typed error normalization, and all TanStack Query hooks (with `staleTime: 0` on financial/POS queries).
 - **One UI kit:** `@sudosos/ui` exports strictly typed, accessible `shadcn/ui` + Radix + TanStack Table primitives styled solely with Tailwind v4 theme tokens.
+- **One motion language:** overlays in `@sudosos/ui` open on a critically damped spring (`ease-spring`, no overshoot) from their trigger and close along the same path in 150 ms (`ease-exit`); selects close at once so a quick reopen never loses a key. Reduced motion swaps all of it for a 120 ms fade. Tokens and keyframes live in `packages/ui/src/themes/tokens.css`.
 - **One form stack:** `react-hook-form` + `@hookform/resolvers/zod` + `zod` everywhere.
 - **Explicit client-state hooks:**
   - `useSession()` (`@sudosos/api`): JWT, decoded user/organs, `can(action, relation, resource, attr)`, login/logout.

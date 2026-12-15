@@ -1,4 +1,4 @@
-import { ChevronDown, Languages, Menu, Moon, Sun } from 'lucide-react';
+import { ChevronDown, Languages, Menu, Moon, Sun, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { setColorMode, useColorMode, type ColorMode } from '../themes/theme';
@@ -44,7 +44,10 @@ export interface AppMenuProps {
   className?: string;
 }
 
-const topbarButton = 'min-h-11 text-inherit hover:bg-white/10 data-[state=open]:bg-white/10';
+const topbarButton = 'group min-h-11 text-inherit hover:bg-white/10 data-[state=open]:bg-white/10';
+
+// Icon swaps are transitions, not keyframes, so a quick reopen reverses them from where they are.
+const iconMotion = 'transition-[opacity,rotate,scale] duration-(--duration-spring) ease-spring';
 
 function isColorMode(value: string): value is ColorMode {
   return value === 'light' || value === 'dark';
@@ -108,7 +111,7 @@ export function AppMenu({
                 <span aria-hidden="true" className="max-w-48 truncate">
                   {userName}
                 </span>
-                <ChevronDown aria-hidden="true" className="size-4" />
+                <ChevronDown aria-hidden="true" className={cn(iconMotion, 'size-4 group-data-[state=open]:rotate-180')} />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>{accountItems}</DropdownMenuContent>
@@ -118,7 +121,20 @@ export function AppMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button aria-label={labels.menu} className={cn(topbarButton, 'w-11 px-0 sm:hidden')} variant="ghost">
-            <Menu aria-hidden="true" className="size-5" />
+            <span aria-hidden="true" className="relative size-5">
+              <Menu
+                className={cn(
+                  iconMotion,
+                  'absolute inset-0 size-5 group-data-[state=open]:rotate-90 group-data-[state=open]:scale-75 group-data-[state=open]:opacity-0',
+                )}
+              />
+              <X
+                className={cn(
+                  iconMotion,
+                  'absolute inset-0 size-5 -rotate-90 scale-75 opacity-0 group-data-[state=open]:rotate-0 group-data-[state=open]:scale-100 group-data-[state=open]:opacity-100',
+                )}
+              />
+            </span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-64">
