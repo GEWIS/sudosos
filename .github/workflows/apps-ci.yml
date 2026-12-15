@@ -8,6 +8,7 @@ on:
       - 'packages/**'
       - 'e2e/**'
       - 'scripts/verify.mjs'
+      - 'scripts/publish-proof.mjs'
       - 'backend/cli/scenario.ts'
       - 'tsconfig.react.json'
       - 'pnpm-lock.yaml'
@@ -23,6 +24,7 @@ on:
       - 'packages/**'
       - 'e2e/**'
       - 'scripts/verify.mjs'
+      - 'scripts/publish-proof.mjs'
       - 'backend/cli/scenario.ts'
       - 'tsconfig.react.json'
       - 'pnpm-lock.yaml'
@@ -35,6 +37,9 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   check-and-verify:
@@ -63,3 +68,30 @@ jobs:
           name: verify-proof-${{ github.run_id }}
           path: e2e/proof/
           if-no-files-found: ignore
+
+  # Separate job so dependency install scripts never run with a write token.
+  publish-proof:
+    needs: check-and-verify
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/publish-proof.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: verify-proof-${{ github.run_id }}
+          path: proof
+      - name: Post proof screenshots on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/publish-proof.mjs proof
