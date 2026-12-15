@@ -1,0 +1,399 @@
+import { createHmac, randomInt, randomUUID } from 'node:crypto';
+import { expect } from '@playwright/test';
+import { AppShellDriver } from '../../drivers/app-drivers';
+import {
+  backendUrl,
+  body,
+  deliver,
+  email,
+  ledger,
+  money,
+  type Attempt,
+} from '../../drivers/balance-driver';
+import { getWithToken } from '../../drivers/session-drivers';
+import { loginLocalViaApi, runScenario, scenario } from '../../fixtures/scenario';
+import { test } from '../../fixtures/wallet';
+
+test('S1 returning GEWIS member on a phone', async ({ wallet: w, page }) => {
+  const sub = String(randomInt(900000, 999999));
+  const member = `member-${sub}@example.test`;
+  function sign(nonce: string) {
+    const iat = Math.floor(Date.now() / 1000);
+    const encode = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+    const data = `${encode({ alg: 'HS512', typ: 'JWT' })}.${encode({ iss: 'https://gewis.nl', sub, email: member, nonce, given_name: 'Wallet', family_name: 'Member', is_18_plus: true, iat, exp: iat + 300 })}`;
+    return `${data}.${createHmac('sha512', process.env.GEWISWEB_JWT_SECRET ?? '')
+      .update(data)
+      .digest('base64url')}`;
+  }
+  const nonce = randomUUID();
+  const prior = await page.request.post(`${backendUrl}/authentication/gewisweb`, {
+    data: { nonce, token: sign(nonce) },
+  });
+  const { user } = await prior.json();
+  const arranged = await scenario.arrangeUser({
+    type: 'MEMBER',
+    email: member,
+    balanceCents: 1000,
+  });
+  expect(arranged).toMatchObject({
+    user: { id: user.id, type: 'MEMBER', active: true },
+    balanceCents: 1000,
+  });
+  expect((await scenario.inspectUser(member)).user.tosStatus).toBe('ACCEPTED');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('https://gewis.nl/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: 'GEWIS' }),
+  );
+  await w.open('/login');
+  await w.button('Sign in with GEWIS').click();
+  await page.waitForURL('https://gewis.nl/**');
+  const fresh = new URL(page.url()).searchParams.get('nonce') ?? '';
+  expect(fresh.length).toBeGreaterThan(20);
+  const paths: string[] = [];
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) paths.push(new URL(frame.url()).pathname);
+  });
+  const exchange = page.waitForResponse('**/authentication/gewisweb');
+  await w.open(`/auth/gewisweb/callback#token=${sign(fresh)}`);
+  expect((await (await exchange).json()).user.id).toBe(user.id);
+  await w.balance(1000);
+  expect(w.pathname()).toBe('/');
+  expect(paths).not.toContain('/tos');
+  await expect(w.consentCheckbox()).toHaveCount(0);
+  expect(w.requests).not.toContain('POST /users/acceptTos');
+  await new AppShellDriver(page).saveProofScreenshot('wallet-phone.png');
+  const attempt = await w.start();
+  await expect(w.status(/Checking payment/)).toBeVisible();
+  await deliver(attempt, 'processing');
+  await expect(w.status(/Processing/)).toBeVisible();
+  await w.balance(1000);
+  await deliver(attempt);
+  await deliver(attempt);
+  const result = await w.settle(user.id, attempt, 3000, 2000, [2, 3]);
+  expect(result.credits).toBe(2);
+  await expect(w.items().filter({ hasText: money(2000) })).toHaveAttribute(
+    'data-transfer',
+    String(result.deposits[0]?.transfer),
+  );
+  await new AppShellDriver(page).saveProofScreenshot('wallet-posted.png');
+});
+
+test('S2 double tap at cap', async ({ wallet: w }) => {
+  const id = await w.login(14000);
+  const a = await w.start(1000, true);
+  await deliver(a, 'processing');
+  await expect(w.status(/Processing/)).toBeVisible();
+  await w.balance(14000);
+  await deliver(a);
+  await w.settle(id, a, 15000, 1000, [2, 3]);
+});
+test('S3 inactive, exact debt and fine', async ({ wallet: w }) => {
+  const id = await w.login(-833, 'LOCAL_USER', '--inactive', '--with-fine');
+  expect(await ledger(id, -833)).toMatchObject({ active: false, warned: true, fined: true });
+  await expect(w.amount()).toHaveValue('8.33');
+  await expect(w.button('Clear debt')).toHaveCount(0);
+  await w.custom('20');
+  await w.button('Clear debt').click();
+  await expect(w.amount()).toHaveValue('8.33');
+  await w.custom('8,33');
+  await expect(w.button('Clear debt')).toHaveCount(0);
+  const a = await w.start('custom');
+  await deliver(a);
+  expect(await w.settle(id, a, 0, 833, [3])).toMatchObject({
+    active: false,
+    warned: false,
+    fined: false,
+  });
+});
+test('S4a editable invalid input', async ({ wallet: w }) => {
+  const id = await w.login(-833);
+  await w.custom('');
+  for (const value of ['', '0', '-2', '1.011']) {
+    const field = w.amount();
+    await field.fill(value);
+    await expect(w.button('Top up')).toBeDisabled();
+    if (value) {
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(field).toHaveAccessibleDescription(/positive amount/);
+    } else await expect(field).not.toHaveAttribute('aria-invalid');
+    await expect(field).toHaveValue(value);
+  }
+  await ledger(id, -833);
+});
+for (const [name, amount, error] of [
+  ['S4b', '8.32', /too low/],
+  ['S4c', '158.34', /too high/],
+] as const) {
+  test(`${name} server limits`, async ({ wallet: w }) => {
+    const id = await w.login(-833);
+    await w.custom(amount);
+    w.expectedPosts++;
+    const refreshed = w.tab.waitForResponse('**/balances');
+    expect((await w.submitAndWait('Top up', 'POST', '/stripe/deposit')).status()).toBe(422);
+    await refreshed;
+    await expect(w.amount()).toHaveAttribute('aria-invalid', 'true');
+    await expect(w.amount()).toHaveAccessibleDescription(error);
+    await expect(w.amount()).toHaveValue(amount);
+    await ledger(id, -833);
+  });
+}
+test('S5a deadline does not restart', async ({ wallet: w, page }) => {
+  await page.clock.install();
+  const id = await w.login();
+  await w.start();
+  await expect(w.status(/Checking payment/)).toBeVisible();
+  await page.clock.fastForward(60000);
+  await expect(w.status(/support/)).toBeVisible();
+  const checks = () => w.requests.filter((r) => r.includes('/stripe/deposits/')).length;
+  const count = checks();
+  await page.clock.fastForward(10000);
+  expect(checks()).toBe(count);
+  await w.submitAndWait('Check payment', 'GET', /stripe\/deposits/);
+  await page.clock.fastForward(10000);
+  expect(checks()).toBe(count + 1);
+  await ledger(id, 0, 1);
+});
+test('S5b unrelated credit', async ({ wallet: w }) => {
+  const id = await w.login();
+  const a = await w.start();
+  await deliver(a, 'processing');
+  await runScenario(['wallet-activity', '--id', String(id), '--unrelated']);
+  await w.refresh();
+  await w.balance(2000);
+  await expect(w.status(/Processing/)).toBeVisible();
+  await deliver(a);
+  expect((await w.settle(id, a, 4000, 2000, [2, 3])).credits).toBe(2);
+});
+test('S5c older receipt', async ({ wallet: w }) => {
+  const id = await w.login();
+  const a = await w.create();
+  await deliver(a);
+  await runScenario(['wallet-activity', '--id', String(id)]);
+  await w.confirm(a);
+  await w.settle(id, a, 2500, 2000, [3]);
+  await expect(w.items()).toHaveCount(5);
+  await expect(w.items().filter({ hasText: money(2000) })).toHaveCount(0);
+});
+for (const [name, event, label, state] of [
+  ['S6a', 'payment_failed', 'Payment failed', 4],
+  ['S6b', 'canceled', 'Payment cancelled', 5],
+  ['S6c', 'payment_failed', 'Payment failed', 4],
+] as const) {
+  test(`${name} ${label}`, async ({ wallet: w }) => {
+    const id = await w.login();
+    const a = await w.start();
+    await deliver(a, 'processing');
+    await deliver(a, event);
+    await w.open(`/?depositId=${a.id}`);
+    await expect(w.status(label)).toBeVisible();
+    await expect(w.status(/Processing/)).toHaveCount(0);
+    if (name === 'S6c') {
+      const b = await w.start();
+      expect(b.stripeId).not.toBe(a.stripeId);
+      await deliver(b);
+      await w.settle(id, b, 2000, 2000, [3], 2);
+    } else expect((await ledger(id, 0, 1)).deposits[0]?.states).toEqual([2, state]);
+  });
+}
+test('S6d processing list interruption', async ({ wallet: w, page }) => {
+  const id = await w.login();
+  const a = await w.create();
+  await deliver(a, 'processing');
+  await page.route(`**/users/${id}/deposits`, (r) => r.abort());
+  await w.confirm(a);
+  await expect(w.errorAlert()).toContainText('Pending payments unavailable');
+  await w.balance(0);
+  await w.button('Start a separate top-up').click();
+  await expect(w.button('Top up')).toBeEnabled();
+  await page.unroute(`**/users/${id}/deposits`);
+  const retry = await w.submitAndWait('Retry pending payments', 'GET', /users\/\d+\/deposits/);
+  expect(await retry.json()).toHaveLength(1);
+  await expect(w.status(/Processing/)).toBeVisible();
+  await ledger(id, 0, 1);
+});
+test('S6e separate checkout', async ({ wallet: w, page }) => {
+  const id = await w.login();
+  const auth = await loginLocalViaApi(email, 'scenario123');
+  const res = await page.request.post(`${backendUrl}/stripe/deposit`, {
+    headers: { Authorization: `Bearer ${auth.token}` },
+    data: body(2000),
+  });
+  const first: Attempt = await res.json();
+  await deliver(first, 'processing');
+  await w.refresh();
+  await expect(w.status(/Processing/)).toContainText(money(2000));
+  const a = await w.start(1000);
+  await deliver(a);
+  await w.settle(id, a, 1000, 1000, [3], 2);
+  await expect(w.status(/Processing/)).toContainText(money(2000));
+});
+test('S7 read only', async ({ wallet: w, page }) => {
+  const id = await w.login(2500, 'LOCAL_ADMIN');
+  await expect(w.items()).toHaveCount(1);
+  await expect(w.button('Top up')).toHaveCount(0);
+  expect(
+    (
+      await page.request.post(`${backendUrl}/stripe/deposit`, {
+        headers: { Authorization: `Bearer ${await w.storedToken()}` },
+        data: body(2000),
+      })
+    ).status(),
+  ).toBe(403);
+  await w.balance(2500);
+  await ledger(id, 2500);
+});
+test('S8a scrub before login and terms', async ({ wallet: w }) => {
+  const a = await scenario.arrangeUser({ email, balanceCents: 123, skipTos: true });
+  await w.open(
+    '/?depositId=99999&payment_intent=ignored&payment_intent_client_secret=synthetic&redirect_status=succeeded',
+  );
+  await w.fillLocalLogin(email, a.credentials.password);
+  expect(new URLSearchParams(w.search()).get('next')).toBe('/?depositId=99999');
+  await w.submitLocalLogin();
+  await w.submitAndWait('Accept and continue', 'POST', '/users/acceptTos');
+  await w.balance(123);
+  expect(w.requests.filter((r) => r === 'POST /users/acceptTos')).toHaveLength(1);
+  const refresh = w.requests.indexOf('GET /authentication/refreshToken');
+  expect(refresh).toBeGreaterThan(w.requests.indexOf('POST /users/acceptTos'));
+  expect(
+    w.requests
+      .slice(0, refresh)
+      .filter((r) => /balances|stripe|deposits|financialmutations/.test(r)),
+  ).toEqual([]);
+  await expect(w.status(/contact support/)).toBeVisible();
+  await expect(w.status(/Top-up confirmed/)).toHaveCount(0);
+  await ledger(a.user.id, 123);
+});
+test('S8b different recipient', async ({ wallet: w }) => {
+  const id = await w.login();
+  const a = await w.start();
+  await deliver(a);
+  await w.settle(id, a, 2000, 2000, [3]);
+  await w.signOut();
+  const b = await scenario.arrangeUser({ email: 'other@example.test' });
+  await w.open(`/?depositId=${a.id}`);
+  await w.loginLocally(b.credentials.email, b.credentials.password);
+  await w.balance(0);
+  await expect(w.status(/contact support/)).toBeVisible();
+  await expect(w.status(/Top-up confirmed/)).toHaveCount(0);
+  for (const lookup of [a.id, 999999])
+    expect(await getWithToken(`/stripe/deposits/${lookup}`, (await w.storedToken()) ?? '')).toBe(
+      404,
+    );
+  expect((await ledger(b.user.id, 0, 0, 1)).credits).toBe(0);
+});
+test('S9 deleted', async ({ wallet: w }) => {
+  const id = await w.login();
+  await scenario.deleteUser(email);
+  const denied = w.tab.waitForResponse('**/balances');
+  await w.refresh();
+  expect((await denied).status()).toBe(403);
+  await expect(w.heading('Sign in to SudoSOS')).toBeVisible();
+  expect(await w.storedToken()).toBeNull();
+  await ledger(id, 0);
+});
+for (const override of [false, true])
+  test(`${override ? 'S10b' : 'S10a'} maintenance`, async ({ wallet: w }) => {
+    const id = await w.login(0, override ? 'LOCAL_ADMIN' : 'LOCAL_USER');
+    if (!override) await expect(w.button('Top up')).toBeEnabled();
+    const token = (await w.storedToken()) ?? '';
+    await w.maintenance(async () => {
+      expect(await getWithToken('/balances', token)).toBe(override ? 200 : 503);
+      if (override) {
+        await w.balance(0);
+        expect(await getWithToken('/stripe/public', token)).toBe(503);
+      }
+    });
+    await w.balance(0);
+    await ledger(id, 0);
+  });
+test('S10c webhook redelivery', async ({ wallet: w }) => {
+  const id = await w.login();
+  const a = await w.start();
+  await w.maintenance(async () => {
+    await deliver(a, 'succeeded', 503);
+    await ledger(id, 0, 1);
+  });
+  await deliver(a);
+  await deliver(a);
+  await w.settle(id, a, 2000, 2000, [3]);
+});
+test('S11 missing Stripe configuration', async ({ wallet: w, page }) => {
+  await page.route('**/api/v1/**', async (route) => {
+    const url = route
+      .request()
+      .url()
+      .replace(/^.*\/api\/v1/, process.env.VERIFY_NO_STRIPE ?? '');
+    await route.fulfill({ response: await route.fetch({ url }) });
+  });
+  const id = await w.login();
+  await expect(w.button('Retry checkout')).toBeVisible();
+  await w.button('Retry checkout').click();
+  await expect(w.button('Top up')).toHaveCount(0);
+  await expect(w.heading('Recent activity')).toBeVisible();
+  expect(w.requests).toContain(`GET /users/${id}/deposits`);
+  await ledger(id, 0);
+});
+test('S12a empty own preview', async ({ wallet: w }) => {
+  await scenario.arrangeUser({ email: 'other@example.test', balanceCents: 1000 });
+  const id = await w.login();
+  await expect(w.tab.getByText('No activity yet')).toBeVisible();
+  await ledger(id, 0);
+});
+test('S12b preview order', async ({ wallet: w }) => {
+  const id = await w.login();
+  const sale = await runScenario<{ seller: number; subtotal: number }>([
+    'wallet-activity',
+    '--id',
+    String(id),
+    '--purchase',
+  ]);
+  expect(sale.seller).not.toBe(id);
+  expect(sale.subtotal).toBe(125);
+  await w.refresh();
+  await w.balance(375);
+  await expect(w.items()).toHaveCount(5);
+  await expect(w.items().first()).toContainText(money(-125));
+  await expect(w.items().filter({ hasText: money(100) })).toHaveCount(4);
+  await ledger(id, 375);
+});
+test('S12c preview retry', async ({ wallet: w, page }) => {
+  await page.route('**/financialmutations?*', (r) => r.abort());
+  const id = await w.login(2500);
+  await expect(w.errorAlert()).toContainText('Activity unavailable');
+  await page.unroute('**/financialmutations?*');
+  await w.button('Retry activity').click();
+  await expect(w.items()).toHaveCount(1);
+  await w.balance(2500);
+  await ledger(id, 2500);
+});
+
+test('Read failures keep the last confirmed balance and an interrupted POST is never replayed', async ({
+  wallet: w,
+  page,
+}) => {
+  const user = await scenario.arrangeUser({ email, balanceCents: 123 });
+  await page.route('**/balances', (r) => r.abort());
+  await w.open('/login');
+  await w.loginLocally(email, user.credentials.password);
+  await expect(w.errorAlert()).toContainText('Balance unavailable');
+  await expect(page.getByTestId('balance')).toHaveCount(0);
+  await page.unroute('**/balances');
+  await w.button('Try again').click();
+  await w.balance(123);
+  await page.route('**/balances', (r) => r.abort(), { times: 1 });
+  await w.refresh();
+  await expect(w.errorAlert()).toContainText('Last confirmed');
+  await w.balance(123);
+  await expect(w.button('Top up')).toHaveCount(0);
+  await w.button('Try again').click();
+  await expect(w.button('Top up')).toBeEnabled();
+  await page.route('**/stripe/deposit', (r) => r.abort());
+  w.expectedPosts++;
+  await w.button('Top up').click();
+  await expect(w.status(/could not verify/)).toBeVisible();
+  await w.button('Update activity').click();
+  await expect(w.status(/contact support/)).toBeVisible();
+  await expect(w.button('Start a separate top-up')).toBeVisible();
+  await ledger(user.user.id, 123);
+});
