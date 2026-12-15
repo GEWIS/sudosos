@@ -92,6 +92,21 @@ jobs:
           path: coverage/
           if-no-files-found: ignore
           retention-days: 30
+      - name: Download the next coverage baseline
+        if: github.event_name == 'pull_request'
+        # Without a baseline the ratchet skips instead of failing.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow apps-ci.yml --branch next --event push \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -n "$run_id" ]; then gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n apps-coverage -D coverage-base; fi
+      - name: Fail on a coverage drop against next
+        if: github.event_name == 'pull_request'
+        env:
+          ALLOW_COVERAGE_DROP: ${{ contains(github.event.pull_request.labels.*.name, 'allow-coverage-drop') }}
+        run: pnpm coverage:ratchet
 
   # The specs share one backend per run, so they run one at a time; four machines split them.
   # `pnpm verify` also builds the apps.
@@ -115,21 +130,6 @@ jobs:
           name: verify-proof-${{ github.run_id }}-${{ matrix.shard }}
           path: e2e/proof/
           if-no-files-found: ignore
-      - name: Download the next coverage baseline
-        if: github.event_name == 'pull_request'
-        # Without a baseline the ratchet skips instead of failing.
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          run_id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow apps-ci.yml --branch next --event push \
-            --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [ -n "$run_id" ]; then gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n apps-coverage -D coverage-base; fi
-      - name: Fail on a coverage drop against next
-        if: github.event_name == 'pull_request'
-        env:
-          ALLOW_COVERAGE_DROP: ${{ contains(github.event.pull_request.labels.*.name, 'allow-coverage-drop') }}
-        run: pnpm coverage:ratchet
 
   # The required check on next. It always reports: passed when no app files changed, otherwise
   # only when check and every verify shard passed.
