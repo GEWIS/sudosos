@@ -307,3 +307,9 @@
     transform: translate3d(0, var(--rain-static-top, 20vh), 0);
   }
 }
+
+/* Light/dark switch: crossfade the whole page together (see setColorMode). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 150ms;
+}

@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { GewisCrest } from './BrandMarks';
 
+/** Wordmark and GEWIS crest. Below `sm` only the wordmark shows. */
 export interface BrandLockupProps extends ComponentProps<'div'> {
   label?: string;
 }
@@ -11,7 +12,7 @@ export function BrandLockup({ label = 'SudoSOS', className, ...props }: BrandLoc
   return (
     <div className={cn('inline-flex items-center gap-2.5 select-none', className)} {...props}>
       <span className="text-lg font-bold tracking-[-0.02em]">{label}</span>
-      <GewisCrest className="h-7 w-auto" />
+      <GewisCrest className="hidden h-7 w-auto sm:block" />
     </div>
   );
 }

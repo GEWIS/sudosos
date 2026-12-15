@@ -88,7 +88,9 @@ The QR link `${URL}/auth/qr/confirm?sessionId=<uuid>` and the reset link `${URL}
 ### Wallet sign-in and shell
 
 - Lead with the large beer mug and GEWIS sign-in. Let the background mugs fall slowly or stay still under reduced motion. Reveal the local form with a short fade. Keep password recovery inside it. If GEWIS sign-in is unavailable, show the form immediately unless maintenance blocks login.
-- Keep the wordmark, crest and sign-out action in the signed-in topbar. The home heading identifies the member. Keep the full signed-in identity accessible without repeating the greeting.
+- Keep the wordmark, crest, language switch, light/dark switch and account menu (Profile, Sign out; pre-ToS: Sign out only) in the signed-in topbar. The account button shows the member's name and is announced as "Signed in as <name>".
+- Below the `sm` breakpoint, fold the switches and account menu into one Menu button and hide the crest; keep the wordmark.
+- Start in the language saved in the `sudosos_locale` cookie, else the first supported browser language, else English. Save the light/dark choice only when the member picks one; until then follow the device.
 - The slim footer shows the copyright symbol, current year, GEWIS and a Contact dialog. Include the Terms of Service link only where the route permits it.
 
 ## 3. User Stories
@@ -143,7 +145,7 @@ Scenario note: `arrange-user` calls `UserService.createUser`, which creates user
 - **Actor:** `LOCAL_USER` and `LOCAL_ADMIN`
 - **Precondition (Scenario CLI):** both users arranged; `set-maintenance --on` (`ServerSettingsStore.setSetting('maintenanceMode', true)`).
 - **Action:** Logs in as `LOCAL_USER` before maintenance, enables maintenance, reloads `/`, signs out to `/login` (and checks `/passwordreset`), then opens `/` with an already-signed-in `LOCAL_ADMIN` token (simulating signing in via `/backoffice/login` on the shared origin).
-- **Visible outcome:** The already-signed-in `LOCAL_USER` sees the maintenance notice instead of `Balance & Top-up` while keeping their stored token and Sign out button. On `/login` (and `/passwordreset`), only the maintenance notice is shown, with zero login forms, zero GEWIS LDAP form, and zero password inputs (N3). The already-signed-in `LOCAL_ADMIN` reaches `/` and sees both the maintenance banner and `Balance & Top-up` with their session.
+- **Visible outcome:** The already-signed-in `LOCAL_USER` sees the maintenance notice instead of `Balance & Top-up` while keeping their stored token and account menu. On `/login` (and `/passwordreset`), only the maintenance notice is shown, with zero login forms, zero GEWIS LDAP form, and zero password inputs (N3). The already-signed-in `LOCAL_ADMIN` reaches `/` and sees both the maintenance banner and `Balance & Top-up` with their session.
 - **Backend side effect:** `GET /ping` -> `{ maintenanceMode: true }`. The `LOCAL_USER` token has `overrideMaintenance: false` and `GET /balances/:id` is 503, yet the client keeps the token intact so the session recovers when maintenance ends. The `LOCAL_ADMIN` token has `overrideMaintenance: true` and `GET /balances/:id` is 200. Teardown: `set-maintenance --off`.
 
 ### Story S8: Member confirms a till's QR login from the wallet

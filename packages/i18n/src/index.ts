@@ -86,16 +86,57 @@ export function collectFeatureLocales(
   return { en, nl };
 }
 
-export function getStoredLocale(): SupportedLocale {
-  if (typeof localStorage === 'undefined') return 'en';
-  const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
-  return saved === 'nl' ? 'nl' : 'en';
+/** Each supported locale with its own name, for language pickers. */
+export const LOCALE_OPTIONS: readonly { value: SupportedLocale; label: string }[] = [
+  { value: 'en', label: 'English' },
+  { value: 'nl', label: 'Nederlands' },
+];
+
+export function isSupportedLocale(value: string | undefined): value is SupportedLocale {
+  return value === 'en' || value === 'nl';
 }
 
-export function setStoredLocale(locale: SupportedLocale): void {
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+const LOCALE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
+
+/** Read the saved locale from a `document.cookie` string. */
+export function readLocaleCookie(cookie: string): SupportedLocale | null {
+  for (const part of cookie.split(';')) {
+    const [name, value] = part.trim().split('=');
+    if (name === LOCALE_STORAGE_KEY && isSupportedLocale(value)) return value;
   }
+  return null;
+}
+
+/**
+ * Pick the starting locale: the saved choice first, then the first supported browser language
+ * (`nl-BE` counts as `nl`), then English.
+ */
+export function resolveLocale(cookie: string, languages: readonly string[]): SupportedLocale {
+  const saved = readLocaleCookie(cookie);
+  if (saved) return saved;
+  for (const language of languages) {
+    const base = language.toLowerCase().split('-')[0];
+    if (isSupportedLocale(base)) return base;
+  }
+  return 'en';
+}
+
+export function getStoredLocale(): SupportedLocale {
+  if (typeof document === 'undefined' || typeof navigator === 'undefined') return 'en';
+  return resolveLocale(document.cookie, navigator.languages ?? [navigator.language]);
+}
+
+/** Save the choice in a first-party cookie, so every app on this host starts in it. */
+export function setStoredLocale(locale: SupportedLocale): void {
+  if (typeof document === 'undefined') return;
+  const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${LOCALE_STORAGE_KEY}=${locale}; Path=/; Max-Age=${LOCALE_MAX_AGE_SECONDS}; SameSite=Lax${secure}`;
+}
+
+/** Switch the UI language, remember it and keep `<html lang>` in step. */
+export async function changeLocale(instance: I18nInstance, locale: SupportedLocale): Promise<void> {
+  setStoredLocale(locale);
+  await instance.changeLanguage(locale);
 }
 
 /**
@@ -113,6 +154,9 @@ export function createSudososI18n(...bundles: Partial<FeatureLocaleBundles>[]): 
     baseNl as LocaleTree,
   );
   const instance = i18next.createInstance();
+  instance.on('languageChanged', (language) => {
+    if (typeof document !== 'undefined') document.documentElement.lang = language;
+  });
 
   void instance.use(initReactI18next).init({
     lng: getStoredLocale(),

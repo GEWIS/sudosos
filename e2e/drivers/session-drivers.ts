@@ -115,8 +115,25 @@ export class WalletSessionDriver {
     return this.page.getByText(`Signed in as ${name}`);
   }
 
+  /** The topbar account menu button (from the `sm` breakpoint up). */
+  public accountMenu() {
+    return this.page.getByRole('button', { name: /^Signed in as / });
+  }
+
+  /** The single topbar menu button on phone widths. */
+  public phoneMenu() {
+    return this.button('Menu');
+  }
+
+  public menuItem(name: string | RegExp) {
+    return this.page.getByRole('menuitem', { name });
+  }
+
+  /** Open whichever account menu this viewport shows, then sign out. */
   public async signOut(): Promise<void> {
-    await this.button('Sign out').click();
+    const account = this.accountMenu();
+    await ((await account.isVisible()) ? account : this.phoneMenu()).click();
+    await this.menuItem('Sign out').click();
   }
 
   public async storedToken(): Promise<string | null> {

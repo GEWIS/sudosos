@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { baseEn, baseNl, collectFeatureLocales, createSudososI18n, diffLocaleKeys } from './index';
+import {
+  baseEn,
+  baseNl,
+  collectFeatureLocales,
+  createSudososI18n,
+  diffLocaleKeys,
+  readLocaleCookie,
+  resolveLocale,
+} from './index';
 
 describe('@sudosos/i18n', () => {
   it('keeps base EN and NL locale keys in exact parity', () => {
@@ -40,5 +48,20 @@ describe('@sudosos/i18n', () => {
     );
     expect(i18n.t('auth.title')).toBe('Log in to the wallet');
     expect(i18n.t('app.name')).toBe('SudoSOS');
+  });
+
+  it('reads the saved locale cookie and ignores unsupported values', () => {
+    expect(readLocaleCookie('a=1; sudosos_locale=nl; b=2')).toBe('nl');
+    expect(readLocaleCookie('sudosos_locale=de')).toBeNull();
+    expect(readLocaleCookie('')).toBeNull();
+  });
+
+  it('prefers the saved locale, then the first supported browser language, then English', () => {
+    expect(resolveLocale('sudosos_locale=en', ['nl-NL'])).toBe('en');
+    expect(resolveLocale('', ['nl-NL', 'en-US'])).toBe('nl');
+    expect(resolveLocale('', ['de-DE', 'nl-BE'])).toBe('nl');
+    expect(resolveLocale('', ['en-GB', 'nl'])).toBe('en');
+    expect(resolveLocale('', ['de-DE'])).toBe('en');
+    expect(resolveLocale('', [])).toBe('en');
   });
 });

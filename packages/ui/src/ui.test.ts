@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { applyTheme, cn, GEWIS_THEMES, getStoredTheme, isGewisTheme } from './index';
+import {
+  applyTheme,
+  cn,
+  GEWIS_THEMES,
+  getStoredColorMode,
+  getStoredTheme,
+  isGewisTheme,
+  setColorMode,
+} from './index';
 
 describe('@sudosos/ui themes and utilities', () => {
   it('merges conflicting Tailwind classes cleanly', () => {
@@ -15,5 +23,18 @@ describe('@sudosos/ui themes and utilities', () => {
     expect(document.documentElement.dataset.theme).toBe('ivv-navy');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(getStoredTheme()).toBe('ivv-navy');
+  });
+
+  it('saves the color mode only when the member picks one', () => {
+    localStorage.removeItem('sudosos_color_mode');
+    applyTheme('sudosos-red', 'dark');
+    expect(localStorage.getItem('sudosos_color_mode')).toBeNull();
+
+    setColorMode('dark');
+    expect(getStoredColorMode()).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    setColorMode('light');
+    expect(getStoredColorMode()).toBe('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
   });
 });

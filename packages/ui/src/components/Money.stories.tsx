@@ -38,9 +38,9 @@ export const HeroBalance: Story = {
     const canvas = within(canvasElement);
     const positive = canvas.getByTestId('positive-hero');
     const negative = canvas.getByTestId('negative-hero');
-    await expect(positive).toHaveTextContent(`${EURO_SYMBOL}42,50`);
+    await expect(positive).toHaveTextContent(`${EURO_SYMBOL} 42,50`);
     await expect(positive).toHaveClass('tabular-nums');
-    await expect(negative).toHaveTextContent(`-${EURO_SYMBOL}12,50`);
+    await expect(negative).toHaveTextContent(`-${EURO_SYMBOL} 12,50`);
     await expect(negative).toHaveClass('text-foreground');
   },
 };
