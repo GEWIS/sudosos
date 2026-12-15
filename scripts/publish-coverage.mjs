@@ -11,8 +11,8 @@
  * Env: GITHUB_REPOSITORY, PR_NUMBER, GITHUB_RUN_ID, GITHUB_SERVER_URL, GH_TOKEN (for `gh`).
  */
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
+import { TOLERANCE } from './coverage-ratchet.mjs';
+import { METRICS, byPackage, pct, readSummary } from './coverage-summary.mjs';
 
 const MARKER = '<!-- sudosos-apps-coverage -->';
 const args = process.argv.slice(2);
@@ -22,34 +22,14 @@ const repo = process.env.GITHUB_REPOSITORY ?? 'GEWIS/sudosos';
 const pr = process.env.PR_NUMBER;
 const runId = process.env.GITHUB_RUN_ID;
 const server = process.env.GITHUB_SERVER_URL ?? 'https://github.com';
-const METRICS = ['lines', 'statements', 'branches', 'functions'];
 
 if (!currentDir) throw new Error('Usage: publish-coverage.mjs <coverage-dir> [<base-coverage-dir>] [--dry-run]');
 if (!dryRun && !/^\d+$/.test(pr ?? '')) throw new Error('PR_NUMBER must be a pull request number');
-
-/** Reads a summary and keys its files by repo path (`apps/wallet/src/...`), whatever the runner path was. */
-function readSummary(dir) {
-  const file = dir && path.join(dir, 'coverage-summary.json');
-  if (!file || !fs.existsSync(file)) return undefined;
-  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const files = new Map();
-  for (const [key, value] of Object.entries(raw)) {
-    const match = key.match(/(?:^|\/)((?:apps|packages)\/[^/]+\/src\/.+)$/);
-    if (match) files.set(match[1], value);
-  }
-  return { total: raw.total, files };
-}
 
 const current = readSummary(currentDir);
 if (!current) throw new Error(`No coverage-summary.json in ${currentDir}`);
 const base = readSummary(baseDir);
 
-function pct(m) {
-  return m.total === 0 ? 100 : (100 * m.covered) / m.total;
-}
-function add(a, b) {
-  return { total: a.total + b.total, covered: a.covered + b.covered };
-}
 function fmt(value) {
   return `${value.toFixed(1)}%`;
 }
@@ -58,18 +38,6 @@ function delta(now, before) {
   const diff = now - before;
   if (Math.abs(diff) < 0.05) return ' (±0)';
   return ` (${diff > 0 ? '+' : ''}${diff.toFixed(1)})`;
-}
-
-/** Sums each metric per `apps/<name>` or `packages/<name>`. */
-function byPackage(summary) {
-  const out = new Map();
-  for (const [file, value] of summary.files) {
-    const pkg = file.split('/').slice(0, 2).join('/');
-    const entry = out.get(pkg) ?? Object.fromEntries(METRICS.map((m) => [m, { total: 0, covered: 0 }]));
-    for (const m of METRICS) entry[m] = add(entry[m], value[m]);
-    out.set(pkg, entry);
-  }
-  return out;
 }
 
 const runUrl = runId ? `${server}/${repo}/actions/runs/${runId}` : undefined;
@@ -117,6 +85,10 @@ if (changed.length > 0) {
   }
   lines.push('', '</details>', '');
 }
+lines.push(
+  `\`check-and-verify\` fails when a package's line or branch coverage drops more than ${TOLERANCE} points; the \`allow-coverage-drop\` label allows it.`,
+  '',
+);
 lines.push(
   `Unit and Storybook tests only; Playwright e2e runs are not counted.${runUrl ? ` Full HTML report: \`apps-coverage\` artifact of [this run](${runUrl}).` : ''}`,
 );
