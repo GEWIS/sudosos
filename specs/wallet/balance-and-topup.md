@@ -146,7 +146,7 @@ For the local trial, upstream merges, board updates, PRs and backend-only change
 - [ ] Backend settlement tests: reject invalid signatures, ignore foreign metadata, and credit once on duplicate or concurrent success. Cover success before the deposit link exists.
 - [ ] Inject a transient transfer failure on success. Redeliver after recovery. Require exactly one linked credit, never a stranded SUCCEEDED row.
 - [ ] Unit-test decimal conversion, exact debt and cap boundaries, changed settings, status reconciliation, return scrubbing, key invalidation and no mutation retries. Storybook interaction/a11y for Money and the checkout widget, EN/NL parity.
-- [ ] `pnpm check`, `pnpm build:apps`, `pnpm verify wallet/balance-and-topup` and full `pnpm verify` pass. Review sanitized proof in `e2e/proof/`. Update `specs/STATUS.md` and board during authorized review.
+- [ ] `pnpm check`, `pnpm build:apps`, `pnpm verify wallet/balance-and-topup` and full `pnpm verify` pass. Review sanitized proof in `e2e/proof/`. Move the board card during authorized review.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 

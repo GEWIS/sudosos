@@ -42,7 +42,6 @@ packages/
   eslint-config/                   # @sudosos/eslint-config: deslop boundary & guardrail rules
 specs/
   SLICE_TEMPLATE.md                # Standard template for every slice spec
-  STATUS.md                        # Checked-in slice status and verification matrix
   wallet/                          # Approved user stories (4 files)
   pos/                             # Approved user stories (3 files)
   backoffice/                      # Approved user stories (12 files)
@@ -186,7 +185,7 @@ Do **not** create 19+ GitHub Issues in `GEWIS/sudosos`. Instead:
 - Create one **GitHub Project v2** ("SudoSOS Frontend") populated with **Draft items** (one card per Wave 0 step and per slice). Draft items never appear in `GEWIS/sudosos/issues`.
 - Fields: `Status`, `Wave` (0/1/2/3), `App` (`wallet`/`pos`/`backoffice`), `Domain`, `Owner`, `Spec Path`.
 - Columns: `Backlog` -> `Spec in Review` -> `Ready` -> `In Progress` -> `In Review` -> `Verified`.
-- Keep `specs/STATUS.md` as the checked-in summary table updated in each slice PR.
+- The board is the only status source; there is no checked-in copy. Read it with `gh project item-list 14 --owner GEWIS` and move cards with `gh project item-edit`.
 
 ### Two-stage PR flow per slice
 

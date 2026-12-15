@@ -259,7 +259,7 @@ Scenario note: `arrange-user` calls `UserService.createUser`, which creates user
 - [x] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, 0 unhandled suppressions, EN/NL i18n parity).
 - [x] `pnpm build:apps` passes.
 - [x] `pnpm verify` runs smoke and S1-S17 against an isolated backend, with the browser stubs noted above. Proof goes to `e2e/proof/<run-id>/` (gitignored).
-- [ ] `specs/STATUS.md` updated (done) and GitHub Project Draft card moved to `In Review` (board not touched).
+- [x] GitHub Project Draft card moved to `Verified`.
 
 ## 7. Backend Bugs & Quirks Observed (flag; do not mask in the UI)
 
