@@ -688,7 +688,7 @@ export type SimpleFileRequest = {
 };
 
 export type StripeRequest = {
-    amount?: DineroObjectRequest;
+    amount: DineroObjectRequest;
 };
 
 export type CreateTerminalPaymentRequest = {
@@ -2025,6 +2025,33 @@ export type StripePaymentIntentResponse = BaseResponse & {
      * The client secret of the created Payment Intent.
      */
     clientSecret: string;
+};
+
+export type StripeDepositLimitResponse = {
+    /**
+     * Violated top-up limit
+     */
+    code: 'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH';
+    /**
+     * Description of the limit violation
+     */
+    error: string;
+};
+
+export type StripeDepositReceiptResponse = {
+    /**
+     * Deposit ID returned by deposit
+     */
+    id: number;
+    amount: DineroObjectResponse;
+    /**
+     * Only POSTED confirms credit
+     */
+    status: 'PENDING' | 'PROCESSING' | 'POSTED' | 'FAILED' | 'CANCELLED';
+    /**
+     * Verified credit ID, null unless POSTED
+     */
+    transferId: number | null;
 };
 
 export type StripePaymentIntentStatusResponse = BaseResponse & {
@@ -7246,6 +7273,56 @@ export type GetFileResponses = {
 
 export type GetFileResponse = GetFileResponses[keyof GetFileResponses];
 
+export type GetStripeDepositReceiptData = {
+    body?: never;
+    path: {
+        /**
+         * Deposit ID returned by deposit
+         */
+        depositId: number;
+    };
+    query?: never;
+    url: '/stripe/deposits/{depositId}';
+};
+
+export type GetStripeDepositReceiptErrors = {
+    /**
+     * Invalid deposit ID
+     */
+    400: string;
+    /**
+     * Authentication required
+     */
+    401: string;
+    /**
+     * Insufficient permissions
+     */
+    403: string;
+    /**
+     * Deposit not found for this recipient
+     */
+    404: string;
+    /**
+     * Internal server error
+     */
+    500: string;
+    /**
+     * Maintenance mode
+     */
+    503: string;
+};
+
+export type GetStripeDepositReceiptError = GetStripeDepositReceiptErrors[keyof GetStripeDepositReceiptErrors];
+
+export type GetStripeDepositReceiptResponses = {
+    /**
+     * Deposit receipt
+     */
+    200: StripeDepositReceiptResponse;
+};
+
+export type GetStripeDepositReceiptResponse = GetStripeDepositReceiptResponses[keyof GetStripeDepositReceiptResponses];
+
 export type DepositData = {
     /**
      * The deposit that should be created
@@ -7258,9 +7335,29 @@ export type DepositData = {
 
 export type DepositErrors = {
     /**
+     * Invalid amount, currency or precision
+     */
+    400: ValidationResponse;
+    /**
+     * Authentication required
+     */
+    401: string;
+    /**
+     * Insufficient permissions
+     */
+    403: string;
+    /**
+     * Below the minimum without settling debt exactly, or above the balance cap
+     */
+    422: StripeDepositLimitResponse;
+    /**
      * Internal server error
      */
     500: string;
+    /**
+     * Maintenance mode
+     */
+    503: string;
 };
 
 export type DepositError = DepositErrors[keyof DepositErrors];
@@ -7302,6 +7399,10 @@ export type WebhookErrors = {
      * Event invalid error
      */
     400: unknown;
+    /**
+     * Deposit processing failed, retry delivery
+     */
+    500: unknown;
 };
 
 export type WebhookResponses = {

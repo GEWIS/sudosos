@@ -326,7 +326,7 @@ export const zSimpleFileRequest = z.object({
 });
 
 export const zStripeRequest = z.object({
-    amount: zDineroObjectRequest.optional()
+    amount: zDineroObjectRequest
 });
 
 export const zProcessTerminalPaymentRequest = z.object({
@@ -708,6 +708,24 @@ export const zStripePaymentIntentResponse = zBaseResponse.and(z.object({
     stripeId: z.string(),
     clientSecret: z.string()
 }));
+
+export const zStripeDepositLimitResponse = z.object({
+    code: z.enum(['AMOUNT_TOO_LOW', 'AMOUNT_TOO_HIGH']),
+    error: z.string()
+});
+
+export const zStripeDepositReceiptResponse = z.object({
+    id: z.int(),
+    amount: zDineroObjectResponse,
+    status: z.enum([
+        'PENDING',
+        'PROCESSING',
+        'POSTED',
+        'FAILED',
+        'CANCELLED'
+    ]),
+    transferId: z.int().nullable()
+});
 
 export const zStripePaymentIntentStatusResponse = zBaseResponse.and(z.object({
     state: z.union([
@@ -2751,6 +2769,15 @@ export const zGetFilePath = z.object({
  * The requested file
  */
 export const zGetFileResponse = z.string();
+
+export const zGetStripeDepositReceiptPath = z.object({
+    depositId: z.int()
+});
+
+/**
+ * Deposit receipt
+ */
+export const zGetStripeDepositReceiptResponse = zStripeDepositReceiptResponse;
 
 /**
  * The deposit that should be created
