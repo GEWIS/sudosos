@@ -94,3 +94,13 @@ export {
   type StoredToken,
   type TokenKey,
 } from './token';
+export { useBalance } from './domains/balance';
+export { useRecentActivity } from './domains/activity';
+export {
+  useCreateDeposit,
+  useDepositReceipt,
+  useProcessingDeposits,
+  useRefreshWallet,
+  useStripeConfig,
+} from './domains/stripe';
+export type { DineroObjectResponse, FinancialMutationResponse, StripePublicKeyResponse } from './generated/types.gen';

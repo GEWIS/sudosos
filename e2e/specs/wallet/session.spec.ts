@@ -51,7 +51,7 @@ test.describe('wallet/session', () => {
     const response = await driver.loginLocally(arranged.credentials.email, arranged.credentials.password);
     expect(response.status()).toBe(200);
 
-    await expect(driver.heading('Balance & Top-up')).toBeVisible();
+    await expect(driver.heading('Your balance')).toBeVisible();
     expect(driver.pathname()).toBe('/');
     await expect(driver.signedInAs('Sam One')).toBeVisible();
     await expect(driver.button('Sign out')).toBeVisible();
@@ -154,7 +154,7 @@ test.describe('wallet/session', () => {
     expect(afterAccept.filter((r) => r === 'GET /authentication/refreshToken')).toHaveLength(1);
 
     await refresh.fulfill({ response: refreshResponse });
-    await expect(driver.heading('Balance & Top-up')).toBeVisible();
+    await expect(driver.heading('Your balance')).toBeVisible();
     expect(driver.pathname()).toBe('/');
 
     const token = await driver.storedToken();
@@ -181,7 +181,7 @@ test.describe('wallet/session', () => {
     expect(
       (await driver.loginLocally(arranged.credentials.email, arranged.credentials.password)).status(),
     ).toBe(200);
-    await expect(driver.heading('Balance & Top-up')).toBeVisible();
+    await expect(driver.heading('Your balance')).toBeVisible();
     await expect(driver.signedInAs('Ina Active')).toBeVisible();
 
     const token = await driver.storedToken();
@@ -271,7 +271,7 @@ test.describe('wallet/session', () => {
 
     await driver.fillLocalLogin(arranged.user.email, STRONG_PASSWORD);
     expect((await driver.submitLocalLogin()).status()).toBe(200);
-    await expect(driver.heading('Balance & Top-up')).toBeVisible();
+    await expect(driver.heading('Your balance')).toBeVisible();
 
     const oldPassword = await fetch(`${getVerifyEnv().backendUrl}/authentication/local`, {
       method: 'POST',
@@ -303,7 +303,7 @@ test.describe('wallet/session', () => {
     expect((await driver.loginLocally(user.credentials.email, user.credentials.password)).status()).toBe(
       200,
     );
-    await expect(driver.heading('Balance & Top-up')).toBeVisible();
+    await expect(driver.heading('Your balance')).toBeVisible();
     const userToken = await driver.storedToken();
     expect(userToken).not.toBeNull();
     expect(decodeJwt(userToken ?? '').overrideMaintenance).toBe(false);
@@ -314,7 +314,7 @@ test.describe('wallet/session', () => {
       // while keeping their token intact so they return cleanly when maintenance ends.
       await driver.open('/');
       await expect(driver.status(/SudoSOS is in maintenance/)).toBeVisible();
-      await expect(driver.heading('Balance & Top-up')).toHaveCount(0);
+      await expect(driver.heading('Your balance')).toHaveCount(0);
       await expect(driver.signedInAs('Regular User')).toBeVisible();
       expect(await driver.storedToken()).toBe(userToken);
       expect(await getWithToken(`/balances/${user.user.id}`, userToken ?? '')).toBe(503);
@@ -394,7 +394,7 @@ test.describe('wallet/session', () => {
       );
 
       await driver.open('/');
-      await expect(driver.heading('Balance & Top-up')).toBeVisible();
+      await expect(driver.heading('Your balance')).toBeVisible();
       await expect(driver.status(/SudoSOS is in maintenance/)).toBeVisible();
       await expect(driver.signedInAs('Super Admin')).toBeVisible();
       expect((await driver.decodedToken())?.overrideMaintenance).toBe(true);
@@ -470,7 +470,7 @@ test.describe('wallet/session', () => {
 
     await driver.open('/login');
     await driver.loginLocally(arranged.credentials.email, arranged.credentials.password);
-    await expect(driver.heading('Balance & Top-up')).toBeVisible();
+    await expect(driver.heading('Your balance')).toBeVisible();
 
     const secondPage = await page.context().newPage();
     const second = new WalletSessionDriver(secondPage);
@@ -590,7 +590,7 @@ test.describe('wallet/session', () => {
     const revoked = await scenario.arrangeUser({ email: 's12-revoked@sudosos.test' });
     await driver.open('/login');
     await driver.loginLocally(revoked.credentials.email, revoked.credentials.password);
-    await expect(driver.heading('Balance & Top-up')).toBeVisible();
+    await expect(driver.heading('Your balance')).toBeVisible();
     await scenario.deleteUser(revoked.user.email);
     await driver.navigateInApp(confirmPath);
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
@@ -709,7 +709,7 @@ test.describe('wallet/session', () => {
       expect((await driverA.loginLocally(alpha.credentials.email, alpha.credentials.password)).status()).toBe(
         200,
       );
-      await expect(driverA.heading('Balance & Top-up')).toBeVisible();
+      await expect(driverA.heading('Your balance')).toBeVisible();
       await expect(driverA.signedInAs('Alpha One')).toBeVisible();
 
       await driverB.open('/');
@@ -735,7 +735,7 @@ test.describe('wallet/session', () => {
       );
       await expect(driverB.signedInAs('Bravo Two')).toBeVisible();
       await hydrateBravo;
-      await expect(driverA.heading('Balance & Top-up')).toBeVisible();
+      await expect(driverA.heading('Your balance')).toBeVisible();
       expect(driverA.pathname()).toBe('/');
       await expect(driverA.signedInAs('Bravo Two')).toBeVisible();
       await expect(driverA.signedInAs('Alpha One')).toHaveCount(0);
@@ -754,7 +754,7 @@ test.describe('wallet/session', () => {
       );
       await expect(driverB.signedInAs('Alpha One')).toBeVisible();
       await hydrateAlpha;
-      await expect(driverA.heading('Balance & Top-up')).toBeVisible();
+      await expect(driverA.heading('Your balance')).toBeVisible();
       expect(driverA.pathname()).toBe('/');
       await expect(driverA.signedInAs('Alpha One')).toBeVisible();
       await expect(driverA.signedInAs('Bravo Two')).toHaveCount(0);
@@ -809,7 +809,7 @@ test.describe('wallet/session', () => {
       );
       await expect(driverA.heading('Terms of Service')).toBeVisible();
       expect(driverA.pathname()).toBe('/tos');
-      await expect(driverA.heading('Balance & Top-up')).toHaveCount(0);
+      await expect(driverA.heading('Your balance')).toHaveCount(0);
     } finally {
       await pageB.close();
     }

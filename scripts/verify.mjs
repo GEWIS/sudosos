@@ -144,6 +144,8 @@ async function main() {
     TYPEORM_DATABASE: dbPath,
     JWT_KEY_PATH: jwtKeyPath,
     FILE_STORAGE_METHOD: 'disk',
+    NAME: 'sudosos-verify',
+    CURRENCY_CODE: 'EUR', CURRENCY_PRECISION: '2', MIN_TOPUP: '1000', MAX_BALANCE: '15000',
     STRIPE_PUBLIC_KEY: process.env.STRIPE_PUBLIC_KEY ?? 'pk_test_sudosos_verify',
     STRIPE_PRIVATE_KEY: process.env.STRIPE_PRIVATE_KEY ?? 'sk_test_sudosos_verify',
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec_sudosos_verify',
@@ -198,10 +200,24 @@ async function main() {
     });
 
     process.stdout.write(`[verify] launching backend (${backendUrl}) and apps...\n`);
-    startChild('backend', tsNodeBin, ['-T', 'src/index.ts'], {
+    startChild('backend', tsNodeBin, ['-T', '-r', path.join(e2eDir, 'fixtures/stripe.cjs'), 'src/index.ts'], {
       cwd: backendDir,
       env: backendEnv,
     });
+
+    // S11 exercises actual route registration without Stripe settings, not a mocked 404.
+    if (!doctorOnly && (!targetArgs.length || targetArgs.some(arg => arg.includes('balance-and-topup')))) {
+      const port = await getFreePort();
+      const noStripe = `http://127.0.0.1:${port}/v1`;
+      await waitForHttp(`${backendUrl}/ping`, 'backend');
+      startChild('unconfigured backend', tsNodeBin, ['-T', 'src/index.ts'], {
+        cwd: backendDir,
+        env: { ...backendEnv, HTTP_PORT: String(port), WEBSOCKET_PORT: String(await getFreePort()),
+          STRIPE_PUBLIC_KEY: '', STRIPE_PRIVATE_KEY: '', STRIPE_WEBHOOK_SECRET: '', STRIPE_RETURN_URL: '' },
+      });
+      await waitForHttp(`${noStripe}/ping`, 'unconfigured backend');
+      backendEnv.VERIFY_NO_STRIPE = noStripe;
+    }
 
     for (const [name, appDir, port] of [
       ['wallet', path.join(repoRoot, 'apps', 'wallet'), walletPort],

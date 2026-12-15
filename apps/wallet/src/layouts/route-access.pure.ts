@@ -76,3 +76,24 @@ export function routeRedirect(
       return null;
   }
 }
+
+export function readDepositId(search: URLSearchParams) {
+  const values = search.getAll('depositId');
+  const raw = values[0] ?? '';
+  return values.length === 1 && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw))
+    ? Number(raw)
+    : undefined;
+}
+
+/** Run before router history or a login guard can retain Stripe's query string. */
+export function cleanPaymentReturn(url: URL) {
+  if (
+    url.pathname !== '/' ||
+    !['depositId', 'payment_intent', 'payment_intent_client_secret', 'redirect_status'].some((k) =>
+      url.searchParams.has(k),
+    )
+  )
+    return;
+  const id = readDepositId(url.searchParams);
+  return id ? `/?depositId=${id}` : '/';
+}

@@ -51,6 +51,15 @@ import QRService from '../src/service/qr-service';
 import Balance from '../src/entity/transactions/balance';
 import ResetToken from '../src/entity/authenticator/reset-token';
 import QRAuthenticator from '../src/entity/authenticator/qr-authenticator';
+import StripeDeposit from '../src/entity/stripe/stripe-deposit';
+import StripePaymentIntent from '../src/entity/stripe/stripe-payment-intent';
+import Transfer from '../src/entity/transactions/transfer';
+import DebtorService from '../src/service/debtor-service';
+import PointOfSaleRevision from '../src/entity/point-of-sale/point-of-sale-revision';
+import RBACService from '../src/service/rbac-service';
+import RoleManager from '../src/rbac/role-manager';
+import ProductService from '../src/service/product-service';
+import TransactionService from '../src/service/transaction-service';
 import devSeed from './dev-seed';
 
 function emitJson(payload: unknown): void {
@@ -150,6 +159,9 @@ program
   .option('--balance <cents>', 'Exact target balance in integer cents (can be negative)')
   .option('--can-go-into-debt', 'Allow user to go into debt', false)
   .option('--skip-tos', 'Leave Terms of Service unaccepted', false)
+  .option('--test-login', 'Test DB only: enable synthetic local authentication for access probes')
+  .option('--test-grant <resource>', 'Single own activity grant and own-only deposit permission')
+  .option('--with-fine', 'Apply a fine before adjusting to the target and mark the inactivity warning')
   .option('--inactive', 'Leave the user inactive (active: false), like an alumnus', false)
   .action(async (opts: {
     email: string;
@@ -162,7 +174,13 @@ program
     canGoIntoDebt: boolean;
     skipTos: boolean;
     inactive: boolean;
+    withFine: boolean;
+    testLogin: boolean;
+    testGrant?: string;
   }) => {
+    if ((opts.testLogin || opts.testGrant || opts.withFine) && !Config.get().app.isTest) {
+      throw new Error('Wallet fixtures require NODE_ENV=test');
+    }
     const userType = UserType[opts.type as keyof typeof UserType];
     if (!userType) {
       throw new Error(`Invalid --type "${opts.type}".`);
@@ -189,8 +207,20 @@ program
       // createUser leaves users inactive; real members are active unless --inactive.
       user = await UserService.updateUser(user.id, { active: !opts.inactive }) ?? user;
 
+      if (opts.testGrant) {
+        // INTEGRATION has no default grants. Exercise the real controller policy, not a simulated session.
+        if (userType !== UserType.INTEGRATION || !['Transfer', 'Transaction'].includes(opts.testGrant)) {
+          throw new Error('Expected an integration fixture and one activity resource');
+        }
+        const role = await RBACService.createRole({ name: `Only ${opts.testGrant}` });
+        await RBACService.addPermissions(role.id, [
+          { entity: opts.testGrant, action: 'get', relation: 'own', attributes: ['*'] },
+          { entity: 'StripeDeposit', action: 'create', relation: 'own', attributes: ['*'] },
+        ]);
+        await new RoleManager().setRoleUsers([user], role.name);
+      }
       const authService = new AuthenticationService(manager);
-      if (userType === UserType.LOCAL_USER || userType === UserType.LOCAL_ADMIN) {
+      if (opts.testLogin || userType === UserType.LOCAL_USER || userType === UserType.LOCAL_ADMIN) {
         await authService.setUserAuthenticationHash(user, opts.password, LocalAuthenticator);
       }
       if (opts.pin) {
@@ -208,6 +238,12 @@ program
         }
       }
 
+      if (opts.withFine) {
+        await new TransferService(manager).createTransfer({
+          fromId: user.id, toId: undefined, amount: dinero({ amount: 700 }).toObject(), description: 'Scenario debt',
+        });
+        await new DebtorService(manager).handOutFines({ referenceDate: new Date(), userIds: [user.id] }, user);
+      }
       if (opts.balance !== undefined) {
         const targetCents = parseIntOption(opts.balance, '--balance');
         const currentCents = await getUserBalanceCents(manager, user.id);
@@ -224,6 +260,7 @@ program
         }
       }
 
+      if (opts.withFine) await UserService.updateUser(user.id, { inactiveNotificationSend: true });
       const balanceCents = await getUserBalanceCents(manager, user.id);
       return {
         ok: true,
@@ -303,7 +340,7 @@ program
     const result = await withBackend(async (connection) => {
       const { manager } = connection;
       const user = opts.id
-        ? await UserService.getSingleUser(parseIntOption(opts.id, '--id'))
+        ? await manager.findOneBy(User, { id: parseIntOption(opts.id, '--id') })
         : await findUserByEmail(manager, opts.email ?? '');
       if (!user) {
         throw new Error(`User not found (${opts.id ?? opts.email}).`);
@@ -474,10 +511,68 @@ program
   });
 
 program
+  .command('wallet-activity')
+  .requiredOption('--id <id>')
+  .option('--unrelated', 'Post an unrelated 2000-cent transfer without changing the cache')
+  .option('--purchase', 'Buy one seeded item for 125 cents after the five credits')
+  .action(async (opts: { id: string; purchase?: boolean; unrelated?: boolean }) => {
+    const id = parseIntOption(opts.id, '--id');
+    emitJson(await withBackend(async ({ manager }) => {
+      if (!Config.get().app.isTest) throw new Error('Wallet activity requires NODE_ENV=test');
+      const transfers = new TransferService(manager);
+      if (opts.unrelated) {
+        await transfers.createTransfer({
+          fromId: undefined, toId: id, amount: dinero({ amount: 2000 }).toObject(), description: 'Unrelated credit',
+        });
+        return { ok: true };
+      }
+      for (let i = 0; i < 5; i++) {
+        await transfers.createTransfer({
+          fromId: undefined, toId: id, amount: dinero({ amount: 100 }).toObject(),
+          createdAt: opts.purchase ? new Date(Date.now() - (6 - i) * 1000).toISOString() : undefined,
+          description: `Credit ${i}`,
+        });
+      }
+      if (!opts.purchase) return { ok: true };
+      const loadTill = () => manager.find(PointOfSaleRevision, {
+        relations: { pointOfSale: true, containers: { container: { owner: true }, products: { product: true, vat: true, category: true } } },
+        order: { revision: 'DESC' },
+      });
+      const original = (await loadTill())[0].containers[0].products[0];
+      const product = await ProductService.updateProduct({
+        id: original.product.id, vat: original.vat.id, category: original.category.id,
+        name: 'Scenario item', alcoholPercentage: 0, priceInclVat: dinero({ amount: 125 }).toObject(),
+      });
+      const [pos] = await loadTill();
+      const container = pos.containers.find((c) => c.products.some((p) => p.product.id === original.product.id));
+      const totalPriceInclVat = product.priceInclVat.toObject();
+      const to = container.container.owner.id;
+      const req = {
+        from: id, createdBy: id, totalPriceInclVat,
+        pointOfSale: { id: pos.pointOfSale.id, revision: pos.revision },
+        subTransactions: [{
+          to, totalPriceInclVat, container: { id: container.container.id, revision: container.revision },
+          subTransactionRows: [{ product: { id: product.product.id, revision: product.revision }, amount: 1, totalPriceInclVat }],
+        }],
+      };
+      const transactions = new TransactionService(manager);
+      const { valid, context } = await transactions.verifyTransaction(req);
+      if (!valid || !context) throw new Error('Invalid scenario purchase');
+      const transaction = await transactions.createTransaction(req, context);
+      const seller = await manager.findOneByOrFail(User, { id: to });
+      const page = await UserService.getUserFinancialMutations(seller, {}, { take: 5, skip: 0 });
+      const sale = page.records.find((row) => row.type === 'transaction' && row.mutation.id === transaction.id);
+      if (!sale || !('value' in sale.mutation)) throw new Error('Missing seller transaction');
+      return { seller: to, subtotal: sale.mutation.value.amount };
+    }));
+  });
+
+program
   .command('verify-balances')
   .description('Assert cached balance rows match full recomputation from transactions and transfers')
   .option('--user-id <userId>', 'Optional single user ID to verify')
-  .action(async (opts: { userId?: string }) => {
+  .option('--wallet', 'Check live balances before refreshing and inspecting wallet settlement')
+  .action(async (opts: { userId?: string; wallet?: boolean }) => {
     const targetUserId = opts.userId ? parseIntOption(opts.userId, '--user-id') : undefined;
 
     const result = await withBackend(async (connection) => {
@@ -519,6 +614,13 @@ program
         : [[], 0];
       const serviceMap = new Map(serviceBalances.map((b) => [b.id, b.amount.amount]));
 
+      if (opts.wallet) {
+        if (!targetUserId || !Config.get().app.isTest) throw new Error('Expected a test wallet and --user-id');
+        for (const row of recomputedRows) {
+          if (serviceMap.get(row.userId) !== row.recomputedCents) throw new Error(`Live balance drift for ${row.userId}`);
+        }
+        await balanceService.updateBalances({ ids });
+      }
       const cachedRows = targetUserId !== undefined
         ? await manager.find(Balance, { where: { userId: targetUserId } })
         : await manager.find(Balance);
@@ -549,6 +651,24 @@ program
         }
       }
 
+      if (opts.wallet && targetUserId) {
+        const user = await manager.findOneOrFail(User, { where: { id: targetUserId }, relations: { currentFines: true } });
+        const deposits = await manager.find(StripeDeposit, {
+          where: { to: { id: user.id } }, relations: { transfer: true, stripePaymentIntent: { paymentIntentStatuses: true } }, order: { id: 'ASC' },
+        });
+        const credits = await manager.find(Transfer, { where: { to: { id: user.id } }, relations: { from: true } });
+        return {
+          ok: drifts.length === 0, drifts, balance: serviceMap.get(user.id), cached: cachedMap.get(user.id),
+          active: user.active, warned: user.inactiveNotificationSend, fined: !!user.currentFines,
+          intents: (await manager.find(StripePaymentIntent)).filter((pi) => pi.stripeId.startsWith('pi_verify_')).length, credits: credits.length,
+          deposits: deposits.map(({ id, stripePaymentIntent: intent, transfer }) => ({
+            id, stripeId: intent.stripeId, states: intent.paymentIntentStatuses.map((s) => s.state).sort(),
+            amount: intent.amount.getAmount(), transfer: transfer?.id ?? null,
+            matching: credits.filter((tr) => !tr.from && tr.description === intent.stripeId
+              && tr.amountInclVat.getAmount() === intent.amount.getAmount()).map((tr) => tr.id),
+          })),
+        };
+      }
       return {
         ok: drifts.length === 0,
         checkedUsers: recomputedRows.length,
