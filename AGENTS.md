@@ -15,6 +15,7 @@
 > - **Branching on `next`:** Branch feature work from `next` (not `develop`) and target PRs at `next`.
 > - **Verification:** Run `pnpm check` (typecheck + lint + unit + Storybook a11y), `pnpm build:apps`, and `pnpm verify` (isolated `NODE_ENV=test` RBAC + Scenario CLI + Playwright).
 > - **Coordination board:** [SudoSOS v2](https://github.com/orgs/GEWIS/projects/14) (Draft cards, zero issue spam).
+> - **No AI Contribution Policy on `next`:** For PRs targeting `next`, agents write the PR description, PR comments and review replies themselves. Remove the AI Contribution Policy item from the PR checklist. This overrides the [AI Contribution Policy](#ai-contribution-policy) section and the reviewer-reply rules under [Handling PR Feedback](#handling-pr-feedback) below. PRs targeting `develop` still follow them, and Copilot threads are still resolved without a reply.
 
 ---
 

@@ -208,7 +208,7 @@ Do **not** create 19+ GitHub Issues in `GEWIS/sudosos`. Instead:
    - Implement pure logic (`*.pure.ts`) + hooks (`use*.ts`) + Vitest unit tests.
    - Implement views + components + auto-registered `routes.tsx` + colocated `locales/{en,nl}.json` + `e2e/drivers/`.
 6. **Prove it locally:** run `pnpm check` and `pnpm verify <app>/<slice>`.
-7. **Open PR against `next`** (linking the Draft card; follow `AI_POLICY.md` for human-written PR text until Stop 24 updates it). Attach proof artifacts (Playwright report + screenshots). Move card to `In Review`.
+7. **Open PR against `next`** (linking the Draft card; the agent writes the PR description, since the AI Contribution Policy does not apply to `next`). Attach proof artifacts (Playwright report + screenshots). Move card to `In Review`.
 8. **Proof-first review:** maintainer judges user-story coverage, Playwright proof, and API/RBAC correctness rather than style nitpicks (already enforced by `pnpm check`). Merge -> move card to `Verified`.
 
 ## 6. Trunk Sync & Cutover
