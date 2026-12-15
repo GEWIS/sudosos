@@ -8,6 +8,7 @@ export default defineConfig({
   base: '/backoffice/',
   plugins: [react(), tailwindcss()],
   server: {
+    host: true,
     port: 5275,
     proxy: {
       '/api': {
