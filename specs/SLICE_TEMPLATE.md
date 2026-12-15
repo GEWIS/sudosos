@@ -82,7 +82,7 @@ Surface 3 to 5 pointed product or edge-case questions uncovered by the fresh-con
 - [ ] New `@sudosos/ui` primitives (and any complex stateful widgets) have passing Storybook interaction and a11y tests.
 - [ ] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, 0 unhandled suppressions, EN/NL i18n parity).
 - [ ] `pnpm verify <app>/<slice>` passes against real backend state with proof artifacts saved in `e2e/proof/<slice>/`.
-- [ ] `specs/STATUS.md` updated and GitHub Project Draft card moved to `In Review`.
+- [ ] GitHub Project Draft card moved to `In Review`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
