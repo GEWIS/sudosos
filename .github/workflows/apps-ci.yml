@@ -10,6 +10,7 @@ on:
       - 'scripts/verify.mjs'
       - 'scripts/publish-proof.mjs'
       - 'scripts/publish-coverage.mjs'
+      - 'scripts/coverage-*.mjs'
       - 'vitest.config.mts'
       - 'backend/cli/scenario.ts'
       - 'backend/cli/scenario/**'
@@ -24,6 +25,8 @@ on:
   # report. The `changes` job skips it instead, and GitHub counts a skipped job as passed.
   pull_request:
     branches: [next]
+    # labeled/unlabeled: re-run when `allow-coverage-drop` is added or removed.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -53,6 +56,7 @@ jobs:
               - 'scripts/verify.mjs'
               - 'scripts/publish-proof.mjs'
               - 'scripts/publish-coverage.mjs'
+              - 'scripts/coverage-*.mjs'
               - 'vitest.config.mts'
               - 'backend/cli/scenario.ts'
               - 'backend/cli/scenario/**'
@@ -68,6 +72,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.apps == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -100,6 +107,21 @@ jobs:
           name: verify-proof-${{ github.run_id }}
           path: e2e/proof/
           if-no-files-found: ignore
+      - name: Download the next coverage baseline
+        if: github.event_name == 'pull_request'
+        # Without a baseline the ratchet skips instead of failing.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow apps-ci.yml --branch next --event push \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -n "$run_id" ]; then gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n apps-coverage -D coverage-base; fi
+      - name: Fail on a coverage drop against next
+        if: github.event_name == 'pull_request'
+        env:
+          ALLOW_COVERAGE_DROP: ${{ contains(github.event.pull_request.labels.*.name, 'allow-coverage-drop') }}
+        run: pnpm coverage:ratchet
 
   # Separate job so dependency install scripts never run with a write token.
   publish-proof:
@@ -143,7 +165,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/publish-coverage.mjs
+          sparse-checkout: |
+            scripts/publish-coverage.mjs
+            scripts/coverage-ratchet.mjs
+            scripts/coverage-summary.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         id: current
