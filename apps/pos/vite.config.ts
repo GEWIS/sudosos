@@ -7,6 +7,7 @@ const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:3000';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
+    host: true,
     port: 5274,
     proxy: {
       '/api': {
