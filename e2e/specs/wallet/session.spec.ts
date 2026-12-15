@@ -132,6 +132,9 @@ test.describe('wallet/session', () => {
     await expect(driver.consentCheckbox()).not.toBeChecked();
     await expect(driver.status('Loading...')).toHaveCount(0);
     await expect(driver.heading('1 Definitions')).toBeVisible();
+    // The terms are long; the accept controls stay pinned so nobody has to scroll to the end.
+    await expect(driver.button('Accept and continue')).toBeInViewport();
+    await expect(driver.consentCheckbox()).toBeInViewport();
     await new AppShellDriver(page).saveProofScreenshot('session-s3-tos.png');
 
     const preAcceptToken = await driver.storedToken();

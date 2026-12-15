@@ -1,6 +1,7 @@
 import { useMaintenance } from '@sudosos/api';
 import { MaintenanceNotice } from '@sudosos/auth';
-import { Outlet } from '@tanstack/react-router';
+import { cn } from '@sudosos/ui';
+import { Outlet, useLocation } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { WalletFooter } from './WalletFooter';
 
@@ -13,10 +14,17 @@ export function PublicLayout() {
   const { t } = useTranslation();
   const maintenance = useMaintenance();
   const showTerms = !maintenance.isPending && !maintenance.active;
+  // The terms are a long document: give them the reading column of the acceptance page.
+  const isDocument = useLocation({ select: (location) => location.pathname === '/terms' });
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden">
-      <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6">
+      <main
+        className={cn(
+          'relative z-10 mx-auto flex w-full flex-1 flex-col gap-4 p-6',
+          isDocument ? 'max-w-2xl' : 'max-w-md justify-center',
+        )}
+      >
         {maintenance.isPending ? (
           <p className="text-sm text-muted-foreground" role="status">
             {t('app.loading')}

@@ -1,18 +1,14 @@
 import { TermsOfServiceGate } from '@sudosos/auth';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@sudosos/ui';
+import { PageHeader } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 
+/** The terms read as one document; `TermsOfServiceGate` pins the accept controls to the bottom. */
 export function TosGateView() {
   const { t } = useTranslation();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle level={1}>{t('session.tos.title')}</CardTitle>
-        <CardDescription>{t('session.tos.description')}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <TermsOfServiceGate />
-      </CardContent>
-    </Card>
+    <div className="flex flex-col gap-6">
+      <PageHeader title={t('session.tos.title')} description={t('session.tos.description')} />
+      <TermsOfServiceGate />
+    </div>
   );
 }

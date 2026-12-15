@@ -69,38 +69,38 @@ export function TermsOfServiceGate({ onAccepted }: TermsOfServiceGateProps) {
       <Suspense fallback={loading}>
         <form className="flex flex-col gap-4" onSubmit={onSubmit}>
           <p className="text-xs text-muted-foreground">{t('tos.version', { version: versionNumber })}</p>
-          <LazyMarkdown
-            className="rounded-md border border-border p-4"
-            headingLevel={2}
-            source={content}
-          />
-          <div className="flex items-start gap-2">
-            <Controller
-              control={control}
-              name="extensiveDataProcessing"
-              render={({ field }) => (
-                <Checkbox
-                  checked={field.value}
-                  id="tos-extensive-data-processing"
-                  onBlur={field.onBlur}
-                  onCheckedChange={(checked) => field.onChange(checked === true)}
-                  ref={field.ref}
-                />
-              )}
-            />
-            <Label className="leading-snug" htmlFor="tos-extensive-data-processing">
-              {t('tos.extensiveDataProcessing')}
-            </Label>
+          <LazyMarkdown headingLevel={2} source={content} />
+          {/* Pinned to the bottom of the screen while the terms scroll, so accepting never needs a
+              scroll to the end. In a full-page screenshot it lands after the text. */}
+          <div className="sticky bottom-0 flex flex-col gap-3 border-t border-border bg-background pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="flex items-start gap-2">
+              <Controller
+                control={control}
+                name="extensiveDataProcessing"
+                render={({ field }) => (
+                  <Checkbox
+                    checked={field.value}
+                    id="tos-extensive-data-processing"
+                    onBlur={field.onBlur}
+                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                    ref={field.ref}
+                  />
+                )}
+              />
+              <Label className="leading-snug" htmlFor="tos-extensive-data-processing">
+                {t('tos.extensiveDataProcessing')}
+              </Label>
+            </div>
+            {previouslyConsented && !consent ? (
+              <Alert variant="warning">{t('tos.withdrawWarning')}</Alert>
+            ) : null}
+            {accept.error ? (
+              <Alert variant="destructive">{t(acceptTermsErrorKey(accept.error))}</Alert>
+            ) : null}
+            <Button disabled={accept.isPending} type="submit">
+              {accept.isPending ? t('tos.accepting') : t('tos.accept')}
+            </Button>
           </div>
-          {previouslyConsented && !consent ? (
-            <Alert variant="warning">{t('tos.withdrawWarning')}</Alert>
-          ) : null}
-          {accept.error ? (
-            <Alert variant="destructive">{t(acceptTermsErrorKey(accept.error))}</Alert>
-          ) : null}
-          <Button disabled={accept.isPending} type="submit">
-            {accept.isPending ? t('tos.accepting') : t('tos.accept')}
-          </Button>
         </form>
       </Suspense>
     </TermsErrorBoundary>
