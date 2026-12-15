@@ -114,6 +114,8 @@ pnpm check
 
 Runs in order across all new workspaces (`packages/{api,auth,ui,i18n,eslint-config}` and `apps/{wallet,pos,backoffice}`): `tsc --noEmit` -> ESLint (all 9 deslop rules) -> Vitest unit/hook/i18n tests -> Storybook interaction + a11y tests (`packages/ui`).
 
+The tests run once from the root `vitest.config.mts` (`pnpm test:apps`), which writes one coverage report to `coverage/`. On PRs to `next`, Apps CI posts that coverage per package and per changed file, against the latest `next` run.
+
 ### Level 3: Verification (User Stories + Backend-Asserted Playwright + Storybook)
 - **Storybook in `packages/ui` (+ complex widgets):** Every `@sudosos/ui` primitive ships stories across light/dark and GEWIS themes, verified via `@storybook/addon-vitest` and `@storybook/addon-a11y`. Complex stateful widgets (POS keypad, fine-round stepper) add focused stories; thin CRUD views rely on Playwright.
 - **Behavioral Playwright specs (`e2e/`):**
@@ -209,6 +211,7 @@ Do **not** create 19+ GitHub Issues in `GEWIS/sudosos`. Instead:
 6. **Prove it locally:** run `pnpm check` and `pnpm verify <app>/<slice>`.
 7. **Open PR against `next`** (linking the Draft card; the agent writes the PR description, since the AI Contribution Policy does not apply to `next`). Attach proof artifacts (Playwright report + screenshots). Move card to `In Review`.
 8. **Proof-first review:** maintainer judges user-story coverage, Playwright proof, and API/RBAC correctness rather than style nitpicks (already enforced by `pnpm check`). Merge -> move card to `Verified`.
+   - `next` only takes PRs, and Apps CI's `check-and-verify` must pass first. `gh pr merge --squash --auto` merges as soon as it does.
 
 ## 6. Trunk Sync & Cutover
 

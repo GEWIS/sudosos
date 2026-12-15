@@ -9,6 +9,8 @@ on:
       - 'e2e/**'
       - 'scripts/verify.mjs'
       - 'scripts/publish-proof.mjs'
+      - 'scripts/publish-coverage.mjs'
+      - 'vitest.config.mts'
       - 'backend/cli/scenario.ts'
       - 'backend/cli/scenario/**'
       - 'tsconfig.react.json'
@@ -18,23 +20,10 @@ on:
       - 'specs/**'
       - 'scripts/check-backend-issues*'
       - '.github/workflows/apps-ci.yml'
+  # No path filter here: `check-and-verify` is a required check on next, so it must always
+  # report. The `changes` job skips it instead, and GitHub counts a skipped job as passed.
   pull_request:
     branches: [next]
-    paths:
-      - 'apps/**'
-      - 'packages/**'
-      - 'e2e/**'
-      - 'scripts/verify.mjs'
-      - 'scripts/publish-proof.mjs'
-      - 'backend/cli/scenario.ts'
-      - 'backend/cli/scenario/**'
-      - 'tsconfig.react.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'package.json'
-      - 'specs/**'
-      - 'scripts/check-backend-issues*'
-      - '.github/workflows/apps-ci.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -44,7 +33,40 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      apps: ${{ steps.filter.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            apps:
+              - 'apps/**'
+              - 'packages/**'
+              - 'e2e/**'
+              - 'scripts/verify.mjs'
+              - 'scripts/publish-proof.mjs'
+              - 'scripts/publish-coverage.mjs'
+              - 'vitest.config.mts'
+              - 'backend/cli/scenario.ts'
+              - 'backend/cli/scenario/**'
+              - 'tsconfig.react.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - 'specs/**'
+              - 'scripts/check-backend-issues*'
+              - '.github/workflows/apps-ci.yml'
+
   check-and-verify:
+    needs: changes
+    if: needs.changes.outputs.apps == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,8 +79,16 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
         run: pnpm --filter @sudosos/e2e exec playwright install --with-deps chromium
-      - name: Typecheck, lint, unit, and Storybook tests
+      - name: Typecheck, lint, unit, and Storybook tests with coverage
         run: pnpm check
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apps-coverage
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Build wallet, pos, and backoffice apps
         run: pnpm build:apps
       - name: Verify smoke and all app slices
@@ -75,7 +105,7 @@ jobs:
   publish-proof:
     needs: check-and-verify
     if: >-
-      !cancelled() && github.event_name == 'pull_request' &&
+      !cancelled() && needs.check-and-verify.result != 'skipped' && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
@@ -97,3 +127,42 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/publish-proof.mjs proof
+
+  # Separate job for the same reason as publish-proof. The baseline is the newest `next` push run.
+  publish-coverage:
+    needs: check-and-verify
+    if: >-
+      !cancelled() && needs.check-and-verify.result != 'skipped' && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/publish-coverage.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        id: current
+        continue-on-error: true
+        with:
+          name: apps-coverage
+          path: coverage
+      - name: Download the next baseline
+        if: steps.current.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow apps-ci.yml --branch next --event push \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -n "$run_id" ]; then gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n apps-coverage -D coverage-base; fi
+      - name: Post coverage on the PR
+        if: steps.current.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/publish-coverage.mjs coverage coverage-base
