@@ -13,8 +13,11 @@ import {
 import { authLocales } from '@sudosos/auth';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
 import { applyTheme, getStoredColorMode, getStoredTheme } from '@sudosos/ui';
-import { isGewiswebCallbackPath } from './layouts/route-access.pure';
+import { cleanPaymentReturn, isGewiswebCallbackPath } from './layouts/route-access.pure';
 import { createWalletRouter } from './router';
+
+const clean = cleanPaymentReturn(new URL(window.location.href));
+if (clean) window.history.replaceState(null, '', clean);
 
 applyTheme(getStoredTheme(), getStoredColorMode());
 

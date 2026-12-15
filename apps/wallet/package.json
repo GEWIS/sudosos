@@ -12,6 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@hookform/resolvers": "catalog:",
+    "@stripe/stripe-js": "catalog:",
     "@sudosos/api": "workspace:*",
     "@sudosos/auth": "workspace:*",
     "@sudosos/i18n": "workspace:*",
@@ -19,15 +21,19 @@
     "@tanstack/react-router": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-i18next": "catalog:"
+    "react-hook-form": "catalog:",
+    "react-i18next": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
+    "@storybook/react-vite": "catalog:",
     "@sudosos/eslint-config": "workspace:*",
     "@tailwindcss/vite": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "eslint": "catalog:",
+    "storybook": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

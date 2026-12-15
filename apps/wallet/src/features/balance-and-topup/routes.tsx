@@ -1,6 +1,11 @@
-import { createRoute } from '@tanstack/react-router';
+import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import type { FeatureRoutes, WalletRouteTrees } from '../../route-trees';
-import { BalanceAndTopupView } from './views/BalanceAndTopupView';
+
+// Stripe and the checkout form stay out of the main bundle.
+const BalanceAndTopupView = lazyRouteComponent(
+  () => import('./views/BalanceAndTopupView'),
+  'BalanceAndTopupView',
+);
 
 export function registerRoutes(trees: WalletRouteTrees): FeatureRoutes {
   return {
