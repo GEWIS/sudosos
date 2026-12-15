@@ -1,0 +1,2 @@
+/* Import from an app stylesheet so Tailwind generates the classes the auth screens use. */
+@source "./";

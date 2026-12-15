@@ -21,8 +21,11 @@ describe('@sudosos/api RBAC', () => {
   it('matches exact resource, relation, and attribute', () => {
     expect(can(permissions, 'get', 'own', 'Balance')).toBe(true);
     expect(can(permissions, 'get', 'all', 'Balance')).toBe(false);
-    expect(can(permissions, 'get', 'own', 'Invoice', 'status')).toBe(true);
+    expect(can(permissions, 'get', 'own', 'Invoice', 'status')).toBe(false);
+    expect(can(permissions, 'get', 'organ', 'Invoice', 'status')).toBe(true);
     expect(can(permissions, 'get', 'organ', 'Invoice', 'secret')).toBe(false);
+    expect(can(permissions, 'update', 'own', 'Transaction')).toBe(true);
+    expect(can(permissions, 'update', 'organ', 'Transaction')).toBe(true);
     expect(can(permissions, 'update', 'all', 'Transaction')).toBe(true);
   });
 });
@@ -50,7 +53,7 @@ describe('@sudosos/api token guards', () => {
 });
 
 describe('@sudosos/api QueryClient defaults', () => {
-  it('defaults to staleTime 0 and does not retry 4xx ApiError responses', () => {
+  it('defaults to staleTime 0 and does not retry 4xx or 503 ApiError responses', () => {
     const client = createSudososQueryClient();
     const defaults = client.getDefaultOptions().queries;
     expect(defaults?.staleTime).toBe(0);
@@ -58,7 +61,8 @@ describe('@sudosos/api QueryClient defaults', () => {
     expect(typeof retry).toBe('function');
     if (typeof retry === 'function') {
       expect(retry(0, new ApiError(403, 'Forbidden'))).toBe(false);
-      expect(retry(0, new ApiError(503, 'Unavailable'))).toBe(true);
+      expect(retry(0, new ApiError(503, 'Unavailable'))).toBe(false);
+      expect(retry(0, new ApiError(500, 'Server error'))).toBe(true);
     }
   });
 });

@@ -1,0 +1,30 @@
+{
+  "login": {
+    "title": "Sign in to SudoSOS",
+    "description": "Use your GEWIS account or a local SudoSOS account.",
+    "forgotPassword": "Forgot your password?",
+    "terms": "Terms of Service",
+    "back": "Back to sign-in",
+    "local": "Sign in with a local account"
+  },
+  "passwordReset": {
+    "requestTitle": "Reset your password",
+    "requestDescription": "Enter the email address of your local SudoSOS account. We will send you a link to choose a new password.",
+    "setTitle": "Choose a new password",
+    "signIn": "Sign in with your new password",
+    "requestNew": "Request a new link"
+  },
+  "terms": {
+    "title": "Terms of Service"
+  },
+  "tos": {
+    "title": "Terms of Service",
+    "description": "Read and accept the Terms of Service to continue using SudoSOS."
+  },
+  "gewisweb": {
+    "title": "Signing in with GEWIS"
+  },
+  "qr": {
+    "title": "Sign in at a till"
+  }
+}

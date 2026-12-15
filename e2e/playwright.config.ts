@@ -10,7 +10,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 30_000,
+  timeout: process.env.CI ? 60_000 : 30_000,
   outputDir: path.join(proofDir, 'artifacts'),
   reporter: [
     ['list'],

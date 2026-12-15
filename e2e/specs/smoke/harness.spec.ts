@@ -58,7 +58,7 @@ test.describe('Wave 0 verification harness smoke', () => {
     const driver = new AppShellDriver(page);
 
     await driver.openWallet();
-    await expect(driver.heading('Balance & Top-up')).toBeVisible();
+    await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
     await driver.saveProofScreenshot('wallet-shell.png');
 
     await driver.openPos();

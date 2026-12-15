@@ -3,8 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -15,8 +19,10 @@
   "dependencies": {
     "@hookform/resolvers": "catalog:",
     "@sudosos/api": "workspace:*",
+    "@sudosos/i18n": "workspace:*",
     "@sudosos/ui": "workspace:*",
     "react-hook-form": "catalog:",
+    "react-i18next": "catalog:",
     "zod": "catalog:"
   },
   "peerDependencies": {

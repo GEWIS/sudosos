@@ -11,8 +11,7 @@ export interface PermissionEntry {
 function relationSatisfies(granted: string | undefined, required: RbacRelation): boolean {
   if (!granted || granted === '*' || granted === 'all') return true;
   if (required === '*') return true;
-  if (granted === required) return true;
-  return granted === 'organ' && required === 'own';
+  return granted === required;
 }
 
 function attributesSatisfy(granted: string[] | undefined, required?: string): boolean {

@@ -1,0 +1,76 @@
+{
+  "common": {
+    "loading": "Loading...",
+    "unexpected": "Something went wrong. Please try again.",
+    "network": "SudoSOS cannot be reached. Check your connection and try again."
+  },
+  "maintenance": {
+    "title": "SudoSOS is in maintenance",
+    "body": "SudoSOS is unavailable for now. Only administrators can sign in until maintenance is over."
+  },
+  "validation": {
+    "emailInvalid": "Enter a valid email address.",
+    "passwordRequired": "Enter your password.",
+    "accountNameRequired": "Enter your GEWIS account name.",
+    "passwordWeak": "Use at least 8 characters, with a lowercase letter, an uppercase letter, a digit and a symbol.",
+    "passwordMismatch": "The passwords do not match."
+  },
+  "local": {
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in...",
+    "invalidCredentials": "Invalid email or password.",
+    "maintenanceBlocked": "SudoSOS is in maintenance. Your account cannot sign in until maintenance is over."
+  },
+  "ldap": {
+    "title": "Sign in with your GEWIS account",
+    "description": "During maintenance, GEWIS accounts sign in with their account name and password.",
+    "accountName": "GEWIS account name",
+    "password": "Password",
+    "submit": "Sign in with GEWIS account",
+    "submitting": "Signing in...",
+    "invalidCredentials": "Invalid account name or password."
+  },
+  "gewisweb": {
+    "signIn": "Sign in with GEWIS",
+    "signingIn": "Signing you in...",
+    "failed": "Signing in with GEWIS failed. Please try again."
+  },
+  "resetRequest": {
+    "email": "Email",
+    "submit": "Send reset link",
+    "submitting": "Sending reset link...",
+    "sent": "If an account exists for this email address, we sent it a link to reset the password."
+  },
+  "reset": {
+    "password": "New password",
+    "passwordHint": "At least 8 characters, with a lowercase letter, an uppercase letter, a digit and a symbol.",
+    "confirmPassword": "Repeat new password",
+    "submit": "Set new password",
+    "submitting": "Setting new password...",
+    "success": "Your password has been changed.",
+    "expired": "This link has expired.",
+    "invalid": "This link is invalid or already used."
+  },
+  "tos": {
+    "version": "Version {{version}}",
+    "extensiveDataProcessing": "Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.",
+    "withdrawWarning": "If you uncheck this, your existing Wrapped history will be deleted.",
+    "accept": "Accept and continue",
+    "accepting": "Accepting...",
+    "versionChanged": "A new version of the Terms of Service was published. Please read it and accept again.",
+    "loadFailed": "The Terms of Service could not be loaded."
+  },
+  "qr": {
+    "request": "{{till}} wants to sign in as you.",
+    "warning": "Only confirm if you are standing at this till and just scanned its code.",
+    "confirm": "Confirm sign-in",
+    "confirming": "Confirming...",
+    "confirmed": "You are signed in at {{till}}. You can close this page.",
+    "cancelled": "The till cancelled this sign-in.",
+    "expired": "This sign-in request has expired. Scan a new code at the till.",
+    "notFound": "This sign-in request does not exist.",
+    "used": "This sign-in request was already used. Scan a new code at the till."
+  }
+}

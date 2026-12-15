@@ -67,6 +67,8 @@ catalog:
   clsx: ^2.1.1
   tailwind-merge: ^3.7.3
   jwt-decode: ^4.0.0
+  react-markdown: ^10.1.0
+  remark-gfm: ^4.0.1
   vitest: ^5.1.2
   '@testing-library/react': ^16.3.3
   '@testing-library/jest-dom': ^8.0.0

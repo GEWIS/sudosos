@@ -1,0 +1,76 @@
+{
+  "common": {
+    "loading": "Laden...",
+    "unexpected": "Er ging iets mis. Probeer het opnieuw.",
+    "network": "SudoSOS is niet bereikbaar. Controleer je verbinding en probeer het opnieuw."
+  },
+  "maintenance": {
+    "title": "SudoSOS is in onderhoud",
+    "body": "SudoSOS is tijdelijk niet beschikbaar. Alleen beheerders kunnen inloggen tot het onderhoud voorbij is."
+  },
+  "validation": {
+    "emailInvalid": "Vul een geldig e-mailadres in.",
+    "passwordRequired": "Vul je wachtwoord in.",
+    "accountNameRequired": "Vul je GEWIS-accountnaam in.",
+    "passwordWeak": "Gebruik minstens 8 tekens, met een kleine letter, een hoofdletter, een cijfer en een symbool.",
+    "passwordMismatch": "De wachtwoorden komen niet overeen."
+  },
+  "local": {
+    "email": "E-mailadres",
+    "password": "Wachtwoord",
+    "submit": "Inloggen",
+    "submitting": "Bezig met inloggen...",
+    "invalidCredentials": "Ongeldig e-mailadres of wachtwoord.",
+    "maintenanceBlocked": "SudoSOS is in onderhoud. Je account kan pas inloggen als het onderhoud voorbij is."
+  },
+  "ldap": {
+    "title": "Inloggen met je GEWIS-account",
+    "description": "Tijdens onderhoud log je met een GEWIS-account in met je accountnaam en wachtwoord.",
+    "accountName": "GEWIS-accountnaam",
+    "password": "Wachtwoord",
+    "submit": "Inloggen met GEWIS-account",
+    "submitting": "Bezig met inloggen...",
+    "invalidCredentials": "Ongeldige accountnaam of wachtwoord."
+  },
+  "gewisweb": {
+    "signIn": "Inloggen met GEWIS",
+    "signingIn": "Bezig met inloggen...",
+    "failed": "Inloggen met GEWIS is mislukt. Probeer het opnieuw."
+  },
+  "resetRequest": {
+    "email": "E-mailadres",
+    "submit": "Herstellink versturen",
+    "submitting": "Bezig met versturen...",
+    "sent": "Als er een account bij dit e-mailadres hoort, hebben we er een link naartoe gestuurd om het wachtwoord te herstellen."
+  },
+  "reset": {
+    "password": "Nieuw wachtwoord",
+    "passwordHint": "Minstens 8 tekens, met een kleine letter, een hoofdletter, een cijfer en een symbool.",
+    "confirmPassword": "Herhaal nieuw wachtwoord",
+    "submit": "Nieuw wachtwoord instellen",
+    "submitting": "Bezig met opslaan...",
+    "success": "Je wachtwoord is gewijzigd.",
+    "expired": "Deze link is verlopen.",
+    "invalid": "Deze link is ongeldig of al gebruikt."
+  },
+  "tos": {
+    "version": "Versie {{version}}",
+    "extensiveDataProcessing": "SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken, zoals SudoSOS Wrapped en orgaanranglijsten.",
+    "withdrawWarning": "Als je dit uitvinkt, wordt je bestaande Wrapped-geschiedenis verwijderd.",
+    "accept": "Accepteren en doorgaan",
+    "accepting": "Bezig met accepteren...",
+    "versionChanged": "Er is een nieuwe versie van de algemene voorwaarden gepubliceerd. Lees deze en accepteer opnieuw.",
+    "loadFailed": "De algemene voorwaarden konden niet worden geladen."
+  },
+  "qr": {
+    "request": "{{till}} wil als jou inloggen.",
+    "warning": "Bevestig alleen als je bij deze kassa staat en net de code hebt gescand.",
+    "confirm": "Inloggen bevestigen",
+    "confirming": "Bezig met bevestigen...",
+    "confirmed": "Je bent ingelogd bij {{till}}. Je kunt deze pagina sluiten.",
+    "cancelled": "De kassa heeft deze inlogpoging geannuleerd.",
+    "expired": "Dit inlogverzoek is verlopen. Scan een nieuwe code bij de kassa.",
+    "notFound": "Dit inlogverzoek bestaat niet.",
+    "used": "Dit inlogverzoek is al gebruikt. Scan een nieuwe code bij de kassa."
+  }
+}
