@@ -13,6 +13,8 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'package.json'
+      - 'specs/**'
+      - 'scripts/check-backend-issues*'
       - '.github/workflows/apps-ci.yml'
   pull_request:
     branches: [next]
@@ -26,6 +28,8 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'package.json'
+      - 'specs/**'
+      - 'scripts/check-backend-issues*'
       - '.github/workflows/apps-ci.yml'
 
 concurrency:
