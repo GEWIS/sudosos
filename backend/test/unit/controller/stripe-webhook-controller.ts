@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { json } from 'body-parser';
@@ -35,17 +35,15 @@ import { extractRawBody } from '../../../src/helpers/raw-body';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import Transfer from '../../../src/entity/transactions/transfer';
+import User from '../../../src/entity/user/user';
 import { DepositSeeder, UserSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 
 const { expect, request } = chai;
 
-const shouldSkipStripe = (process.env.STRIPE_PUBLIC_KEY === '' || process.env.STRIPE_PUBLIC_KEY === undefined
-  || process.env.STRIPE_PRIVATE_KEY === '' || process.env.STRIPE_PRIVATE_KEY === undefined);
-
-describe.skipIf(shouldSkipStripe)('StripeWebhookController', async (): Promise<void> => {
-  let originalName: string;
-
+describe('StripeWebhookController', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
@@ -66,9 +64,12 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookController', async (): Promise<v
   }
 
   beforeAll(async () => {
-    originalName = process.env.NAME;
     const serviceName = 'sudosos-stripe-webhook-test-suite';
-    process.env.NAME = serviceName;
+    vi.stubEnv('NAME', serviceName);
+    vi.stubEnv('STRIPE_PRIVATE_KEY', 'sk_test_webhook');
+    vi.stubEnv('STRIPE_PUBLIC_KEY', 'pk_test_webhook');
+    vi.stubEnv('STRIPE_RETURN_URL', 'https://example.test/');
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_test');
 
     const connection = await Database.initialize();
     await truncateAllTables(connection);
@@ -116,7 +117,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookController', async (): Promise<v
   });
 
   afterAll(async () => {
-    process.env.NAME = originalName;
+    vi.unstubAllEnvs();
     await finishTestDB(ctx.connection);
   });
 
@@ -175,10 +176,71 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookController', async (): Promise<v
         .send(ctx.payload);
       expect(res.status).to.equal(204);
 
-      // Race condition (by design), because the webhook event is and should be handled asynchronously
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
       expect(handleWebhookEventStub).to.have.been.calledOnce;
+    });
+    function deliverSuccess(deposit: StripeDeposit) {
+      const payload = {
+        type: 'payment_intent.succeeded',
+        data: {
+          object: {
+            id: deposit.stripePaymentIntent.stripeId,
+            metadata: { service: process.env.NAME, userId: String(deposit.to.id) },
+          },
+        },
+      };
+      return request(ctx.app).post('/stripe/webhook')
+        .set('stripe-signature', getSignatureHeader(payload)).send(payload);
+    }
+
+    it('acknowledges a success after FAILED without crediting the deposit', async () => {
+      const deposit = ctx.stripeDeposits.find((d) => d.stripePaymentIntent.paymentIntentStatuses
+        .some((s) => s.state === StripePaymentIntentState.FAILED));
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      const unchanged = await StripeDeposit.findOneOrFail({ where: { id: deposit.id }, relations: { transfer: true } });
+      expect(unchanged.transfer).to.be.null;
+      expect(unchanged.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state)).not.to.include(StripePaymentIntentState.SUCCEEDED);
+    });
+    it.each([
+      { hook: 'beforeInsert', target: Transfer, index: 0 },
+      { hook: 'beforeUpdate', target: StripeDeposit, index: 1 },
+      { hook: 'beforeTransactionCommit', target: undefined, index: 2 },
+    ])('rolls back a $hook failure and credits exactly once on retry', async ({ target, hook, index }) => {
+      const pending = ctx.stripeDeposits.filter((d) => !d.transfer && d.stripePaymentIntent.paymentIntentStatuses.length === 2);
+      const deposit = pending[index];
+      const { stripePaymentIntent: intent, to } = deposit;
+      await User.update(to.id, { inactiveNotificationSend: true });
+      const reload = () => StripeDeposit.findOneOrFail({ where: { id: deposit.id }, relations: { transfer: true } });
+      const transfersBefore = await Transfer.count();
+
+      // Fail the transfer insert, deposit link or commit after TransferService resets the user flag.
+      const fail = sinon.stub().throws(new Error('Transient database failure'));
+      const subscriber: EntitySubscriberInterface = { listenTo: () => target, [hook]: fail };
+      ctx.connection.subscribers.push(subscriber);
+      try {
+        expect((await deliverSuccess(deposit)).status).to.equal(500);
+        expect(fail).to.have.been.calledOnce;
+      } finally {
+        ctx.connection.subscribers.splice(ctx.connection.subscribers.indexOf(subscriber), 1);
+      }
+
+      const rolledBack = await reload();
+      expect(rolledBack.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state))
+        .to.have.members([StripePaymentIntentState.CREATED, StripePaymentIntentState.PROCESSING]);
+      expect(rolledBack.transfer).to.be.null;
+      expect(rolledBack.to.inactiveNotificationSend).to.be.true;
+      expect(await Transfer.count()).to.equal(transfersBefore);
+
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      const settled = await reload();
+      expect(settled.transfer.toId).to.equal(to.id);
+      expect(settled.transfer.amountInclVat.getAmount()).to.equal(intent.amount.getAmount());
+      expect(settled.to.inactiveNotificationSend).to.be.false;
+      expect(settled.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state))
+        .to.have.members([StripePaymentIntentState.CREATED, StripePaymentIntentState.PROCESSING, StripePaymentIntentState.SUCCEEDED]);
+
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      expect((await reload()).transfer.id).to.equal(settled.transfer.id);
+      expect(await Transfer.count()).to.equal(transfersBefore + 1);
     });
     it('should return 400 when using unknown payment intent', async () => {
       const payload = {
@@ -218,9 +280,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookController', async (): Promise<v
         .send(payload);
       expect(res.status).to.equal(204);
 
-      // Race condition (by design), because the webhook event is and should be handled asynchronously
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
       expect(handleWebhookEventStub).to.not.have.been.called;
     });
     it('should return 204 if no service given', async () => {
@@ -242,9 +301,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookController', async (): Promise<v
         .send(payload);
       expect(res.status).to.equal(204);
 
-      // Race condition (by design), because the webhook event is and should be handled asynchronously
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
       expect(handleWebhookEventStub).to.not.have.been.called;
     });
     it('should return 204 if not listening for event', async () => {
@@ -260,9 +316,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookController', async (): Promise<v
         .set('stripe-signature', getSignatureHeader(payload))
         .send(payload);
       expect(res.status).to.equal(204);
-
-      // Race condition (by design), because the webhook event is and should be handled asynchronously
-      await new Promise((resolve) => setTimeout(resolve, 100));
 
       expect(handleWebhookEventStub).to.not.have.been.called;
     });
