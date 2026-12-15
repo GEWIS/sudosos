@@ -73,7 +73,9 @@ flowchart TD
 - Member tops up their balance via Stripe.
 
 **API surface**
-- `POST /stripe/deposit` (create a Stripe payment intent; checks min/max top-up rules)
+- `POST /stripe/deposit` requires `amount` in safe integer minor units, with the server currency and precision. A 422 includes `error` and `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`). The minimum allows exact debt repayment. The balance cap still applies.
+- `GET /stripe/deposits/{depositId}` uses the deposit `id` from creation. It requires `get:own:Transfer:*` and returns 404 for unknown or other recipients' deposits, including for admins.
+- Only `POSTED` returns a `transferId`: success must agree with a linked credit from outside SudoSOS to the recipient for the exact amount. Missing or conflicting evidence stays `PENDING`. Explicit processing, failure and cancellation return `PROCESSING`, `FAILED` and `CANCELLED`.
 - `POST /stripe/webhook` (Stripe notifies the backend about payment intent updates)
 - `GET /stripe/public` (frontend fetches Stripe public key and return URL)
 
