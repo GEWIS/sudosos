@@ -1,7 +1,7 @@
 import { useMaintenance, useSession } from '@sudosos/api';
 import { MaintenanceNotice } from '@sudosos/auth';
 import { BrandLockup, Topbar } from '@sudosos/ui';
-import { Outlet } from '@tanstack/react-router';
+import { Link, Outlet } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { WalletFooter } from './WalletFooter';
 import { WalletMenu } from './WalletMenu';
@@ -16,7 +16,11 @@ export function PreTosLayout() {
   return (
     <div className="flex min-h-screen flex-col">
       <Topbar
-        brand={<BrandLockup label={t('app.name')} />}
+        brand={
+          <BrandLockup asChild label={t('app.name')}>
+            <Link to="/" />
+          </BrandLockup>
+        }
         utilities={<WalletMenu showProfile={false} user={user} />}
       />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 p-6">
