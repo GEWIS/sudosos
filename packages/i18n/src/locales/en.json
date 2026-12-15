@@ -15,6 +15,15 @@
     "contactSecurity": "Security:",
     "contactCode": "Code, bugs and feature requests:",
     "ok": "Ok",
-    "footerNav": "Footer"
+    "footerNav": "Footer",
+    "menu": "Menu",
+    "accountMenu": "Account",
+    "profile": "Profile",
+    "language": "Language",
+    "appearance": "Appearance",
+    "lightMode": "Light",
+    "darkMode": "Dark",
+    "switchToDark": "Switch to dark mode",
+    "switchToLight": "Switch to light mode"
   }
 }

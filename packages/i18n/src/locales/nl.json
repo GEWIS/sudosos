@@ -15,6 +15,15 @@
     "contactSecurity": "Beveiliging:",
     "contactCode": "Code, bugs en functieverzoeken:",
     "ok": "Ok",
-    "footerNav": "Voettekst"
+    "footerNav": "Voettekst",
+    "menu": "Menu",
+    "accountMenu": "Account",
+    "profile": "Profiel",
+    "language": "Taal",
+    "appearance": "Weergave",
+    "lightMode": "Licht",
+    "darkMode": "Donker",
+    "switchToDark": "Donkere modus aanzetten",
+    "switchToLight": "Lichte modus aanzetten"
   }
 }
