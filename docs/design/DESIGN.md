@@ -23,6 +23,7 @@ For example, an invoice queue should let a treasurer compare due dates and total
 - Use the SudoSOS wordmark and official GEWIS crest in the app shell. Keep navigation and utilities predictable. Use the shared brand assets rather than redrawing them.
 - Compose `@sudosos/ui` before adding components. Keep single-use compositions in the feature. When another slice needs the same behavior, extract it into the UI package with Storybook interaction and accessibility coverage.
 - Use semantic Tailwind tokens across all eight GEWIS themes, in light and neutral charcoal dark modes. Reserve brand emphasis for navigation and primary actions. A negative value is not an error. Pair status color with understandable text, never a raw enum or color alone.
+- Title every card with `CardTitle` and its defaults: bold, uppercase, left-aligned, 18px, slightly wide tracking, in the `accent-text` token (GEWIS red in the default theme). Uppercase comes from CSS, so write translations in normal case. `accent-text` passes WCAG AA against the card and page backgrounds in all eight themes and both modes, which `primary` does not (for example lime in boom-mango), so do not swap it for `primary`. Keep the title smaller than the figure it labels, such as the hero balance, and do not restyle it per screen.
 - Use the system font, tighter tracking for large headings and normal tracking for body copy. Format currency with `Money`. Keep signs and units readable, use tabular digits and right-align comparable figures.
 
 ## Make state changes clear
