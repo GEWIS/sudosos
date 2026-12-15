@@ -39,7 +39,7 @@ export function SelectContent({
     <RadixSelect.Portal>
       <RadixSelect.Content
         className={cn(
-          'relative z-50 max-h-80 min-w-[8rem] overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-lg',
+          'sudosos-popover sudosos-instant-exit relative z-50 max-h-80 min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-lg',
           className,
         )}
         position={position}

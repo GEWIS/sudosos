@@ -1,4 +1,4 @@
-import type { Page, Request, Response } from '@playwright/test';
+import { expect, type Page, type Request, type Response } from '@playwright/test';
 import { getVerifyEnv } from '../fixtures/scenario';
 
 export interface DecodedWalletToken {
@@ -137,6 +137,8 @@ export class WalletSessionDriver {
   /** Open whichever account menu this viewport shows, then sign out. */
   public async signOut(): Promise<void> {
     const account = this.accountMenu();
+    // A menu that is still animating closed keeps the page aria-hidden, so wait for either button.
+    await expect(account.or(this.phoneMenu())).toBeVisible();
     await ((await account.isVisible()) ? account : this.phoneMenu()).click();
     await this.menuItem('Sign out').click();
   }

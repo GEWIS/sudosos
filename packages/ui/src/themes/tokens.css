@@ -3,6 +3,22 @@
 /* Apps only scan their own folder; the primitives' classes live here. */
 @source "../";
 
+/*
+ * Motion. UI moves on a critically damped spring (Apple's damping 1.0, response 0.3 s), sampled
+ * for CSS `linear()`: no overshoot, 90% there after ~190 ms, settled at 400 ms. Exits retrace the
+ * same path, quicker. Utilities: `ease-spring`, `ease-exit`.
+ */
+@theme {
+  --ease-spring: linear(0, 0.099, 0.286, 0.472, 0.626, 0.742, 0.826, 0.885, 0.925, 0.951, 0.969, 0.98,
+    0.987, 0.992, 0.995, 0.997, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+:root {
+  --duration-spring: 400ms;
+  --duration-exit: 150ms;
+}
+
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui,
     sans-serif;
@@ -292,6 +308,67 @@
   animation: sudosos-reveal 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes sudosos-pop-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--pop-x, 0), var(--pop-y, 0)) scale(0.95);
+  }
+}
+
+@keyframes sudosos-pop-out {
+  to {
+    opacity: 0;
+    transform: translate(var(--pop-x, 0), var(--pop-y, 0)) scale(0.95);
+  }
+}
+
+@keyframes sudosos-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sudosos-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/*
+ * Menus and selects grow out of their trigger (Radix sets the origin) and shrink back into it,
+ * leaning a few pixels toward the side they came from. Dialogs scale up from the centre.
+ */
+.sudosos-popover[data-side='bottom'] {
+  --pop-y: -4px;
+}
+.sudosos-popover[data-side='top'] {
+  --pop-y: 4px;
+}
+.sudosos-popover[data-side='left'] {
+  --pop-x: 4px;
+}
+.sudosos-popover[data-side='right'] {
+  --pop-x: -4px;
+}
+
+.sudosos-popover[data-state='open'],
+.sudosos-dialog[data-state='open'] {
+  animation: sudosos-pop-in var(--duration-spring) var(--ease-spring);
+}
+
+.sudosos-popover[data-state='closed'],
+.sudosos-dialog[data-state='closed'] {
+  animation: sudosos-pop-out var(--duration-exit) var(--ease-exit) forwards;
+}
+
+.sudosos-scrim[data-state='open'] {
+  animation: sudosos-fade-in var(--duration-spring) var(--ease-spring);
+}
+
+.sudosos-scrim[data-state='closed'] {
+  animation: sudosos-fade-out var(--duration-exit) var(--ease-exit) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -306,6 +383,27 @@
     animation: none !important;
     transform: translate3d(0, var(--rain-static-top, 20vh), 0);
   }
+
+  /* Reduced motion keeps a short fade, so overlays still read as arriving and leaving. */
+  .sudosos-popover[data-state='open'],
+  .sudosos-dialog[data-state='open'],
+  .sudosos-scrim[data-state='open'] {
+    animation: sudosos-fade-in 120ms ease-out !important;
+  }
+
+  .sudosos-popover[data-state='closed'],
+  .sudosos-dialog[data-state='closed'],
+  .sudosos-scrim[data-state='closed'] {
+    animation: sudosos-fade-out 120ms ease-in forwards !important;
+  }
+}
+
+/*
+ * Selects are form controls people drive at typing speed, so they close at once: a closing list
+ * keeps focus until it unmounts and would swallow a key pressed to reopen it.
+ */
+.sudosos-instant-exit[data-state='closed'] {
+  animation: none !important;
 }
 
 /* Light/dark switch: crossfade the whole page together (see setColorMode). */

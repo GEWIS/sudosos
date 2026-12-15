@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { LogOut, UserRound } from 'lucide-react';
 import { useState } from 'react';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { AppMenu, type AppMenuLabels } from './AppMenu';
 import { BrandLockup, Topbar } from './AppShell';
 import { DropdownMenuItem } from './DropdownMenu';
@@ -68,10 +68,12 @@ export const Desktop: Story = {
 
     await userEvent.click(canvas.getByRole('button', { name: 'Language: en' }));
     await userEvent.click(await body.findByRole('menuitemradio', { name: 'Nederlands' }));
-    await expect(canvas.getByRole('button', { name: 'Language: nl' })).toBeInTheDocument();
+    // The page stays aria-hidden until the closing menu has animated out.
+    await expect(await canvas.findByRole('button', { name: 'Language: nl' })).toBeInTheDocument();
 
     await userEvent.click(canvas.getByRole('button', { name: 'Signed in as Sam One' }));
     await expect(await body.findByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(body.queryByRole('menu')).toBeNull());
   },
 };
