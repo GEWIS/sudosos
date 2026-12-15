@@ -54,7 +54,7 @@ test.describe('wallet/session', () => {
     await expect(driver.heading('Your balance')).toBeVisible();
     expect(driver.pathname()).toBe('/');
     await expect(driver.signedInAs('Sam One')).toBeVisible();
-    await expect(driver.button('Sign out')).toBeVisible();
+    await expect(driver.accountMenu()).toBeVisible();
     expect(visited).not.toContain('/tos');
 
     const token = await driver.storedToken();
