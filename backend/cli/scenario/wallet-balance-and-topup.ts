@@ -22,6 +22,7 @@ import type { Command } from 'commander';
 import dinero from 'dinero.js';
 import Config from '../../src/config';
 import User from '../../src/entity/user/user';
+import Transfer from '../../src/entity/transactions/transfer';
 import UserService from '../../src/service/user-service';
 import TransferService from '../../src/service/transfer-service';
 import PointOfSaleRevision from '../../src/entity/point-of-sale/point-of-sale-revision';
@@ -46,6 +47,13 @@ export function register(program: Command): void {
             fromId: undefined, toId: id, amount: dinero({ amount: 2000 }).toObject(), description: 'Unrelated credit',
           });
           return { ok: true };
+        }
+        if (!opts.purchase) {
+          // S5c needs these credits to sort after a deposit that settled moments ago. createdAt has
+          // one-second precision, so wait for the next second after the newest transfer.
+          const newest = await manager.findOne(Transfer, { where: { toId: id }, order: { createdAt: 'DESC' } });
+          const wait = newest ? Math.floor(newest.createdAt.getTime() / 1000) * 1000 + 1000 - Date.now() : 0;
+          if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
         }
         for (let i = 0; i < 5; i++) {
           await transfers.createTransfer({
