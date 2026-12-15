@@ -46,6 +46,8 @@ test.describe('wallet/session', () => {
 
     await driver.open('/login');
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
+    await expect(driver.button('Sign in with GEWIS')).toBeVisible();
+    await new AppShellDriver(page).saveProofScreenshot('session-s1-login-splash.png');
     const response = await driver.loginLocally(arranged.credentials.email, arranged.credentials.password);
     expect(response.status()).toBe(200);
 
@@ -259,7 +261,10 @@ test.describe('wallet/session', () => {
     // Coming back to /passwordreset inside the app shows the request form, not the used link.
     await driver.link('Sign in with your new password').click();
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
-    await driver.link('Forgot your password?').click();
+    await expect(driver.button('Local account')).toBeVisible();
+    await expect(driver.link('Forgot your password?')).toHaveCount(0);
+    await driver.button('Local account').click();
+    await driver.localLoginForm().getByRole('link', { name: 'Forgot your password?' }).click();
     await expect(driver.heading('Reset your password')).toBeVisible();
     await expect(driver.heading('Choose a new password')).toHaveCount(0);
     await driver.link('Back to sign-in').click();

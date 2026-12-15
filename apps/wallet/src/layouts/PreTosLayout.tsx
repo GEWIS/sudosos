@@ -1,8 +1,9 @@
 import { useLogout, useMaintenance, useSession } from '@sudosos/api';
 import { MaintenanceNotice } from '@sudosos/auth';
-import { Button } from '@sudosos/ui';
+import { BrandLockup, Button, Topbar } from '@sudosos/ui';
 import { Outlet } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
+import { WalletFooter } from './WalletFooter';
 
 /** Only `/tos`. Renders nothing that queries data a pre-ToS token may not read. */
 export function PreTosLayout() {
@@ -13,13 +14,20 @@ export function PreTosLayout() {
   // Signed out or no longer pre-ToS before the guard redirects: render no pre-ToS screen.
   if (!user || status !== 'pre-tos') return null;
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-4 p-6">
-      <div className="flex justify-end">
-        <Button onClick={logout} size="sm" variant="ghost">
-          {t('app.signOut')}
-        </Button>
-      </div>
-      {maintenance.active ? <MaintenanceNotice /> : <Outlet />}
-    </main>
+    <div className="flex min-h-screen flex-col">
+      <Topbar
+        brand={<BrandLockup label={t('app.name')} />}
+        utilities={
+          <Button onClick={logout} size="sm" variant="secondary">
+            {t('app.signOut')}
+          </Button>
+        }
+      />
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 p-6">
+        {maintenance.active ? <MaintenanceNotice /> : null}
+        <Outlet />
+      </main>
+      <WalletFooter showTerms={false} />
+    </div>
   );
 }

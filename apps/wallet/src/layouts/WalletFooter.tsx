@@ -1,0 +1,90 @@
+import {
+  AppFooter,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@sudosos/ui';
+import { Link } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
+
+export interface WalletFooterProps {
+  className?: string;
+  showTerms?: boolean;
+}
+
+export function WalletFooter({ className, showTerms = true }: WalletFooterProps) {
+  const { t } = useTranslation();
+
+  const contactTrigger = (
+    <Dialog key="contact">
+      <DialogTrigger asChild>
+        <button
+          className="cursor-pointer transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          type="button"
+        >
+          {t('app.contact')}
+        </button>
+      </DialogTrigger>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{t('app.contact')}</DialogTitle>
+          <DialogDescription className="sr-only">{t('app.contactDescription')}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-4 text-sm">
+          <div className="flex flex-col gap-0.5">
+            <span className="font-semibold text-foreground">{t('app.contactFinancial')}</span>
+            <a
+              className="underline underline-offset-2 transition-colors hover:text-accent-text"
+              href="mailto:bacpm@gewis.nl"
+            >
+              bacpm@gewis.nl
+            </a>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="font-semibold text-foreground">{t('app.contactSecurity')}</span>
+            <a
+              className="break-all underline underline-offset-2 transition-colors hover:text-accent-text"
+              href="https://gewis.nl/.well-known/security.txt"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              https://gewis.nl/.well-known/security.txt
+            </a>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="font-semibold text-foreground">{t('app.contactCode')}</span>
+            <a
+              className="break-all underline underline-offset-2 transition-colors hover:text-accent-text"
+              href="https://github.com/GEWIS/sudosos"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              https://github.com/GEWIS/sudosos
+            </a>
+          </div>
+        </div>
+        <div className="flex justify-end pt-1">
+          <DialogClose asChild>
+            <Button size="sm">{t('app.ok')}</Button>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+
+  const links = showTerms
+    ? [
+        <Link key="terms" className="transition-colors hover:text-foreground" to="/terms">
+          {t('app.terms')}
+        </Link>,
+        contactTrigger,
+      ]
+    : [contactTrigger];
+
+  return <AppFooter className={className} links={links} navLabel={t('app.footerNav')} />;
+}

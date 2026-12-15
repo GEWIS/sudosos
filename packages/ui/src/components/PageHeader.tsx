@@ -1,0 +1,54 @@
+import type { ComponentProps, ReactNode } from 'react';
+import { cn } from '../lib/cn';
+
+export interface SectionLabelProps extends ComponentProps<'p'> {
+  as?: 'p' | 'span' | 'h2' | 'h3';
+}
+
+export function SectionLabel({ as = 'p', className, ...props }: SectionLabelProps) {
+  const Comp = as;
+  return (
+    <Comp
+      className={cn(
+        'text-xs font-semibold uppercase tracking-[0.08em] text-accent-text',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export interface PageHeaderProps extends Omit<ComponentProps<'header'>, 'title'> {
+  title: ReactNode;
+  eyebrow?: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+}
+
+export function PageHeader({
+  title,
+  eyebrow,
+  description,
+  actions,
+  className,
+  ...props
+}: PageHeaderProps) {
+  return (
+    <header
+      className={cn(
+        'flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between',
+        className,
+      )}
+      {...props}
+    >
+      <div className="flex flex-col gap-1">
+        {eyebrow ? <SectionLabel>{eyebrow}</SectionLabel> : null}
+        <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
+          {title}
+        </h1>
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
+  );
+}

@@ -7,6 +7,14 @@
     "cancel": "Annuleren",
     "save": "Opslaan",
     "signOut": "Uitloggen",
-    "signedInAs": "Ingelogd als {{name}}"
+    "signedInAs": "Ingelogd als {{name}}",
+    "terms": "Algemene voorwaarden",
+    "contact": "Contact",
+    "contactDescription": "Zo bereik je GEWIS over SudoSOS.",
+    "contactFinancial": "Financiele zaken:",
+    "contactSecurity": "Beveiliging:",
+    "contactCode": "Code, bugs en functieverzoeken:",
+    "ok": "Ok",
+    "footerNav": "Voettekst"
   }
 }

@@ -1,4 +1,6 @@
 {
+  "welcome": "Welcome, {{name}}",
+  "welcomeFallback": "Welcome",
   "title": "Balance & Top-up",
   "subtitle": "Manage your personal SudoSOS balance and payment links."
 }

@@ -1,4 +1,6 @@
 {
+  "welcome": "Welkom, {{name}}",
+  "welcomeFallback": "Welkom",
   "title": "Saldo & Opwaarderen",
   "subtitle": "Beheer je persoonlijke SudoSOS-saldo en betaallinks."
 }

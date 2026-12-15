@@ -3,13 +3,13 @@ import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 
-const alertVariants = cva('flex gap-3 rounded-md border bg-card p-4 text-sm text-foreground', {
+const alertVariants = cva('flex gap-3 rounded-xl border p-4 text-sm text-foreground', {
   variants: {
     variant: {
-      info: 'border-border',
-      success: 'border-success',
-      warning: 'border-warning',
-      destructive: 'border-destructive',
+      info: 'border-border bg-card',
+      success: 'border-success/30 bg-success-bg',
+      warning: 'border-warning/30 bg-warning-bg',
+      destructive: 'border-destructive/30 bg-destructive-bg',
     },
   },
   defaultVariants: { variant: 'info' },
@@ -29,8 +29,8 @@ export interface AlertProps
 }
 
 /**
- * A message about the current screen. `destructive` alerts are announced at once
- * (`role="alert"`); the others politely (`role="status"`). Pass `role` to override.
+ * `destructive` alerts announce immediately (`role="alert"`); others announce
+ * politely (`role="status"`). Pass `role` to override.
  */
 export function Alert({ className, variant, title, children, role, ...props }: AlertProps) {
   const tone = variant ?? 'info';

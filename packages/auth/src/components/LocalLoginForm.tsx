@@ -8,9 +8,10 @@ import { localLoginSchema, type LocalLoginInput } from '../schemas';
 
 export interface LocalLoginFormProps {
   onSignedIn?: () => void;
+  submitVariant?: 'primary' | 'secondary';
 }
 
-export function LocalLoginForm({ onSignedIn }: LocalLoginFormProps) {
+export function LocalLoginForm({ onSignedIn, submitVariant = 'primary' }: LocalLoginFormProps) {
   const t = useAuthTranslation();
   const login = useLocalLogin();
   const {
@@ -41,7 +42,13 @@ export function LocalLoginForm({ onSignedIn }: LocalLoginFormProps) {
       >
         <Input autoComplete="current-password" type="password" {...register('password')} />
       </FormField>
-      <Button className="w-full" disabled={login.isPending} type="submit">
+      <Button
+        className="w-full"
+        disabled={login.isPending}
+        size="lg"
+        type="submit"
+        variant={submitVariant}
+      >
         {login.isPending ? t('local.submitting') : t('local.submit')}
       </Button>
     </form>

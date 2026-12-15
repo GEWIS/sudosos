@@ -3,7 +3,7 @@ import { AppShellDriver } from '../../drivers/app-drivers';
 import { getVerifyEnv, loginLocalViaApi, scenario } from '../../fixtures/scenario';
 
 test.describe('Wave 0 verification harness smoke', () => {
-  test('arranges backend state via services, verifies API + balance invariant, and drives all three React apps', async ({
+  test('arranges backend state via services, verifies API + balance invariant, and drives wallet and backoffice', async ({
     page,
   }) => {
     const arranged = await scenario.arrangeUser({
@@ -60,10 +60,6 @@ test.describe('Wave 0 verification harness smoke', () => {
     await driver.openWallet();
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
     await driver.saveProofScreenshot('wallet-shell.png');
-
-    await driver.openPos();
-    await expect(driver.heading('Point of Sale')).toBeVisible();
-    await driver.saveProofScreenshot('pos-shell.png');
 
     await driver.openBackoffice();
     await expect(driver.heading('Backoffice')).toBeVisible();

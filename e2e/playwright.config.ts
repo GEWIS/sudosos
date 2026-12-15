@@ -5,6 +5,12 @@ import { defineConfig, devices } from '@playwright/test';
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const proofDir = process.env.VERIFY_PROOF_DIR ?? path.join(dirname, 'proof', 'latest');
 
+const posSpecs = ['**/specs/pos/**/*.spec.ts', '**/specs/smoke/harness-pos.spec.ts'];
+const posProfiles = [
+  { name: 'pos-screen', viewport: { width: 1280, height: 1024 } },
+  { name: 'pos-tablet', viewport: { width: 1333, height: 800 } },
+];
+
 export default defineConfig({
   testDir: path.join(dirname, 'specs'),
   fullyParallel: false,
@@ -25,7 +31,13 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: posSpecs,
       use: { ...devices['Desktop Chrome'] },
     },
+    ...posProfiles.map(({ name, viewport }) => ({
+      name,
+      testMatch: posSpecs,
+      use: { ...devices['Desktop Chrome'], viewport, screen: viewport, deviceScaleFactor: 1, hasTouch: true },
+    })),
   ],
 });
