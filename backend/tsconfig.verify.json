@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "out/verify",
+    "rootDir": ".",
+    "sourceMap": false,
+    "tsBuildInfoFile": "out/verify/.tsbuildinfo"
+  },
+  "include": ["src/**/*", "test/**/*", "cli/**/*"]
+}

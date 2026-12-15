@@ -42,7 +42,9 @@ program
 // Every module in cli/scenario/ except core.ts registers its own commands.
 // A new slice adds cli/scenario/<app>-<slice>.ts and never edits this file.
 const modulesDir = path.join(__dirname, 'scenario');
-for (const file of fs.readdirSync(modulesDir).filter((f) => f.endsWith('.ts') && f !== 'core.ts').sort()) {
+// Runs from source (ts-node) or from the compiled build that `pnpm verify` uses (node).
+const isModule = (f: string) => /\.(ts|js)$/.test(f) && !f.endsWith('.d.ts') && !/^core\.(ts|js)$/.test(f);
+for (const file of fs.readdirSync(modulesDir).filter(isModule).sort()) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   (require(path.join(modulesDir, file)) as { register(program: Command): void }).register(program);
 }
