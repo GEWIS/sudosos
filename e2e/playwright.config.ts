@@ -13,7 +13,9 @@ const posProfiles = [
 
 export default defineConfig({
   testDir: path.join(dirname, 'specs'),
-  fullyParallel: false,
+  // One worker: specs share one backend and some reset its database. fullyParallel only lets
+  // `--shard` split files by test, so CI shards stay even.
+  fullyParallel: true,
   workers: 1,
   retries: 0,
   timeout: process.env.CI ? 60_000 : 30_000,

@@ -20,8 +20,10 @@ on:
       - 'specs/**'
       - 'scripts/check-backend-issues*'
       - '.github/workflows/apps-ci.yml'
+      - '.github/actions/setup-apps/**'
+      - 'backend/tsconfig.verify.json'
   # No path filter here: `check-and-verify` is a required check on next, so it must always
-  # report. The `changes` job skips it instead, and GitHub counts a skipped job as passed.
+  # report. The `changes` job decides whether check and verify run at all.
   pull_request:
     branches: [next]
 
@@ -63,22 +65,16 @@ jobs:
               - 'specs/**'
               - 'scripts/check-backend-issues*'
               - '.github/workflows/apps-ci.yml'
+              - '.github/actions/setup-apps/**'
+              - 'backend/tsconfig.verify.json'
 
-  check-and-verify:
+  check:
     needs: changes
     if: needs.changes.outputs.apps == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Install Playwright Chromium
-        run: pnpm --filter @sudosos/e2e exec playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-apps
       - name: Typecheck, lint, unit, and Storybook tests with coverage
         run: pnpm check
       - name: Upload coverage
@@ -89,23 +85,54 @@ jobs:
           path: coverage/
           if-no-files-found: ignore
           retention-days: 30
-      - name: Build wallet, pos, and backoffice apps
-        run: pnpm build:apps
-      - name: Verify smoke and all app slices
-        run: pnpm verify
+
+  # The specs share one backend per run, so they run one at a time; four machines split them.
+  # `pnpm verify` also builds the apps.
+  verify:
+    needs: changes
+    if: needs.changes.outputs.apps == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-apps
+      - name: Verify smoke and app slices (shard ${{ matrix.shard }} of 4)
+        run: pnpm verify --shard=${{ matrix.shard }}/4
       - name: Upload verification proof artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: verify-proof-${{ github.run_id }}
+          name: verify-proof-${{ github.run_id }}-${{ matrix.shard }}
           path: e2e/proof/
           if-no-files-found: ignore
 
+  # The required check on next. It always reports: passed when no app files changed, otherwise
+  # only when check and every verify shard passed.
+  check-and-verify:
+    needs: [changes, check, verify]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require check and all verify shards
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          APPS: ${{ needs.changes.outputs.apps }}
+          CHECK: ${{ needs.check.result }}
+          VERIFY: ${{ needs.verify.result }}
+        run: |
+          echo "changes=$CHANGES apps=$APPS check=$CHECK verify=$VERIFY"
+          [ "$CHANGES" = success ] || exit 1
+          [ "$APPS" = true ] || exit 0
+          [ "$CHECK" = success ] && [ "$VERIFY" = success ]
+
   # Separate job so dependency install scripts never run with a write token.
   publish-proof:
-    needs: check-and-verify
+    needs: verify
     if: >-
-      !cancelled() && needs.check-and-verify.result != 'skipped' && github.event_name == 'pull_request' &&
+      !cancelled() && needs.verify.result != 'skipped' && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
@@ -120,7 +147,8 @@ jobs:
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: verify-proof-${{ github.run_id }}
+          pattern: verify-proof-${{ github.run_id }}-*
+          merge-multiple: true
           path: proof
       - name: Post proof screenshots on the PR
         env:
@@ -130,9 +158,9 @@ jobs:
 
   # Separate job for the same reason as publish-proof. The baseline is the newest `next` push run.
   publish-coverage:
-    needs: check-and-verify
+    needs: check
     if: >-
-      !cancelled() && needs.check-and-verify.result != 'skipped' && github.event_name == 'pull_request' &&
+      !cancelled() && needs.check.result != 'skipped' && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest

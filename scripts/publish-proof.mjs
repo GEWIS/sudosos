@@ -4,8 +4,8 @@
  *
  * Usage: node scripts/publish-proof.mjs <proof-dir> [--dry-run]
  *
- * <proof-dir> holds one or more `<runId>/` folders as written by `scripts/verify.mjs`
- * (the downloaded `verify-proof-*` artifact). The newest one with screenshots is used.
+ * <proof-dir> holds one `<runId>/` folder per verify shard, as written by `scripts/verify.mjs`
+ * (the downloaded `verify-proof-<run>-<shard>` artifacts). Their screenshots and counts are combined.
  *
  * 1. Stores the screenshots as a single orphan commit on `ci-proof/pr-<number>`
  *    (force-pushed, so old runs leave no history behind).
@@ -35,31 +35,35 @@ function git(args, input) {
 }
 let gitEnv = {};
 
-function latestRun(dir) {
-  if (!fs.existsSync(dir)) return undefined;
-  return fs
-    .readdirSync(dir)
-    .filter((name) => fs.existsSync(path.join(dir, name, 'screenshots')))
-    .sort()
-    .at(-1);
-}
-
-const run = latestRun(root);
-if (!run) {
+const runDirs = fs.existsSync(root)
+  ? fs
+      .readdirSync(root)
+      .map((name) => path.join(root, name))
+      // A shard that took no screenshots has no screenshots/ folder (empty folders are not uploaded).
+      .filter((dir) => fs.existsSync(path.join(dir, 'screenshots')) || fs.existsSync(path.join(dir, 'report.json')))
+  : [];
+if (runDirs.length === 0) {
   process.stdout.write(`[proof] no screenshots under ${root}; nothing to publish\n`);
   process.exit(0);
 }
-const runDir = path.join(root, run);
-const shots = fs
-  .readdirSync(path.join(runDir, 'screenshots'))
-  .filter((name) => name.endsWith('.png'))
-  .sort();
+const files = new Map();
+for (const dir of runDirs) {
+  if (!fs.existsSync(path.join(dir, 'screenshots'))) continue;
+  for (const name of fs.readdirSync(path.join(dir, 'screenshots')).filter((n) => n.endsWith('.png'))) {
+    files.set(name, path.join(dir, 'screenshots', name));
+  }
+}
+const shots = [...files.keys()].sort();
 
 let stats;
-try {
-  stats = JSON.parse(fs.readFileSync(path.join(runDir, 'report.json'), 'utf8')).stats;
-} catch {
-  stats = undefined;
+for (const dir of runDirs) {
+  try {
+    const shard = JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')).stats;
+    stats ??= { expected: 0, unexpected: 0, flaky: 0, skipped: 0 };
+    for (const key of Object.keys(stats)) stats[key] += shard[key] ?? 0;
+  } catch {
+    // A shard that crashed before Playwright wrote its report adds nothing.
+  }
 }
 
 // Build the orphan commit with a throwaway index, so the checked-out tree is untouched.
@@ -68,7 +72,7 @@ let sha = 'DRYRUN';
 if (!dryRun) {
   gitEnv = { GIT_INDEX_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'proof-')), 'index') };
   for (const name of shots) {
-    const blob = git(['hash-object', '-w', path.join(runDir, 'screenshots', name)]);
+    const blob = git(['hash-object', '-w', files.get(name)]);
     git(['update-index', '--add', '--cacheinfo', `100644,${blob},${name}`]);
   }
   const tree = git(['write-tree']);
