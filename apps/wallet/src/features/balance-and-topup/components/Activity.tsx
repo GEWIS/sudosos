@@ -9,7 +9,7 @@ export function Activity({ id, activity }: { id: number; activity: ReturnType<ty
   const rows = data?.records.map((record) => activityRow(record, id));
   return (
     <Card className="grid min-w-0 gap-4 p-5 sm:p-8">
-      <CardTitle className="text-lg font-semibold">{t('activity')}</CardTitle>
+      <CardTitle>{t('activity')}</CardTitle>
       {isError || rows?.includes(undefined) ? (
         <Alert variant="destructive" title={t('activityError')}>
           <Button variant="outline" onClick={() => refetch()}>

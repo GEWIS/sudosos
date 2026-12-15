@@ -57,30 +57,32 @@ function Wallet({ id }: { id: number }) {
         title={name ? t('welcome', { name }) : t('welcomeFallback')}
       />
       <Card className="grid min-w-0 gap-6 p-5 pt-7 sm:p-8">
-        <div className="grid justify-items-center gap-2 text-center">
-          <CardTitle className="text-sm font-medium tracking-normal text-muted-foreground">{t('title')}</CardTitle>
-          {balance.isPending ? <p role="status">{t('loading')}</p> : null}
-          {amount && supported(amount) ? (
-            <Money
-              className="text-[clamp(2.75rem,13vw,4rem)] font-semibold text-foreground sm:text-[4rem]"
-              data-testid="balance"
-              cents={amount.amount}
-              variant="hero"
-              locale={i18n.language}
-            />
-          ) : amount ? (
-            <Alert>{t('unsupported')}</Alert>
-          ) : null}
-          {fines > 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {t('includes', { amount: formatMoney(fines, i18n.language) })}
-            </p>
-          ) : null}
-          {balance.isFetching && amount ? (
-            <span role="status" className="text-xs text-muted-foreground">
-              {t('checking')}
-            </span>
-          ) : null}
+        <div className="grid gap-3">
+          <CardTitle>{t('title')}</CardTitle>
+          <div className="grid justify-items-center gap-2 text-center">
+            {balance.isPending ? <p role="status">{t('loading')}</p> : null}
+            {amount && supported(amount) ? (
+              <Money
+                className="text-[clamp(2.75rem,13vw,4rem)] font-semibold text-foreground sm:text-[4rem]"
+                data-testid="balance"
+                cents={amount.amount}
+                variant="hero"
+                locale={i18n.language}
+              />
+            ) : amount ? (
+              <Alert>{t('unsupported')}</Alert>
+            ) : null}
+            {fines > 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t('includes', { amount: formatMoney(fines, i18n.language) })}
+              </p>
+            ) : null}
+            {balance.isFetching && amount ? (
+              <span role="status" className="text-xs text-muted-foreground">
+                {t('checking')}
+              </span>
+            ) : null}
+          </div>
         </div>
         {balance.isError ? (
           <Alert variant="destructive" title={t('balanceError')}>
