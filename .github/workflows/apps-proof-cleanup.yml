@@ -1,0 +1,21 @@
+name: Apps proof cleanup
+
+# Deletes the ci-proof/pr-<number> branch that apps-ci.yml publishes screenshots to.
+on:
+  pull_request:
+    branches: [next]
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  delete-proof-branch:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete proof branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: heads/ci-proof/pr-${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/git/refs/${REF}" || echo "No proof branch to delete"
