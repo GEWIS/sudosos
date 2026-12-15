@@ -1,0 +1,152 @@
+# Slice Spec: `wallet/activity`
+
+- **App:** `wallet` | **Domain:** Wallet | **Wave:** `1` | **Status:** `Draft` (Stage A)
+- **Baseline:** `next` (`6abbc809`).
+- **Backend controllers:** `backend/src/controller/{user,transaction,transfer}-controller.ts`. Backend citations below are relative to `backend/src/` unless noted.
+- **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Transactions, Transfers, Balance, Invoices, Seller payouts), `2-key-workflows.md`.
+- **Backend nuance audit checked:** `docs/backend-nuance-audit.md`. A fresh read-only Nuance Auditor ran `docs/nuance-auditor-prompt.md` across all six layers (2026-12-15), and a separate builder check read the draft. Findings are folded into sections 0 and 2-8.
+
+> Quarantine: use backend contracts and history, never the legacy `frontend/`.
+
+## 0. Intent and the shared ledger package
+
+Members open the wallet to check their balance, top up and see where their money went. On a computer the third reason dominates. This slice gives them the full history of their own account, where every kind of entry reads correctly and opens a detail view.
+
+The back office will show the same history for one member (`backoffice/users`). So the logic and the components live in a new feature package, **`@sudosos/ledger`** (`packages/ledger`), built like `@sudosos/auth`: pure logic, React components and its own EN/NL locales in one package that any app can use. This slice builds the package and its first consumer.
+
+- **Goals:** every entry a member can reach has a correct label, sign, amount and detail; the history pages back to the first entry; the home preview and this page render rows the same way.
+- **Non-goals:** the global "all transactions" list for admins (entries without a single viewpoint, "A → B"); admin actions such as editing or deleting; filtering by kind; export or PDF; history of deleted accounts.
+- **Anti-goals:** a label that is wrong about real money (for example an invoice reversal shown as a manual correction); a row that silently disappears because it could not be read; a whole list that fails because one entry could not be read; showing a member text that was written for admins.
+
+### Approaches considered
+
+| Approach | Trade-off | Decision |
+|---|---|---|
+| **A. New `packages/ledger` feature package** | One more package to set up (architecture doc, ESLint scope). One implementation for the wallet page, the home preview and the back office. | **Chosen** (maintainer, 2026-12-15) |
+| B. Build in `apps/wallet`, extract later | Least setup now. Cross-app imports are banned, so the back office forces a move and cleanup later. | Rejected |
+| C. Logic in `packages/api`, row and detail as plain components in `@sudosos/ui` | No new package. One concept split over two packages, and each app repeats the wording and translation glue. | Rejected |
+
+### Package shape (`@sudosos/ledger`)
+
+- **`describeEntry(record, accountId)`** in `src/describe.pure.ts`: a pure function that turns one `FinancialMutationResponse` into a `LedgerEntry` seen from `accountId`, or an `unreadable` entry that keeps its id, date and reason. Fully unit-tested; no React, no i18n.
+- **`LedgerEntry`**: `key` (`transaction-<id>` | `transfer-<id>`), `kind` (table below), signed `cents` from the account's view, `date`, optional `counterparty` (name), optional `enteredBy` (name, purchases only), optional `pointOfSale` (name), and the raw relation needed for its detail.
+- **`describePage(records, accountId)`** de-duplicates by `key` (the buyer and seller sides of the transaction query can both return one transaction, `service/transaction-service.ts:957-962`), keeps the server order, and reports duplicates in development only.
+- **Components:** `LedgerList` (rows grouped by day), `LedgerRow`, `LedgerEntryDetail` (dialog content). Text comes from the package's own locales. Money uses `@sudosos/ui` `Money`. `LedgerRow` keeps `data-transfer` for the top-up return flow (`specs/wallet/balance-and-topup.md`).
+- **Data:** query hooks stay in `@sudosos/api` (`domains/activity.ts`). The package never fetches directly.
+- **Lint and docs:** `@sudosos/eslint-config` applies the `packages/auth` rules (no raw effects, no module state, no raw queries) to `packages/ledger`. `docs/frontend-architecture.md` lists the package.
+
+### Entry kinds (from the account's viewpoint)
+
+Sign: money **from** the account is negative, money **to** it is positive (`entity/transactions/transfer.ts:57-60`). The wallet is for people: members, local users, local admins, invoice accounts and vouchers. They buy and they hold a balance; they never sell. Kinds marked "No" in the last column are organ-side and exist in `describeEntry` only for the back office. If one reaches a wallet anyway, it renders like any other row rather than being hidden. Transactions only reach the list when the account is the buyer (`from`) or a seller (`to`); a purchase the account only entered for someone else does not (`service/transaction-service.ts:934-944`).
+
+Precedence when a transfer carries more than one relation (not expected; never guess silently, report once in development): deposit, payment request, terminal payment, invoice, credit invoice, payout request, seller payout, fine, waived fines, write-off, inactive administrative cost, none.
+
+| Kind | Source | Sign | Row label (EN) | Detail shows | Member can reach it |
+|---|---|---|---|---|---|
+| `purchase` | transaction, `from` is account | − | Purchase at *point of sale* | Product lines per seller, total, point of sale, time | Yes |
+| `purchaseForYou` | as `purchase`, `createdBy` is another person (not a `POINT_OF_SALE` account) | − | Purchase at *point of sale* · entered by *name* | As purchase, plus who entered it | Yes |
+| `sale` | transaction, `from` is not account (so account is a seller; the response has no `to`, `controller/response/transaction-response.ts:48-54`) | + | Sale at *point of sale* | No detail link. `value` is the account's share only (`service/transaction-service.ts:838,941-944`) | No: only `ORGAN` accounts own containers (`controller/request/validators/container-request-spec.ts:71`). Kept for the back office |
+| `topUp` | transfer with `deposit` | + | Top-up | Amount and time. Always paid: the transfer exists only after success (`service/stripe-service.ts:325-339`) | Yes |
+| `paymentRequest` | transfer with payment request | + | Payment request *description* paid | Request description, paid or marked paid. Needs `BE-ledger-transfer-links` | Yes |
+| `cardPayment` | transfer with terminal payment | + | Paid by card | Links to the purchase it paid. Needs `BE-ledger-transfer-links` | Yes |
+| `invoice` | transfer with `invoice` | + | Invoice *reference* | Reference, description, and "reversed" when `invoice.currentState.state` is `DELETED` (`service/invoice-service.ts:174`) | Yes |
+| `invoiceCredit` | transfer with credit invoice | − | Invoice *reference* reversed | Which invoice it reverses. Needs `BE-ledger-transfer-links` | Yes |
+| `payout` | transfer with `payoutRequest` | − | Payout to your bank | Paid out, and when it was requested. A member's own balance payout (ToS 3.5), not a seller payout. The transfer exists only once approved (`service/payout-request-service.ts:253-261`) | Yes |
+| `sellerPayout` | transfer with `sellerPayout` | − | Seller payout *reference* | Period and reference | No: seller payouts debit the organ (`service/seller-payout-service.ts:122-127`). Kept for the back office |
+| `fine` | transfer with `fine` | − | Fine | Amount and date only; the round and reference balance are not in the response (`service/debtor-service.ts:158-166`). A €0.00 fine can exist (`:144-155`) and is shown as is | Yes |
+| `finesWaived` | transfer with `waivedFines` | + | Fines waived | The waived amount. A later waiver replaces the earlier transfer (`service/debtor-service.ts:418-427`) | Yes |
+| `writeOff` | transfer with `writeOff` | + | Debt written off | One-sentence explanation | No: a write-off deletes the account (`service/write-off-service.ts:167-172`). Kept for the back office |
+| `inactivityFee` | transfer with `inactiveAdministrativeCost` | − | Inactivity fee | One-sentence explanation | Yes |
+| `transferIn` / `transferOut` | transfer with both sides set, no relation | + / − | From *name* / To *name* | Counterparty and description | Yes |
+| `manualCredit` / `manualDebit` | transfer with one side empty, no relation | + / − | Correction | Description (admin-written, plain text) | Yes |
+| `unreadable` | missing payload, unsupported currency or precision, account on neither side | none | Entry can't be shown | Its date and a short reason; the rest of the list still renders | — |
+
+`createdBy` is never empty in practice (`entity/transactions/transaction.ts:93-94`, `service/transaction-service.ts:894`); `describeEntry` treats a missing one as the account itself.
+
+## 1. User Stories (Parity Checklist)
+
+- [ ] A member can read their full history, newest first, page by page (`S1`, `S2`).
+- [ ] A member can tell every kind of entry apart by its label and sign (`S3`, `S4`).
+- [ ] A member can open a purchase and see what they bought, where, and who entered it (`S5`, `S6`).
+- [ ] A member can open any transfer and see what it was for, also from a link (`S4`, `S7`).
+- [ ] A member can narrow the history to a date range (`S8`).
+- [ ] A member sees the same rows on the home preview as on this page and can jump from one to the other (`S9`).
+- [ ] An inactive member or an invoice account can read their history; an unreadable entry never hides the others (`S10`, `S11`).
+
+## 2. Auth Surface & Account-State Eligibility
+
+| Dimension | Rule for this slice | Backend evidence (`file:line`) |
+|---|---|---|
+| **Auth surface** | Authenticated (own). Route `/activity` in the authenticated tree. | `controller/user-controller.ts:370-381`, `controller/transaction-controller.ts:109-112`, `controller/transfer-controller.ts:87-90` |
+| **RBAC permissions** | List: `get:own:Transfer:*` **and** `get:own:Transaction:*` (BE-activity-permissions, fixed). Purchase detail: `get:own:Transaction:*`, where own means the account is `from` or `createdBy`. Transfer detail: `get:own:Transfer:*`. | `controller/user-controller.ts:372-378`, `controller/transaction-controller.ts:569-589`, `controller/transfer-controller.ts:114-128` |
+| **Allowed `UserType`s** | People with the `User` role: `MEMBER`, `VOUCHER`, `LOCAL_USER`, `LOCAL_ADMIN`, `INVOICE`. `ORGAN` also has the role but is not a wallet user: organs never buy (`service/transaction-service.ts:397-399`) and are managed in the back office. Hide the page and the menu item when either list permission is missing; only `pnpm verify` proves this, since development skips RBAC (`rbac/role-manager.ts:81`). | `rbac/default-roles.ts:60-67` |
+| **`active: false` behavior** | Allowed. Reads do not check `active`. | `middleware/token-middleware.ts:119-131` |
+| **`acceptedToS: NOT_ACCEPTED`** | Blocked by the session slice's pre-ToS gate. | `specs/wallet/session.md` |
+| **`deleted: true` behavior** | The account cannot sign in (`middleware/token-middleware.ts:127-130`) and the list returns 404 for it (`controller/user-controller.ts:1680-1686`). A deleted counterparty still shows by name. | `service/transfer-service.ts:152-153` |
+| **Maintenance mode (`503`)** | Blocked with the shared maintenance notice unless the token has `overrideMaintenance`. | `specs/wallet/session.md` |
+| **Client-enforced-only rules** | Render admin-written `description` as plain text. Use only the session's own id. A detail opened by link shows only entries where the account is `from` or `to`, even if the server would allow more (organ scope). | `controller/transfer-controller.ts:114-128`, `controller/transaction-controller.ts:584-588` |
+
+## 3. Scope & Non-Goals
+
+- **In scope:** `/activity` page with paging and a date range in the URL; a detail dialog per entry, also opened from the URL; the `@sudosos/ledger` package; the home preview moved onto `LedgerList` (this changes `specs/wallet/balance-and-topup.md`: an unreadable entry shows inline instead of replacing the card with an error; its tests move with it); an "Activity" item in the app menu.
+- **Out of scope:** payouts (N1), the admin "all transactions" list, admin actions, filtering by kind (`BE-ledger-kind-filter`), CSV or PDF export, transaction PDFs, history of deleted accounts.
+
+## 4. Acceptance Scenarios
+
+One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`. Reset the isolated Scenario DB per test. New Scenario CLI fixtures go in `backend/cli/scenario/wallet-activity.ts`. Use distinct timestamps only where the test is about order.
+
+| ID | Arrange | Visible outcome | Backend side effect |
+|---|---|---|---|
+| S1 | 3 purchases and 2 top-ups at distinct times. | `/activity` shows 5 rows newest first, grouped by day, signed amounts right-aligned. | Reads only. |
+| S2 | 45 entries at distinct times. | Page 1 shows 20. Next goes to `?page=2` and shows the next 20, then page 3 shows 5. Back returns to page 2. A page past the end shows an empty state with a link to page 1. | Reads only. |
+| S3 | One entry of every kind the member can reach (kinds table, last column "Yes"). | Each row has its own label and the right sign. No row reads "Correction" except the manual ones. | Reads only. |
+| S4 | Same as S3. Open each transfer. | Each detail shows the fields in the kinds table. Close returns to the same scroll position and page. | Reads only. |
+| S5 | A purchase of 2 products from 2 sellers at one point of sale. | The detail lists both sellers, each product line with quantity and line total, and the total that matches the row. | `GET /transactions/:id` only. |
+| S6 | A purchase entered by another member for this member. | The row and detail say who entered it. | Reads only. |
+| S7 | Open `/activity?entry=transfer-<id>` for an own transfer that is not on page 1; then for another member's transfer; then for a deleted id. | The own one opens on top of page 1. The other two show the same "not found", whether the server said 403 or 404, without showing any data. | `GET /transfers/:id` for the first; nothing is rendered for the others. |
+| S8 | Entries across 3 months. Pick one month. | Only that month's rows, with `fromDate`/`tillDate` in the URL as `[first day, first day of next month)` in the browser's time zone; clear restores all. | Reads only. |
+| S9 | 6 entries. | Home shows the 5 newest with the same labels as `/activity`, and a "See all activity" link opens `/activity`. A home row opens its detail. | Reads only. |
+| S10 | An inactive member and an `INVOICE` account, each with history. | Both read their history. | Reads only. |
+| S11 | Interrupt the list read, then retry. Separately, make the detail read fail; separately, delete a purchase after the list loaded and open it. | A retry control recovers the list. A failed detail shows retry inside the dialog; the list stays. A purchase deleted meanwhile shows "This entry no longer exists". | Reads only. |
+
+Unit tests (`describe.pure.test.ts`) cover every row of the kinds table, the precedence order, sign from both sides, `createdBy` missing or a `POINT_OF_SALE` account, self-transfer, a €0.00 fine, unsupported currency and precision, a missing payload, and de-duplication.
+
+## 5. Maintainer Nuance Questions (Stage A Sign-Off)
+
+| ID | Nuance / edge case (with `file:line`) | Proposed behavior | Maintainer call |
+|---|---|---|---|
+| `N1` | `docs/frontend-architecture.md:157` puts "request or cancel own balance payout" in this slice. It is a write flow with its own rules (bank details, amount against balance, cancel states). | Move payouts to a new `wallet/payouts` card. This slice only shows payout entries. | Approved (maintainer, 2026-12-15: accepted the default) |
+| `N2` | Paging is an offset over two merged tables. An entry inserted anywhere (new, or backdated: seller payouts use `endDate`, admins can backdate manual transfers, `service/seller-payout-service.ts:123`, `service/transfer-service.ts:190`) shifts later pages, so a row can repeat or be skipped (`service/user-service.ts:501-538`). History can also change: transactions and manual transfers are hard-deleted, and an edit can move a purchase to another buyer (`service/transaction-service.ts:1098-1105,1130`, `service/transfer-service.ts:428-434`). | Accept for now. `describePage` drops repeated keys. Track cursor paging under `BE-ledger-paging`. | Agent call (2026-12-15); maintainer may override in spec review |
+| `N3` | Three kinds of real money arrive as a bare transfer with no relation, so they would read as "Correction": card terminal payments (`service/terminal-payment-service.ts:277-282`), paid or marked-paid payment requests (`service/payment-request-service.ts:489,503-508,562-567`), and invoice reversals (`service/invoice-service.ts:254-259`; `creditInvoice` not loaded or emitted, `service/transfer-service.ts:148-167,266-277`). A marked-paid request's description also contains the admin's user id and reason. | Fix on `develop` first in one change, `BE-ledger-transfer-links`. Stage B waits for it. | Approved (maintainer, 2026-12-15: backend first) |
+| `N4` | Sales and seller payouts belong to organ accounts (`controller/request/validators/container-request-spec.ts:71`, `service/seller-payout-service.ts:122-127`). A sale's detail is not readable with `own`, and an `ORGAN` reading its own sale gets 403 (`controller/transaction-controller.ts:583-588`). | Out of the wallet. `describeEntry` keeps both kinds for the back office; no wallet scenario covers them. | Approved (maintainer, 2026-12-15: the wallet is for members) |
+| `N5` | A card terminal purchase produces two entries: the purchase (−) and the card credit (+), so the balance does not move (`service/terminal-payment-service.ts:272-282`). They may tie on time. | Show both rows. The purchase row says "Paid by card"; the credit row links to the purchase. | Agent call (2026-12-15); maintainer may override in spec review |
+
+## 6. API & Data Contract
+
+- **Generated hooks:** `getUsersFinancialMutationsOptions({ path: { id }, query: { take: 20, skip, fromDate, tillDate } })`, `getTransactionsByIdOptions({ path: { id } })`, `getTransfersByIdOptions({ path: { id } })` (exact generated names to confirm). Paths relative to `/v1`. `tillDate` is exclusive (`service/transaction-service.ts:858-860`, `service/transfer-service.ts:225-248`); send ISO timestamps with an offset.
+- **Domain wrappers (`packages/api/src/domains/activity.ts`):** `useRecentActivity` (existing, `take: 5`), `useLedgerPage(id, { page, fromDate, tillDate })`, `useTransactionDetail(id)`, `useTransferDetail(id)`. All `staleTime: 0`, cache isolated per session. Top-up invalidation already covers the `getUsersFinancialMutationsQueryKey` family. A detail maps 403 and 404 to the same "not found".
+- **Client state:** route search params `page` (1-based, capped at the last page from `_pagination.count`), `fromDate`, `tillDate`, `entry` (`transaction-<id>` | `transfer-<id>`), validated with zod. No store, no raw effects.
+- **New `@sudosos/ui` primitives:** none expected. The detail uses the existing `Dialog`; a full-height sheet on phones if `Dialog` cannot do that.
+
+## 7. Verification Checklist (Stage B Definition of Done)
+
+- [x] Nuance Auditor ran (2026-12-15). `N1`, `N3` and `N4` decided by the maintainer; `N2` and `N5` are agent calls open to review.
+- [ ] `BE-ledger-transfer-links` merged on `develop`, merged `develop -> next`, `pnpm generate:api` run.
+- [ ] Playwright `S1`-`S11` pass with proof screenshots of the list, a purchase detail and a transfer detail on phone and desktop.
+- [ ] `describeEntry` unit tests cover the kinds table; Storybook stories with a11y for `LedgerRow`, `LedgerList` and `LedgerEntryDetail` per kind.
+- [ ] `specs/wallet/balance-and-topup.md` and its tests updated for the shared rows.
+- [ ] `pnpm check`, `pnpm build:apps`, `pnpm verify` pass. EN/NL parity.
+- [ ] Board card moved to `In Review`.
+
+## 8. Backend Defects Observed (Perfect-World Policy)
+
+| ID | Tier | Defect & Evidence (`file:line`) | Action |
+|---|---|---|---|
+| `BE-ledger-transfer-links` | Blocker | Credit invoices, terminal payments and payment-request payments create transfers the response cannot identify (`service/transfer-service.ts:148-167,266-277`; `entity/transactions/terminal/terminal-payment.ts:123-125`; `entity/transactions/transfer.ts:150-175`; `service/payment-request-service.ts:503-508,562-567`). | Expose `creditInvoice`, the terminal payment (with its transaction id) and the payment request on `TransferResponse` on `develop` before Stage B. |
+| `BE-ledger-paging` | Hardening | Page N loads `skip + take` rows from both tables, then slices in memory; `skip` is unbounded (`service/user-service.ts:506-528`, `helpers/pagination.ts:104-107`). | Track; consider a cursor (`createdAt`, type, id) and a cap. |
+| `BE-activity-direction` | Hardening (existing) | Ties on `createdAt` have no stable order (`service/user-service.ts:525-526`); a terminal payment's purchase and credit can tie (`service/terminal-payment-service.ts:272-282`). | Add a tie-break by id in the same change as paging. |
+| `BE-ledger-kind-filter` | Hardening | The combined endpoint has no kind filter, although `TransferCategory` exists for transfers (`service/transfer-service.ts:59-79`). | Track; needed before filtering by kind. |
+| `BE-ledger-duplicate-sale` | Hardening | The user transaction query `UNION`s buyer and seller sides with different `value`s, so a transaction with the account on both sides returns twice (`service/transaction-service.ts:957-962`). Legacy data only. | Track; the client de-duplicates. |
+| `BE-ledger-payout-status` | Hardening | The payout response takes the last element of an unsorted status relation (`service/payout-request-service.ts:87-88`). | Track; the wallet does not show the status. |
+| `BE-ledger-fine-detail` | Hardening | Fine responses omit the handout round and reference balance, which only exist in server-formatted English text (`service/debtor-service.ts:158-166,310-315`). | Track; the wallet shows amount and date. |
+| `BE-ledger-deleted-history` | Hardening | The list returns 404 for deleted users, so nobody can read a written-off account's history (`controller/user-controller.ts:1683`). | Track for `backoffice/users`. |

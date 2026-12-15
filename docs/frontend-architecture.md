@@ -146,7 +146,7 @@ Derived directly from the 37 backend controllers (`backend/src/controller/*`) an
 3. **`w0-harness`:** Build core Scenario CLI commands in `backend/cli/` (Stop 16: arrange users, balances, POS, containers/products, payment requests, invoices, fines via backend services) + `e2e/` Playwright runner (`pnpm verify`) with backend assertion fixtures and proof output.
 4. **`w0-golden-slice`:** Deliver `wallet/balance-and-topup` end-to-end (approved spec, API hooks, pure logic, hooks, Playwright spec + proof) as the spotless reference every contributor and agent copies.
 
-### Wave 1: `apps/wallet` (`public` + `pre-tos` + `own` scopes, port 5273, 5 slices)
+### Wave 1: `apps/wallet` (`public` + `pre-tos` + `own` scopes, port 5273, 6 slices)
 First cutover target. Covers everything a member or external account holder does for themselves, with zero backoffice or POS weight.
 
 | Slice | Domain & user jobs | Backend controllers |
@@ -154,7 +154,8 @@ First cutover target. Covers everything a member or external account holder does
 | `wallet/session` | **Golden reference slice.** Unified public login/reset/ToS routes (`/login`, `/passwordreset`, `/terms`, `/auth/gewisweb/callback`), isolated pre-ToS gate (`/tos` + mandatory `/refreshToken`), POS QR confirm (`/auth/qr/confirm`) via `@sudosos/auth`, and maintenance gate (`/v1/ping`: disables wallet login during maintenance; allows already-signed-in `overrideMaintenance` sessions through with a banner). | `root`, `authentication`, `gewis-authentication`, `authentication-secure`, `terms-of-service`, `authentication-qr` |
 | `wallet/public-pay` | **Unauthenticated share-link checkout (`/pay/:id`)** mounted outside `wallet` auth and ToS guards, targeting alumni (`active: false`), `INVOICE`, and external payers via trimmed `PublicPaymentRequestResponse` + unauthenticated `/v1/stripe/public`. | `payment-request-public`, `stripe-webhook` (`/stripe/public`) |
 | `wallet/balance-and-topup` | Current balance, Stripe top-up (allowing `active: false` accounts), view/create/cancel own `PaymentRequest` links, recent activity preview. | `balance`, `stripe`, `payment-request` (`own`) |
-| `wallet/activity` | Full personal ledger (own purchases & transfers, URL search-param pagination/filters), request or cancel own balance payout. | `transaction` (`own`), `transfer` (`own`), `payout-request` (`own`) |
+| `wallet/activity` | Full personal ledger (own purchases & transfers, URL search-param pagination/filters, entry detail) on the shared `@sudosos/ledger` package. | `user` (`/financialmutations`), `transaction` (`own`), `transfer` (`own`) |
+| `wallet/payouts` | Request or cancel own balance payout to a bank account. | `payout-request` (`own`) |
 | `wallet/account` | Profile info, PIN & password changes, notification preferences, theme/locale, feature-flagged Wrapped. | `user` (`own`), `authentication-secure`, `member-authentication-secure`, `user-notification-preference`, `server-settings` |
 
 ### Wave 2: `apps/pos` (`POINT_OF_SALE` scope, port 5274, 3 slices)
