@@ -4,7 +4,8 @@
  *
  * Lifecycle:
  *   1. Isolate: temp SQLite DB + temp RSA JWT key + dedicated ports (never touches dev DB).
- *   2. Launch:  reset + dev-seed via Scenario CLI, boot backend + apps/{wallet,pos,backoffice}.
+ *   2. Launch:  compile the backend once for the Scenario CLI, reset + dev-seed, build
+ *               apps/{wallet,pos,backoffice} and serve them with `vite preview`, boot backend.
  *   3. Doctor:  confirm backend `/v1/ping`, real admin local auth, and HTTP 200 on every app.
  *   4. Drive:   run Playwright behavioral specs against live apps & backend.
  *   5. Evidence: write report + screenshots into `e2e/proof/<runId>/`.
@@ -14,6 +15,9 @@
  *   pnpm verify                      # run all Playwright specs in e2e/specs/
  *   pnpm verify smoke/harness        # run one slice or spec path
  *   pnpm verify doctor               # launch + health/auth/seed check only, then clean up
+ *   pnpm verify --shard=1/4          # flags go straight to `playwright test` (CI runs four shards)
+ *
+ * The apps run as production builds, so a `pnpm dev:wallet` server can stay up meanwhile.
  */
 
 import { spawn, execFile } from 'node:child_process';
@@ -31,6 +35,10 @@ const repoRoot = path.resolve(scriptDir, '..');
 const backendDir = path.join(repoRoot, 'backend');
 const e2eDir = path.join(repoRoot, 'e2e');
 const tsNodeBin = path.join(backendDir, 'node_modules', '.bin', 'ts-node');
+const tscBin = path.join(backendDir, 'node_modules', '.bin', 'tsc');
+// Compiled once per run: `ts-node` spends about two seconds compiling the backend on every
+// Scenario call, and the specs make hundreds of them.
+const scenarioJs = path.join(backendDir, 'out', 'verify', 'cli', 'scenario.js');
 const playwrightBin = path.join(e2eDir, 'node_modules', '.bin', 'playwright');
 
 function getFreePort() {
@@ -100,7 +108,8 @@ async function runDoctor({ backendUrl, walletUrl, posUrl, backofficeUrl }) {
 async function main() {
   const rawArgs = process.argv.slice(2);
   const doctorOnly = rawArgs[0] === 'doctor';
-  const targetArgs = doctorOnly ? [] : rawArgs;
+  const pwArgsIn = doctorOnly ? [] : rawArgs;
+  const targetArgs = pwArgsIn.filter((arg) => !arg.startsWith('-'));
 
   const runId = new Date().toISOString().replace(/[:.]/g, '-');
   const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-verify-'));
@@ -193,8 +202,27 @@ async function main() {
 
   let exitCode = 0;
   try {
+    process.stdout.write('[verify] compiling the backend for the Scenario CLI and building the apps...\n');
+    const apps = [
+      ['wallet', path.join(repoRoot, 'apps', 'wallet'), walletPort],
+      ['pos', path.join(repoRoot, 'apps', 'pos'), posPort],
+      ['backoffice', path.join(repoRoot, 'apps', 'backoffice'), backofficePort],
+    ];
+    await Promise.all([
+      execFileAsync(tscBin, ['-p', 'tsconfig.verify.json'], { cwd: backendDir }).then(() => {
+        // Production copies static/ next to the build; the compiled code resolves it the same way.
+        const link = path.join(backendDir, 'out', 'verify', 'static');
+        if (!fs.existsSync(link)) fs.symlinkSync(path.join('..', '..', 'static'), link);
+      }),
+      ...apps.map(([, appDir]) =>
+        execFileAsync(path.join(appDir, 'node_modules', '.bin', 'vite'), ['build', '--logLevel', 'error'], {
+          cwd: appDir,
+        }),
+      ),
+    ]);
+
     process.stdout.write(`[verify] seeding isolated SQLite DB (${dbPath})...\n`);
-    await execFileAsync(tsNodeBin, ['-T', 'cli/scenario.ts', 'reset'], {
+    await execFileAsync(process.execPath, [scenarioJs, 'reset'], {
       cwd: backendDir,
       env: backendEnv,
     });
@@ -219,13 +247,9 @@ async function main() {
       backendEnv.VERIFY_NO_STRIPE = noStripe;
     }
 
-    for (const [name, appDir, port] of [
-      ['wallet', path.join(repoRoot, 'apps', 'wallet'), walletPort],
-      ['pos', path.join(repoRoot, 'apps', 'pos'), posPort],
-      ['backoffice', path.join(repoRoot, 'apps', 'backoffice'), backofficePort],
-    ]) {
+    for (const [name, appDir, port] of apps) {
       const viteBin = path.join(appDir, 'node_modules', '.bin', 'vite');
-      startChild(name, viteBin, ['--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+      startChild(name, viteBin, ['preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
         cwd: appDir,
         env: {
           ...process.env,
@@ -246,7 +270,7 @@ async function main() {
     process.stdout.write('[verify] doctor OK\n');
 
     if (!doctorOnly) {
-      const pwArgs = ['test', ...targetArgs];
+      const pwArgs = ['test', ...pwArgsIn];
       process.stdout.write(`[verify] running Playwright (${pwArgs.join(' ')})...\n`);
       exitCode = await new Promise((resolve) => {
         const pw = spawn(playwrightBin, pwArgs, {
@@ -259,6 +283,7 @@ async function main() {
             VERIFY_POS_URL: posUrl,
             VERIFY_BACKOFFICE_URL: backofficeUrl,
             VERIFY_PROOF_DIR: proofDir,
+            VERIFY_SCENARIO_JS: scenarioJs,
           },
         });
         pw.on('exit', (code) => resolve(code ?? 1));
