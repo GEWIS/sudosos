@@ -33,4 +33,11 @@ describe('<Money /> tone normalization', () => {
     expect(screen.getByTestId('hero-nl').textContent).toBe('\u20AC\u00A05,00');
     expect(screen.getByTestId('hero-en').textContent).toBe('\u20AC5.00');
   });
+
+  it('keeps the hero line height tight with a custom text size', () => {
+    render(<Money cents={500} className="text-[4rem]" data-testid="hero-sized" variant="hero" />);
+
+    expect(screen.getByTestId('hero-sized').className).toContain('text-[4rem]');
+    expect(screen.getByTestId('hero-sized').className).toContain('leading-none');
+  });
 });
