@@ -6,7 +6,7 @@ Checked-in mirror of the `App: backend` Draft cards on [SudoSOS v2](https://gith
 
 When Stage A (or Stage B) uncovers a backend bug, wrong Swagger type, or missing server-side rule:
 
-1. **Log it here and add a `backend` Draft card on Project #14.** Never silently mask a broken backend contract with type casts, client-only hacks, or compatibility shims in `apps/` or `packages/`.
+1. **Log it here under a descriptive key and add a `backend` Draft card on Project #14.** Name new keys `BE-<lowercase-slug>` (e.g. `BE-deposit-prelink`), never the next number, so parallel slices never collide. `pnpm check` enforces this and that every `BE-*` key a spec mentions is in this ledger. Never silently mask a broken backend contract with type casts, client-only hacks, or compatibility shims in `apps/` or `packages/`.
 2. **Tier 1 (Backend Blocker):** Fix on `develop` first (open a PR targeting `develop`, merge `develop -> next`, regenerate `@sudosos/api` with `pnpm generate:api`), then build the dependent frontend slice cleanly against the fixed contract.
 3. **Tier 2 (Backend Hardening):** Track as a `Backend Hardening` card and burn down in focused `develop` PRs (coordinating any breaking contract changes with legacy `frontend/` before cutover).
 
