@@ -78,15 +78,32 @@ test.describe('wallet app menu', () => {
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
   });
 
+  test('goes home from the topbar brand', async ({ page }) => {
+    const driver = await signIn(page, 'menu-brand@sudosos.test');
+    await driver.navigateInApp('/profile');
+    await expect(driver.heading('Profile')).toBeVisible();
+
+    await driver.brandLink().click();
+
+    await expect(driver.heading('Your balance')).toBeVisible();
+    expect(driver.pathname()).toBe('/');
+  });
+
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 375, height: 812 } });
 
     test('folds everything into one menu and keeps the wordmark', async ({ page }) => {
       const driver = await signIn(page, 'menu-phone@sudosos.test');
 
-      await expect(page.getByRole('banner').getByText('SudoSOS')).toBeVisible();
+      await expect(driver.brandLink()).toBeVisible();
       await expect(driver.accountMenu()).toBeHidden();
       await expect(driver.button('Switch to dark mode')).toBeHidden();
+
+      await driver.navigateInApp('/profile');
+      await expect(driver.heading('Profile')).toBeVisible();
+      await driver.brandLink().click();
+      await expect(driver.heading('Your balance')).toBeVisible();
+      expect(driver.pathname()).toBe('/');
 
       await driver.phoneMenu().click();
       await expect(driver.menuItem('Profile')).toBeVisible();
