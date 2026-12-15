@@ -17,7 +17,7 @@ Checked-in status mirror of the GitHub Project v2 Draft board. Update the row fo
 |---|---|---|
 | `wallet/session` | `specs/wallet/session.md` | In Review |
 | `wallet/public-pay` | `specs/wallet/public-pay.md` | Backlog |
-| `wallet/balance-and-topup` | `specs/wallet/balance-and-topup.md` | Backlog |
+| `wallet/balance-and-topup` | `specs/wallet/balance-and-topup.md` | In Review |
 | `wallet/activity` | `specs/wallet/activity.md` | Backlog |
 | `wallet/account` | `specs/wallet/account.md` | Backlog |
 
