@@ -8,6 +8,7 @@ Clean-room React 19 frontend split by SudoSOS auth/RBAC scope. Read [docs/fronte
 - **Keep `backend/src/` off `next` and never mask Tier 1 backend defects in UI:** Log every discovered backend bug, wrong Swagger type, or missing server-side check in [specs/BACKEND_ISSUES.md](../specs/BACKEND_ISSUES.md) and as an `App: backend` Draft card on [SudoSOS v2](https://github.com/orgs/GEWIS/projects/14). Fix Tier 1 blockers in a separate PR targeting `develop` (then merge `develop -> next` and run `pnpm generate:api`) instead of adding casts or workaround slop in `apps/` or `packages/`. Only `backend/cli/scenario.ts` test helpers belong directly on `next`.
 - **Two-agent Stage A:** Before opening any Stage A spec PR, run a fresh read-only Nuance Auditor subagent using [docs/nuance-auditor-prompt.md](../docs/nuance-auditor-prompt.md).
 - **Watch for `NODE_ENV=development` RBAC bypass:** Backend `RoleManager.can()` returns `true` unconditionally in `development` (`backend/src/rbac/role-manager.ts:82`); never assume local dev proves RBAC or POS `email` redaction.
+- **Branches only:** All slice work lives on a branch off `next`, ideally in its own git worktree. Never build in a copy outside git (`/tmp`, previews, zips); push early as a draft PR.
 
 ## Repo map
 

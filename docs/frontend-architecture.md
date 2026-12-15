@@ -199,7 +199,7 @@ Do **not** create 19+ GitHub Issues in `GEWIS/sudosos`. Instead:
 
 #### Stage B: Slice Implementation PR (independent, agent-driven)
 1. Contributor claims a `Ready` Draft card, assigns themselves, and moves it to `In Progress`.
-2. Branch off `next` (for example `feat/backoffice-payment-requests`).
+2. Branch off `next` (for example `feat/backoffice-payment-requests`) and keep every change on that branch, ideally in its own git worktree. Never build a slice in a copy outside git (`/tmp`, a downloaded zip, a preview folder): it drifts from `next` and has to be merged back by hand. Push early as a draft PR so the work survives a crashed session.
 3. Agent reads `apps/AGENTS.md`, `specs/<app>/<slice>.md`, and the Golden Slice (`apps/wallet/src/features/balance-and-topup/`). It **never** opens `frontend/`.
 4. **Shared UI primitives first (when needed):** land missing generic primitives in `@sudosos/ui` in a small prep PR with Storybook + a11y tests so parallel slices reuse them immediately.
 5. **Build the slice TDD-first:**
