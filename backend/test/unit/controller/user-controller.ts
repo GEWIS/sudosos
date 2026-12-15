@@ -42,6 +42,7 @@ import ProductRevision from '../../../src/entity/product/product-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import seedDatabase from '../../seed';
+import RbacSeeder from '../../seed/rbac-seeder';
 import { verifyUserResponse } from '../validators';
 import RoleManager from '../../../src/rbac/role-manager';
 import { TransactionResponse } from '../../../src/controller/response/transaction-response';
@@ -1464,6 +1465,32 @@ describe('UserController', (): void => {
   });
 
   describe('GET /users/:id/financialmutations', () => {
+    describe('organ permissions', () => {
+      beforeAll(async () => {
+        await new RbacSeeder().seed(['Transfer', 'Transaction'].map((entity) => ({
+          name: `Organ ${entity} reader`,
+          permissions: { [entity]: { get: { organ: new Set(['*']) } } },
+          assignmentCheck: async () => true,
+        })));
+      });
+
+      it.each([
+        { roles: [], status: 403 },
+        { roles: ['Organ Transfer reader'], status: 403 },
+        { roles: ['Organ Transaction reader'], status: 403 },
+        { roles: ['Organ Transfer reader', 'Organ Transaction reader'], status: 200 },
+      ])('should return $status with organ roles $roles', async ({ roles, status }) => {
+        const { user } = await ctx.tokenHandler.verifyToken(ctx.userToken);
+        const token = await ctx.tokenHandler.signToken({
+          user, organs: [ctx.organ], roles: ['User', ...roles],
+        }, '1');
+        const res = await request(ctx.app)
+          .get(`/users/${ctx.organ.id}/financialmutations`)
+          .set('Authorization', `Bearer ${token}`);
+        expect(res.status).to.equal(status);
+      });
+    });
+
     it('should return correct model', async () => {
       const user = ctx.users[0];
       const res = await request(ctx.app)

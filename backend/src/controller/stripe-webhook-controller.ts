@@ -97,6 +97,7 @@ export default class StripeWebhookController extends BaseController {
    * @tags stripe - Operations of the stripe controller
    * @return 204 - Success
    * @return 400 - Event invalid error
+   * @return 500 - Deposit processing failed, retry delivery
    */
   public async handleWebhookEvent(req: RequestWithRawBody, res: Response): Promise<void> {
     this.logger.trace('stripe_webhook.receive', { id: req.body?.id, type: req.body?.type });
@@ -126,29 +127,29 @@ export default class StripeWebhookController extends BaseController {
       return;
     }
 
-    const service = new StripeService();
-    const { id } = (webhookEvent.data.object as Stripe.PaymentIntent);
-    const paymentIntent = await service.getPaymentIntent(id);
-    if (!paymentIntent) {
-      this.logger.warn('stripe_webhook.payment_intent_not_found', { eventId: webhookEvent.id, stripeId: id });
-      res.status(400).json(`PaymentIntent with ID "${id}" not found.`);
-      return;
-    }
+    const { id } = webhookEvent.data.object as Stripe.PaymentIntent;
+    try {
+      const paymentIntent = await AppDataSource.manager.transaction(async (manager) => {
+        const intent = await new StripeService(manager).getPaymentIntent(id);
+        if (!intent) return null;
 
-    // NO await here, because we should execute the action asynchronously
-    AppDataSource.manager.transaction(async (manager) => {
-      const stripeService = new StripeWebhookService(manager);
-      await stripeService.handleWebhookEvent(webhookEvent);
-    }).then(async () => {
-      // Deliberately after the transaction has committed. A terminal payment
-      // reaching `paid` makes the point of sale clear its cart, so telling it
-      // about a state that later rolls back would lose a sale.
+        // Payment requests and terminal payments keep their asynchronous acknowledgement.
+        if (!intent.deposit) res.status(204).send();
+        await new StripeWebhookService(manager).handleWebhookEvent(webhookEvent, intent);
+        return intent;
+      });
+      if (!paymentIntent) {
+        this.logger.warn('stripe_webhook.payment_intent_not_found', { eventId: webhookEvent.id, stripeId: id });
+        res.status(400).json(`PaymentIntent with ID "${id}" not found.`);
+        return;
+      }
+
+      if (paymentIntent.deposit) res.status(204).send();
       await this.emitTerminalPaymentUpdate(paymentIntent.id);
-    }).catch((error) => {
+    } catch (error) {
       this.logger.error('stripe_webhook.handle.failed', { eventId: webhookEvent.id, type: webhookEvent.type }, error);
-    });
-
-    res.status(204).send();
+      if (!res.headersSent) res.status(500).send();
+    }
   }
 
   /**
