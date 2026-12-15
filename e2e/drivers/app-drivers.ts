@@ -27,9 +27,22 @@ export class AppShellDriver {
     return this.page.getByRole('heading', { name });
   }
 
+  /**
+   * Captures the whole page with the viewport grown to the page height, so sticky and fixed bars
+   * (the top bar, the terms accept bar) sit at their own edges instead of mid-page.
+   */
   public async saveProofScreenshot(filename: string): Promise<string> {
     const target = path.join(this.proofDir, 'screenshots', filename);
-    await this.page.screenshot({ path: target, fullPage: true });
+    const viewport = this.page.viewportSize();
+    const height = await this.page.evaluate(() => document.documentElement.scrollHeight);
+    if (viewport && height > viewport.height) {
+      await this.page.setViewportSize({ width: viewport.width, height });
+    }
+    try {
+      await this.page.screenshot({ path: target, fullPage: true });
+    } finally {
+      if (viewport) await this.page.setViewportSize(viewport);
+    }
     return target;
   }
 }
