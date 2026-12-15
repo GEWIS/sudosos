@@ -120,6 +120,11 @@ export class WalletSessionDriver {
     return this.page.getByRole('button', { name: /^Signed in as / });
   }
 
+  /** The topbar brand (crest and wordmark), a link to the home page. */
+  public brandLink() {
+    return this.page.getByRole('banner').getByRole('link', { name: 'SudoSOS', exact: true });
+  }
+
   /** The single topbar menu button on phone widths. */
   public phoneMenu() {
     return this.button('Menu');

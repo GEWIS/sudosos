@@ -26,6 +26,25 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
+export const LinkedBrand: Story = {
+  render: () => (
+    <Topbar
+      brand={
+        <BrandLockup asChild>
+          {/* eslint-disable-next-line jsx-a11y/anchor-has-content -- BrandLockup supplies the wordmark as the link's content */}
+          <a href="#home" />
+        </BrandLockup>
+      }
+      className="static"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const link = within(canvasElement).getByRole('link', { name: 'SudoSOS' });
+    await expect(link).toHaveAttribute('href', '#home');
+    await expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  },
+};
+
 export const WalletShell: Story = {
   render: () => (
     <div className="flex min-h-[28rem] flex-col overflow-hidden rounded-2xl border border-border bg-background">
