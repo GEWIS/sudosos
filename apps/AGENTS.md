@@ -24,7 +24,7 @@ Clean-room React 19 frontend split by SudoSOS auth/RBAC scope. Read [docs/fronte
 
 ```bash
 pnpm check                       # typecheck + lint + unit/hook/Storybook tests + coverage/
-pnpm verify                      # isolated backend + apps + Playwright E2E + proof
+pnpm verify                      # isolated backend + built apps + Playwright E2E + proof (--shard=n/4)
 pnpm verify doctor               # launch + ping/auth/app health check
 pnpm scenario --help             # composable service-layer state arrangement
 pnpm --filter @sudosos/ui storybook

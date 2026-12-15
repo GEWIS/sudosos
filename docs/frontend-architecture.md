@@ -128,6 +128,8 @@ The tests run once from the root `vitest.config.mts` (`pnpm test:apps`), which w
 pnpm verify <app>/<slice>
 ```
 
+  - `pnpm verify` compiles the backend once for the Scenario CLI and serves production builds of the apps with `vite preview`, so it runs next to a `pnpm dev:*` server. Specs share one backend and run one at a time. CI splits them over four machines with `pnpm verify --shard=<n>/4`, and the `check-and-verify` job passes only when `pnpm check` and every shard pass.
+
 - **Optional 5-flow legacy smoke oracle (`e2e/smoke-oracle/`):** Only the 5 core money flows (POS purchase, Stripe top-up, invoice creation, fine round, payout request) carry an optional sanity check against frozen `frontend/`.
 
 ### Level 4: Slim `apps/AGENTS.md`
