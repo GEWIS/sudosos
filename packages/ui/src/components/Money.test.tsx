@@ -21,4 +21,16 @@ describe('<Money /> tone normalization', () => {
     expect(screen.getByTestId('delta-pos-frac').className).not.toContain('text-success');
     expect(screen.getByTestId('delta-neg-frac').className).toContain('text-muted-foreground');
   });
+
+  it('keeps the locale spacing in the hero amount', () => {
+    render(
+      <>
+        <Money cents={500} data-testid="hero-nl" locale="nl" variant="hero" />
+        <Money cents={500} data-testid="hero-en" locale="en" variant="hero" />
+      </>,
+    );
+
+    expect(screen.getByTestId('hero-nl').textContent).toBe('\u20AC\u00A05,00');
+    expect(screen.getByTestId('hero-en').textContent).toBe('\u20AC5.00');
+  });
 });

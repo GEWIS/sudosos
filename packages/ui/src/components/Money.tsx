@@ -33,6 +33,7 @@ export function Money({
       >
         {parts.sign}
         {parts.currency}
+        {parts.currencySeparator}
         {parts.amount}
       </span>
     );
