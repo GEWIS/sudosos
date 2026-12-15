@@ -1,5 +1,11 @@
 export { Alert, type AlertProps } from './components/Alert';
 export {
+  AppMenu,
+  type AppMenuLabels,
+  type AppMenuLanguage,
+  type AppMenuProps,
+} from './components/AppMenu';
+export {
   AppFooter,
   BrandLockup,
   MobileBottomNav,
@@ -47,6 +53,22 @@ export {
   DialogTitle,
   DialogTrigger,
 } from './components/Dialog';
+export {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  type DropdownMenuContentProps,
+  type DropdownMenuItemProps,
+  type DropdownMenuLabelProps,
+  type DropdownMenuRadioItemProps,
+  type DropdownMenuSeparatorProps,
+} from './components/DropdownMenu';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState';
 export { FormField, type FormFieldProps } from './components/FormField';
 export { Input, type InputProps } from './components/Input';
@@ -98,6 +120,8 @@ export {
   getStoredColorMode,
   getStoredTheme,
   isGewisTheme,
+  setColorMode,
+  useColorMode,
   type ColorMode,
   type GewisTheme,
 } from './themes/theme';
