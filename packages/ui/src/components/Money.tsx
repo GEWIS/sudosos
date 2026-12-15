@@ -25,9 +25,11 @@ export function Money({
     return (
       <span
         className={cn(
-          'inline-flex items-baseline font-bold leading-none tracking-[-0.03em] tabular-nums text-4xl sm:text-5xl',
+          'inline-flex items-baseline font-bold tracking-[-0.03em] tabular-nums text-4xl sm:text-5xl',
           'text-foreground',
           className,
+          // After className: a custom text size there would otherwise drop the tight line height.
+          'leading-none',
         )}
         {...props}
       >
