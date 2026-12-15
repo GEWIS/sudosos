@@ -3,16 +3,45 @@ import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { GewisCrest } from './BrandMarks';
 
-/** Wordmark and GEWIS crest. Below `sm` only the wordmark shows. */
+/**
+ * Wordmark and GEWIS crest. Below `sm` only the wordmark shows.
+ *
+ * With `asChild`, the child element (an `<a>` or a router link with no children of its own) becomes
+ * the lockup, so the crest and wordmark are one link.
+ */
 export interface BrandLockupProps extends ComponentProps<'div'> {
   label?: string;
+  asChild?: boolean;
 }
 
-export function BrandLockup({ label = 'SudoSOS', className, ...props }: BrandLockupProps) {
-  return (
-    <div className={cn('inline-flex items-center gap-2.5 select-none', className)} {...props}>
+const brandLink =
+  'min-h-11 rounded-lg px-2 -mx-2 text-inherit transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+export function BrandLockup({
+  label = 'SudoSOS',
+  asChild = false,
+  className,
+  children,
+  ...props
+}: BrandLockupProps) {
+  const classes = cn('inline-flex items-center gap-2.5 select-none', asChild && brandLink, className);
+  const content = (
+    <>
       <span className="text-lg font-bold tracking-[-0.02em]">{label}</span>
       <GewisCrest className="hidden h-7 w-auto sm:block" />
+    </>
+  );
+  if (asChild) {
+    return (
+      <Slot.Root className={classes} {...props}>
+        <Slot.Slottable>{children}</Slot.Slottable>
+        {content}
+      </Slot.Root>
+    );
+  }
+  return (
+    <div className={classes} {...props}>
+      {content}
     </div>
   );
 }
