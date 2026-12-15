@@ -35,7 +35,7 @@
 
 ## 3. Scope & Non-Goals
 
-- **Home:** Use one column, even on larger screens. Greet the member by first name in `PageHeader`, with a plain welcome if the name is missing. Keep the topbar free of duplicate greetings.
+- **Home:** Use one column on phones and tablets. From `lg` (1024 px), put the balance and top-up card on the left and recent activity in a wider right column, so browser visits use the screen. Keep one column when activity is hidden. Greet the member by first name in `PageHeader`, with a plain welcome if the name is missing. Keep the topbar free of duplicate greetings.
 - **Balance card:** Center the signed balance. Use the same neutral size, weight and color for the sign, euro symbol and digits. Show positive net fines (`fine - fineWaived`, treating absent values as zero) as one line below the balance. They are already included.
 - **Amount:** Use one labeled euro input and one primary action, without presets or a separate custom mode. Default to the exact debt, otherwise EUR 20. Offer Clear debt when the edited amount differs. Preview the resulting balance for valid input. Explain errors beside the field. Never silently submit a stale debt amount. Use server-provided bounds when available, not hardcoded fixture values (section 6).
 - **Activity:** Show the latest five entries in a second card with quiet timestamps and right-aligned signed amounts. Keep processing separate. Refresh automatically rather than showing a permanent Refresh button. Show progress, retry on request and the last confirmed time on failure. Never invent a zero on first-load failure.
@@ -99,7 +99,7 @@ Start with one own EUR 20 attempt at zero. No return or refresh starts a payment
 | S10c | Start EUR 20 before maintenance. During maintenance deliver signed success, then redeliver after recovery and replay. | No checkout during maintenance. After recovery, EUR 20 and one receipt. | Webhook returns 503 without a credit, then 204 on redelivery and replay. Exactly one linked transfer. |
 | S11 | Start server without Stripe settings. Open home and retry. | Balance and preview work, top-up unavailable, still signed in. | Stripe routes absent, processing route mounted. No POST. Do not assume a missing-route status. |
 | S12a | Open an empty wallet with unrelated activity on another account. | Zero and empty preview. | Empty own page, no writes. |
-| S12b | Refresh after five incoming 100 transfers then a 125 purchase. | EUR 3.75, purchase first then four credits. | Five of six own records. Only fixture writes. |
+| S12b | Refresh after five incoming 100 transfers then a 125 purchase. | EUR 3.75, purchase first then four credits. On desktop, activity sits right of the balance; on a phone, below it. | Five of six own records. Only fixture writes. |
 | S12c | At 2500 interrupt preview read, then retry. | EUR 25 stays visible. Activity recovers. | Own page returns setup credit. No new writes. |
 
 ## 5. Maintainer sign-off (2026-12-14)

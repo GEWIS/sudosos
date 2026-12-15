@@ -340,7 +340,7 @@ test('S12a empty own preview', async ({ wallet: w }) => {
   await expect(w.tab.getByText('No activity yet')).toBeVisible();
   await ledger(id, 0);
 });
-test('S12b preview order', async ({ wallet: w }) => {
+test('S12b preview order', async ({ wallet: w, page }) => {
   const id = await w.login();
   const sale = await runScenario<{ seller: number; subtotal: number }>([
     'wallet-activity',
@@ -355,6 +355,14 @@ test('S12b preview order', async ({ wallet: w }) => {
   await expect(w.items()).toHaveCount(5);
   await expect(w.items().first()).toContainText(money(-125));
   await expect(w.items().filter({ hasText: money(100) })).toHaveCount(4);
+  const balance = w.tab.getByTestId('balance');
+  const activity = w.tab.getByRole('list', { name: 'Recent activity' });
+  const [balanceBox, listBox] = [await balance.boundingBox(), await activity.boundingBox()];
+  expect(listBox!.x).toBeGreaterThan(balanceBox!.x + balanceBox!.width);
+  await new AppShellDriver(page).saveProofScreenshot('wallet-desktop.png');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [phoneBalance, phoneList] = [await balance.boundingBox(), await activity.boundingBox()];
+  expect(phoneList!.y).toBeGreaterThan(phoneBalance!.y + phoneBalance!.height);
   await ledger(id, 375);
 });
 test('S12c preview retry', async ({ wallet: w, page }) => {

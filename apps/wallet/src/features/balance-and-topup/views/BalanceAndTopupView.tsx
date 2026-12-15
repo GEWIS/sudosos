@@ -8,7 +8,7 @@ import {
   useMaintenance,
   useSession,
 } from '@sudosos/api';
-import { Alert, Button, Card, CardTitle, Money, PageHeader, formatMoney } from '@sudosos/ui';
+import { Alert, Button, Card, CardTitle, Money, PageHeader, cn, formatMoney } from '@sudosos/ui';
 import { readDepositId } from '../../../layouts/route-access.pure';
 import { Activity } from '../components/Activity';
 import { Checkout } from '../components/Checkout';
@@ -51,9 +51,15 @@ function Wallet({ id }: { id: number }) {
       <Checkout id={id} balance={amount.amount} refresh={refresh} />
     ) : null;
   return (
-    <div className="mx-auto grid w-full max-w-[30rem] min-w-0 gap-4 sm:gap-5">
+    <div
+      className={cn(
+        'mx-auto grid w-full max-w-[30rem] min-w-0 gap-4 sm:gap-5',
+        // From lg: balance and top-up on the left, activity in the wider right column.
+        showActivity && 'lg:max-w-none lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-6',
+      )}
+    >
       <PageHeader
-        className="min-w-0 [&>div]:min-w-0 [&_h1]:font-medium [&_h1]:[overflow-wrap:anywhere]"
+        className="min-w-0 lg:col-span-2 [&>div]:min-w-0 [&_h1]:font-medium [&_h1]:[overflow-wrap:anywhere]"
         title={name ? t('welcome', { name }) : t('welcomeFallback')}
       />
       <Card className="grid min-w-0 gap-6 p-5 pt-7 sm:p-8">

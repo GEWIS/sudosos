@@ -15,7 +15,7 @@ export function ProfileView() {
   ].filter((row) => row.value);
 
   return (
-    <>
+    <div className="mx-auto grid w-full max-w-3xl gap-6">
       <PageHeader title={t('account.title')} />
       <Card>
         <CardContent className="pt-6">
@@ -29,6 +29,6 @@ export function ProfileView() {
           </dl>
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }
