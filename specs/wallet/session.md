@@ -95,7 +95,7 @@ The QR link `${URL}/auth/qr/confirm?sessionId=<uuid>` and the reset link `${URL}
 
 Each story maps 1-to-1 to a test in `e2e/specs/wallet/session.spec.ts` (`S<n>` in the test title). **S1-S4 are required for Stage B.** S5-S17 cover the other session flows and failure cases.
 
-Scenario note: `arrange-user` calls `UserService.createUser`, which creates users with `active: false` (B8) and a welcome `ResetToken` for `LOCAL_USER`/`LOCAL_ADMIN` (`backend/src/service/user-service.ts:391-401`). ToS-accepted arranged users get `extensiveDataProcessing: true` (`backend/cli/scenario.ts:187-190`).
+Scenario note: `arrange-user` calls `UserService.createUser`, which creates users with `active: false` (B8) and a welcome `ResetToken` for `LOCAL_USER`/`LOCAL_ADMIN` (`backend/src/service/user-service.ts:391-401`). ToS-accepted arranged users get `extensiveDataProcessing: true` (`arrange-user` in `backend/cli/scenario/users.ts`).
 
 ### Story S1: Member logs in with a local account
 - **Actor:** member (`LOCAL_USER`, active, ToS accepted)

@@ -1,0 +1,90 @@
+/**
+ *  SudoSOS back-end API service.
+ *  Copyright (C) 2026 Study association GEWIS
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU Affero General Public License as published
+ *  by the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU Affero General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Affero General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ *  @license
+ */
+
+import type { Command } from 'commander';
+import dinero from 'dinero.js';
+import Config from '../../src/config';
+import User from '../../src/entity/user/user';
+import UserService from '../../src/service/user-service';
+import TransferService from '../../src/service/transfer-service';
+import PointOfSaleRevision from '../../src/entity/point-of-sale/point-of-sale-revision';
+import ProductService from '../../src/service/product-service';
+import TransactionService from '../../src/service/transaction-service';
+import { emitJson, parseIntOption, withBackend } from './core';
+
+/** `wallet/balance-and-topup`: activity fixtures. */
+export function register(program: Command): void {
+  program
+    .command('wallet-activity')
+    .requiredOption('--id <id>')
+    .option('--unrelated', 'Post an unrelated 2000-cent transfer without changing the cache')
+    .option('--purchase', 'Buy one seeded item for 125 cents after the five credits')
+    .action(async (opts: { id: string; purchase?: boolean; unrelated?: boolean }) => {
+      const id = parseIntOption(opts.id, '--id');
+      emitJson(await withBackend(async ({ manager }) => {
+        if (!Config.get().app.isTest) throw new Error('Wallet activity requires NODE_ENV=test');
+        const transfers = new TransferService(manager);
+        if (opts.unrelated) {
+          await transfers.createTransfer({
+            fromId: undefined, toId: id, amount: dinero({ amount: 2000 }).toObject(), description: 'Unrelated credit',
+          });
+          return { ok: true };
+        }
+        for (let i = 0; i < 5; i++) {
+          await transfers.createTransfer({
+            fromId: undefined, toId: id, amount: dinero({ amount: 100 }).toObject(),
+            createdAt: opts.purchase ? new Date(Date.now() - (6 - i) * 1000).toISOString() : undefined,
+            description: `Credit ${i}`,
+          });
+        }
+        if (!opts.purchase) return { ok: true };
+        const loadTill = () => manager.find(PointOfSaleRevision, {
+          relations: { pointOfSale: true, containers: { container: { owner: true }, products: { product: true, vat: true, category: true } } },
+          order: { revision: 'DESC' },
+        });
+        const original = (await loadTill())[0].containers[0].products[0];
+        const product = await ProductService.updateProduct({
+          id: original.product.id, vat: original.vat.id, category: original.category.id,
+          name: 'Scenario item', alcoholPercentage: 0, priceInclVat: dinero({ amount: 125 }).toObject(),
+        });
+        const [pos] = await loadTill();
+        const container = pos.containers.find((c) => c.products.some((p) => p.product.id === original.product.id));
+        const totalPriceInclVat = product.priceInclVat.toObject();
+        const to = container.container.owner.id;
+        const req = {
+          from: id, createdBy: id, totalPriceInclVat,
+          pointOfSale: { id: pos.pointOfSale.id, revision: pos.revision },
+          subTransactions: [{
+            to, totalPriceInclVat, container: { id: container.container.id, revision: container.revision },
+            subTransactionRows: [{ product: { id: product.product.id, revision: product.revision }, amount: 1, totalPriceInclVat }],
+          }],
+        };
+        const transactions = new TransactionService(manager);
+        const { valid, context } = await transactions.verifyTransaction(req);
+        if (!valid || !context) throw new Error('Invalid scenario purchase');
+        const transaction = await transactions.createTransaction(req, context);
+        const seller = await manager.findOneByOrFail(User, { id: to });
+        const page = await UserService.getUserFinancialMutations(seller, {}, { take: 5, skip: 0 });
+        const sale = page.records.find((row) => row.type === 'transaction' && row.mutation.id === transaction.id);
+        if (!sale || !('value' in sale.mutation)) throw new Error('Missing seller transaction');
+        return { seller: to, subtotal: sale.mutation.value.amount };
+      }));
+    });
+}
