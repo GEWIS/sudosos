@@ -39,6 +39,15 @@ pnpm --filter @sudosos/ui storybook
 - Client state: TanStack Router search params for table filters/pagination; small Context hooks for session/POS cart/terminal FSM. No store libraries.
 - Storybook: mandatory for `@sudosos/ui` primitives and complex stateful widgets, not thin CRUD views. Every view that loads data has a story for each state (loading, empty, failed, loaded) and a test that loading and loaded have the same size, so the swap doesn't move the page ([design charter](../docs/design/DESIGN.md#make-state-changes-clear)).
 
+## No code comments
+
+`sudosos/no-comments` rejects every comment in `apps/`, `packages/` and `e2e/`, and it cannot be disabled. Only tool directives pass: `eslint-disable` with a reason, `@ts-expect-error` with a reason, `@vitest-environment` and triple-slash references. Plain JS files may also keep JSDoc type tags.
+
+- Let names, types and test titles explain the code. Rename instead of commenting, for example `amountCents`.
+- Put a reason the code cannot show in [docs/frontend-decisions.md](../docs/frontend-decisions.md), under its area and naming the file. Change that entry when you change the code.
+- Put the reason for a change in its commit message.
+- Never work around a backend defect with an explaining comment. Log it in [specs/BACKEND_ISSUES.md](../specs/BACKEND_ISSUES.md) with the affected frontend file, so review sees it.
+
 ## Writing acceptance scenarios
 
 A maintainer should understand a scenario without opening the test or the Scenario CLI.
@@ -65,6 +74,7 @@ Promote any repeated `prose` rule into architecture, types, or `@sudosos/eslint-
 | No module-level mutable `let`/`var` stores in `apps/` and `packages/auth` | ESLint (`@sudosos/eslint-config`) | Done |
 | Hook files in `hooks/` must be `use*.ts` or `*.pure.ts` | ESLint (`@sudosos/eslint-config`) | Done |
 | No `@ts-ignore`, no `as any`, every `eslint-disable` requires a description | ESLint (`@sudosos/eslint-config`) | Done |
+| No code comments; only tool directives, and the rule cannot be disabled | ESLint (`@sudosos/eslint-config`) | Done |
 | Never read legacy `frontend/` when writing specs or feature code | prose | Process / human review |
 | Acceptance scenarios have a plain title and use euros, not cents | prose | Process / human review |
 | Data views have a story per state and loading keeps the loaded size | prose | Storybook test per view |

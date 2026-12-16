@@ -33,6 +33,64 @@ function getTargetFeatureName(currentFile, importSource) {
   return null;
 }
 
+const TOOL_DIRECTIVE_PATTERNS = [
+  /^eslint(?:-disable(?:-next-line|-line)?|-enable)?(?:\s|$)/,
+  /^@ts-/,
+  /^@vitest-environment\s/,
+  /^\/\s*<reference\s/,
+];
+
+const JS_TYPE_TAG_PATTERN = /^@(?:type|typedef|param|returns|template)\s*\{/;
+
+function isToolDirective(comment) {
+  const text = comment.value.trim();
+  return TOOL_DIRECTIVE_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+function isJsTypeAnnotation(comment, filename) {
+  if (comment.type !== 'Block' || !/\.(?:js|mjs|cjs)$/.test(filename)) return false;
+  const lines = comment.value
+    .split('\n')
+    .map((line) => line.replace(/^\s*\*?\s?/, '').trim())
+    .filter((line) => line.length > 0 && line !== '*');
+  return lines.length > 0 && lines.every((line) => JS_TYPE_TAG_PATTERN.test(line));
+}
+
+function lineBounds(text, start, end) {
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  const newline = text.indexOf('\n', end);
+  const lineEnd = newline === -1 ? text.length : newline;
+  return { lineStart, lineEnd };
+}
+
+function removalRange(text, start, end) {
+  const { lineStart, lineEnd } = lineBounds(text, start, end);
+  const before = text.slice(lineStart, start);
+  const after = text.slice(end, lineEnd);
+  if (before.trim() === '' && after.trim() === '') {
+    const removeEnd = lineEnd < text.length ? lineEnd + 1 : lineEnd;
+    const prevStart = text.lastIndexOf('\n', lineStart - 2) + 1;
+    const prevLine = lineStart > 0 ? text.slice(prevStart, lineStart - 1) : null;
+    const nextEnd = text.indexOf('\n', removeEnd);
+    const nextLine = text.slice(removeEnd, nextEnd === -1 ? text.length : nextEnd);
+    if (prevLine !== null && prevLine.trim() === '' && (nextLine.trim() === '' || /^\s*[}\])]/.test(nextLine))) {
+      return [prevStart, removeEnd];
+    }
+    if ((prevLine === null || /[{([]\s*$/.test(prevLine)) && nextLine.trim() === '' && nextEnd !== -1) {
+      return [lineStart, nextEnd + 1];
+    }
+    return [lineStart, removeEnd];
+  }
+  if (before.trim() === '') {
+    let stop = end;
+    while (stop < lineEnd && /[ \t]/.test(text[stop])) stop += 1;
+    return [start, stop];
+  }
+  let begin = start;
+  while (begin > lineStart && /[ \t]/.test(text[begin - 1])) begin -= 1;
+  return [begin, end];
+}
+
 /** @type {import('eslint').ESLint.Plugin} */
 export const sudososPlugin = {
   meta: {
@@ -247,6 +305,45 @@ export const sudososPlugin = {
                 node: node.source,
                 messageId: 'cssImport',
                 data: { source },
+              });
+            }
+          },
+        };
+      },
+    },
+    'no-comments': {
+      meta: {
+        type: 'problem',
+        fixable: 'code',
+        docs: {
+          description:
+            'Forbid code comments. Only tool directives (eslint, @ts-expect-error, @vitest-environment, triple-slash references) and JS type annotations are allowed.',
+        },
+        schema: [],
+        messages: {
+          comment:
+            'Comments are not allowed. Name things so the code explains itself, put the why in the commit message, spec or docs, and track backend workarounds in specs/BACKEND_ISSUES.md with the affected file.',
+        },
+      },
+      create(context) {
+        const sourceCode = context.sourceCode;
+        return {
+          Program() {
+            const text = sourceCode.text;
+            for (const comment of sourceCode.getAllComments()) {
+              if (isToolDirective(comment) || isJsTypeAnnotation(comment, context.filename)) continue;
+              const node = sourceCode.getNodeByRangeIndex(comment.range[0]);
+              const container =
+                node?.type === 'JSXEmptyExpression'
+                  ? node.parent
+                  : node?.type === 'JSXExpressionContainer' && node.expression.type === 'JSXEmptyExpression'
+                    ? node
+                    : null;
+              const [start, end] = container ? container.range : comment.range;
+              context.report({
+                loc: comment.loc,
+                messageId: 'comment',
+                fix: (fixer) => fixer.removeRange(removalRange(text, start, end)),
               });
             }
           },
