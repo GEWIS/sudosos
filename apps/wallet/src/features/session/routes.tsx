@@ -5,13 +5,9 @@ import {
   readGewiswebLogin,
   type AuthMessageKey,
 } from '@sudosos/auth';
-import {
-  pingQueryOptions,
-  sessionStatus,
-  signInWithGewisweb,
-  type SessionState,
-} from '@sudosos/api';
+import { pingQueryOptions, sessionStatus, signInWithGewisweb, type SessionState } from '@sudosos/api';
 import { createRoute, lazyRouteComponent, redirect } from '@tanstack/react-router';
+import type { CredentialHandoff } from '@sudosos/auth';
 import { redirectTo } from '../../layouts/guards';
 import { postSignInTarget, safeNext } from '../../layouts/route-access.pure';
 import type { FeatureRouter, FeatureRoutes, WalletRouteTrees } from '../../route-trees';
@@ -19,22 +15,30 @@ import { readResetLink } from './hooks/credentials.pure';
 import { GewiswebCallbackPending } from './views/GewiswebCallbackPending';
 
 const LoginView = lazyRouteComponent(() => import('./views/LoginView'), 'LoginView');
-const PasswordResetView = lazyRouteComponent(
-  () => import('./views/PasswordResetView'),
-  'PasswordResetView',
-);
-const GewiswebCallbackView = lazyRouteComponent(
-  () => import('./views/GewiswebCallbackView'),
-  'GewiswebCallbackView',
-);
+const PasswordResetView = lazyRouteComponent(() => import('./views/PasswordResetView'), 'PasswordResetView');
+const GewiswebCallbackView = lazyRouteComponent(() => import('./views/GewiswebCallbackView'), 'GewiswebCallbackView');
 const TermsView = lazyRouteComponent(() => import('./views/TermsView'), 'TermsView');
 const TosGateView = lazyRouteComponent(() => import('./views/TosGateView'), 'TosGateView');
 const QrConfirmView = lazyRouteComponent(() => import('./views/QrConfirmView'), 'QrConfirmView');
+
+function handOverGewiswebToken(token: string, credentials: CredentialHandoff): never {
+  const pending = readGewiswebLogin();
+  credentials.holdGewiswebCallback({
+    token,
+    nonce: pending?.nonce ?? null,
+    next: safeNext(pending?.next),
+  });
+  throw redirect({ to: '/auth/gewisweb/callback', replace: true });
+}
 
 export function registerRoutes(trees: WalletRouteTrees) {
   const login = createRoute({
     getParentRoute: () => trees.guest,
     path: '/login',
+    beforeLoad: ({ location, context }) => {
+      const token = readGewiswebCallbackToken(location.searchStr);
+      if (token) handOverGewiswebToken(token, context.credentials);
+    },
     component: LoginView,
   });
 
@@ -58,14 +62,7 @@ export function registerRoutes(trees: WalletRouteTrees) {
     path: '/auth/gewisweb/callback',
     beforeLoad: ({ location, context }) => {
       const token = readGewiswebCallbackToken(location.hash);
-      if (!token) return;
-      const pending = readGewiswebLogin();
-      context.credentials.holdGewiswebCallback({
-        token,
-        nonce: pending?.nonce ?? null,
-        next: safeNext(pending?.next),
-      });
-      throw redirect({ to: '/auth/gewisweb/callback', replace: true });
+      if (token) handOverGewiswebToken(token, context.credentials);
     },
     loader: async ({ context }): Promise<{ failure: AuthMessageKey }> => {
       try {
@@ -75,8 +72,7 @@ export function registerRoutes(trees: WalletRouteTrees) {
           clearGewiswebLogin();
           return { failure: 'maintenance.body' };
         }
-      } catch {
-      }
+      } catch {}
       const signIn = context.credentials.signInWithGewisweb((body) =>
         signInWithGewisweb(context.session, body, context.queryClient),
       );
