@@ -44,7 +44,7 @@ Precedence when a transfer carries more than one relation (not expected; never g
 | Kind | Source | Sign | Row label (EN) | Detail shows | Member can reach it |
 |---|---|---|---|---|---|
 | `purchase` | transaction, `from` is account | − | Purchase at *point of sale* | Product lines per seller, total, point of sale, time | Yes |
-| `purchaseForYou` | as `purchase`, `createdBy` is another person (not a `POINT_OF_SALE` account) | − | Purchase at *point of sale* · entered by *name* | As purchase, plus who entered it | Yes |
+| `purchaseForYou` | as `purchase`, `createdBy` is present, `createdBy.id !== from.id`, and `paidByTerminal` is false | − | Purchase at *point of sale* · entered by *name* | As purchase, plus who entered it | Yes |
 | `sale` | transaction, `from` is not account (so account is a seller; the response has no `to`, `controller/response/transaction-response.ts:48-54`) | + | Sale at *point of sale* | No detail link. `value` is the account's share only (`service/transaction-service.ts:838,941-944`) | No: only `ORGAN` accounts own containers (`controller/request/validators/container-request-spec.ts:71`). Kept for the back office |
 | `topUp` | transfer with `deposit` | + | Top-up | Amount and time. Always paid: the transfer exists only after success (`service/stripe-service.ts:325-339`) | Yes |
 | `paymentRequest` | transfer with payment request | + | Payment request *description* paid | Request description, paid or marked paid. Needs `BE-ledger-transfer-links` | Yes |
@@ -109,7 +109,7 @@ One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`. Reset the iso
 | S10 | An inactive member and an `INVOICE` account, each with history. | Both read their history. | Reads only. |
 | S11 | Interrupt the list read, then retry. Separately, make the detail read fail; separately, delete a purchase after the list loaded and open it. | A retry control recovers the list. A failed detail shows retry inside the dialog; the list stays. A purchase deleted meanwhile shows "This entry no longer exists". | Reads only. |
 
-Unit tests (`describe.pure.test.ts`) cover every row of the kinds table, the precedence order, sign from both sides, `createdBy` missing or a `POINT_OF_SALE` account, self-transfer, a €0.00 fine, unsupported currency and precision, a missing payload, and de-duplication.
+Unit tests (`describe.pure.test.ts`) cover every row of the kinds table, the precedence order, sign from both sides, a missing creator, a different creator on a member purchase, and a card-paid purchase with a different creator, self-transfer, a €0.00 fine, unsupported currency and precision, a missing payload, and de-duplication.
 
 ## 5. Maintainer Nuance Questions (Stage A Sign-Off)
 

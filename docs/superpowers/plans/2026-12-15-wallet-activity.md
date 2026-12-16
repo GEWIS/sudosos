@@ -156,11 +156,11 @@ export function describePage(records: FinancialMutationResponse[], accountId: nu
 export function isOwnEntry(record: TransferResponse | BaseTransactionResponse, accountId: number): boolean;
 ```
 
-Rules from spec section 0: precedence `deposit, paymentRequest, terminalPayment, invoice, creditInvoice, payoutRequest, sellerPayout, fine, waivedFines, writeOff, inactiveAdministrativeCost, none`; sign negative when `from.id === accountId`; `purchaseForYou` when `createdBy` exists, differs from `from`, and `createdBy.type !== 'POINT_OF_SALE'`; `sale` when a transaction's `from.id !== accountId`; a transfer with both sides set and no relation is `transferIn`/`transferOut`, one side empty is `manualCredit`/`manualDebit`; self-transfer (`from.id === to.id === accountId`) is `transferOut` with `cents: 0`. `describePage` keeps input order and drops a repeated `key` after its first occurrence (dev-only `console.warn`). `unknown-${index}` keys use the record's index in the page.
+Rules from spec section 0: precedence `deposit, paymentRequest, terminalPayment, invoice, creditInvoice, payoutRequest, sellerPayout, fine, waivedFines, writeOff, inactiveAdministrativeCost, none`; sign negative when `from.id === accountId`; `purchaseForYou` when `createdBy` exists, `createdBy.id !== from.id`, and `paidByTerminal` is false; `sale` when a transaction's `from.id !== accountId`; a transfer with both sides set and no relation is `transferIn`/`transferOut`, one side empty is `manualCredit`/`manualDebit`; self-transfer (`from.id === to.id === accountId`) is `transferOut` with `cents: 0`. `describePage` keeps input order and drops a repeated `key` after its first occurrence (dev-only `console.warn`). `unknown-${index}` keys use the record's index in the page.
 
 - [ ] **Step 1: Write failing tests**, one `it` per kinds-table row (18 kinds), each asserting `kind` and signed `cents`, plus:
   - `'picks deposit over payout when both are set'` (precedence)
-  - `'purchase entered by a till is a plain purchase'` (`createdBy.type: 'POINT_OF_SALE'` → `'purchase'`, no `enteredBy`)
+  - `'card-paid purchase is a plain purchase'` (`paidByTerminal: true` with a different creator → `'purchase'`, no `enteredBy`)
   - `'missing createdBy is a plain purchase'`
   - `'zero-euro fine keeps cents 0 and kind fine'`
   - `'USD or precision 3 is unreadable with reason unsupportedMoney'`
