@@ -7,5 +7,6 @@
   "amount": "Bedrag",
   "status": "Status",
   "reference": "Referentie",
-  "description": "Omschrijving"
+  "description": "Omschrijving",
+  "close": "Sluiten"
 }

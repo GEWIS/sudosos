@@ -7,5 +7,6 @@
   "amount": "Amount",
   "status": "Status",
   "reference": "Reference",
-  "description": "Description"
+  "description": "Description",
+  "close": "Close"
 }

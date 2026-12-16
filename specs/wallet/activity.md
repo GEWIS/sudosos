@@ -31,7 +31,7 @@ The back office will show the same history for one member (`backoffice/users`). 
 - **`describeEntry(record, accountId)`** in `src/describe.pure.ts`: a pure function that turns one `FinancialMutationResponse` into a `LedgerEntry` seen from `accountId`, or an `unreadable` entry that keeps its id, date and reason. Fully unit-tested; no React, no i18n.
 - **`LedgerEntry`**: `key` (`transaction-<id>` | `transfer-<id>`), `kind` (table below), signed `cents` from the account's view, `date`, optional `counterparty` (name), optional `enteredBy` (name, purchases only), optional `pointOfSale` (name), and the raw relation needed for its detail.
 - **`describePage(records, accountId)`** de-duplicates by `key` (the buyer and seller sides of the transaction query can both return one transaction, `service/transaction-service.ts:957-962`), keeps the server order, and reports duplicates in development only.
-- **Components:** `LedgerList` (rows grouped by day), `LedgerRow`, `LedgerEntryDetail` (dialog content). Text comes from the package's own locales. Money uses `@sudosos/ui` `Money`. `LedgerRow` keeps `data-transfer` for the top-up return flow (`specs/wallet/balance-and-topup.md`).
+- **Components:** `LedgerList` (rows grouped by day), `LedgerRow`, `LedgerEntryDialog` (the detail frame: a sheet on phones, a centred dialog from 640 px) and `LedgerEntryDetail` (its content: a shared shell plus one body per kind group, see [Entry detail frame](#entry-detail-frame)). Text comes from the package's own locales. Money uses `@sudosos/ui` `Money`. `LedgerRow` keeps `data-transfer` for the top-up return flow (`specs/wallet/balance-and-topup.md`).
 - **Data:** query hooks stay in `@sudosos/api` (`domains/activity.ts`). The package never fetches directly.
 - **Lint and docs:** `@sudosos/eslint-config` applies the `packages/auth` rules (no raw effects, no module state, no raw queries) to `packages/ledger`. `docs/frontend-architecture.md` lists the package.
 
@@ -66,6 +66,43 @@ On the home preview, history page and receipt, use the configured name as purcha
 `createdBy` is never empty in practice (`entity/transactions/transaction.ts:93-94`, `service/transaction-service.ts:894`); `describeEntry` treats a missing one as the account itself.
 
 When the wallet has a configured financial contact, the buyer's loaded receipt offers “Don’t recognise this purchase?” below the total. The link opens a localized email draft with the receipt number, date, configured name when present, the person who entered it when shown on the receipt, the products and prices, and a prompt to add details. The buyer decides whether to send it. See [wallet purchase report configuration](../../README.md#wallet-purchase-reports).
+
+### Entry detail frame
+
+Every entry opens in the same frame, `LedgerEntryDialog`, so the wallet and the back office show a detail the same way. It uses `DialogContent` with `layout="sheet"` from `@sudosos/ui`.
+
+| Width | Presentation | Why |
+|---|---|---|
+| Phones, below 640 px (designed at 390 x 844) | A bottom sheet: full width, rounded top corners, resting on the bottom edge. It is as tall as its content, up to the screen height minus 2.5 rem, so a strip of the list stays visible above it. It slides up; with reduced motion it fades. | The wallet is for one-handed use ([design charter](../../docs/design/DESIGN.md#choose-density-by-context)). A short transfer, the most common detail, lands in the lower half where the thumb already is. A centred dialog with 16 px gutters gave up a tenth of the width, so long Dutch product names wrapped sooner. Phone users know a sheet that rises from the bottom as "a detail of the row I tapped". |
+| From 640 px (designed at 1280 x 800) | A centred dialog, 32 rem wide, at most the screen height minus 4 rem. | On a computer members compare their history; a narrow dialog keeps the reading width of a receipt and leaves the list in place behind the scrim. A side panel was considered and rejected: the dialog is modal either way, and a panel would put the close control far from the row that opened it. |
+
+At both widths:
+
+- **Long receipts scroll inside the frame.** The title, amount and body scroll together in the frame's body. The page behind does not move.
+- **The close control stays put.** It is a 44 px button pinned to the top right corner, on the card colour, so text scrolls under it, never over it. The title keeps clear of it. It gets focus when the frame opens, so the first Enter never acts on a link the member cannot see, such as the purchase report link below a long receipt. Escape and the scrim close the frame too. On the activity page the system back gesture also closes it, because the entry is in the URL; that is the closest close control for a thumb. The sheet has no grab handle, because it cannot be dragged.
+- **Focus returns** to the row that opened the entry, or to the page heading after a direct link (S4, S9).
+- **Motion** follows the shared dialog timing. Reduced motion swaps the slide for a short fade.
+
+The **header** is the same for every kind:
+
+1. The **title** is the entry label from the row, as the dialog's heading. It wraps; it never ellipsizes.
+2. The **amount row** shows "Amount" ("Bedrag") on the left and the signed amount on the right, in the row's format: `Money` with `variant="delta"` and `alignCurrency`, a minus sign for debits, the success colour only for a credited top-up. Transfers only: a purchase has no amount row, because its receipt total below the products is its amount, shown once. A group may add a short note below it.
+3. The **when row** shows the date and time, quieter than the title. A group may rename it (the fine says "Fined on") and add facts beside it, such as who entered a purchase.
+
+Below the header, the kind's body starts after a fine rule. Every amount in a dialog, in the header or the body, shares one right-aligned column: the euro signs line up and the last digits meet the right edge of the content, at every width (`moneyColumns` and `AmountRow` in `detail/parts.tsx`).
+
+### Where a kind's detail lives
+
+`packages/ledger/src/components/detail/` holds the detail. Each kind group owns its own folder: its body, its locale files and its stories. Change only your own group's files. A change to the shell, the frame or the shared parts is a separate change for whoever owns the shell.
+
+| Part | Kinds | Files |
+|---|---|---|
+| Shell (shared) | header, loading, failed, not found, unreadable, purchase report slot | `LedgerEntryDetail.tsx`, `LedgerEntryDialog.tsx`, `kind-detail.ts`, `parts.tsx`, `locales/{en,nl}.json`, `story-kit.tsx`, `detail.fixtures.ts`, `LedgerEntryDetail.stories.tsx` |
+| Purchases | `purchase`, `purchaseForYou`, `cardPayment`, `sale` | `purchases/` |
+| Payments | `topUp`, `paymentRequest`, `transferIn`, `transferOut`, `manualCredit`, `manualDebit`, `payout`, `sellerPayout` | `payments/` |
+| Charges | `fine`, `finesWaived`, `inactivityFee`, `writeOff`, `invoice`, `invoiceCredit` | `charges/` |
+
+A group plugs into the shell with one `KindDetailGroup` (`kind-detail.ts`): an optional `dateLabel`, `facts` for the when row, an `AmountNote` under the amount, and the `Body` below the header. The purchases body places the report action the shell passes in. Group strings live in the group's `locales/{en,nl}.json` and are merged under `ledger.detail`, so keys keep their `detail.*` path. A unit test fails if two files define the same key, so a group cannot override another group's text. The shared file holds the labels several groups use: "Status", "Reference" and "Description".
 
 ## 1. User Stories (Parity Checklist)
 
@@ -116,7 +153,7 @@ One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`, named `<ID>: 
 
 Unit tests (`describe.pure.test.ts`) cover every row of the kinds table, the precedence order, sign from both sides, a missing creator, a different creator on a member purchase, and a card-paid purchase with a different creator, self-transfer, a €0.00 fine, unsupported currency and precision, a missing payload, and de-duplication.
 
-Use a single page heading inside the wallet card, “Activity” in English and “Activiteit” in Dutch. Keep the period control beside the title when space allows and use second-level headings for the day groups. Center the card at all widths and let it fill the available space up to 48 rem (768 px). Show pagination for histories with multiple pages. Keep the date and entry notes quieter than row labels. Across all visible days and in the home preview, line up the euro symbols and right-align the localized figures with two decimal places. Use a nonbreaking space after the euro sign in both languages and a minus sign directly before the digits for debits. In English, show € 12.50 for a credit, € −4.50 for a debit and € 0.00 for zero. Dutch uses a decimal comma. Use the success text colour for a credited top-up amount in its row and receipt. Other ledger amounts use the normal foreground. On phones, keep at least 16 px around the detail dialog. Place one prominent total below the flat purchase lines.
+Use a single page heading inside the wallet card, “Activity” in English and “Activiteit” in Dutch. Keep the period control beside the title when space allows and use second-level headings for the day groups. Center the card at all widths and let it fill the available space up to 48 rem (768 px). Show pagination for histories with multiple pages. Keep the date and entry notes quieter than row labels. Across all visible days and in the home preview, line up the euro symbols and right-align the localized figures with two decimal places. Use a nonbreaking space after the euro sign in both languages and a minus sign directly before the digits for debits. In English, show € 12.50 for a credit, € −4.50 for a debit and € 0.00 for zero. Dutch uses a decimal comma. Use the success text colour for a credited top-up amount in its row and receipt. Other ledger amounts use the normal foreground. Place one prominent total below the flat purchase lines. The detail frame is described in [Entry detail frame](#entry-detail-frame).
 
 Use the [ledger row sizing rule](../../docs/design/DESIGN.md#share-a-visual-language) for the history and home preview. Keep titles and secondary text on separate lines in rows that open details. Preserve the full text in the row's accessible name and in the detail. Keep unreadable entries and their reasons visible even when the text wraps.
 
@@ -139,7 +176,7 @@ Capture the short history from S1 and the top-up detail from S4. In S6, check th
 - **Generated hooks:** `getUsersFinancialMutationsOptions({ path: { id }, query: { take: 20, skip, fromDate, tillDate } })`, `getSingleTransactionOptions({ path: { id } })`, `getSingleTransferOptions({ path: { id } })`. Paths relative to `/v1`. `tillDate` is exclusive (`service/transaction-service.ts:858-860`, `service/transfer-service.ts:225-248`); send ISO timestamps with an offset.
 - **Domain wrappers (`packages/api/src/domains/activity.ts`):** `useRecentActivity` (existing, `take: 5`), `useLedgerPage(id, { page, fromDate, tillDate })`, `useTransactionDetail(id, accountId)`, `useTransferDetail(id, accountId)`. All `staleTime: 0`, cache isolated per session. Top-up invalidation already covers the `getUsersFinancialMutationsQueryKey` family. A detail maps 403 and 404 to the same "not found". A purchase detail uses its own fresh `totalPriceInclVat`, buyer and creator. Its response has no history-row `value`.
 - **Client state:** route search params `page` (1-based; a page past the end shows the S2 empty state), `fromDate`, `tillDate`, `entry` (`transaction-<id>` | `transfer-<id>`), validated with zod. No store, no raw effects.
-- **New `@sudosos/ui` primitives:** none expected. The detail uses the existing `Dialog`; a full-height sheet on phones if `Dialog` cannot do that.
+- **New `@sudosos/ui` primitives:** none. `DialogContent` gained `layout="sheet"` for the [entry detail frame](#entry-detail-frame).
 
 ## 7. Verification Checklist (Stage B Definition of Done)
 
