@@ -44,9 +44,9 @@ export function Activity({ id, activity, canOpenAll }: ActivityProps) {
         />
       ) : null}
       {canOpenAll ? (
-        <Link className="text-sm underline" to="/activity" search={{ page: 1 }}>
-          {t('seeAll')}
-        </Link>
+        <Button asChild variant="link" className="min-h-11 justify-self-end">
+          <Link to="/activity" search={{ page: 1 }}>{t('seeAll')}</Link>
+        </Button>
       ) : null}
     </Card>
   );

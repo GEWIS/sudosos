@@ -31,7 +31,7 @@ export function ReportPurchaseLink({ email, receipt }: { email?: string; receipt
 
   const href = purchaseReportHref(email, t('subject', { id }), body);
   return href ? (
-    <a className="flex min-h-11 w-fit min-w-0 items-center rounded-sm text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={href}>
+    <a className="flex min-h-11 w-fit min-w-0 items-center justify-self-end rounded-sm text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={href}>
       {t('action')}
     </a>
   ) : null;
