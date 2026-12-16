@@ -93,16 +93,18 @@ Below the header, the kind's body starts after a fine rule. Every amount in a di
 
 ### Where a kind's detail lives
 
-`packages/ledger/src/components/detail/` holds the detail. Each kind group owns its own folder: its body, its locale files and its stories. Change only your own group's files. A change to the shell, the frame or the shared parts is a separate change for whoever owns the shell.
+`packages/ledger/src/components/detail/` holds the detail. Each kind group owns its own folder: its body, its locale files, its stories and its gallery. Change only your own group's files. A change to the shell, the frame or the shared parts is a separate change for whoever owns the shell.
 
 | Part | Kinds | Files |
 |---|---|---|
-| Shell (shared) | header, loading, failed, not found, unreadable, purchase report slot | `LedgerEntryDetail.tsx`, `LedgerEntryDialog.tsx`, `kind-detail.ts`, `parts.tsx`, `locales/{en,nl}.json`, `story-kit.tsx`, `detail.fixtures.ts`, `LedgerEntryDetail.stories.tsx` |
+| Shell (shared) | header, loading, failed, not found, unreadable, purchase report slot | `LedgerEntryDetail.tsx`, `LedgerEntryDialog.tsx`, `kind-detail.ts`, `parts.tsx`, `locales/{en,nl}.json`, `story-kit.tsx`, `gallery-kit.tsx`, `detail.fixtures.ts`, `LedgerEntryDetail.stories.tsx`, `LedgerEntryDialog.stories.tsx` |
 | Purchases | `purchase`, `purchaseForYou`, `cardPayment`, `sale` | `purchases/` |
 | Payments | `topUp`, `paymentRequest`, `transferIn`, `transferOut`, `manualCredit`, `manualDebit`, `payout`, `sellerPayout` | `payments/` |
 | Charges | `fine`, `finesWaived`, `inactivityFee`, `writeOff`, `invoice`, `invoiceCredit` | `charges/` |
 
 A group plugs into the shell with one `KindDetailGroup` (`kind-detail.ts`): an optional `dateLabel`, `facts` for the when row, an `AmountNote` under the amount, and the `Body` below the header. The purchases body places the report action the shell passes in. Group strings live in the group's `locales/{en,nl}.json` and are merged under `ledger.detail`, so keys keep their `detail.*` path. A unit test fails if two files define the same key, so a group cannot override another group's text. The shared file holds the labels several groups use: "Status", "Reference" and "Description".
+
+The **gallery** in Storybook (`pnpm --filter @sudosos/ui storybook`, "Ledger / Entry detail gallery") has one folder per group plus "Shared states". It holds two stories per kind, `<Kind>Desktop` at 1280 x 800 and `<Kind>Phone` at 390 x 844, side by side, so a reviewer can step through every kind at both sizes; switch "Mode" in the toolbar for dark. Shared states cover unreadable, loading, failed and not found. Each story opens the real frame and checks it: its size and position, no sideways scroll, a 44 px close control with focus that the title keeps clear of, and every amount in one right-aligned column. The accessibility check runs on each. A sale has no wallet detail (`N4`), so its gallery story shows the not-found state the wallet shows. The behaviour stories ("Ledger / Entry detail") keep the per-kind assertions.
 
 ## 1. User Stories (Parity Checklist)
 
@@ -159,7 +161,7 @@ Use the [ledger row sizing rule](../../docs/design/DESIGN.md#share-a-visual-lang
 
 While a page loads, show the real heading and period control and a placeholder only for the data: 20 rows under day headings (`LedgerListSkeleton` from `@sudosos/ledger`, which shares the row geometry of the real list) and a footer placeholder as tall as the paging buttons. The wallet does not keep the previous page's rows while the next one loads, so a new page or period shows the placeholders again; stale money rows under a new page number or month would mislead. Refetching a page already on screen keeps its rows.
 
-Capture the short history from S1 and the top-up detail from S4. In S6, check the Dutch dark-mode list and receipt at 320 px with long point-of-sale and product names. The row title ellipsizes and the receipt heading wraps.
+Capture the short history from S1, and one detail per kind group at desktop and 390 px: the top-up and payment request (payments) and the fine (charges) from S4, the purchase (purchases) from S5. `ActivityDriver.proof()` saves the desktop shot and a `-phone` shot at 390 x 844 with the dialog still open. In S6, check the Dutch dark-mode list and receipt at 320 px with long point-of-sale and product names. The row title ellipsizes and the receipt heading wraps.
 
 ## 5. Maintainer Nuance Questions (Stage A Sign-Off)
 
