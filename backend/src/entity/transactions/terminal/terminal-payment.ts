@@ -120,7 +120,7 @@ export default class TerminalPayment extends BaseEntity {
   @JoinColumn()
   public stripePaymentIntent: StripePaymentIntent;
 
-  @OneToOne(() => Transfer, { nullable: true, onDelete: 'CASCADE', eager: true })
+  @OneToOne(() => Transfer, (t) => t.terminalPayment, { nullable: true, onDelete: 'CASCADE', eager: true })
   @JoinColumn()
   public transfer?: Transfer | null;
 
