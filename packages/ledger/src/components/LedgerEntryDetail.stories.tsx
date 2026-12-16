@@ -106,6 +106,7 @@ export const TopUp: Story = {
       const dialog = within(await body.findByRole('dialog', { name: 'Top-up' }));
       expect(dialog.getByText('This amount was added to your SudoSOS balance.')).toBeVisible();
       expect(dialog.getAllByText('€ 10.00')).toHaveLength(1);
+      expect(dialog.getByTestId('detail-amount')).toHaveClass('text-success');
       expect(dialog.getByText('Dec 14, 2026, 11:30 AM')).toBeVisible();
       await i18n.changeLanguage('nl');
       expect(body.getByRole('dialog', { name: 'Opwaardering' })).toBeVisible();

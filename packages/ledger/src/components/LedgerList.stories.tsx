@@ -100,7 +100,11 @@ export const EveryKind: Story = {
     const yesterday = canvas.getByRole('heading', { name: 'Yesterday' }).closest('section');
     await expect(within(yesterday as HTMLElement).getByText('Purchase at Kiosk')).toBeInTheDocument();
     await expect(canvas.queryByText(/Secret admin note/)).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: /Top-up/ }));
+    const topUp = canvas.getByRole('button', { name: /Top-up/ });
+    const incoming = canvas.getByRole('button', { name: /From Alex Jones/ });
+    await expect(within(topUp).getByTestId('ledger-row-amount')).toHaveClass('text-success');
+    await expect(within(incoming).getByTestId('ledger-row-amount')).toHaveClass('text-foreground');
+    await userEvent.click(topUp);
     await expect(args.onOpen).toHaveBeenCalledWith('transfer-5' satisfies LedgerKey);
     await expect(canvasElement.querySelector('[data-transfer="5"]')).not.toBeNull();
   },

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { useRecentActivity } from '@sudosos/api';
 import { describePage, LedgerList, type LedgerKey } from '@sudosos/ledger';
-import { Alert, Button, Card, CardTitle } from '@sudosos/ui';
+import { Alert, Button, Card, CardTitle, cn } from '@sudosos/ui';
 import { useRef, useState } from 'react';
 import { ActivityEntryDialog, type ActivityOrigin } from '../../../components/activity/ActivityEntryDialog';
 import { Link } from '@tanstack/react-router';
@@ -20,13 +20,14 @@ export function Activity({ id, activity, canOpenAll }: ActivityProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const { data, isError, refetch } = activity;
   const entries = data ? describePage(data.records, id) : [];
+  const hasListFooter = canOpenAll && entries.length > 0;
   function openEntry(key: LedgerKey) {
     setOrigin({ key, scrollY: window.scrollY });
     setEntry(key);
   }
 
   return (
-    <Card className="grid min-w-0 gap-4 p-5 sm:p-8">
+    <Card className={cn('grid min-w-0 gap-4 p-5 sm:p-8', hasListFooter && 'pb-2 sm:pb-3')}>
       <CardTitle ref={heading} tabIndex={-1}>{t('activity')}</CardTitle>
       {isError ? (
         <Alert variant="destructive" title={t('activityError')}>
@@ -48,7 +49,7 @@ export function Activity({ id, activity, canOpenAll }: ActivityProps) {
         </div>
       ) : null}
       {canOpenAll ? (
-        <Button asChild variant="link" className="min-h-11 justify-self-end">
+        <Button asChild variant="link" className={cn('min-h-11 justify-self-end', hasListFooter && '-mt-2')}>
           <Link to="/activity" search={{ page: 1 }}>{t('seeAll')}</Link>
         </Button>
       ) : null}

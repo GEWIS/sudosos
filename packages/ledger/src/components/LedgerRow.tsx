@@ -53,6 +53,10 @@ export function entryLabel(entry: LedgerEntry, t: Translate): string {
   }
 }
 
+export function entryAmountTone(entry: LedgerEntry) {
+  return entry.kind === 'topUp' && entry.cents > 0 ? 'text-success' : 'text-foreground';
+}
+
 function transferId(key: string): string | undefined {
   return key.startsWith('transfer-') ? key.slice('transfer-'.length) : undefined;
 }
@@ -113,7 +117,7 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
       {unreadable ? null : (
         <Money
           data-testid="ledger-row-amount"
-          className="font-semibold text-foreground"
+          className={cn('font-semibold', entryAmountTone(entry))}
           variant="delta"
           cents={entry.cents}
           locale={language}

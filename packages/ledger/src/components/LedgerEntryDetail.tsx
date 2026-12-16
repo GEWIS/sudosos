@@ -9,7 +9,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeEntry, type LedgerEntry, type LedgerKey, type UnreadableEntry } from '../describe.pure';
 import { useLedgerTranslation } from '../i18n';
-import { entryLabel } from './LedgerRow';
+import { entryAmountTone, entryLabel } from './LedgerRow';
 import { PurchaseLines } from './PurchaseLines';
 
 type Described = LedgerEntry | UnreadableEntry;
@@ -211,7 +211,7 @@ function Body({
           <Money
             data-testid="detail-amount"
             data-cents={entry.cents}
-            className="text-3xl leading-tight font-semibold tracking-tight text-foreground wrap-anywhere"
+            className={cn('text-3xl leading-tight font-semibold tracking-tight wrap-anywhere', entryAmountTone(entry))}
             variant="delta"
             cents={entry.cents}
             locale={language}
