@@ -2,5 +2,8 @@
   "title": "Profile",
   "name": "Name",
   "nickname": "Nickname",
-  "email": "Email"
+  "email": "Email",
+  "version": "App version",
+  "disableBeta": "Disable beta",
+  "enableBeta": "Enable beta"
 }

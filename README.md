@@ -105,11 +105,11 @@ pnpm --filter <pkg> <script>  # anything narrower than the above
 
 The deployment of SudoSOS at GEWIS is done via Kubernetes. You can see the files over [here.](https://github.com/GEWIS/abc-deployments/tree/main/sudosos)
 
-### Test wallet trial
+### Test frontend beta
 
-A wallet change merged into `next` publishes a separate test image. The build reads the public `VITE_APP_TREASURER_EMAIL` from the existing `ENV_FILE_DEVELOPMENT` configuration. It tags the image as `registry.net.gewis.nl/sudosos/wallet:trial-<git-tree-id>`. A missing or invalid address fails publication.
+Wallet and backoffice changes merged into `next` trigger a build of the test beta image. The build reads the public `VITE_APP_TREASURER_EMAIL` from the existing `ENV_FILE_DEVELOPMENT` configuration. It tags the image as `registry.net.gewis.nl/sudosos/wallet:trial-<git-tree-id>`. A missing or invalid address fails publication.
 
-After the image is published, update the [test deployment overlay](https://github.com/GEWIS/abc-deployments/tree/main/sudosos/overlays/test) to the published image. The test invitation is at `https://sudosos.test.gewis.nl/wallet-trial`. Participants can leave using the wallet footer or `/wallet-trial/leave`.
+After the image is published, update the [test deployment overlay](https://github.com/GEWIS/abc-deployments/tree/main/sudosos/overlays/test) to the published image. Visit `https://sudosos.test.gewis.nl/enable-beta` to use the new wallet and backoffice shell in that browser. Switch back to classic from the wallet profile, the wallet footer, or `/disable-beta`.
 
 ### Wallet purchase reports
 

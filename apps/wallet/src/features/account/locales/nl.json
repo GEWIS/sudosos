@@ -2,5 +2,8 @@
   "title": "Profiel",
   "name": "Naam",
   "nickname": "Bijnaam",
-  "email": "E-mail"
+  "email": "E-mail",
+  "version": "Appversie",
+  "disableBeta": "Bèta uitschakelen",
+  "enableBeta": "Bèta inschakelen"
 }
