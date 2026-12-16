@@ -5,6 +5,7 @@ import { createSudososI18n } from '@sudosos/i18n';
 import type { LedgerEntry, LedgerKey, LedgerKind, UnreadableEntry } from '../describe.pure';
 import { ledgerLocales } from '../i18n';
 import { LedgerList } from './LedgerList';
+import { LedgerRow } from './LedgerRow';
 
 const i18n = createSudososI18n(ledgerLocales);
 
@@ -184,14 +185,61 @@ export const Empty: Story = {
   },
 };
 
-export const Styled: Story = {
-  name: 'is styled by the ledger classes',
+export const AlignedAmounts: Story = {
+  args: {
+    entries: [
+      make(31, 'purchase', -250, '2026-12-16T09:00:00Z', { pointOfSale: 'Studentengezelligheidsverenigingsborrel' }),
+      make(32, 'fine', 0, '2026-12-16T08:00:00Z'),
+      make(33, 'topUp', Number.MAX_SAFE_INTEGER, '2026-12-15T20:00:00Z'),
+    ],
+  },
+  render: (args) => (
+    <div className="w-[278px] max-w-full">
+      <LedgerList {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    try {
+      await i18n.changeLanguage('nl');
+      const expected = ['-€\u00a02,50', '€\u00a00,00', '+€\u00a090.071.992.547.409,91'];
+      const rows = canvas.getAllByRole('button');
+      const selection = window.getSelection()!;
+      for (const [index, formatted] of expected.entries()) {
+        const row = rows[index]!;
+        const amount = within(row).getByTestId('ledger-row-amount');
+        await expect(amount.textContent).toBe(formatted);
+        const readableAmount = formatted.replace('\u00a0', ' ');
+        await expect(canvas.getByRole('button', {
+          name: (name) => name.replace(/\s+/g, ' ').endsWith(readableAmount) && name.indexOf('€') === name.lastIndexOf('€'),
+        })).toBe(row);
+        const range = document.createRange();
+        range.selectNodeContents(amount);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        await expect(selection.toString()).toBe(formatted);
+        await expect(amount.getBoundingClientRect().right).toBeCloseTo(row.getBoundingClientRect().right);
+      }
+    } finally {
+      window.getSelection()?.removeAllRanges();
+      await i18n.changeLanguage('en');
+    }
+  },
+};
+
+export const StandaloneRow: Story = {
+  render: (args) => (
+    <ul className="w-72 max-w-full">
+      <LedgerRow entry={args.entries[0]!} onOpen={args.onOpen} timeZone={args.timeZone} />
+    </ul>
+  ),
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
-    // Classes from the ledger package are only generated when Storybook scans its sources.
-    const row = canvasElement.querySelector('li > *');
-    await expect(row).not.toBeNull();
-    await expect(getComputedStyle(row as HTMLElement).display).toBe('flex');
-    await expect(getComputedStyle(row as HTMLElement).justifyContent).toBe('space-between');
+    const row = within(canvasElement).getByRole('button');
+    const label = within(row).getByText('Purchase at Bar');
+    const amount = within(row).getByTestId('ledger-row-amount');
+    await expect(amount.textContent).toBe('-€2.50');
+    await expect(amount.getBoundingClientRect().right).toBeCloseTo(row.getBoundingClientRect().right);
+    await expect(amount.getBoundingClientRect().top).toBeLessThan(label.getBoundingClientRect().bottom);
   },
 };

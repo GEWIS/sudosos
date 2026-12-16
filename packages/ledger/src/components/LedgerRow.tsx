@@ -85,7 +85,7 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
 
   const content = (
     <>
-      <div className="min-w-0 text-left wrap-anywhere">
+      <div className={cn('min-w-0 text-left wrap-anywhere', unreadable && 'col-span-full')}>
         <span className="block font-medium leading-snug">{label}</span>
         {time !== undefined || notes.length > 0 ? (
           <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
@@ -102,16 +102,26 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
         ) : null}
       </div>
       {unreadable ? null : (
-        <Money className="shrink-0 font-semibold whitespace-nowrap text-foreground" variant="delta" cents={entry.cents} locale={language} />
+        <Money
+          data-testid="ledger-row-amount"
+          className="font-semibold text-foreground"
+          variant="delta"
+          cents={entry.cents}
+          locale={language}
+          alignCurrency
+        />
       )}
     </>
   );
 
-  const rowClass = 'flex min-h-11 w-full items-center justify-between gap-3 py-2.5 text-[15px]';
+  const rowClass = 'col-span-full grid min-h-11 w-full grid-cols-[minmax(0,1fr)_max-content] items-center gap-x-3 py-2.5 text-[15px] [[data-ledger-list]_&]:grid-cols-subgrid';
   const opens = onOpen !== undefined && !unreadable && entry.kind !== 'sale';
 
   return (
-    <li data-transfer={transferId(entry.key)} className={cn(showDate && 'first:*:pt-0 last:*:pb-0')}>
+    <li
+      data-transfer={transferId(entry.key)}
+      className={cn('col-span-full grid [[data-ledger-list]_&]:grid-cols-subgrid', showDate && 'first:*:pt-0 last:*:pb-0')}
+    >
       {opens ? (
         <button
           type="button"

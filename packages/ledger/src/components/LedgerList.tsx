@@ -5,6 +5,9 @@ import { groupByDay } from '../group.pure';
 import { useLedgerTranslation } from '../i18n';
 import { LedgerRow } from './LedgerRow';
 
+const columns = 'grid grid-cols-[minmax(0,1fr)_max-content] gap-x-3';
+const sharedColumns = 'col-span-full grid grid-cols-subgrid';
+
 export interface LedgerListProps {
   entries: Array<LedgerEntry | UnreadableEntry>;
   onOpen?: (key: LedgerKey) => void;
@@ -28,7 +31,7 @@ export function LedgerList({ entries, onOpen, grouped = true, dayHeadingLevel = 
 
   if (!grouped) {
     return (
-      <ul aria-label={label} className="divide-y divide-border">
+      <ul aria-label={label} className={`${columns} divide-y divide-border`} data-ledger-list="">
         {entries.map((entry) => (
           <LedgerRow key={entry.key} entry={entry} onOpen={onOpen} showDate timeZone={timeZone} />
         ))}
@@ -39,7 +42,7 @@ export function LedgerList({ entries, onOpen, grouped = true, dayHeadingLevel = 
   const groups = groupByDay(entries, now ?? new Date(), timeZone);
   const DayHeading = `h${dayHeadingLevel}` as const;
   return (
-    <div role={label ? 'group' : undefined} aria-label={label} className="grid gap-4">
+    <div role={label ? 'group' : undefined} aria-label={label} className={`${columns} gap-y-4`} data-ledger-list="">
       {groups.map((group) => {
         const heading =
           group.label === 'today'
@@ -52,11 +55,11 @@ export function LedgerList({ entries, onOpen, grouped = true, dayHeadingLevel = 
                     new Date(`${group.day}T00:00:00Z`),
                   );
         return (
-          <section key={`${group.day}-${group.entries[0]?.key}`} className="grid gap-1 border-t border-border pt-4 first:border-t-0 first:pt-0">
+          <section key={`${group.day}-${group.entries[0]?.key}`} className={`${sharedColumns} gap-y-1 border-t border-border pt-4 first:border-t-0 first:pt-0`}>
             {heading === undefined ? null : (
-              <DayHeading className="text-sm font-semibold leading-snug text-foreground wrap-anywhere">{heading}</DayHeading>
+              <DayHeading className="col-span-full text-sm font-semibold leading-snug text-foreground wrap-anywhere">{heading}</DayHeading>
             )}
-            <ul className="divide-y divide-border">
+            <ul className={`${sharedColumns} divide-y divide-border`}>
               {group.entries.map((entry) => (
                 <LedgerRow key={entry.key} entry={entry} onOpen={onOpen} timeZone={timeZone} />
               ))}

@@ -49,6 +49,37 @@ async function expectRow(a: ActivityDriver, index: number, entry: FixtureEntry) 
   await expect(row).toContainText(signed(entry.cents));
 }
 
+async function expectAlignedCurrency(rows: Locator, amounts: string[]) {
+  const coordinates = await Promise.all(amounts.map(async (formatted) => {
+    const row = rows.filter({ hasText: formatted });
+    const amount = row.getByText(formatted, { exact: true });
+    await expect(amount).toBeVisible();
+    const glyphs = await amount.evaluate((element) => {
+      const bounds = (pattern: RegExp) => {
+        const range = document.createRange();
+        const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (let node = text.nextNode(); node !== null; node = text.nextNode()) {
+          const index = node.textContent?.search(pattern) ?? -1;
+          if (index < 0) continue;
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          return range.getBoundingClientRect();
+        }
+        throw new Error(`Missing currency glyph matching ${pattern}`);
+      };
+      return { euro: bounds(/€/).left, lastDigit: bounds(/\d$/).right };
+    });
+    const button = (await row.getByRole('button').boundingBox())!;
+    expect(glyphs.lastDigit).toBeCloseTo(button.x + button.width, 0);
+    return glyphs;
+  }));
+  const first = coordinates[0]!;
+  for (const { euro, lastDigit } of coordinates.slice(1)) {
+    expect(euro).toBeCloseTo(first.euro, 0);
+    expect(lastDigit).toBeCloseTo(first.lastDigit, 0);
+  }
+}
+
 async function expectTextWrapsWithin(locator: Locator, boundary: Locator) {
   await expect(locator).toBeVisible();
   const lines = await locator.evaluate((element) => {
@@ -88,9 +119,8 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   for (const [index, entry] of newestFirst(entries).entries()) await expectRow(a, index, entry);
   await expect(a.dayHeadings()).toHaveText(dayLabels);
   await a.proof('activity-list');
-  const row = await a.rows().first().boundingBox();
-  const amount = await a.rows().first().getByText(signed(entries[4]!.cents)).boundingBox();
-  expect(Math.abs(row!.x + row!.width - (amount!.x + amount!.width))).toBeLessThan(2);
+  const amounts = newestFirst(entries).map(({ cents }) => signed(cents));
+  await expectAlignedCurrency(a.rows(), amounts);
 
   const desktopCard = (await a.card().boundingBox())!;
   expect(desktopCard.width).toBe(768);
@@ -107,6 +137,7 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   expect(phoneCard.x).toBe(16);
   expect(title.x + title.width).toBeLessThan(period.x);
   expect(title.y + title.height / 2).toBeCloseTo(period.y + period.height / 2, 0);
+  await expectAlignedCurrency(a.rows(), amounts);
   await a.period().press('Tab');
   await expect(a.rows().first().getByRole('button')).toBeFocused();
   await expectBalancesConsistent(user.id);
@@ -402,6 +433,9 @@ test('S6 a purchase entered by another member names who entered it', async ({ ac
   const dutchRow = page.getByRole('button', { name: new RegExp(title) });
   await expect(page.getByRole('heading', { name: 'Activiteit', level: 1, exact: true })).toBeVisible();
   await expect.poll(() => page.getByRole('heading', { level: 2 }).count()).toBeGreaterThanOrEqual(2);
+  const dutchCurrency = new Intl.NumberFormat('nl', { style: 'currency', currency: 'EUR', signDisplay: 'exceptZero' });
+  const dutchRows = page.getByRole('region', { name: 'Activiteit', exact: true }).getByRole('listitem');
+  await expectAlignedCurrency(dutchRows, newestFirst(entries).map(({ cents }) => dutchCurrency.format(cents / 100)));
   const period = page.getByRole('combobox', { name: 'Periode' });
   await expect(period).toBeVisible();
   expect((await period.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -521,6 +555,7 @@ test('S9 the home preview shows the same rows and links to all activity', async 
     await expect(a.homeRows().nth(index)).toContainText(LABELS[entry.kind]);
     await expect(a.homeRows().nth(index)).toContainText(signed(entry.cents));
   }
+  await expectAlignedCurrency(a.homeRows(), newest.map(({ cents }) => signed(cents)));
   await a.link('See all activity').click();
   await expect(page).toHaveURL(/\/activity(\?|$)/);
   await expect(a.rows()).toHaveCount(6);
