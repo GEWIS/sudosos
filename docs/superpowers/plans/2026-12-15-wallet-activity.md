@@ -25,7 +25,7 @@
 ## Review Focus
 
 1. **Same-second entries.** A card-terminal purchase and its credit share a second; `describePage` must keep server order and never merge them. Test in Task B2.
-2. **Bad URL input.** `?page=0`, `?page=abc`, `?page=999`, a malformed `entry` or `fromDate` must fall back to a valid view, not throw. Test in Task C1.
+2. **Bad URL input.** `?page=0`, `?page=abc`, a malformed `entry` or `fromDate` must fall back to a valid view. A valid page number past the end shows an empty state and a link to page one (S2). Test in Task C1.
 3. **Organ-scope detail by link.** The server lets an organ member read the organ's transfer; the wallet must show "not found" unless the account is `from` or `to`. Test in Task B3.
 4. **Day groups near midnight.** An entry at 23:30 and one at 00:30 local time fall in different day groups in the browser's time zone, in both EN and NL. Test in Task B4.
 5. **Admin text leak.** A marked-paid payment request shows the request's own description, never the transfer description. Test in Tasks B2 and B5.
@@ -60,31 +60,9 @@ Worktree: create one from `origin/develop` (`fix/ledger-transfer-links`). Run ba
 
 ### Task A2: Link payment requests to their credit transfer
 
-**Files:**
-- Create: `backend/src/migrations/<timestamp>-payment-request-transfer.ts`
-- Modify: `backend/src/database/database.ts` (register the migration)
-- Modify: `backend/src/entity/payment-request/payment-request.ts` (owning `transfer` relation)
-- Modify: `backend/src/entity/transactions/transfer.ts` (inverse `paymentRequest`)
-- Modify: `backend/src/service/payment-request-service.ts:503-512,560-570` (set the link in both settle paths)
-- Modify: `backend/src/service/transfer-service.ts` (load, emit, category `PAYMENT_REQUEST = 'paymentRequest'`)
-- Modify: `backend/src/controller/response/transfer-response.ts`
-- Modify: `backend/docs/content/general/2-key-workflows.md:134` (payment requests settle through their own transfer, not a `StripeDeposit`)
-- Test: `backend/test/unit/service/payment-request-service.ts`, `backend/test/unit/service/transfer-service.ts`
+Merged in #304. Each credit owns a nullable indexed `transfer.paymentRequestId` referencing the request. Both settlement paths link the new credit. A request can have multiple credits, including one for a late successful Stripe attempt after external fulfilment. `markFulfilledExternally` returns the request; read the credit through its request relation.
 
-**Interfaces:**
-- Consumes: Task A1's response shape.
-- Produces on `TransferResponse`: `paymentRequest?: BasePaymentRequestResponse` (from `PaymentRequestService.asBasePaymentRequestResponse`).
-- DB: `payment_request.transferId` integer, nullable, unique, FK `transfer.id` `ON DELETE SET NULL`. Entity: `@OneToOne(() => Transfer, (t) => t.paymentRequest, { nullable: true, onDelete: 'SET NULL' }) @JoinColumn({ name: 'transferId' }) public transfer: Transfer | null;`
-
-- [ ] **Step 1: Write failing tests:**
-  - `payment-request-service.ts` `'settlePaidStripeIntent links the credit transfer'`: settle a request; reload it with `transfer`; assert `request.transfer.toId === request.for.id` and amount equal.
-  - `payment-request-service.ts` `'markFulfilledExternally links the credit transfer'`: same assertion.
-  - `transfer-service.ts` `'getTransfers returns the payment request of its credit'`: assert `paymentRequest.uuid === request.id`, and the manual-creation aggregate excludes it.
-- [ ] **Step 2: Run** both files. Expected: the new tests FAIL.
-- [ ] **Step 3: Implement** the migration (`addColumn` + unique index + `createForeignKey`, with a `down` that drops them; follow `1796883099000-qr-authenticator-point-of-sale.ts`), the relations, and set `request.transfer` from the `createTransfer` result before saving in both paths.
-- [ ] **Step 4: Run** both files and `pnpm exec vitest run 'test/unit/controller/payment-request-controller.ts'`. Expected: PASS.
-- [ ] **Step 5: Backfill: only if the maintainer approves it.** Existing paid requests keep `transferId = NULL` and their credits still read as "Correction". If approved, add `up` SQL in the same migration that links each request to the unique void-to-`forId` transfer whose `description` equals its attempt's `stripeId` or starts with `PaymentRequest <uuid> fulfilled externally`, and test it with a seeded pre-migration row.
-- [ ] **Step 6: Commit** `feat(payment-requests): link payment requests to their credit transfer`.
+Migration `1797000000000-payment-request-transfer` backfills unambiguous matches and preserves any old deposit link. Ambiguous historic credits remain unlinked. Show linked request credits as paid, and omit the external-fulfilment audit text from unlinked corrections.
 
 ### Task A3: Verify and open the `develop` PR
 
@@ -156,7 +134,7 @@ export function describePage(records: FinancialMutationResponse[], accountId: nu
 export function isOwnEntry(record: TransferResponse | BaseTransactionResponse, accountId: number): boolean;
 ```
 
-Rules from spec section 0: precedence `deposit, paymentRequest, terminalPayment, invoice, creditInvoice, payoutRequest, sellerPayout, fine, waivedFines, writeOff, inactiveAdministrativeCost, none`; sign negative when `from.id === accountId`; `purchaseForYou` when `createdBy` exists, `createdBy.id !== from.id`, and `paidByTerminal` is false; `sale` when a transaction's `from.id !== accountId`; a transfer with both sides set and no relation is `transferIn`/`transferOut`, one side empty is `manualCredit`/`manualDebit`; self-transfer (`from.id === to.id === accountId`) is `transferOut` with `cents: 0`. `describePage` keeps input order and drops a repeated `key` after its first occurrence (dev-only `console.warn`). `unknown-${index}` keys use the record's index in the page.
+Rules from spec section 0: ignore a retained deposit on a linked payment-request credit; otherwise use precedence `deposit, paymentRequest, terminalPayment, invoice, creditInvoice, payoutRequest, sellerPayout, fine, waivedFines, writeOff, inactiveAdministrativeCost, none`; sign negative when `from.id === accountId`; `purchaseForYou` when `createdBy` exists, `createdBy.id !== from.id`, and `paidByTerminal` is false; `sale` when a transaction's `from.id !== accountId`; a transfer with both sides set and no relation is `transferIn`/`transferOut`, one side empty is `manualCredit`/`manualDebit`; self-transfer (`from.id === to.id === accountId`) is `transferOut` with `cents: 0`. `describePage` keeps input order and drops a repeated `key` after its first occurrence (dev-only `console.warn`). `unknown-${index}` keys use the record's index in the page.
 
 - [ ] **Step 1: Write failing tests**, one `it` per kinds-table row (18 kinds), each asserting `kind` and signed `cents`, plus:
   - `'picks deposit over payout when both are set'` (precedence)
@@ -189,7 +167,7 @@ export function useTransactionDetail(id: number | undefined, accountId: number):
 export function useTransferDetail(id: number | undefined, accountId: number): UseQueryResult<TransferResponse | 'notFound'>;
 ```
 
-`useLedgerPage` calls `getUsersFinancialMutationsOptions({ path: { id }, query: { take: 20, skip: (page - 1) * 20, fromDate, tillDate } })`. The detail hooks use `getSingleTransactionOptions` / `getSingleTransferOptions`, are disabled when `id` is undefined, map 403 and 404 to `'notFound'`, and map a loaded record where the account is neither `from` nor `to` (transactions: neither `from` nor `createdBy`) to `'notFound'`. All `staleTime: 0`, `retry: false`.
+`useLedgerPage` calls `getUsersFinancialMutationsOptions({ path: { id }, query: { take: 20, skip: (page - 1) * 20, fromDate, tillDate } })`. The detail hooks use `getSingleTransactionOptions` / `getSingleTransferOptions`, are disabled when `id` is undefined, map 403 and 404 to `'notFound'`, and require the account to be the buyer (`from`) for a purchase or a party (`from` or `to`) for a transfer. An unrelated record maps to `'notFound'`. All `staleTime: 0`, `retry: false`.
 
 - [ ] **Step 1: Write failing tests:** `'useLedgerPage requests skip 20 for page 2 with the date range'`; `'useTransferDetail maps 403 and 404 to notFound'`; `'useTransferDetail hides an organ transfer the account is not part of'` (response `from`/`to` are other ids → `'notFound'`); `'detail queries are never stale'` (`staleTime` 0).
 - [ ] **Step 2: Run** `pnpm exec vitest run packages/api/src/wallet.test.ts`. Expected: new tests FAIL.
@@ -227,7 +205,7 @@ A row is a button when `onOpen` is set and the kind has a detail (`sale` and `un
 
 **Interfaces:**
 - Consumes: `useTransactionDetail`, `useTransferDetail` (Task B3), `LedgerEntry` (Task B2).
-- Produces: `LedgerEntryDetail(props: { entryKey: LedgerKey; accountId: number; entry?: LedgerEntry }): JSX.Element`. It renders from `entry` when given, otherwise from the transfer detail query; purchases always load `useTransactionDetail` for lines grouped per seller (`subTransactions[].to.name`, rows: product name, `amount`, line `totalPriceInclVat`, then the total). States: loading, `'notFound'` ("This entry no longer exists or isn't yours"), error with retry. Per-kind fields exactly as the spec's kinds table; `paymentRequest` shows the request's `description`, never the transfer's.
+- Produces: `LedgerEntryDetail(props: { entryKey: LedgerKey; accountId: number; entry?: LedgerEntry }): JSX.Element`. It renders from `entry` when given, otherwise from the transfer detail query; purchases always load buyer-only `useTransactionDetail` and use the fresh `totalPriceInclVat` for the heading amount and lines grouped per seller (`subTransactions[].to.name`, rows: product name, `amount`, line `totalPriceInclVat`, then the total). States: loading, `'notFound'` ("This entry no longer exists or isn't yours"), error with retry. Per-kind fields exactly as the spec's kinds table; `paymentRequest` shows the request's `description` and a neutral Paid status.
 
 - [ ] **Step 1: Write failing stories** (play + a11y): one per reachable kind; `'purchase lists two sellers and a matching total'`; `'not found'`; `'detail error offers retry'`; `'marked-paid request hides admin text'` (assert the text `fulfilled externally` is absent).
 - [ ] **Step 2: Run** `pnpm --filter @sudosos/ui test`. Expected: FAIL.
@@ -251,7 +229,7 @@ A row is a button when `onOpen` is set and the kind has a detail (`sale` and `un
 export const activitySearchSchema: z.ZodType<{ page: number; fromDate?: string; tillDate?: string; entry?: LedgerKey }>;
 ```
 
-`page` coerces to an integer ≥ 1 and falls back to 1; `entry` must match `^(transaction|transfer)-\d+$` or is dropped; dates must parse or are dropped. The view: `PageHeader`, a month range control writing `[first day, first day of next month)` in local time, `LedgerList` grouped, previous/next buttons with "Page n of m" from `_pagination.count`, empty and error states, and a `Dialog` holding `LedgerEntryDetail` while `entry` is set (closing removes `entry` with `replace`). A `page` past the last page shows the empty state with a link to page 1. Reuse the `max-w-5xl` main from `AuthenticatedLayout`; the list sits in a `max-w-3xl` column.
+`page` coerces to an integer ≥ 1 and falls back to 1; `entry` must match `^(transaction|transfer)-\d+$` or is dropped; dates must parse or are dropped. The view: `PageHeader`, a month range control writing `[first day, first day of next month)` in local time, `LedgerList` grouped, previous/next buttons with "Page n of m" from `_pagination.count`, empty and error states, and a `Dialog` holding `LedgerEntryDetail` while `entry` is set (closing returns to the opening row, or removes `entry` with `replace` on a direct link). A `page` past the last page shows the empty state with a link to page 1. Reuse the `max-w-5xl` main from `AuthenticatedLayout`; the list sits in a `max-w-3xl` column.
 
 - [ ] **Step 1: Write failing tests** in `search.pure.test.ts`: `'page 0, -1 and abc fall back to 1'`, `'malformed entry is dropped'`, `'invalid fromDate is dropped'`, `'transfer-12 is kept'`.
 - [ ] **Step 2: Run** `pnpm exec vitest run apps/wallet/src/features/activity`. Expected: FAIL.
