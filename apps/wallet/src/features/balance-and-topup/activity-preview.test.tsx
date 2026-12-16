@@ -39,13 +39,20 @@ it('keeps a card payment’s linked purchase inside the home dialog', () => {
       terminalPayment: { id: 3, transactionId: 55 },
     },
   }] } });
+  mock.transaction.mockReturnValue({ data: {
+    id: 55, createdAt: '2026-03-01T10:00:00Z', from: { id: 1 }, createdBy: { id: 1 }, paidByTerminal: true,
+    pointOfSale: { id: 2, name: 'Bar', revision: 1, useAuthentication: false },
+    totalPriceInclVat: { amount: 100, currency: 'EUR', precision: 2 }, subTransactions: [],
+  } });
   render(<BalanceAndTopupView />);
   act(() => button('Paid by card').click());
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-  const purchase = Array.from(dialog.querySelectorAll('button')).find((action) => action.textContent === 'Paid for purchase #55')!;
+  expect(mock.transaction).toHaveBeenLastCalledWith(55, 1);
+  const purchase = Array.from(dialog.querySelectorAll('button')).find((action) => action.textContent === 'Purchase at Bar')!;
   act(() => purchase.click());
   expect(mock.transaction).toHaveBeenLastCalledWith(55, 1);
-  expect(dialog.textContent).toContain("This entry no longer exists or isn't yours");
+  expect(dialog.querySelector('h2')?.textContent).toBe('Purchase at Bar');
+  expect(dialog.textContent).toContain('Paid by card at the till.');
   expect(mock.navigate).not.toHaveBeenCalled();
 });
 

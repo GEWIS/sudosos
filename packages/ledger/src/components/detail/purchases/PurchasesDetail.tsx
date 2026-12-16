@@ -1,43 +1,39 @@
-import { Button } from '@sudosos/ui';
 import { useLedgerTranslation } from '../../../i18n';
 import type { KindDetailBodyProps, KindDetailGroup } from '../kind-detail';
-import { DetailFacts, type DetailFact } from '../parts';
+import type { DetailFact } from '../parts';
+import { CardPaymentBody } from './CardPaymentDetail';
 import { PurchaseLines } from './PurchaseLines';
 
-function PurchasesBody({ entry, transfer, transaction, language, onOpenEntry, action }: KindDetailBodyProps) {
+function ReceiptBody({ entry, transaction, language, action }: KindDetailBodyProps) {
   const t = useLedgerTranslation();
-  if (transaction) {
-    return (
-      <div className="grid min-w-0 gap-1">
-        <PurchaseLines transaction={transaction} locale={language} />
-        {action}
-      </div>
-    );
-  }
-  const facts: DetailFact[] = [];
-  const transactionId = transfer?.terminalPayment?.transactionId;
-  if (entry.kind === 'cardPayment' && transactionId != null) {
-    const text = t('detail.paidFor', { id: transactionId });
-    facts.push({
-      label: t('detail.purchase'),
-      value:
-        onOpenEntry === undefined ? (
-          text
-        ) : (
-          <Button variant="link" className="min-h-11" onClick={() => onOpenEntry(`transaction-${transactionId}`)}>
-            {text}
-          </Button>
-        ),
-    });
-  }
-  return <DetailFacts facts={facts} />;
+  if (!transaction) return null;
+  return (
+    <div className="grid min-w-0 gap-4 border-t border-border pt-4">
+      {entry.kind === 'purchaseForYou' ? (
+        <p data-testid="entered-for-you" className="rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
+          {t('detail.enteredForYou')}
+        </p>
+      ) : null}
+      <PurchaseLines transaction={transaction} locale={language} />
+      {entry.paidByCard ? (
+        <p data-testid="paid-by-card" className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">{t('detail.paidByCardAtTill')}</span>{' '}
+          {t('detail.paidByCardBalance')}
+        </p>
+      ) : null}
+      {action ? <div className="-mt-3 grid min-w-0">{action}</div> : null}
+    </div>
+  );
+}
+
+function PurchasesBody(props: KindDetailBodyProps) {
+  return props.entry.kind === 'cardPayment' ? <CardPaymentBody {...props} /> : <ReceiptBody {...props} />;
 }
 
 export const purchasesDetail: KindDetailGroup = {
   facts: ({ entry }, t) => {
     const facts: DetailFact[] = [];
     if (entry.kind === 'purchaseForYou' && entry.enteredBy) facts.push({ label: t('detail.enteredBy'), value: entry.enteredBy });
-    if (entry.paidByCard) facts.push({ label: t('detail.payment'), value: t('paidByCard') });
     return facts;
   },
   Body: PurchasesBody,

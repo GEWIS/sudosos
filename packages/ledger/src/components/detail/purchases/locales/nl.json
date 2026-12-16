@@ -1,9 +1,17 @@
 {
   "products": "Producten",
   "enteredBy": "Ingevoerd door",
+  "enteredForYou": "Iemand anders heeft deze aankoop op jouw rekening gezet. Dat is normaal als iemand voor je bestelt, bijvoorbeeld een rondje aan de bar.",
   "total": "Totaal",
   "quantity": "Aantal",
-  "paidFor": "Betaald voor aankoop #{{id}}",
-  "purchase": "Aankoop",
-  "payment": "Betaling"
+  "each": "{{price}} per stuk",
+  "paidByCardAtTill": "Gepind aan de kassa.",
+  "paidByCardBalance": "Hetzelfde bedrag is als aparte boeking “Betaald met pinpas” op je saldo gezet, dus je saldo is niet veranderd.",
+  "paidFor": "Betaald voor",
+  "purchaseNumber": "Aankoop #{{id}}",
+  "loadingPurchase": "Aankoop laden",
+  "purchaseGone": "De aankoop die hiermee is betaald bestaat niet meer.",
+  "unlinkedPurchase": "Een aankoop aan de kassa",
+  "cardPaymentExplained": "Je hebt deze aankoop aan de kassa gepind. De pinbetaling zette dit bedrag op je saldo en de aankoop haalde het er weer af, dus je saldo is niet veranderd.",
+  "cardPaymentUnlinked": "Deze pinbetaling is niet gekoppeld aan een aankoop; dat komt voor bij oudere pinbetalingen. De aankoop die ermee is betaald heeft hetzelfde bedrag en tijdstip, en staat in je activiteit als “Betaald met pinpas”."
 }
