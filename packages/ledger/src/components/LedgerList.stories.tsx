@@ -1,0 +1,197 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { I18nextProvider } from 'react-i18next';
+import { expect, fn, userEvent, within } from 'storybook/test';
+import { createSudososI18n } from '@sudosos/i18n';
+import type { LedgerEntry, LedgerKey, LedgerKind, UnreadableEntry } from '../describe.pure';
+import { ledgerLocales } from '../i18n';
+import { LedgerList } from './LedgerList';
+
+const i18n = createSudososI18n(ledgerLocales);
+
+const NOW = new Date('2026-12-16T12:00:00Z');
+const AMS = 'Europe/Amsterdam';
+
+function make(id: number, kind: LedgerKind, cents: number, date: string, extra: Partial<LedgerEntry> = {}): LedgerEntry {
+  const prefix = kind === 'purchase' || kind === 'purchaseForYou' || kind === 'sale' ? 'transaction' : 'transfer';
+  return { key: `${prefix}-${id}`, kind, cents, date, record: {} as never, ...extra };
+}
+
+const entries: Array<LedgerEntry | UnreadableEntry> = [
+  make(1, 'purchase', -250, '2026-12-16T09:15:00Z', { pointOfSale: 'Bar' }),
+  make(2, 'purchaseForYou', -400, '2026-12-16T08:00:00Z', { pointOfSale: 'Bar', enteredBy: 'Sam Smith' }),
+  make(3, 'purchase', -300, '2026-12-15T22:30:00Z', { pointOfSale: 'Kiosk', paidByCard: true }),
+  make(4, 'sale', 900, '2026-12-15T20:00:00Z', { pointOfSale: 'Bar' }),
+  make(5, 'topUp', 2000, '2026-12-14T10:00:00Z'),
+  make(6, 'paymentRequest', 1500, '2026-12-14T09:00:00Z', {
+    record: { paymentRequest: { description: 'Drinks night' } } as never,
+  }),
+  make(7, 'cardPayment', 700, '2026-12-13T09:00:00Z'),
+  make(8, 'invoice', 5000, '2026-12-13T08:00:00Z', { record: { invoice: { reference: 'INV-12' } } as never }),
+  make(9, 'invoiceCredit', -5000, '2026-12-13T07:00:00Z', {
+    record: { creditInvoice: { reference: 'INV-12' } } as never,
+  }),
+  make(10, 'payout', -3000, '2026-12-12T09:00:00Z'),
+  make(11, 'sellerPayout', -8000, '2026-12-12T08:00:00Z', {
+    record: { sellerPayout: { reference: 'SP-3' } } as never,
+  }),
+  make(12, 'fine', -200, '2026-12-11T09:00:00Z'),
+  make(13, 'finesWaived', 200, '2026-12-11T08:00:00Z'),
+  make(14, 'writeOff', 1000, '2026-12-10T09:00:00Z'),
+  make(15, 'inactivityFee', -100, '2026-12-10T08:00:00Z'),
+  make(16, 'transferIn', 500, '2026-12-09T09:00:00Z', { counterparty: 'Alex Jones' }),
+  make(17, 'transferOut', -500, '2026-12-09T08:00:00Z', { counterparty: 'Alex Jones' }),
+  make(18, 'manualCredit', 100, '2026-12-08T09:00:00Z', {
+    record: { description: 'Secret admin note' } as never,
+  }),
+  make(19, 'manualDebit', -100, '2026-12-08T08:00:00Z'),
+  { key: 'transfer-20', kind: 'unreadable', date: '2026-12-07T09:00:00Z', reason: 'unsupportedMoney' },
+  { key: 'unknown-0', kind: 'unreadable', reason: 'missingPayload' },
+];
+
+const meta: Meta<typeof LedgerList> = {
+  title: 'Ledger/LedgerList',
+  component: LedgerList,
+  decorators: [
+    (Story, { args }) => (
+      <I18nextProvider i18n={i18n}>
+        <div className="max-w-xl rounded-2xl border border-border bg-card p-5" data-testid="frame">
+          <Story {...args} />
+        </div>
+      </I18nextProvider>
+    ),
+  ],
+  args: { entries, label: 'Activity', now: NOW, timeZone: AMS, onOpen: fn() },
+};
+export default meta;
+type Story = StoryObj<typeof LedgerList>;
+
+export const EveryKind: Story = {
+  name: 'every kind renders its label',
+  play: async ({ canvasElement, args }) => {
+    await i18n.changeLanguage('en');
+    const canvas = within(canvasElement);
+    for (const label of [
+      'Purchase at Bar',
+      'Purchase at Kiosk',
+      'Sale at Bar',
+      'Top-up',
+      'Payment request Drinks night paid',
+      'Paid by card',
+      'Invoice INV-12',
+      'Invoice INV-12 reversed',
+      'Payout to your bank',
+      'Seller payout SP-3',
+      'Fine',
+      'Fines waived',
+      'Debt written off',
+      'Inactivity fee',
+      'From Alex Jones',
+      'To Alex Jones',
+      'Correction',
+      "Entry can't be shown",
+    ]) {
+      await expect(canvas.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    await expect(canvas.getByText('entered by Sam Smith')).toBeInTheDocument();
+    await expect(canvas.getByRole('heading', { name: 'Today' })).toBeInTheDocument();
+    await expect(canvas.getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument();
+    // 22:30Z on 15 Dec is 23:30 in Amsterdam: yesterday, not today.
+    const yesterday = canvas.getByRole('heading', { name: 'Yesterday' }).closest('section');
+    await expect(within(yesterday as HTMLElement).getByText('Purchase at Kiosk')).toBeInTheDocument();
+    await expect(canvas.queryByText(/Secret admin note/)).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: /Top-up/ }));
+    await expect(args.onOpen).toHaveBeenCalledWith('transfer-5' satisfies LedgerKey);
+    await expect(canvasElement.querySelector('[data-transfer="5"]')).not.toBeNull();
+  },
+};
+
+export const Dutch: Story = {
+  name: 'Dutch labels',
+  play: async ({ canvasElement }) => {
+    try {
+      await i18n.changeLanguage('nl');
+      const canvas = within(canvasElement);
+      for (const label of [
+        'Aankoop bij Bar',
+        'Opwaardering',
+        'Boete',
+        'Correctie',
+        'Van Alex Jones',
+        'Naar Alex Jones',
+        'Betaald met pinpas',
+        'Factuur INV-12 teruggedraaid',
+      ]) {
+        await expect(canvas.getAllByText(label).length).toBeGreaterThan(0);
+      }
+      await expect(canvas.getByRole('heading', { name: 'Vandaag' })).toBeInTheDocument();
+      await expect(canvas.getByRole('heading', { name: 'Gisteren' })).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  },
+};
+
+export const UnreadableNotClickable: Story = {
+  name: 'unreadable row is not clickable',
+  play: async ({ canvasElement, args }) => {
+    await i18n.changeLanguage('en');
+    const canvas = within(canvasElement);
+    const unreadable = canvas.getAllByText("Entry can't be shown");
+    await expect(unreadable).toHaveLength(2);
+    await expect(canvas.queryByRole('button', { name: /Entry can't be shown/ })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: /Sale at Bar/ })).toBeNull();
+    await expect(canvas.getByText('Its amount is in an unsupported format.')).toBeInTheDocument();
+    await userEvent.click(unreadable[0] as HTMLElement);
+    await expect(args.onOpen).not.toHaveBeenCalled();
+  },
+};
+
+export const RowTimeUsesListZone: Story = {
+  args: {
+    entries: [make(30, 'topUp', 100, '2026-12-15T22:30:00Z')],
+    timeZone: 'Europe/Amsterdam',
+  },
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    // 22:30Z is 23:30 in Amsterdam whatever zone the browser runs in.
+    const time = canvasElement.querySelector('time');
+    await expect(time?.textContent).toMatch(/11:30\s?PM/);
+    await expect(within(canvasElement).getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument();
+  },
+};
+
+export const WithoutOnOpen: Story = {
+  args: { onOpen: undefined },
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    await expect(within(canvasElement).queryAllByRole('button')).toHaveLength(0);
+  },
+};
+
+export const Flat: Story = {
+  args: { grouped: false, entries: entries.slice(0, 3) },
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    await expect(within(canvasElement).queryByRole('heading')).toBeNull();
+  },
+};
+
+export const Empty: Story = {
+  args: { entries: [] },
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    await expect(within(canvasElement).getByText('No activity yet')).toBeInTheDocument();
+  },
+};
+
+export const Styled: Story = {
+  name: 'is styled by the ledger classes',
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    // Classes from the ledger package are only generated when Storybook scans its sources.
+    const row = canvasElement.querySelector('li > *');
+    await expect(row).not.toBeNull();
+    await expect(getComputedStyle(row as HTMLElement).display).toBe('flex');
+    await expect(getComputedStyle(row as HTMLElement).justifyContent).toBe('space-between');
+  },
+};

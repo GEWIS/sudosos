@@ -1,0 +1,4 @@
+@import "../src/themes/tokens.css";
+
+/* Storybook also renders feature packages, whose classes tokens.css does not scan. */
+@source "../../ledger/src";
