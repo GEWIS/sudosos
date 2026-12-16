@@ -371,6 +371,7 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
       await a.expectField('Avoid a fine', 'Keep your balance above zero. You can top up at any time.');
       await a.expectField('Waivers', /separate “Fines waived” entry/);
       await expect(a.dialog()).not.toContainText(/threshold/i);
+      await a.proof('activity-fine');
     },
     finesWaived: async () => {
       await a.expectField('Time', /\d/);
