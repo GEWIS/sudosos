@@ -37,7 +37,7 @@ pnpm --filter @sudosos/ui storybook
 - Feature layout: `src/features/<slice>/{routes.tsx, locales/{en,nl}.json, hooks/{use*.ts,*.pure.ts}, components/, views/}`.
 - Forms: `react-hook-form` + `@hookform/resolvers/zod` + `zod`.
 - Client state: TanStack Router search params for table filters/pagination; small Context hooks for session/POS cart/terminal FSM. No store libraries.
-- Storybook: mandatory for `@sudosos/ui` primitives and complex stateful widgets, not thin CRUD views.
+- Storybook: mandatory for `@sudosos/ui` primitives and complex stateful widgets, not thin CRUD views. Every view that loads data has a story for each state (loading, empty, failed, loaded) and a test that loading and loaded have the same size, so the swap doesn't move the page ([design charter](../docs/design/DESIGN.md#make-state-changes-clear)).
 
 ## Writing acceptance scenarios
 
@@ -67,5 +67,6 @@ Promote any repeated `prose` rule into architecture, types, or `@sudosos/eslint-
 | No `@ts-ignore`, no `as any`, every `eslint-disable` requires a description | ESLint (`@sudosos/eslint-config`) | Done |
 | Never read legacy `frontend/` when writing specs or feature code | prose | Process / human review |
 | Acceptance scenarios have a plain title and use euros, not cents | prose | Process / human review |
+| Data views have a story per state and loading keeps the loaded size | prose | Storybook test per view |
 | Money and POS queries in `packages/api` must use `staleTime: 0` | prose | Unit test in `packages/api` |
 | Every mutation in `packages/api` invalidates all affected domain keys | prose | Domain contract test |
