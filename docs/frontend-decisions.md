@@ -93,4 +93,6 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 
 - **One worker.** Specs share one backend and some reset its database. `fullyParallel` is on only so `--shard` splits files by test and CI shards stay even (`playwright.config.ts`).
 - **The smoke test** proves production RBAC is enforced: a `LOCAL_USER` gets 403 on `GET /balances/all`, which `NODE_ENV=development` would allow (`specs/smoke/harness.spec.ts`).
+- **Skeleton tests run with reduced motion.** The pulse is an endless animation that the proof screenshot would wait on forever, and reduced motion also proves the pulse stops for members who ask for it (`specs/wallet/activity.spec.ts`).
+- **Side-by-side geometry stories** turn the a11y check off, because several cards on one page repeat the region landmark. Each state's own story keeps the check (`ActivityCard.stories.tsx`).
 - **The Scenario CLI** is compiled once by `pnpm verify`; outside it, each call compiles it (`fixtures/scenario.ts`).
