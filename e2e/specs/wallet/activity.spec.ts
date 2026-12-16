@@ -114,7 +114,7 @@ async function expectBalancesConsistent(id: number) {
   expect((await scenario.verifyBalances(id)).ok).toBe(true);
 }
 
-test('S1 history newest first, grouped by day', async ({ activity: a, page }) => {
+test('S1: history is newest first, grouped by day', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--mixed', '5');
   expect(entries.map((e) => e.kind)).toEqual(['purchase', 'topUp', 'purchase', 'topUp', 'purchase']);
@@ -178,7 +178,7 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   await expectBalancesConsistent(user.id);
 });
 
-test('S2 pages through older and newer entries in groups of 20', async ({ activity: a, page }) => {
+test('S2: the member pages through older and newer entries in groups of 20', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--count', '45');
   const ordered = newestFirst(entries);
@@ -249,7 +249,7 @@ test('S2 pages through older and newer entries in groups of 20', async ({ activi
   await expect(pager.getByText('Pagina 3 van 3')).toBeVisible();
 });
 
-test('S3 every reachable kind has its own label and sign', async ({ activity: a }) => {
+test('S3: every kind of entry has its own label and sign', async ({ activity: a }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--kinds');
   const kinds = new Set(entries.map((e) => e.kind));
@@ -276,7 +276,7 @@ test('S3 every reachable kind has its own label and sign', async ({ activity: a 
   await expectBalancesConsistent(user.id);
 });
 
-test('S4 each transfer opens its detail and closing keeps the place', async ({ activity: a, page }) => {
+test("S4: each transfer opens its detail, and closing keeps the member's place", async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--kinds');
   const card = only(entries, 'cardPayment');
@@ -371,7 +371,7 @@ test('S4 each transfer opens its detail and closing keeps the place', async ({ a
   await expectBalancesConsistent(user.id);
 });
 
-test('S5 a purchase across two containers shows one product list', async ({ activity: a, page }) => {
+test('S5: a purchase across two containers shows one product list', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries, sellers } = await a.history(user.id, '--two-sellers');
   const purchase = only(entries, 'purchase');
@@ -428,7 +428,7 @@ test('S5 a purchase across two containers shows one product list', async ({ acti
   await expect(a.tab.getByText('There is nothing on this page')).toBeVisible();
 });
 
-test('S6 a purchase entered by another member names who entered it', async ({ activity: a, page }) => {
+test('S6: a purchase entered by another member names who entered it', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--for-you', '--months', '2');
   const purchase = only(entries, 'purchaseForYou');
@@ -513,7 +513,7 @@ test('S6 a purchase entered by another member names who entered it', async ({ ac
   await expect(dutchRow).toBeFocused();
 });
 
-test('S7 an entry link opens on top of page 1 and hides what is not yours', async ({ activity: a, page }) => {
+test('S7: an entry link opens on top of page 1 and hides what is not yours', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const fixture = await a.history(user.id, '--count', '25', '--foreign', '--deleted');
   const own = fixture.entries[1]!;
@@ -568,7 +568,7 @@ test('S7 an entry link opens on top of page 1 and hides what is not yours', asyn
   requests.stop();
 });
 
-test('S8 a month narrows the history and clearing restores it', async ({ activity: a, page }) => {
+test('S8: picking a month narrows the history, and clearing it restores everything', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--months', '3');
   expect(entries).toHaveLength(3);
@@ -593,7 +593,7 @@ test('S8 a month narrows the history and clearing restores it', async ({ activit
   expect(a.searchParam('tillDate')).toBeNull();
 });
 
-test('S9 the home preview shows the same rows and links to all activity', async ({ activity: a, page }) => {
+test('S9: the home preview shows the same rows and links to all activity', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--mixed', '6');
   const newest = newestFirst(entries).slice(0, 5);
@@ -630,7 +630,7 @@ test('S9 the home preview shows the same rows and links to all activity', async 
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
 });
 
-test('S10 an inactive member and an invoice account read their history', async ({ activity: a }) => {
+test('S10: an inactive member and an invoice account can read their history', async ({ activity: a }) => {
   const member = await a.arrange(email);
   const memberHistory = await a.history(member.id, '--mixed', '3', '--deactivate');
   await a.signIn(member);
@@ -648,7 +648,7 @@ test('S10 an inactive member and an invoice account read their history', async (
   for (const [index, entry] of newestFirst(invoiceHistory.entries).entries()) await expectRow(a, index, entry);
 });
 
-test('S11 failed reads recover and a deleted purchase says so', async ({ activity: a, page }) => {
+test('S11: failed reads recover, and a deleted purchase says so', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--mixed', '3');
   const [older, , newest] = entries;
