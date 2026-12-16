@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { loadStripe } from '@stripe/stripe-js/pure';
-import type { Stripe, StripeElements } from '@stripe/stripe-js';
+import type { Appearance, Stripe, StripeElements } from '@stripe/stripe-js';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -18,10 +18,28 @@ import {
   type InputProps,
   Input,
   Money,
+  useColorMode,
 } from '@sudosos/ui';
 import { cents, depositError, validConfig } from '../hooks/wallet.pure';
 
 const schema = z.object({ amount: z.string().refine((raw) => cents(raw) !== undefined) });
+
+function darkPaymentAppearance(): Appearance {
+  // Stripe renders in an iframe, so pass it the resolved wallet colors.
+  const styles = getComputedStyle(document.documentElement);
+  const color = (token: string) => styles.getPropertyValue(token).trim();
+  return {
+    theme: 'night',
+    variables: {
+      colorBackground: color('--surface-muted'),
+      colorText: color('--surface-foreground'),
+      colorTextSecondary: color('--surface-muted-foreground'),
+      colorTextPlaceholder: color('--surface-muted-foreground'),
+      colorPrimary: color('--brand-accent-text'),
+      colorDanger: color('--status-destructive'),
+    },
+  };
+}
 
 interface Payment {
   stripe: Stripe;
@@ -251,6 +269,7 @@ export function AmountForm({ balance, start, refresh }: AmountProps) {
 
 export function Checkout({ id, balance, refresh }: { id: number; balance: number; refresh: () => Promise<void> }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
+  const mode = useColorMode();
   const config = useStripeConfig();
   const deposit = useCreateDeposit(id);
   if (config.isPending) return null;
@@ -273,7 +292,10 @@ export function Checkout({ id, balance, refresh }: { id: number; balance: number
       url.searchParams.set('depositId', String(result.id));
       return {
         stripe,
-        elements: stripe.elements({ clientSecret: result.clientSecret }),
+        elements: stripe.elements({
+          clientSecret: result.clientSecret,
+          appearance: mode === 'dark' ? darkPaymentAppearance() : undefined,
+        }),
         amount,
         returnUrl: url.href,
       };
