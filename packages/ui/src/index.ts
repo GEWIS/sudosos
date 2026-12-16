@@ -52,6 +52,8 @@ export {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  type DialogContentProps,
+  type DialogLayout,
 } from './components/Dialog';
 export {
   DropdownMenu,

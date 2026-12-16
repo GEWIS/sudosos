@@ -6,6 +6,12 @@ const preview: Preview = {
     a11y: {
       test: 'error',
     },
+    viewport: {
+      options: {
+        phone: { name: 'Phone 390 × 844', styles: { width: '390px', height: '844px' }, type: 'mobile' },
+        desktop: { name: 'Desktop 1280 × 800', styles: { width: '1280px', height: '800px' }, type: 'desktop' },
+      },
+    },
     controls: {
       matchers: {
         color: /(background|color)$/i,
