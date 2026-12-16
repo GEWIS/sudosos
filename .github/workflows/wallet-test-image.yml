@@ -1,0 +1,66 @@
+name: Wallet test image
+
+on:
+  push:
+    branches: [next]
+    paths:
+      - 'apps/wallet/**'
+      - 'packages/api/**'
+      - 'packages/auth/**'
+      - 'packages/eslint-config/**'
+      - 'packages/i18n/**'
+      - 'packages/ledger/**'
+      - 'packages/ui/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.npmrc'
+      - 'tsconfig.react.json'
+      - '.github/workflows/wallet-test-image.yml'
+
+permissions: {}
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      email: ${{ steps.config.outputs.email }}
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Select the public support address from the test dashboard configuration
+        id: config
+        env:
+          DASHBOARD_ENV: ${{ vars.ENV_FILE_DEVELOPMENT }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          import { parseEnv } from 'node:util';
+          import { purchaseReportRecipient } from './apps/wallet/src/components/activity/purchase-report.pure.ts';
+          const email = purchaseReportRecipient(parseEnv(process.env.DASHBOARD_ENV).VITE_APP_TREASURER_EMAIL);
+          if (!email) throw new Error('Configure VITE_APP_TREASURER_EMAIL in ENV_FILE_DEVELOPMENT.');
+          appendFileSync(process.env.GITHUB_OUTPUT, `email=${email}\n`);
+          JS
+      - name: Tag the wallet build inputs independently of the merge commit
+        id: tag
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tag=trial-${tree}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: config
+    permissions:
+      contents: read
+      id-token: write
+    uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
+    with:
+      projects: '["."]'
+      docker-paths: '["pos/sudosos/wallet"]'
+      dockerfile: apps/wallet/Dockerfile
+      tag: ${{ needs.config.outputs.tag }}
+      build-args: VITE_APP_TREASURER_EMAIL=${{ needs.config.outputs.email }}

@@ -19,6 +19,7 @@ export interface WalletFooterProps {
 
 export function WalletFooter({ className, showTerms = true }: WalletFooterProps) {
   const { t } = useTranslation();
+  const financialEmail = import.meta.env.WALLET_FINANCIAL_RESPONSIBLE || 'bacpm@gewis.nl';
 
   const contactTrigger = (
     <Dialog key="contact">
@@ -40,9 +41,9 @@ export function WalletFooter({ className, showTerms = true }: WalletFooterProps)
             <span className="font-semibold text-foreground">{t('app.contactFinancial')}</span>
             <a
               className="underline underline-offset-2 transition-colors hover:text-accent-text"
-              href="mailto:bacpm@gewis.nl"
+              href={`mailto:${financialEmail}`}
             >
-              bacpm@gewis.nl
+              {financialEmail}
             </a>
           </div>
           <div className="flex flex-col gap-0.5">
@@ -85,6 +86,14 @@ export function WalletFooter({ className, showTerms = true }: WalletFooterProps)
         contactTrigger,
       ]
     : [contactTrigger];
+
+  if (import.meta.env.VITE_WALLET_TRIAL === 'true') {
+    links.push(
+      <a key="leave-trial" className="transition-colors hover:text-foreground" href="/wallet-trial/leave">
+        {t('app.returnToClassic')}
+      </a>,
+    );
+  }
 
   return <AppFooter className={className} links={links} navLabel={t('app.footerNav')} />;
 }

@@ -20,7 +20,8 @@ it('allows only the configured home and scrubs return hints and repeated IDs', (
   const origin = 'https://wallet.test';
   const config = { returnUrl: `${origin}/`, publicKey: 'pk_test_fixture' };
   expect(validConfig(config, origin)).toBe(true);
-  for (const suffix of ['/pay', '/?next=a', '.invalid/'])
+  expect(validConfig({ ...config, returnUrl: origin }, origin)).toBe(true);
+  for (const suffix of ['/pay', '/?next=a', '/#fragment', '//', ':8080/', '.invalid/'])
     expect(validConfig({ ...config, returnUrl: origin + suffix }, origin)).toBe(false);
   for (const id of ['1e3', '-1', '0', '2&depositId=3', '99999999999999999999'])
     expect(cleanPaymentReturn(new URL(`${origin}/?depositId=${id}`))).toBe('/');

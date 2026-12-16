@@ -16,7 +16,8 @@ export function supported(value: DineroObjectResponse) {
 }
 
 export function validConfig(config: StripePublicKeyResponse, origin: string) {
-  return /^pk_(test|live)_\S+$/.test(config.publicKey) && config.returnUrl === `${origin}/`;
+  return /^pk_(test|live)_\S+$/.test(config.publicKey)
+    && (config.returnUrl === origin || config.returnUrl === `${origin}/`);
 }
 
 export function depositError(error: unknown) {
