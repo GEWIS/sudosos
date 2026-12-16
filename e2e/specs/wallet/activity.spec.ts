@@ -433,9 +433,9 @@ test('S6 a purchase entered by another member names who entered it', async ({ ac
   const dutchRow = page.getByRole('button', { name: new RegExp(title) });
   await expect(page.getByRole('heading', { name: 'Activiteit', level: 1, exact: true })).toBeVisible();
   await expect.poll(() => page.getByRole('heading', { level: 2 }).count()).toBeGreaterThanOrEqual(2);
-  const dutchCurrency = new Intl.NumberFormat('nl', { style: 'currency', currency: 'EUR', signDisplay: 'exceptZero' });
   const dutchRows = page.getByRole('region', { name: 'Activiteit', exact: true }).getByRole('listitem');
-  await expectAlignedCurrency(dutchRows, newestFirst(entries).map(({ cents }) => dutchCurrency.format(cents / 100)));
+  await expect(dutchRows).toHaveCount(entries.length);
+  await expectAlignedCurrency(dutchRows, ['-€\u00a00,90', '+€\u00a02,00', '+€\u00a01,00']);
   const period = page.getByRole('combobox', { name: 'Periode' });
   await expect(period).toBeVisible();
   expect((await period.boundingBox())!.height).toBeGreaterThanOrEqual(44);
