@@ -1,0 +1,11 @@
+{
+  "loading": "Loading entry",
+  "notFound": "This entry no longer exists or isn't yours",
+  "error": "Could not load this entry",
+  "retry": "Retry",
+  "time": "Time",
+  "amount": "Amount",
+  "status": "Status",
+  "reference": "Reference",
+  "description": "Description"
+}
