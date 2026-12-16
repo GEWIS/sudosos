@@ -99,7 +99,7 @@ const settledRequest = {
 export const TopUp: Story = transferStory(
   'top-up shows its amount and time',
   transfer(101, { deposit: { id: 1 } as never }),
-  ['Top-up', 'Dec 14, 2026, 11:30 AM'],
+  ['Top-up', '€ 10.00', 'Dec 14, 2026, 11:30 AM'],
   [],
   1000,
 );
@@ -266,7 +266,7 @@ export const ManualCorrection: Story = transferStory(
 export const ManualDebit: Story = transferStory(
   'manual debit shows its signed amount and correction note',
   transfer(118, { from: { ...alex, id: ACCOUNT_ID }, to: undefined, description: 'Refund correction' }),
-  ['Correction', 'Refund correction'], [], -1000,
+  ['Correction', 'Refund correction', '€ −10.00'], [], -1000,
 );
 
 export const AmbiguousHistoricCredit: Story = transferStory(

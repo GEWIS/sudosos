@@ -58,11 +58,11 @@ export const SemanticVariants: Story = {
       </div>
       <div className="flex items-center justify-between text-sm">
         <span className="text-muted-foreground">Top-up delta</span>
-        <Money cents={2500} data-testid="money-delta-pos" variant="delta" />
+        <Money cents={1250} data-testid="money-delta-pos" variant="delta" />
       </div>
       <div className="flex items-center justify-between text-sm">
         <span className="text-muted-foreground">Purchase delta</span>
-        <Money cents={-180} data-testid="money-delta-neg" variant="delta" />
+        <Money cents={-450} data-testid="money-delta-neg" locale="en-US" variant="delta" />
       </div>
       <div className="flex items-center justify-between text-sm">
         <span className="text-muted-foreground">Outstanding debt</span>
@@ -74,8 +74,12 @@ export const SemanticVariants: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('money-default')).toHaveTextContent(`${EURO_SYMBOL} 19,99`);
     await expect(canvas.getByTestId('money-en')).toHaveTextContent(`${EURO_SYMBOL}1,234.56`);
-    await expect(canvas.getByTestId('money-delta-pos')).toHaveClass('text-success');
-    await expect(canvas.getByTestId('money-delta-neg')).toHaveClass('text-foreground');
+    const credit = canvas.getByTestId('money-delta-pos');
+    const debit = canvas.getByTestId('money-delta-neg');
+    await expect(credit.textContent).toBe(`${EURO_SYMBOL}\u00a012,50`);
+    await expect(credit).toHaveClass('text-success');
+    await expect(debit.textContent).toBe(`${EURO_SYMBOL}\u00a0−4.50`);
+    await expect(debit).toHaveClass('text-foreground');
     await expect(canvas.getByTestId('money-debt')).toHaveClass('text-destructive');
   },
 };

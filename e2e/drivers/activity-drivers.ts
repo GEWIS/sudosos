@@ -63,10 +63,10 @@ export const LABELS: Record<LedgerKind, string> = {
   manualDebit: 'Correction',
 };
 
-/** An amount as a ledger row shows it: `+€1.00`, `-€1.25`, `€0.00`. */
+/** An English ledger amount with an implied credit sign and a visible debit sign. */
 export function signed(cents: number): string {
-  const sign = cents > 0 ? '+' : cents < 0 ? '-' : '';
-  return `${sign}€${(Math.abs(cents) / 100).toFixed(2)}`;
+  const sign = cents < 0 ? '−' : '';
+  return `€\u00a0${sign}${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
 /** An amount without a sign, as totals and line amounts show it. */

@@ -202,9 +202,10 @@ export const AlignedAmounts: Story = {
     const canvas = within(canvasElement);
     try {
       await i18n.changeLanguage('nl');
-      const expected = ['-€\u00a02,50', '€\u00a00,00', '+€\u00a090.071.992.547.409,91'];
+      const expected = ['€\u00a0−2,50', '€\u00a00,00', '€\u00a090.071.992.547.409,91'];
       const rows = canvas.getAllByRole('button');
       const selection = window.getSelection()!;
+      const firstEuro = rows[0]!.querySelector('[data-testid="ledger-row-amount"] > span')!;
       for (const [index, formatted] of expected.entries()) {
         const row = rows[index]!;
         const amount = within(row).getByTestId('ledger-row-amount');
@@ -215,10 +216,17 @@ export const AlignedAmounts: Story = {
         })).toBe(row);
         const range = document.createRange();
         range.selectNodeContents(amount);
+        const firstGlyph = range.getClientRects()[0]!;
+        await expect(firstGlyph.left).toBeCloseTo(firstEuro.getBoundingClientRect().left);
+        const lastDigit = amount.lastChild!;
+        const length = lastDigit.textContent!.length;
+        const digitRange = document.createRange();
+        digitRange.setStart(lastDigit, length - 1);
+        digitRange.setEnd(lastDigit, length);
+        await expect(digitRange.getBoundingClientRect().right).toBeCloseTo(row.getBoundingClientRect().right);
         selection.removeAllRanges();
         selection.addRange(range);
         await expect(selection.toString()).toBe(formatted);
-        await expect(amount.getBoundingClientRect().right).toBeCloseTo(row.getBoundingClientRect().right);
       }
     } finally {
       window.getSelection()?.removeAllRanges();
@@ -238,7 +246,7 @@ export const StandaloneRow: Story = {
     const row = within(canvasElement).getByRole('button');
     const label = within(row).getByText('Purchase at Bar');
     const amount = within(row).getByTestId('ledger-row-amount');
-    await expect(amount.textContent).toBe('-€2.50');
+    await expect(amount.textContent).toBe('€\u00a0−2.50');
     await expect(amount.getBoundingClientRect().right).toBeCloseTo(row.getBoundingClientRect().right);
     await expect(amount.getBoundingClientRect().top).toBeLessThan(label.getBoundingClientRect().bottom);
   },
