@@ -332,16 +332,21 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
   const fine = only(entries, 'fine');
   const checks: Partial<Record<LedgerKind, () => Promise<void>>> = {
     topUp: async () => {
-      await a.expectField('Time', /\d/);
-      await expect(a.dialog().getByText('This amount was added to your SudoSOS balance.')).toBeVisible();
+      await a.expectField('Added on', /\d/);
+      await a.expectField('From', 'iDEAL or card');
+      await a.expectField('To', 'Your SudoSOS balance');
+      await expect(a.dialog()).not.toContainText('pi_');
       const amount = signed(only(entries, 'topUp').cents);
       await expect(a.dialog().getByText(amount, { exact: true })).toHaveCount(1);
       await a.proof('activity-top-up');
     },
     paymentRequest: async () => {
       await a.expectField('Request', REQUEST);
-      await a.expectField('Status', 'Paid');
+      await a.expectField('Paid on', /\d/);
+      await a.expectField('From', 'Payment request');
+      await a.expectField('To', 'Your SudoSOS balance');
       await expect(a.dialog()).not.toContainText('fulfilled externally');
+      await expect(a.dialog()).not.toContainText('pi_');
     },
     cardPayment: async () => {
       const paired = entries.filter((entry) => entry.kind === 'purchase' && entry.cents === -card.cents);
@@ -367,8 +372,11 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
       await expect(a.dialog()).not.toContainText('Deletion of Invoice');
     },
     payout: async () => {
-      await a.expectField('Status', 'Paid out');
-      await a.expectField('Requested', /\d/);
+      await a.expectField('Paid out on', /\d/);
+      await a.expectField('Requested on', /\d/);
+      await a.expectField('To', 'Your bank account');
+      await expect(a.dialog()).not.toContainText('NL00TEST');
+      await expect(a.dialog()).not.toContainText('Payout Request');
     },
     fine: async () => {
       await a.expectField('Fined on', /\d/);
@@ -394,15 +402,25 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
       await expect(a.dialog()).not.toContainText('InactiveAdministrativeCost');
     },
     transferIn: async () => {
+      await a.expectField('Received on', /\d/);
       await a.expectField('From', OTHER);
+      await a.expectField('To', 'Your SudoSOS balance');
       await a.expectField('Description', 'Thanks for the drinks');
     },
     transferOut: async () => {
+      await a.expectField('Sent on', /\d/);
+      await a.expectField('From', 'Your SudoSOS balance');
       await a.expectField('To', OTHER);
       await a.expectField('Description', 'Your share of the pizza');
     },
-    manualCredit: () => a.expectField('Description', 'Opening correction'),
-    manualDebit: () => a.expectField('Description', 'Scenario debt'),
+    manualCredit: async () => {
+      await a.expectField('From', 'Balance correction');
+      await a.expectField('Reason given', 'Opening correction');
+    },
+    manualDebit: async () => {
+      await a.expectField('To', 'Balance correction');
+      await a.expectField('Reason given', 'Scenario debt');
+    },
   };
   await a.signIn(user);
   await a.openActivity();
