@@ -2287,6 +2287,17 @@ export type ContainerSummaryResponse = BaseContainerSummaryResponse & {
     summaries: Array<ContainerSummaryRecord>;
 };
 
+export type TransferTerminalPaymentResponse = {
+    /**
+     * ID of the terminal payment
+     */
+    id: number;
+    /**
+     * ID of the transaction that was paid, if any
+     */
+    transactionId?: number;
+};
+
 export type TransferResponse = BaseResponse & {
     /**
      * Description of the transfer
@@ -2305,6 +2316,9 @@ export type TransferResponse = BaseResponse & {
     waivedFines?: UserFineGroupResponse;
     inactiveAdministrativeCost?: BaseInactiveAdministrativeCostResponse;
     sellerPayout?: SellerPayoutResponse;
+    creditInvoice?: BaseInvoiceResponse;
+    terminalPayment?: TransferTerminalPaymentResponse;
+    paymentRequest?: BasePaymentRequestResponse;
 };
 
 export type PaginatedTransferResponse = {
@@ -2334,6 +2348,8 @@ export type TransferSummaryResponse = {
     waivedFines: TransferAggregateResponse;
     writeOffs: TransferAggregateResponse;
     inactiveAdministrativeCosts: TransferAggregateResponse;
+    terminalPayments: TransferAggregateResponse;
+    paymentRequests: TransferAggregateResponse;
     manualCreations: TransferAggregateResponse;
     manualDeletions: TransferAggregateResponse;
 };
@@ -8065,7 +8081,7 @@ export type GetTransferAggregateData = {
          */
         toId?: number;
         /**
-         * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost
+         * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
          */
         category?: string;
     };
@@ -8161,7 +8177,7 @@ export type GetAllTransfersData = {
          */
         toId?: number;
         /**
-         * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
          */
         category?: string;
         /**

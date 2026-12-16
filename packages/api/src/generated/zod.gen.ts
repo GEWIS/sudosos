@@ -798,6 +798,11 @@ export const zBaseContainerSummaryResponse = z.object({
     amountOfProducts: z.int()
 });
 
+export const zTransferTerminalPaymentResponse = z.object({
+    id: z.int(),
+    transactionId: z.int().optional()
+});
+
 export const zTransferAggregateResponse = z.object({
     total: zDineroObjectResponse,
     count: z.int()
@@ -814,6 +819,8 @@ export const zTransferSummaryResponse = z.object({
     waivedFines: zTransferAggregateResponse,
     writeOffs: zTransferAggregateResponse,
     inactiveAdministrativeCosts: zTransferAggregateResponse,
+    terminalPayments: zTransferAggregateResponse,
+    paymentRequests: zTransferAggregateResponse,
     manualCreations: zTransferAggregateResponse,
     manualDeletions: zTransferAggregateResponse
 });
@@ -1551,7 +1558,10 @@ export const zTransferResponse = zBaseResponse.and(z.object({
     writeOff: zBaseWriteOffResponse.optional(),
     waivedFines: zUserFineGroupResponse.optional(),
     inactiveAdministrativeCost: zBaseInactiveAdministrativeCostResponse.optional(),
-    sellerPayout: zSellerPayoutResponse.optional()
+    sellerPayout: zSellerPayoutResponse.optional(),
+    creditInvoice: zBaseInvoiceResponse.optional(),
+    terminalPayment: zTransferTerminalPaymentResponse.optional(),
+    paymentRequest: zBasePaymentRequestResponse.optional()
 }));
 
 export const zPaginatedTransferResponse = z.object({
