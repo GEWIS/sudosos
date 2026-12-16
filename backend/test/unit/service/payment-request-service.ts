@@ -34,7 +34,11 @@ import DineroTransformer from '../../../src/entity/transformer/dinero-transforme
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import Transfer from '../../../src/entity/transactions/transfer';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import { PaymentRequestSeeder } from '../../seed';
+import StripeWebhookService from '../../../src/service/stripe-webhook-service';
+import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 
 describe('PaymentRequestService', async (): Promise<void> => {
   let ctx: {
@@ -433,6 +437,66 @@ describe('PaymentRequestService', async (): Promise<void> => {
       await ctx.service.cancelPaymentRequest(r, ctx.admin);
       await expect(ctx.service.markFulfilledExternally(r, 'too late', ctx.admin))
         .to.be.rejectedWith(IllegalPaymentRequestTransitionError);
+    });
+  });
+
+  describe('credit transfer link', () => {
+    afterAll(async () => {
+      // Clear both sets of dependants before the listing fixtures replace the requests.
+      await Transfer.createQueryBuilder().delete().where('paymentRequestId IS NOT NULL').execute();
+      await PaymentRequestAttempt.createQueryBuilder().delete().execute();
+    });
+
+    const create = () => ctx.service.createPaymentRequest({
+      for: ctx.member,
+      createdBy: ctx.admin,
+      amount: DineroTransformer.Instance.from(1750),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+
+    async function startAttempt(request: PaymentRequest) {
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_link_${request.id}`,
+        amount: DineroTransformer.Instance.from(1750),
+      } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: request.id, paymentIntentId: intent.id });
+      return intent;
+    }
+
+    const credits = (request: PaymentRequest) => Transfer.findBy({ paymentRequest: { id: request.id } });
+
+    it('links the Stripe credit and marks a pending request paid', async () => {
+      const request = await create();
+      const intent = await startAttempt(request);
+      await new StripeWebhookService().createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED);
+      const [credit] = await credits(request);
+      expect(credit.toId).to.equal(ctx.member.id);
+      expect(credit.amountInclVat.getAmount()).to.equal(1750);
+      expect((await PaymentRequest.findOneByOrFail({ id: request.id })).status).to.equal(PaymentRequestStatus.PAID);
+    });
+
+    it('keeps both credits when Stripe succeeds after external fulfilment', async () => {
+      const request = await create();
+      const intent = await startAttempt(request);
+      await ctx.service.markFulfilledExternally(request, 'Bank transfer', ctx.admin);
+      await new StripeWebhookService().createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED);
+      const linked = await credits(request);
+      expect(linked).to.have.length(2);
+      expect(linked.map((credit) => credit.description)).to.include(intent.stripeId);
+      expect(linked.every((credit) => credit.toId === ctx.member.id && credit.amountInclVat.getAmount() === 1750)).to.be.true;
+      const saved = await PaymentRequest.findOneOrFail({ where: { id: request.id }, relations: { fulfilledBy: true } });
+      expect(saved.fulfilledBy.id).to.equal(ctx.admin.id);
+    });
+
+    it('links a successful Stripe credit even after the request was cancelled', async () => {
+      const request = await create();
+      const intent = await startAttempt(request);
+      await ctx.service.cancelPaymentRequest(request, ctx.admin);
+      await new StripeWebhookService().createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED);
+      const linked = await credits(request);
+      expect(linked).to.have.length(1);
+      expect(linked[0].description).to.equal(intent.stripeId);
+      expect((await PaymentRequest.findOneByOrFail({ id: request.id })).status).to.equal(PaymentRequestStatus.CANCELLED);
     });
   });
 

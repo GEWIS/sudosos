@@ -53,6 +53,7 @@ import TerminalPayment, { TerminalPaymentState } from '../../../src/entity/trans
 import TerminalPaymentService from '../../../src/service/terminal-payment-service';
 import InvoiceService from '../../../src/service/invoice-service';
 import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
+import PaymentRequestService from '../../../src/service/payment-request-service';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 
 describe('TransferService', async (): Promise<void> => {
@@ -748,7 +749,7 @@ describe('TransferService', async (): Promise<void> => {
       expect(summary).to.have.all.keys([
         'total', 'deposits', 'payoutRequests', 'sellerPayouts',
         'invoices', 'creditInvoices', 'fines', 'waivedFines',
-        'writeOffs', 'inactiveAdministrativeCosts', 'terminalPayments', 'manualCreations', 'manualDeletions',
+        'writeOffs', 'inactiveAdministrativeCosts', 'terminalPayments', 'paymentRequests', 'manualCreations', 'manualDeletions',
       ]);
     });
 
@@ -915,6 +916,42 @@ describe('TransferService', async (): Promise<void> => {
       await expect(new TransferService().deleteTransfer(transferId)).to.be.rejectedWith('referenced by another entity');
       const saved = await TerminalPayment.findOneByOrFail({ id: terminalPayment.id });
       expect(saved.transfer!.id).to.equal(transferId);
+    });
+
+    it('getTransfers returns the payment request of its credit', async () => {
+      const member = ctx.users[0];
+      const request = await new PaymentRequestService().createPaymentRequest({
+        for: member,
+        createdBy: member,
+        amount: DineroTransformer.Instance.from(1234),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      await new PaymentRequestService().markFulfilledExternally(request, 'Bank transfer', member);
+      const credit = await Transfer.findOneByOrFail({ paymentRequest: { id: request.id } });
+
+      const [entities] = await new TransferService().getTransfers({ id: credit.id });
+      const records = entities.map((t) => TransferService.asTransferResponse(t));
+      expect(records).to.have.length(1);
+      expect(records[0].paymentRequest!.uuid).to.equal(request.id);
+
+      const filters = { toId: member.id, fromDate: new Date(credit.createdAt.getTime() - 1000) };
+      const manual = await new TransferService().getTransferAggregate({
+        ...filters, category: TransferCategory.MANUAL_CREATION,
+      });
+      const linked = await new TransferService().getTransferAggregate({
+        ...filters, category: TransferCategory.PAYMENT_REQUEST,
+      });
+      expect(manual.count).to.equal(0);
+      expect(linked.count).to.equal(1);
+      const summary = await new TransferService().getTransferSummary(filters);
+      expect(summary.paymentRequests.count).to.equal(1);
+      expect(summary.paymentRequests.total.getAmount()).to.equal(1234);
+      const { total, ...categories } = summary;
+      expect(Object.values(categories).reduce((sum, item) => sum + item.count, 0)).to.equal(total.count);
+      expect(Object.values(categories).reduce((sum, item) => sum + item.total.getAmount(), 0)).to.equal(total.total.getAmount());
+
+      await expect(new TransferService().deleteTransfer(credit.id)).to.be.rejectedWith('referenced by another entity');
+      expect(await Transfer.countBy({ id: credit.id, paymentRequest: { id: request.id } })).to.equal(1);
     });
   });
 });

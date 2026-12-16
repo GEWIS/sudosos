@@ -505,7 +505,7 @@ export default class PaymentRequestService extends WithManager {
       toId: request.for.id,
       description: `${descriptionPrefix}${trimmedReason}`,
       fromId: undefined,
-    });
+    }, request);
 
     request.paidAt = new Date();
     request.fulfilledBy = actor;
@@ -564,7 +564,7 @@ export default class PaymentRequestService extends WithManager {
       toId: request.for.id,
       description: paymentIntent.stripeId,
       fromId: undefined,
-    });
+    }, request);
 
     return this.markPaid(request);
   }

@@ -138,7 +138,7 @@ export default class TransferController extends BaseController {
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
    * @param {integer} fromId.query - Filter transfers from this user ID
    * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, inactiveAdministrativeCost
+   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
    * @return {TransferAggregateResponse} 200 - Aggregate sum and count of matching transfers
    * @return {string} 400 - Validation error
    * @return {string} 500 - Internal server error
@@ -202,6 +202,7 @@ export default class TransferController extends BaseController {
         writeOffs: { total: summary.writeOffs.total.toObject(), count: summary.writeOffs.count },
         inactiveAdministrativeCosts: { total: summary.inactiveAdministrativeCosts.total.toObject(), count: summary.inactiveAdministrativeCosts.count },
         terminalPayments: { total: summary.terminalPayments.total.toObject(), count: summary.terminalPayments.count },
+        paymentRequests: { total: summary.paymentRequests.total.toObject(), count: summary.paymentRequests.count },
         manualCreations: { total: summary.manualCreations.total.toObject(), count: summary.manualCreations.count },
         manualDeletions: { total: summary.manualDeletions.total.toObject(), count: summary.manualDeletions.count },
       });
@@ -221,7 +222,7 @@ export default class TransferController extends BaseController {
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
    * @param {integer} fromId.query - Filter transfers from this user ID
    * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, inactiveAdministrativeCost, manualCreation, manualDeletion
+   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
    * @param {integer} take.query - How many transfers the endpoint should return
    * @param {integer} skip.query - How many transfers should be skipped (for pagination)
    * @return {PaginatedTransferResponse} 200 - All existing transfers
