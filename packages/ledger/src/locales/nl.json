@@ -1,6 +1,7 @@
 {
   "title": "Activiteit",
   "empty": "Nog geen activiteit",
+  "loading": "Activiteit laden",
   "today": "Vandaag",
   "yesterday": "Gisteren",
   "enteredBy": "ingevoerd door {{name}}",

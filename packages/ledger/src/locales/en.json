@@ -1,6 +1,7 @@
 {
   "title": "Activity",
   "empty": "No activity yet",
+  "loading": "Loading activity",
   "today": "Today",
   "yesterday": "Yesterday",
   "enteredBy": "entered by {{name}}",
