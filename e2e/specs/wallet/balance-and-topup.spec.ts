@@ -1,5 +1,5 @@
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
-import { expect } from '@playwright/test';
+import { expect, type Route } from '@playwright/test';
 import { signed } from '../../drivers/activity-drivers';
 import { AppShellDriver } from '../../drivers/app-drivers';
 import {
@@ -409,6 +409,51 @@ test('S12c: a failed preview read can be retried while the balance stays', async
   await expect(w.items()).toHaveCount(1);
   await w.balance(2500);
   await ledger(id, 2500);
+});
+test('S12e: the home page keeps every card in place while the balance and activity load', async ({
+  wallet: w,
+  page,
+}) => {
+  const user = await scenario.arrangeUser({ email, balanceCents: 2500 });
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const hold = async (route: Route) => {
+    await gate;
+    await route.continue();
+  };
+  await page.route('**/balances', hold);
+  await page.route('**/financialmutations?*', hold);
+  await w.open('/login');
+  await w.loginLocally(email, user.credentials.password);
+  const balanceCard = page.getByRole('heading', { name: 'Your balance' }).locator('..');
+  const activityCard = page.getByRole('heading', { name: 'Recent activity' }).locator('..');
+  const topUp = w.button('Top up');
+  const placement = async () => ({
+    balanceHeight: (await balanceCard.boundingBox())?.height,
+    amountY: (await w.tab.getByText('Top-up amount').boundingBox())?.y,
+    topUpY: (await topUp.boundingBox())?.y,
+    activityY: (await activityCard.boundingBox())?.y,
+    firstRowY: (await activityCard.locator('li').first().boundingBox())?.y,
+    firstRowHeight: (await activityCard.locator('li').first().boundingBox())?.height,
+  });
+  await expect(page.getByTestId('balance-skeleton')).toBeVisible();
+  await expect(w.status('Loading balance...')).toBeAttached();
+  await expect(topUp).toBeDisabled();
+  await expect(page.getByTestId('balance')).toHaveCount(0);
+  await expect(page.getByText('\u2014')).toHaveCount(0);
+  await expect(w.items()).toHaveCount(0);
+  await expect(activityCard.locator('li')).toHaveCount(5);
+  await expect(page.getByText('No activity yet')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'See all activity' })).toBeVisible();
+  const loading = await placement();
+  release();
+  await w.balance(2500);
+  await expect(w.items()).toHaveCount(1);
+  await expect(topUp).toBeEnabled();
+  await expect(page.getByTestId('balance-skeleton')).toHaveCount(0);
+  expect(await placement()).toEqual(loading);
 });
 
 test('Read failures keep the last confirmed balance and an interrupted POST is never replayed', async ({
