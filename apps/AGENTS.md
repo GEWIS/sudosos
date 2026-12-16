@@ -39,6 +39,16 @@ pnpm --filter @sudosos/ui storybook
 - Client state: TanStack Router search params for table filters/pagination; small Context hooks for session/POS cart/terminal FSM. No store libraries.
 - Storybook: mandatory for `@sudosos/ui` primitives and complex stateful widgets, not thin CRUD views.
 
+## Writing acceptance scenarios
+
+A maintainer should understand a scenario without opening the test or the Scenario CLI.
+
+- **Give every scenario a plain title** that says what it proves, as a short sentence: `S5c: a top-up is still confirmed after newer credits push it off the list`. Use the same title in the spec, as the Playwright test name, and next to the ID wherever you mention it (PRs, commits, chat). Never cite a bare `S5c`.
+- **Tell it as a short story:** who the user is, what state they start in, what they do, what they see. Use full sentences and the domain terms from `backend/docs/content/general/`.
+- **Write money in euros** (`€20`, `€-8.33`), never in cents (`2000`). Keep cents, CLI flags and API details in the backend-proof column.
+- **Say why it exists** in one clause when the risk isn't obvious, for example "the deposit is no longer among the newest entries, so the wallet must look it up by id".
+- **Explain a test-only trick** where it appears, for example "the credits are made a second later because timestamps have one-second precision".
+
 ## Rule Ledger
 
 Promote any repeated `prose` rule into architecture, types, or `@sudosos/eslint-config` in the same PR and prove it fails on a scratch break. Delete rows once impossible.
@@ -56,5 +66,6 @@ Promote any repeated `prose` rule into architecture, types, or `@sudosos/eslint-
 | Hook files in `hooks/` must be `use*.ts` or `*.pure.ts` | ESLint (`@sudosos/eslint-config`) | Done |
 | No `@ts-ignore`, no `as any`, every `eslint-disable` requires a description | ESLint (`@sudosos/eslint-config`) | Done |
 | Never read legacy `frontend/` when writing specs or feature code | prose | Process / human review |
+| Acceptance scenarios have a plain title and use euros, not cents | prose | Process / human review |
 | Money and POS queries in `packages/api` must use `staleTime: 0` | prose | Unit test in `packages/api` |
 | Every mutation in `packages/api` invalidates all affected domain keys | prose | Domain contract test |
