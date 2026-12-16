@@ -1,9 +1,7 @@
 import { LEDGER_PAGE_SIZE, useLedgerPage, useSession } from '@sudosos/api';
 import {
   describePage,
-  LedgerEntryDetail,
   LedgerList,
-  type LedgerEntry,
   type LedgerKey,
 } from '@sudosos/ledger';
 import {
@@ -11,9 +9,6 @@ import {
   Button,
   Card,
   CardTitle,
-  Dialog,
-  DialogContent,
-  DialogTitle,
   EmptyState,
   Select,
   SelectContent,
@@ -26,7 +21,7 @@ import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-route
 import { useTranslation } from 'react-i18next';
 import { canOpenActivity } from '../../../layouts/route-access.pure';
 import { createFeatureRouteApi } from '../../../route-trees';
-import { ReportPurchaseLink } from '../components/ReportPurchaseLink';
+import { ActivityEntryDialog, type ActivityOrigin } from '../../../components/activity/ActivityEntryDialog';
 import type { ActivityRouter } from '../routes';
 import {
   monthRange,
@@ -38,7 +33,7 @@ import {
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
-    activityOrigin?: { key: LedgerKey; scrollY: number };
+    activityOrigin?: ActivityOrigin;
   }
 }
 
@@ -64,7 +59,6 @@ function Activity({ id }: { id: number }) {
   const router = useRouter();
   const origin = useLocation({ select: (location) => location.state.activityOrigin });
   const activityHeading = useRef<HTMLHeadingElement>(null);
-  const returnTo = useRef<typeof origin>(undefined);
   const { page, fromDate, tillDate, entry } = search;
   const ledger = useLedgerPage(id, { page, fromDate, tillDate });
 
@@ -90,9 +84,6 @@ function Activity({ id }: { id: number }) {
   const entries = ledger.data ? describePage(ledger.data.records, id) : [];
   const pages = pageCount(ledger.data?._pagination.count ?? 0, LEDGER_PAGE_SIZE);
   const pastEnd = ledger.isSuccess && page > pages;
-  const listed = entry
-    ? entries.find((candidate): candidate is LedgerEntry => candidate.key === entry && candidate.kind !== 'unreadable')
-    : undefined;
 
   const selected = !fromDate && !tillDate ? ALL : (monthValue(fromDate, tillDate) ?? CUSTOM);
   const months = recentMonths(new Date(), MONTHS_OFFERED);
@@ -188,39 +179,15 @@ function Activity({ id }: { id: number }) {
           ) : null}
         </div>
       </Card>
-      <Dialog open={entry !== undefined} onOpenChange={(open) => { if (!open) closeEntry(); }}>
-        <DialogContent
-          aria-describedby={undefined}
-          className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-5 sm:p-8"
-          closeLabel={t('close')}
-          closeClassName="top-2 right-2 grid size-11 place-items-center rounded-lg hover:bg-muted active:bg-muted sm:top-4 sm:right-4"
-          onOpenAutoFocus={() => {
-            // The close callback runs after the router has moved to the list.
-            returnTo.current = origin;
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const source = returnTo.current;
-            const row = source && document.querySelector<HTMLElement>(`[data-entry-key="${source.key}"]`);
-            (row ?? activityHeading.current)?.focus({ preventScroll: true });
-            if (source) window.scrollTo(0, source.scrollY);
-            returnTo.current = undefined;
-          }}
-        >
-          {entry ? (
-            <LedgerEntryDetail
-              accountId={id}
-              entry={listed}
-              entryKey={entry}
-              onOpenEntry={openEntry}
-              renderPurchaseAction={(receipt) => (
-                <ReportPurchaseLink email={import.meta.env.WALLET_FINANCIAL_RESPONSIBLE} receipt={receipt} />
-              )}
-              titleAs={DialogTitle}
-            />
-          ) : <DialogTitle className="sr-only">{t('title')}</DialogTitle>}
-        </DialogContent>
-      </Dialog>
+      <ActivityEntryDialog
+        accountId={id}
+        entries={entries}
+        entry={entry}
+        origin={origin}
+        fallbackFocus={activityHeading}
+        onOpenEntry={openEntry}
+        onClose={closeEntry}
+      />
     </>
   );
 }

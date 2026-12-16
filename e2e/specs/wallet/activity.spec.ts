@@ -601,12 +601,17 @@ test('S9 the home preview shows the same rows and links to all activity', async 
   await expect(a.rows()).toHaveCount(6);
   for (const [index, entry] of newest.entries()) await expectRow(a, index, entry);
   await a.open('/');
-  await a.homeRows().first().getByRole('button').click();
-  await expect(page).toHaveURL(new RegExp(`/activity\\?.*entry=${newest[0]!.key}`));
+  const homeUrl = page.url();
+  const firstRow = a.homeRows().first().getByRole('button');
+  await firstRow.focus();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await firstRow.press('Enter');
   await expect(a.detailHeading(LABELS[newest[0]!.kind])).toBeVisible();
+  await expect(page).toHaveURL(homeUrl);
   await a.closeDialog();
-  await expect(page).toHaveURL((url) => url.pathname === '/');
-  await expect(a.homeRows().first().getByRole('button')).toBeFocused();
+  await expect(page).toHaveURL(homeUrl);
+  await expect(firstRow).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
 });
 
 test('S10 an inactive member and an invoice account read their history', async ({ activity: a }) => {

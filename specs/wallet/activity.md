@@ -109,7 +109,7 @@ One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`. Reset the iso
 | S6 | A purchase entered by another member for this member. | The row, detail and email draft say who entered it. The draft matches the active language. | Reads only. |
 | S7 | Open `/activity?entry=transfer-<id>` for an own transfer that is not on page 1; then for another member's transfer; then for a deleted id. | The own one opens on top of page 1. The other two show the same "not found", whether the server said 403 or 404, without showing any data. | `GET /transfers/:id` for the first; nothing is rendered for the others. |
 | S8 | Entries across 3 months. Pick one month. | Only that month's rows, with `fromDate`/`tillDate` in the URL as `[first day, first day of next month)` in the browser's time zone; clear restores all. | Reads only. |
-| S9 | 6 entries. | Home shows the 5 newest with the same labels as `/activity`, and a "See all activity" link opens `/activity`. A home row opens its detail and closing it returns to that row. | Reads only. |
+| S9 | 6 entries. | Home shows the 5 newest with the same labels as `/activity`, and a "See all activity" link opens `/activity`. A home row opens its detail over the wallet home, preserving its URL and scroll position. Closing the dialog returns focus to the row. | Reads only. |
 | S10 | An inactive member and an `INVOICE` account, each with history. | Both read their history. | Reads only. |
 | S11 | Interrupt the list read, then retry. Separately, make the detail read fail; separately, delete a purchase after the list loaded and open it. | A retry control recovers the list. A failed detail shows retry inside the dialog; the list stays. A purchase deleted meanwhile shows "This entry no longer exists". | Reads only. |
 

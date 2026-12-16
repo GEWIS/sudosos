@@ -9,6 +9,7 @@ const hooks = vi.hoisted(() => ({
   session: vi.fn(),
   page: vi.fn(),
   recent: vi.fn(),
+  transaction: vi.fn(),
   navigate: vi.fn(),
   search: vi.fn(),
 }));
@@ -17,6 +18,8 @@ vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
   useSession: hooks.session,
   useLedgerPage: hooks.page,
+  useTransactionDetail: hooks.transaction,
+  useTransferDetail: () => ({}),
   useRecentActivity: hooks.recent,
   useLogout: () => vi.fn(),
   useBalance: () => ({ data: { amount: { amount: 100, currency: 'EUR', precision: 2 } } }),
@@ -75,6 +78,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   session();
+  mock.transaction.mockReturnValue({ data: 'notFound' });
   mock.search.mockReturnValue({ page: 1 });
   mock.page.mockReturnValue({ isSuccess: true, data: { records, _pagination: { count: 21 } } });
   mock.recent.mockReturnValue({ data: { records } });

@@ -240,7 +240,7 @@ export const activitySearchSchema: z.ZodType<{ page: number; fromDate?: string; 
 ### Task C2: Home preview on the shared rows
 
 **Files:**
-- Modify: `apps/wallet/src/features/balance-and-topup/components/Activity.tsx` (use `describePage` + `LedgerList`, `onOpen` navigates to `/activity?entry=<key>`, add a "See all activity" link)
+- Modify: `apps/wallet/src/features/balance-and-topup/components/Activity.tsx` (use `describePage` + `LedgerList`, `onOpen` shows the shared detail dialog over the home page, add a "See all activity" link)
 - Delete: `activityRow` from `apps/wallet/src/features/balance-and-topup/hooks/wallet.pure.ts` and its tests
 - Modify: `specs/wallet/balance-and-topup.md:41` (an unreadable entry shows inline; rows open their detail; "See all activity" link)
 - Modify: `e2e/specs/wallet/balance-and-topup.spec.ts` and its drivers where they assert the whole-card "Activity unavailable" alert for an unreadable record (keep it for a failed read)

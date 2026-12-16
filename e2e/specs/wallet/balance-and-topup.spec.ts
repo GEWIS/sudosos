@@ -386,10 +386,12 @@ test('S12d preview rows open their detail and link to all activity', async ({ wa
   await w.refresh();
   await w.balance(375);
   await expect(w.items().first()).toContainText('Purchase');
+  const homeUrl = page.url();
   await w.items().first().getByRole('button').click();
-  await expect(page).toHaveURL(/\/activity\?.*entry=transaction-\d+/);
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.goBack();
+  await expect(page).toHaveURL(homeUrl);
+  await page.keyboard.press('Escape');
+  await expect(w.items().first().getByRole('button')).toBeFocused();
   await expect(w.tab.getByTestId('balance')).toBeVisible();
   await w.tab.getByRole('link', { name: 'See all activity' }).click();
   await expect(page).toHaveURL(/\/activity(\?|$)/);
