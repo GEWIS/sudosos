@@ -10,7 +10,7 @@
 
 ## 1. User Stories (Parity Checklist)
 
-- [ ] A returning member can sign in with GEWIS Web on a phone without repeating consent, see EUR 10, add EUR 20 and see EUR 30 (`S1`).
+- [ ] A returning member can sign in with GEWIS Web on a phone without repeating consent, see €10, add €20 and see €30 (`S1`).
 - [ ] A local user can top up to the cap without paying twice on a double tap (`S2`).
 - [ ] An inactive user can clear a small debt with a custom amount (`S3`).
 - [ ] The user can correct invalid amounts without losing their input (`S4a`, `S4b`, `S4c`).
@@ -47,62 +47,63 @@ Exclude payment requests, links, public checkout, payouts, terminal payments, ot
 
 ## 4. Acceptance Scenarios
 
-One Playwright test per ID in `e2e/specs/wallet/balance-and-topup.spec.ts`. Reset the isolated Scenario DB per test. Use `NODE_ENV=test`, maintenance off, EUR precision 2, minimum 1000 and cap 15000 cents. Count changes after fixture setup. Use distinct timestamps only when testing the order of activity. Do not delay payments to avoid equal timestamps.
+One Playwright test per ID in `e2e/specs/wallet/balance-and-topup.spec.ts`, named `<ID>: <title>`. Reset the isolated Scenario DB per test. Use `NODE_ENV=test`, maintenance off, two decimals, a €10 minimum top-up and a €150 balance cap. Count changes after fixture setup. Use distinct timestamps only when testing the order of activity. Do not delay payments to avoid equal timestamps.
 
 **Real backend, synthetic providers.** Double outbound Stripe SDK calls deterministically in the backend process and Stripe.js confirmation/return in the browser. Send signed synthetic events for the resulting intent through the real `/v1/stripe/webhook` controller with matching service metadata. Keep signature verification, auth, RBAC, wallet HTTP, services and DB real. No live calls. Wait for committed state, not a 204.
 
-**Every case:** Compare the live balance (`inspect-user --id`, deleted-inclusive inspection for S9) with independent sales + incoming transfers - purchases - outgoing transfers before rebuilding the cache. Then run `BalanceService.updateBalances` and `verify-balances --user-id` to check persisted balances (`inspect-user` in `backend/cli/scenario/users.ts`, `verify-balances` in `backend/cli/scenario/harness.ts`). Assert visible updates without forced reloads.
+**Every case:** Compare the live balance (`inspect-user --id`, deleted-inclusive inspection for S9) with independent sales + incoming transfers - purchases - outgoing transfers before rebuilding the cache. Then run `BalanceService.updateBalances` and `verify-balances --user-id` to check persisted balances (`inspect-user` in `backend/cli/scenario/users.ts`, `verify-balances` in `backend/cli/scenario/harness.ts`). Assert visible updates without forced reloads. The backend-proof columns give amounts in cents, as the database stores them.
 
-### S1: Returning member tops up on a phone, EUR 10 + EUR 20 -> EUR 30
+### S1: A returning member tops up €20 on a phone without consenting again
 
 - **Prior visit (setup only):** POST a test-signed HS512 GEWIS Web token and matching nonce to `/v1/authentication/gewisweb` with a unique positive numeric `sub` as a string and synthetic email. Record the user ID and discard the session. This creates `MemberUser.memberId = Number(sub)`. Email or `--type MEMBER` alone does not create that link (`gewis/controller/gewis-authentication-controller.ts:131-173`, `gewis/gewis.ts:89-141`).
-- **Starting state:** Run `arrange-user --email <same-email> --type MEMBER --balance 1000` without `--skip-tos`. It finds the existing user by email, accepts current terms and funds by transfer (`arrange-user` in `backend/cli/scenario/users.ts`). Verify same ID, active MEMBER, `ACCEPTED`, 1000 cents.
-- **Mobile login:** In a signed-out browser context with a phone viewport (390 x 844), open `/login` and choose GEWIS. Intercept only the external GEWIS page for SSO. Echo the captured fresh nonce in a newly signed token with the same `sub` and email. Visit `/auth/gewisweb/callback#token=...` as in `e2e/specs/wallet/session.spec.ts:487-543`. Assert the real exchange returns the original user, `/` shows EUR 10, no `/tos`, consent prompt or `acceptTos` call. No local login or injected session.
-- **Payment:** Select EUR 20, confirm once and return before any webhook. Show checking, then processing on the processing event, still EUR 10. Deliver success, then replay the same event. Show EUR 30 and one matching posted top-up in place.
+- **Starting state:** Run `arrange-user --email <same-email> --type MEMBER --balance 1000` without `--skip-tos`. It finds the existing user by email, accepts current terms and funds €10 by transfer (`arrange-user` in `backend/cli/scenario/users.ts`). Verify same ID, active MEMBER, `ACCEPTED`, 1000 cents.
+- **Mobile login:** In a signed-out browser context with a phone viewport (390 x 844), open `/login` and choose GEWIS. Intercept only the external GEWIS page for SSO. Echo the captured fresh nonce in a newly signed token with the same `sub` and email. Visit `/auth/gewisweb/callback#token=...` as in `e2e/specs/wallet/session.spec.ts:487-543`. Assert the real exchange returns the original user, `/` shows €10, no `/tos`, consent prompt or `acceptTos` call. No local login or injected session.
+- **Payment:** Select €20, confirm once and return before any webhook. Show checking, then processing on the processing event, still €10. Deliver success, then replay the same event. Show €30 and one matching posted top-up in place.
 - **Proof:** One deposit POST, one intent, one deposit to this member. No early credit. Verify `SUCCEEDED` and exactly one new linked void -> member transfer of 2000 cents with description equal to `stripeId`. The lookup, activity and DB identify the same transfer. Assert the live balance before any cache rebuild (BE-balance-cursor). Live and recomputed balances are 3000 cents.
 
 ### Local login and amounts
 
-For S2 onward, use `arrange-user --email wallet@example.test --type LOCAL_USER --balance 0` and local sign-in with current terms accepted unless specified. Amounts below are cents unless labeled EUR. Each row is independent.
+From S2 on, the user is a local user (`arrange-user --email wallet@example.test --type LOCAL_USER --balance 0`) who signs in with a password and has accepted the current terms, unless the story says otherwise. Each scenario starts fresh.
 
-| ID | Setup and action | Visible result | Backend proof |
+| Scenario | Story | What the user sees | Backend proof |
 |---|---|---|---|
-| S2 | Start at 14000. Double tap EUR 10 submit, confirm once, deliver processing then success. | One checkout, EUR 140 pending, EUR 150 posted. | One POST, intent and deposit, one linked 1000 credit. |
-| S3 | `--inactive --balance -833`, current fines included, `inactiveNotificationSend` set. Enter Dutch `8,33` in the amount field. Confirm, deliver direct success. | Shortcut agrees. EUR -8.33 becomes zero. | One 833 credit. Still inactive, `currentFines` cleared, warning flag reset. Use local login: GEWIS Web can reactivate linked members. |
-| S4a | At -833 try blank, zero, negative and three decimals. | Inline errors, input retained. | No POST. |
-| S4b | At -833 submit EUR 8.32. | Too low, editable amount, refreshed balance. | 422, still -833, no intent or deposit. |
-| S4c | At -833 submit EUR 158.34. | Too high, editable amount, refreshed balance. | 422, still -833, no intent or deposit. |
+| **S2: A double tap near the cap pays only once** | The user has €140 and taps the €10 top-up button twice before the checkout opens. They confirm once. The payment is processing, then succeeds. | One checkout. €140 with €10 pending, then €150. | One POST, one intent, one deposit, one linked 1000 credit. |
+| **S3: An inactive member clears a small debt with a Dutch amount** | The user is inactive, owes €8.33 including current fines, and was warned about it (`--inactive --balance -833`, `inactiveNotificationSend` set). They type `8,33` in Dutch, confirm, and the payment succeeds straight away. | The pay-off shortcut shows the same amount. The balance goes from €-8.33 to €0. | One 833 credit. Still inactive, `currentFines` cleared, warning flag reset. Uses local login because GEWIS Web login can reactivate a linked member. |
+| **S4a: Invalid amounts show an error and keep what the user typed** | At €-8.33 the user tries an empty amount, zero, a negative amount and three decimals. | An error under the field each time. The typed value stays. | No POST. |
+| **S4b: The server refuses an amount that does not clear the debt** | At €-8.33 the user submits €8.32. | "Too low", the amount stays editable, and the balance is reloaded. | 422, still -833, no intent or deposit. |
+| **S4c: The server refuses an amount that would pass the €150 cap** | At €-8.33 the user submits €158.34. | "Too high", the amount stays editable, and the balance is reloaded. | 422, still -833, no intent or deposit. |
 
 ### Returns and recovery
 
-Start with one own EUR 20 attempt at zero. No return or refresh starts a payment. S5 and S6 use the required own-deposit lookup in section 6.
+Each story starts with the user at €0 and one €20 top-up of their own already started. Returning to the wallet or reloading never starts a new payment. S5 and S6 confirm the payment through the user's own deposit lookup in section 6.
 
-| ID | Action | Visible result | Backend proof |
+| Scenario | Story | What the user sees | Backend proof |
 |---|---|---|---|
-| S5a | Return with a success hint but no event. Advance the test clock to 60 seconds and check manually. | Unconfirmed, not failed or paid. Offer refresh and support guidance. | Automatic checks stop at 60 seconds. Manual refresh reads status only. No transfer, zero. |
-| S5b | While processing add an unrelated 2000 credit, then deliver success. | EUR 20 with this payment pending, then EUR 40 confirmed. | Two credits, only one linked. |
-| S5c | Settle before return. Add five later 100 credits, then return. | EUR 25 and confirmed EUR 20 even with only newer credits visible. | Neither list includes the deposit. Lookup returns its linked transfer. |
-| S6a | Deliver PROCESSING -> FAILED, reopen the deposit return URL. | Show failure for this deposit, not pending. Never retry automatically. | Both states stored. Own lookup confirms failure. Zero credit. |
-| S6b | Deliver PROCESSING -> CANCELLED, reopen the deposit return URL. | Show cancellation for this deposit, not pending. | Both states stored. Own lookup confirms cancellation. Zero credit. |
-| S6c | After confirmed failure explicitly start a new EUR 20 payment and succeed. | Only the new payment posts. | Two distinct intents, one credit linked to the second. |
-| S6d | Interrupt the processing list read while processing. Restore it and retry the read. | Keep zero visible and separate top-ups available. Show check unavailable, then pending. | Real retry returns one processing deposit, no new POST or credit. |
-| S6e | Start the first deposit in another session and deliver PROCESSING. Explicitly start and settle a separate EUR 10 top-up here. | The first stays pending. The second posts once. Balance EUR 10. | Two intents, one new POST in this wallet. One credit for 1000, none for the first. |
+| **S5a: A payment that never confirms stops being checked after 60 seconds** | The user comes back with Stripe's "success" hint, but no confirmation arrives. After 60 seconds they check by hand. | "Not confirmed yet", never "failed" or "paid", with a refresh button and support guidance. | Automatic checks stop at 60 seconds. The manual check only reads the status. No transfer, balance 0. |
+| **S5b: Unrelated money arriving does not confirm this payment** | While the payment is processing, someone sends the user €20. Then the payment succeeds. | €20 with this payment still pending, then €40 with it confirmed. | Two credits, only one linked to the deposit. |
+| **S5c: A top-up is still confirmed after newer credits push it off the list** | The payment succeeds before the user comes back. Then five €1 credits arrive. The user returns to the wallet. | €25, and the €20 payment confirmed, even though recent activity only shows the five newer credits. | Neither list includes the deposit, so the wallet must look it up by id. The lookup returns its linked transfer. |
+| **S6a: A failed payment shows as failed, not pending** | The payment is processing, then fails. The user opens the return link again. | "Payment failed" for this payment. Nothing is retried automatically. | Both states stored. The user's own lookup confirms the failure. No credit. |
+| **S6b: A cancelled payment shows as cancelled, not pending** | The payment is processing, then cancelled. The user opens the return link again. | "Payment cancelled" for this payment. | Both states stored. The user's own lookup confirms the cancellation. No credit. |
+| **S6c: A new top-up after a failed one is credited once** | After the failure is confirmed, the user deliberately starts a new €20 payment, which succeeds. | Only the new payment is added. | Two separate intents, one credit linked to the second. |
+| **S6d: An interrupted status check can be retried without paying again** | While the payment is processing, loading the list of processing payments fails. The connection comes back and the user retries. | €0 stays visible and a separate top-up stays possible. "Check unavailable", then "pending". | The retry returns the one processing deposit. No new POST or credit. |
+| **S6e: A second top-up while the first is processing is credited once** | The first payment was started in another session and is processing. Here the user deliberately starts and completes a separate €10 top-up. | The first stays pending. The second is added once. Balance €10. | Two intents, one new POST from this wallet. One 1000 credit, none for the first. |
 
 ### Access and activity
 
-| ID | Setup and action | Visible result | Backend proof |
+| Scenario | Story | What the user sees | Backend proof |
 |---|---|---|---|
-| S7 | `LOCAL_ADMIN` at 2500 opens home. Probe valid deposit separately. | EUR 25 and own activity, no top-up. Session remains valid. | No UI POST. Probe 403, no deposit. |
-| S8a | Signed out, `--skip-tos --balance 123`. Return with synthetic Stripe parameters and unknown ID. Log in, accept and refresh. | Login -> terms -> EUR 1.23. Only lookup ID survives cleanup in `next`. No receipt. | No slice calls before explicit refresh. One acceptance, no financial writes. |
-| S8b | A settles EUR 20, signs out. Follow A's return URL and sign in as B at zero. | Only B's zero balance. No flash of A's data or receipt. | Foreign and unknown IDs indistinguishable. A retains one credit, B none. |
-| S9 | At zero without an intent, `delete-user --email wallet@example.test` after login. Refresh. | Signed out, private data cleared. | Invalid-token 403, no financial writes. Closure race separate (N3). |
-| S10a | After config loads, turn maintenance on, revisit, then restore service. | Notice, no checkout even from cache, fresh data on recovery. | Ordinary protected reads during maintenance return 503. No deposit. |
-| S10b | Signed-in override admin revisits during maintenance. Probe config, then restore service. | Banner and balance, no checkout. | Balance succeeds, public config 503 even with override. |
-| S10c | Start EUR 20 before maintenance. During maintenance deliver signed success, then redeliver after recovery and replay. | No checkout during maintenance. After recovery, EUR 20 and one receipt. | Webhook returns 503 without a credit, then 204 on redelivery and replay. Exactly one linked transfer. |
-| S11 | Start server without Stripe settings. Open home and retry. | Balance and preview work, top-up unavailable, still signed in. | Stripe routes absent, processing route mounted. No POST. Do not assume a missing-route status. |
-| S12a | Open an empty wallet with unrelated activity on another account. | Zero and empty preview. | Empty own page, no writes. |
-| S12b | Refresh after five incoming 100 transfers then a 125 purchase. | EUR 3.75, purchase first then four credits. On desktop, activity sits right of the balance; on a phone, below it. | Five of six own records. Only fixture writes. |
-| S12c | At 2500 interrupt preview read, then retry. | EUR 25 stays visible. Activity recovers. | Own page returns setup credit. No new writes. |
+| **S7: An account without top-up rights sees its balance but cannot top up** | A `LOCAL_ADMIN` with €25 opens the home page. Separately, the test tries to create a deposit with their session. | €25 and their own activity, no top-up. They stay signed in. | No POST from the UI. The probe gets 403 and creates no deposit. |
+| **S8a: Coming back from Stripe signed out leads through login and terms and leaks nothing** | The user is signed out, has not accepted the terms, and has €1.23 (`--skip-tos --balance 123`). They return from Stripe with made-up parameters and an unknown payment id. They sign in, accept the terms and refresh. | Login, then terms, then €1.23. Only the lookup id survives the URL cleanup in `next`. No receipt. | No calls from this slice before the explicit refresh. One terms acceptance, no money moves. |
+| **S8b: Someone else's return link shows nothing of the first account** | User A completes a €20 top-up and signs out. On the same browser, A's return link is opened and user B, at €0, signs in. | Only B's €0. A's balance or receipt never appears, not even briefly. | A foreign payment id and an unknown one get the same answer. A keeps one credit, B none. |
+| **S9: A deleted account is signed out on refresh** | At €0 and with no payment started, the account is deleted after login (`delete-user --email wallet@example.test`). The user refreshes. | Signed out, private data cleared. | 403 for the invalid token, no money moves. A deletion during a payment is out of scope (N3). |
+| **S10a: Maintenance hides top-up and the wallet recovers afterwards** | After the Stripe config has loaded, maintenance starts. The user opens the wallet again, then maintenance ends. | A maintenance notice and no checkout, even from cached data. Fresh data once maintenance ends. | Normal protected reads return 503 during maintenance. No deposit. |
+| **S10b: An admin who may bypass maintenance still cannot top up during it** | A signed-in admin who may use SudoSOS during maintenance opens the wallet again. The test asks for the Stripe config, then maintenance ends. | The maintenance banner and their balance, no checkout. | The balance loads. The public Stripe config returns 503, even with the bypass. |
+| **S10c: A payment confirmed during maintenance is credited once afterwards** | The user starts €20 before maintenance. During maintenance Stripe reports success. After maintenance Stripe sends it again, and once more. | No checkout during maintenance. Afterwards €20 and one receipt. | The webhook returns 503 without a credit, then 204 for the redelivery and the replay. Exactly one linked transfer. |
+| **S11: Without Stripe settings the wallet works but top-up is unavailable** | The server starts without Stripe settings. The user opens the home page and retries. | Balance and preview work. Top-up shows as unavailable. They stay signed in. | Stripe routes absent, processing route present. No POST. Do not assume a status code for the missing route. |
+| **S12a: An empty wallet shows €0 and an empty preview** | The user has no activity. Another account does. | €0 and an empty preview. | An empty page of own activity, no writes. |
+| **S12b: The preview shows the newest entries first** | The user receives five €1 transfers, then buys something for €1.25, then refreshes. | €3.75, the purchase first, then four of the credits. On desktop the activity sits right of the balance; on a phone, below it. | The preview reads five of the six records. Only fixture writes. |
+| **S12c: A failed preview read can be retried while the balance stays** | At €25 the preview fails to load. The user retries. | €25 stays visible. The activity loads on retry. | Own activity returns the setup credit. No new writes. |
+| **S12d: Preview rows open their detail and link to all activity** | The user has €3.75 after a purchase and opens the home page. They open the purchase, close it, and follow "See all activity". | The detail opens over the home page without changing the address. Closing it puts focus back on the row. The link opens `/activity` with no detail open. | Reads only. |
 
 ## 5. Maintainer sign-off (2026-12-14)
 

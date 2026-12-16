@@ -15,7 +15,7 @@ import { getWithToken } from '../../drivers/session-drivers';
 import { loginLocalViaApi, runScenario, scenario } from '../../fixtures/scenario';
 import { test } from '../../fixtures/wallet';
 
-test('S1 returning GEWIS member on a phone', async ({ wallet: w, page }) => {
+test('S1: a returning member tops up €20 on a phone without consenting again', async ({ wallet: w, page }) => {
   const sub = String(randomInt(900000, 999999));
   const member = `member-${sub}@example.test`;
   function sign(nonce: string) {
@@ -84,7 +84,7 @@ test('S1 returning GEWIS member on a phone', async ({ wallet: w, page }) => {
   await new AppShellDriver(page).saveProofScreenshot('wallet-posted.png');
 });
 
-test('S2 double tap at cap', async ({ wallet: w }) => {
+test('S2: a double tap near the cap pays only once', async ({ wallet: w }) => {
   const id = await w.login(14000);
   const a = await w.start(1000, true);
   await deliver(a, 'processing');
@@ -93,7 +93,7 @@ test('S2 double tap at cap', async ({ wallet: w }) => {
   await deliver(a);
   await w.settle(id, a, 15000, 1000, [2, 3]);
 });
-test('S3 inactive, exact debt and fine', async ({ wallet: w }) => {
+test('S3: an inactive member clears a small debt with a Dutch amount', async ({ wallet: w }) => {
   const id = await w.login(-833, 'LOCAL_USER', '--inactive', '--with-fine');
   expect(await ledger(id, -833)).toMatchObject({ active: false, warned: true, fined: true });
   await expect(w.amount()).toHaveValue('8.33');
@@ -111,7 +111,7 @@ test('S3 inactive, exact debt and fine', async ({ wallet: w }) => {
     fined: false,
   });
 });
-test('S4a editable invalid input', async ({ wallet: w }) => {
+test('S4a: invalid amounts show an error and keep what the user typed', async ({ wallet: w }) => {
   const id = await w.login(-833);
   await w.custom('');
   for (const value of ['', '0', '-2', '1.011']) {
@@ -127,10 +127,10 @@ test('S4a editable invalid input', async ({ wallet: w }) => {
   await ledger(id, -833);
 });
 for (const [name, amount, error] of [
-  ['S4b', '8.32', /too low/],
-  ['S4c', '158.34', /too high/],
+  ['S4b: the server refuses an amount that does not clear the debt', '8.32', /too low/],
+  ['S4c: the server refuses an amount that would pass the €150 cap', '158.34', /too high/],
 ] as const) {
-  test(`${name} server limits`, async ({ wallet: w }) => {
+  test(name, async ({ wallet: w }) => {
     const id = await w.login(-833);
     await w.custom(amount);
     w.expectedPosts++;
@@ -143,7 +143,7 @@ for (const [name, amount, error] of [
     await ledger(id, -833);
   });
 }
-test('S5a deadline does not restart', async ({ wallet: w, page }) => {
+test('S5a: a payment that never confirms stops being checked after 60 seconds', async ({ wallet: w, page }) => {
   await page.clock.install();
   const id = await w.login();
   const panel = page.getByRole('heading', { name: 'Your balance' }).locator('..');
@@ -167,7 +167,7 @@ test('S5a deadline does not restart', async ({ wallet: w, page }) => {
   expect(checks()).toBe(count + 1);
   await ledger(id, 0, 1);
 });
-test('S5b unrelated credit', async ({ wallet: w }) => {
+test('S5b: unrelated money arriving does not confirm this payment', async ({ wallet: w }) => {
   const id = await w.login();
   const a = await w.start();
   await deliver(a, 'processing');
@@ -179,7 +179,7 @@ test('S5b unrelated credit', async ({ wallet: w }) => {
   await deliver(a);
   expect((await w.settle(id, a, 4000, 2000, [2, 3])).credits).toBe(2);
 });
-test('S5c older receipt', async ({ wallet: w }) => {
+test('S5c: a top-up is still confirmed after newer credits push it off the list', async ({ wallet: w }) => {
   const id = await w.login();
   const a = await w.create();
   await deliver(a);
@@ -190,11 +190,11 @@ test('S5c older receipt', async ({ wallet: w }) => {
   await expect(w.items().filter({ hasText: signed(2000) })).toHaveCount(0);
 });
 for (const [name, event, label, state] of [
-  ['S6a', 'payment_failed', 'Payment failed', 4],
-  ['S6b', 'canceled', 'Payment cancelled', 5],
-  ['S6c', 'payment_failed', 'Payment failed', 4],
+  ['S6a: a failed payment shows as failed, not pending', 'payment_failed', 'Payment failed', 4],
+  ['S6b: a cancelled payment shows as cancelled, not pending', 'canceled', 'Payment cancelled', 5],
+  ['S6c: a new top-up after a failed one is credited once', 'payment_failed', 'Payment failed', 4],
 ] as const) {
-  test(`${name} ${label}`, async ({ wallet: w }) => {
+  test(name, async ({ wallet: w }) => {
     const id = await w.login();
     const a = await w.start();
     await deliver(a, 'processing');
@@ -202,7 +202,7 @@ for (const [name, event, label, state] of [
     await w.open(`/?depositId=${a.id}`);
     await expect(w.status(label)).toBeVisible();
     await expect(w.status(/Processing/)).toHaveCount(0);
-    if (name === 'S6c') {
+    if (name.startsWith('S6c')) {
       const b = await w.start();
       expect(b.stripeId).not.toBe(a.stripeId);
       await deliver(b);
@@ -210,7 +210,7 @@ for (const [name, event, label, state] of [
     } else expect((await ledger(id, 0, 1)).deposits[0]?.states).toEqual([2, state]);
   });
 }
-test('S6d processing list interruption', async ({ wallet: w, page }) => {
+test('S6d: an interrupted status check can be retried without paying again', async ({ wallet: w, page }) => {
   const id = await w.login();
   const a = await w.create();
   await deliver(a, 'processing');
@@ -226,7 +226,7 @@ test('S6d processing list interruption', async ({ wallet: w, page }) => {
   await expect(w.status(/Processing/)).toBeVisible();
   await ledger(id, 0, 1);
 });
-test('S6e separate checkout', async ({ wallet: w, page }) => {
+test('S6e: a second top-up while the first is processing is credited once', async ({ wallet: w, page }) => {
   const id = await w.login();
   const auth = await loginLocalViaApi(email, 'scenario123');
   const res = await page.request.post(`${backendUrl}/stripe/deposit`, {
@@ -242,7 +242,7 @@ test('S6e separate checkout', async ({ wallet: w, page }) => {
   await w.settle(id, a, 1000, 1000, [3], 2);
   await expect(w.status(/Processing/)).toContainText(money(2000));
 });
-test('S7 read only', async ({ wallet: w, page }) => {
+test('S7: an account without top-up rights sees its balance but cannot top up', async ({ wallet: w, page }) => {
   const id = await w.login(2500, 'LOCAL_ADMIN');
   await expect(w.items()).toHaveCount(1);
   await expect(w.button('Top up')).toHaveCount(0);
@@ -257,7 +257,7 @@ test('S7 read only', async ({ wallet: w, page }) => {
   await w.balance(2500);
   await ledger(id, 2500);
 });
-test('S8a scrub before login and terms', async ({ wallet: w }) => {
+test('S8a: coming back from Stripe signed out leads through login and terms and leaks nothing', async ({ wallet: w }) => {
   const a = await scenario.arrangeUser({ email, balanceCents: 123, skipTos: true });
   await w.open(
     '/?depositId=99999&payment_intent=ignored&payment_intent_client_secret=synthetic&redirect_status=succeeded',
@@ -279,7 +279,7 @@ test('S8a scrub before login and terms', async ({ wallet: w }) => {
   await expect(w.status(/Top-up confirmed/)).toHaveCount(0);
   await ledger(a.user.id, 123);
 });
-test('S8b different recipient', async ({ wallet: w }) => {
+test("S8b: someone else's return link shows nothing of the first account", async ({ wallet: w }) => {
   const id = await w.login();
   const a = await w.start();
   await deliver(a);
@@ -297,7 +297,7 @@ test('S8b different recipient', async ({ wallet: w }) => {
     );
   expect((await ledger(b.user.id, 0, 0, 1)).credits).toBe(0);
 });
-test('S9 deleted', async ({ wallet: w }) => {
+test('S9: a deleted account is signed out on refresh', async ({ wallet: w }) => {
   const id = await w.login();
   await scenario.deleteUser(email);
   const denied = w.tab.waitForResponse('**/balances');
@@ -308,7 +308,10 @@ test('S9 deleted', async ({ wallet: w }) => {
   await ledger(id, 0);
 });
 for (const override of [false, true])
-  test(`${override ? 'S10b' : 'S10a'} maintenance`, async ({ wallet: w }) => {
+  test(
+    override
+      ? 'S10b: an admin who may bypass maintenance still cannot top up during it'
+      : 'S10a: maintenance hides top-up and the wallet recovers afterwards', async ({ wallet: w }) => {
     const id = await w.login(0, override ? 'LOCAL_ADMIN' : 'LOCAL_USER');
     if (!override) await expect(w.button('Top up')).toBeEnabled();
     const token = (await w.storedToken()) ?? '';
@@ -322,7 +325,7 @@ for (const override of [false, true])
     await w.balance(0);
     await ledger(id, 0);
   });
-test('S10c webhook redelivery', async ({ wallet: w }) => {
+test('S10c: a payment confirmed during maintenance is credited once afterwards', async ({ wallet: w }) => {
   const id = await w.login();
   const a = await w.start();
   await w.maintenance(async () => {
@@ -333,7 +336,7 @@ test('S10c webhook redelivery', async ({ wallet: w }) => {
   await deliver(a);
   await w.settle(id, a, 2000, 2000, [3]);
 });
-test('S11 missing Stripe configuration', async ({ wallet: w, page }) => {
+test('S11: without Stripe settings the wallet works but top-up is unavailable', async ({ wallet: w, page }) => {
   await page.route('**/api/v1/**', async (route) => {
     const url = route
       .request()
@@ -349,13 +352,13 @@ test('S11 missing Stripe configuration', async ({ wallet: w, page }) => {
   expect(w.requests).toContain(`GET /users/${id}/deposits`);
   await ledger(id, 0);
 });
-test('S12a empty own preview', async ({ wallet: w }) => {
+test('S12a: an empty wallet shows €0 and an empty preview', async ({ wallet: w }) => {
   await scenario.arrangeUser({ email: 'other@example.test', balanceCents: 1000 });
   const id = await w.login();
   await expect(w.tab.getByText('No activity yet')).toBeVisible();
   await ledger(id, 0);
 });
-test('S12b preview order', async ({ wallet: w, page }) => {
+test('S12b: the preview shows the newest entries first', async ({ wallet: w, page }) => {
   const id = await w.login();
   const sale = await runScenario<{ seller: number; subtotal: number }>([
     'wallet-activity',
@@ -380,7 +383,7 @@ test('S12b preview order', async ({ wallet: w, page }) => {
   expect(phoneList!.y).toBeGreaterThan(phoneBalance!.y + phoneBalance!.height);
   await ledger(id, 375);
 });
-test('S12d preview rows open their detail and link to all activity', async ({ wallet: w, page }) => {
+test('S12d: preview rows open their detail and link to all activity', async ({ wallet: w, page }) => {
   const id = await w.login();
   await runScenario(['wallet-activity', '--id', String(id), '--purchase']);
   await w.refresh();
@@ -397,7 +400,7 @@ test('S12d preview rows open their detail and link to all activity', async ({ wa
   await expect(page).toHaveURL(/\/activity(\?|$)/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
-test('S12c preview retry', async ({ wallet: w, page }) => {
+test('S12c: a failed preview read can be retried while the balance stays', async ({ wallet: w, page }) => {
   await page.route('**/financialmutations?*', (r) => r.abort());
   const id = await w.login(2500);
   await expect(w.errorAlert()).toContainText('Activity unavailable');
