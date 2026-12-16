@@ -15,7 +15,6 @@ import {
   DialogContent,
   DialogTitle,
   EmptyState,
-  PageHeader,
   Select,
   SelectContent,
   SelectItem,
@@ -64,7 +63,7 @@ function Activity({ id }: { id: number }) {
   const navigate = useNavigate();
   const router = useRouter();
   const origin = useLocation({ select: (location) => location.state.activityOrigin });
-  const listHeading = useRef<HTMLHeadingElement>(null);
+  const activityHeading = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<typeof origin>(undefined);
   const { page, fromDate, tillDate, entry } = search;
   const ledger = useLedgerPage(id, { page, fromDate, tillDate });
@@ -110,18 +109,18 @@ function Activity({ id }: { id: number }) {
   };
 
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[30rem] gap-4 sm:gap-5 lg:mx-0 lg:max-w-3xl">
-      <PageHeader className="[&_h1]:font-medium" title={t('title')} />
-      <Card className="min-w-0 p-5 sm:p-8">
-        <section aria-labelledby="activity-list" className="grid gap-4 sm:gap-5">
+    <>
+      <Card role="region" aria-labelledby="activity-title" className="mx-auto w-full min-w-0 max-w-3xl p-5 sm:p-8">
+        <div className="grid gap-4 sm:gap-5">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border pb-3 sm:pb-4">
             <CardTitle
-              id="activity-list"
-              ref={listHeading}
+              level={1}
+              id="activity-title"
+              ref={activityHeading}
               tabIndex={-1}
               className="min-w-0 rounded-sm wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
             >
-              {t('listLabel')}
+              {t('title')}
             </CardTitle>
             <div className="flex min-w-0 items-center gap-2 max-[22rem]:w-full">
               <label className="text-sm text-muted-foreground" htmlFor="activity-period" id="activity-range">
@@ -174,7 +173,7 @@ function Activity({ id }: { id: number }) {
             />
           ) : null}
           {ledger.isSuccess && !pastEnd ? (
-            <LedgerList entries={entries} label={t('listLabel')} onOpen={openEntry} />
+            <LedgerList entries={entries} dayHeadingLevel={2} onOpen={openEntry} />
           ) : null}
           {ledger.isSuccess && !pastEnd && pages > 1 ? (
             <nav aria-label={t('pagination')} className="flex items-center justify-between gap-2 border-t border-border pt-4">
@@ -187,7 +186,7 @@ function Activity({ id }: { id: number }) {
               </Button>
             </nav>
           ) : null}
-        </section>
+        </div>
       </Card>
       <Dialog open={entry !== undefined} onOpenChange={(open) => { if (!open) closeEntry(); }}>
         <DialogContent
@@ -203,7 +202,7 @@ function Activity({ id }: { id: number }) {
             event.preventDefault();
             const source = returnTo.current;
             const row = source && document.querySelector<HTMLElement>(`[data-entry-key="${source.key}"]`);
-            (row ?? listHeading.current)?.focus({ preventScroll: true });
+            (row ?? activityHeading.current)?.focus({ preventScroll: true });
             if (source) window.scrollTo(0, source.scrollY);
             returnTo.current = undefined;
           }}
@@ -222,6 +221,6 @@ function Activity({ id }: { id: number }) {
           ) : <DialogTitle className="sr-only">{t('title')}</DialogTitle>}
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

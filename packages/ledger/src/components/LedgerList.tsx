@@ -10,15 +10,17 @@ export interface LedgerListProps {
   onOpen?: (key: LedgerKey) => void;
   /** Group rows under day headings. Defaults to true. */
   grouped?: boolean;
-  /** Accessible name of the list. */
-  label: string;
+  /** Level for day headings in the surrounding page. Defaults to 3. */
+  dayHeadingLevel?: 2 | 3 | 4 | 5 | 6;
+  /** Accessible name when the surrounding content does not already identify the list. */
+  label?: string;
   /** The moment "today" is measured from. Defaults to the current time. */
   now?: Date;
   /** Time zone for day boundaries. Defaults to the runtime's zone. */
   timeZone?: string;
 }
 
-export function LedgerList({ entries, onOpen, grouped = true, label, now, timeZone }: LedgerListProps) {
+export function LedgerList({ entries, onOpen, grouped = true, dayHeadingLevel = 3, label, now, timeZone }: LedgerListProps) {
   const t = useLedgerTranslation();
   const { i18n } = useTranslation();
 
@@ -35,8 +37,9 @@ export function LedgerList({ entries, onOpen, grouped = true, label, now, timeZo
   }
 
   const groups = groupByDay(entries, now ?? new Date(), timeZone);
+  const DayHeading = `h${dayHeadingLevel}` as const;
   return (
-    <div role="group" aria-label={label} className="grid gap-4">
+    <div role={label ? 'group' : undefined} aria-label={label} className="grid gap-4">
       {groups.map((group) => {
         const heading =
           group.label === 'today'
@@ -51,7 +54,7 @@ export function LedgerList({ entries, onOpen, grouped = true, label, now, timeZo
         return (
           <section key={`${group.day}-${group.entries[0]?.key}`} className="grid gap-1 border-t border-border pt-4 first:border-t-0 first:pt-0">
             {heading === undefined ? null : (
-              <h3 className="text-sm font-semibold leading-snug text-foreground wrap-anywhere">{heading}</h3>
+              <DayHeading className="text-sm font-semibold leading-snug text-foreground wrap-anywhere">{heading}</DayHeading>
             )}
             <ul className="divide-y divide-border">
               {group.entries.map((entry) => (

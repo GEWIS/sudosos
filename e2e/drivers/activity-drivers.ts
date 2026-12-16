@@ -120,13 +120,13 @@ export class ActivityDriver extends WalletSessionDriver {
     await this.open(`/activity${search}`);
   }
 
-  /** The history list. `includeHidden` also finds it behind an open dialog. */
-  list(includeHidden = false) {
-    return this.tab.getByRole('group', { name: 'Account history', includeHidden });
+  /** The activity card. `includeHidden` also finds it behind an open dialog. */
+  card(includeHidden = false) {
+    return this.tab.getByRole('region', { name: 'Activity', exact: true, includeHidden });
   }
 
   rows(includeHidden = false) {
-    return this.list(includeHidden).getByRole('listitem', { includeHidden });
+    return this.card(includeHidden).getByRole('listitem', { includeHidden });
   }
 
   row(kind: LedgerKind, cents: number) {
@@ -134,7 +134,7 @@ export class ActivityDriver extends WalletSessionDriver {
   }
 
   dayHeadings() {
-    return this.list().getByRole('heading', { level: 3 });
+    return this.card().getByRole('heading', { level: 2 });
   }
 
   pages() {

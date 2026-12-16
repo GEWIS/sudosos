@@ -74,7 +74,12 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   expect(entries.map((e) => e.kind)).toEqual(['purchase', 'topUp', 'purchase', 'topUp', 'purchase']);
   await a.signIn(user);
   await page.clock.setFixedTime(new Date());
+  await page.setViewportSize({ width: 1280, height: 720 });
   await a.openActivity();
+  const pageHeading = page.getByRole('main').getByRole('heading', { level: 1 });
+  await expect(pageHeading).toHaveCount(1);
+  await expect(pageHeading).toHaveText('Activity');
+  await expect(a.card().getByRole('heading', { level: 1 })).toHaveText('Activity');
   const dayLabels = await page.evaluate((timestamps) => {
     const today = new Date().toDateString();
     return [...new Set(timestamps.map((ts) => new Date(ts).toDateString() === today ? 'Today' : 'Yesterday'))];
@@ -86,6 +91,24 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   const row = await a.rows().first().boundingBox();
   const amount = await a.rows().first().getByText(signed(entries[4]!.cents)).boundingBox();
   expect(Math.abs(row!.x + row!.width - (amount!.x + amount!.width))).toBeLessThan(2);
+
+  const desktopCard = (await a.card().boundingBox())!;
+  expect(desktopCard.width).toBe(768);
+  expect(desktopCard.x).toBe(256);
+  await page.setViewportSize({ width: 800, height: 720 });
+  const tabletCard = (await a.card().boundingBox())!;
+  expect(tabletCard.width).toBe(752);
+  expect(tabletCard.x).toBe(24);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const phoneCard = (await a.card().boundingBox())!;
+  const title = (await pageHeading.boundingBox())!;
+  const period = (await a.period().boundingBox())!;
+  expect(phoneCard.width).toBe(358);
+  expect(phoneCard.x).toBe(16);
+  expect(title.x + title.width).toBeLessThan(period.x);
+  expect(title.y + title.height / 2).toBeCloseTo(period.y + period.height / 2, 0);
+  await a.period().press('Tab');
+  await expect(a.rows().first().getByRole('button')).toBeFocused();
   await expectBalancesConsistent(user.id);
 });
 
@@ -136,7 +159,7 @@ test('S2 pages of 20 with back, next and past the end', async ({ activity: a, pa
   await page.context().addCookies([{ name: 'sudosos_locale', value: 'nl', url: page.url() }]);
   await page.setViewportSize({ width: 320, height: 720 });
   await a.openActivity('?page=3');
-  const history = page.getByRole('region', { name: 'Rekeninggeschiedenis' });
+  const history = page.getByRole('region', { name: 'Activiteit', exact: true });
   const pager = history.getByRole('navigation', { name: "Pagina's" });
   const previous = pager.getByRole('button', { name: 'Vorige' });
   const next = pager.getByRole('button', { name: 'Volgende' });
@@ -328,7 +351,7 @@ test('S5 a purchase across two containers shows one product list', async ({ acti
   await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
   expect((await purchaseReport(a)).toString()).toBe(report.toString());
   await a.closeDialog();
-  await expect(a.tab.getByRole('heading', { name: 'Account history' })).toBeFocused();
+  await expect(a.tab.getByRole('heading', { name: 'Activity', level: 1, exact: true })).toBeFocused();
   await expect(a.tab.getByText('There is nothing on this page')).toBeVisible();
 });
 
@@ -377,8 +400,8 @@ test('S6 a purchase entered by another member names who entered it', async ({ ac
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   const title = `Aankoop bij ${pointOfSale}`;
   const dutchRow = page.getByRole('button', { name: new RegExp(title) });
-  await expect(page.getByRole('heading', { name: 'Rekeninggeschiedenis' })).toBeVisible();
-  await expect.poll(() => page.getByRole('heading', { level: 3 }).count()).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole('heading', { name: 'Activiteit', level: 1, exact: true })).toBeVisible();
+  await expect.poll(() => page.getByRole('heading', { level: 2 }).count()).toBeGreaterThanOrEqual(2);
   const period = page.getByRole('combobox', { name: 'Periode' });
   await expect(period).toBeVisible();
   expect((await period.boundingBox())!.height).toBeGreaterThanOrEqual(44);

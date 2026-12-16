@@ -93,7 +93,7 @@ When the wallet has a configured financial contact, the buyer's loaded receipt o
 ## 3. Scope & Non-Goals
 
 - **In scope:** `/activity` page with paging and a date range in the URL; a detail dialog per entry, also opened from the URL; the `@sudosos/ledger` package; the home preview moved onto `LedgerList` (this changes `specs/wallet/balance-and-topup.md`: an unreadable entry shows inline instead of replacing the card with an error; its tests move with it); an "Activity" item in the app menu.
-- **Out of scope:** payouts (N1), the admin "all transactions" list, admin actions, filtering by kind (`BE-ledger-kind-filter`), CSV or PDF export, transaction PDFs, history of deleted accounts.
+- **Out of scope:** payouts (N1), the admin "all transactions" list, admin actions, filtering by kind (`BE-ledger-kind-filter`), CSV or PDF export, transaction PDFs, history of deleted accounts. Operators’ recent till transactions belong to [POS checkout](../../docs/frontend-architecture.md).
 
 ## 4. Acceptance Scenarios
 
@@ -101,7 +101,7 @@ One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`. Reset the iso
 
 | ID | Arrange | Visible outcome | Backend side effect |
 |---|---|---|---|
-| S1 | 3 purchases and 2 top-ups at distinct times. | `/activity` shows 5 rows newest first, grouped by day, signed amounts right-aligned. | Reads only. |
+| S1 | 3 purchases and 2 top-ups at distinct times. | `/activity` shows 5 rows newest first, grouped by day, with signed amounts right-aligned. The centered card has one page heading and fits the period control beside it at 390 px. | Reads only. |
 | S2 | 45 entries at distinct times. | Page 1 shows 20. Next goes to `?page=2` and shows the next 20, then page 3 shows 5. Back returns to page 2. A page past the end shows an empty state with a link to page 1. | Reads only. |
 | S3 | One entry of every kind the member can reach (kinds table, last column "Yes"). | Each row has its own label and the right sign. No row reads "Correction" except the manual ones. | Reads only. |
 | S4 | Same as S3. Open each transfer. | Each detail shows the fields in the kinds table. Close restores the opening row, scroll position and page. Following the paired purchase keeps a single detail in history. Direct links close to the underlying list and focus its heading. | Reads only. |
@@ -115,7 +115,7 @@ One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`. Reset the iso
 
 Unit tests (`describe.pure.test.ts`) cover every row of the kinds table, the precedence order, sign from both sides, a missing creator, a different creator on a member purchase, and a card-paid purchase with a different creator, self-transfer, a €0.00 fine, unsupported currency and precision, a missing payload, and de-duplication.
 
-Keep the period and day groups together in a wallet card titled “Account history”. Show pagination for histories with multiple pages. Keep the date and entry notes quieter than row labels, and align neutral signed amounts at the right edge. On phones, keep at least 16 px around the detail dialog. Place one prominent total below the flat purchase lines.
+Use a single page heading inside the wallet card, “Activity” in English and “Activiteit” in Dutch. Keep the period control beside the title when space allows and use second-level headings for the day groups. Center the card at all widths and let it fill the available space up to 48 rem (768 px). Show pagination for histories with multiple pages. Keep the date and entry notes quieter than row labels, and align neutral signed amounts at the right edge. On phones, keep at least 16 px around the detail dialog. Place one prominent total below the flat purchase lines.
 
 Capture the short history from S1 and check the Dutch dark-mode list and receipt in S6 at 320 px with long point-of-sale and product names.
 
