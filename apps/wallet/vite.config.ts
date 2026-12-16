@@ -6,8 +6,9 @@ import { purchaseReportRecipient } from './src/components/activity/purchase-repo
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:3000';
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), ['VITE_APP_TREASURER_EMAIL']);
-  const email = purchaseReportRecipient(env.VITE_APP_TREASURER_EMAIL);
+  const env = loadEnv(mode, process.cwd(), ['FINANCIAL_RESPONSIBLE', 'VITE_APP_TREASURER_EMAIL']);
+  const configuredEmail = env.FINANCIAL_RESPONSIBLE?.trim() || env.VITE_APP_TREASURER_EMAIL;
+  const email = purchaseReportRecipient(configuredEmail);
 
   return {
     plugins: [react(), tailwindcss()],
