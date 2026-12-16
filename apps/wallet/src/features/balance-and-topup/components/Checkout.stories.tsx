@@ -39,3 +39,42 @@ export const CustomDebt: StoryObj<typeof AmountForm> = {
     await expect(args.start).toHaveBeenCalledWith(833);
   },
 };
+
+export const VerifyingPayment: StoryObj<typeof AmountForm> = {
+  args: {
+    balance: 2300,
+    verification: { amount: 2000, status: 'PENDING', startSeparate: fn() },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByRole('textbox', { name: 'Top-up amount' });
+    await expect(input).toHaveValue('20.00');
+    await expect(input).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Verifying payment…' })).toBeDisabled();
+    await expect(canvas.getByTestId('balance')).toHaveTextContent('23.00');
+    await userEvent.click(canvas.getByRole('button', { name: 'Start a separate top-up' }));
+    await expect(args.verification?.startSeparate).toHaveBeenCalledOnce();
+  },
+};
+
+export const UnconfirmedPayment: StoryObj<typeof AmountForm> = {
+  args: {
+    balance: 2300,
+    start: fn(async () => {
+      throw new Error('Connection interrupted');
+    }),
+    refresh: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Top up' }));
+    await expect(await canvas.findByRole('status')).toHaveTextContent('Payment not confirmed');
+    await userEvent.click(canvas.getByRole('button', { name: 'Update activity' }));
+    await canvas.findByText('Check again or contact support before paying again.');
+    await expect(args.refresh).toHaveBeenCalledOnce();
+    await expect(args.start).toHaveBeenCalledOnce();
+    await userEvent.click(canvas.getByRole('button', { name: 'Start a separate top-up' }));
+    await expect(canvas.getByRole('textbox', { name: 'Top-up amount' })).toBeEnabled();
+    await expect(args.start).toHaveBeenCalledOnce();
+  },
+};
