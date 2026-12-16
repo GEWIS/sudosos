@@ -39,29 +39,33 @@ The back office will show the same history for one member (`backoffice/users`). 
 
 Sign: money **from** the account is negative, money **to** it is positive (`entity/transactions/transfer.ts:57-60`). The wallet is for people: members, local users, local admins, invoice accounts and vouchers. They buy and they hold a balance; they never sell. Kinds marked "No" in the last column are organ-side and exist in `describeEntry` only for the back office. If one reaches a wallet anyway, it renders like any other row rather than being hidden. Transactions only reach the list when the account is the buyer (`from`) or a seller (`to`); a purchase the account only entered for someone else does not (`service/transaction-service.ts:934-944`).
 
-Precedence when a transfer carries more than one relation (not expected; never guess silently, report once in development): deposit, payment request, terminal payment, invoice, credit invoice, payout request, seller payout, fine, waived fines, write-off, inactive administrative cost, none.
+Migrated payment-request credits may also retain their deposit. Ignore that deposit for classification. For other overlapping relations, report in development and apply the following precedence: deposit, payment request, terminal payment, invoice, credit invoice, payout request, seller payout, fine, waived fines, write-off, inactive administrative cost, none.
 
 | Kind | Source | Sign | Row label (EN) | Detail shows | Member can reach it |
 |---|---|---|---|---|---|
-| `purchase` | transaction, `from` is account | − | Purchase at *point of sale* | Product lines per seller, total, point of sale, time | Yes |
-| `purchaseForYou` | as `purchase`, `createdBy` is present, `createdBy.id !== from.id`, and `paidByTerminal` is false | − | Purchase at *point of sale* · entered by *name* | As purchase, plus who entered it | Yes |
+| `purchase` | transaction, `from` is account | − | Purchase at *configured name* | One product list with quantities and line totals, receipt total, time, and card payment if applicable | Yes |
+| `purchaseForYou` | as `purchase`, `createdBy` is present, `createdBy.id !== from.id`, and `paidByTerminal` is false | − | Purchase at *configured name* · entered by *name* | As purchase, plus who entered it | Yes |
 | `sale` | transaction, `from` is not account (so account is a seller; the response has no `to`, `controller/response/transaction-response.ts:48-54`) | + | Sale at *point of sale* | No detail link. `value` is the account's share only (`service/transaction-service.ts:838,941-944`) | No: only `ORGAN` accounts own containers (`controller/request/validators/container-request-spec.ts:71`). Kept for the back office |
-| `topUp` | transfer with `deposit` | + | Top-up | Amount and time. Always paid: the transfer exists only after success (`service/stripe-service.ts:325-339`) | Yes |
-| `paymentRequest` | transfer with payment request | + | Payment request *description* paid | Request description, paid or marked paid. Needs `BE-ledger-transfer-links` | Yes |
-| `cardPayment` | transfer with terminal payment | + | Paid by card | Links to the purchase it paid. Needs `BE-ledger-transfer-links` | Yes |
+| `topUp` | transfer with `deposit` | + | Top-up | Amount, “This amount was added to your SudoSOS balance.” and time. The transfer exists only after success (`service/stripe-service.ts:325-339`). | Yes |
+| `paymentRequest` | transfer with payment request | + | Payment request *description* paid | Request description and “Paid”. A request can have multiple credits. Its `fulfilledBy` identifies who marked the request paid and cannot establish how each credit was paid. | Yes |
+| `cardPayment` | transfer with terminal payment | + | Paid by card | Links to the purchase it paid when its transaction id is present. | Yes |
 | `invoice` | transfer with `invoice` | + | Invoice *reference* | Reference, description, and "reversed" when `invoice.currentState.state` is `DELETED` (`service/invoice-service.ts:174`) | Yes |
-| `invoiceCredit` | transfer with credit invoice | − | Invoice *reference* reversed | Which invoice it reverses. Needs `BE-ledger-transfer-links` | Yes |
+| `invoiceCredit` | transfer with credit invoice | − | Invoice *reference* reversed | Which invoice it reverses. | Yes |
 | `payout` | transfer with `payoutRequest` | − | Payout to your bank | Paid out, and when it was requested. A member's own balance payout (ToS 3.5), not a seller payout. The transfer exists only once approved (`service/payout-request-service.ts:253-261`) | Yes |
 | `sellerPayout` | transfer with `sellerPayout` | − | Seller payout *reference* | Period and reference | No: seller payouts debit the organ (`service/seller-payout-service.ts:122-127`). Kept for the back office |
 | `fine` | transfer with `fine` | − | Fine | Amount and date only; the round and reference balance are not in the response (`service/debtor-service.ts:158-166`). A €0.00 fine can exist (`:144-155`) and is shown as is | Yes |
-| `finesWaived` | transfer with `waivedFines` | + | Fines waived | The waived amount. A later waiver replaces the earlier transfer (`service/debtor-service.ts:418-427`) | Yes |
+| `finesWaived` | transfer with `waivedFines` | + | Fines waived | Amount and time. A later waiver replaces the earlier transfer (`service/debtor-service.ts:418-427`) | Yes |
 | `writeOff` | transfer with `writeOff` | + | Debt written off | One-sentence explanation | No: a write-off deletes the account (`service/write-off-service.ts:167-172`). Kept for the back office |
 | `inactivityFee` | transfer with `inactiveAdministrativeCost` | − | Inactivity fee | One-sentence explanation | Yes |
 | `transferIn` / `transferOut` | transfer with both sides set, no relation | + / − | From *name* / To *name* | Counterparty and description | Yes |
-| `manualCredit` / `manualDebit` | transfer with one side empty, no relation | + / − | Correction | Description (admin-written, plain text) | Yes |
+| `manualCredit` / `manualDebit` | transfer with one side empty, no relation | + / − | Correction | Description (admin-written, plain text). Omit the historical external-fulfilment audit message on an unlinked credit | Yes |
 | `unreadable` | missing payload, unsupported currency or precision, account on neither side | none | Entry can't be shown | Its date and a short reason; the rest of the list still renders | — |
 
+On the home preview, history page and receipt, use the configured name as purchase context, for example “Purchase at BAC Borrel” or “Aankoop bij BAC Borrel”. Use “Purchase” or “Aankoop” when the name is missing or blank. The receipt heading names the dialog and shows the configured name once. Its single product list keeps each recorded line across all containers, with seller names and container structure omitted. The receipt total appears once below the products. Transfer dialogs use the entry label as their heading and show the amount once in the same format as the row. Loading, unavailable, and failed details each use their own localized heading. The same receipt opens from a row, a card payment or a direct link.
+
 `createdBy` is never empty in practice (`entity/transactions/transaction.ts:93-94`, `service/transaction-service.ts:894`); `describeEntry` treats a missing one as the account itself.
+
+When the wallet has a configured financial contact, the buyer's loaded receipt offers “Don’t recognise this purchase?” below the total. The link opens a localized email draft with the receipt number, date, configured name when present, the person who entered it when shown on the receipt, the products and prices, and a prompt to add details. The buyer decides whether to send it. See [wallet purchase report configuration](../../README.md#wallet-purchase-reports).
 
 ## 1. User Stories (Parity Checklist)
 
@@ -79,17 +83,17 @@ Precedence when a transfer carries more than one relation (not expected; never g
 |---|---|---|
 | **Auth surface** | Authenticated (own). Route `/activity` in the authenticated tree. | `controller/user-controller.ts:370-381`, `controller/transaction-controller.ts:109-112`, `controller/transfer-controller.ts:87-90` |
 | **RBAC permissions** | List: `get:own:Transfer:*` **and** `get:own:Transaction:*` (BE-activity-permissions, fixed). Purchase detail: `get:own:Transaction:*`, where own means the account is `from` or `createdBy`. Transfer detail: `get:own:Transfer:*`. | `controller/user-controller.ts:372-378`, `controller/transaction-controller.ts:569-589`, `controller/transfer-controller.ts:114-128` |
-| **Allowed `UserType`s** | People with the `User` role: `MEMBER`, `VOUCHER`, `LOCAL_USER`, `LOCAL_ADMIN`, `INVOICE`. `ORGAN` also has the role but is not a wallet user: organs never buy (`service/transaction-service.ts:397-399`) and are managed in the back office. Hide the page and the menu item when either list permission is missing; only `pnpm verify` proves this, since development skips RBAC (`rbac/role-manager.ts:81`). | `rbac/default-roles.ts:60-67` |
+| **Allowed `UserType`s** | People with the `User` role: `MEMBER`, `VOUCHER`, `LOCAL_USER`, `LOCAL_ADMIN`, `INVOICE`. `ORGAN` also has the role but is not a wallet user: organs never buy (`service/transaction-service.ts:397-399`) and are managed in the back office. Require a full token (no POS scope) and both list permissions for the page, menu item and preview links. Keep existing balance and preview reads for accounts permitted to use the home page; only `pnpm verify` proves this, since development skips RBAC (`rbac/role-manager.ts:81`). | `rbac/default-roles.ts:60-67` |
 | **`active: false` behavior** | Allowed. Reads do not check `active`. | `middleware/token-middleware.ts:119-131` |
 | **`acceptedToS: NOT_ACCEPTED`** | Blocked by the session slice's pre-ToS gate. | `specs/wallet/session.md` |
 | **`deleted: true` behavior** | The account cannot sign in (`middleware/token-middleware.ts:127-130`) and the list returns 404 for it (`controller/user-controller.ts:1680-1686`). A deleted counterparty still shows by name. | `service/transfer-service.ts:152-153` |
 | **Maintenance mode (`503`)** | Blocked with the shared maintenance notice unless the token has `overrideMaintenance`. | `specs/wallet/session.md` |
-| **Client-enforced-only rules** | Render admin-written `description` as plain text. Use only the session's own id. A detail opened by link shows only entries where the account is `from` or `to`, even if the server would allow more (organ scope). | `controller/transfer-controller.ts:114-128`, `controller/transaction-controller.ts:584-588` |
+| **Client-enforced-only rules** | Render admin-written `description` as plain text. Use only the session's own id. The wallet shows purchase detail only for the buyer, even when the API permits the creator. Transfers require the account on either side. An unavailable detail shows no fields. | `controller/transfer-controller.ts:114-128`, `controller/transaction-controller.ts:584-588` |
 
 ## 3. Scope & Non-Goals
 
 - **In scope:** `/activity` page with paging and a date range in the URL; a detail dialog per entry, also opened from the URL; the `@sudosos/ledger` package; the home preview moved onto `LedgerList` (this changes `specs/wallet/balance-and-topup.md`: an unreadable entry shows inline instead of replacing the card with an error; its tests move with it); an "Activity" item in the app menu.
-- **Out of scope:** payouts (N1), the admin "all transactions" list, admin actions, filtering by kind (`BE-ledger-kind-filter`), CSV or PDF export, transaction PDFs, history of deleted accounts.
+- **Out of scope:** payouts (N1), the admin "all transactions" list, admin actions, filtering by kind (`BE-ledger-kind-filter`), CSV or PDF export, transaction PDFs, history of deleted accounts. Operators’ recent till transactions belong to [POS checkout](../../docs/frontend-architecture.md).
 
 ## 4. Acceptance Scenarios
 
@@ -97,19 +101,25 @@ One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`. Reset the iso
 
 | ID | Arrange | Visible outcome | Backend side effect |
 |---|---|---|---|
-| S1 | 3 purchases and 2 top-ups at distinct times. | `/activity` shows 5 rows newest first, grouped by day, signed amounts right-aligned. | Reads only. |
-| S2 | 45 entries at distinct times. | Page 1 shows 20. Next goes to `?page=2` and shows the next 20, then page 3 shows 5. Back returns to page 2. A page past the end shows an empty state with a link to page 1. | Reads only. |
+| S1 | 3 purchases and 2 top-ups at distinct times. | `/activity` shows 5 rows newest first, grouped by day. The euro signs line up and the final digit of each amount meets the right edge. The centered card has one page heading and fits the period control beside it at 390 px. | Reads only. |
+| S2 | 45 entries at distinct times. | Page 1 shows 20. Older goes to `?page=2` and shows the next 20, then page 3 shows 5. Newer returns to page 2. Browser Back also restores the preceding page. Newer is disabled on page 1 and Older on page 3. A page past the end shows an empty state with a link to page 1. | Reads only. |
 | S3 | One entry of every kind the member can reach (kinds table, last column "Yes"). | Each row has its own label and the right sign. No row reads "Correction" except the manual ones. | Reads only. |
-| S4 | Same as S3. Open each transfer. | Each detail shows the fields in the kinds table. Close returns to the same scroll position and page. | Reads only. |
-| S5 | A purchase of 2 products from 2 sellers at one point of sale. | The detail lists both sellers, each product line with quantity and line total, and the total that matches the row. | `GET /transactions/:id` only. |
-| S6 | A purchase entered by another member for this member. | The row and detail say who entered it. | Reads only. |
+| S4 | Same as S3. Open each transfer. | Each detail shows the fields in the kinds table. Close restores the opening row, scroll position and page. Following the paired purchase keeps a single detail in history. Direct links close to the underlying list and focus its heading. | Reads only. |
+| S5 | A purchase of 2 products from 2 sellers in separate containers. | The receipt shows the configured name once as the dialog title, the time, both products in one list with quantity and line total, and one receipt total below the products that matches the row. Seller and container names are absent. A direct link opens the same receipt and report link. The draft identifies the receipt, date, configured name, products and total. | `GET /transactions/:id` only. |
+| S6 | A purchase entered by another member for this member. | The row, detail and email draft say who entered it. The draft matches the active language. | Reads only. |
 | S7 | Open `/activity?entry=transfer-<id>` for an own transfer that is not on page 1; then for another member's transfer; then for a deleted id. | The own one opens on top of page 1. The other two show the same "not found", whether the server said 403 or 404, without showing any data. | `GET /transfers/:id` for the first; nothing is rendered for the others. |
 | S8 | Entries across 3 months. Pick one month. | Only that month's rows, with `fromDate`/`tillDate` in the URL as `[first day, first day of next month)` in the browser's time zone; clear restores all. | Reads only. |
-| S9 | 6 entries. | Home shows the 5 newest with the same labels as `/activity`, and a "See all activity" link opens `/activity`. A home row opens its detail. | Reads only. |
+| S9 | 6 entries. | Home shows the 5 newest with the same labels as `/activity`, and a "See all activity" link opens `/activity`. A home row opens its detail over the wallet home, preserving its URL and scroll position. Closing the dialog returns focus to the row. | Reads only. |
 | S10 | An inactive member and an `INVOICE` account, each with history. | Both read their history. | Reads only. |
 | S11 | Interrupt the list read, then retry. Separately, make the detail read fail; separately, delete a purchase after the list loaded and open it. | A retry control recovers the list. A failed detail shows retry inside the dialog; the list stays. A purchase deleted meanwhile shows "This entry no longer exists". | Reads only. |
 
 Unit tests (`describe.pure.test.ts`) cover every row of the kinds table, the precedence order, sign from both sides, a missing creator, a different creator on a member purchase, and a card-paid purchase with a different creator, self-transfer, a €0.00 fine, unsupported currency and precision, a missing payload, and de-duplication.
+
+Use a single page heading inside the wallet card, “Activity” in English and “Activiteit” in Dutch. Keep the period control beside the title when space allows and use second-level headings for the day groups. Center the card at all widths and let it fill the available space up to 48 rem (768 px). Show pagination for histories with multiple pages. Keep the date and entry notes quieter than row labels. Across all visible days and in the home preview, line up the euro symbols and right-align the localized figures with two decimal places. Use a nonbreaking space after the euro sign in both languages and a minus sign directly before the digits for debits. In English, show € 12.50 for a credit, € −4.50 for a debit and € 0.00 for zero. Dutch uses a decimal comma. Use the success text colour for a credited top-up amount in its row and receipt. Other ledger amounts use the normal foreground. On phones, keep at least 16 px around the detail dialog. Place one prominent total below the flat purchase lines.
+
+Use the [ledger row sizing rule](../../docs/design/DESIGN.md#share-a-visual-language) for the history and home preview. Keep titles and secondary text on separate lines in rows that open details. Preserve the full text in the row's accessible name and in the detail. Keep unreadable entries and their reasons visible even when the text wraps.
+
+Capture the short history from S1 and the top-up detail from S4. In S6, check the Dutch dark-mode list and receipt at 320 px with long point-of-sale and product names. The row title ellipsizes and the receipt heading wraps.
 
 ## 5. Maintainer Nuance Questions (Stage A Sign-Off)
 
@@ -123,26 +133,26 @@ Unit tests (`describe.pure.test.ts`) cover every row of the kinds table, the pre
 
 ## 6. API & Data Contract
 
-- **Generated hooks:** `getUsersFinancialMutationsOptions({ path: { id }, query: { take: 20, skip, fromDate, tillDate } })`, `getTransactionsByIdOptions({ path: { id } })`, `getTransfersByIdOptions({ path: { id } })` (exact generated names to confirm). Paths relative to `/v1`. `tillDate` is exclusive (`service/transaction-service.ts:858-860`, `service/transfer-service.ts:225-248`); send ISO timestamps with an offset.
-- **Domain wrappers (`packages/api/src/domains/activity.ts`):** `useRecentActivity` (existing, `take: 5`), `useLedgerPage(id, { page, fromDate, tillDate })`, `useTransactionDetail(id)`, `useTransferDetail(id)`. All `staleTime: 0`, cache isolated per session. Top-up invalidation already covers the `getUsersFinancialMutationsQueryKey` family. A detail maps 403 and 404 to the same "not found".
-- **Client state:** route search params `page` (1-based, capped at the last page from `_pagination.count`), `fromDate`, `tillDate`, `entry` (`transaction-<id>` | `transfer-<id>`), validated with zod. No store, no raw effects.
+- **Generated hooks:** `getUsersFinancialMutationsOptions({ path: { id }, query: { take: 20, skip, fromDate, tillDate } })`, `getSingleTransactionOptions({ path: { id } })`, `getSingleTransferOptions({ path: { id } })`. Paths relative to `/v1`. `tillDate` is exclusive (`service/transaction-service.ts:858-860`, `service/transfer-service.ts:225-248`); send ISO timestamps with an offset.
+- **Domain wrappers (`packages/api/src/domains/activity.ts`):** `useRecentActivity` (existing, `take: 5`), `useLedgerPage(id, { page, fromDate, tillDate })`, `useTransactionDetail(id, accountId)`, `useTransferDetail(id, accountId)`. All `staleTime: 0`, cache isolated per session. Top-up invalidation already covers the `getUsersFinancialMutationsQueryKey` family. A detail maps 403 and 404 to the same "not found". A purchase detail uses its own fresh `totalPriceInclVat`, buyer and creator. Its response has no history-row `value`.
+- **Client state:** route search params `page` (1-based; a page past the end shows the S2 empty state), `fromDate`, `tillDate`, `entry` (`transaction-<id>` | `transfer-<id>`), validated with zod. No store, no raw effects.
 - **New `@sudosos/ui` primitives:** none expected. The detail uses the existing `Dialog`; a full-height sheet on phones if `Dialog` cannot do that.
 
 ## 7. Verification Checklist (Stage B Definition of Done)
 
 - [x] Nuance Auditor ran (2026-12-15). `N1`, `N3` and `N4` decided by the maintainer; `N2` and `N5` are agent calls open to review.
-- [ ] `BE-ledger-transfer-links` merged on `develop`, merged `develop -> next`, `pnpm generate:api` run.
-- [ ] Playwright `S1`-`S11` pass with proof screenshots of the list, a purchase detail and a transfer detail on phone and desktop.
-- [ ] `describeEntry` unit tests cover the kinds table; Storybook stories with a11y for `LedgerRow`, `LedgerList` and `LedgerEntryDetail` per kind.
-- [ ] `specs/wallet/balance-and-topup.md` and its tests updated for the shared rows.
-- [ ] `pnpm check`, `pnpm build:apps`, `pnpm verify` pass. EN/NL parity.
-- [ ] Board card moved to `In Review`.
+- [x] `BE-ledger-transfer-links` merged on `develop`, merged `develop -> next`, `pnpm generate:api` run.
+- [x] Playwright `S1`-`S11` pass with proof screenshots of the list, a purchase detail and a transfer detail on phone and desktop.
+- [x] `describeEntry` unit tests cover the kinds table; Storybook covers every row kind in the grouped list and every applicable detail, including unreadable entries, with accessibility checks. Sales have no detail link.
+- [x] `specs/wallet/balance-and-topup.md` and its tests updated for the shared rows.
+- [x] `pnpm check`, `pnpm build:apps`, `pnpm verify` pass. EN/NL parity.
+- [x] Board card moved to `In Review`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
 | ID | Tier | Defect & Evidence (`file:line`) | Action |
 |---|---|---|---|
-| `BE-ledger-transfer-links` | Blocker | Credit invoices, terminal payments and payment-request payments create transfers the response cannot identify (`service/transfer-service.ts:148-167,266-277`; `entity/transactions/terminal/terminal-payment.ts:123-125`; `entity/transactions/transfer.ts:150-175`; `service/payment-request-service.ts:503-508,562-567`). | Expose `creditInvoice`, the terminal payment (with its transaction id) and the payment request on `TransferResponse` on `develop` before Stage B. |
+| `BE-ledger-transfer-links` | Blocker | Credit invoices, terminal payments and payment-request payments create transfers the response cannot identify (`service/transfer-service.ts:148-167,266-277`; `entity/transactions/terminal/terminal-payment.ts:123-125`; `entity/transactions/transfer.ts:150-175`; `service/payment-request-service.ts:503-508,562-567`). | Fixed in #304. `TransferResponse` exposes the credit invoice, terminal payment with its transaction id, and payment request. |
 | `BE-ledger-paging` | Hardening | Page N loads `skip + take` rows from both tables, then slices in memory; `skip` is unbounded (`service/user-service.ts:506-528`, `helpers/pagination.ts:104-107`). | Track; consider a cursor (`createdAt`, type, id) and a cap. |
 | `BE-activity-direction` | Hardening (existing) | Ties on `createdAt` have no stable order (`service/user-service.ts:525-526`); a terminal payment's purchase and credit can tie (`service/terminal-payment-service.ts:272-282`). | Add a tie-break by id in the same change as paging. |
 | `BE-ledger-kind-filter` | Hardening | The combined endpoint has no kind filter, although `TransferCategory` exists for transfers (`service/transfer-service.ts:59-79`). | Track; needed before filtering by kind. |

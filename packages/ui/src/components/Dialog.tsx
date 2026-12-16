@@ -10,8 +10,10 @@ export const DialogClose = RadixDialog.Close;
 export function DialogContent({
   className,
   children,
+  closeLabel = 'Close',
+  closeClassName,
   ...props
-}: ComponentPropsWithoutRef<typeof RadixDialog.Content>) {
+}: ComponentPropsWithoutRef<typeof RadixDialog.Content> & { closeLabel?: string; closeClassName?: string }) {
   return (
     <RadixDialog.Portal>
       <RadixDialog.Overlay className="sudosos-scrim fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
@@ -24,8 +26,11 @@ export function DialogContent({
       >
         {children}
         <RadixDialog.Close
-          aria-label="Close"
-          className="absolute top-4 right-4 rounded-xs p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          aria-label={closeLabel}
+          className={cn(
+            'absolute top-4 right-4 rounded-xs p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+            closeClassName,
+          )}
         >
           <X className="size-4" />
         </RadixDialog.Close>

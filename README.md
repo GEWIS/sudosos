@@ -105,6 +105,12 @@ pnpm --filter <pkg> <script>  # anything narrower than the above
 
 The deployment of SudoSOS at GEWIS is done via Kubernetes. You can see the files over [here.](https://github.com/GEWIS/abc-deployments/tree/main/sudosos)
 
+### Wallet purchase reports
+
+Set `FINANCIAL_RESPONSIBLE` to the financial contact's email address in the environment where you run `pnpm --filter @sudosos/wallet build` or `pnpm dev:wallet`. Use the same address as the backend's `FINANCIAL_RESPONSIBLE`. You can also set it in `apps/wallet/.env.local` for local development. The wallet supports `VITE_APP_TREASURER_EMAIL` as a fallback when `FINANCIAL_RESPONSIBLE` is absent or blank. Restart the dev server or rebuild the wallet after changing the address.
+
+The wallet includes this public contact address in its browser bundle. With a valid address, a purchase receipt offers a link that opens an email draft. The link is hidden when no valid address is configured.
+
 ---
 
 ## 🤝 Contributing

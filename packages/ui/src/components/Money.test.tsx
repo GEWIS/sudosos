@@ -17,6 +17,8 @@ describe('<Money /> tone normalization', () => {
     expect(screen.getByTestId('hero-neg-frac').className).not.toContain('text-destructive');
     expect(screen.getByTestId('hero-neg-inf').className).toContain('text-foreground');
     expect(screen.getByTestId('hero-neg-inf').className).not.toContain('text-destructive');
+    expect(screen.getByTestId('delta-pos-frac').textContent).toBe('€\u00a00,00');
+    expect(screen.getByTestId('delta-neg-frac').textContent).toBe('€\u00a00,00');
     expect(screen.getByTestId('delta-pos-frac').className).toContain('text-muted-foreground');
     expect(screen.getByTestId('delta-pos-frac').className).not.toContain('text-success');
     expect(screen.getByTestId('delta-neg-frac').className).toContain('text-muted-foreground');

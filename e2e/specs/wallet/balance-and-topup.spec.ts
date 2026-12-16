@@ -1,5 +1,6 @@
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
+import { signed } from '../../drivers/activity-drivers';
 import { AppShellDriver } from '../../drivers/app-drivers';
 import {
   backendUrl,
@@ -76,7 +77,7 @@ test('S1 returning GEWIS member on a phone', async ({ wallet: w, page }) => {
   await deliver(attempt);
   const result = await w.settle(user.id, attempt, 3000, 2000, [2, 3]);
   expect(result.credits).toBe(2);
-  await expect(w.items().filter({ hasText: money(2000) })).toHaveAttribute(
+  await expect(w.items().filter({ hasText: signed(2000) })).toHaveAttribute(
     'data-transfer',
     String(result.deposits[0]?.transfer),
   );
@@ -186,7 +187,7 @@ test('S5c older receipt', async ({ wallet: w }) => {
   await w.confirm(a);
   await w.settle(id, a, 2500, 2000, [3]);
   await expect(w.items()).toHaveCount(5);
-  await expect(w.items().filter({ hasText: money(2000) })).toHaveCount(0);
+  await expect(w.items().filter({ hasText: signed(2000) })).toHaveCount(0);
 });
 for (const [name, event, label, state] of [
   ['S6a', 'payment_failed', 'Payment failed', 4],
@@ -367,8 +368,8 @@ test('S12b preview order', async ({ wallet: w, page }) => {
   await w.refresh();
   await w.balance(375);
   await expect(w.items()).toHaveCount(5);
-  await expect(w.items().first()).toContainText(money(-125));
-  await expect(w.items().filter({ hasText: money(100) })).toHaveCount(4);
+  await expect(w.items().first()).toContainText(signed(-125));
+  await expect(w.items().filter({ hasText: signed(100) })).toHaveCount(4);
   const balance = w.tab.getByTestId('balance');
   const activity = w.tab.getByRole('list', { name: 'Recent activity' });
   const [balanceBox, listBox] = [await balance.boundingBox(), await activity.boundingBox()];
@@ -378,6 +379,23 @@ test('S12b preview order', async ({ wallet: w, page }) => {
   const [phoneBalance, phoneList] = [await balance.boundingBox(), await activity.boundingBox()];
   expect(phoneList!.y).toBeGreaterThan(phoneBalance!.y + phoneBalance!.height);
   await ledger(id, 375);
+});
+test('S12d preview rows open their detail and link to all activity', async ({ wallet: w, page }) => {
+  const id = await w.login();
+  await runScenario(['wallet-activity', '--id', String(id), '--purchase']);
+  await w.refresh();
+  await w.balance(375);
+  await expect(w.items().first()).toContainText('Purchase');
+  const homeUrl = page.url();
+  await w.items().first().getByRole('button').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page).toHaveURL(homeUrl);
+  await page.keyboard.press('Escape');
+  await expect(w.items().first().getByRole('button')).toBeFocused();
+  await expect(w.tab.getByTestId('balance')).toBeVisible();
+  await w.tab.getByRole('link', { name: 'See all activity' }).click();
+  await expect(page).toHaveURL(/\/activity(\?|$)/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 test('S12c preview retry', async ({ wallet: w, page }) => {
   await page.route('**/financialmutations?*', (r) => r.abort());

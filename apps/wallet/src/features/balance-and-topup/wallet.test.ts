@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { ApiError } from '@sudosos/api';
 import { cleanPaymentReturn } from '../../layouts/route-access.pure';
-import { activityRow, cents, depositError, supported, validConfig } from './hooks/wallet.pure';
+import { cents, depositError, supported, validConfig } from './hooks/wallet.pure';
 
 it('keeps positive decimal units exact without embedding configured bounds', () => {
   for (const value of ['', '0', '0.00', '-1', '+1', '1e3', '1,000', '1.000,00', ' 1', '1.234', '90071992547409.92'])
@@ -30,22 +30,4 @@ it('allows only the configured home and scrubs return hints and repeated IDs', (
     ),
   ).toBe('/?depositId=42');
   expect(cleanPaymentReturn(new URL(`${origin}/auth/gewisweb/callback#token=test`))).toBeUndefined();
-});
-it('uses buyer total or seller subtotal in the direction of this account', () => {
-  const user = { id: 1, firstName: 'Buyer', lastName: 'Test', type: 'MEMBER', active: true };
-  const mutation = {
-    id: 1,
-    from: user,
-    pointOfSale: { id: 1, name: 'Till', revision: 1, useAuthentication: true },
-    value: { amount: 125, currency: 'EUR', precision: 2 },
-    paidByTerminal: false,
-  };
-  expect(activityRow({ type: 'transaction', mutation }, 1)).toMatchObject({
-    label: 'purchase',
-    cents: -125,
-  });
-  expect(activityRow({ type: 'transaction', mutation }, 2)).toMatchObject({
-    label: 'sale',
-    cents: 125,
-  });
 });

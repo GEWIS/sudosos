@@ -1,0 +1,683 @@
+import { test as base, expect, type Locator } from '@playwright/test';
+import {
+  ActivityDriver,
+  idOf,
+  INVOICE,
+  LABELS,
+  OTHER,
+  plain,
+  POINT_OF_SALE,
+  REQUEST,
+  signed,
+  type FixtureEntry,
+  type LedgerKind,
+} from '../../drivers/activity-drivers';
+import { scenario } from '../../fixtures/scenario';
+
+const test = base.extend<{ activity: ActivityDriver }>({
+  activity: async ({ page }, run) => {
+    await scenario.reset();
+    await run(new ActivityDriver(page));
+  },
+});
+test.use({ trace: 'off', video: 'off' });
+test.setTimeout(90_000);
+
+const email = 'activity@example.test';
+const reportLabel = 'Don’t recognise this purchase?';
+
+async function purchaseReport(a: ActivityDriver) {
+  const link = a.dialog().getByRole('link', { name: reportLabel, exact: true });
+  await expect(link).toBeVisible();
+  const draft = new URL((await link.getAttribute('href'))!);
+  expect(draft.protocol).toBe('mailto:');
+  expect(decodeURIComponent(draft.pathname)).toBe('treasurer+wallet@example.test');
+  return draft.searchParams;
+}
+
+/** Newest first, as the list shows them. */
+const newestFirst = (entries: FixtureEntry[]) => [...entries].reverse();
+const only = (entries: FixtureEntry[], kind: LedgerKind) => {
+  const found = entries.find((entry) => entry.kind === kind);
+  if (!found) throw new Error(`Fixture has no ${kind} entry`);
+  return found;
+};
+
+async function expectRow(a: ActivityDriver, index: number, entry: FixtureEntry) {
+  const row = a.rows().nth(index);
+  await expect(row).toContainText(LABELS[entry.kind]);
+  await expect(row).toContainText(signed(entry.cents));
+}
+
+async function expectAlignedCurrency(rows: Locator, amounts: string[], cardEdges?: { left: number; right: number }) {
+  const coordinates = await Promise.all(amounts.map(async (formatted) => {
+    const row = rows.filter({ hasText: formatted });
+    const amount = row.getByText(formatted, { exact: true });
+    await expect(amount).toBeVisible();
+    const glyphs = await amount.evaluate((element) => {
+      const bounds = (pattern: RegExp) => {
+        const range = document.createRange();
+        const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (let node = text.nextNode(); node !== null; node = text.nextNode()) {
+          const index = node.textContent?.search(pattern) ?? -1;
+          if (index < 0) continue;
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          return range.getBoundingClientRect();
+        }
+        throw new Error(`Missing currency glyph matching ${pattern}`);
+      };
+      return { euro: bounds(/€/).left, lastDigit: bounds(/\d$/).right };
+    });
+    const surface = await row.getByRole('button').evaluate((element) => {
+      const { left, right, height } = element.getBoundingClientRect();
+      const copyLeft = element.firstElementChild!.getBoundingClientRect().left;
+      const heading = element.closest('section')?.querySelector('h2');
+      const dayLeft = heading
+        ? heading.getBoundingClientRect().left + parseFloat(getComputedStyle(heading).paddingLeft)
+        : undefined;
+      return { left, right, height, copyLeft, dayLeft, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) };
+    });
+    expect(surface.height).toBeCloseTo(surface.rem * 4, 0);
+    expect(surface.right - glyphs.lastDigit).toBeCloseTo(surface.rem * 0.75, 0);
+    expect(surface.copyLeft - surface.left).toBeCloseTo(surface.rem * 0.75, 0);
+    if (surface.dayLeft !== undefined) expect(surface.copyLeft).toBeCloseTo(surface.dayLeft, 0);
+    if (cardEdges) {
+      expect(surface.copyLeft).toBeCloseTo(cardEdges.left, 0);
+      expect(glyphs.lastDigit).toBeCloseTo(cardEdges.right, 0);
+    }
+    return glyphs;
+  }));
+  const first = coordinates[0]!;
+  for (const { euro, lastDigit } of coordinates.slice(1)) {
+    expect(euro).toBeCloseTo(first.euro, 0);
+    expect(lastDigit).toBeCloseTo(first.lastDigit, 0);
+  }
+}
+
+async function expectTextWrapsWithin(locator: Locator, boundary: Locator) {
+  await expect(locator).toBeVisible();
+  const lines = await locator.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Array.from(range.getClientRects(), ({ left, top, right }) => ({ left, top, right }));
+  });
+  const bounds = (await boundary.boundingBox())!;
+  expect(new Set(lines.map(({ top }) => top)).size).toBeGreaterThan(1);
+  for (const { left, right } of lines) {
+    expect(left).toBeGreaterThanOrEqual(bounds.x);
+    expect(right).toBeLessThanOrEqual(bounds.x + bounds.width);
+  }
+}
+
+async function expectBalancesConsistent(id: number) {
+  expect((await scenario.verifyBalances(id)).ok).toBe(true);
+}
+
+test('S1 history newest first, grouped by day', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  const { entries } = await a.history(user.id, '--mixed', '5');
+  expect(entries.map((e) => e.kind)).toEqual(['purchase', 'topUp', 'purchase', 'topUp', 'purchase']);
+  await a.signIn(user);
+  await page.clock.setFixedTime(new Date());
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await a.openActivity();
+  const pageHeading = page.getByRole('main').getByRole('heading', { level: 1 });
+  await expect(pageHeading).toHaveCount(1);
+  await expect(pageHeading).toHaveText('Activity');
+  await expect(a.card().getByRole('heading', { level: 1 })).toHaveText('Activity');
+  const dayLabels = await page.evaluate((timestamps) => {
+    const today = new Date().toDateString();
+    return [...new Set(timestamps.map((ts) => new Date(ts).toDateString() === today ? 'Today' : 'Yesterday'))];
+  }, newestFirst(entries).map((entry) => entry.createdAt));
+  await expect(a.rows()).toHaveCount(5);
+  for (const [index, entry] of newestFirst(entries).entries()) await expectRow(a, index, entry);
+  await expect(a.dayHeadings()).toHaveText(dayLabels);
+  await a.proof('activity-list');
+  const amounts = newestFirst(entries).map(({ cents }) => signed(cents));
+  const expectHistoryAlignment = async () => {
+    const title = (await pageHeading.boundingBox())!;
+    const period = (await a.period().boundingBox())!;
+    await expectAlignedCurrency(a.rows(), amounts, { left: title.x, right: period.x + period.width });
+  };
+  await expectHistoryAlignment();
+
+  const firstRow = a.rows().first().getByRole('button');
+  const background = () => firstRow.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const resting = await background();
+  await firstRow.hover({ position: { x: 4, y: 30 } });
+  await expect.poll(background).not.toBe(resting);
+  await firstRow.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+  const hovered = await background();
+  await page.mouse.down();
+  await expect.poll(background).not.toBe(hovered);
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+
+  const desktopCard = (await a.card().boundingBox())!;
+  expect(desktopCard.width).toBe(768);
+  expect(desktopCard.x).toBe(256);
+  await page.setViewportSize({ width: 800, height: 720 });
+  const tabletCard = (await a.card().boundingBox())!;
+  expect(tabletCard.width).toBe(752);
+  expect(tabletCard.x).toBe(24);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const phoneCard = (await a.card().boundingBox())!;
+  const title = (await pageHeading.boundingBox())!;
+  const period = (await a.period().boundingBox())!;
+  expect(phoneCard.width).toBe(358);
+  expect(phoneCard.x).toBe(16);
+  expect(title.x + title.width).toBeLessThan(period.x);
+  expect(title.y + title.height / 2).toBeCloseTo(period.y + period.height / 2, 0);
+  await expectHistoryAlignment();
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expectHistoryAlignment();
+  await a.period().press('Tab');
+  await expect(firstRow).toBeFocused();
+  await expect(firstRow).toHaveCSS('outline-width', '2px');
+  await expectBalancesConsistent(user.id);
+});
+
+test('S2 pages through older and newer entries in groups of 20', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  const { entries } = await a.history(user.id, '--count', '45');
+  const ordered = newestFirst(entries);
+  await a.signIn(user);
+  await a.openActivity();
+  await expect(a.rows()).toHaveCount(20);
+  await expect(a.pageStatus(1, 3)).toBeVisible();
+  await expectRow(a, 0, ordered[0]!);
+  await expectRow(a, 19, ordered[19]!);
+  await expect(a.pages().getByRole('button', { name: 'Newer' })).toBeDisabled();
+  await a.pages().getByRole('button', { name: 'Older' }).click();
+  await expect(page).toHaveURL(/[?&]page=2/);
+  await expect(a.pageStatus(2, 3)).toBeVisible();
+  await expect(a.rows()).toHaveCount(20);
+  await expectRow(a, 0, ordered[20]!);
+  await expectRow(a, 19, ordered[39]!);
+  await a.pages().getByRole('button', { name: 'Older' }).click();
+  await expect(page).toHaveURL(/[?&]page=3/);
+  await expect(a.rows()).toHaveCount(5);
+  await expectRow(a, 0, ordered[40]!);
+  await expectRow(a, 4, ordered[44]!);
+  await expect(a.pages().getByRole('button', { name: 'Older' })).toBeDisabled();
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]page=2/);
+  await expect(a.pageStatus(2, 3)).toBeVisible();
+  await expectRow(a, 0, ordered[20]!);
+  const opener = a.rows().nth(17).getByRole('button');
+  await opener.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const scroll = await a.scrollY();
+  await opener.click();
+  await expect(a.dialog()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  expect(await a.scrollY()).toBe(scroll);
+  await expect(a.pageStatus(2, 3)).toBeVisible();
+  await page.goBack();
+  await expect(a.pageStatus(1, 3)).toBeVisible();
+  await a.openActivity('?page=4');
+  await expect(a.tab.getByText('There is nothing on this page')).toBeVisible();
+  await expect(a.rows()).toHaveCount(0);
+  await a.link('Go to the first page').click();
+  await expect(page).toHaveURL(/[?&]page=1/);
+  await expectRow(a, 0, ordered[0]!);
+
+  await page.context().addCookies([{ name: 'sudosos_locale', value: 'nl', url: page.url() }]);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await a.openActivity('?page=3');
+  const history = page.getByRole('region', { name: 'Activiteit', exact: true });
+  const pager = history.getByRole('navigation', { name: "Pagina's" });
+  const newer = pager.getByRole('button', { name: 'Nieuwer' });
+  const older = pager.getByRole('button', { name: 'Ouder' });
+  await expect(pager.getByText('Pagina 3 van 3')).toBeVisible();
+  await expect(older).toBeDisabled();
+  await newer.click();
+  await expect(page).toHaveURL(/[?&]page=2/);
+  const status = pager.getByText('Pagina 2 van 3');
+  await expect(status).toBeVisible();
+
+  const inset = (await history.boundingBox())!;
+  for (const control of [newer, status, older]) {
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(inset.x);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(inset.x + inset.width);
+  }
+  expect(await page.locator('html').evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  await older.click();
+  await expect(page).toHaveURL(/[?&]page=3/);
+  await expect(pager.getByText('Pagina 3 van 3')).toBeVisible();
+});
+
+test('S3 every reachable kind has its own label and sign', async ({ activity: a }) => {
+  const user = await a.arrange(email);
+  const { entries } = await a.history(user.id, '--kinds');
+  const kinds = new Set(entries.map((e) => e.kind));
+  expect([...kinds].sort()).toEqual(Object.keys(LABELS).sort());
+  await a.signIn(user);
+  await a.openActivity();
+  await expect(a.rows()).toHaveCount(entries.length);
+  for (const entry of entries) {
+    const positive = ['topUp', 'paymentRequest', 'cardPayment', 'invoice', 'finesWaived', 'transferIn', 'manualCredit'];
+    expect(entry.cents > 0, `${entry.kind} sign`).toBe(positive.includes(entry.kind));
+    await expect(a.row(entry.kind, entry.cents), entry.kind).toHaveCount(1);
+  }
+  const manual = entries.filter((e) => e.kind === 'manualCredit' || e.kind === 'manualDebit');
+  await expect(a.rows().filter({ hasText: 'Correction' })).toHaveCount(manual.length);
+  const forYou = only(entries, 'purchaseForYou');
+  await expect(a.row('purchaseForYou', forYou.cents)).toContainText(`entered by ${OTHER}`);
+  for (const kind of ['purchase', 'purchaseForYou'] as const) {
+    await expect(a.row(kind, only(entries, kind).cents)).not.toContainText('Paid by card');
+  }
+  const cardPurchase = entries.find((e) => e.kind === 'purchase' && e.cents === -only(entries, 'cardPayment').cents);
+  expect(cardPurchase).toBeDefined();
+  await expect(a.row('purchase', cardPurchase!.cents)).toContainText('Paid by card');
+  await expect(a.row('purchase', cardPurchase!.cents)).not.toContainText('entered by');
+  await expectBalancesConsistent(user.id);
+});
+
+test('S4 each transfer opens its detail and closing keeps the place', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  const { entries } = await a.history(user.id, '--kinds');
+  const card = only(entries, 'cardPayment');
+  const fine = only(entries, 'fine');
+  const checks: Partial<Record<LedgerKind, () => Promise<void>>> = {
+    topUp: async () => {
+      await a.expectField('Time', /\d/);
+      await expect(a.dialog().getByText('This amount was added to your SudoSOS balance.')).toBeVisible();
+      const amount = signed(only(entries, 'topUp').cents);
+      await expect(a.dialog().getByText(amount, { exact: true })).toHaveCount(1);
+      await a.proof('activity-top-up');
+    },
+    paymentRequest: async () => {
+      await a.expectField('Request', REQUEST);
+      await a.expectField('Status', 'Paid');
+      await expect(a.dialog()).not.toContainText('fulfilled externally');
+    },
+    cardPayment: async () => {
+      const paired = entries.filter((entry) => entry.kind === 'purchase' && entry.cents === -card.cents);
+      expect(paired).toHaveLength(1);
+      const purchase = paired[0]!;
+      await a.dialog().getByRole('button', { name: `Paid for purchase #${idOf(purchase.key)}`, exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('entry') === purchase.key);
+      await expect(a.detailHeading(LABELS.purchase)).toBeVisible();
+      await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
+      expect((await purchaseReport(a)).get('body')).not.toContain('Entered by:');
+    },
+    invoice: async () => {
+      await a.expectField('Reference', INVOICE);
+      await a.expectField('Description', 'Scenario invoice');
+      await a.expectField('Status', 'Reversed');
+    },
+    invoiceCredit: () => a.expectField('Invoice', `Reverses invoice ${INVOICE}`),
+    payout: async () => {
+      await a.expectField('Status', 'Paid out');
+      await a.expectField('Requested', /\d/);
+    },
+    fine: async () => {
+      await a.expectField('Time', /\d/);
+      await expect(a.dialog().getByTestId('detail-amount')).toHaveAttribute('data-cents', String(fine.cents));
+    },
+    finesWaived: async () => {
+      await a.expectField('Time', /\d/);
+      await expect(a.dialog().getByText('Waived amount')).toHaveCount(0);
+    },
+    inactivityFee: () => a.expectField('Status', 'This fee was charged because the account was inactive.'),
+    transferIn: async () => {
+      await a.expectField('From', OTHER);
+      await a.expectField('Description', 'Thanks for the drinks');
+    },
+    transferOut: async () => {
+      await a.expectField('To', OTHER);
+      await a.expectField('Description', 'Your share of the pizza');
+    },
+    manualCredit: () => a.expectField('Description', 'Opening correction'),
+    manualDebit: () => a.expectField('Description', 'Scenario debt'),
+  };
+  await a.signIn(user);
+  await a.openActivity();
+  await expect(a.rows()).toHaveCount(entries.length);
+  const positions: number[] = [];
+  for (const entry of entries.filter((e) => e.key.startsWith('transfer-'))) {
+    const check = checks[entry.kind];
+    expect(check, `${entry.kind} has a detail check`).toBeDefined();
+    const row = a.row(entry.kind, entry.cents);
+    // Centre the row, so the click needs no scroll of its own past the sticky top bar.
+    await row.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    const scrolled = await a.scrollY();
+    positions.push(scrolled);
+    await row.getByRole('button').click();
+    await expect(page).toHaveURL(new RegExp(`entry=${entry.key}`));
+    await expect(a.dialog()).toBeVisible();
+    await expect(a.detailHeading(LABELS[entry.kind])).toBeVisible();
+    await expect(a.dialog().getByTestId('detail-amount')).toHaveText(signed(entry.cents));
+    await expect(a.dialog().getByRole('link', { name: reportLabel })).toHaveCount(0);
+    await check!();
+    if (entry.kind === 'cardPayment') {
+      await page.goBack();
+      await expect(a.dialog()).toHaveCount(0);
+    } else await a.closeDialog();
+    await expect(row.getByRole('button')).toBeFocused();
+    expect(a.searchParam('entry')).toBeNull();
+    expect(a.searchParam('page') ?? '1').toBe('1');
+    await expect(a.pages()).toHaveCount(0);
+    expect(await a.scrollY(), `${entry.kind} scroll`).toBe(scrolled);
+  }
+  expect(Math.max(...positions), 'some rows were opened scrolled down').toBeGreaterThan(0);
+  const request = only(entries, 'paymentRequest');
+  await a.row('paymentRequest', request.cents).getByRole('button').click();
+  await expect(a.detailHeading(LABELS.paymentRequest)).toBeVisible();
+  await a.proof('activity-transfer');
+  await expectBalancesConsistent(user.id);
+});
+
+test('S5 a purchase across two containers shows one product list', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  const { entries, sellers } = await a.history(user.id, '--two-sellers');
+  const purchase = only(entries, 'purchase');
+  expect(sellers).toHaveLength(2);
+  await a.signIn(user);
+  await a.openActivity();
+  await expect(a.rows()).toHaveCount(1);
+  const requests = a.recordApiRequests();
+  await a.row('purchase', purchase.cents).getByRole('button').click();
+  await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
+  requests.stop();
+  expect(requests.requests).toEqual([`GET /transactions/${idOf(purchase.key)}`]);
+  const dialog = a.dialog();
+  await expect(a.detailHeading(`Purchase at ${POINT_OF_SALE}`)).toBeVisible();
+  await expect(dialog.getByText(POINT_OF_SALE)).toHaveCount(1);
+  await expect(dialog.getByRole('heading')).toHaveCount(1);
+  await a.expectField('Time', /\d/);
+  const products = dialog.getByRole('list', { name: 'Products' });
+  await expect(dialog.getByRole('list')).toHaveCount(1);
+  const lines = products.getByRole('listitem');
+  await expect(lines).toHaveCount(2);
+  const cola = lines.filter({ hasText: 'Cola' });
+  const crisps = lines.filter({ hasText: 'Crisps' });
+  await expect(cola).toContainText('Quantity 2');
+  await expect(cola.getByTestId('line-total')).toHaveText(plain(300));
+  await expect(crisps).toContainText('Quantity 1');
+  await expect(crisps.getByTestId('line-total')).toHaveText(plain(90));
+  for (const internalLabel of [...sellers!, 'Drinks shelf', 'Snacks shelf', 'Point of sale']) {
+    await expect(dialog).not.toContainText(internalLabel);
+  }
+  await expect(dialog.getByTestId('detail-amount')).toHaveCount(0);
+  expect(purchase.cents).toBe(-390);
+  const report = await purchaseReport(a);
+  expect(report.get('subject')).toBe(`[FLAGGED TRANSACTION] Purchase #${idOf(purchase.key)}`);
+  const body = report.get('body');
+  expect(body).toContain(`Receipt #${idOf(purchase.key)}`);
+  expect(body).toContain(`Date and time: ${await dialog.locator('time').innerText()}`);
+  expect(body).toContain(`Purchase at ${POINT_OF_SALE}`);
+  expect(body).toContain(`2 × Cola (${plain(150)} each) — ${plain(300)}`);
+  expect(body).toContain(`1 × Crisps (${plain(90)} each) — ${plain(90)}`);
+  expect(body).toContain(`Total: ${plain(purchase.cents)}`);
+  expect(body).toContain('Add any details');
+  expect(body).not.toContain('Entered by:');
+  await a.proof('activity-purchase');
+  expect(page.url()).toContain(`entry=${purchase.key}`);
+  await a.openActivity(`?page=2&entry=${purchase.key}`);
+  await expect(a.detailHeading(`Purchase at ${POINT_OF_SALE}`)).toBeVisible();
+  await expect(lines).toHaveCount(2);
+  await expect(a.dialog().getByTestId('detail-amount')).toHaveCount(0);
+  await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
+  expect((await purchaseReport(a)).toString()).toBe(report.toString());
+  await a.closeDialog();
+  await expect(a.tab.getByRole('heading', { name: 'Activity', level: 1, exact: true })).toBeFocused();
+  await expect(a.tab.getByText('There is nothing on this page')).toBeVisible();
+});
+
+test('S6 a purchase entered by another member names who entered it', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  const { entries } = await a.history(user.id, '--for-you', '--months', '2');
+  const purchase = only(entries, 'purchaseForYou');
+  await a.signIn(user);
+  await a.openActivity();
+  const row = a.row('purchaseForYou', purchase.cents);
+  await expect(row).toContainText(`entered by ${OTHER}`);
+  await row.getByRole('button').click();
+  await a.expectField('Entered by', OTHER);
+  await expect(a.dialog().getByTestId('purchase-total')).toBeVisible();
+  const report = await purchaseReport(a);
+  expect(report.get('subject')).toBe(`[FLAGGED TRANSACTION] Purchase #${idOf(purchase.key)}`);
+  expect(report.get('body')).toContain(`Entered by: ${OTHER}`);
+  await a.proof('activity-purchase-for-you');
+
+  await page.context().addCookies([{ name: 'sudosos_locale', value: 'nl', url: page.url() }]);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+
+  // Exercise wrapping with long display names on the otherwise unchanged scenario purchase.
+  const pointOfSale = 'Studentengezelligheidsverenigingsborrel';
+  const product = 'Paprikachipsmetgerooktezeezoutkruiden';
+  const purchaseId = idOf(purchase.key);
+  await page.route('**/financialmutations?*', async (route) => {
+    const response = await route.fetch();
+    const history: { records: { type: string; mutation?: { id: number; pointOfSale?: { name: string } } }[] } =
+      await response.json();
+    const match = history.records.find(({ type, mutation }) => type === 'transaction' && mutation?.id === purchaseId);
+    match!.mutation!.pointOfSale!.name = pointOfSale;
+    await route.fulfill({ response, json: history });
+  });
+  await page.route(`**/transactions/${purchaseId}`, async (route) => {
+    const response = await route.fetch();
+    const detail: { pointOfSale: { name: string }; subTransactions: { subTransactionRows: { product: { name: string } }[] }[] } =
+      await response.json();
+    detail.pointOfSale.name = pointOfSale;
+    detail.subTransactions[0]!.subTransactionRows[0]!.product.name = product;
+    await route.fulfill({ response, json: detail });
+  });
+
+  await a.openActivity();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  const title = `Aankoop bij ${pointOfSale}`;
+  const dutchRow = page.getByRole('button', { name: new RegExp(title) });
+  await expect(page.getByRole('heading', { name: 'Activiteit', level: 1, exact: true })).toBeVisible();
+  await expect.poll(() => page.getByRole('heading', { level: 2 }).count()).toBeGreaterThanOrEqual(2);
+  const dutchRows = page.getByRole('region', { name: 'Activiteit', exact: true }).getByRole('listitem');
+  await expect(dutchRows).toHaveCount(entries.length);
+  await expectAlignedCurrency(dutchRows, ['€\u00a0−0,90', '€\u00a02,00', '€\u00a01,00']);
+  const period = page.getByRole('combobox', { name: 'Periode' });
+  await expect(period).toBeVisible();
+  expect((await period.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const rowTitle = dutchRow.getByText(title, { exact: true });
+  await expect(rowTitle).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(rowTitle).toHaveCSS('white-space', 'nowrap');
+  await expect(rowTitle).toHaveAttribute('title', title);
+  expect(await rowTitle.evaluate((element) => element.scrollWidth)).toBeGreaterThan(
+    await rowTitle.evaluate((element) => element.clientWidth),
+  );
+  expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(320);
+  await a.proof('activity-list-nl-dark-320', { currentWidthOnly: true });
+
+  await dutchRow.click();
+  const dialog = a.dialog(title);
+  const heading = a.detailHeading(title);
+  await expectTextWrapsWithin(heading, dialog);
+  await expectTextWrapsWithin(dialog.getByText(product, { exact: true }), dialog.getByRole('listitem'));
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(16);
+  expect(box.x + box.width).toBeLessThanOrEqual(304);
+  expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  const close = dialog.getByRole('button', { name: 'Sluiten' });
+  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const dutchLink = dialog.getByRole('link', { name: 'Herken je deze aankoop niet?' });
+  await expect(dutchLink).toBeVisible();
+  expect((await dutchLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const dutchReport = new URL((await dutchLink.getAttribute('href'))!).searchParams;
+  expect(dutchReport.get('subject')).toBe(`[FLAGGED TRANSACTION] Aankoop #${purchaseId}`);
+  expect(dutchReport.get('body')).toContain(`Ingevoerd door: ${OTHER}`);
+  await a.proof('activity-purchase-nl-dark-320', { currentWidthOnly: true });
+  await close.click();
+  await expect(dutchRow).toBeFocused();
+});
+
+test('S7 an entry link opens on top of page 1 and hides what is not yours', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  const fixture = await a.history(user.id, '--count', '25', '--foreign', '--deleted');
+  const own = fixture.entries[1]!;
+  expect(own.kind).toBe('manualCredit');
+  await a.signIn(user);
+  const requests = a.recordApiRequests();
+  const detailUrl = `**/transfers/${idOf(own.key)}`;
+  let releaseDetail: (() => void) | undefined;
+  const detailReady = new Promise<void>((resolve) => { releaseDetail = resolve; });
+  await page.route(detailUrl, async (route) => {
+    await detailReady;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await a.openActivity(`?entry=${own.key}`);
+    await expect(a.detailHeading('Loading entry')).toBeVisible();
+  } finally {
+    releaseDetail?.();
+  }
+  await expect(a.detailHeading('Correction')).toBeVisible();
+  await expect(a.dialog().getByTestId('detail-amount')).toHaveText(signed(own.cents));
+  expect(requests.requests).toContain(`GET /transfers/${idOf(own.key)}`);
+  await a.closeDialog();
+  await expect(a.pageStatus(1, 2)).toBeVisible();
+  await expect(a.rows()).toHaveCount(20);
+  await expect(a.row('manualCredit', own.cents)).toHaveCount(0);
+
+  const copies: string[] = [];
+  const statuses = new Set<number>();
+  const checkMissing = async (id: number) => {
+    const answer = page.waitForResponse((res) => new URL(res.url()).pathname.endsWith(`/transfers/${id}`));
+    await a.openActivity(`?entry=transfer-${id}`);
+    const status = (await answer).status();
+    expect([403, 404]).toContain(status);
+    statuses.add(status);
+    await expect(a.notFound()).toBeVisible();
+    await expect(a.dialog().getByTestId('detail-amount')).toHaveCount(0);
+    await expect(a.dialog().getByRole('term')).toHaveCount(0);
+    copies.push((await a.dialog().innerText()).trim());
+  };
+  await checkMissing(fixture.foreignTransfer!);
+  await checkMissing(fixture.deletedTransfer!);
+  for (const status of [403, 404]) {
+    if (statuses.has(status)) continue;
+    const id = fixture.deletedTransfer!;
+    await page.route(`**/transfers/${id}`, (route) => route.fulfill({ status, json: { message: 'Unavailable' } }));
+    await checkMissing(id);
+    await page.unroute(`**/transfers/${id}`);
+  }
+  expect([...statuses].sort()).toEqual([403, 404]);
+  expect(new Set(copies).size).toBe(1);
+  requests.stop();
+});
+
+test('S8 a month narrows the history and clearing restores it', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  const { entries } = await a.history(user.id, '--months', '3');
+  expect(entries).toHaveLength(3);
+  await a.signIn(user);
+  await a.openActivity();
+  await expect(a.rows()).toHaveCount(3);
+  const month = new Date(entries[1]!.createdAt);
+  const [year, index] = [month.getFullYear(), month.getMonth()];
+  const label = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(year, index, 1));
+  await a.choosePeriod(label);
+  await expect(page).toHaveURL(/fromDate=/);
+  const [fromDate, tillDate] = [a.searchParam('fromDate')!, a.searchParam('tillDate')!];
+  expect(fromDate).toMatch(/T00:00:00[+-]\d\d:\d\d$/);
+  expect(tillDate).toMatch(/T00:00:00[+-]\d\d:\d\d$/);
+  expect(new Date(fromDate).getTime()).toBe(new Date(year, index, 1).getTime());
+  expect(new Date(tillDate).getTime()).toBe(new Date(year, index + 1, 1).getTime());
+  await expect(a.rows()).toHaveCount(1);
+  await expectRow(a, 0, entries[1]!);
+  await a.choosePeriod('All time');
+  await expect(a.rows()).toHaveCount(3);
+  expect(a.searchParam('fromDate')).toBeNull();
+  expect(a.searchParam('tillDate')).toBeNull();
+});
+
+test('S9 the home preview shows the same rows and links to all activity', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  const { entries } = await a.history(user.id, '--mixed', '6');
+  const newest = newestFirst(entries).slice(0, 5);
+  await a.signIn(user);
+  await expect(a.homeRows()).toHaveCount(5);
+  for (const [index, entry] of newest.entries()) {
+    await expect(a.homeRows().nth(index)).toContainText(LABELS[entry.kind]);
+    await expect(a.homeRows().nth(index)).toContainText(signed(entry.cents));
+  }
+  const amounts = newest.map(({ cents }) => signed(cents));
+  const heading = page.getByRole('heading', { name: 'Recent activity', exact: true });
+  const seeAll = a.link('See all activity');
+  for (const width of [1280, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const title = (await heading.boundingBox())!;
+    const link = (await seeAll.boundingBox())!;
+    await expectAlignedCurrency(a.homeRows(), amounts, { left: title.x, right: link.x + link.width });
+  }
+  await a.link('See all activity').click();
+  await expect(page).toHaveURL(/\/activity(\?|$)/);
+  await expect(a.rows()).toHaveCount(6);
+  for (const [index, entry] of newest.entries()) await expectRow(a, index, entry);
+  await a.open('/');
+  const homeUrl = page.url();
+  const firstRow = a.homeRows().first().getByRole('button');
+  await firstRow.focus();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await firstRow.press('Enter');
+  await expect(a.detailHeading(LABELS[newest[0]!.kind])).toBeVisible();
+  await expect(page).toHaveURL(homeUrl);
+  await a.closeDialog();
+  await expect(page).toHaveURL(homeUrl);
+  await expect(firstRow).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
+});
+
+test('S10 an inactive member and an invoice account read their history', async ({ activity: a }) => {
+  const member = await a.arrange(email);
+  const memberHistory = await a.history(member.id, '--mixed', '3', '--deactivate');
+  await a.signIn(member);
+  expect((await a.decodedToken())?.user?.active).toBe(false);
+  await a.openActivity();
+  await expect(a.rows()).toHaveCount(3);
+  for (const [index, entry] of newestFirst(memberHistory.entries).entries()) await expectRow(a, index, entry);
+  await a.signOut();
+
+  const invoice = await a.arrange('invoice-account@example.test', 'INVOICE');
+  const invoiceHistory = await a.history(invoice.id, '--mixed', '3');
+  await a.signIn(invoice);
+  await a.openActivity();
+  await expect(a.rows()).toHaveCount(3);
+  for (const [index, entry] of newestFirst(invoiceHistory.entries).entries()) await expectRow(a, index, entry);
+});
+
+test('S11 failed reads recover and a deleted purchase says so', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  const { entries } = await a.history(user.id, '--mixed', '3');
+  const [older, , newest] = entries;
+  await a.signIn(user);
+
+  await page.route('**/financialmutations?*', (route) => route.abort());
+  await a.openActivity();
+  const failed = a.errorAlert().filter({ hasText: 'Activity could not be loaded' });
+  await expect(failed).toBeVisible();
+  await expect(a.rows()).toHaveCount(0);
+  await page.unroute('**/financialmutations?*');
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(a.rows()).toHaveCount(3);
+
+  await page.route('**/transactions/*', (route) => route.abort());
+  await a.row('purchase', newest!.cents).getByRole('button').click();
+  await expect(a.detailHeading('Could not load this entry')).toBeVisible();
+  await expect(a.dialog().getByRole('link', { name: reportLabel })).toHaveCount(0);
+  await expect(a.rows(true)).toHaveCount(3);
+  await expect(a.rows(true).first()).toBeVisible();
+  await page.unroute('**/transactions/*');
+  await a.dialog().getByRole('button', { name: 'Retry' }).click();
+  await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(newest!.cents));
+  await a.closeDialog();
+
+  await a.deletePurchase(older!.key);
+  await a.row('purchase', older!.cents).getByRole('button').click();
+  await expect(a.notFound()).toBeVisible();
+  await expect(a.dialog().getByRole('link', { name: reportLabel })).toHaveCount(0);
+  await expect(a.dialog().getByTestId('purchase-total')).toHaveCount(0);
+  await expect(a.rows(true)).toHaveCount(3);
+});

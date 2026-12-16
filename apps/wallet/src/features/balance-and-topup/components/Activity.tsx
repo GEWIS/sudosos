@@ -1,53 +1,70 @@
 import { useTranslation } from 'react-i18next';
 import type { useRecentActivity } from '@sudosos/api';
-import { Alert, Button, Card, CardTitle, Money } from '@sudosos/ui';
-import { activityRow } from '../hooks/wallet.pure';
+import { describePage, LedgerList, type LedgerKey } from '@sudosos/ledger';
+import { Alert, Button, Card, CardTitle, cn } from '@sudosos/ui';
+import { useRef, useState } from 'react';
+import { ActivityEntryDialog, type ActivityOrigin } from '../../../components/activity/ActivityEntryDialog';
+import { Link } from '@tanstack/react-router';
 
-export function Activity({ id, activity }: { id: number; activity: ReturnType<typeof useRecentActivity> }) {
-  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
+export interface ActivityProps {
+  id: number;
+  activity: ReturnType<typeof useRecentActivity>;
+  /** Whether this session may open `/activity`. */
+  canOpenAll: boolean;
+}
+
+export function Activity({ id, activity, canOpenAll }: ActivityProps) {
+  const { t } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
+  const [entry, setEntry] = useState<LedgerKey>();
+  const [origin, setOrigin] = useState<ActivityOrigin>();
+  const heading = useRef<HTMLHeadingElement>(null);
   const { data, isError, refetch } = activity;
-  const rows = data?.records.map((record) => activityRow(record, id));
+  const entries = data ? describePage(data.records, id) : [];
+  const hasListFooter = canOpenAll && entries.length > 0;
+  function openEntry(key: LedgerKey) {
+    setOrigin({ key, scrollY: window.scrollY });
+    setEntry(key);
+  }
+
   return (
-    <Card className="grid min-w-0 gap-4 p-5 sm:p-8">
-      <CardTitle>{t('activity')}</CardTitle>
-      {isError || rows?.includes(undefined) ? (
+    <Card className={cn(
+      'grid min-w-0 gap-4 px-5 pt-5 sm:px-8 sm:pt-8',
+      hasListFooter ? 'pb-2 sm:pb-3' : 'pb-5 sm:pb-8',
+    )}>
+      <CardTitle ref={heading} tabIndex={-1}>{t('activity')}</CardTitle>
+      {isError ? (
         <Alert variant="destructive" title={t('activityError')}>
           <Button variant="outline" onClick={() => refetch()}>
             {t('retryActivity')}
           </Button>
         </Alert>
       ) : null}
-      {rows?.length === 0 ? <p className="text-muted-foreground">{t('empty')}</p> : null}
-      <ul aria-label={t('activity')} className="divide-y divide-border">
-        {rows?.map(
-          (row, i) =>
-            row && (
-              <li
-                className="flex items-center justify-between gap-2 py-3 text-[15px] first:pt-0 last:pb-0"
-                key={i}
-                data-transfer={row.transfer}
-              >
-                <div>
-                  {t(row.label)}
-                  {row.date ? (
-                    <time dateTime={row.date} className="mt-1 block text-xs text-muted-foreground">
-                      {new Date(row.date).toLocaleString(i18n.language, {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      })}
-                    </time>
-                  ) : null}
-                </div>
-                <Money
-                  className="whitespace-nowrap text-foreground"
-                  variant="delta"
-                  cents={row.cents}
-                  locale={i18n.language}
-                />
-              </li>
-            ),
-        )}
-      </ul>
+      {data && entries.length === 0 ? <p className="text-muted-foreground">{t('empty')}</p> : null}
+      {entries.length > 0 ? (
+        <LedgerList
+          alignToCard
+          entries={entries}
+          grouped={false}
+          label={t('activity')}
+          onOpen={canOpenAll ? openEntry : undefined}
+        />
+      ) : null}
+      {canOpenAll ? (
+        <Button asChild variant="link" className={cn('min-h-11 justify-self-end', hasListFooter && '-mt-2')}>
+          <Link to="/activity" search={{ page: 1 }}>{t('seeAll')}</Link>
+        </Button>
+      ) : null}
+      {canOpenAll ? (
+        <ActivityEntryDialog
+          accountId={id}
+          entries={entries}
+          entry={entry}
+          origin={origin}
+          fallbackFocus={heading}
+          onOpenEntry={setEntry}
+          onClose={() => setEntry(undefined)}
+        />
+      ) : null}
     </Card>
   );
 }

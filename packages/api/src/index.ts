@@ -95,7 +95,14 @@ export {
   type TokenKey,
 } from './token';
 export { useBalance } from './domains/balance';
-export { useRecentActivity } from './domains/activity';
+export {
+  LEDGER_PAGE_SIZE,
+  useLedgerPage,
+  useRecentActivity,
+  useTransactionDetail,
+  useTransferDetail,
+  type LedgerPageParams,
+} from './domains/activity';
 export {
   useCreateDeposit,
   useDepositReceipt,
@@ -103,4 +110,13 @@ export {
   useRefreshWallet,
   useStripeConfig,
 } from './domains/stripe';
-export type { DineroObjectResponse, FinancialMutationResponse, StripePublicKeyResponse } from './generated/types.gen';
+export type {
+  BaseTransactionResponse,
+  BaseUserResponse,
+  DineroObjectResponse,
+  FinancialMutationResponse,
+  PaginatedFinancialMutationResponse,
+  StripePublicKeyResponse,
+  TransactionResponse,
+  TransferResponse,
+} from './generated/types.gen';

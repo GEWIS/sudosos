@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type FinancialMutationResponse, useDepositReceipt, useProcessingDeposits } from '@sudosos/api';
+import { describePage } from '@sudosos/ledger';
 import { Button, Money } from '@sudosos/ui';
 import type { TopupVerification } from './Checkout';
 import { BalanceRecovery } from './BalanceRecovery';
-import { activityRow, supported } from '../hooks/wallet.pure';
+import { supported } from '../hooks/wallet.pure';
 
 export function Receipt({
   id,
@@ -43,10 +44,10 @@ export function Receipt({
     !uncertain &&
     status === 'POSTED' &&
     receipt?.transferId &&
-    records.some((record) => {
-      const row = activityRow(record, id);
-      return row?.label === 'deposit' && row.transfer === receipt.transferId && row.cents === receipt.amount.amount;
-    });
+    describePage(records, id).some(
+      (entry) =>
+        entry.kind === 'topUp' && entry.key === `transfer-${receipt.transferId}` && entry.cents === receipt.amount.amount,
+    );
   const amount = receipt && supported(receipt.amount) ? <Money cents={receipt.amount.amount} locale={i18n.language} /> : null;
   if (uncertain && !separate) {
     return renderCard(
