@@ -27,7 +27,10 @@ export function Activity({ id, activity, canOpenAll }: ActivityProps) {
   }
 
   return (
-    <Card className={cn('grid min-w-0 gap-4 p-5 sm:p-8', hasListFooter && 'pb-2 sm:pb-3')}>
+    <Card className={cn(
+      'grid min-w-0 gap-4 px-5 pt-5 sm:px-8 sm:pt-8',
+      hasListFooter ? 'pb-2 sm:pb-3' : 'pb-5 sm:pb-8',
+    )}>
       <CardTitle ref={heading} tabIndex={-1}>{t('activity')}</CardTitle>
       {isError ? (
         <Alert variant="destructive" title={t('activityError')}>
