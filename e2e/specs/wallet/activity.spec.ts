@@ -352,7 +352,12 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
       const paired = entries.filter((entry) => entry.kind === 'purchase' && entry.cents === -card.cents);
       expect(paired).toHaveLength(1);
       const purchase = paired[0]!;
-      await a.dialog().getByRole('button', { name: `Paid for purchase #${idOf(purchase.key)}`, exact: true }).click();
+      await expect(a.dialog().getByText(/so your balance did not change/)).toBeVisible();
+      await expect(a.dialog()).not.toContainText('Terminal Payment');
+      const paidFor = a.dialog().getByRole('button', { name: new RegExp(`^${LABELS.purchase}`) });
+      await expect(paidFor).toBeVisible();
+      await a.proof('activity-card-payment');
+      await paidFor.click();
       await expect(page).toHaveURL((url) => url.searchParams.get('entry') === purchase.key);
       await expect(a.detailHeading(LABELS.purchase)).toBeVisible();
       await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
@@ -484,14 +489,18 @@ test('S5: a purchase across two containers shows one product list', async ({ act
   const cola = lines.filter({ hasText: 'Cola' });
   const crisps = lines.filter({ hasText: 'Crisps' });
   await expect(cola).toContainText('Quantity 2');
+  await expect(cola.getByText(`${plain(150)} each`, { exact: true })).toBeVisible();
   await expect(cola.getByTestId('line-total')).toHaveText(plain(300));
   await expect(crisps).toContainText('Quantity 1');
+  await expect(crisps).not.toContainText('each');
   await expect(crisps.getByTestId('line-total')).toHaveText(plain(90));
   const receiptAmounts = dialog.locator('[data-testid="line-total"], [data-testid="purchase-total"]');
   await expect(receiptAmounts).toHaveCount(3);
   await expectSharedAmountColumn(receiptAmounts);
+  const desktop = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 844 });
   await expectSharedAmountColumn(receiptAmounts);
+  await page.setViewportSize(desktop);
   for (const internalLabel of [...sellers!, 'Drinks shelf', 'Snacks shelf', 'Point of sale']) {
     await expect(dialog).not.toContainText(internalLabel);
   }
@@ -531,7 +540,8 @@ test('S6: a purchase entered by another member names who entered it', async ({ a
   await expect(row).toContainText(`entered by ${OTHER}`);
   await row.getByRole('button').click();
   await a.expectField('Entered by', OTHER);
-  await expect(a.dialog().getByTestId('purchase-total')).toBeVisible();
+  await expect(a.dialog().getByText(/^Someone else put this purchase on your account\. That is normal when they order for you/)).toBeVisible();
+  await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
   const report = await purchaseReport(a);
   expect(report.get('subject')).toBe(`[FLAGGED TRANSACTION] Purchase #${idOf(purchase.key)}`);
   expect(report.get('body')).toContain(`Entered by: ${OTHER}`);

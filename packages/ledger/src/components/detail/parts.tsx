@@ -42,19 +42,6 @@ export interface DetailFact {
   value: ReactNode;
 }
 
-export function DetailFacts({ facts }: { facts: readonly DetailFact[] }) {
-  if (facts.length === 0) return null;
-  return (
-    <dl className="grid gap-3 border-t border-border pt-4">
-      {facts.map(({ label, value }) => (
-        <Field key={label} label={label}>
-          {value}
-        </Field>
-      ))}
-    </dl>
-  );
-}
-
 export function nonEmpty(value: string | undefined | null): string | undefined {
   return value == null || value.trim() === '' ? undefined : value;
 }
