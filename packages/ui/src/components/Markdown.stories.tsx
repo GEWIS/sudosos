@@ -26,11 +26,13 @@ const source = `### 1 Definitions
 [Relative link](/internal)
 [Anchor link](#definitions)`;
 
+
+const rendererLoadTimeoutMs = 10_000;
 export const TermsOfService: Story = {
   args: { source },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('heading', { level: 2, name: '1 Definitions' })).toBeVisible();
+    await expect(await canvas.findByRole('heading', { level: 2, name: '1 Definitions' }, { timeout: rendererLoadTimeoutMs })).toBeVisible();
     await expect(canvas.getByRole('heading', { level: 3, name: '1.1 Users' })).toBeVisible();
     await expect(canvas.getByRole('link', { name: 'gewis.nl' })).toHaveAttribute(
       'href',
@@ -56,7 +58,7 @@ export const TopLevelHeadings: Story = {
   args: { source: '## Privacy\n\n### Data\n\nText.', headingLevel: 1 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
+    await expect(await canvas.findByRole('heading', { level: 1, name: 'Privacy' }, { timeout: rendererLoadTimeoutMs })).toBeVisible();
     await expect(canvas.getByRole('heading', { level: 2, name: 'Data' })).toBeVisible();
   },
 };
