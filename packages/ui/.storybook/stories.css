@@ -2,3 +2,4 @@
 
 /* Storybook also renders feature packages, whose classes tokens.css does not scan. */
 @source "../../ledger/src";
+@source "../../../apps/wallet/src";

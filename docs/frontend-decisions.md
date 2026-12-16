@@ -67,6 +67,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 
 ## Top-up (`apps/wallet`, `packages/api`)
 
+- **While the balance loads,** the top-up area keeps its real labels and a disabled "Top up" button, and only the amount input and projected balance are placeholders. The default amount depends on the balance, so nothing there is usable yet (`BalanceCard.tsx`).
 - **The Stripe iframe** gets the resolved wallet colours, because it cannot read the page's CSS variables (`Checkout.tsx`).
 - **A transport error** cannot tell whether Stripe accepted the payment, so the wallet never retries it by itself (`Checkout.tsx`).
 - **A posted receipt** can arrive one render before the refreshed balance includes its transfer (`Payments.tsx`).
