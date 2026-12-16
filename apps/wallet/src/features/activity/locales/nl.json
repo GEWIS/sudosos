@@ -14,5 +14,18 @@
   "pastEnd": "Op deze pagina staat niets",
   "pastEndHint": "De geschiedenis heeft minder pagina's dan dit.",
   "firstPage": "Naar de eerste pagina",
-  "denied": "Dit account heeft hier geen toegang toe."
+  "denied": "Dit account heeft hier geen toegang toe.",
+  "reportPurchase": {
+    "action": "Herken je deze aankoop niet?",
+    "subject": "[FLAGGED TRANSACTION] Aankoop #{{id}}",
+    "intro": "Ik herken de volgende aankoop op mijn SudoSOS-account niet.",
+    "receipt": "Bon #{{id}}",
+    "date": "Datum en tijd: {{time}}",
+    "pointOfSale": "Aankoop bij {{name}}",
+    "enteredBy": "Ingevoerd door: {{name}}",
+    "product": "- {{quantity}} × {{name}} — {{total}}",
+    "productWithUnitPrice": "- {{quantity}} × {{name}} ({{unitPrice}} per stuk) — {{total}}",
+    "total": "Totaal: {{amount}}",
+    "context": "Voeg eventuele details toe die kunnen helpen bij het uitzoeken van deze aankoop:"
+  }
 }

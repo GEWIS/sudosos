@@ -14,5 +14,18 @@
   "pastEnd": "There is nothing on this page",
   "pastEndHint": "The history has fewer pages than this.",
   "firstPage": "Go to the first page",
-  "denied": "This account does not have access."
+  "denied": "This account does not have access.",
+  "reportPurchase": {
+    "action": "Don’t recognise this purchase?",
+    "subject": "[FLAGGED TRANSACTION] Purchase #{{id}}",
+    "intro": "I don’t recognise the following purchase on my SudoSOS account.",
+    "receipt": "Receipt #{{id}}",
+    "date": "Date and time: {{time}}",
+    "pointOfSale": "Purchase at {{name}}",
+    "enteredBy": "Entered by: {{name}}",
+    "product": "- {{quantity}} × {{name}} — {{total}}",
+    "productWithUnitPrice": "- {{quantity}} × {{name}} ({{unitPrice}} each) — {{total}}",
+    "total": "Total: {{amount}}",
+    "context": "Add any details that might help us look into this purchase:"
+  }
 }

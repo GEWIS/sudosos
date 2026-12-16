@@ -25,6 +25,7 @@ import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-route
 import { useTranslation } from 'react-i18next';
 import { canOpenActivity } from '../../../layouts/route-access.pure';
 import { createFeatureRouteApi } from '../../../route-trees';
+import { ReportPurchaseLink } from '../components/ReportPurchaseLink';
 import type { ActivityRouter } from '../routes';
 import {
   monthRange,
@@ -199,9 +200,12 @@ function Activity({ id }: { id: number }) {
               entry={listed}
               entryKey={entry}
               onOpenEntry={openEntry}
+              renderPurchaseAction={(receipt) => (
+                <ReportPurchaseLink email={import.meta.env.WALLET_FINANCIAL_RESPONSIBLE} receipt={receipt} />
+              )}
               titleAs={DialogTitle}
             />
-          ) : null}
+          ) : <DialogTitle className="sr-only">{t('title')}</DialogTitle>}
         </DialogContent>
       </Dialog>
     </div>

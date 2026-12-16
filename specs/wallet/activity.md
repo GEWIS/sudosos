@@ -65,6 +65,8 @@ On the home preview, history page and receipt, use the configured name as purcha
 
 `createdBy` is never empty in practice (`entity/transactions/transaction.ts:93-94`, `service/transaction-service.ts:894`); `describeEntry` treats a missing one as the account itself.
 
+When the wallet has a configured financial contact, the buyer's loaded receipt offers “Don’t recognise this purchase?” below the total. The link opens a localized email draft with the receipt number, date, configured name when present, the person who entered it when shown on the receipt, the products and prices, and a prompt to add details. The buyer decides whether to send it. See [wallet purchase report configuration](../../README.md#wallet-purchase-reports).
+
 ## 1. User Stories (Parity Checklist)
 
 - [ ] A member can read their full history, newest first, page by page (`S1`, `S2`).
@@ -103,8 +105,8 @@ One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`. Reset the iso
 | S2 | 45 entries at distinct times. | Page 1 shows 20. Next goes to `?page=2` and shows the next 20, then page 3 shows 5. Back returns to page 2. A page past the end shows an empty state with a link to page 1. | Reads only. |
 | S3 | One entry of every kind the member can reach (kinds table, last column "Yes"). | Each row has its own label and the right sign. No row reads "Correction" except the manual ones. | Reads only. |
 | S4 | Same as S3. Open each transfer. | Each detail shows the fields in the kinds table. Close restores the opening row, scroll position and page. Following the paired purchase keeps a single detail in history. Direct links close to the underlying list and focus its heading. | Reads only. |
-| S5 | A purchase of 2 products from 2 sellers in separate containers. | The receipt shows the configured name once as the dialog title, the time, both products in one list with quantity and line total, and one receipt total below the products that matches the row. Seller and container names are absent. A direct link opens the same receipt. | `GET /transactions/:id` only. |
-| S6 | A purchase entered by another member for this member. | The row and detail say who entered it. | Reads only. |
+| S5 | A purchase of 2 products from 2 sellers in separate containers. | The receipt shows the configured name once as the dialog title, the time, both products in one list with quantity and line total, and one receipt total below the products that matches the row. Seller and container names are absent. A direct link opens the same receipt and report link. The draft identifies the receipt, date, configured name, products and total. | `GET /transactions/:id` only. |
+| S6 | A purchase entered by another member for this member. | The row, detail and email draft say who entered it. The draft matches the active language. | Reads only. |
 | S7 | Open `/activity?entry=transfer-<id>` for an own transfer that is not on page 1; then for another member's transfer; then for a deleted id. | The own one opens on top of page 1. The other two show the same "not found", whether the server said 403 or 404, without showing any data. | `GET /transfers/:id` for the first; nothing is rendered for the others. |
 | S8 | Entries across 3 months. Pick one month. | Only that month's rows, with `fromDate`/`tillDate` in the URL as `[first day, first day of next month)` in the browser's time zone; clear restores all. | Reads only. |
 | S9 | 6 entries. | Home shows the 5 newest with the same labels as `/activity`, and a "See all activity" link opens `/activity`. A home row opens its detail and closing it returns to that row. | Reads only. |

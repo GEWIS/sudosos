@@ -14,6 +14,13 @@ import { PurchaseLines } from './PurchaseLines';
 
 type Described = LedgerEntry | UnreadableEntry;
 
+export interface PurchaseReceipt {
+  transaction: TransactionResponse;
+  time?: string;
+  pointOfSale?: string;
+  enteredBy?: string;
+}
+
 export interface LedgerEntryDetailProps {
   entryKey: LedgerKey;
   accountId: number;
@@ -21,6 +28,8 @@ export interface LedgerEntryDetailProps {
   entry?: LedgerEntry;
   /** Opens another entry (the purchase a card payment paid for). Without it that reference is plain text. */
   onOpenEntry?: (key: LedgerKey) => void;
+  /** Renders an app-specific action below the total of a buyer's purchase receipt. */
+  renderPurchaseAction?: (receipt: PurchaseReceipt) => ReactNode;
   /** Use DialogTitle for the heading when this detail is inside a dialog. */
   titleAs?: ComponentType<{ children: ReactNode; className: string }> | 'h2';
   /** Time zone for displayed times. Defaults to the runtime's zone. */
@@ -160,6 +169,7 @@ function Body({
   language,
   timeZone,
   onOpenEntry,
+  renderPurchaseAction,
 }: {
   entry: Described;
   transfer?: TransferResponse;
@@ -168,6 +178,7 @@ function Body({
   language: string;
   timeZone?: string;
   onOpenEntry?: (key: LedgerKey) => void;
+  renderPurchaseAction?: LedgerEntryDetailProps['renderPurchaseAction'];
 }) {
   const t = useLedgerTranslation();
   const formatDate = (iso: string | undefined) => {
@@ -188,8 +199,9 @@ function Body({
   }
 
   const time = formatDate(entry.date);
-  const showEnteredBy = entry.kind === 'purchaseForYou' && Boolean(entry.enteredBy);
-  const hasDetails = Boolean(time) || showEnteredBy || entry.paidByCard === true;
+  const enteredBy = entry.kind === 'purchaseForYou' ? entry.enteredBy : undefined;
+  const hasDetails = Boolean(time) || Boolean(enteredBy) || entry.paidByCard === true;
+  const ownPurchase = entry.kind === 'purchase' || entry.kind === 'purchaseForYou';
 
   return (
     <div className="grid gap-4">
@@ -211,11 +223,14 @@ function Body({
               <time dateTime={entry.date}>{time}</time>
             </Field>
           ) : null}
-          {showEnteredBy ? <Field label={t('detail.enteredBy')}>{entry.enteredBy}</Field> : null}
+          {enteredBy ? <Field label={t('detail.enteredBy')}>{enteredBy}</Field> : null}
           {entry.paidByCard ? <Field label={t('detail.payment')}>{t('paidByCard')}</Field> : null}
         </dl>
       ) : null}
       {transaction ? <PurchaseLines transaction={transaction} locale={language} /> : null}
+      {transaction && ownPurchase
+        ? renderPurchaseAction?.({ transaction, time, pointOfSale: entry.pointOfSale, enteredBy })
+        : null}
       {transfer ? (
         <TransferFields
           entry={entry}
@@ -233,6 +248,7 @@ export function LedgerEntryDetail({
   accountId,
   entry,
   onOpenEntry,
+  renderPurchaseAction,
   titleAs: Title = 'h2',
   timeZone,
 }: LedgerEntryDetailProps) {
@@ -280,7 +296,7 @@ export function LedgerEntryDetail({
       type: 'transaction',
       mutation: { ...transaction, value: transaction.totalPriceInclVat },
     }, accountId);
-    return <Body entry={described} transaction={transaction} {...common} />;
+    return <Body entry={described} transaction={transaction} renderPurchaseAction={renderPurchaseAction} {...common} />;
   }
   const transfer = entry?.record ?? (transferQuery.data as TransferResponse);
   const described = entry ?? describeEntry({ type: 'transfer', mutation: transfer as TransferResponse }, accountId);

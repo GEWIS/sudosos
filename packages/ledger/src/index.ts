@@ -14,4 +14,5 @@ export { LedgerList, type LedgerListProps } from './components/LedgerList';
 export {
   LedgerEntryDetail,
   type LedgerEntryDetailProps,
+  type PurchaseReceipt,
 } from './components/LedgerEntryDetail';

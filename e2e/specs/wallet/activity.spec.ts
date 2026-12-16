@@ -24,6 +24,16 @@ test.use({ trace: 'off', video: 'off' });
 test.setTimeout(90_000);
 
 const email = 'activity@example.test';
+const reportLabel = 'Don’t recognise this purchase?';
+
+async function purchaseReport(a: ActivityDriver) {
+  const link = a.dialog().getByRole('link', { name: reportLabel, exact: true });
+  await expect(link).toBeVisible();
+  const draft = new URL((await link.getAttribute('href'))!);
+  expect(draft.protocol).toBe('mailto:');
+  expect(decodeURIComponent(draft.pathname)).toBe('treasurer+wallet@example.test');
+  return draft.searchParams;
+}
 
 /** Newest first, as the list shows them. */
 const newestFirst = (entries: FixtureEntry[]) => [...entries].reverse();
@@ -156,6 +166,7 @@ test('S4 each transfer opens its detail and closing keeps the place', async ({ a
       await expect(page).toHaveURL((url) => url.searchParams.get('entry') === purchase.key);
       await expect(a.detailHeading(LABELS.purchase)).toBeVisible();
       await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
+      expect((await purchaseReport(a)).get('body')).not.toContain('Entered by:');
     },
     invoice: async () => {
       await a.expectField('Reference', INVOICE);
@@ -204,6 +215,7 @@ test('S4 each transfer opens its detail and closing keeps the place', async ({ a
     await expect(a.dialog()).toBeVisible();
     await expect(a.detailHeading(LABELS[entry.kind])).toBeVisible();
     await expect(a.dialog().getByTestId('detail-amount')).toHaveText(signed(entry.cents));
+    await expect(a.dialog().getByRole('link', { name: reportLabel })).toHaveCount(0);
     await check!();
     if (entry.kind === 'cardPayment') {
       await page.goBack();
@@ -255,6 +267,17 @@ test('S5 a purchase across two containers shows one product list', async ({ acti
   }
   await expect(dialog.getByTestId('detail-amount')).toHaveCount(0);
   expect(purchase.cents).toBe(-390);
+  const report = await purchaseReport(a);
+  expect(report.get('subject')).toBe(`[FLAGGED TRANSACTION] Purchase #${idOf(purchase.key)}`);
+  const body = report.get('body');
+  expect(body).toContain(`Receipt #${idOf(purchase.key)}`);
+  expect(body).toContain(`Date and time: ${await dialog.locator('time').innerText()}`);
+  expect(body).toContain(`Purchase at ${POINT_OF_SALE}`);
+  expect(body).toContain(`2 × Cola (${plain(150)} each) — ${plain(300)}`);
+  expect(body).toContain(`1 × Crisps (${plain(90)} each) — ${plain(90)}`);
+  expect(body).toContain(`Total: ${plain(purchase.cents)}`);
+  expect(body).toContain('Add any details');
+  expect(body).not.toContain('Entered by:');
   await a.proof('activity-purchase');
   expect(page.url()).toContain(`entry=${purchase.key}`);
   await a.openActivity(`?page=2&entry=${purchase.key}`);
@@ -262,12 +285,13 @@ test('S5 a purchase across two containers shows one product list', async ({ acti
   await expect(lines).toHaveCount(2);
   await expect(a.dialog().getByTestId('detail-amount')).toHaveCount(0);
   await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
+  expect((await purchaseReport(a)).toString()).toBe(report.toString());
   await a.closeDialog();
   await expect(a.tab.getByRole('heading', { name: 'Account history' })).toBeFocused();
   await expect(a.tab.getByText('There is nothing on this page')).toBeVisible();
 });
 
-test('S6 a purchase entered by another member names who entered it', async ({ activity: a }) => {
+test('S6 a purchase entered by another member names who entered it', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--for-you');
   const purchase = only(entries, 'purchaseForYou');
@@ -278,6 +302,18 @@ test('S6 a purchase entered by another member names who entered it', async ({ ac
   await row.getByRole('button').click();
   await a.expectField('Entered by', OTHER);
   await expect(a.dialog().getByTestId('purchase-total')).toBeVisible();
+  const report = await purchaseReport(a);
+  expect(report.get('subject')).toBe(`[FLAGGED TRANSACTION] Purchase #${idOf(purchase.key)}`);
+  expect(report.get('body')).toContain(`Entered by: ${OTHER}`);
+  await a.proof('activity-purchase-for-you');
+
+  await page.context().addCookies([{ name: 'sudosos_locale', value: 'nl', url: page.url() }]);
+  await a.openActivity(`?entry=${purchase.key}`);
+  const dutchLink = a.dialog().getByRole('link', { name: 'Herken je deze aankoop niet?' });
+  await expect(dutchLink).toBeVisible();
+  const dutchReport = new URL((await dutchLink.getAttribute('href'))!).searchParams;
+  expect(dutchReport.get('subject')).toBe(`[FLAGGED TRANSACTION] Aankoop #${idOf(purchase.key)}`);
+  expect(dutchReport.get('body')).toContain(`Ingevoerd door: ${OTHER}`);
 });
 
 test('S7 an entry link opens on top of page 1 and hides what is not yours', async ({ activity: a, page }) => {
@@ -419,6 +455,7 @@ test('S11 failed reads recover and a deleted purchase says so', async ({ activit
   await page.route('**/transactions/*', (route) => route.abort());
   await a.row('purchase', newest!.cents).getByRole('button').click();
   await expect(a.detailHeading('Could not load this entry')).toBeVisible();
+  await expect(a.dialog().getByRole('link', { name: reportLabel })).toHaveCount(0);
   await expect(a.rows(true)).toHaveCount(3);
   await expect(a.rows(true).first()).toBeVisible();
   await page.unroute('**/transactions/*');
@@ -429,6 +466,7 @@ test('S11 failed reads recover and a deleted purchase says so', async ({ activit
   await a.deletePurchase(older!.key);
   await a.row('purchase', older!.cents).getByRole('button').click();
   await expect(a.notFound()).toBeVisible();
+  await expect(a.dialog().getByRole('link', { name: reportLabel })).toHaveCount(0);
   await expect(a.dialog().getByTestId('purchase-total')).toHaveCount(0);
   await expect(a.rows(true)).toHaveCount(3);
 });

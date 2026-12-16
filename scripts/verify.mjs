@@ -214,9 +214,12 @@ async function main() {
         const link = path.join(backendDir, 'out', 'verify', 'static');
         if (!fs.existsSync(link)) fs.symlinkSync(path.join('..', '..', 'static'), link);
       }),
-      ...apps.map(([, appDir]) =>
+      ...apps.map(([name, appDir]) =>
         execFileAsync(path.join(appDir, 'node_modules', '.bin', 'vite'), ['build', '--logLevel', 'error'], {
           cwd: appDir,
+          env: name === 'wallet'
+            ? { ...process.env, FINANCIAL_RESPONSIBLE: 'treasurer+wallet@example.test' }
+            : process.env,
         }),
       ),
     ]);
