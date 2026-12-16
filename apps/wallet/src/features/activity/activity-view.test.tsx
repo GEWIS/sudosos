@@ -27,9 +27,17 @@ it.each(['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE', 'VOUCHER'])(
     expect(mock.page).toHaveBeenCalledWith(1, { ...search, tillDate: undefined });
     expect(host.textContent).toContain('Correction');
     expect(host.textContent).toContain("Entry can't be shown");
-    act(() => button('Next').click());
+    expect(button('Newer').disabled).toBe(true);
+    act(() => button('Older').click());
     expect(mock.navigate).toHaveBeenCalledWith(
       expect.objectContaining({ search: { ...search, page: 2 }, resetScroll: true }),
+    );
+    mock.search.mockReturnValue({ ...search, page: 2 });
+    render(<ActivityView />);
+    expect(button('Older').disabled).toBe(true);
+    act(() => button('Newer').click());
+    expect(mock.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search, resetScroll: true }),
     );
   },
 );

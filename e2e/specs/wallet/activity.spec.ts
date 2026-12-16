@@ -167,7 +167,7 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   await expectBalancesConsistent(user.id);
 });
 
-test('S2 pages of 20 with back, next and past the end', async ({ activity: a, page }) => {
+test('S2 pages through older and newer entries in groups of 20', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries } = await a.history(user.id, '--count', '45');
   const ordered = newestFirst(entries);
@@ -177,18 +177,19 @@ test('S2 pages of 20 with back, next and past the end', async ({ activity: a, pa
   await expect(a.pageStatus(1, 3)).toBeVisible();
   await expectRow(a, 0, ordered[0]!);
   await expectRow(a, 19, ordered[19]!);
-  await a.pages().getByRole('button', { name: 'Next' }).click();
+  await expect(a.pages().getByRole('button', { name: 'Newer' })).toBeDisabled();
+  await a.pages().getByRole('button', { name: 'Older' }).click();
   await expect(page).toHaveURL(/[?&]page=2/);
   await expect(a.pageStatus(2, 3)).toBeVisible();
   await expect(a.rows()).toHaveCount(20);
   await expectRow(a, 0, ordered[20]!);
   await expectRow(a, 19, ordered[39]!);
-  await a.pages().getByRole('button', { name: 'Next' }).click();
+  await a.pages().getByRole('button', { name: 'Older' }).click();
   await expect(page).toHaveURL(/[?&]page=3/);
   await expect(a.rows()).toHaveCount(5);
   await expectRow(a, 0, ordered[40]!);
   await expectRow(a, 4, ordered[44]!);
-  await expect(a.pages().getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expect(a.pages().getByRole('button', { name: 'Older' })).toBeDisabled();
   await page.goBack();
   await expect(page).toHaveURL(/[?&]page=2/);
   await expect(a.pageStatus(2, 3)).toBeVisible();
@@ -216,23 +217,23 @@ test('S2 pages of 20 with back, next and past the end', async ({ activity: a, pa
   await a.openActivity('?page=3');
   const history = page.getByRole('region', { name: 'Activiteit', exact: true });
   const pager = history.getByRole('navigation', { name: "Pagina's" });
-  const previous = pager.getByRole('button', { name: 'Vorige' });
-  const next = pager.getByRole('button', { name: 'Volgende' });
+  const newer = pager.getByRole('button', { name: 'Nieuwer' });
+  const older = pager.getByRole('button', { name: 'Ouder' });
   await expect(pager.getByText('Pagina 3 van 3')).toBeVisible();
-  await expect(next).toBeDisabled();
-  await previous.click();
+  await expect(older).toBeDisabled();
+  await newer.click();
   await expect(page).toHaveURL(/[?&]page=2/);
   const status = pager.getByText('Pagina 2 van 3');
   await expect(status).toBeVisible();
 
   const inset = (await history.boundingBox())!;
-  for (const control of [previous, status, next]) {
+  for (const control of [newer, status, older]) {
     const bounds = (await control.boundingBox())!;
     expect(bounds.x).toBeGreaterThanOrEqual(inset.x);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(inset.x + inset.width);
   }
   expect(await page.locator('html').evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
-  await next.click();
+  await older.click();
   await expect(page).toHaveURL(/[?&]page=3/);
   await expect(pager.getByText('Pagina 3 van 3')).toBeVisible();
 });
