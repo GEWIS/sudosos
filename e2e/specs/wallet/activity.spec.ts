@@ -678,3 +678,35 @@ test('S11: failed reads recover, and a deleted purchase says so', async ({ activ
   await expect(a.dialog().getByTestId('purchase-total')).toHaveCount(0);
   await expect(a.rows(true)).toHaveCount(3);
 });
+
+test('S12: the history card shows placeholders while it loads and does not move when the rows arrive', async ({ activity: a, page }) => {
+  const user = await a.arrange(email);
+  await a.history(user.id, '--mixed', '3');
+  await a.signIn(user);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/financialmutations?*', async (route) => {
+    await released;
+    await route.continue();
+  });
+  await a.openActivity();
+
+  await expect(a.tab.getByRole('status').filter({ hasText: 'Loading activity' })).toBeVisible();
+  await expect(a.card().getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible();
+  await expect(a.period()).toBeVisible();
+  await expect(a.rows()).toHaveCount(0);
+  const placeholder = await a.card().boundingBox();
+  const title = await a.card().getByRole('heading', { level: 1 }).boundingBox();
+  await a.proof('activity-loading');
+
+  release();
+  await expect(a.rows()).toHaveCount(3);
+  await expect(a.tab.getByRole('status').filter({ hasText: 'Loading activity' })).toHaveCount(0);
+  const loaded = await a.card().boundingBox();
+  expect(loaded!.x).toBeCloseTo(placeholder!.x);
+  expect(loaded!.y).toBeCloseTo(placeholder!.y);
+  expect(loaded!.width).toBeCloseTo(placeholder!.width);
+  expect((await a.card().getByRole('heading', { level: 1 }).boundingBox())!.y).toBeCloseTo(title!.y);
+});
