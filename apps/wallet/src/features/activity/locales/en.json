@@ -15,6 +15,7 @@
   "pastEndHint": "The history has fewer pages than this.",
   "firstPage": "Go to the first page",
   "denied": "This account does not have access.",
+  "close": "Close",
   "reportPurchase": {
     "action": "Don’t recognise this purchase?",
     "subject": "[FLAGGED TRANSACTION] Purchase #{{id}}",

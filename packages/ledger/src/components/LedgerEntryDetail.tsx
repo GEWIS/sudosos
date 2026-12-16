@@ -4,7 +4,7 @@ import {
   type TransactionResponse,
   type TransferResponse,
 } from '@sudosos/api';
-import { Button, Money, Skeleton } from '@sudosos/ui';
+import { Button, Money, Skeleton, cn } from '@sudosos/ui';
 import type { ComponentType, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeEntry, type LedgerEntry, type LedgerKey, type UnreadableEntry } from '../describe.pure';
@@ -42,11 +42,11 @@ function idOf(key: LedgerKey, prefix: 'transaction' | 'transfer'): number | unde
   return Number.isInteger(id) ? id : undefined;
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, children, subdued = false }: { label: string; children: ReactNode; subdued?: boolean }) {
   return (
-    <div className="grid gap-0.5">
+    <div className="grid min-w-0 gap-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="break-words whitespace-pre-wrap text-[15px]">{children}</dd>
+      <dd className={cn('wrap-anywhere whitespace-pre-wrap', subdued ? 'text-sm text-muted-foreground' : 'text-[15px]')}>{children}</dd>
     </div>
   );
 }
@@ -101,7 +101,7 @@ function TransferFields({
         onOpenEntry === undefined ? (
           text
         ) : (
-          <Button variant="link" size="sm" onClick={() => onOpenEntry(`transaction-${transactionId}`)}>
+          <Button variant="link" className="min-h-11" onClick={() => onOpenEntry(`transaction-${transactionId}`)}>
             {text}
           </Button>
         ),
@@ -158,7 +158,7 @@ function TransferFields({
     default:
       break;
   }
-  return fields.length === 0 ? null : <dl className="grid gap-3">{fields}</dl>;
+  return fields.length === 0 ? null : <dl className="grid gap-3 border-t border-border pt-4">{fields}</dl>;
 }
 
 function Body({
@@ -204,33 +204,35 @@ function Body({
   const ownPurchase = entry.kind === 'purchase' || entry.kind === 'purchaseForYou';
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-4">
       {heading(entryLabel(entry, t))}
       {transfer ? (
         <Money
           data-testid="detail-amount"
           data-cents={entry.cents}
-          className="whitespace-nowrap text-lg"
+          className="text-3xl leading-tight font-semibold tracking-tight text-foreground wrap-anywhere"
           variant="delta"
           cents={entry.cents}
           locale={language}
         />
       ) : null}
       {hasDetails ? (
-        <dl className="grid gap-3">
+        <dl className="flex flex-wrap gap-x-8 gap-y-2">
           {time ? (
-            <Field label={t('detail.time')}>
+            <Field label={t('detail.time')} subdued>
               <time dateTime={entry.date}>{time}</time>
             </Field>
           ) : null}
-          {enteredBy ? <Field label={t('detail.enteredBy')}>{enteredBy}</Field> : null}
-          {entry.paidByCard ? <Field label={t('detail.payment')}>{t('paidByCard')}</Field> : null}
+          {enteredBy ? <Field label={t('detail.enteredBy')} subdued>{enteredBy}</Field> : null}
+          {entry.paidByCard ? <Field label={t('detail.payment')} subdued>{t('paidByCard')}</Field> : null}
         </dl>
       ) : null}
-      {transaction ? <PurchaseLines transaction={transaction} locale={language} /> : null}
-      {transaction && ownPurchase
-        ? renderPurchaseAction?.({ transaction, time, pointOfSale: entry.pointOfSale, enteredBy })
-        : null}
+      {transaction ? (
+        <div className="grid min-w-0 gap-1">
+          <PurchaseLines transaction={transaction} locale={language} />
+          {ownPurchase ? renderPurchaseAction?.({ transaction, time, pointOfSale: entry.pointOfSale, enteredBy }) : null}
+        </div>
+      ) : null}
       {transfer ? (
         <TransferFields
           entry={entry}
@@ -262,7 +264,7 @@ export function LedgerEntryDetail({
   const query = transactionId !== undefined ? transactionQuery : transferQuery;
 
   const heading = (label: string) => (
-    <Title className="min-w-0 pr-8 text-lg leading-snug font-semibold wrap-anywhere">{label}</Title>
+    <Title className="min-w-0 pr-9 text-xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-2xl">{label}</Title>
   );
   const notFound = () => <div role="status">{heading(t('detail.notFound'))}</div>;
 
@@ -280,7 +282,7 @@ export function LedgerEntryDetail({
     return (
       <div className="grid gap-3">
         <div role="alert">{heading(t('detail.error'))}</div>
-        <Button variant="outline" onClick={() => void query.refetch()}>
+        <Button className="h-11" variant="outline" onClick={() => void query.refetch()}>
           {t('detail.retry')}
         </Button>
       </div>

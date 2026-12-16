@@ -22,7 +22,7 @@ export function LedgerList({ entries, onOpen, grouped = true, label, now, timeZo
   const t = useLedgerTranslation();
   const { i18n } = useTranslation();
 
-  if (entries.length === 0) return <EmptyState title={t('empty')} />;
+  if (entries.length === 0) return <EmptyState title={t('empty')} className="border-0 bg-transparent px-0 py-5" />;
 
   if (!grouped) {
     return (
@@ -36,7 +36,7 @@ export function LedgerList({ entries, onOpen, grouped = true, label, now, timeZo
 
   const groups = groupByDay(entries, now ?? new Date(), timeZone);
   return (
-    <div role="group" aria-label={label} className="grid gap-6">
+    <div role="group" aria-label={label} className="grid gap-4">
       {groups.map((group) => {
         const heading =
           group.label === 'today'
@@ -49,9 +49,9 @@ export function LedgerList({ entries, onOpen, grouped = true, label, now, timeZo
                     new Date(`${group.day}T00:00:00Z`),
                   );
         return (
-          <section key={`${group.day}-${group.entries[0]?.key}`} className="grid gap-1">
+          <section key={`${group.day}-${group.entries[0]?.key}`} className="grid gap-1 border-t border-border pt-4 first:border-t-0 first:pt-0">
             {heading === undefined ? null : (
-              <h3 className="text-sm font-semibold text-muted-foreground">{heading}</h3>
+              <h3 className="text-sm font-semibold leading-snug text-foreground wrap-anywhere">{heading}</h3>
             )}
             <ul className="divide-y divide-border">
               {group.entries.map((entry) => (

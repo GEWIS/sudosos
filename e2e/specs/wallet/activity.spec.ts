@@ -1,4 +1,4 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Locator } from '@playwright/test';
 import {
   ActivityDriver,
   idOf,
@@ -49,6 +49,21 @@ async function expectRow(a: ActivityDriver, index: number, entry: FixtureEntry) 
   await expect(row).toContainText(signed(entry.cents));
 }
 
+async function expectTextWrapsWithin(locator: Locator, boundary: Locator) {
+  await expect(locator).toBeVisible();
+  const lines = await locator.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Array.from(range.getClientRects(), ({ left, top, right }) => ({ left, top, right }));
+  });
+  const bounds = (await boundary.boundingBox())!;
+  expect(new Set(lines.map(({ top }) => top)).size).toBeGreaterThan(1);
+  for (const { left, right } of lines) {
+    expect(left).toBeGreaterThanOrEqual(bounds.x);
+    expect(right).toBeLessThanOrEqual(bounds.x + bounds.width);
+  }
+}
+
 async function expectBalancesConsistent(id: number) {
   expect((await scenario.verifyBalances(id)).ok).toBe(true);
 }
@@ -67,6 +82,7 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   await expect(a.rows()).toHaveCount(5);
   for (const [index, entry] of newestFirst(entries).entries()) await expectRow(a, index, entry);
   await expect(a.dayHeadings()).toHaveText(dayLabels);
+  await a.proof('activity-list');
   const row = await a.rows().first().boundingBox();
   const amount = await a.rows().first().getByText(signed(entries[4]!.cents)).boundingBox();
   expect(Math.abs(row!.x + row!.width - (amount!.x + amount!.width))).toBeLessThan(2);
@@ -142,7 +158,6 @@ test('S3 every reachable kind has its own label and sign', async ({ activity: a 
   expect(cardPurchase).toBeDefined();
   await expect(a.row('purchase', cardPurchase!.cents)).toContainText('Paid by card');
   await expect(a.row('purchase', cardPurchase!.cents)).not.toContainText('entered by');
-  await a.proof('activity-list');
   await expectBalancesConsistent(user.id);
 });
 
@@ -223,7 +238,8 @@ test('S4 each transfer opens its detail and closing keeps the place', async ({ a
     } else await a.closeDialog();
     await expect(row.getByRole('button')).toBeFocused();
     expect(a.searchParam('entry')).toBeNull();
-    await expect(a.pageStatus(1, 1)).toBeVisible();
+    expect(a.searchParam('page') ?? '1').toBe('1');
+    await expect(a.pages()).toHaveCount(0);
     expect(await a.scrollY(), `${entry.kind} scroll`).toBe(scrolled);
   }
   expect(Math.max(...positions), 'some rows were opened scrolled down').toBeGreaterThan(0);
@@ -293,7 +309,7 @@ test('S5 a purchase across two containers shows one product list', async ({ acti
 
 test('S6 a purchase entered by another member names who entered it', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
-  const { entries } = await a.history(user.id, '--for-you');
+  const { entries } = await a.history(user.id, '--for-you', '--months', '2');
   const purchase = only(entries, 'purchaseForYou');
   await a.signIn(user);
   await a.openActivity();
@@ -308,12 +324,63 @@ test('S6 a purchase entered by another member names who entered it', async ({ ac
   await a.proof('activity-purchase-for-you');
 
   await page.context().addCookies([{ name: 'sudosos_locale', value: 'nl', url: page.url() }]);
-  await a.openActivity(`?entry=${purchase.key}`);
-  const dutchLink = a.dialog().getByRole('link', { name: 'Herken je deze aankoop niet?' });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+
+  // Exercise wrapping with long display names on the otherwise unchanged scenario purchase.
+  const pointOfSale = 'Studentengezelligheidsverenigingsborrel';
+  const product = 'Paprikachipsmetgerooktezeezoutkruiden';
+  const purchaseId = idOf(purchase.key);
+  await page.route('**/financialmutations?*', async (route) => {
+    const response = await route.fetch();
+    const history: { records: { type: string; mutation?: { id: number; pointOfSale?: { name: string } } }[] } =
+      await response.json();
+    const match = history.records.find(({ type, mutation }) => type === 'transaction' && mutation?.id === purchaseId);
+    match!.mutation!.pointOfSale!.name = pointOfSale;
+    await route.fulfill({ response, json: history });
+  });
+  await page.route(`**/transactions/${purchaseId}`, async (route) => {
+    const response = await route.fetch();
+    const detail: { pointOfSale: { name: string }; subTransactions: { subTransactionRows: { product: { name: string } }[] }[] } =
+      await response.json();
+    detail.pointOfSale.name = pointOfSale;
+    detail.subTransactions[0]!.subTransactionRows[0]!.product.name = product;
+    await route.fulfill({ response, json: detail });
+  });
+
+  await a.openActivity();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  const title = `Aankoop bij ${pointOfSale}`;
+  const dutchRow = page.getByRole('button', { name: new RegExp(title) });
+  await expect(page.getByRole('heading', { name: 'Rekeninggeschiedenis' })).toBeVisible();
+  await expect.poll(() => page.getByRole('heading', { level: 3 }).count()).toBeGreaterThanOrEqual(2);
+  const period = page.getByRole('combobox', { name: 'Periode' });
+  await expect(period).toBeVisible();
+  expect((await period.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expectTextWrapsWithin(dutchRow.getByText(title, { exact: true }), dutchRow);
+  expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(320);
+  await a.proof('activity-list-nl-dark-320', { currentWidthOnly: true });
+
+  await dutchRow.click();
+  const dialog = a.dialog(title);
+  const heading = a.detailHeading(title);
+  await expectTextWrapsWithin(heading, dialog);
+  await expectTextWrapsWithin(dialog.getByText(product, { exact: true }), dialog.getByRole('listitem'));
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(16);
+  expect(box.x + box.width).toBeLessThanOrEqual(304);
+  expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  const close = dialog.getByRole('button', { name: 'Sluiten' });
+  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const dutchLink = dialog.getByRole('link', { name: 'Herken je deze aankoop niet?' });
   await expect(dutchLink).toBeVisible();
+  expect((await dutchLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const dutchReport = new URL((await dutchLink.getAttribute('href'))!).searchParams;
-  expect(dutchReport.get('subject')).toBe(`[FLAGGED TRANSACTION] Aankoop #${idOf(purchase.key)}`);
+  expect(dutchReport.get('subject')).toBe(`[FLAGGED TRANSACTION] Aankoop #${purchaseId}`);
   expect(dutchReport.get('body')).toContain(`Ingevoerd door: ${OTHER}`);
+  await a.proof('activity-purchase-nl-dark-320', { currentWidthOnly: true });
+  await close.click();
+  await expect(dutchRow).toBeFocused();
 });
 
 test('S7 an entry link opens on top of page 1 and hides what is not yours', async ({ activity: a, page }) => {

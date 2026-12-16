@@ -1,5 +1,5 @@
 import type { TransferResponse } from '@sudosos/api';
-import { Money } from '@sudosos/ui';
+import { cn, Money } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { LedgerEntry, LedgerKey, UnreadableEntry } from '../describe.pure';
 import { useLedgerTranslation } from '../i18n';
@@ -85,10 +85,10 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
 
   const content = (
     <>
-      <div className="min-w-0 text-left">
-        <span className="block">{label}</span>
+      <div className="min-w-0 text-left wrap-anywhere">
+        <span className="block font-medium leading-snug">{label}</span>
         {time !== undefined || notes.length > 0 ? (
-          <span className="mt-1 block text-xs text-muted-foreground">
+          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
             {time !== undefined ? (
               <time dateTime={entry.date}>{time}</time>
             ) : null}
@@ -102,21 +102,22 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
         ) : null}
       </div>
       {unreadable ? null : (
-        <Money className="whitespace-nowrap text-foreground" variant="delta" cents={entry.cents} locale={language} />
+        <Money className="shrink-0 font-semibold whitespace-nowrap text-foreground" variant="delta" cents={entry.cents} locale={language} />
       )}
     </>
   );
 
-  const rowClass = 'flex w-full items-center justify-between gap-2 py-3 text-[15px]';
+  const rowClass = 'flex min-h-11 w-full items-center justify-between gap-3 py-2.5 text-[15px]';
   const opens = onOpen !== undefined && !unreadable && entry.kind !== 'sale';
 
   return (
-    <li data-transfer={transferId(entry.key)} className="first:*:pt-0 last:*:pb-0">
+    <li data-transfer={transferId(entry.key)} className={cn(showDate && 'first:*:pt-0 last:*:pb-0')}>
       {opens ? (
         <button
           type="button"
           data-entry-key={entry.key}
-          className={`${rowClass} cursor-pointer rounded-md transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring`}
+          aria-haspopup="dialog"
+          className={cn(rowClass, 'cursor-pointer rounded-md transition-colors hover:bg-muted/50 active:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring')}
           onClick={() => onOpen(entry.key as LedgerKey)}
         >
           {content}

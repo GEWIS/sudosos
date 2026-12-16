@@ -115,6 +115,10 @@ One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`. Reset the iso
 
 Unit tests (`describe.pure.test.ts`) cover every row of the kinds table, the precedence order, sign from both sides, a missing creator, a different creator on a member purchase, and a card-paid purchase with a different creator, self-transfer, a €0.00 fine, unsupported currency and precision, a missing payload, and de-duplication.
 
+Keep the period and day groups together in a wallet card titled “Account history”. Show pagination for histories with multiple pages. Keep the date and entry notes quieter than row labels, and align neutral signed amounts at the right edge. On phones, keep at least 16 px around the detail dialog. Place one prominent total below the flat purchase lines.
+
+Capture the short history from S1 and check the Dutch dark-mode list and receipt in S6 at 320 px with long point-of-sale and product names.
+
 ## 5. Maintainer Nuance Questions (Stage A Sign-Off)
 
 | ID | Nuance / edge case (with `file:line`) | Proposed behavior | Maintainer call |

@@ -15,6 +15,7 @@
   "pastEndHint": "De geschiedenis heeft minder pagina's dan dit.",
   "firstPage": "Naar de eerste pagina",
   "denied": "Dit account heeft hier geen toegang toe.",
+  "close": "Sluiten",
   "reportPurchase": {
     "action": "Herken je deze aankoop niet?",
     "subject": "[FLAGGED TRANSACTION] Aankoop #{{id}}",

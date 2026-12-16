@@ -193,14 +193,15 @@ export class ActivityDriver extends WalletSessionDriver {
     return new URL(this.tab.url()).searchParams.get(name);
   }
 
-  /** Proofs at desktop width and at 390×844. */
-  async proof(name: string) {
+  /** Proof at the current width and, by default, at 390×844. */
+  async proof(name: string, { currentWidthOnly = false } = {}) {
     // A dialog fades in; capture it once its animation has finished.
     await this.tab.waitForFunction(() =>
       document.getAnimations().every((animation) => animation.playState !== 'running'),
     );
     const screenshots = path.join(getVerifyEnv().proofDir, 'screenshots');
     await this.tab.screenshot({ path: path.join(screenshots, `${name}.png`), animations: 'disabled' });
+    if (currentWidthOnly) return;
     const viewport = this.tab.viewportSize();
     await this.tab.setViewportSize({ width: 390, height: 844 });
     try {

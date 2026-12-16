@@ -9,6 +9,8 @@ import {
 import {
   Alert,
   Button,
+  Card,
+  CardTitle,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -108,79 +110,91 @@ function Activity({ id }: { id: number }) {
   };
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-6">
-      <PageHeader
-        title={t('title')}
-        actions={
-          <div className="grid gap-1">
-            <label className="text-xs text-muted-foreground" id="activity-range">
-              {t('range')}
-            </label>
-            <Select value={selected} onValueChange={changeRange}>
-              <SelectTrigger aria-labelledby="activity-range" className="min-w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>{t('allTime')}</SelectItem>
-                {selected === CUSTOM ? (
-                  <SelectItem value={CUSTOM} disabled>
-                    {t('customRange')}
-                  </SelectItem>
-                ) : null}
-                {monthOptions.map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {monthLabel(value)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+    <div className="mx-auto grid w-full min-w-0 max-w-[30rem] gap-4 sm:gap-5 lg:mx-0 lg:max-w-3xl">
+      <PageHeader className="[&_h1]:font-medium" title={t('title')} />
+      <Card className="min-w-0 p-5 sm:p-8">
+        <section aria-labelledby="activity-list" className="grid gap-4 sm:gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border pb-3 sm:pb-4">
+            <CardTitle
+              id="activity-list"
+              ref={listHeading}
+              tabIndex={-1}
+              className="min-w-0 rounded-sm wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+            >
+              {t('listLabel')}
+            </CardTitle>
+            <div className="flex min-w-0 items-center gap-2 max-[22rem]:w-full">
+              <label className="text-sm text-muted-foreground" htmlFor="activity-period" id="activity-range">
+                {t('range')}
+              </label>
+              <Select value={selected} onValueChange={changeRange}>
+                <SelectTrigger
+                  id="activity-period"
+                  aria-labelledby="activity-range"
+                  className="h-11 w-auto min-w-0 max-[22rem]:flex-1 sm:w-44"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>{t('allTime')}</SelectItem>
+                  {selected === CUSTOM ? (
+                    <SelectItem value={CUSTOM} disabled>
+                      {t('customRange')}
+                    </SelectItem>
+                  ) : null}
+                  {monthOptions.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {monthLabel(value)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-        }
-      />
-      <section aria-labelledby="activity-list" className="grid gap-4">
-        <h2 id="activity-list" ref={listHeading} tabIndex={-1} className="sr-only">
-          {t('listLabel')}
-        </h2>
-        {ledger.isPending ? <p role="status">{t('loading')}</p> : null}
-        {ledger.isError ? (
-          <Alert variant="destructive" title={t('error')}>
-            <Button variant="outline" onClick={() => void ledger.refetch()}>
-              {t('retry')}
-            </Button>
-          </Alert>
-        ) : null}
-        {pastEnd ? (
-          <EmptyState
-            title={t('pastEnd')}
-            description={t('pastEndHint')}
-            action={
-              <Button asChild variant="outline">
-                <Link to="/activity" search={{ ...search, page: 1, entry: undefined }}>
-                  {t('firstPage')}
-                </Link>
+          {ledger.isPending ? <p role="status" className="text-sm text-muted-foreground">{t('loading')}</p> : null}
+          {ledger.isError ? (
+            <Alert variant="destructive" title={t('error')}>
+              <Button className="h-11" variant="outline" onClick={() => void ledger.refetch()}>
+                {t('retry')}
               </Button>
-            }
-          />
-        ) : null}
-        {ledger.isSuccess && !pastEnd ? (
-          <>
+            </Alert>
+          ) : null}
+          {pastEnd ? (
+            <EmptyState
+              className="border-0 bg-transparent px-0 py-5"
+              title={t('pastEnd')}
+              description={t('pastEndHint')}
+              action={
+                <Button asChild className="h-11" variant="outline">
+                  <Link to="/activity" search={{ ...search, page: 1, entry: undefined }}>
+                    {t('firstPage')}
+                  </Link>
+                </Button>
+              }
+            />
+          ) : null}
+          {ledger.isSuccess && !pastEnd ? (
             <LedgerList entries={entries} label={t('listLabel')} onOpen={openEntry} />
-            <nav aria-label={t('pagination')} className="flex items-center justify-between gap-3">
-              <Button variant="outline" disabled={page <= 1} onClick={() => go({ page: page - 1 })}>
+          ) : null}
+          {ledger.isSuccess && !pastEnd && pages > 1 ? (
+            <nav aria-label={t('pagination')} className="flex items-center justify-between gap-2 border-t border-border pt-4">
+              <Button className="h-11 max-[22rem]:px-2.5" variant="outline" disabled={page <= 1} onClick={() => go({ page: page - 1 })}>
                 {t('previous')}
               </Button>
-              <span className="text-sm text-muted-foreground">{t('pageOf', { page, pages })}</span>
-              <Button variant="outline" disabled={page >= pages} onClick={() => go({ page: page + 1 })}>
+              <span className="text-center text-sm text-muted-foreground">{t('pageOf', { page, pages })}</span>
+              <Button className="h-11 max-[22rem]:px-2.5" variant="outline" disabled={page >= pages} onClick={() => go({ page: page + 1 })}>
                 {t('next')}
               </Button>
             </nav>
-          </>
-        ) : null}
-      </section>
+          ) : null}
+        </section>
+      </Card>
       <Dialog open={entry !== undefined} onOpenChange={(open) => { if (!open) closeEntry(); }}>
         <DialogContent
           aria-describedby={undefined}
-          className="max-h-[90dvh] overflow-y-auto"
+          className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-5 sm:p-8"
+          closeLabel={t('close')}
+          closeClassName="top-2 right-2 grid size-11 place-items-center rounded-lg hover:bg-muted active:bg-muted sm:top-4 sm:right-4"
           onOpenAutoFocus={() => {
             // The close callback runs after the router has moved to the list.
             returnTo.current = origin;
