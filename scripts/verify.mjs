@@ -210,7 +210,8 @@ async function main() {
       dir: path.join(repoRoot, 'apps', name),
       outDir: path.join(scratchDir, name),
     }));
-    await Promise.all([
+    // Let every build exit before cleanup can remove its output directory.
+    const builds = await Promise.allSettled([
       execFileAsync(tscBin, ['-p', 'tsconfig.verify.json'], { cwd: backendDir }).then(() => {
         // Production copies static/ next to the build; the compiled code resolves it the same way.
         const link = path.join(backendDir, 'out', 'verify', 'static');
@@ -225,6 +226,8 @@ async function main() {
         }),
       ),
     ]);
+    const failedBuild = builds.find((build) => build.status === 'rejected');
+    if (failedBuild) throw failedBuild.reason;
 
     process.stdout.write(`[verify] seeding isolated SQLite DB (${dbPath})...\n`);
     await execFileAsync(process.execPath, [scenarioJs, 'reset'], {
