@@ -171,7 +171,10 @@ test('S4 each transfer opens its detail and closing keeps the place', async ({ a
       await a.expectField('Time', /\d/);
       await expect(a.dialog().getByTestId('detail-amount')).toHaveAttribute('data-cents', String(fine.cents));
     },
-    finesWaived: () => a.expectField('Waived amount', plain(only(entries, 'finesWaived').cents)),
+    finesWaived: async () => {
+      await a.expectField('Time', /\d/);
+      await expect(a.dialog().getByText('Waived amount')).toHaveCount(0);
+    },
     inactivityFee: () => a.expectField('Status', 'This fee was charged because the account was inactive.'),
     transferIn: async () => {
       await a.expectField('From', OTHER);
@@ -235,6 +238,7 @@ test('S5 a purchase across two containers shows one product list', async ({ acti
   const dialog = a.dialog();
   await expect(a.detailHeading(`Purchase at ${POINT_OF_SALE}`)).toBeVisible();
   await expect(dialog.getByText(POINT_OF_SALE)).toHaveCount(1);
+  await expect(dialog.getByRole('heading')).toHaveCount(1);
   await a.expectField('Time', /\d/);
   const products = dialog.getByRole('list', { name: 'Products' });
   await expect(dialog.getByRole('list')).toHaveCount(1);
@@ -249,14 +253,14 @@ test('S5 a purchase across two containers shows one product list', async ({ acti
   for (const internalLabel of [...sellers!, 'Drinks shelf', 'Snacks shelf', 'Point of sale']) {
     await expect(dialog).not.toContainText(internalLabel);
   }
-  await expect(dialog.getByTestId('detail-amount')).toHaveText(signed(purchase.cents));
+  await expect(dialog.getByTestId('detail-amount')).toHaveCount(0);
   expect(purchase.cents).toBe(-390);
   await a.proof('activity-purchase');
   expect(page.url()).toContain(`entry=${purchase.key}`);
   await a.openActivity(`?page=2&entry=${purchase.key}`);
   await expect(a.detailHeading(`Purchase at ${POINT_OF_SALE}`)).toBeVisible();
   await expect(lines).toHaveCount(2);
-  await expect(a.dialog().getByTestId('detail-amount')).toHaveText(signed(purchase.cents));
+  await expect(a.dialog().getByTestId('detail-amount')).toHaveCount(0);
   await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
   await a.closeDialog();
   await expect(a.tab.getByRole('heading', { name: 'Account history' })).toBeFocused();
@@ -283,8 +287,19 @@ test('S7 an entry link opens on top of page 1 and hides what is not yours', asyn
   expect(own.kind).toBe('manualCredit');
   await a.signIn(user);
   const requests = a.recordApiRequests();
-  await a.openActivity(`?entry=${own.key}`);
-  await expect(a.dialog()).toBeVisible();
+  const detailUrl = `**/transfers/${idOf(own.key)}`;
+  let releaseDetail: (() => void) | undefined;
+  const detailReady = new Promise<void>((resolve) => { releaseDetail = resolve; });
+  await page.route(detailUrl, async (route) => {
+    await detailReady;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await a.openActivity(`?entry=${own.key}`);
+    await expect(a.detailHeading('Loading entry')).toBeVisible();
+  } finally {
+    releaseDetail?.();
+  }
   await expect(a.detailHeading('Correction')).toBeVisible();
   await expect(a.dialog().getByTestId('detail-amount')).toHaveText(signed(own.cents));
   expect(requests.requests).toContain(`GET /transfers/${idOf(own.key)}`);
@@ -403,7 +418,7 @@ test('S11 failed reads recover and a deleted purchase says so', async ({ activit
 
   await page.route('**/transactions/*', (route) => route.abort());
   await a.row('purchase', newest!.cents).getByRole('button').click();
-  await expect(a.dialog().getByText('The details could not be loaded.')).toBeVisible();
+  await expect(a.detailHeading('Could not load this entry')).toBeVisible();
   await expect(a.rows(true)).toHaveCount(3);
   await expect(a.rows(true).first()).toBeVisible();
   await page.unroute('**/transactions/*');
@@ -413,7 +428,7 @@ test('S11 failed reads recover and a deleted purchase says so', async ({ activit
 
   await a.deletePurchase(older!.key);
   await a.row('purchase', older!.cents).getByRole('button').click();
-  await expect(a.dialog().getByText(/This entry no longer exists/)).toBeVisible();
+  await expect(a.notFound()).toBeVisible();
   await expect(a.dialog().getByTestId('purchase-total')).toHaveCount(0);
   await expect(a.rows(true)).toHaveCount(3);
 });

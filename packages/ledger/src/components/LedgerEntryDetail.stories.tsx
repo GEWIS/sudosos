@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { createSudososQueryClient, SudososApiProvider, type TransferResponse } from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
+import { Dialog, DialogContent, DialogTitle } from '@sudosos/ui';
 import { I18nextProvider } from 'react-i18next';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { ledgerLocales } from '../i18n';
@@ -18,7 +19,7 @@ import {
   transferEntry,
   type Route,
 } from './ledgerDetail.fixtures';
-import { LedgerEntryDetail } from './LedgerEntryDetail';
+import { LedgerEntryDetail, type LedgerEntryDetailProps } from './LedgerEntryDetail';
 
 const i18n = createSudososI18n(ledgerLocales);
 
@@ -51,6 +52,16 @@ const meta: Meta<typeof LedgerEntryDetail> = {
 export default meta;
 type Story = StoryObj<typeof LedgerEntryDetail>;
 
+function renderDialog(args: LedgerEntryDetailProps) {
+  return (
+    <Dialog defaultOpen>
+      <DialogContent aria-describedby={undefined} className="max-w-80 animate-none!">
+        <LedgerEntryDetail {...args} titleAs={DialogTitle} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** A transfer story: the entry comes from the list, the play asserts what the dialog shows. */
 function transferStory(
   name: string,
@@ -58,7 +69,6 @@ function transferStory(
   shows: string[],
   hides: string[] = [],
   cents?: number,
-  amountTestId = 'detail-amount',
 ): Story {
   return {
     name,
@@ -67,7 +77,7 @@ function transferStory(
       await i18n.changeLanguage('en');
       const canvas = within(canvasElement);
       for (const text of shows) expect(await canvas.findByText(text)).toBeVisible();
-      if (cents !== undefined) expect(canvas.getByTestId(amountTestId).dataset['cents']).toBe(String(cents));
+      if (cents !== undefined) expect(canvas.getByTestId('detail-amount').dataset['cents']).toBe(String(cents));
       for (const text of hides) expect(canvas.queryByText(text)).toBeNull();
     },
   };
@@ -199,10 +209,9 @@ export const Fine: Story = transferStory(
 export const FinesWaived: Story = transferStory(
   'waived fines show the waived amount',
   transfer(111, { waivedFines: { fines: [] } }),
-  ['Fines waived', 'Waived amount'],
-  [],
+  ['Fines waived'],
+  ['Waived amount'],
   1000,
-  'waived-amount',
 );
 
 export const InactivityFee: Story = transferStory(
@@ -278,13 +287,14 @@ export const Unreadable: Story = {
 
 export const OpenedFromLink: Story = {
   name: 'loads the transfer when opened without an entry',
+  render: renderDialog,
   args: { entryKey: 'transfer-120' },
   parameters: {
     routes: { '/transfers/120': () => json(transfer(120, { deposit: { id: 1 } as never })) },
   } satisfies StoryParameters,
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
-    expect(await within(canvasElement).findByRole('heading', { name: 'Top-up' })).toBeVisible();
+    expect(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Top-up' })).toBeVisible();
   },
 };
 
@@ -292,11 +302,14 @@ const purchaseRoute = { '/transactions/55': () => json(purchase) };
 
 export const FlatPurchaseReceipt: Story = {
   name: 'buyer receipt lists all products and a matching total',
+  render: renderDialog,
   args: { entryKey: 'transaction-55' },
   parameters: { routes: purchaseRoute } satisfies StoryParameters,
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
-    const canvas = within(canvasElement);
+    const title = `Purchase at ${PURCHASE_NAME}`;
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: title });
+    const canvas = within(dialog);
     const products = await canvas.findByRole('list', { name: 'Products' });
     expect(canvas.getAllByRole('list')).toHaveLength(1);
     expect(within(products).getAllByRole('listitem').map((line) => line.textContent)).toEqual([
@@ -304,7 +317,7 @@ export const FlatPurchaseReceipt: Story = {
       expect.stringContaining('Cola×Quantity 1'),
       expect.stringContaining('Crisps×Quantity 3'),
     ]);
-    expect(canvas.getByRole('heading', { name: `Purchase at ${PURCHASE_NAME}` })).toBeVisible();
+    expect(canvas.getAllByRole('heading')).toEqual([canvas.getByRole('heading', { name: title })]);
     expect(canvas.getAllByText(new RegExp(PURCHASE_NAME))).toHaveLength(1);
     expect(canvas.getByText('Dec 14, 2026, 11:30 AM')).toBeVisible();
     expect(canvas.queryByText(/Bar Organ|Kitchen Organ|Drinks|Snacks|Point of sale/i)).toBeNull();
@@ -313,8 +326,37 @@ export const FlatPurchaseReceipt: Story = {
     expect(lines).toEqual([300, 250, 300]);
     expect(lines.reduce((sum, cents) => sum + cents, 0)).toBe(total);
     expect(total).toBe(850);
-    expect(canvas.getByTestId('detail-amount').dataset['cents']).toBe(String(-total));
+    expect(canvas.queryByTestId('detail-amount')).toBeNull();
     expect(canvas.queryByText('Paid by card')).toBeNull();
+  },
+};
+
+const longName = 'BAC Borrel ' + 'Winterborrel'.repeat(8);
+
+export const LongPurchaseName: Story = {
+  args: { entryKey: 'transaction-55' },
+  render: renderDialog,
+  parameters: {
+    routes: { '/transactions/55': () => json({ ...purchase, pointOfSale: { ...purchase.pointOfSale, name: longName } }) },
+  } satisfies StoryParameters,
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    const name = `Purchase at ${longName}`;
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name });
+    const heading = within(dialog).getByRole('heading', { name });
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    const closeBox = close.getBoundingClientRect();
+    const text = heading.ownerDocument.createRange();
+    text.selectNodeContents(heading);
+    const lines = Array.from(text.getClientRects());
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.filter((line) => line.top < closeBox.bottom && line.bottom > closeBox.top).length).toBeGreaterThan(0);
+    for (const line of lines) {
+      if (line.top < closeBox.bottom && line.bottom > closeBox.top) {
+        expect(line.right).toBeLessThan(closeBox.left);
+      }
+    }
+    expect(dialog.scrollWidth).toBe(dialog.clientWidth);
   },
 };
 
@@ -350,7 +392,8 @@ export const PurchaseEnteredByOther: Story = {
     await i18n.changeLanguage('en');
     const canvas = within(canvasElement);
     expect(await canvas.findByText('Alex Jones')).toBeVisible();
-    expect(canvas.getByTestId('detail-amount').dataset['cents']).toBe('-850');
+    expect(canvas.getByTestId('purchase-total').dataset['cents']).toBe('850');
+    expect(canvas.queryByTestId('detail-amount')).toBeNull();
   },
 };
 
@@ -371,21 +414,26 @@ export const PurchasePaidByCard: Story = {
 
 export const Loading: Story = {
   name: 'loading shows a placeholder',
-  args: { entryKey: 'transaction-55', entry: transactionEntry(purchase) },
+  args: { entryKey: 'transaction-55' },
+  render: renderDialog,
   parameters: { routes: { '/transactions/55': hang } } satisfies StoryParameters,
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
-    expect(await within(canvasElement).findByRole('status', { name: 'Loading entry' })).toBeVisible();
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Loading entry' });
+    expect(within(dialog).getByRole('status')).toBeVisible();
   },
 };
 
 export const NotFound: Story = {
   name: 'not found',
+  render: renderDialog,
   args: { entryKey: 'transfer-404' },
   parameters: { routes: { '/transfers/404': () => json({}, 404) } } satisfies StoryParameters,
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
-    expect(await within(canvasElement).findByText("This entry no longer exists or isn't yours")).toBeVisible();
+    expect(await within(canvasElement.ownerDocument.body).findByRole('dialog', {
+      name: "This entry no longer exists or isn't yours",
+    })).toBeVisible();
   },
 };
 
@@ -418,6 +466,7 @@ export const NotOwnEntry: Story = {
 let attempts = 0;
 export const DetailError: Story = {
   name: 'detail error offers retry',
+  render: renderDialog,
   args: { entryKey: 'transfer-140' },
   loaders: [
     () => {
@@ -434,8 +483,9 @@ export const DetailError: Story = {
   } satisfies StoryParameters,
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
-    const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: 'Retry' }));
-    expect(await canvas.findByRole('heading', { name: 'Top-up' })).toBeVisible();
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = await body.findByRole('dialog', { name: 'Could not load this entry' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+    expect(await body.findByRole('dialog', { name: 'Top-up' })).toBeVisible();
   },
 };

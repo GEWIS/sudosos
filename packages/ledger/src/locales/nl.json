@@ -40,7 +40,7 @@
   "detail": {
     "loading": "Boeking laden",
     "notFound": "Deze boeking bestaat niet meer of is niet van jou",
-    "error": "De details konden niet worden geladen.",
+    "error": "Deze boeking kon niet worden geladen",
     "retry": "Opnieuw proberen",
     "time": "Tijdstip",
     "products": "Producten",
@@ -63,7 +63,6 @@
     "to": "Naar",
     "writeOff": "Je openstaande saldo is door de organisatie afgeschreven.",
     "inactivityFee": "Deze kosten zijn in rekening gebracht omdat het account inactief was.",
-    "finesWaived": "Kwijtgescholden bedrag",
     "purchase": "Aankoop",
     "invoice": "Factuur",
     "payment": "Betaling"

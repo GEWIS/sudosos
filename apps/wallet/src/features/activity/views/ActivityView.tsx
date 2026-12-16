@@ -11,7 +11,6 @@ import {
   Button,
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   EmptyState,
   PageHeader,
@@ -194,15 +193,13 @@ function Activity({ id }: { id: number }) {
             returnTo.current = undefined;
           }}
         >
-          <DialogHeader>
-            <DialogTitle>{t('detail')}</DialogTitle>
-          </DialogHeader>
           {entry ? (
             <LedgerEntryDetail
               accountId={id}
               entry={listed}
               entryKey={entry}
               onOpenEntry={openEntry}
+              titleAs={DialogTitle}
             />
           ) : null}
         </DialogContent>

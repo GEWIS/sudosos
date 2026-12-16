@@ -154,13 +154,12 @@ export class ActivityDriver extends WalletSessionDriver {
     await this.tab.getByRole('option', { name }).click();
   }
 
-  dialog() {
-    return this.tab.getByRole('dialog', { name: 'Entry details' });
+  dialog(name?: string) {
+    return this.tab.getByRole('dialog', name === undefined ? undefined : { name, exact: true });
   }
 
-  /** The entry's own heading inside the dialog (the dialog title is "Entry details"). */
   detailHeading(name: string) {
-    return this.dialog().getByRole('heading', { name, exact: true });
+    return this.dialog(name).getByRole('heading', { name, exact: true });
   }
 
   /** The detail's `term` and its `definition`, as the dialog lists them. */
@@ -178,7 +177,7 @@ export class ActivityDriver extends WalletSessionDriver {
   }
 
   notFound() {
-    return this.dialog().getByText("This entry no longer exists or isn't yours");
+    return this.detailHeading("This entry no longer exists or isn't yours");
   }
 
   /** Rows of the home page's recent activity preview. */

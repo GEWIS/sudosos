@@ -4,8 +4,8 @@ import {
   type TransactionResponse,
   type TransferResponse,
 } from '@sudosos/api';
-import { Alert, Button, Money, Skeleton } from '@sudosos/ui';
-import type { ReactNode } from 'react';
+import { Button, Money, Skeleton } from '@sudosos/ui';
+import type { ComponentType, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeEntry, type LedgerEntry, type LedgerKey, type UnreadableEntry } from '../describe.pure';
 import { useLedgerTranslation } from '../i18n';
@@ -21,6 +21,8 @@ export interface LedgerEntryDetailProps {
   entry?: LedgerEntry;
   /** Opens another entry (the purchase a card payment paid for). Without it that reference is plain text. */
   onOpenEntry?: (key: LedgerKey) => void;
+  /** Use DialogTitle for the heading when this detail is inside a dialog. */
+  titleAs?: ComponentType<{ children: ReactNode; className: string }> | 'h2';
   /** Time zone for displayed times. Defaults to the runtime's zone. */
   timeZone?: string;
 }
@@ -44,10 +46,9 @@ function nonEmpty(value: string | undefined | null): string | undefined {
   return value == null || value.trim() === '' ? undefined : value;
 }
 
-function Skeletons({ label }: { label: string }) {
+function Skeletons() {
   return (
-    <div role="status" aria-label={label} className="grid gap-3">
-      <Skeleton className="h-6 w-2/3" />
+    <div className="grid gap-3">
       <Skeleton className="h-4 w-1/3" />
       <Skeleton className="h-16 w-full" />
     </div>
@@ -58,11 +59,9 @@ function TransferFields({
   entry,
   transfer,
   formatDate,
-  language,
   onOpenEntry,
 }: {
   entry: LedgerEntry;
-  language: string;
   transfer: TransferResponse;
   formatDate: (iso: string | undefined) => string | undefined;
   onOpenEntry?: (key: LedgerKey) => void;
@@ -129,12 +128,6 @@ function TransferFields({
       if (from && till) add(t('detail.period'), t('detail.periodRange', { from, till }));
       break;
     }
-    case 'finesWaived':
-      add(
-        t('detail.finesWaived'),
-        <Money data-testid="waived-amount" data-cents={entry.cents} cents={entry.cents} locale={language} />,
-      );
-      break;
     case 'writeOff':
       add(t('detail.status'), t('detail.writeOff'));
       break;
@@ -163,6 +156,7 @@ function Body({
   entry,
   transfer,
   transaction,
+  heading,
   language,
   timeZone,
   onOpenEntry,
@@ -170,6 +164,7 @@ function Body({
   entry: Described;
   transfer?: TransferResponse;
   transaction?: TransactionResponse;
+  heading: (label: string) => ReactNode;
   language: string;
   timeZone?: string;
   onOpenEntry?: (key: LedgerKey) => void;
@@ -185,7 +180,7 @@ function Body({
   if (entry.kind === 'unreadable') {
     return (
       <div className="grid gap-2">
-        <h2 className="text-lg font-semibold">{t('kind.unreadable')}</h2>
+        {heading(t('kind.unreadable'))}
         <p className="text-sm text-muted-foreground">{t(`unreadable.${entry.reason}`)}</p>
         {formatDate(entry.date) ? <p className="text-sm">{formatDate(entry.date)}</p> : null}
       </div>
@@ -198,8 +193,8 @@ function Body({
 
   return (
     <div className="grid gap-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="min-w-0 break-words text-lg font-semibold">{entryLabel(entry, t)}</h2>
+      {heading(entryLabel(entry, t))}
+      {transfer ? (
         <Money
           data-testid="detail-amount"
           data-cents={entry.cents}
@@ -208,7 +203,7 @@ function Body({
           cents={entry.cents}
           locale={language}
         />
-      </div>
+      ) : null}
       {hasDetails ? (
         <dl className="grid gap-3">
           {time ? (
@@ -226,7 +221,6 @@ function Body({
           entry={entry}
           transfer={transfer}
           formatDate={formatDate}
-          language={language}
           onOpenEntry={onOpenEntry}
         />
       ) : null}
@@ -234,7 +228,14 @@ function Body({
   );
 }
 
-export function LedgerEntryDetail({ entryKey, accountId, entry, onOpenEntry, timeZone }: LedgerEntryDetailProps) {
+export function LedgerEntryDetail({
+  entryKey,
+  accountId,
+  entry,
+  onOpenEntry,
+  titleAs: Title = 'h2',
+  timeZone,
+}: LedgerEntryDetailProps) {
   const t = useLedgerTranslation();
   const { i18n } = useTranslation();
 
@@ -244,27 +245,37 @@ export function LedgerEntryDetail({ entryKey, accountId, entry, onOpenEntry, tim
   const transferQuery = useTransferDetail(entry === undefined ? transferId : undefined, accountId);
   const query = transactionId !== undefined ? transactionQuery : transferQuery;
 
-  if (transactionId === undefined && transferId === undefined) {
-    return <Alert variant="info">{t('detail.notFound')}</Alert>;
-  }
+  const heading = (label: string) => (
+    <Title className="min-w-0 pr-8 text-lg leading-snug font-semibold wrap-anywhere">{label}</Title>
+  );
+  const notFound = () => <div role="status">{heading(t('detail.notFound'))}</div>;
+
+  if (transactionId === undefined && transferId === undefined) return notFound();
   const fromList = transactionId === undefined && entry !== undefined;
-  if (!fromList && query.isPending) return <Skeletons label={t('detail.loading')} />;
+  if (!fromList && query.isPending) {
+    return (
+      <div role="status" className="grid gap-4">
+        {heading(t('detail.loading'))}
+        <Skeletons />
+      </div>
+    );
+  }
   if (!fromList && query.isError) {
     return (
       <div className="grid gap-3">
-        <Alert variant="destructive">{t('detail.error')}</Alert>
+        <div role="alert">{heading(t('detail.error'))}</div>
         <Button variant="outline" onClick={() => void query.refetch()}>
           {t('detail.retry')}
         </Button>
       </div>
     );
   }
-  if (!fromList && query.data === 'notFound') return <Alert variant="info">{t('detail.notFound')}</Alert>;
+  if (!fromList && query.data === 'notFound') return notFound();
 
-  const common = { language: i18n.language, timeZone, onOpenEntry };
+  const common = { heading, language: i18n.language, timeZone, onOpenEntry };
   if (transactionId !== undefined) {
     const transaction = transactionQuery.data;
-    if (!transaction || transaction === 'notFound') return <Alert variant="info">{t('detail.notFound')}</Alert>;
+    if (!transaction || transaction === 'notFound') return notFound();
     const described = describeEntry({
       type: 'transaction',
       mutation: { ...transaction, value: transaction.totalPriceInclVat },

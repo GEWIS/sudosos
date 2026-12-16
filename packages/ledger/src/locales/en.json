@@ -40,7 +40,7 @@
   "detail": {
     "loading": "Loading entry",
     "notFound": "This entry no longer exists or isn't yours",
-    "error": "The details could not be loaded.",
+    "error": "Could not load this entry",
     "retry": "Retry",
     "time": "Time",
     "products": "Products",
@@ -63,7 +63,6 @@
     "to": "To",
     "writeOff": "Your outstanding balance was written off by the organisation.",
     "inactivityFee": "This fee was charged because the account was inactive.",
-    "finesWaived": "Waived amount",
     "purchase": "Purchase",
     "invoice": "Invoice",
     "payment": "Payment"
