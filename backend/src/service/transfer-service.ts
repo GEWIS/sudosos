@@ -46,6 +46,8 @@ import WriteOffService from './write-off-service';
 import SellerPayoutService from './seller-payout-service';
 import WithManager from '../database/with-manager';
 import BalanceService from './balance-service';
+import PaymentRequestService from './payment-request-service';
+import PaymentRequest from '../entity/payment-request/payment-request';
 
 export interface TransferFilterParameters {
   id?: number;
@@ -67,6 +69,7 @@ export enum TransferCategory {
   WRITE_OFF = 'writeOff',
   INACTIVE_ADMINISTRATIVE_COST = 'inactiveAdministrativeCost',
   TERMINAL_PAYMENT = 'terminalPayment',
+  PAYMENT_REQUEST = 'paymentRequest',
   /**
    * Orphaned transfer with no entity attached where fromId IS NULL — money entering the system
    * without a linked deposit, invoice, etc.
@@ -96,6 +99,7 @@ export interface TransferSummaryResult {
   writeOffs: TransferAggregateResult;
   inactiveAdministrativeCosts: TransferAggregateResult;
   terminalPayments: TransferAggregateResult;
+  paymentRequests: TransferAggregateResult;
   manualCreations: TransferAggregateResult;
   manualDeletions: TransferAggregateResult;
 }
@@ -171,6 +175,7 @@ export default class TransferService extends WithManager {
         id: transfer.terminalPayment.id,
         transactionId: transfer.terminalPayment.finalTransaction?.id ?? null,
       } : null,
+      paymentRequest: transfer.paymentRequest ? PaymentRequestService.asBasePaymentRequestResponse(transfer.paymentRequest) : null,
     };
   }
 
@@ -185,7 +190,7 @@ export default class TransferService extends WithManager {
     await this.manager.update(User, user.id, { inactiveNotificationSend: false });
   }
 
-  public async createTransfer(request: TransferRequest): Promise<Transfer> {
+  public async createTransfer(request: TransferRequest, paymentRequest?: PaymentRequest): Promise<Transfer> {
     const fromUser = request.fromId ? await this.manager.findOne(User, { where: { id: request.fromId } }) : undefined;
     const toUser = request.toId ? await this.manager.findOne(User, { where: { id: request.toId } }) : undefined;
 
@@ -197,6 +202,7 @@ export default class TransferService extends WithManager {
     return this.manager.getRepository(Transfer).save({
       createdAt: request.createdAt ? new Date(request.createdAt) : undefined,
       description: request.description,
+      paymentRequest,
       amountInclVat: dinero(request.amount),
       from: fromUser,
       to: toUser,
@@ -283,6 +289,7 @@ export default class TransferService extends WithManager {
         inactiveAdministrativeCost: {  transfer: true  },
         creditInvoice: { invoiceStatus: true, transfer: true },
         terminalPayment: { finalTransaction: true },
+        paymentRequest: { for: true, createdBy: true, cancelledBy: true, fulfilledBy: true },
       },
       take,
       skip,
@@ -306,6 +313,7 @@ export default class TransferService extends WithManager {
     [TransferCategory.WRITE_OFF]: 'writeOff',
     [TransferCategory.INACTIVE_ADMINISTRATIVE_COST]: 'inactiveAdministrativeCost',
     [TransferCategory.TERMINAL_PAYMENT]: 'terminalPayment',
+    [TransferCategory.PAYMENT_REQUEST]: 'paymentRequest',
   };
 
   private static applyCategoryFilter(
@@ -324,6 +332,9 @@ export default class TransferService extends WithManager {
           category === TransferCategory.MANUAL_CREATION ? `${alias}.fromId IS NULL` : `${alias}.toId IS NULL`,
         );
       }
+      case TransferCategory.DEPOSIT:
+        // Older payment requests also have a StripeDeposit. Count their credit once.
+        return query.innerJoin(`${alias}.deposit`, 'deposit').andWhere(`${alias}.paymentRequestId IS NULL`);
       default: {
         const rel = map[category];
         if (!rel) throw new Error(`Unsupported transfer category: ${category}`);
@@ -397,7 +408,7 @@ export default class TransferService extends WithManager {
    * @param filters - Optional filters (fromId, toId, fromDate, tillDate)
    */
   public async getTransferSummary(filters: Omit<TransferAggregateFilterParameters, 'category'> = {}): Promise<TransferSummaryResult> {
-    const [total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, manualCreations, manualDeletions] = await Promise.all([
+    const [total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions] = await Promise.all([
       this.getTransferAggregate(filters),
       this.getTransferAggregate({ ...filters, category: TransferCategory.DEPOSIT }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.PAYOUT_REQUEST }),
@@ -409,11 +420,12 @@ export default class TransferService extends WithManager {
       this.getTransferAggregate({ ...filters, category: TransferCategory.WRITE_OFF }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.INACTIVE_ADMINISTRATIVE_COST }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.TERMINAL_PAYMENT }),
+      this.getTransferAggregate({ ...filters, category: TransferCategory.PAYMENT_REQUEST }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_CREATION }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_DELETION }),
     ]);
 
-    return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, manualCreations, manualDeletions };
+    return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions };
   }
 
   /**
@@ -437,6 +449,7 @@ export default class TransferService extends WithManager {
         writeOff: true,
         waivedFines: true,
         terminalPayment: true,
+        paymentRequest: true,
         inactiveAdministrativeCost: true,
       },
     });
@@ -445,7 +458,7 @@ export default class TransferService extends WithManager {
       throw new Error('Transfer not found');
     }
 
-    if (transfer.terminalPayment || transfer.payoutRequest || transfer.sellerPayout || transfer.deposit || transfer.invoice || transfer.creditInvoice || transfer.fine || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
+    if (transfer.paymentRequest || transfer.terminalPayment || transfer.payoutRequest || transfer.sellerPayout || transfer.deposit || transfer.invoice || transfer.creditInvoice || transfer.fine || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
       throw new Error('Cannot delete transfer because it is referenced by another entity');
     }
 

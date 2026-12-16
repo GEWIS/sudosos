@@ -71,7 +71,7 @@
  */
 
 import {
-  Column, Entity, JoinColumn, ManyToOne, OneToOne,
+  Column, Entity, Index, JoinColumn, ManyToOne, OneToOne,
 } from 'typeorm';
 import { Dinero } from 'dinero.js';
 import BaseEntity from '../base-entity';
@@ -87,6 +87,7 @@ import VatGroup from '../vat-group';
 import WriteOff from './write-off';
 import InactiveAdministrativeCost from './inactive-administrative-cost';
 import TerminalPayment from './terminal/terminal-payment';
+import PaymentRequest from '../payment-request/payment-request';
 
 /**
  * TypeORM entity for the `transfer` table. A single money movement on or off SudoSOS; one of
@@ -167,4 +168,10 @@ export default class Transfer extends BaseEntity {
 
   @OneToOne(() => TerminalPayment, (t) => t.transfer, { nullable: true })
   public terminalPayment: TerminalPayment | null;
+
+  // Each successful attempt has its own credit, even if the request was already fulfilled.
+  @Index('IDX_transfer_paymentRequestId')
+  @ManyToOne(() => PaymentRequest, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'paymentRequestId' })
+  public paymentRequest: PaymentRequest | null;
 }

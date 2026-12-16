@@ -36,6 +36,7 @@ import { BaseVatGroupResponse } from './vat-group-response';
 import { BaseWriteOffResponse } from './write-off-response';
 import { BaseInactiveAdministrativeCostResponse } from './inactive-administrative-cost-response';
 import { SellerPayoutResponse } from './seller-payout-response';
+import { BasePaymentRequestResponse } from './payment-request-response';
 
 /**
  * @typedef {object} TransferTerminalPaymentResponse
@@ -65,6 +66,7 @@ export interface TransferTerminalPaymentResponse {
  * @property {SellerPayoutResponse} sellerPayout - seller payout belonging to this transfer
  * @property {BaseInvoiceResponse} creditInvoice - invoice that this transfer reverses (credit note or deletion)
  * @property {TransferTerminalPaymentResponse} terminalPayment - card terminal payment that this transfer credits
+ * @property {BasePaymentRequestResponse} paymentRequest - payment request that this transfer settles
  */
 export interface TransferResponse extends BaseResponse {
   amountInclVat: DineroObjectResponse;
@@ -86,6 +88,7 @@ export interface TransferResponse extends BaseResponse {
   sellerPayout?: SellerPayoutResponse;
   creditInvoice?: BaseInvoiceResponse;
   terminalPayment?: TransferTerminalPaymentResponse;
+  paymentRequest?: BasePaymentRequestResponse;
 }
 
 /**
@@ -121,6 +124,7 @@ export interface TransferAggregateResponse {
  * @property {TransferAggregateResponse} writeOffs.required - Aggregate over write-off transfers
  * @property {TransferAggregateResponse} inactiveAdministrativeCosts.required - Aggregate over inactive-administrative-cost transfers
  * @property {TransferAggregateResponse} terminalPayments.required - Aggregate over card-terminal credits
+ * @property {TransferAggregateResponse} paymentRequests.required - Aggregate over credits for payment requests
  * @property {TransferAggregateResponse} manualCreations.required - Aggregate over orphaned transfers where fromId is null (money entering the system without a linked entity)
  * @property {TransferAggregateResponse} manualDeletions.required - Aggregate over orphaned transfers where toId is null (money leaving the system without a linked entity)
  */
@@ -136,6 +140,7 @@ export interface TransferSummaryResponse {
   writeOffs: TransferAggregateResponse;
   inactiveAdministrativeCosts: TransferAggregateResponse;
   terminalPayments: TransferAggregateResponse;
+  paymentRequests: TransferAggregateResponse;
   manualCreations: TransferAggregateResponse;
   manualDeletions: TransferAggregateResponse;
 }
