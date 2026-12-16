@@ -1,4 +1,4 @@
-name: Wallet test image
+name: Publish wallet image
 
 on:
   push:
@@ -17,7 +17,7 @@ on:
       - 'pnpm-workspace.yaml'
       - '.npmrc'
       - 'tsconfig.react.json'
-      - '.github/workflows/wallet-test-image.yml'
+      - '.github/workflows/wallet-image.yml'
 
 permissions: {}
 
