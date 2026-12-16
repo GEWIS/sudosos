@@ -80,6 +80,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Card payments** are created by the till's own account, so a card-paid purchase never names who entered it (`describe.pure.ts`).
 - **Payment requests.** The payment-request backfill keeps the original Stripe deposit link on older credits. A credit with both links is shown as a payment request, and its deposit link is ignored (`describe.pure.ts`).
 - **Labels** never read a transfer's free-text `description`. Only the fine detail shows it, word for word (`LedgerRow.tsx`, `LedgerEntryDetail.tsx`).
+- **The Recent activity card stays list-shaped while loading,** so "See all activity" keeps the place it has under the loaded list. With fewer than five entries the card shrinks at the bottom only (`balance-and-topup/components/Activity.tsx`).
 - **`LedgerListSkeleton` mirrors `LedgerList`.** Its rows are 4 rem plus the 1 px divider, its label and time bars use `1lh` of the real lines' type, and its day groups hold 3, 4 and 2 rows, repeated, like a typical page. The placeholder rows are hidden from assistive tech; one status text announces the loading (`LedgerListSkeleton.tsx`).
 - **Day groups** use the `en-CA` locale to get `YYYY-MM-DD` in a time zone. The previous day is computed on the calendar, never by subtracting 24 hours. A dateless entry joins the group of the entry before it (`group.pure.ts`).
 
