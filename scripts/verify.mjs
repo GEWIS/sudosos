@@ -158,7 +158,7 @@ async function main() {
     STRIPE_PUBLIC_KEY: process.env.STRIPE_PUBLIC_KEY ?? 'pk_test_sudosos_verify',
     STRIPE_PRIVATE_KEY: process.env.STRIPE_PRIVATE_KEY ?? 'sk_test_sudosos_verify',
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec_sudosos_verify',
-    STRIPE_RETURN_URL: process.env.STRIPE_RETURN_URL ?? `${walletUrl}/`,
+    STRIPE_RETURN_URL: process.env.STRIPE_RETURN_URL ?? walletUrl,
     // Test-only GEWIS Web app: specs sign their own HS512 tokens with this secret.
     GEWISWEB_PUBLIC_TOKEN: 'sudosos-verify',
     GEWISWEB_JWT_SECRET: randomBytes(32).toString('hex'),
@@ -221,7 +221,7 @@ async function main() {
         execFileAsync(path.join(dir, 'node_modules', '.bin', 'vite'), ['build', '--outDir', outDir, '--logLevel', 'error'], {
           cwd: dir,
           env: name === 'wallet'
-            ? { ...process.env, FINANCIAL_RESPONSIBLE: 'treasurer+wallet@example.test' }
+            ? { ...process.env, VITE_APP_TREASURER_EMAIL: 'treasurer+wallet@example.test' }
             : process.env,
         }),
       ),
