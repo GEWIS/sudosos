@@ -36,6 +36,8 @@
 ## 3. Scope & Non-Goals
 
 - **Home:** Use one column on phones and tablets. From `lg` (1024 px), put the balance and top-up card on the left and recent activity in a wider right column, so browser visits use the screen. Keep one column when activity is hidden. Greet the member by first name in `PageHeader`, with a plain welcome if the name is missing. Keep the topbar free of duplicate greetings.
+The [mobile iDEAL sandbox recording](media/ideal-mobile-topup.gif) shows a €20 top-up from a €23 balance through bank authorization, verification and settlement.
+
 - **Balance card:** Center the signed balance. Use the same neutral size, weight and color for the sign, euro symbol and digits. Show positive net fines (`fine - fineWaived`, treating absent values as zero) as one line below the balance. They are already included.
 - **Amount:** Use one labeled euro input and one primary action, without presets or a separate custom mode. Default to the exact debt, otherwise EUR 20. Offer Clear debt when the edited amount differs. Preview the resulting balance for valid input. Explain errors beside the field. Never silently submit a stale debt amount. Use server-provided bounds when available, not hardcoded fixture values (section 6).
 - **Activity:** Show the latest five entries in a second card with quiet timestamps and right-aligned signed amounts. Keep processing separate. Refresh automatically rather than showing a permanent Refresh button. Show progress, retry on request and the last confirmed time on failure. Never invent a zero on first-load failure.
