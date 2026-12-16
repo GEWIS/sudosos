@@ -40,9 +40,9 @@ Every slice MUST fill this table before writing stories (prevents gating public/
 
 ## 4. Acceptance Scenarios
 
-Write behavior from the user's perspective, independent of layout or DOM details. Every scenario (`S1`, `S2`, ...) maps 1-to-1 to a Playwright test in `e2e/specs/<app>/<slice>.spec.ts` and backs the Section 1 parity checklist.
+Write behavior from the user's perspective, independent of layout or DOM details. Every scenario (`S1`, `S2`, ...) maps 1-to-1 to a Playwright test in `e2e/specs/<app>/<slice>.spec.ts` and backs the Section 1 parity checklist. Follow [Writing acceptance scenarios](../apps/AGENTS.md#writing-acceptance-scenarios): a plain title that says what the scenario proves, full sentences, and money in euros.
 
-### Story S1: `<short user goal>`
+### Story S1: `<plain sentence saying what this proves>`
 - **Actor:** `<unauthenticated-payer | member | inactive-alumni | invoice-account | committee | treasurer | maintainer | pos-operator>`
 - **Precondition (Scenario CLI):** Exact backend state arranged via backend services (for example `arrange-user --balance -1250`).
 - **Action:** What the user does in domain terms.
