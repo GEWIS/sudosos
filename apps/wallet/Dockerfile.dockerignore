@@ -4,6 +4,8 @@
 !pnpm-workspace.yaml
 !.npmrc
 !tsconfig.react.json
+!apps/backoffice
+!apps/backoffice/**
 !apps/wallet
 !apps/wallet/**
 !packages/api

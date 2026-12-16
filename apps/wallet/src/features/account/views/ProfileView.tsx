@@ -1,5 +1,5 @@
 import { useSession } from '@sudosos/api';
-import { Card, CardContent, PageHeader } from '@sudosos/ui';
+import { Button, Card, CardContent, PageHeader } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 
 /** Read-only profile from the session. The `wallet/account` slice adds editing and settings. */
@@ -8,6 +8,7 @@ export function ProfileView() {
   const { user } = useSession();
   if (!user) return null;
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ');
+  const betaEnabled = document.cookie.split(';').some((cookie) => cookie.trim() === 'X-Beta-Enabled=true');
   const rows = [
     { label: t('account.name'), value: name },
     { label: t('account.nickname'), value: user.nickname },
@@ -26,6 +27,18 @@ export function ProfileView() {
                 <dd className="font-medium break-words">{row.value}</dd>
               </div>
             ))}
+            {import.meta.env.VITE_WALLET_TRIAL === 'true' && (
+              <div className="contents">
+                <dt className="self-center text-sm text-muted-foreground">{t('account.version')}</dt>
+                <dd>
+                  <Button asChild variant="outline">
+                    <a href={betaEnabled ? '/disable-beta' : '/enable-beta'}>
+                      {betaEnabled ? t('account.disableBeta') : t('account.enableBeta')}
+                    </a>
+                  </Button>
+                </dd>
+              </div>
+            )}
           </dl>
         </CardContent>
       </Card>

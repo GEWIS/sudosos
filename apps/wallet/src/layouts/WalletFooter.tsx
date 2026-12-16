@@ -89,7 +89,7 @@ export function WalletFooter({ className, showTerms = true }: WalletFooterProps)
 
   if (import.meta.env.VITE_WALLET_TRIAL === 'true') {
     links.push(
-      <a key="leave-trial" className="transition-colors hover:text-foreground" href="/wallet-trial/leave">
+      <a key="leave-trial" className="transition-colors hover:text-foreground" href="/disable-beta">
         {t('app.returnToClassic')}
       </a>,
     );

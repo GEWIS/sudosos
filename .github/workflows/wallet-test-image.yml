@@ -4,6 +4,7 @@ on:
   push:
     branches: [next]
     paths:
+      - 'apps/backoffice/**'
       - 'apps/wallet/**'
       - 'packages/api/**'
       - 'packages/auth/**'
