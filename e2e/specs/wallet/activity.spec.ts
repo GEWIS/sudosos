@@ -356,9 +356,16 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
     invoice: async () => {
       await a.expectField('Reference', INVOICE);
       await a.expectField('Description', 'Scenario invoice');
-      await a.expectField('Status', 'Reversed');
+      await a.expectField('Status', new RegExp(`^Reversed\\s*This invoice was cancelled\\..*“Invoice ${INVOICE} reversed” entry\\.$`));
+      await expect(a.dialog().getByText('The purchases on this invoice are paid by bank transfer, so their total was added to your balance.')).toBeVisible();
+      await expect(a.dialog()).not.toContainText('Invoice Transfer');
     },
-    invoiceCredit: () => a.expectField('Invoice', `Reverses invoice ${INVOICE}`),
+    invoiceCredit: async () => {
+      await a.expectField('Invoice', `Reverses invoice ${INVOICE}`);
+      await expect(a.dialog().getByRole('button', { name: `Reverses invoice ${INVOICE}`, exact: true })).toBeVisible();
+      await a.expectField('Description', 'Scenario invoice');
+      await expect(a.dialog()).not.toContainText('Deletion of Invoice');
+    },
     payout: async () => {
       await a.expectField('Status', 'Paid out');
       await a.expectField('Requested', /\d/);
@@ -374,11 +381,18 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
       await a.proof('activity-fine');
     },
     finesWaived: async () => {
-      await a.expectField('Time', /\d/);
-      await a.expectField('Status', /^The organisation waived your fines/);
+      await a.expectField('Waived on', /\d/);
+      await expect(a.dialog().getByText('The organisation waived these fines in full. This amount was added back to your balance.')).toBeVisible();
+      await a.expectField('For these fines', new RegExp(`^Fine of .+€\\s−${(-fine.cents / 100).toFixed(2).replace('.', '\\.')}$`));
       await expect(a.dialog().getByText('Waived amount')).toHaveCount(0);
+      await expect(a.dialog()).not.toContainText('Waived fines');
     },
-    inactivityFee: () => a.expectField('Status', 'This fee was charged because the account was inactive.'),
+    inactivityFee: async () => {
+      await a.expectField('Charged on', /\d/);
+      await a.expectField('Why', /^There was money on your account, but no purchases or top-ups for three years\..* never puts you in debt\.$/);
+      await a.expectField('Avoid this fee', 'Make a purchase or top up at least once every three years.');
+      await expect(a.dialog()).not.toContainText('InactiveAdministrativeCost');
+    },
     transferIn: async () => {
       await a.expectField('From', OTHER);
       await a.expectField('Description', 'Thanks for the drinks');
