@@ -52,6 +52,6 @@ export function clearGewiswebLogin(storage: StorageLike | null = defaultStorage(
   storage?.removeItem(STORAGE_KEY);
 }
 
-export function readGewiswebCallbackToken(hash: string): string | null {
-  return new URLSearchParams(hash.replace(/^#/, '')).get('token') || null;
+export function readGewiswebCallbackToken(fragmentOrQuery: string): string | null {
+  return new URLSearchParams(fragmentOrQuery.replace(/^[#?]/, '')).get('token') || null;
 }

@@ -50,7 +50,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 ## Sign-in (`packages/auth`)
 
 - **GEWIS Web.** The app sends the member to `https://gewis.nl/user/token/<app>?nonce=<nonce>`, with a nonce of at most 128 characters.
-  - The callback returns with `#token=`. The guard pairs it with this tab's nonce and removes it from the address bar. There is no nonce if another tab started the login or the link is replayed.
+  - The callback returns with `#token=` on `/auth/gewisweb/callback`, or with `?token=` on `/login`. GEWIS Web uses the second while one app registration serves both the Vue dashboard and the wallet on the same origin. Both guards pair the token with this tab's nonce and remove it from the address bar. There is no nonce if another tab started the login or the link is replayed (`features/session/routes.tsx`).
   - The loader signs in once: concurrent loader runs share the attempt, and the nonce is used at most once.
   - `GET /authentication/gewisweb` answers an empty body when GEWIS Web is not configured, which the client parses as `{}`. Then there is no GEWIS button (`gewisweb.ts`, `credential-handoff.ts`, `domains/auth.ts`).
 - **Password reset.** The email links `/passwordreset?email=&token=` (`backend/src/mailer/password-reset-link.ts`).

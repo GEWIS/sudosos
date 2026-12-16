@@ -29,6 +29,39 @@ function signGewiswebToken(claims: Record<string, unknown>, secret: string): str
   return `${unsigned}.${createHmac('sha512', secret).update(unsigned).digest('base64url')}`;
 }
 
+async function signInThroughGewisweb(page: Page, driver: WalletSessionDriver, secret: string) {
+  const captured: { loginUrl?: URL } = {};
+  await page.route('https://gewis.nl/**', async (route) => {
+    captured.loginUrl = new URL(route.request().url());
+    await route.fulfill({ status: 200, contentType: 'text/html', body: '<title>GEWIS</title>' });
+  });
+
+  await driver.open('/login');
+  await driver.button('Sign in with GEWIS').click();
+  await expect.poll(() => captured.loginUrl?.pathname).toBe(`/user/token/${process.env.GEWISWEB_PUBLIC_TOKEN}`);
+  const nonce = captured.loginUrl?.searchParams.get('nonce') ?? '';
+  expect(nonce.length).toBeGreaterThan(20);
+
+  const memberId = randomInt(900_000, 999_999);
+  const email = `s10-${memberId}@gewis.test`;
+  const now = Math.floor(Date.now() / 1000);
+  const token = signGewiswebToken(
+    {
+      iss: 'https://gewis.nl',
+      sub: String(memberId),
+      email,
+      given_name: 'Gerrit',
+      family_name: 'Webber',
+      is_18_plus: true,
+      nonce,
+      iat: now,
+      exp: now + 300,
+    },
+    secret,
+  );
+  return { email, token };
+}
+
 test.describe('wallet/session', () => {
   test('S1: member logs in with a local account', async ({ page }) => {
     const arranged = await scenario.arrangeUser({
@@ -95,17 +128,13 @@ test.describe('wallet/session', () => {
     expect(after.user.lastSeen).toBe(before.user.lastSeen);
   });
 
-  test('S3: pre-ToS user is locked to /tos, accepts, and is unlocked after a token refresh', async ({
-    page,
-  }) => {
+  test('S3: pre-ToS user is locked to /tos, accepts, and is unlocked after a token refresh', async ({ page }) => {
     const arranged = await scenario.arrangeUser({ email: 's3@sudosos.test', skipTos: true });
     const driver = new WalletSessionDriver(page);
 
     const chunk = await holdRequest(page, '**/*MarkdownContent*');
     await driver.open('/login?next=%2Fbackoffice%2Foverview');
-    expect(
-      (await driver.loginLocally(arranged.credentials.email, arranged.credentials.password)).status(),
-    ).toBe(200);
+    expect((await driver.loginLocally(arranged.credentials.email, arranged.credentials.password)).status()).toBe(200);
     const recorder = driver.recordApiRequests();
     await expect(driver.heading('Terms of Service')).toBeVisible();
     expect(driver.pathname()).toBe('/tos');
@@ -145,9 +174,7 @@ test.describe('wallet/session', () => {
     expect(refreshResponse.status()).toBe(200);
     recorder.stop();
 
-    const outside = recorder.requests.filter(
-      (request) => !PRE_TOS_ALLOW_LIST.some((allowed) => allowed.test(request)),
-    );
+    const outside = recorder.requests.filter((request) => !PRE_TOS_ALLOW_LIST.some((allowed) => allowed.test(request)));
     expect(outside).toEqual([]);
     expect(recorder.requests).toContain('POST /users/acceptTos');
     const afterAccept = recorder.requests.slice(recorder.requests.indexOf('POST /users/acceptTos'));
@@ -178,9 +205,7 @@ test.describe('wallet/session', () => {
     const driver = new WalletSessionDriver(page);
 
     await driver.open('/login');
-    expect(
-      (await driver.loginLocally(arranged.credentials.email, arranged.credentials.password)).status(),
-    ).toBe(200);
+    expect((await driver.loginLocally(arranged.credentials.email, arranged.credentials.password)).status()).toBe(200);
     await expect(driver.heading('Your balance')).toBeVisible();
     await expect(driver.signedInAs('Ina Active')).toBeVisible();
 
@@ -219,9 +244,7 @@ test.describe('wallet/session', () => {
   test('S6: local user sets a new password from a reset link', async ({ page }) => {
     const driver = new WalletSessionDriver(page);
     const openLink = async (accountMail: string, token: string) => {
-      await driver.open(
-        `/passwordreset?email=${encodeURIComponent(accountMail)}&token=${encodeURIComponent(token)}`,
-      );
+      await driver.open(`/passwordreset?email=${encodeURIComponent(accountMail)}&token=${encodeURIComponent(token)}`);
       await expect(driver.heading('Choose a new password')).toBeVisible();
       expect(driver.pathname()).toBe('/passwordreset');
       expect(driver.search()).toBe('');
@@ -295,9 +318,7 @@ test.describe('wallet/session', () => {
     const driver = new WalletSessionDriver(page);
 
     await driver.open('/login');
-    expect((await driver.loginLocally(user.credentials.email, user.credentials.password)).status()).toBe(
-      200,
-    );
+    expect((await driver.loginLocally(user.credentials.email, user.credentials.password)).status()).toBe(200);
     await expect(driver.heading('Your balance')).toBeVisible();
     const userToken = await driver.storedToken();
     expect(userToken).not.toBeNull();
@@ -347,10 +368,7 @@ test.describe('wallet/session', () => {
         await coldDriver.open('/terms');
         await expect(coldDriver.status(/SudoSOS is in maintenance/)).toBeVisible();
         await coldPage.evaluate(() => {
-          sessionStorage.setItem(
-            'sudosos_gewisweb_login',
-            JSON.stringify({ nonce: 'test-nonce', next: '/' }),
-          );
+          sessionStorage.setItem('sudosos_gewisweb_login', JSON.stringify({ nonce: 'test-nonce', next: '/' }));
         });
         await coldDriver.open('/auth/gewisweb/callback#token=fake.jwt.token');
         await expect(coldDriver.status(/SudoSOS is in maintenance/)).toBeVisible();
@@ -411,11 +429,7 @@ test.describe('wallet/session', () => {
     ).toBeVisible();
     await new AppShellDriver(page).saveProofScreenshot('session-s8-qr-confirm.png');
 
-    const confirm = await driver.submitAndWait(
-      'Confirm sign-in',
-      'POST',
-      `/authentication/qr/${qr.sessionId}/confirm`,
-    );
+    const confirm = await driver.submitAndWait('Confirm sign-in', 'POST', `/authentication/qr/${qr.sessionId}/confirm`);
     expect(confirm.status()).toBe(200);
     await expect(driver.status('You are signed in at Scenario Till. You can close this page.')).toBeVisible();
     await expect(driver.button('Confirm sign-in')).toHaveCount(0);
@@ -483,37 +497,7 @@ test.describe('wallet/session', () => {
     const secret = process.env.GEWISWEB_JWT_SECRET;
     test.skip(!secret, 'pnpm verify sets GEWISWEB_JWT_SECRET');
     const driver = new WalletSessionDriver(page);
-    const captured: { loginUrl?: URL } = {};
-    await page.route('https://gewis.nl/**', async (route) => {
-      captured.loginUrl = new URL(route.request().url());
-      await route.fulfill({ status: 200, contentType: 'text/html', body: '<title>GEWIS</title>' });
-    });
-
-    await driver.open('/login');
-    await driver.button('Sign in with GEWIS').click();
-    await expect
-      .poll(() => captured.loginUrl?.pathname)
-      .toBe(`/user/token/${process.env.GEWISWEB_PUBLIC_TOKEN}`);
-    const nonce = captured.loginUrl?.searchParams.get('nonce') ?? '';
-    expect(nonce.length).toBeGreaterThan(20);
-
-    const memberId = randomInt(900_000, 999_999);
-    const email = `s10-${memberId}@gewis.test`;
-    const now = Math.floor(Date.now() / 1000);
-    const token = signGewiswebToken(
-      {
-        iss: 'https://gewis.nl',
-        sub: String(memberId),
-        email,
-        given_name: 'Gerrit',
-        family_name: 'Webber',
-        is_18_plus: true,
-        nonce,
-        iat: now,
-        exp: now + 300,
-      },
-      secret ?? '',
-    );
+    const { email, token } = await signInThroughGewisweb(page, driver, secret ?? '');
 
     await driver.open(`/auth/gewisweb/callback#token=${token}`);
     await expect(driver.heading('Terms of Service')).toBeVisible();
@@ -542,6 +526,19 @@ test.describe('wallet/session', () => {
     await expect(driver.errorAlert()).toHaveText('Signing in with GEWIS failed. Please try again.');
     expect(driver.pathname()).toBe('/auth/gewisweb/callback');
     expect(await driver.storedToken()).toBeNull();
+  });
+
+  test('S10b: A GEWIS member signs in when GEWIS Web returns the token to /login', async ({ page }) => {
+    const secret = process.env.GEWISWEB_JWT_SECRET;
+    test.skip(!secret, 'pnpm verify sets GEWISWEB_JWT_SECRET');
+    const driver = new WalletSessionDriver(page);
+    const { email, token } = await signInThroughGewisweb(page, driver, secret ?? '');
+
+    await driver.open(`/login?token=${token}`);
+    await expect(driver.heading('Terms of Service')).toBeVisible();
+    expect(driver.pathname() + driver.search()).toBe('/tos?next=%2F');
+    expect(page.url()).not.toContain(token);
+    expect((await scenario.inspectUser(email)).user.active).toBe(true);
   });
 
   test('S11: a reload refreshes the session once and shows fresh account data', async ({ page }) => {
@@ -583,11 +580,7 @@ test.describe('wallet/session', () => {
     await driver.loginLocally(expired.credentials.email, expired.credentials.password);
     await expect(page.getByText('Revoked Till wants to sign in as you.')).toBeVisible();
     await driver.expireStoredToken();
-    const confirm = await driver.submitAndWait(
-      'Confirm sign-in',
-      'POST',
-      `/authentication/qr/${qr.sessionId}/confirm`,
-    );
+    const confirm = await driver.submitAndWait('Confirm sign-in', 'POST', `/authentication/qr/${qr.sessionId}/confirm`);
     expect(confirm.status()).toBe(401);
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
     expect(driver.pathname() + driver.search()).toBe(`/login?next=${encodeURIComponent(confirmPath)}`);
@@ -601,9 +594,7 @@ test.describe('wallet/session', () => {
     );
     const driver = new WalletSessionDriver(page);
     const publicTokenResponse = page.waitForResponse(
-      (res) =>
-        new URL(res.url()).pathname.endsWith('/authentication/gewisweb') &&
-        res.request().method() === 'GET',
+      (res) => new URL(res.url()).pathname.endsWith('/authentication/gewisweb') && res.request().method() === 'GET',
     );
     await driver.open('/login');
     expect((await publicTokenResponse).status()).toBe(200);
@@ -628,9 +619,7 @@ test.describe('wallet/session', () => {
     let attempts = 0;
     await page.route('**/api/v1/ping', (route) => {
       attempts += 1;
-      return attempts <= 3
-        ? route.fulfill({ status: 503, body: 'Unavailable' })
-        : route.continue();
+      return attempts <= 3 ? route.fulfill({ status: 503, body: 'Unavailable' }) : route.continue();
     });
     await driver.open('/login');
     await expect(driver.button('Sign in with GEWIS')).toBeVisible();
@@ -685,9 +674,7 @@ test.describe('wallet/session', () => {
 
     try {
       await driverA.open('/login');
-      expect((await driverA.loginLocally(alpha.credentials.email, alpha.credentials.password)).status()).toBe(
-        200,
-      );
+      expect((await driverA.loginLocally(alpha.credentials.email, alpha.credentials.password)).status()).toBe(200);
       await expect(driverA.heading('Your balance')).toBeVisible();
       await expect(driverA.signedInAs('Alpha One')).toBeVisible();
 
@@ -707,9 +694,7 @@ test.describe('wallet/session', () => {
           res.request().method() === 'GET' &&
           res.status() === 200,
       );
-      expect((await driverB.loginLocally(bravo.credentials.email, bravo.credentials.password)).status()).toBe(
-        200,
-      );
+      expect((await driverB.loginLocally(bravo.credentials.email, bravo.credentials.password)).status()).toBe(200);
       await expect(driverB.signedInAs('Bravo Two')).toBeVisible();
       await hydrateBravo;
       await expect(driverA.heading('Your balance')).toBeVisible();
@@ -725,9 +710,7 @@ test.describe('wallet/session', () => {
           res.request().method() === 'GET' &&
           res.status() === 200,
       );
-      expect((await driverB.loginLocally(alpha.credentials.email, alpha.credentials.password)).status()).toBe(
-        200,
-      );
+      expect((await driverB.loginLocally(alpha.credentials.email, alpha.credentials.password)).status()).toBe(200);
       await expect(driverB.signedInAs('Alpha One')).toBeVisible();
       await hydrateAlpha;
       await expect(driverA.heading('Your balance')).toBeVisible();

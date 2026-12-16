@@ -50,6 +50,18 @@ describe('reset link', () => {
     });
   });
 
+  it('takes a GEWIS Web token returned to /login into the callback and out of the address bar', async () => {
+    const router = createWalletRouter({
+      history: createMemoryHistory({ initialEntries: ['/login?token=a.b.c'] }),
+      isServer: false,
+      origin: 'http://localhost',
+    });
+    await router.load();
+
+    expect(router.state.location.pathname).toBe('/auth/gewisweb/callback');
+    expect(router.state.location.href).not.toContain('a.b.c');
+  });
+
   it('handles the link without a token and no link at all', () => {
     expect(readResetLink('?email=a%40b.nl')).toEqual({ accountMail: 'a@b.nl', token: null });
     expect(readResetLink('')).toBeNull();
@@ -69,9 +81,7 @@ describe('reset link', () => {
     expect(Object.keys(router.routesById)).toEqual(
       expect.arrayContaining([passwordResetApi.id, callbackApi.id, qrApi.id]),
     );
-    expectTypeOf<ReturnType<typeof passwordResetApi.useLoaderData>>().toEqualTypeOf<
-      ResetLink | null
-    >();
+    expectTypeOf<ReturnType<typeof passwordResetApi.useLoaderData>>().toEqualTypeOf<ResetLink | null>();
     expectTypeOf<
       ReturnType<typeof passwordResetApi.useRouteContext>['credentials']
     >().toEqualTypeOf<CredentialHandoff>();

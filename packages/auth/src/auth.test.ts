@@ -177,8 +177,9 @@ describe('@sudosos/auth GEWIS Web SSO', () => {
     expect(readGewiswebLogin(storage)).toBeNull();
   });
 
-  it('reads the token from the fragment only', () => {
+  it('reads the token from the fragment or the query', () => {
     expect(readGewiswebCallbackToken('#token=a.b.c')).toBe('a.b.c');
+    expect(readGewiswebCallbackToken('?token=a.b.c&next=%2F')).toBe('a.b.c');
     expect(readGewiswebCallbackToken('token=a.b.c')).toBe('a.b.c');
     expect(readGewiswebCallbackToken('')).toBeNull();
   });
