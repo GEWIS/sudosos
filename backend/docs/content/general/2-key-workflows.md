@@ -131,7 +131,7 @@ flowchart TD
 **Entities touched**
 - `PaymentRequest` (UUID pk, immutable amount, derived status)
 - `PaymentRequestAttempt` (join table) links a `PaymentRequest` to each `StripePaymentIntent` it spawned — one request can have many intents (retries)
-- on success: the standard Stripe deposit `Transfer` (void → user) already created by the deposit flow also settles the payment request
+- Each credit records its source in `Transfer.paymentRequest`. An external fulfilment and a later successful Stripe attempt can both credit the same request. Older Stripe-backed requests may also have a `StripeDeposit`; their credits count in the payment-request category.
 
 **Lifecycle (derived status)**
 - `PENDING` → `PAID` when a linked Stripe intent succeeds.

@@ -36,6 +36,17 @@ import { BaseVatGroupResponse } from './vat-group-response';
 import { BaseWriteOffResponse } from './write-off-response';
 import { BaseInactiveAdministrativeCostResponse } from './inactive-administrative-cost-response';
 import { SellerPayoutResponse } from './seller-payout-response';
+import { BasePaymentRequestResponse } from './payment-request-response';
+
+/**
+ * @typedef {object} TransferTerminalPaymentResponse
+ * @property {integer} id.required - ID of the terminal payment
+ * @property {integer} transactionId - ID of the transaction that was paid, if any
+ */
+export interface TransferTerminalPaymentResponse {
+  id: number;
+  transactionId: number | null;
+}
 
 /**
  * @typedef {allOf|BaseResponse} TransferResponse
@@ -53,6 +64,9 @@ import { SellerPayoutResponse } from './seller-payout-response';
  * @property {UserFineGroupResponse} waivedFines - fines that have been waived by this transfer
  * @property {BaseInactiveAdministrativeCostResponse} inactiveAdministrativeCost - inactive administrative cost that belongs to this transfer
  * @property {SellerPayoutResponse} sellerPayout - seller payout belonging to this transfer
+ * @property {BaseInvoiceResponse} creditInvoice - invoice that this transfer reverses (credit note or deletion)
+ * @property {TransferTerminalPaymentResponse} terminalPayment - card terminal payment that this transfer credits
+ * @property {BasePaymentRequestResponse} paymentRequest - payment request that this transfer settles
  */
 export interface TransferResponse extends BaseResponse {
   amountInclVat: DineroObjectResponse;
@@ -72,6 +86,9 @@ export interface TransferResponse extends BaseResponse {
   waivedFines?: UserFineGroupResponse;
   inactiveAdministrativeCost?: BaseInactiveAdministrativeCostResponse;
   sellerPayout?: SellerPayoutResponse;
+  creditInvoice?: BaseInvoiceResponse;
+  terminalPayment?: TransferTerminalPaymentResponse;
+  paymentRequest?: BasePaymentRequestResponse;
 }
 
 /**
@@ -106,6 +123,8 @@ export interface TransferAggregateResponse {
  * @property {TransferAggregateResponse} waivedFines.required - Aggregate over waived-fines transfers
  * @property {TransferAggregateResponse} writeOffs.required - Aggregate over write-off transfers
  * @property {TransferAggregateResponse} inactiveAdministrativeCosts.required - Aggregate over inactive-administrative-cost transfers
+ * @property {TransferAggregateResponse} terminalPayments.required - Aggregate over card-terminal credits
+ * @property {TransferAggregateResponse} paymentRequests.required - Aggregate over credits for payment requests
  * @property {TransferAggregateResponse} manualCreations.required - Aggregate over orphaned transfers where fromId is null (money entering the system without a linked entity)
  * @property {TransferAggregateResponse} manualDeletions.required - Aggregate over orphaned transfers where toId is null (money leaving the system without a linked entity)
  */
@@ -120,6 +139,8 @@ export interface TransferSummaryResponse {
   waivedFines: TransferAggregateResponse;
   writeOffs: TransferAggregateResponse;
   inactiveAdministrativeCosts: TransferAggregateResponse;
+  terminalPayments: TransferAggregateResponse;
+  paymentRequests: TransferAggregateResponse;
   manualCreations: TransferAggregateResponse;
   manualDeletions: TransferAggregateResponse;
 }
