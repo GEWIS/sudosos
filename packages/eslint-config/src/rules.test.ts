@@ -225,4 +225,63 @@ describe('@sudosos/eslint-config deslop guardrails', () => {
     );
     expect(testMutableMsgs).toEqual([]);
   });
+  it('11. blocks code comments, allows tool directives, and cannot be disabled', async () => {
+    const file = 'apps/wallet/src/features/balance/hooks/balance.pure.ts';
+    const commentIds = async (code: string, path = file) =>
+      (await lintSnippet(code, path)).map((m) => m.ruleId);
+
+    expect(await commentIds(`// the balance in cents\nexport const cents = 1;\n`)).toContain('sudosos/no-comments');
+    expect(await commentIds(`/** The balance. */\nexport const cents = 1;\n`)).toContain('sudosos/no-comments');
+    expect(await commentIds(`export const cents = 1; // trailing\n`)).toContain('sudosos/no-comments');
+    expect(
+      await commentIds(
+        `export function A() { return <div>{/* note */}</div>; }\n`,
+        'apps/wallet/src/features/balance/components/A.tsx',
+      ),
+    ).toContain('sudosos/no-comments');
+
+    expect(
+      await commentIds(
+        `// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the third-party type is wrong\nexport const x: any = 1;\n`,
+      ),
+    ).not.toContain('sudosos/no-comments');
+    expect(
+      await commentIds(
+        `// @vitest-environment happy-dom\nexport const x = 1;\n`,
+        'apps/wallet/src/features/balance/balance.test.ts',
+      ),
+    ).not.toContain('sudosos/no-comments');
+    expect(
+      await commentIds(`/** @type {number} */\nexport const x = 1;\n`, 'apps/wallet/vite.config.js'),
+    ).not.toContain('sudosos/no-comments');
+    expect(
+      await commentIds(`/** The port. @type {number} */\nexport const x = 1;\n`, 'apps/wallet/vite.config.js'),
+    ).toContain('sudosos/no-comments');
+
+    expect(
+      await commentIds(
+        `/* eslint-disable sudosos/no-comments -- keep my notes */\n// a note\nexport const x = 1;\n`,
+      ),
+    ).toContain('@eslint-community/eslint-comments/no-restricted-disable');
+  });
+
+  it('12. removes comments with --fix without leaving blank lines or empty JSX containers', async () => {
+    const eslint = new ESLint({
+      overrideConfigFile: true,
+      overrideConfig: createSudososConfig({ layer: 'app' }),
+      fix: true,
+    });
+    const [result] = await eslint.lintText(
+      `export function A() {\n  // first\n  const a = 1; // trailing\n\n  /** block */\n  return <div>\n    {/* note */}\n    {a}\n  </div>;\n}\n`,
+      { filePath: 'apps/wallet/src/features/balance/components/A.tsx' },
+    );
+    expect(result?.output).toBe(
+      `export function A() {\n  const a = 1;\n\n  return <div>\n    {a}\n  </div>;\n}\n`,
+    );
+
+    const [header] = await eslint.lintText(`/** File notes. */\n\nexport const a = 1;\n`, {
+      filePath: 'apps/wallet/src/features/balance/hooks/balance.pure.ts',
+    });
+    expect(header?.output).toBe(`export const a = 1;\n`);
+  });
 });

@@ -164,6 +164,7 @@ export function createSudososConfig(options) {
         ...reactHooks.configs.recommended.rules,
         ...jsxA11y.flatConfigs.recommended.rules,
         '@eslint-community/eslint-comments/require-description': ['error', { ignore: [] }],
+        '@eslint-community/eslint-comments/no-restricted-disable': ['error', 'sudosos/no-comments'],
         '@typescript-eslint/no-explicit-any': 'error',
         '@typescript-eslint/ban-ts-comment': [
           'error',
@@ -186,6 +187,7 @@ export function createSudososConfig(options) {
           },
         ],
         'no-restricted-syntax': ['error', ...restrictedSyntax],
+        'sudosos/no-comments': 'error',
         'sudosos/hook-filename-convention': 'error',
         ...(isAppLike
           ? {
