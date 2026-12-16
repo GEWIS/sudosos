@@ -31,7 +31,6 @@ function errorMessage(error: unknown, status: number): string {
   return `Request failed with status ${status}`;
 }
 
-/** A failed request as an `ApiError`. The status is 0 when no response arrived (network error). */
 export function toApiError(error: unknown, response: Response | undefined): ApiError {
   if (error instanceof ApiError) return error;
   const status = response?.status ?? 0;
@@ -57,7 +56,6 @@ export function applyRotatedTokenHeader(headers: Headers, tokenKey: TokenKey = '
       setTokenInStorage(rotated, tokenKey);
       emitTokenRotated(tokenKey, rotated);
     } catch {
-      // Keep the previous stored token if storage rejects the write.
     }
   }
 }

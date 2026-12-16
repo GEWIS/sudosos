@@ -9,7 +9,6 @@ import { Link } from '@tanstack/react-router';
 export interface ActivityProps {
   id: number;
   activity: ReturnType<typeof useRecentActivity>;
-  /** Whether this session may open `/activity`. */
   canOpenAll: boolean;
 }
 

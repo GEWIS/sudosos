@@ -29,10 +29,7 @@ const i18n = createSudososI18n(authLocales, ledgerLocales, collectFeatureLocales
 const queryClient = createSudososQueryClient();
 const router = createWalletRouter({ queryClient });
 
-/** Re-run the route guards: they read the stored token. */
 function revalidateRoutes() {
-  // The GEWIS Web callback loader redirects itself right after entering the session;
-  // invalidating here would abort its in-flight redirect before it commits.
   if (isGewiswebCallbackPath(router.latestLocation.pathname)) return;
   void router.invalidate();
 }
@@ -64,7 +61,6 @@ function renderApp(initialSession: AuthenticationResponse | null) {
   );
 }
 
-// Refresh a stored token once, before the first render, so guards see fresh claims and roles.
 void restoreSession({ queryClient })
   .catch(() => null)
   .then(renderApp);

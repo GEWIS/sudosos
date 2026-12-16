@@ -3,12 +3,6 @@ import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { GewisCrest } from './BrandMarks';
 
-/**
- * Wordmark and GEWIS crest. Below `sm` only the wordmark shows.
- *
- * With `asChild`, the child element (an `<a>` or a router link with no children of its own) becomes
- * the lockup, so the crest and wordmark are one link.
- */
 export interface BrandLockupProps extends ComponentProps<'div'> {
   label?: string;
   asChild?: boolean;

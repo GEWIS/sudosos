@@ -6,12 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { WalletFooter } from './WalletFooter';
 import { WalletMenu } from './WalletMenu';
 
-/** Only `/tos`. Renders nothing that queries data a pre-ToS token may not read. */
 export function PreTosLayout() {
   const { t } = useTranslation();
   const { user, status } = useSession();
   const maintenance = useMaintenance();
-  // Signed out or no longer pre-ToS before the guard redirects: render no pre-ToS screen.
   if (!user || status !== 'pre-tos') return null;
   return (
     <div className="flex min-h-screen flex-col">

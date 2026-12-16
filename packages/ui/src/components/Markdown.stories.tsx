@@ -30,7 +30,6 @@ export const TermsOfService: Story = {
   args: { source },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // The renderer loads on first use.
     await expect(await canvas.findByRole('heading', { level: 2, name: '1 Definitions' })).toBeVisible();
     await expect(canvas.getByRole('heading', { level: 3, name: '1.1 Users' })).toBeVisible();
     await expect(canvas.getByRole('link', { name: 'gewis.nl' })).toHaveAttribute(

@@ -27,11 +27,6 @@ class TermsErrorBoundary extends Component<{ children: ReactNode; fallback: Reac
   }
 }
 
-/**
- * Accept the current Terms of Service, then refresh the token (`acceptTos` returns none).
- * The consent box starts at the user's stored choice: unchecked for new users, and accepting a
- * new version does not silently withdraw earlier consent.
- */
 export function TermsOfServiceGate({ onAccepted }: TermsOfServiceGateProps) {
   const t = useAuthTranslation();
   const terms = useLatestTermsOfService();
@@ -70,8 +65,6 @@ export function TermsOfServiceGate({ onAccepted }: TermsOfServiceGateProps) {
         <form className="flex flex-col gap-4" onSubmit={onSubmit}>
           <p className="text-xs text-muted-foreground">{t('tos.version', { version: versionNumber })}</p>
           <LazyMarkdown headingLevel={2} source={content} />
-          {/* Pinned to the bottom of the screen while the terms scroll, so accepting never needs a
-              scroll to the end. In a full-page screenshot it lands after the text. */}
           <div className="sticky bottom-0 flex flex-col gap-3 border-t border-border bg-background pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="flex items-start gap-2">
               <Controller

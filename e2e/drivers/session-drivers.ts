@@ -9,7 +9,6 @@ export interface DecodedWalletToken {
   posId?: number;
 }
 
-/** Semantic (ARIA) handles for the wallet's sign-in screens. */
 export class WalletSessionDriver {
   private readonly page: Page;
 
@@ -53,7 +52,6 @@ export class WalletSessionDriver {
     return this.page.getByLabel(label, { exact: true });
   }
 
-  /** The local account form on `/login`. */
   public localLoginForm() {
     return this.page.getByRole('region', { name: 'Sign in with a local account' });
   }
@@ -69,7 +67,6 @@ export class WalletSessionDriver {
     await form.getByLabel('Password', { exact: true }).fill(password);
   }
 
-  /** Navigate inside the app, as a link would, without loading the page again. */
   public async navigateInApp(path: string): Promise<void> {
     await this.page.evaluate((target) => {
       window.history.pushState({}, '', target);
@@ -77,7 +74,6 @@ export class WalletSessionDriver {
     }, path);
   }
 
-  /** Make the stored token look expired to the client, as if its `exp` had passed. */
   public async expireStoredToken(): Promise<void> {
     await this.page.evaluate(() => {
       const raw = localStorage.getItem('jwt_token');
@@ -87,7 +83,6 @@ export class WalletSessionDriver {
     });
   }
 
-  /** Click a button and wait for the backend's answer to `method path`. */
   public async submitAndWait(button: string, method: string, path: string | RegExp): Promise<Response> {
     const [response] = await Promise.all([
       this.page.waitForResponse((res) => {
@@ -100,12 +95,10 @@ export class WalletSessionDriver {
     return response;
   }
 
-  /** Submit the local form and wait for `POST /authentication/local` to answer. */
   public submitLocalLogin(): Promise<Response> {
     return this.submitAndWait('Sign in', 'POST', '/authentication/local');
   }
 
-  /** On `/login`: fill and submit the local account form. */
   public async loginLocally(email: string, password: string): Promise<Response> {
     await this.fillLocalLogin(email, password);
     return this.submitLocalLogin();
@@ -115,17 +108,14 @@ export class WalletSessionDriver {
     return this.page.getByText(`Signed in as ${name}`);
   }
 
-  /** The topbar account menu button (from the `sm` breakpoint up). */
   public accountMenu() {
     return this.page.getByRole('button', { name: /^Signed in as / });
   }
 
-  /** The topbar brand (crest and wordmark), a link to the home page. */
   public brandLink() {
     return this.page.getByRole('banner').getByRole('link', { name: 'SudoSOS', exact: true });
   }
 
-  /** The single topbar menu button on phone widths. */
   public phoneMenu() {
     return this.button('Menu');
   }
@@ -134,10 +124,8 @@ export class WalletSessionDriver {
     return this.page.getByRole('menuitem', { name });
   }
 
-  /** Open whichever account menu this viewport shows, then sign out. */
   public async signOut(): Promise<void> {
     const account = this.accountMenu();
-    // A menu that is still animating closed keeps the page aria-hidden, so wait for either button.
     await expect(account.or(this.phoneMenu())).toBeVisible();
     await ((await account.isVisible()) ? account : this.phoneMenu()).click();
     await this.menuItem('Sign out').click();
@@ -159,7 +147,6 @@ export class WalletSessionDriver {
     return this.page.getByRole('checkbox', { name: /purchase history/ });
   }
 
-  /** Record every backend request the page makes until `stop()` is called. */
   public recordApiRequests(): { requests: string[]; stop: () => void } {
     const requests: string[] = [];
     const listener = (request: Request) => {

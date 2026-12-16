@@ -6,7 +6,6 @@ import { passwordResetErrorKey } from '../errors';
 import { fieldError, useAuthTranslation } from '../i18n';
 import { passwordResetRequestSchema, type PasswordResetRequestInput } from '../schemas';
 
-/** `POST /authentication/local/reset`. The answer never tells whether the account exists. */
 export function PasswordResetRequestForm() {
   const t = useAuthTranslation();
   const request = useRequestPasswordReset();

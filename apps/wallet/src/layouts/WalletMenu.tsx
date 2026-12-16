@@ -8,7 +8,6 @@ import { canOpenActivity } from './route-access.pure';
 
 export interface WalletMenuProps {
   user: SessionUser;
-  /** Pre-ToS sessions may not open the profile. */
   showProfile?: boolean;
 }
 

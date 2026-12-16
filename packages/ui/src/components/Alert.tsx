@@ -28,10 +28,6 @@ export interface AlertProps
   title?: ReactNode;
 }
 
-/**
- * `destructive` alerts announce immediately (`role="alert"`); others announce
- * politely (`role="status"`). Pass `role` to override.
- */
 export function Alert({ className, variant, title, children, role, ...props }: AlertProps) {
   const tone = variant ?? 'info';
   const { Icon, className: iconClassName } = icons[tone];

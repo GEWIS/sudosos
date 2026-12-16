@@ -62,7 +62,6 @@ function Activity({ id }: { id: number }) {
   const { page, fromDate, tillDate, entry } = search;
   const ledger = useLedgerPage(id, { page, fromDate, tillDate });
 
-  // Opening or closing an entry keeps the list where it was; a new page or period starts at the top.
   const go = (patch: Partial<ActivitySearch>, replace = false) =>
     void navigate({ to: '/activity', search: { ...search, ...patch }, replace, resetScroll: !('entry' in patch) });
 

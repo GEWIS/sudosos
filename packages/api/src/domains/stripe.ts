@@ -25,7 +25,6 @@ export function useProcessingDeposits(id: number) {
   });
 }
 
-// Keep the recipient in the cache identity, not in the API path or query string.
 export function receiptKey(walletId: number, depositId: number) {
   const [key] = getStripeDepositReceiptQueryKey({ path: { depositId } });
   const scoped = { ...key, walletId };
@@ -66,7 +65,6 @@ export function outcome(receipt?: StripeDepositReceiptResponse) {
   return receipt?.status ?? 'PENDING';
 }
 
-/** The keyed return view owns one deadline. Focus and refetches cannot extend it. */
 export function useDepositReceipt(id: number, depositId: number) {
   const client = useQueryClient();
   const [until] = useState(() => Date.now() + 60_000);
@@ -94,7 +92,6 @@ export function useDepositReceipt(id: number, depositId: number) {
   const terminal = status !== 'PENDING' && status !== 'PROCESSING';
   useEffect(() => {
     if (terminal) {
-      // The just-fetched receipt is authoritative. Refresh the other projections, not itself.
       refreshWallet(client, id);
       return;
     }

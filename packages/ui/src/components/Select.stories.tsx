@@ -62,7 +62,6 @@ export const Default: Story = {
     await expect(trigger).toHaveTextContent('Snacks');
     await expect(canvas.getByTestId('selected-category')).toHaveTextContent('Selected: snacks');
 
-    // Keyboard navigation: ArrowDown + Enter selects the next option, Escape dismisses without changing.
     trigger.focus();
     await userEvent.keyboard('{ArrowDown}');
     await body.findByRole('option', { name: 'Event tickets' });

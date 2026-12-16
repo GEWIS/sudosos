@@ -11,17 +11,11 @@ const sharedColumns = 'col-span-full grid grid-cols-subgrid';
 export interface LedgerListProps {
   entries: Array<LedgerEntry | UnreadableEntry>;
   onOpen?: (key: LedgerKey) => void;
-  /** Align row text with surrounding card content while keeping the padded interaction surface. */
   alignToCard?: boolean;
-  /** Group rows under day headings. Defaults to true. */
   grouped?: boolean;
-  /** Level for day headings in the surrounding page. Defaults to 3. */
   dayHeadingLevel?: 2 | 3 | 4 | 5 | 6;
-  /** Accessible name when the surrounding content does not already identify the list. */
   label?: string;
-  /** The moment "today" is measured from. Defaults to the current time. */
   now?: Date;
-  /** Time zone for day boundaries. Defaults to the runtime's zone. */
   timeZone?: string;
 }
 

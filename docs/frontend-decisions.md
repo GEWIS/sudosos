@@ -1,0 +1,95 @@
+# Why the v2 frontend code looks this way
+
+The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comments`). Reasons that the code, its names and its tests cannot show live here, by area. Each one names the file to look at. Update an entry when you change the code it explains, and delete it when the code is gone.
+
+## Tokens (`packages/api`)
+
+- **Claims are a snapshot.** SudoSOS signs user, ToS status, `overrideMaintenance` and `posId` into the JWT. The sliding `Set-Authorization` refresh re-signs those claims unchanged. Only a login or `GET /authentication/refreshToken` changes them, so the app calls refresh explicitly after accepting the terms (`token.ts`, `domains/auth.ts`).
+- **A rotated token replaces the stored one only if it is the same session:** same `user.id`, `posId`, `acceptedToS` and `overrideMaintenance`. A response never replaces the token with another login's (`token.ts`, `domains/auth.ts`).
+- **An explicit refresh ignores sliding rotation.** Otherwise the rotation would store a token with the old claims before the caller stores the fresh response (`client-setup.ts`).
+- **Each tab sends its own token.** The request interceptor attaches the token of the tab's mounted `SessionProvider`, never a token another tab stored. Without a provider (boot restore, tests) it uses the stored token (`auth-events.ts`).
+- **A rejected token.** `403 Invalid token supplied.` rejects the token the request sent: a bad signature, an expired token or a deleted user (`backend/src/middleware/token-middleware.ts`). A `401` means no token was sent, for example because another tab signed out. Either signs this tab out only if the rejected token is still the stored one (`auth-events.ts`).
+
+## Session (`packages/api`)
+
+- **Boot restore.** The stored token is refreshed once per page load, before the first render, because stored claims carry no permissions. A sign-out or new login in another tab during that refresh wins (`restore-session.ts`).
+- **Late hydration.** If the boot refresh fails with a 503 or a network error, the session hydrates again on reconnect, focus or the end of maintenance, so `can()` does not stay false until a reload. A hydration response is applied only if the session has not changed since it started. That discards a stale answer after accepting the terms or switching account (`session-state.ts`, `session.tsx`).
+- **Cross-tab sync.** A tab reconciles with storage on `storage` events, on focus and when a request detects drift. The focus listener runs in the capture phase on `window`, so it runs before TanStack Query refetches on focus, and it ignores focus events on inner elements (`session.tsx`).
+- **Signing out never clears another tab's work.** Logout removes the stored token only if it is still this tab's. The tab removes only an expired token it just read (`session-state.ts`).
+- **Order on account switch and logout.** Unmount the previous user's screens first, then clear session queries, then mount the new user. Old screens can then not refetch with the new token, and the clearing does not cancel the new user's hydration. Public queries such as `GET /ping` stay cached (`session.tsx`, `session-state.ts`).
+- **ToS status.** A token without a known ToS status counts as not accepted; the backend rejects it anyway. In a login or refresh response, the top-level `acceptedToS` is authoritative, because the backend never sets `user.acceptedToS` (`session-state.ts`).
+- **`active: false` users** get the signed-in app: they may sign in and read their history (`session-state.ts`).
+
+## Terms of Service (`packages/api`, `packages/auth`)
+
+- **Accepting** updates the database and returns no token. The refresh afterwards updates the claims (`TermsOfServiceGate.tsx`, `domains/auth.ts`).
+- **A retried accept** may start with a token the first POST already rotated. The submission is pinned to the stored pre-ToS token of the member whose form is on screen (`domains/auth.ts`).
+- **After a `400`,** `GET /users/:id/tos` decides: already accepted (a retry) refreshes, and a newer version asks again (`domains/auth.ts`).
+- **The version** comes from the loaded terms, never from input (`schemas.ts`).
+- **The consent box** starts at the user's stored choice, so accepting a new version never silently withdraws earlier consent (`TermsOfServiceGate.tsx`).
+- **The pre-ToS layout** renders only `/tos` and nothing that reads data a pre-ToS token may not read (`PreTosLayout.tsx`).
+
+## Maintenance (`packages/api`, `apps/wallet`)
+
+- **Logins work during maintenance,** but only tokens with `overrideMaintenance` can use them. Other tokens are refused with `MaintenanceModeError` (`session.tsx`).
+- **Probing and retries.** A `503` from any endpoint other than `GET /ping` rechecks maintenance. Queries do not retry a 4xx or a 503 (`query-client.ts`).
+- **The public layout** waits for the first `GET /ping` on a cold visit, so no login form flashes and no request is sent that is sure to get a 503. If `/ping` itself fails, it fails open, so sign-in shows the real error (`PublicLayout.tsx`, `features/session/routes.tsx`).
+
+## Routing (`apps/wallet`)
+
+- **Guards read the stored token, not React state,** so they never see a stale render. `onSessionChange` re-runs them. The GEWIS Web callback loader redirects itself after entering the session; re-running the guards at that moment would abort its redirect (`layouts/guards.ts`, `main.tsx`).
+- **Layouts render nothing** between a sign-out or ToS change and the guard's redirect (`AuthenticatedLayout.tsx`, `PreTosLayout.tsx`).
+- **Search params are raw strings.** The router parses them without JSON coercion, so `token=1e5` stays `"1e5"`, and serializes them with `URLSearchParams` (`router.tsx`).
+- **Stripe's return query** is removed before router history or a guard can keep it (`route-access.pure.ts`).
+- **`next` redirects** accept same-origin paths only: they reject absolute and protocol-relative URLs, backslashes and control characters (`packages/auth/src/auth-redirect.ts`).
+  - A `next` into the sign-in flow itself is refused, because it would loop.
+  - Paths of another app on the origin need a document navigation.
+  - Pre-ToS sessions always go to `/tos` first, keeping `next` (`route-access.pure.ts`).
+- **Sign-in views load with their route,** so the forms stay out of the signed-in bundle. Stripe and the checkout load with the top-up route (`features/*/routes.tsx`).
+
+## Sign-in (`packages/auth`)
+
+- **GEWIS Web.** The app sends the member to `https://gewis.nl/user/token/<app>?nonce=<nonce>`, with a nonce of at most 128 characters.
+  - The callback returns with `#token=`. The guard pairs it with this tab's nonce and removes it from the address bar. There is no nonce if another tab started the login or the link is replayed.
+  - The loader signs in once: concurrent loader runs share the attempt, and the nonce is used at most once.
+  - `GET /authentication/gewisweb` answers an empty body when GEWIS Web is not configured, which the client parses as `{}`. Then there is no GEWIS button (`gewisweb.ts`, `credential-handoff.ts`, `domains/auth.ts`).
+- **Password reset.** The email links `/passwordreset?email=&token=` (`backend/src/mailer/password-reset-link.ts`).
+  - The guard moves both into memory and out of history.
+  - The mail sent after a user's type changes has no token; then only a new link helps.
+  - The reset request always answers 204, and every local login failure is the same 403, so accounts cannot be enumerated. Setting a password answers `403 Token expired.` or `403 Invalid request.`
+  - Password strength mirrors `validator.isStrongPassword` defaults, because the backend does not check it on reset (`credential-handoff.ts`, `errors.ts`, `schemas.ts`).
+- **QR confirm.**
+  - It never confirms on load.
+  - The backend computes `EXPIRED`, so the client needs no clock, and a late confirm answers 410.
+  - The status does not say who confirmed, so only this page's own confirm counts as success.
+  - Only a `400` on confirm refetches the status.
+  - The till gets a token scoped to itself, and the panel is keyed by session id so a second code starts fresh (`QrConfirmPanel.tsx`, `qr-view.ts`, `domains/auth.ts`).
+
+## Top-up (`apps/wallet`, `packages/api`)
+
+- **The Stripe iframe** gets the resolved wallet colours, because it cannot read the page's CSS variables (`Checkout.tsx`).
+- **A transport error** cannot tell whether Stripe accepted the payment, so the wallet never retries it by itself (`Checkout.tsx`).
+- **A posted receipt** can arrive one render before the refreshed balance includes its transfer (`Payments.tsx`).
+- **The recipient** is part of the cache key, never of the API path or query string (`domains/stripe.ts`).
+- **The return view** owns one 60-second deadline; focus and refetches cannot extend it. The receipt it just fetched is authoritative, so it refreshes the other reads, not itself (`domains/stripe.ts`).
+
+## Ledger (`packages/ledger`, `packages/api`)
+
+- **Detail access.** The server answers 403 for a missing transaction, and organ members can read organ transfers. Both become "not found" unless the entry is the account's own (`domains/activity.ts`).
+- **Card payments** are created by the till's own account, so a card-paid purchase never names who entered it (`describe.pure.ts`).
+- **Payment requests.** The payment-request backfill keeps the original Stripe deposit link on older credits. A credit with both links is shown as a payment request, and its deposit link is ignored (`describe.pure.ts`).
+- **Labels** never read a transfer's free-text `description`. Only the fine detail shows it, word for word (`LedgerRow.tsx`, `LedgerEntryDetail.tsx`).
+- **Day groups** use the `en-CA` locale to get `YYYY-MM-DD` in a time zone. The previous day is computed on the calendar, never by subtracting 24 hours. A dateless entry joins the group of the entry before it (`group.pure.ts`).
+
+## UI (`packages/ui`)
+
+- **`Money`** stretches a generated space, so copying an amount adds no characters (`Money.tsx`).
+- **Switching light and dark** turns transitions off while the colours change, so every colour flips in the same frame. Reading a style flushes the change before transitions return. Where the browser supports view transitions, the page crossfades in 150 ms. The mode is saved only when a member picks one, so others keep following their device (`themes/theme.ts`).
+- **Menu icon swaps** are transitions, not keyframes, so a quick reopen reverses them from where they are. A closing menu keeps the page `aria-hidden` until it has animated out (`AppMenu.tsx`).
+- **Markdown** from admins shows raw HTML as text and keeps only `http(s)` and `mailto` links (`MarkdownContent.tsx`).
+
+## End-to-end tests (`e2e/`)
+
+- **One worker.** Specs share one backend and some reset its database. `fullyParallel` is on only so `--shard` splits files by test and CI shards stay even (`playwright.config.ts`).
+- **The smoke test** proves production RBAC is enforced: a `LOCAL_USER` gets 403 on `GET /balances/all`, which `NODE_ENV=development` would allow (`specs/smoke/harness.spec.ts`).
+- **The Scenario CLI** is compiled once by `pnpm verify`; outside it, each call compiles it (`fixtures/scenario.ts`).

@@ -21,9 +21,6 @@ function attributesSatisfy(granted: string[] | undefined, required?: string): bo
   return granted.includes(required);
 }
 
-/**
- * Evaluate SudoSOS RBAC permissions (`action:relation:resource:attributes`).
- */
 export function can(
   permissions: readonly PermissionEntry[],
   action: RbacAction,

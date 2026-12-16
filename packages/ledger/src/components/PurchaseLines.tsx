@@ -7,7 +7,6 @@ export interface PurchaseLinesProps {
   locale: string;
 }
 
-/** The buyer sees every product line followed by the purchase total. */
 export function PurchaseLines({ transaction, locale }: PurchaseLinesProps) {
   const t = useLedgerTranslation();
   return (

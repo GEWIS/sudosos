@@ -45,7 +45,6 @@ export const Default: Story = {
 type Theme = 'sudosos-red' | 'athena-pink-blue' | 'beta-blue' | 'boom-mango' | 'defi-lilac' | 'gepwnage-yellow' | 'grolsch-green' | 'ivv-navy';
 type Mode = 'light' | 'dark';
 
-/** One story per theme and mode, so the a11y test checks the accent color contrast in each. */
 function themed(theme: Theme, mode: Mode): Story {
   return {
     globals: { theme, mode },

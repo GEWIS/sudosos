@@ -14,11 +14,6 @@ const featureRouteModules = import.meta.glob<FeatureRouteModule>('./features/*/r
 
 const UNSAFE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
-/**
- * Parse query parameters as raw strings without JSON coercion, so values like `token=1e5` stay
- * `"1e5"` across both hard loads and SPA navigations. Repeated keys become string arrays; typed
- * routes can coerce fields in `validateSearch` (for example with `z.coerce.number()`).
- */
 export function parseSearch(searchStr: string): Record<string, unknown> {
   const params = new URLSearchParams(searchStr);
   const result: Record<string, unknown> = {};
@@ -34,10 +29,6 @@ export function parseSearch(searchStr: string): Record<string, unknown> {
   return result;
 }
 
-/**
- * Serialize search objects with `URLSearchParams` (leading `?`, or `""` when empty). Preserves
- * single values and repeated-key arrays without JSON-quoting strings.
- */
 export function stringifySearch(search: Record<string, unknown>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(search)) {
@@ -63,7 +54,6 @@ export interface CreateWalletRouterOptions {
   queryClient?: QueryClient;
 }
 
-/** The wallet router. The app passes the live session in through `RouterProvider`'s context. */
 export function createWalletRouter(options?: CreateWalletRouterOptions) {
   const trees = createRouteTrees();
   const featureRoutes = Object.values(featureRouteModules).map((mod) => mod.registerRoutes(trees));

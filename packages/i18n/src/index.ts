@@ -58,10 +58,6 @@ export interface FeatureLocaleBundles {
   nl: LocaleTree;
 }
 
-/**
- * Merge Vite `import.meta.glob('./features/*\/locales/*.json', { eager: true })`
- * exports into combined `en` and `nl` trees scoped by feature folder name.
- */
 export function collectFeatureLocales(
   globModules: Record<string, { default: LocaleTree }>,
 ): FeatureLocaleBundles {
@@ -86,7 +82,6 @@ export function collectFeatureLocales(
   return { en, nl };
 }
 
-/** Each supported locale with its own name, for language pickers. */
 export const LOCALE_OPTIONS: readonly { value: SupportedLocale; label: string }[] = [
   { value: 'en', label: 'English' },
   { value: 'nl', label: 'Nederlands' },
@@ -98,7 +93,6 @@ export function isSupportedLocale(value: string | undefined): value is Supported
 
 const LOCALE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
-/** Read the saved locale from a `document.cookie` string. */
 export function readLocaleCookie(cookie: string): SupportedLocale | null {
   for (const part of cookie.split(';')) {
     const [name, value] = part.trim().split('=');
@@ -107,10 +101,6 @@ export function readLocaleCookie(cookie: string): SupportedLocale | null {
   return null;
 }
 
-/**
- * Pick the starting locale: the saved choice first, then the first supported browser language
- * (`nl-BE` counts as `nl`), then English.
- */
 export function resolveLocale(cookie: string, languages: readonly string[]): SupportedLocale {
   const saved = readLocaleCookie(cookie);
   if (saved) return saved;
@@ -126,24 +116,17 @@ export function getStoredLocale(): SupportedLocale {
   return resolveLocale(document.cookie, navigator.languages ?? [navigator.language]);
 }
 
-/** Save the choice in a first-party cookie, so every app on this host starts in it. */
 export function setStoredLocale(locale: SupportedLocale): void {
   if (typeof document === 'undefined') return;
   const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
   document.cookie = `${LOCALE_STORAGE_KEY}=${locale}; Path=/; Max-Age=${LOCALE_MAX_AGE_SECONDS}; SameSite=Lax${secure}`;
 }
 
-/** Switch the UI language, remember it and keep `<html lang>` in step. */
 export async function changeLocale(instance: I18nInstance, locale: SupportedLocale): Promise<void> {
   setStoredLocale(locale);
   await instance.changeLanguage(locale);
 }
 
-/**
- * Create an i18next instance from the base strings plus any bundles, in order: an app's own
- * feature locales usually come last, after the bundles of shared packages such as
- * `@sudosos/auth`.
- */
 export function createSudososI18n(...bundles: Partial<FeatureLocaleBundles>[]): I18nInstance {
   const en = bundles.reduce<LocaleTree>(
     (tree, bundle) => mergeLocaleTrees(tree, bundle.en ?? {}),

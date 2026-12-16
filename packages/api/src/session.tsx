@@ -51,7 +51,6 @@ import {
   type TokenKey,
 } from './token';
 
-/** A login succeeded, but maintenance mode is on and the account cannot override it. */
 export class MaintenanceModeError extends Error {
   public constructor() {
     super('SudoSOS is in maintenance mode.');
@@ -67,14 +66,8 @@ export interface SessionContextValue extends SessionState {
     resource: string,
     attribute?: string,
   ) => boolean;
-  /** Store a login or refresh response and drop cached data of the previous identity. */
   setSession: (response: AuthenticationResponse) => SessionState;
-  /**
-   * Finish a login. Logins are allowed during maintenance, but only tokens with
-   * `overrideMaintenance` can use them, so other tokens are refused with `MaintenanceModeError`.
-   */
   enterSession: (response: AuthenticationResponse) => Promise<SessionState>;
-  /** Forget the token and session-scoped cached queries. The backend has no logout endpoint. */
   logout: () => void;
 }
 
@@ -83,9 +76,7 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export interface SessionProviderProps {
   children: ReactNode;
   tokenKey?: TokenKey;
-  /** The response `restoreSession` returned, so roles and permissions are known at once. */
   initialSession?: AuthenticationResponse | null;
-  /** Called after every session change. Apps re-run their route guards here. */
   onSessionChange?: (state: SessionState) => void;
 }
 
@@ -177,8 +168,6 @@ export function SessionProvider({
     if (getTokenFromStorage(tokenKey) !== null) {
       clearTokenInStorage(tokenKey);
     }
-    // Render the signed-out state before clearing the cache: signed-in screens unmount first,
-    // so their queries do not refetch without a token. Public queries (like `/ping`) stay intact.
     applyState(ANONYMOUS_SESSION, { flush: true });
     clearSessionQueries();
     onSessionChange?.(ANONYMOUS_SESSION);
@@ -224,9 +213,6 @@ export function SessionProvider({
       syncFromStorage();
     };
 
-    // Capture phase ensures storage reconciliation runs before TanStack Query's focusManager
-    // refetches active queries on tab return. Filter `focus` to `window` because capture-phase
-    // focus listeners otherwise fire on every button/input focus inside the document.
     window.addEventListener('storage', handleStorage);
     window.addEventListener('visibilitychange', handleVisibility, { capture: true });
     window.addEventListener('focus', handleFocus, { capture: true });
@@ -257,8 +243,6 @@ export function SessionProvider({
     [tokenKey, logout, syncFromStorage],
   );
 
-  // If boot `/refreshToken` failed transiently (503 or network), re-hydrate once connectivity,
-  // focus, or maintenance recovery allows it so `can(...)` does not stay false until hard reload.
   const needsHydration = state.token !== null && !state.hydrated;
   const ping = useQuery({
     ...pingOptions(),

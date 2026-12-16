@@ -3,14 +3,12 @@ import { sanitizeNextPath } from '@sudosos/auth';
 
 export type RouteTree = 'public' | 'guest' | 'pre-tos' | 'authenticated';
 
-/** Paths of the sign-in flow itself. A `next` into one of them would send the guards in circles. */
 const SESSION_ENTRY_PATHS: ReadonlySet<string> = new Set([
   '/login',
   '/tos',
   '/auth/gewisweb/callback',
 ]);
 
-/** Paths served by another SudoSOS app on this origin. */
 const OTHER_APP_PATHS = ['/backoffice'];
 const GEWISWEB_CALLBACK_PATH = '/auth/gewisweb/callback';
 
@@ -28,7 +26,6 @@ export function readNextParam(searchStr: string): string {
   return safeNext(new URLSearchParams(searchStr).get('next'));
 }
 
-/** Whether a path belongs to another app, so going there needs a document navigation. */
 export function isOtherAppPath(path: string): boolean {
   const pathname = pathnameOf(path);
   return OTHER_APP_PATHS.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
@@ -42,10 +39,6 @@ function withNext(path: '/login' | '/tos', next: string): string {
   return `${path}?next=${encodeURIComponent(safeNext(next))}`;
 }
 
-/**
- * Where a signed-in session goes after completing a sign-in flow: pre-ToS sessions always go to
- * `/tos` (preserving `next`), never straight to `/backoffice/...` or public routes like `/terms`.
- */
 export function postSignInTarget(status: SessionStatus, next: string): string {
   const target = safeNext(next);
   if (status === 'pre-tos') return withNext('/tos', target);
@@ -85,7 +78,6 @@ export function readDepositId(search: URLSearchParams) {
     : undefined;
 }
 
-/** Run before router history or a login guard can retain Stripe's query string. */
 export function cleanPaymentReturn(url: URL) {
   if (
     url.pathname !== '/' ||
@@ -98,7 +90,6 @@ export function cleanPaymentReturn(url: URL) {
   return id ? `/?depositId=${id}` : '/';
 }
 
-/** Whether a session belongs to a person using the wallet: not a till (POS account or POS token) and not an integration. */
 export function isWalletSession(user: { type?: string }, token: string): boolean {
   return (
     user.type !== 'POINT_OF_SALE' &&

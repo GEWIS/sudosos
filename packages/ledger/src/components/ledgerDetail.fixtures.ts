@@ -15,7 +15,6 @@ export function money(amount: number) {
   return { amount, currency: 'EUR', precision: 2 };
 }
 
-/** A transfer to the account unless `from` is given. */
 export function transfer(id: number, extra: Partial<TransferResponse> = {}): TransferResponse {
   return {
     id,
@@ -41,7 +40,6 @@ function lineRows(rows: Array<[number, string, number, number]>) {
   }));
 }
 
-/** Two sellers at one point of sale: 2 x 150 + 1 x 250 = 550, and 3 x 100 = 300; total 850. */
 export const purchase: TransactionResponse = {
   id: 55,
   createdAt: AT,
@@ -86,7 +84,6 @@ export function json(body: unknown, status = 200): Response {
 
 export const hang: Route = () => new Promise<Response>(() => undefined);
 
-/** Answers API reads from `routes`, keyed by path after `/api/v1` (for example `/transfers/9`). */
 export function stubApi(routes: Record<string, Route>): void {
   apiClient.setConfig({
     baseUrl: '/api/v1',

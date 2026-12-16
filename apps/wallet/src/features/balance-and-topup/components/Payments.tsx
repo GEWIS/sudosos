@@ -29,7 +29,6 @@ export function Receipt({
   const [separate, setSeparate] = useState(false);
   const uncertain = expired || unavailable;
   const pending = uncertain || status === 'PENDING' || status === 'PROCESSING';
-  // A posted receipt can arrive one render before the refreshed balance includes its transfer.
   const awaitingBalance = status === 'POSTED' && receipt?.transferId != null && lastTransferId != null
     && lastTransferId < receipt.transferId && balanceUpdatedAt < receiptUpdatedAt;
   if (!uncertain && !separate && checkout && (pending || awaitingBalance)) {

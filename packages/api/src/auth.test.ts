@@ -285,19 +285,15 @@ describe('invalid token events', () => {
     expect(
       shouldLogoutOnInvalidToken({ rejected: 'old', storedToken: 'new', activeToken: 'new' }),
     ).toBe(false);
-    // Cross-tab logout: storage was cleared by another tab while React still holds a token.
     expect(
       shouldLogoutOnInvalidToken({ rejected: null, storedToken: null, activeToken: 'tok' }),
     ).toBe(true);
-    // Already anonymous: a 401 must not trigger a spurious logout.
     expect(
       shouldLogoutOnInvalidToken({ rejected: null, storedToken: null, activeToken: null }),
     ).toBe(false);
-    // Another login succeeded before the late 401 arrived.
     expect(
       shouldLogoutOnInvalidToken({ rejected: null, storedToken: 'new', activeToken: 'new' }),
     ).toBe(false);
-    // Revoked token after another tab already cleared storage.
     expect(
       shouldLogoutOnInvalidToken({ rejected: 'old', storedToken: null, activeToken: 'old' }),
     ).toBe(true);
@@ -535,7 +531,6 @@ describe('session hydration and corrupt storage recovery', () => {
       apply,
     });
 
-    // User accepts ToS (same user id 7) while the hydration refresh is still in flight.
     const accepted = authResponse({
       token: makeFakeJwt({ exp: exp() + 60, user: { id: 7 }, acceptedToS: 'ACCEPTED' }),
       acceptedToS: 'ACCEPTED',
@@ -544,7 +539,6 @@ describe('session hydration and corrupt storage recovery', () => {
     expect(currentSession.acceptedToS).toBe('ACCEPTED');
     expect(apply).toHaveBeenCalledTimes(1);
 
-    // Stale hydration resolves with NOT_ACCEPTED for the same user id; it must be ignored.
     const staleNotAccepted = authResponse({
       token: makeFakeJwt({ exp: exp(), user: { id: 7 }, acceptedToS: 'NOT_ACCEPTED' }),
       acceptedToS: 'NOT_ACCEPTED',
@@ -678,7 +672,6 @@ describe('GEWIS Web public token and callback sign-in', () => {
 
   it('only accepts a non-empty string', () => {
     expect(toGewiswebPublicToken('sudosos-app')).toBe('sudosos-app');
-    // `res.json(undefined)` sends an empty body, which the generated client parses as `{}`.
     expect(toGewiswebPublicToken({})).toBeNull();
     expect(toGewiswebPublicToken('')).toBeNull();
     expect(toGewiswebPublicToken(undefined)).toBeNull();
@@ -900,7 +893,6 @@ describe('cross-tab session sync', () => {
     setTokenInStorage(alpha.token);
     const harness = createHarness(sessionFromAuthResponse(alpha));
 
-    // Another tab signs out and removes jwt_token.
     store.delete('jwt_token');
     const action = harness.sync();
 
@@ -926,7 +918,6 @@ describe('cross-tab session sync', () => {
     setTokenInStorage(alphaToken);
     const harness = createHarness(sessionFromAuthResponse(alpha));
 
-    // Start an in-flight hydration for Alpha before Tab B switches to Bravo.
     let finishAlphaRefresh!: (res: AuthenticationResponse) => void;
     const staleAlphaHydration = hydrateSessionIfCurrent({
       getGeneration: harness.getGeneration,
@@ -949,7 +940,6 @@ describe('cross-tab session sync', () => {
     const action = harness.sync();
 
     expect(action.type).toBe('replace');
-    // Previous user is unmounted before clearing queries, then Bravo is mounted.
     expect(harness.transitions.map((s) => s.user?.id ?? null)).toEqual([null, 8]);
     expect(harness.getGeneration()).toBe(1);
     expect(harness.getState()).toMatchObject({
@@ -965,11 +955,9 @@ describe('cross-tab session sync', () => {
     });
     expect(harness.onSessionChange).toHaveBeenCalledExactlyOnceWith(harness.getState());
 
-    // Stale Alpha hydration resolves late and must be discarded.
     finishAlphaRefresh(alpha);
     expect(await staleAlphaHydration).toBeNull();
 
-    // Unhydrated Bravo session immediately qualifies for permission hydration.
     expect(
       shouldHydrateSession({
         token: harness.getState().token,
@@ -1131,26 +1119,22 @@ describe('cross-tab session sync', () => {
     });
 
     try {
-      // Exact match sends the active token with no sync.
       setTokenInStorage(alphaToken);
       expect(resolveRequestToken('jwt_token')).toBe(alphaToken);
       await Promise.resolve();
       expect(syncFromStorage).not.toHaveBeenCalled();
 
-      // Sliding rotation for the same session sends the rotated token and schedules sync.
       setTokenInStorage(alphaRotated);
       expect(resolveRequestToken('jwt_token')).toBe(alphaRotated);
       await Promise.resolve();
       expect(syncFromStorage).toHaveBeenCalledTimes(1);
 
-      // Account switch to Bravo: refuses to send Bravo's token from Alpha's stale tab.
       syncFromStorage.mockClear();
       setTokenInStorage(bravoToken);
       expect(resolveRequestToken('jwt_token')).toBeNull();
       await Promise.resolve();
       expect(syncFromStorage).toHaveBeenCalledTimes(1);
 
-      // Anonymous tab while another tab signed in as Bravo: does not attach Bravo's token.
       syncFromStorage.mockClear();
       activeToken = null;
       expect(resolveRequestToken('jwt_token')).toBeNull();

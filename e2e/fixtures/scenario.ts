@@ -29,7 +29,6 @@ export function getVerifyEnv(): VerifyEnvironment {
 }
 
 export async function runScenario<T>(args: string[]): Promise<T> {
-  // `pnpm verify` compiles the CLI once; outside it, fall back to compiling on every call.
   const compiled = process.env.VERIFY_SCENARIO_JS;
   const [command, prefix] = compiled ? [process.execPath, [compiled]] : [tsNodeBin, ['-T', 'cli/scenario.ts']];
   const { stdout } = await execFileAsync(command, [...prefix, ...args], {

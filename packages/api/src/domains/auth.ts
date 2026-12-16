@@ -56,10 +56,6 @@ export class TermsVersionChangedError extends Error {
   }
 }
 
-/**
- * What to do after `POST /users/acceptTos` answered `400`, given `GET /users/:id/tos`:
- * already accepted (a retry) -> refresh; another current version -> re-prompt; else fail.
- */
 export function resolveAcceptTosFailure(
   tos: Pick<UserTosResponse, 'status' | 'currentVersion'>,
   submittedVersion: string,
@@ -69,10 +65,6 @@ export function resolveAcceptTosFailure(
   return 'error';
 }
 
-/**
- * `GET /authentication/gewisweb` answers an empty body when GEWIS Web is not configured, which
- * the generated client parses as `{}`. Only a non-empty string is an application token.
- */
 export function toGewiswebPublicToken(data: unknown): string | null {
   return typeof data === 'string' && data.length > 0 ? data : null;
 }
@@ -84,7 +76,6 @@ export function pingQueryOptions() {
   });
 }
 
-/** `GET /ping`. A `503` from another endpoint refetches it, so maintenance shows up without a reload. */
 export function usePing() {
   return useQuery(pingQueryOptions());
 }
@@ -100,7 +91,6 @@ export function useMaintenance(): {
   return { active, blocksSession: active && !overrideMaintenance, isPending };
 }
 
-/** `GET /terms-of-service/latest`. Public, so the pre-ToS gate can load it. */
 export function useLatestTermsOfService() {
   return useQuery<GetLatestTermsOfServiceResponse, ApiError>({
     queryKey: getLatestTermsOfServiceQueryKey(),
@@ -141,7 +131,6 @@ export async function signInWithGewisLdap(
   return session.enterSession(await unwrap(gewisLdapAuthentication({ body })));
 }
 
-/** `POST /authentication/local`. A wrong password, unknown or deleted account all give 403. */
 export function useLocalLogin() {
   const { enterSession } = useSession();
   return useMutation<
@@ -153,7 +142,6 @@ export function useLocalLogin() {
   });
 }
 
-/** `POST /authentication/GEWIS/LDAP`: the GEWIS sign-in that keeps working during maintenance. */
 export function useGewisLdapLogin() {
   const { enterSession } = useSession();
   return useMutation<
@@ -165,11 +153,6 @@ export function useGewisLdapLogin() {
   });
 }
 
-/**
- * `POST /authentication/gewisweb`, for the callback route's loader: exchange the token GEWIS Web
- * returned for a session. The nonce must be the one sent to GEWIS Web. Invalidates `/ping` on a
- * `503` because loader calls bypass `MutationCache`.
- */
 export async function signInWithGewisweb(
   session: Pick<SessionContextValue, 'enterSession'>,
   body: { token: string; nonce: string },
@@ -185,7 +168,6 @@ export async function signInWithGewisweb(
   }
 }
 
-/** Follow only a sliding rotation issued by this request, never another login. */
 function tokenAfterTermsRequest(sent: string, response?: Response): string | null {
   const stored = getValidToken();
   if (stored === sent) return sent;
@@ -193,13 +175,10 @@ function tokenAfterTermsRequest(sent: string, response?: Response): string | nul
   return rotated && stored === rotated && shouldApplyRotatedToken(sent, rotated) ? rotated : null;
 }
 
-/** Accepting updates the database. Only the explicit refresh updates the JWT's ToS claims. */
 export async function acceptTermsOfService(
   { user, setSession }: Pick<SessionContextValue, 'user' | 'setSession'>,
   body: AcceptTosRequest,
 ): Promise<SessionState | null> {
-  // A retry can start with a token rotated by the first POST. Pin this submission to the
-  // stored pre-ToS token of the member whose form is on screen.
   const { token, user: storedUser, acceptedToS } = readStoredSession();
   if (!token || !user || storedUser?.id !== user.id || acceptedToS !== 'NOT_ACCEPTED') return null;
 
@@ -243,17 +222,12 @@ export function useLogout() {
   return useSession().logout;
 }
 
-/** `POST /authentication/local/reset`: always 204, whether or not the account exists. */
 export function useRequestPasswordReset() {
   return useMutation<ResetLocalResponse, ApiError, Pick<ResetLocalData, 'body'>>({
     mutationFn: ({ body }) => unwrap(resetLocal({ body })),
   });
 }
 
-/**
- * `PUT /authentication/local`: set a password with a reset token. Returns no session.
- * `403 Token expired.` or `403 Invalid request.` (unknown, superseded or used link).
- */
 export function useResetPasswordWithToken() {
   return useMutation<
     ResetLocalWithTokenResponse,
@@ -264,11 +238,6 @@ export function useResetPasswordWithToken() {
   });
 }
 
-/**
- * Whether a failed QR confirm should re-fetch the session's status. Only `400` ("no longer
- * pending") needs a refresh so the UI learns whether the till cancelled or someone else used it;
- * `503`/network errors keep the confirmable screen and its inline retry button intact.
- */
 export function shouldRefreshQrStatus(error: unknown): boolean {
   return error instanceof ApiError && error.status === 400;
 }

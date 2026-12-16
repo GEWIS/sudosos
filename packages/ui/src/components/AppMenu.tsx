@@ -14,9 +14,7 @@ import {
 } from './DropdownMenu';
 
 export interface AppMenuLanguage {
-  /** Locale code, shown in capitals on the topbar button. */
   value: string;
-  /** The language's own name, such as `Nederlands`. */
   label: string;
 }
 
@@ -35,28 +33,20 @@ export interface AppMenuProps {
   language: string;
   languages: readonly AppMenuLanguage[];
   onLanguageChange: (language: string) => void;
-  /** The member's display name. Leave out to render no account menu. */
   userName?: string;
-  /** Screen-reader name of the account menu, such as `Signed in as Sam One`. */
   accountLabel?: string;
-  /** `DropdownMenuItem`s for the account menu, such as Profile and Sign out. */
   accountItems?: ReactNode;
   className?: string;
 }
 
 const topbarButton = 'group min-h-11 text-inherit hover:bg-white/10 data-[state=open]:bg-white/10';
 
-// Icon swaps are transitions, not keyframes, so a quick reopen reverses them from where they are.
 const iconMotion = 'transition-[opacity,rotate,scale] duration-(--duration-spring) ease-spring';
 
 function isColorMode(value: string): value is ColorMode {
   return value === 'light' || value === 'dark';
 }
 
-/**
- * Topbar utilities: language, light/dark mode and the account menu. From `sm` up each gets its
- * own control; below that they fold into one menu button.
- */
 export function AppMenu({
   labels,
   language,

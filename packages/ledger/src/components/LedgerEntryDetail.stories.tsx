@@ -62,7 +62,6 @@ function renderDialog(args: LedgerEntryDetailProps) {
   );
 }
 
-/** A transfer story: the entry comes from the list, the play asserts what the dialog shows. */
 function transferStory(
   name: string,
   mutation: TransferResponse,
@@ -83,7 +82,6 @@ function transferStory(
   };
 }
 
-// A late Stripe success can credit a request that was already marked paid.
 const settledRequest = {
   uuid: 'u-1',
   for: { id: ACCOUNT_ID, firstName: 'Sam', lastName: 'Smith' },

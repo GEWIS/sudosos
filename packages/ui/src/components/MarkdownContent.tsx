@@ -6,7 +6,6 @@ import type { MarkdownProps } from './Markdown';
 
 const SAFE_URL = /^(?:https?:|mailto:)/i;
 
-/** Keep `http(s)` and `mailto` links only. Other links render as plain text. */
 export const safeUrlTransform: UrlTransform = (url) => (SAFE_URL.test(url) ? url : undefined);
 
 interface MarkdownNode {
@@ -20,7 +19,6 @@ function headingsIn(node: MarkdownNode): MarkdownNode[] {
   return (node.children ?? []).flatMap(headingsIn);
 }
 
-/** Remark plugin: render the shallowest heading at `level`, keeping relative depths. */
 function remarkHeadingLevel(level: number) {
   return (tree: MarkdownNode) => {
     const headings = headingsIn(tree);

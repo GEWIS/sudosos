@@ -4,7 +4,6 @@ import { AppShellDriver } from '../../drivers/app-drivers';
 import { decodeJwt, getWithToken, WalletSessionDriver } from '../../drivers/session-drivers';
 import { getVerifyEnv, scenario } from '../../fixtures/scenario';
 
-/** Requests the pre-ToS shell may make. */
 const PRE_TOS_ALLOW_LIST = [
   /^GET \/ping$/,
   /^GET \/terms-of-service\/latest$/,
@@ -15,7 +14,6 @@ const PRE_TOS_ALLOW_LIST = [
 
 const STRONG_PASSWORD = 'NewPassw0rd!';
 
-/** Pause one request until the test explicitly continues or fulfills it. */
 async function holdRequest(page: Page, pattern: string) {
   let capture!: (route: Route) => void;
   const pending = new Promise<Route>((resolve) => {
@@ -132,7 +130,6 @@ test.describe('wallet/session', () => {
     await expect(driver.consentCheckbox()).not.toBeChecked();
     await expect(driver.status('Loading...')).toHaveCount(0);
     await expect(driver.heading('1 Definitions')).toBeVisible();
-    // The terms are long; the accept controls stay pinned so nobody has to scroll to the end.
     await expect(driver.button('Accept and continue')).toBeInViewport();
     await expect(driver.consentCheckbox()).toBeInViewport();
     await new AppShellDriver(page).saveProofScreenshot('session-s3-tos.png');
@@ -236,7 +233,6 @@ test.describe('wallet/session', () => {
       expect(response.status()).toBe(expectedStatus);
     };
 
-    // Expired link.
     await scenario.arrangeUser({ email: 's6-expired@sudosos.test' });
     const expired = await scenario.arrangeResetToken({ email: 's6-expired@sudosos.test', expired: true });
     await openLink(expired.accountMail, expired.token);
@@ -244,7 +240,6 @@ test.describe('wallet/session', () => {
     await expect(driver.errorAlert()).toHaveText('This link has expired.');
     await expect(driver.button('Request a new link')).toBeVisible();
 
-    // Superseded link.
     await scenario.arrangeUser({ email: 's6-superseded@sudosos.test' });
     const first = await scenario.arrangeResetToken({ email: 's6-superseded@sudosos.test' });
     await scenario.arrangeResetToken({ email: 's6-superseded@sudosos.test' });
@@ -252,7 +247,6 @@ test.describe('wallet/session', () => {
     await setPassword(403);
     await expect(driver.errorAlert()).toHaveText('This link is invalid or already used.');
 
-    // A valid link; the + in the email must survive.
     const arranged = await scenario.arrangeUser({ email: 's6+reset@sudosos.test' });
     const valid = await scenario.arrangeResetToken({ email: arranged.user.email });
     await openLink(valid.accountMail, valid.token);
@@ -261,7 +255,6 @@ test.describe('wallet/session', () => {
     await new AppShellDriver(page).saveProofScreenshot('session-s6-password-set.png');
     expect((await scenario.inspectResetToken(arranged.user.email)).resetToken).toBeNull();
 
-    // Coming back to /passwordreset inside the app shows the request form, not the used link.
     await driver.link('Sign in with your new password').click();
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
     await expect(driver.button('Local account')).toBeVisible();
@@ -301,7 +294,6 @@ test.describe('wallet/session', () => {
     });
     const driver = new WalletSessionDriver(page);
 
-    // Sign in a regular user before maintenance activates.
     await driver.open('/login');
     expect((await driver.loginLocally(user.credentials.email, user.credentials.password)).status()).toBe(
       200,
@@ -313,8 +305,6 @@ test.describe('wallet/session', () => {
 
     await scenario.setMaintenance(true);
     try {
-      // Already-signed-in non-override user sees the maintenance notice (not the dashboard)
-      // while keeping their token intact so they return cleanly when maintenance ends.
       await driver.open('/');
       await expect(driver.status(/SudoSOS is in maintenance/)).toBeVisible();
       await expect(driver.heading('Your balance')).toHaveCount(0);
@@ -322,8 +312,6 @@ test.describe('wallet/session', () => {
       expect(await driver.storedToken()).toBe(userToken);
       expect(await getWithToken(`/balances/${user.user.id}`, userToken ?? '')).toBe(503);
 
-      // Logged-out visitor on /login (and /passwordreset) sees only the maintenance notice,
-      // with zero login forms, zero GEWIS LDAP form, and zero password inputs.
       await driver.signOut();
       await expect(driver.status(/SudoSOS is in maintenance/)).toBeVisible();
       expect(driver.pathname()).toBe('/login');
@@ -342,8 +330,6 @@ test.describe('wallet/session', () => {
       await expect(driver.heading('Reset your password')).toHaveCount(0);
       await expect(driver.field('Email')).toHaveCount(0);
 
-      // Cold visit in a fresh browser context (empty cache) waits for /ping before mounting
-      // public routes: zero login forms flash and zero guaranteed 503 requests fire.
       const coldContext = await browser.newContext();
       try {
         const coldPage = await coldContext.newPage();
@@ -358,7 +344,6 @@ test.describe('wallet/session', () => {
         await expect(coldDriver.button('Sign in with GEWIS')).toHaveCount(0);
         expect(coldRecorder.requests).toEqual(['GET /ping']);
 
-        // Cold /terms and /auth/gewisweb/callback also skip guaranteed 503 requests.
         await coldDriver.open('/terms');
         await expect(coldDriver.status(/SudoSOS is in maintenance/)).toBeVisible();
         await coldPage.evaluate(() => {
@@ -375,8 +360,6 @@ test.describe('wallet/session', () => {
         await coldContext.close();
       }
 
-      // Admin signed in via /backoffice/login on the shared origin (overrideMaintenance: true)
-      // can open / and sees both the maintenance banner and the wallet dashboard.
       const adminAuth = await fetch(`${getVerifyEnv().backendUrl}/authentication/local`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -441,7 +424,6 @@ test.describe('wallet/session', () => {
       userId: arranged.user.id,
     });
 
-    // A second code scanned without reloading starts fresh, not with the first one's result.
     const second = await scenario.arrangeQrSession({ name: 'Second Till' });
     await driver.navigateInApp(`/auth/qr/confirm?sessionId=${second.sessionId}`);
     await expect(page.getByText('Second Till wants to sign in as you.')).toBeVisible();
@@ -453,7 +435,6 @@ test.describe('wallet/session', () => {
     expect(secondConfirm.status()).toBe(200);
     await expect(driver.status('You are signed in at Second Till. You can close this page.')).toBeVisible();
 
-    // A code someone already used does not read as "you are signed in".
     await driver.navigateInApp(confirmPath);
     await expect(driver.status('This sign-in request was already used. Scan a new code at the till.')).toBeVisible();
     await expect(driver.button('Confirm sign-in')).toHaveCount(0);
@@ -554,7 +535,6 @@ test.describe('wallet/session', () => {
     });
     expect(replay.status).toBe(403);
 
-    // Logging out and revisiting the callback in-app must not replay a cached sign-in.
     await driver.signOut();
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
     expect(await driver.storedToken()).toBeNull();
@@ -589,7 +569,6 @@ test.describe('wallet/session', () => {
     const qr = await scenario.arrangeQrSession({ name: 'Revoked Till' });
     const confirmPath = `/auth/qr/confirm?sessionId=${qr.sessionId}`;
 
-    // Revoked: the backend answers 403 Invalid token supplied. once the user is deleted.
     const revoked = await scenario.arrangeUser({ email: 's12-revoked@sudosos.test' });
     await driver.open('/login');
     await driver.loginLocally(revoked.credentials.email, revoked.credentials.password);
@@ -600,8 +579,6 @@ test.describe('wallet/session', () => {
     expect(driver.pathname() + driver.search()).toBe(`/login?next=${encodeURIComponent(confirmPath)}`);
     expect(await driver.storedToken()).toBeNull();
 
-    // Expired while the page is open: the client stops sending the token, so the backend
-    // answers 401 to the next request.
     const expired = await scenario.arrangeUser({ email: 's12-expired@sudosos.test' });
     await driver.loginLocally(expired.credentials.email, expired.credentials.password);
     await expect(page.getByText('Revoked Till wants to sign in as you.')).toBeVisible();
@@ -619,7 +596,6 @@ test.describe('wallet/session', () => {
   });
 
   test('S13: without a GEWIS Web app the sign-in page offers no GEWIS button', async ({ page }) => {
-    // The backend answers an empty 200 when GEWISWEB_PUBLIC_TOKEN is unset.
     await page.route('**/api/v1/authentication/gewisweb', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: '' }),
     );
@@ -718,7 +694,6 @@ test.describe('wallet/session', () => {
       await driverB.open('/');
       await expect(driverB.signedInAs('Alpha One')).toBeVisible();
 
-      // Tab B signs out -> Tab A redirects to /login with Alpha cleared.
       await driverB.signOut();
       await expect(driverB.heading('Sign in to SudoSOS')).toBeVisible();
       await expect(driverA.heading('Sign in to SudoSOS')).toBeVisible();
@@ -726,7 +701,6 @@ test.describe('wallet/session', () => {
       await expect(driverA.signedInAs('Alpha One')).toHaveCount(0);
       expect(await driverA.storedToken()).toBeNull();
 
-      // Tab B signs in as Bravo -> Tab A on /login navigates to / as Bravo and hydrates.
       const hydrateBravo = page.waitForResponse(
         (res) =>
           new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
@@ -743,7 +717,6 @@ test.describe('wallet/session', () => {
       await expect(driverA.signedInAs('Bravo Two')).toBeVisible();
       await expect(driverA.signedInAs('Alpha One')).toHaveCount(0);
 
-      // Tab A stays open on / as Bravo while Tab B signs out and signs in as Alpha.
       await driverB.signOut();
       await expect(driverB.heading('Sign in to SudoSOS')).toBeVisible();
       const hydrateAlpha = page.waitForResponse(
@@ -762,8 +735,6 @@ test.describe('wallet/session', () => {
       await expect(driverA.signedInAs('Alpha One')).toBeVisible();
       await expect(driverA.signedInAs('Bravo Two')).toHaveCount(0);
 
-      // Direct token replacement without an intermediate empty slot (Alpha -> Bravo while Tab A
-      // stays open on /): Tab A switches straight to Bravo and re-hydrates permissions.
       const bravoAuth = await fetch(`${getVerifyEnv().backendUrl}/authentication/local`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -792,7 +763,6 @@ test.describe('wallet/session', () => {
       await expect(driverA.signedInAs('Alpha One')).toHaveCount(0);
       expect((await driverA.decodedToken())?.user?.id).toBe(bravo.user.id);
 
-      // Direct switch to a pre-ToS user (Bravo -> Charlie): Tab A leaves / and lands on /tos.
       const charlieAuth = await fetch(`${getVerifyEnv().backendUrl}/authentication/local`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

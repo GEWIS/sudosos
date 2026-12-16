@@ -17,10 +17,6 @@ export const passwordResetRequestSchema = z.object({
 });
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 
-/**
- * Mirrors `validator.isStrongPassword` defaults: 8+ characters with a lowercase letter, an
- * uppercase letter, a digit and a symbol. The backend does not check this on reset.
- */
 export function isStrongPassword(password: string): boolean {
   return (
     password.length >= 8 &&
@@ -42,7 +38,6 @@ export const passwordResetSchema = z
   });
 export type PasswordResetInput = z.infer<typeof passwordResetSchema>;
 
-/** The version is taken from the loaded Terms of Service, never from user input. */
 export const acceptTermsSchema = z.object({
   extensiveDataProcessing: z.boolean(),
 });
