@@ -11,3 +11,7 @@ export {
 export { groupByDay, type DayGroup } from './group.pure';
 export { LedgerRow, type LedgerRowProps } from './components/LedgerRow';
 export { LedgerList, type LedgerListProps } from './components/LedgerList';
+export {
+  LedgerEntryDetail,
+  type LedgerEntryDetailProps,
+} from './components/LedgerEntryDetail';

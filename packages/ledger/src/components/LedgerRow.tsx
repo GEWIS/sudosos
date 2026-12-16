@@ -12,7 +12,7 @@ function nonEmpty(value: string | undefined | null): string | undefined {
 }
 
 /** Interpolated labels fall back to the plain label when the value is missing. Never reads a transfer's own `description`. */
-function labelOf(entry: LedgerEntry, t: Translate): string {
+export function entryLabel(entry: LedgerEntry, t: Translate): string {
   const transfer = entry.record as TransferResponse;
   switch (entry.kind) {
     case 'purchase':
@@ -75,7 +75,7 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
       : date.toLocaleString(language, showDate ? { dateStyle: 'medium', timeStyle: 'short', timeZone } : { timeStyle: 'short', timeZone });
 
   const unreadable = entry.kind === 'unreadable';
-  const label = unreadable ? t('kind.unreadable') : labelOf(entry, t);
+  const label = unreadable ? t('kind.unreadable') : entryLabel(entry, t);
   const notes: string[] = [];
   if (unreadable) notes.push(t(`unreadable.${entry.reason}`));
   else {
