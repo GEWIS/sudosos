@@ -66,7 +66,7 @@ export function signed(cents: number): string {
 }
 
 export function plain(cents: number): string {
-  return `\u20ac${(Math.abs(cents) / 100).toFixed(2)}`;
+  return `€\u00a0${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
 export function idOf(key: string): number {

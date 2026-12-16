@@ -4,13 +4,13 @@ import {
   type TransactionResponse,
   type TransferResponse,
 } from '@sudosos/api';
-import { Button, Money, Skeleton, cn } from '@sudosos/ui';
+import { Button, Skeleton, cn } from '@sudosos/ui';
 import type { ComponentType, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeEntry, type LedgerEntry, type LedgerKey, type UnreadableEntry } from '../describe.pure';
 import { useLedgerTranslation } from '../i18n';
 import { entryAmountTone, entryLabel } from './LedgerRow';
-import { PurchaseLines } from './PurchaseLines';
+import { AmountRow, moneyColumns, PurchaseLines } from './PurchaseLines';
 
 type Described = LedgerEntry | UnreadableEntry;
 
@@ -52,9 +52,13 @@ function nonEmpty(value: string | undefined | null): string | undefined {
 
 function Skeletons() {
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-5 w-1/4" />
+        <Skeleton className="h-6 w-24" />
+      </div>
       <Skeleton className="h-4 w-1/3" />
-      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-12 w-full" />
     </div>
   );
 }
@@ -132,6 +136,16 @@ function TransferFields({
       if (from && till) add(t('detail.period'), t('detail.periodRange', { from, till }));
       break;
     }
+    case 'fine':
+      if (entry.cents === 0) add(t('detail.status'), t('detail.fineZero'));
+      add(t('detail.fineWhy'), t('detail.fineWhyText'));
+      add(t('detail.fineAvoid'), t('detail.fineAvoidText'));
+      add(t('detail.fineWaiver'), t('detail.fineWaiverText'));
+      if (nonEmpty(transfer.description)) add(t('detail.fineDetails'), transfer.description);
+      break;
+    case 'finesWaived':
+      add(t('detail.status'), t('detail.finesWaived'));
+      break;
     case 'writeOff':
       add(t('detail.status'), t('detail.writeOff'));
       break;
@@ -203,21 +217,22 @@ function Body({
       {heading(entryLabel(entry, t))}
       {transfer ? (
         <div className="grid min-w-0 gap-1">
-          <Money
-            data-testid="detail-amount"
-            data-cents={entry.cents}
-            className={cn('text-3xl leading-tight font-semibold tracking-tight wrap-anywhere', entryAmountTone(entry))}
-            variant="delta"
-            cents={entry.cents}
-            locale={language}
-          />
+          <div className={moneyColumns}>
+            <AmountRow
+              label={t('detail.amount')}
+              testId="detail-amount"
+              cents={entry.cents}
+              locale={language}
+              amountClassName={entryAmountTone(entry)}
+            />
+          </div>
           {entry.kind === 'topUp' ? <p className="text-sm text-muted-foreground">{t('detail.topUp')}</p> : null}
         </div>
       ) : null}
       {hasDetails ? (
         <dl className="flex flex-wrap gap-x-8 gap-y-2">
           {time ? (
-            <Field label={t('detail.time')} subdued>
+            <Field label={entry.kind === 'fine' ? t('detail.finedOn') : t('detail.time')} subdued>
               <time dateTime={entry.date}>{time}</time>
             </Field>
           ) : null}

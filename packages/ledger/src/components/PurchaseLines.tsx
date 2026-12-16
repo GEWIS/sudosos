@@ -1,6 +1,34 @@
 import type { TransactionResponse } from '@sudosos/api';
-import { Money } from '@sudosos/ui';
+import { Money, cn } from '@sudosos/ui';
+import type { ComponentProps } from 'react';
 import { useLedgerTranslation } from '../i18n';
+
+export const moneyColumns = 'grid min-w-0 grid-cols-[minmax(0,1fr)_max-content] gap-x-3';
+const moneyRow = 'col-span-full grid grid-cols-subgrid items-baseline';
+
+export interface AmountRowProps extends Pick<ComponentProps<typeof Money>, 'cents' | 'locale'> {
+  label: string;
+  amountClassName?: string;
+  className?: string;
+  testId: string;
+}
+
+export function AmountRow({ label, cents, locale, amountClassName, className, testId }: AmountRowProps) {
+  return (
+    <div className={cn(moneyRow, 'text-[15px] font-semibold', className)}>
+      <span className="min-w-0 wrap-anywhere">{label}</span>
+      <Money
+        data-testid={testId}
+        data-cents={cents}
+        className={cn('font-semibold text-foreground', amountClassName)}
+        variant="delta"
+        cents={cents}
+        locale={locale}
+        alignCurrency
+      />
+    </div>
+  );
+}
 
 export interface PurchaseLinesProps {
   transaction: TransactionResponse;
@@ -10,12 +38,12 @@ export interface PurchaseLinesProps {
 export function PurchaseLines({ transaction, locale }: PurchaseLinesProps) {
   const t = useLedgerTranslation();
   return (
-    <div className="grid min-w-0 border-t border-border">
+    <div className={cn(moneyColumns, 'border-t border-border')}>
       {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari drops list semantics when the CSS reset removes markers. */}
-      <ul role="list" aria-label={t('detail.products')} className="divide-y divide-border">
+      <ul role="list" aria-label={t('detail.products')} className={cn(moneyRow, 'divide-y divide-border')}>
         {transaction.subTransactions.flatMap((sub) =>
           sub.subTransactionRows.map((row) => (
-            <li key={`${sub.id}-${row.id}`} className="flex items-baseline justify-between gap-3 py-2.5 text-[15px]">
+            <li key={`${sub.id}-${row.id}`} className={cn(moneyRow, 'py-2.5 text-[15px]')}>
               <span className="min-w-0 wrap-anywhere">
                 <span>{row.product.name}</span>
                 <span className="ml-2 text-xs text-muted-foreground">
@@ -26,24 +54,23 @@ export function PurchaseLines({ transaction, locale }: PurchaseLinesProps) {
               <Money
                 data-testid="line-total"
                 data-cents={row.totalPriceInclVat.amount}
-                className="shrink-0 whitespace-nowrap"
+                className="font-normal text-foreground"
+                variant="delta"
                 cents={row.totalPriceInclVat.amount}
                 locale={locale}
+                alignCurrency
               />
             </li>
           )),
         )}
       </ul>
-      <div className="flex items-baseline justify-between gap-3 border-t border-border pt-3 font-semibold">
-        <span>{t('detail.total')}</span>
-        <Money
-          data-testid="purchase-total"
-          data-cents={transaction.totalPriceInclVat.amount}
-          className="text-right text-2xl leading-tight wrap-anywhere"
-          cents={transaction.totalPriceInclVat.amount}
-          locale={locale}
-        />
-      </div>
+      <AmountRow
+        label={t('detail.total')}
+        cents={transaction.totalPriceInclVat.amount}
+        locale={locale}
+        className="border-t border-border pt-3"
+        testId="purchase-total"
+      />
     </div>
   );
 }
