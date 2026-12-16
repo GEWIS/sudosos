@@ -48,3 +48,12 @@ it('keeps a card payment’s linked purchase inside the home dialog', () => {
   expect(dialog.textContent).toContain("This entry no longer exists or isn't yours");
   expect(mock.navigate).not.toHaveBeenCalled();
 });
+
+it('holds five placeholder rows and keeps the footer link while the preview loads', () => {
+  mock.recent.mockReturnValue({ isPending: true, isError: false });
+  render(<BalanceAndTopupView />);
+  expect(host.textContent).toContain('Recent activity');
+  expect(host.querySelectorAll('[data-ledger-list] li')).toHaveLength(5);
+  expect(host.querySelector('a[href="/activity"]')).not.toBeNull();
+  expect(host.textContent).not.toContain('No activity yet');
+});

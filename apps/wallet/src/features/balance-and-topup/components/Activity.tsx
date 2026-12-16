@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import type { useRecentActivity } from '@sudosos/api';
-import { describePage, LedgerList, type LedgerKey } from '@sudosos/ledger';
+import { RECENT_ACTIVITY_SIZE, type useRecentActivity } from '@sudosos/api';
+import { describePage, LedgerList, LedgerListSkeleton, type LedgerKey } from '@sudosos/ledger';
 import { Alert, Button, Card, CardTitle, cn } from '@sudosos/ui';
 import { useRef, useState } from 'react';
 import { ActivityEntryDialog, type ActivityOrigin } from '../../../components/activity/ActivityEntryDialog';
@@ -8,7 +8,7 @@ import { Link } from '@tanstack/react-router';
 
 export interface ActivityProps {
   id: number;
-  activity: ReturnType<typeof useRecentActivity>;
+  activity: Pick<ReturnType<typeof useRecentActivity>, 'data' | 'isError' | 'isPending' | 'refetch'>;
   canOpenAll: boolean;
 }
 
@@ -17,9 +17,10 @@ export function Activity({ id, activity, canOpenAll }: ActivityProps) {
   const [entry, setEntry] = useState<LedgerKey>();
   const [origin, setOrigin] = useState<ActivityOrigin>();
   const heading = useRef<HTMLHeadingElement>(null);
-  const { data, isError, refetch } = activity;
+  const { data, isError, isPending, refetch } = activity;
+  const loading = isPending && !isError;
   const entries = data ? describePage(data.records, id) : [];
-  const hasListFooter = canOpenAll && entries.length > 0;
+  const hasListFooter = canOpenAll && (loading || entries.length > 0);
   function openEntry(key: LedgerKey) {
     setOrigin({ key, scrollY: window.scrollY });
     setEntry(key);
@@ -38,6 +39,7 @@ export function Activity({ id, activity, canOpenAll }: ActivityProps) {
           </Button>
         </Alert>
       ) : null}
+      {loading ? <LedgerListSkeleton rows={RECENT_ACTIVITY_SIZE} grouped={false} alignToCard /> : null}
       {data && entries.length === 0 ? <p className="text-muted-foreground">{t('empty')}</p> : null}
       {entries.length > 0 ? (
         <LedgerList

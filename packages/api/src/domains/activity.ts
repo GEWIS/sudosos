@@ -14,10 +14,11 @@ export interface LedgerPageParams {
 }
 
 export const LEDGER_PAGE_SIZE = 20;
+export const RECENT_ACTIVITY_SIZE = 5;
 
 export function useRecentActivity(id: number, enabled = true) {
   return useQuery({
-    ...getUsersFinancialMutationsOptions({ path: { id }, query: { take: 5, skip: 0 } }),
+    ...getUsersFinancialMutationsOptions({ path: { id }, query: { take: RECENT_ACTIVITY_SIZE, skip: 0 } }),
     enabled,
     staleTime: 0,
     retry: false,
