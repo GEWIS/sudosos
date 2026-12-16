@@ -369,6 +369,29 @@
   animation: sudosos-fade-out var(--duration-exit) var(--ease-exit) forwards;
 }
 
+@keyframes sudosos-slide-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sudosos-slide-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+/* A dialog with the sheet layout rests on the bottom edge of a phone, so it slides from there. */
+@media (width < 40rem) {
+  .sudosos-sheet[data-state='open'] {
+    animation: sudosos-slide-up var(--duration-spring) var(--ease-spring);
+  }
+
+  .sudosos-sheet[data-state='closed'] {
+    animation: sudosos-slide-down var(--duration-exit) var(--ease-exit) forwards;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

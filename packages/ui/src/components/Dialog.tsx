@@ -7,33 +7,73 @@ export const Dialog = RadixDialog.Root;
 export const DialogTrigger = RadixDialog.Trigger;
 export const DialogClose = RadixDialog.Close;
 
+export type DialogLayout = 'centered' | 'sheet';
+
+export interface DialogContentProps extends ComponentPropsWithoutRef<typeof RadixDialog.Content> {
+  closeLabel?: string;
+  closeClassName?: string;
+  layout?: DialogLayout;
+  bodyClassName?: string;
+}
+
+const centered =
+  'sudosos-dialog top-1/2 left-1/2 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border p-6';
+
+const sheet = cn(
+  'sudosos-dialog sudosos-sheet inset-x-0 bottom-0 flex max-h-[calc(100dvh-2.5rem)] flex-col overflow-hidden rounded-t-2xl border-t border-border pb-[env(safe-area-inset-bottom)]',
+  'sm:top-1/2 sm:right-auto sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-2rem)] sm:max-w-lg sm:max-h-[calc(100dvh-4rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:pb-0',
+);
+
+function CloseButton({ label, sheetLayout, className }: { label: string; sheetLayout: boolean; className?: string }) {
+  return (
+    <RadixDialog.Close
+      aria-label={label}
+      className={cn(
+        'absolute text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+        sheetLayout
+          ? 'top-2 right-2 z-10 grid size-11 place-items-center rounded-lg bg-card hover:bg-muted active:bg-muted sm:top-4 sm:right-4'
+          : 'top-4 right-4 rounded-xs p-1',
+        className,
+      )}
+    >
+      <X className={sheetLayout ? 'size-5' : 'size-4'} />
+    </RadixDialog.Close>
+  );
+}
+
 export function DialogContent({
   className,
   children,
   closeLabel = 'Close',
   closeClassName,
+  layout = 'centered',
+  bodyClassName,
   ...props
-}: ComponentPropsWithoutRef<typeof RadixDialog.Content> & { closeLabel?: string; closeClassName?: string }) {
+}: DialogContentProps) {
+  const sheetLayout = layout === 'sheet';
   return (
     <RadixDialog.Portal>
       <RadixDialog.Overlay className="sudosos-scrim fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
       <RadixDialog.Content
-        className={cn(
-          'sudosos-dialog fixed top-1/2 left-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-card p-6 text-card-foreground shadow-lg',
-          className,
-        )}
+        className={cn('fixed z-50 bg-card text-card-foreground shadow-lg', sheetLayout ? sheet : centered, className)}
         {...props}
       >
-        {children}
-        <RadixDialog.Close
-          aria-label={closeLabel}
-          className={cn(
-            'absolute top-4 right-4 rounded-xs p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
-            closeClassName,
-          )}
-        >
-          <X className="size-4" />
-        </RadixDialog.Close>
+        {sheetLayout ? (
+          <>
+            <CloseButton label={closeLabel} sheetLayout className={closeClassName} />
+            <div
+              data-dialog-body=""
+              className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-5 pb-6 sm:p-8', bodyClassName)}
+            >
+              {children}
+            </div>
+          </>
+        ) : (
+          <>
+            {children}
+            <CloseButton label={closeLabel} sheetLayout={false} className={closeClassName} />
+          </>
+        )}
       </RadixDialog.Content>
     </RadixDialog.Portal>
   );

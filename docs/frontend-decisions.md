@@ -92,6 +92,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Switching light and dark** turns transitions off while the colours change, so every colour flips in the same frame. Reading a style flushes the change before transitions return. Where the browser supports view transitions, the page crossfades in 150 ms. The mode is saved only when a member picks one, so others keep following their device (`themes/theme.ts`).
 - **Menu icon swaps** are transitions, not keyframes, so a quick reopen reverses them from where they are. A closing menu keeps the page `aria-hidden` until it has animated out (`AppMenu.tsx`).
 - **Markdown** from admins shows raw HTML as text and keeps only `http(s)` and `mailto` links (`MarkdownContent.tsx`).
+- **The sheet layout of `DialogContent`** scrolls its children in an inner body, not the dialog itself. The close button sits outside that body, so it stays in place while a long receipt scrolls under it, and it has the card background so text does not show through it. It comes first in the DOM, so Radix focuses it on open. Focusing the first control instead would land on a link below the fold, such as the purchase report link, where one Enter acts on something the member has not seen. There is no grab handle, because the sheet cannot be dragged; a handle would promise a gesture that does nothing (`Dialog.tsx`).
 
 ## End-to-end tests (`e2e/`)
 

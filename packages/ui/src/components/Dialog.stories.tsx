@@ -48,3 +48,81 @@ export const Interactive: Story = {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   },
 };
+
+const receiptLines = Array.from({ length: 30 }, (_, index) => `Product line ${index + 1}`);
+
+function SheetExample() {
+  return (
+    <Dialog defaultOpen>
+      <DialogContent layout="sheet" aria-describedby={undefined} className="animate-none!">
+        <div className="grid gap-4">
+          <DialogTitle className="pr-10 text-xl">Purchase at BAC Borrel</DialogTitle>
+          <ul className="grid gap-2">
+            {receiptLines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <DialogClose asChild>
+            <Button variant="outline">Done</Button>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function sheetParts(canvasElement: HTMLElement) {
+  const body = within(canvasElement.ownerDocument.body);
+  const dialog = body.getByRole('dialog', { name: 'Purchase at BAC Borrel' });
+  const close = within(dialog).getByRole('button', { name: 'Close' });
+  const scroller = dialog.querySelector<HTMLElement>('[data-dialog-body]')!;
+  return { dialog, close, scroller };
+}
+
+async function expectLongContentScrollsUnderAPinnedClose(canvasElement: HTMLElement) {
+  const { dialog, close, scroller } = sheetParts(canvasElement);
+  await waitFor(() => expect(close).toHaveFocus());
+  expect(close.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  expect(close.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+  expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+  expect(dialog.scrollHeight).toBe(dialog.clientHeight);
+  const before = close.getBoundingClientRect().top;
+  scroller.scrollTop = scroller.scrollHeight;
+  await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
+  expect(close.getBoundingClientRect().top).toBe(before);
+  expect(within(dialog).getByRole('button', { name: 'Done' })).toBeVisible();
+}
+
+export const SheetOnPhone: Story = {
+  name: 'sheet rests on the bottom edge of a phone and scrolls inside',
+  globals: { viewport: { value: 'phone' } },
+  render: () => <SheetExample />,
+  play: async ({ canvasElement }) => {
+    const view = canvasElement.ownerDocument.defaultView!;
+    expect(view.innerWidth).toBe(390);
+    const { dialog } = sheetParts(canvasElement);
+    const box = dialog.getBoundingClientRect();
+    expect(box.left).toBe(0);
+    expect(box.width).toBe(view.innerWidth);
+    expect(box.bottom).toBeCloseTo(view.innerHeight, 0);
+    expect(box.top).toBeGreaterThanOrEqual(40);
+    await expectLongContentScrollsUnderAPinnedClose(canvasElement);
+  },
+};
+
+export const SheetOnDesktop: Story = {
+  name: 'sheet is a centred dialog on desktop and scrolls inside',
+  globals: { viewport: { value: 'desktop' } },
+  render: () => <SheetExample />,
+  play: async ({ canvasElement }) => {
+    const view = canvasElement.ownerDocument.defaultView!;
+    expect(view.innerWidth).toBe(1280);
+    const { dialog } = sheetParts(canvasElement);
+    const box = dialog.getBoundingClientRect();
+    expect(box.width).toBe(512);
+    expect((box.left + box.right) / 2).toBeCloseTo(view.innerWidth / 2, 0);
+    expect((box.top + box.bottom) / 2).toBeCloseTo(view.innerHeight / 2, 0);
+    expect(box.top).toBeGreaterThanOrEqual(32);
+    await expectLongContentScrollsUnderAPinnedClose(canvasElement);
+  },
+};
