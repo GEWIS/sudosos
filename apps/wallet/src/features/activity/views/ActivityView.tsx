@@ -1,27 +1,13 @@
 import { LEDGER_PAGE_SIZE, useLedgerPage, useSession } from '@sudosos/api';
-import {
-  describePage,
-  LedgerList,
-  type LedgerKey,
-} from '@sudosos/ledger';
-import {
-  Alert,
-  Button,
-  Card,
-  CardTitle,
-  EmptyState,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@sudosos/ui';
+import { describePage, type LedgerKey } from '@sudosos/ledger';
+import { Alert, Button } from '@sudosos/ui';
 import { useRef } from 'react';
 import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { canOpenActivity } from '../../../layouts/route-access.pure';
 import { createFeatureRouteApi } from '../../../route-trees';
 import { ActivityEntryDialog, type ActivityOrigin } from '../../../components/activity/ActivityEntryDialog';
+import { ActivityCard, type PeriodOption } from '../components/ActivityCard';
 import type { ActivityRouter } from '../routes';
 import {
   monthRange,
@@ -92,6 +78,12 @@ function Activity({ id }: { id: number }) {
     return new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
   };
 
+  const periods: PeriodOption[] = [
+    { value: ALL, label: t('allTime') },
+    ...(selected === CUSTOM ? [{ value: CUSTOM, label: t('customRange'), disabled: true }] : []),
+    ...monthOptions.map((value) => ({ value, label: monthLabel(value) })),
+  ];
+
   const changeRange = (value: string) => {
     if (value === ALL) return go({ page: 1, fromDate: undefined, tillDate: undefined });
     const [year = 0, month = 1] = value.split('-').map(Number);
@@ -100,84 +92,26 @@ function Activity({ id }: { id: number }) {
 
   return (
     <>
-      <Card role="region" aria-labelledby="activity-title" className="mx-auto w-full min-w-0 max-w-3xl p-5 sm:p-8">
-        <div className="grid gap-4 sm:gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border pb-3 sm:pb-4">
-            <CardTitle
-              level={1}
-              id="activity-title"
-              ref={activityHeading}
-              tabIndex={-1}
-              className="min-w-0 rounded-sm wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-            >
-              {t('title')}
-            </CardTitle>
-            <div className="flex min-w-0 items-center gap-2 max-[22rem]:w-full">
-              <label className="text-sm text-muted-foreground" htmlFor="activity-period" id="activity-range">
-                {t('range')}
-              </label>
-              <Select value={selected} onValueChange={changeRange}>
-                <SelectTrigger
-                  id="activity-period"
-                  aria-labelledby="activity-range"
-                  className="h-11 w-auto min-w-0 max-[22rem]:flex-1 sm:w-44"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>{t('allTime')}</SelectItem>
-                  {selected === CUSTOM ? (
-                    <SelectItem value={CUSTOM} disabled>
-                      {t('customRange')}
-                    </SelectItem>
-                  ) : null}
-                  {monthOptions.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {monthLabel(value)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          {ledger.isPending ? <p role="status" className="text-sm text-muted-foreground">{t('loading')}</p> : null}
-          {ledger.isError ? (
-            <Alert variant="destructive" title={t('error')}>
-              <Button className="h-11" variant="outline" onClick={() => void ledger.refetch()}>
-                {t('retry')}
-              </Button>
-            </Alert>
-          ) : null}
-          {pastEnd ? (
-            <EmptyState
-              className="border-0 bg-transparent px-0 py-5"
-              title={t('pastEnd')}
-              description={t('pastEndHint')}
-              action={
-                <Button asChild className="h-11" variant="outline">
-                  <Link to="/activity" search={{ ...search, page: 1, entry: undefined }}>
-                    {t('firstPage')}
-                  </Link>
-                </Button>
-              }
-            />
-          ) : null}
-          {ledger.isSuccess && !pastEnd ? (
-            <LedgerList alignToCard entries={entries} dayHeadingLevel={2} onOpen={openEntry} />
-          ) : null}
-          {ledger.isSuccess && !pastEnd && pages > 1 ? (
-            <nav aria-label={t('pagination')} className="flex items-center justify-between gap-2 border-t border-border pt-4">
-              <Button className="h-11 max-[22rem]:px-2.5" variant="outline" disabled={page <= 1} onClick={() => go({ page: page - 1 })}>
-                {t('previous')}
-              </Button>
-              <span className="text-center text-sm text-muted-foreground">{t('pageOf', { page, pages })}</span>
-              <Button className="h-11 max-[22rem]:px-2.5" variant="outline" disabled={page >= pages} onClick={() => go({ page: page + 1 })}>
-                {t('next')}
-              </Button>
-            </nav>
-          ) : null}
-        </div>
-      </Card>
+      <ActivityCard
+        state={ledger.isError ? 'failed' : pastEnd ? 'pastEnd' : ledger.isSuccess ? 'ready' : 'loading'}
+        entries={entries}
+        page={page}
+        pages={pages}
+        periods={periods}
+        period={selected}
+        headingRef={activityHeading}
+        firstPageLink={
+          <Button asChild className="h-11" variant="outline">
+            <Link to="/activity" search={{ ...search, page: 1, entry: undefined }}>
+              {t('firstPage')}
+            </Link>
+          </Button>
+        }
+        onPeriodChange={changeRange}
+        onPageChange={(next) => go({ page: next })}
+        onOpenEntry={openEntry}
+        onRetry={() => void ledger.refetch()}
+      />
       <ActivityEntryDialog
         accountId={id}
         entries={entries}
