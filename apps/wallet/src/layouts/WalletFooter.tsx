@@ -1,3 +1,4 @@
+import { useSession } from '@sudosos/api';
 import {
   AppFooter,
   Button,
@@ -11,6 +12,7 @@ import {
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
+import { BetaPreferenceButton } from '../components/BetaPreferenceButton';
 
 export interface WalletFooterProps {
   className?: string;
@@ -19,6 +21,7 @@ export interface WalletFooterProps {
 
 export function WalletFooter({ className, showTerms = true }: WalletFooterProps) {
   const { t } = useTranslation();
+  const { status, user } = useSession();
   const financialEmail = import.meta.env.WALLET_FINANCIAL_RESPONSIBLE || 'bacpm@gewis.nl';
 
   const contactTrigger = (
@@ -88,11 +91,17 @@ export function WalletFooter({ className, showTerms = true }: WalletFooterProps)
     : [contactTrigger];
 
   if (import.meta.env.VITE_WALLET_TRIAL === 'true') {
-    links.push(
-      <a key="leave-trial" className="transition-colors hover:text-foreground" href="/disable-beta">
-        {t('app.returnToClassic')}
-      </a>,
-    );
+    if (status === 'authenticated' && user) {
+      links.push(
+        <BetaPreferenceButton key={user.id} userId={user.id} enabled={false} label={t('app.returnToClassic')} footer />,
+      );
+    } else if (status === 'anonymous') {
+      links.push(
+        <a key="leave-trial" className="transition-colors hover:text-foreground" href="/disable-beta">
+          {t('app.returnToClassic')}
+        </a>,
+      );
+    }
   }
 
   return <AppFooter className={className} links={links} navLabel={t('app.footerNav')} />;
