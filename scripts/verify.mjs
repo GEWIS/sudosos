@@ -203,20 +203,22 @@ async function main() {
   let exitCode = 0;
   try {
     process.stdout.write('[verify] compiling the backend for the Scenario CLI and building the apps...\n');
-    const apps = [
-      ['wallet', path.join(repoRoot, 'apps', 'wallet'), walletPort],
-      ['pos', path.join(repoRoot, 'apps', 'pos'), posPort],
-      ['backoffice', path.join(repoRoot, 'apps', 'backoffice'), backofficePort],
-    ];
+    const appPorts = { wallet: walletPort, pos: posPort, backoffice: backofficePort };
+    const apps = Object.entries(appPorts).map(([name, port]) => ({
+      name,
+      port,
+      dir: path.join(repoRoot, 'apps', name),
+      outDir: path.join(scratchDir, name),
+    }));
     await Promise.all([
       execFileAsync(tscBin, ['-p', 'tsconfig.verify.json'], { cwd: backendDir }).then(() => {
         // Production copies static/ next to the build; the compiled code resolves it the same way.
         const link = path.join(backendDir, 'out', 'verify', 'static');
         if (!fs.existsSync(link)) fs.symlinkSync(path.join('..', '..', 'static'), link);
       }),
-      ...apps.map(([name, appDir]) =>
-        execFileAsync(path.join(appDir, 'node_modules', '.bin', 'vite'), ['build', '--logLevel', 'error'], {
-          cwd: appDir,
+      ...apps.map(({ name, dir, outDir }) =>
+        execFileAsync(path.join(dir, 'node_modules', '.bin', 'vite'), ['build', '--outDir', outDir, '--logLevel', 'error'], {
+          cwd: dir,
           env: name === 'wallet'
             ? { ...process.env, FINANCIAL_RESPONSIBLE: 'treasurer+wallet@example.test' }
             : process.env,
@@ -250,10 +252,10 @@ async function main() {
       backendEnv.VERIFY_NO_STRIPE = noStripe;
     }
 
-    for (const [name, appDir, port] of apps) {
-      const viteBin = path.join(appDir, 'node_modules', '.bin', 'vite');
-      startChild(name, viteBin, ['preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
-        cwd: appDir,
+    for (const { name, dir, outDir, port } of apps) {
+      const viteBin = path.join(dir, 'node_modules', '.bin', 'vite');
+      startChild(name, viteBin, ['preview', '--outDir', outDir, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+        cwd: dir,
         env: {
           ...process.env,
           VITE_API_TARGET: backendOrigin,
