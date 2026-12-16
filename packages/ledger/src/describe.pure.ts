@@ -124,7 +124,7 @@ function describeTransaction(
   const cents = readCents(mutation.value);
   if (cents === undefined) return { key, kind: 'unreadable', date, reason: 'unsupportedMoney' };
 
-  const pointOfSale = mutation.pointOfSale?.name;
+  const pointOfSale = mutation.pointOfSale?.name?.trim() || undefined;
   if (mutation.from.id !== accountId) {
     return { key, kind: 'sale', cents, date, pointOfSale, record: mutation };
   }

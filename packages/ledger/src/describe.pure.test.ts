@@ -242,6 +242,12 @@ describe('describeEntry rules', () => {
     expect(entry.enteredBy).toBeUndefined();
   });
 
+  it('omits a blank or missing point-of-sale name', () => {
+    const pointOfSale = { id: 3, name: ' ', revision: 1, useAuthentication: false };
+    expect(described(transaction({ pointOfSale })).pointOfSale).toBeUndefined();
+    expect(described(transaction({ pointOfSale: undefined })).pointOfSale).toBeUndefined();
+  });
+
   it('purchase entered by the buyer is a plain purchase', () => {
     const entry = described(transaction({ createdBy: user(ME) }));
     expect(entry.kind).toBe('purchase');

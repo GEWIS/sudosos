@@ -4,6 +4,7 @@ import { describeEntry, type LedgerEntry } from '../describe.pure';
 
 export const ACCOUNT_ID = 7;
 export const AT = '2026-12-14T10:30:00Z';
+export const PURCHASE_NAME = 'BAC Borrel';
 
 export const me: BaseUserResponse = { id: ACCOUNT_ID, firstName: 'Sam', lastName: 'Smith' };
 export const alex: BaseUserResponse = { id: 8, firstName: 'Alex', lastName: 'Jones' };
@@ -46,7 +47,7 @@ export const purchase: TransactionResponse = {
   createdAt: AT,
   from: me,
   createdBy: me,
-  pointOfSale: { id: 3, name: 'Main bar', revision: 1, useAuthentication: false },
+  pointOfSale: { id: 3, name: PURCHASE_NAME, revision: 1, useAuthentication: false },
   paidByTerminal: false,
   totalPriceInclVat: money(850),
   subTransactions: [

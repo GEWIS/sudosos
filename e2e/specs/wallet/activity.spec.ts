@@ -219,7 +219,7 @@ test('S4 each transfer opens its detail and closing keeps the place', async ({ a
   await expectBalancesConsistent(user.id);
 });
 
-test('S5 a purchase from two sellers lists each seller and line', async ({ activity: a, page }) => {
+test('S5 a purchase across two containers shows one product list', async ({ activity: a, page }) => {
   const user = await a.arrange(email);
   const { entries, sellers } = await a.history(user.id, '--two-sellers');
   const purchase = only(entries, 'purchase');
@@ -234,23 +234,28 @@ test('S5 a purchase from two sellers lists each seller and line', async ({ activ
   expect(requests.requests).toEqual([`GET /transactions/${idOf(purchase.key)}`]);
   const dialog = a.dialog();
   await expect(a.detailHeading(`Purchase at ${POINT_OF_SALE}`)).toBeVisible();
-  await a.expectField('Point of sale', POINT_OF_SALE);
-  const drinks = dialog.getByRole('region', { name: sellers![0] });
-  const snacks = dialog.getByRole('region', { name: sellers![1] });
-  await expect(drinks.getByRole('listitem')).toHaveCount(1);
-  await expect(drinks.getByRole('listitem')).toContainText('Cola');
-  await expect(drinks.getByRole('listitem')).toContainText('Quantity 2');
-  await expect(drinks.getByTestId('line-total')).toHaveText(plain(300));
-  await expect(snacks.getByRole('listitem')).toHaveCount(1);
-  await expect(snacks.getByRole('listitem')).toContainText('Crisps');
-  await expect(snacks.getByRole('listitem')).toContainText('Quantity 1');
-  await expect(snacks.getByTestId('line-total')).toHaveText(plain(90));
+  await expect(dialog.getByText(POINT_OF_SALE)).toHaveCount(1);
+  await a.expectField('Time', /\d/);
+  const products = dialog.getByRole('list', { name: 'Products' });
+  await expect(dialog.getByRole('list')).toHaveCount(1);
+  const lines = products.getByRole('listitem');
+  await expect(lines).toHaveCount(2);
+  const cola = lines.filter({ hasText: 'Cola' });
+  const crisps = lines.filter({ hasText: 'Crisps' });
+  await expect(cola).toContainText('Quantity 2');
+  await expect(cola.getByTestId('line-total')).toHaveText(plain(300));
+  await expect(crisps).toContainText('Quantity 1');
+  await expect(crisps.getByTestId('line-total')).toHaveText(plain(90));
+  for (const internalLabel of [...sellers!, 'Drinks shelf', 'Snacks shelf', 'Point of sale']) {
+    await expect(dialog).not.toContainText(internalLabel);
+  }
   await expect(dialog.getByTestId('detail-amount')).toHaveText(signed(purchase.cents));
   expect(purchase.cents).toBe(-390);
   await a.proof('activity-purchase');
   expect(page.url()).toContain(`entry=${purchase.key}`);
   await a.openActivity(`?page=2&entry=${purchase.key}`);
   await expect(a.detailHeading(`Purchase at ${POINT_OF_SALE}`)).toBeVisible();
+  await expect(lines).toHaveCount(2);
   await expect(a.dialog().getByTestId('detail-amount')).toHaveText(signed(purchase.cents));
   await expect(a.dialog().getByTestId('purchase-total')).toHaveText(plain(purchase.cents));
   await a.closeDialog();

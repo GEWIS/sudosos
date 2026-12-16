@@ -43,8 +43,8 @@ Migrated payment-request credits may also retain their deposit. Ignore that depo
 
 | Kind | Source | Sign | Row label (EN) | Detail shows | Member can reach it |
 |---|---|---|---|---|---|
-| `purchase` | transaction, `from` is account | − | Purchase at *point of sale* | Product lines per seller, total, point of sale, time | Yes |
-| `purchaseForYou` | as `purchase`, `createdBy` is present, `createdBy.id !== from.id`, and `paidByTerminal` is false | − | Purchase at *point of sale* · entered by *name* | As purchase, plus who entered it | Yes |
+| `purchase` | transaction, `from` is account | − | Purchase at *configured name* | One product list with quantities and line totals, receipt total, time, and card payment if applicable | Yes |
+| `purchaseForYou` | as `purchase`, `createdBy` is present, `createdBy.id !== from.id`, and `paidByTerminal` is false | − | Purchase at *configured name* · entered by *name* | As purchase, plus who entered it | Yes |
 | `sale` | transaction, `from` is not account (so account is a seller; the response has no `to`, `controller/response/transaction-response.ts:48-54`) | + | Sale at *point of sale* | No detail link. `value` is the account's share only (`service/transaction-service.ts:838,941-944`) | No: only `ORGAN` accounts own containers (`controller/request/validators/container-request-spec.ts:71`). Kept for the back office |
 | `topUp` | transfer with `deposit` | + | Top-up | Amount and time. Always paid: the transfer exists only after success (`service/stripe-service.ts:325-339`) | Yes |
 | `paymentRequest` | transfer with payment request | + | Payment request *description* paid | Request description and “Paid”. A request can have multiple credits. Its `fulfilledBy` identifies who marked the request paid and cannot establish how each credit was paid. | Yes |
@@ -60,6 +60,8 @@ Migrated payment-request credits may also retain their deposit. Ignore that depo
 | `transferIn` / `transferOut` | transfer with both sides set, no relation | + / − | From *name* / To *name* | Counterparty and description | Yes |
 | `manualCredit` / `manualDebit` | transfer with one side empty, no relation | + / − | Correction | Description (admin-written, plain text). Omit the historical external-fulfilment audit message on an unlinked credit | Yes |
 | `unreadable` | missing payload, unsupported currency or precision, account on neither side | none | Entry can't be shown | Its date and a short reason; the rest of the list still renders | — |
+
+On the home preview, history page and receipt, use the configured name as purchase context, for example “Purchase at BAC Borrel” or “Aankoop bij BAC Borrel”. Use “Purchase” or “Aankoop” when the name is missing or blank. The receipt shows the name once in its heading. Its single product list keeps each recorded line across all containers, with seller names and container structure omitted. The same receipt opens from a row, a card payment or a direct link.
 
 `createdBy` is never empty in practice (`entity/transactions/transaction.ts:93-94`, `service/transaction-service.ts:894`); `describeEntry` treats a missing one as the account itself.
 
@@ -101,7 +103,7 @@ One Playwright test per ID in `e2e/specs/wallet/activity.spec.ts`. Reset the iso
 | S2 | 45 entries at distinct times. | Page 1 shows 20. Next goes to `?page=2` and shows the next 20, then page 3 shows 5. Back returns to page 2. A page past the end shows an empty state with a link to page 1. | Reads only. |
 | S3 | One entry of every kind the member can reach (kinds table, last column "Yes"). | Each row has its own label and the right sign. No row reads "Correction" except the manual ones. | Reads only. |
 | S4 | Same as S3. Open each transfer. | Each detail shows the fields in the kinds table. Close restores the opening row, scroll position and page. Following the paired purchase keeps a single detail in history. Direct links close to the underlying list and focus its heading. | Reads only. |
-| S5 | A purchase of 2 products from 2 sellers at one point of sale. | The detail lists both sellers, each product line with quantity and line total, and the total that matches the row. | `GET /transactions/:id` only. |
+| S5 | A purchase of 2 products from 2 sellers in separate containers. | The receipt shows the configured name once, the time, both products in one list with quantity and line total, and a receipt total that matches the row. Seller and container names are absent. A direct link opens the same receipt. | `GET /transactions/:id` only. |
 | S6 | A purchase entered by another member for this member. | The row and detail say who entered it. | Reads only. |
 | S7 | Open `/activity?entry=transfer-<id>` for an own transfer that is not on page 1; then for another member's transfer; then for a deleted id. | The own one opens on top of page 1. The other two show the same "not found", whether the server said 403 or 404, without showing any data. | `GET /transfers/:id` for the first; nothing is rendered for the others. |
 | S8 | Entries across 3 months. Pick one month. | Only that month's rows, with `fromDate`/`tillDate` in the URL as `[first day, first day of next month)` in the browser's time zone; clear restores all. | Reads only. |

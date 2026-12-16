@@ -192,11 +192,9 @@ function Body({
     );
   }
 
-  const isPurchase = entry.kind === 'purchase' || entry.kind === 'purchaseForYou' || entry.kind === 'sale';
   const time = formatDate(entry.date);
-  const showPointOfSale = isPurchase && Boolean(entry.pointOfSale);
   const showEnteredBy = entry.kind === 'purchaseForYou' && Boolean(entry.enteredBy);
-  const hasDetails = Boolean(time) || showPointOfSale || showEnteredBy || entry.paidByCard === true;
+  const hasDetails = Boolean(time) || showEnteredBy || entry.paidByCard === true;
 
   return (
     <div className="grid gap-4">
@@ -218,7 +216,6 @@ function Body({
               <time dateTime={entry.date}>{time}</time>
             </Field>
           ) : null}
-          {showPointOfSale ? <Field label={t('detail.pointOfSale')}>{entry.pointOfSale}</Field> : null}
           {showEnteredBy ? <Field label={t('detail.enteredBy')}>{entry.enteredBy}</Field> : null}
           {entry.paidByCard ? <Field label={t('detail.payment')}>{t('paidByCard')}</Field> : null}
         </dl>

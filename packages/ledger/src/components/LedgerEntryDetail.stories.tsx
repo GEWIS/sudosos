@@ -6,6 +6,7 @@ import { expect, fn, userEvent, within } from 'storybook/test';
 import { ledgerLocales } from '../i18n';
 import {
   ACCOUNT_ID,
+  PURCHASE_NAME,
   alex,
   hang,
   json,
@@ -289,24 +290,50 @@ export const OpenedFromLink: Story = {
 
 const purchaseRoute = { '/transactions/55': () => json(purchase) };
 
-export const PurchaseWithTwoSellers: Story = {
-  name: 'purchase lists two sellers and a matching total',
+export const FlatPurchaseReceipt: Story = {
+  name: 'buyer receipt lists all products and a matching total',
   args: { entryKey: 'transaction-55' },
   parameters: { routes: purchaseRoute } satisfies StoryParameters,
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
     const canvas = within(canvasElement);
-    expect(await canvas.findByText('Bar Organ')).toBeVisible();
-    expect(canvas.getByText('Kitchen Organ')).toBeVisible();
-    for (const product of ['Beer', 'Cola', 'Crisps']) expect(canvas.getByText(product)).toBeVisible();
-    expect(canvas.getByText('Main bar')).toBeVisible();
-    const lines = canvas.getAllByTestId('line-total').map((node) => Number(node.dataset['cents']));
+    const products = await canvas.findByRole('list', { name: 'Products' });
+    expect(canvas.getAllByRole('list')).toHaveLength(1);
+    expect(within(products).getAllByRole('listitem').map((line) => line.textContent)).toEqual([
+      expect.stringContaining('Beer×Quantity 2'),
+      expect.stringContaining('Cola×Quantity 1'),
+      expect.stringContaining('Crisps×Quantity 3'),
+    ]);
+    expect(canvas.getByRole('heading', { name: `Purchase at ${PURCHASE_NAME}` })).toBeVisible();
+    expect(canvas.getAllByText(new RegExp(PURCHASE_NAME))).toHaveLength(1);
+    expect(canvas.getByText('Dec 14, 2026, 11:30 AM')).toBeVisible();
+    expect(canvas.queryByText(/Bar Organ|Kitchen Organ|Drinks|Snacks|Point of sale/i)).toBeNull();
+    const lines = within(products).getAllByTestId('line-total').map((node) => Number(node.dataset['cents']));
     const total = Number(canvas.getByTestId('purchase-total').dataset['cents']);
     expect(lines).toEqual([300, 250, 300]);
     expect(lines.reduce((sum, cents) => sum + cents, 0)).toBe(total);
     expect(total).toBe(850);
     expect(canvas.getByTestId('detail-amount').dataset['cents']).toBe(String(-total));
     expect(canvas.queryByText('Paid by card')).toBeNull();
+  },
+};
+
+export const PurchaseWithoutName: Story = {
+  args: { entryKey: 'transaction-55' },
+  parameters: {
+    routes: { '/transactions/55': () => json({ ...purchase, pointOfSale: { ...purchase.pointOfSale, name: ' ' } }) },
+  } satisfies StoryParameters,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    try {
+      await i18n.changeLanguage('en');
+      expect(await canvas.findByRole('heading', { name: 'Purchase' })).toBeVisible();
+      await i18n.changeLanguage('nl');
+      expect(await canvas.findByRole('heading', { name: 'Aankoop' })).toBeVisible();
+      expect(canvas.getByRole('list', { name: 'Producten' })).toBeVisible();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   },
 };
 
@@ -369,7 +396,7 @@ export const ActorOnlyPurchase: Story = {
     const canvas = within(canvasElement);
     expect(await canvas.findByText("This entry no longer exists or isn't yours")).toBeVisible();
     expect(canvas.queryByTestId('detail-amount')).toBeNull();
-    expect(canvas.queryByText('Main bar')).toBeNull();
+    expect(canvas.queryByText(new RegExp(PURCHASE_NAME))).toBeNull();
     expect(canvas.queryByTestId('line-total')).toBeNull();
   },
 };

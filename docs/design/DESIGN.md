@@ -18,6 +18,8 @@ For example, an invoice queue should let a treasurer compare due dates and total
 - Use cards for distinct groups of work. Align adjacent edges and match padding, outlines and corner radii. Use less space within a group than between groups. Separate rows with spacing or fine rules, not nested cards.
 - Give each task one primary action. Reveal less common controls when needed, but keep consequences, restrictions and recovery visible. Remove copy and decoration that repeat information. Use a badge only when it helps someone scan for a meaningful distinction.
 
+Keep seller and container structure in seller tools. Buyer receipts show what the person bought in one product list with quantities, prices and a total. Show the configured purchase context once, for example “BAC Borrel” or “BAC Verkoop”.
+
 ## Share a visual language
 
 - Use the SudoSOS wordmark and official GEWIS crest in the app shell. Keep navigation and utilities predictable. Use the shared brand assets rather than redrawing them.
