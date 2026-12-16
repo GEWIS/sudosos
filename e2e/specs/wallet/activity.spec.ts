@@ -94,6 +94,56 @@ async function expectAlignedCurrency(rows: Locator, amounts: string[], cardEdges
   }
 }
 
+const mailAmount = (cents: number) => plain(cents).replace('\u00a0', '');
+
+async function settleDialog(a: ActivityDriver) {
+  await a
+    .dialog()
+    .evaluate((element) =>
+      Promise.all(
+        element
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+          .map((animation) => animation.finished),
+      ),
+    );
+}
+
+async function expectAmountOnRight(a: ActivityDriver) {
+  await settleDialog(a);
+  const label = (await a.dialog().getByText('Amount', { exact: true }).boundingBox())!;
+  const amount = (await a.dialog().getByTestId('detail-amount').boundingBox())!;
+  const heading = (await a.dialog().getByRole('heading').boundingBox())!;
+  expect(amount.x).toBeGreaterThan(label.x + label.width);
+  expect(amount.y + amount.height / 2).toBeCloseTo(label.y + label.height / 2, -1);
+  expect(amount.x + amount.width).toBeCloseTo(heading.x + heading.width, 0);
+}
+
+async function expectSharedAmountColumn(amounts: Locator) {
+  const edges = await amounts.evaluateAll((elements) =>
+    elements.map((element) => {
+      const range = document.createRange();
+      const measure = (pattern: RegExp) => {
+        const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (let node = text.nextNode(); node !== null; node = text.nextNode()) {
+          const index = node.textContent?.search(pattern) ?? -1;
+          if (index < 0) continue;
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          return range.getBoundingClientRect();
+        }
+        throw new Error(`Missing glyph matching ${pattern}`);
+      };
+      return { euro: measure(/€/).left, lastDigit: measure(/\d(?!.*\d)/).right };
+    }),
+  );
+  expect(edges.length).toBeGreaterThan(1);
+  for (const { euro, lastDigit } of edges.slice(1)) {
+    expect(euro).toBeCloseTo(edges[0]!.euro, 0);
+    expect(lastDigit).toBeCloseTo(edges[0]!.lastDigit, 0);
+  }
+}
+
 async function expectTextWrapsWithin(locator: Locator, boundary: Locator) {
   await expect(locator).toBeVisible();
   const lines = await locator.evaluate((element) => {
@@ -314,11 +364,17 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
       await a.expectField('Requested', /\d/);
     },
     fine: async () => {
-      await a.expectField('Time', /\d/);
+      await a.expectField('Fined on', /\d/);
       await expect(a.dialog().getByTestId('detail-amount')).toHaveAttribute('data-cents', String(fine.cents));
+      await a.expectField('Why', /^SudoSOS checks balances on set dates\. You were €5 or more in debt on two checks in a row.* the bigger the fine\.$/);
+      await a.expectField('Details', /^Fine for balance of .+ on .+\.$/);
+      await a.expectField('Avoid a fine', 'Keep your balance above zero. You can top up at any time.');
+      await a.expectField('Waivers', /separate “Fines waived” entry/);
+      await expect(a.dialog()).not.toContainText(/threshold/i);
     },
     finesWaived: async () => {
       await a.expectField('Time', /\d/);
+      await a.expectField('Status', /^The organisation waived your fines/);
       await expect(a.dialog().getByText('Waived amount')).toHaveCount(0);
     },
     inactivityFee: () => a.expectField('Status', 'This fee was charged because the account was inactive.'),
@@ -349,6 +405,7 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
     await expect(a.dialog()).toBeVisible();
     await expect(a.detailHeading(LABELS[entry.kind])).toBeVisible();
     await expect(a.dialog().getByTestId('detail-amount')).toHaveText(signed(entry.cents));
+    await expectAmountOnRight(a);
     await expect(a.dialog().getByRole('link', { name: reportLabel })).toHaveCount(0);
     await check!();
     if (entry.kind === 'cardPayment') {
@@ -397,6 +454,11 @@ test('S5: a purchase across two containers shows one product list', async ({ act
   await expect(cola.getByTestId('line-total')).toHaveText(plain(300));
   await expect(crisps).toContainText('Quantity 1');
   await expect(crisps.getByTestId('line-total')).toHaveText(plain(90));
+  const receiptAmounts = dialog.locator('[data-testid="line-total"], [data-testid="purchase-total"]');
+  await expect(receiptAmounts).toHaveCount(3);
+  await expectSharedAmountColumn(receiptAmounts);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectSharedAmountColumn(receiptAmounts);
   for (const internalLabel of [...sellers!, 'Drinks shelf', 'Snacks shelf', 'Point of sale']) {
     await expect(dialog).not.toContainText(internalLabel);
   }
@@ -408,9 +470,9 @@ test('S5: a purchase across two containers shows one product list', async ({ act
   expect(body).toContain(`Receipt #${idOf(purchase.key)}`);
   expect(body).toContain(`Date and time: ${await dialog.locator('time').innerText()}`);
   expect(body).toContain(`Purchase at ${POINT_OF_SALE}`);
-  expect(body).toContain(`2 × Cola (${plain(150)} each) — ${plain(300)}`);
-  expect(body).toContain(`1 × Crisps (${plain(90)} each) — ${plain(90)}`);
-  expect(body).toContain(`Total: ${plain(purchase.cents)}`);
+  expect(body).toContain(`2 × Cola (${mailAmount(150)} each) — ${mailAmount(300)}`);
+  expect(body).toContain(`1 × Crisps (${mailAmount(90)} each) — ${mailAmount(90)}`);
+  expect(body).toContain(`Total: ${mailAmount(purchase.cents)}`);
   expect(body).toContain('Add any details');
   expect(body).not.toContain('Entered by:');
   await a.proof('activity-purchase');

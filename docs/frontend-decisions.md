@@ -82,6 +82,8 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Labels** never read a transfer's free-text `description`. Only the fine detail shows it, word for word (`LedgerRow.tsx`, `LedgerEntryDetail.tsx`).
 - **The Recent activity card stays list-shaped while loading,** so "See all activity" keeps the place it has under the loaded list. With fewer than five entries the card shrinks at the bottom only (`balance-and-topup/components/Activity.tsx`).
 - **`LedgerListSkeleton` mirrors `LedgerList`.** Its rows are 4 rem plus the 1 px divider, its label and time bars use `1lh` of the real lines' type, and its day groups hold 3, 4 and 2 rows, repeated, like a typical page. The placeholder rows are hidden from assistive tech; one status text announces the loading (`LedgerListSkeleton.tsx`).
+- **The fine detail** explains the rule in translated text and shows the transfer's `description` word for word under "Details". That server text, in English, is the only place the fined balance and the check date exist; structured fields are `BE-ledger-fine-detail` (`LedgerEntryDetail.tsx`).
+- **The purchase report email** keeps compact amounts (`€3.00`), while the dialog uses the ledger format with a non-breaking space (`apps/wallet/src/components/activity/purchase-report.pure.ts`, and `mailAmount` in `e2e/specs/wallet/activity.spec.ts`).
 - **Day groups** use the `en-CA` locale to get `YYYY-MM-DD` in a time zone. The previous day is computed on the calendar, never by subtracting 24 hours. A dateless entry joins the group of the entry before it (`group.pure.ts`).
 
 ## UI (`packages/ui`)
@@ -95,6 +97,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 
 - **One worker.** Specs share one backend and some reset its database. `fullyParallel` is on only so `--shard` splits files by test and CI shards stay even (`playwright.config.ts`).
 - **The smoke test** proves production RBAC is enforced: a `LOCAL_USER` gets 403 on `GET /balances/all`, which `NODE_ENV=development` would allow (`specs/smoke/harness.spec.ts`).
+- **The fine fixture** hands the fine out through `DebtorService`, so the Details text the tests check is the server's own (`backend/cli/scenario/wallet-activity.ts`).
 - **Skeleton tests run with reduced motion.** The pulse is an endless animation that the proof screenshot would wait on forever, and reduced motion also proves the pulse stops for members who ask for it (`specs/wallet/activity.spec.ts`).
 - **Side-by-side geometry stories** turn the a11y check off, because several cards on one page repeat the region landmark. Each state's own story keeps the check (`ActivityCard.stories.tsx`).
 - **The Scenario CLI** is compiled once by `pnpm verify`; outside it, each call compiles it (`fixtures/scenario.ts`).

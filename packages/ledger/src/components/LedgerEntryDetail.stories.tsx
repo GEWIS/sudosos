@@ -62,6 +62,53 @@ function renderDialog(args: LedgerEntryDetailProps) {
   );
 }
 
+type Canvas = ReturnType<typeof within>;
+
+function expectAmountOnRight(canvas: Canvas) {
+  const amount = canvas.getByTestId('detail-amount');
+  const label = canvas.getByText('Amount', { exact: true });
+  const a = amount.getBoundingClientRect();
+  const l = label.getBoundingClientRect();
+  const edge = canvas.getByRole('heading').parentElement!.getBoundingClientRect();
+  expect(a.left).toBeGreaterThan(l.right);
+  expect(Math.abs((a.top + a.bottom) / 2 - (l.top + l.bottom) / 2)).toBeLessThan(l.height);
+  expect(edge.right - a.right).toBeLessThan(1);
+}
+
+function glyphEdges(node: HTMLElement) {
+  const range = node.ownerDocument.createRange();
+  const walker = node.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let euro: number | undefined;
+  let digit: number | undefined;
+  for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
+    const value = text.textContent ?? '';
+    const at = value.indexOf('€');
+    if (at >= 0 && euro === undefined) {
+      range.setStart(text, at);
+      range.setEnd(text, at + 1);
+      euro = range.getBoundingClientRect().left;
+    }
+    const last = value.search(/\d(?!.*\d)/);
+    if (last >= 0) {
+      range.setStart(text, last);
+      range.setEnd(text, last + 1);
+      digit = range.getBoundingClientRect().right;
+    }
+  }
+  expect(euro).toBeDefined();
+  expect(digit).toBeDefined();
+  return { euro: euro!, digit: digit! };
+}
+
+function expectSharedAmountColumn(amounts: HTMLElement[]) {
+  const [first, ...rest] = amounts.map(glyphEdges);
+  expect(first).toBeDefined();
+  for (const edges of rest) {
+    expect(edges.euro).toBeCloseTo(first!.euro, 0);
+    expect(edges.digit).toBeCloseTo(first!.digit, 0);
+  }
+}
+
 function transferStory(
   name: string,
   mutation: TransferResponse,
@@ -77,6 +124,7 @@ function transferStory(
       const canvas = within(canvasElement);
       for (const text of shows) expect(await canvas.findByText(text)).toBeVisible();
       if (cents !== undefined) expect(canvas.getByTestId('detail-amount').dataset['cents']).toBe(String(cents));
+      expectAmountOnRight(canvas);
       for (const text of hides) expect(canvas.queryByText(text)).toBeNull();
     },
   };
@@ -103,13 +151,15 @@ export const TopUp: Story = {
       const body = within(canvasElement.ownerDocument.body);
       const dialog = within(await body.findByRole('dialog', { name: 'Top-up' }));
       expect(dialog.getByText('This amount was added to your SudoSOS balance.')).toBeVisible();
-      expect(dialog.getAllByText('€ 10.00')).toHaveLength(1);
+      expect(dialog.getByTestId('detail-amount')).toHaveTextContent('€ 10.00');
       expect(dialog.getByTestId('detail-amount')).toHaveClass('text-success');
+      expectAmountOnRight(dialog);
       expect(dialog.getByText('Dec 14, 2026, 11:30 AM')).toBeVisible();
       await i18n.changeLanguage('nl');
       expect(body.getByRole('dialog', { name: 'Opwaardering' })).toBeVisible();
       expect(dialog.getByText('Dit bedrag is bijgeschreven op je SudoSOS-saldo.')).toBeVisible();
-      expect(dialog.getAllByText('€ 10,00')).toHaveLength(1);
+      expect(dialog.getByTestId('detail-amount')).toHaveTextContent('€ 10,00');
+      expect(dialog.getByText('Bedrag')).toBeVisible();
       expect(dialog.getByText('Tijdstip')).toBeVisible();
     } finally {
       await i18n.changeLanguage('en');
@@ -171,6 +221,7 @@ export const CardPaymentWithoutLink: Story = {
     const canvas = within(canvasElement);
     expect(await canvas.findByText('Paid for purchase #55')).toBeVisible();
     expect(canvas.queryByRole('button')).toBeNull();
+    expectAmountOnRight(canvas);
   },
 };
 
@@ -211,18 +262,86 @@ export const Payout: Story = transferStory(
   ['Paid out', 'Requested'],
 );
 
-export const Fine: Story = transferStory(
-  'fine shows only amount and date',
-  transfer(110, { to: undefined, from: { id: ACCOUNT_ID } as never, fine: { id: 1 } as never }),
-  ['Fine', 'Dec 14, 2026, 11:30 AM'],
-  ['Internal note nobody should see'],
-  -1000,
+const fineDescription = 'Fine for balance of €-12.34 on 12/3/2026.';
+
+const fineTransfer = (id: number, extra: Partial<TransferResponse> = {}) =>
+  transfer(id, {
+    to: undefined,
+    from: { id: ACCOUNT_ID } as never,
+    fine: { id: 1 } as never,
+    description: fineDescription,
+    ...extra,
+  });
+
+const fineRule =
+  'SudoSOS checks balances on set dates. You were €5 or more in debt on two checks in a row, so you got this fine. After the first check you got a warning by email. The bigger the debt, the bigger the fine.';
+
+export const Fine: Story = {
+  name: 'fine explains why it was given, how to avoid it and that a waiver is a separate entry',
+  args: { entryKey: 'transfer-110', entry: transferEntry(fineTransfer(110)) },
+  render: renderDialog,
+  play: async ({ canvasElement }) => {
+    try {
+      await i18n.changeLanguage('en');
+      const body = within(canvasElement.ownerDocument.body);
+      const dialog = within(await body.findByRole('dialog', { name: 'Fine' }));
+      expect(dialog.getByText(/^SudoSOS checks balances on set dates\./)).toBeVisible();
+      expect(dialog.getByText('Keep your balance above zero. You can top up at any time.')).toBeVisible();
+      expect(dialog.getByText(/separate “Fines waived” entry/)).toBeVisible();
+      expect(dialog.getByText('Fined on')).toBeVisible();
+      expect(dialog.getByText('Dec 14, 2026, 11:30 AM')).toBeVisible();
+      expect(dialog.getByTestId('detail-amount')).toHaveTextContent('€ −10.00');
+      expect(dialog.getByTestId('detail-amount').dataset['cents']).toBe('-1000');
+      expect(dialog.getByText('Details')).toBeVisible();
+      expect(dialog.getByText(fineDescription)).toBeVisible();
+      expect(dialog.queryByText(/threshold/i)).toBeNull();
+      expect(dialog.queryByText('Nothing was taken from your balance for this fine.')).toBeNull();
+      expectAmountOnRight(dialog);
+      await i18n.changeLanguage('nl');
+      expect(body.getByRole('dialog', { name: 'Boete' })).toBeVisible();
+      expect(dialog.getByText('Boete gekregen op')).toBeVisible();
+      expect(dialog.getByText(/^SudoSOS controleert het saldo op vaste momenten\./)).toBeVisible();
+      expect(dialog.getByText('Houd je saldo boven nul. Je kunt altijd opwaarderen.')).toBeVisible();
+      expect(dialog.getByText('Details')).toBeVisible();
+      expect(dialog.getByText(fineDescription)).toBeVisible();
+      expect(dialog.getByTestId('detail-amount')).toHaveTextContent('€ −10,00');
+      expect(dialog.getByText('Bedrag')).toBeVisible();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  },
+};
+
+export const FineWithZeroAmount: Story = transferStory(
+  'a fine of zero says nothing was taken',
+  fineTransfer(122, { amount: money(0), amountInclVat: money(0) }),
+  ['Nothing was taken from your balance for this fine.', fineRule],
+  [],
+  0,
 );
 
+export const FineWithoutOptionalData: Story = {
+  name: 'fine opened from a link with no description or relation details still explains itself',
+  render: renderDialog,
+  args: { entryKey: 'transfer-123' },
+  parameters: {
+    routes: { '/transfers/123': () => json(fineTransfer(123, { description: '' })) },
+  } satisfies StoryParameters,
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Fine' }));
+    expect(await dialog.findByText(/^SudoSOS checks balances on set dates\./)).toBeVisible();
+    expect(dialog.getByTestId('detail-amount').dataset['cents']).toBe('-1000');
+    expect(dialog.queryByText('Description')).toBeNull();
+    expect(dialog.queryByText('Details')).toBeNull();
+    expectAmountOnRight(dialog);
+  },
+};
+
 export const FinesWaived: Story = transferStory(
-  'waived fines show the waived amount',
+  'waived fines show the credited amount and say what it was',
   transfer(111, { waivedFines: { fines: [] } }),
-  ['Fines waived'],
+  ['Fines waived', 'The organisation waived your fines, in full or in part. This amount was added back to your balance.'],
   ['Waived amount'],
   1000,
 );
@@ -279,7 +398,7 @@ export const ManualCorrection: Story = transferStory(
 export const ManualDebit: Story = transferStory(
   'manual debit shows its signed amount and correction note',
   transfer(118, { from: { ...alex, id: ACCOUNT_ID }, to: undefined, description: 'Refund correction' }),
-  ['Correction', 'Refund correction', '€ −10.00'], [], -1000,
+  ['Correction', 'Refund correction'], [], -1000,
 );
 
 export const AmbiguousHistoricCredit: Story = transferStory(
@@ -339,6 +458,7 @@ export const FlatPurchaseReceipt: Story = {
     expect(lines).toEqual([300, 250, 300]);
     expect(lines.reduce((sum, cents) => sum + cents, 0)).toBe(total);
     expect(total).toBe(850);
+    expectSharedAmountColumn([...within(products).getAllByTestId('line-total'), canvas.getByTestId('purchase-total')]);
     expect(canvas.queryByTestId('detail-amount')).toBeNull();
     expect(canvas.queryByText('Paid by card')).toBeNull();
   },
@@ -370,6 +490,54 @@ export const LongPurchaseName: Story = {
       }
     }
     expect(dialog.scrollWidth).toBe(dialog.clientWidth);
+  },
+};
+
+const longProducts = ['Aardbeien-slagroomtaart met extra grote stukken', 'Chocolade-hazelnootpasta in een glazen pot'];
+
+export const LongDutchProductNames: Story = {
+  name: 'long Dutch product names wrap and every amount keeps its column on a narrow dialog',
+  args: { entryKey: 'transaction-58' },
+  render: (args) => (
+    <Dialog defaultOpen>
+      <DialogContent aria-describedby={undefined} className="w-[calc(100vw-2rem)] max-w-[22rem] animate-none!">
+        <LedgerEntryDetail {...args} titleAs={DialogTitle} />
+      </DialogContent>
+    </Dialog>
+  ),
+  parameters: {
+    routes: {
+      '/transactions/58': () =>
+        json({
+          ...purchase,
+          id: 58,
+          totalPriceInclVat: money(123456),
+          subTransactions: [
+            {
+              ...purchase.subTransactions[0],
+              subTransactionRows: purchase.subTransactions[0]!.subTransactionRows.map((row, index) => ({
+                ...row,
+                product: { ...row.product, name: longProducts[index] ?? row.product.name },
+                totalPriceInclVat: money(index === 0 ? 123456 : 5),
+              })),
+            },
+          ],
+        }),
+    },
+  } satisfies StoryParameters,
+  play: async ({ canvasElement }) => {
+    try {
+      await i18n.changeLanguage('nl');
+      const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Aankoop bij BAC Borrel' });
+      const canvas = within(dialog);
+      const products = await canvas.findByRole('list', { name: 'Producten' });
+      for (const name of longProducts) expect(within(products).getByText(name)).toBeVisible();
+      expectSharedAmountColumn([...within(products).getAllByTestId('line-total'), canvas.getByTestId('purchase-total')]);
+      expect(canvas.getByTestId('purchase-total')).toHaveTextContent('€ 1.234,56');
+      expect(dialog.scrollWidth).toBe(dialog.clientWidth);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   },
 };
 

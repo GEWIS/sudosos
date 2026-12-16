@@ -67,6 +67,17 @@
     "inactivityFee": "Deze kosten zijn in rekening gebracht omdat het account inactief was.",
     "purchase": "Aankoop",
     "invoice": "Factuur",
-    "payment": "Betaling"
+    "payment": "Betaling",
+    "amount": "Bedrag",
+    "finedOn": "Boete gekregen op",
+    "fineWhy": "Waarom",
+    "fineWhyText": "SudoSOS controleert het saldo op vaste momenten. Je stond twee controles achter elkaar €5 of meer in de min, dus kreeg je deze boete. Na de eerste controle kreeg je een waarschuwing per e-mail. Hoe groter de schuld, hoe hoger de boete.",
+    "fineDetails": "Details",
+    "fineZero": "Voor deze boete is niets van je saldo afgehaald.",
+    "fineAvoid": "Een boete voorkomen",
+    "fineAvoidText": "Houd je saldo boven nul. Je kunt altijd opwaarderen.",
+    "fineWaiver": "Kwijtschelding",
+    "fineWaiverText": "Scheldt de organisatie je boetes kwijt, dan zie je daarvan een aparte boeking “Boetes kwijtgescholden” in je activiteit.",
+    "finesWaived": "De organisatie heeft je boetes geheel of gedeeltelijk kwijtgescholden. Dit bedrag is weer bij je saldo opgeteld."
   }
 }
