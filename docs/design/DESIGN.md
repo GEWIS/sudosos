@@ -34,6 +34,9 @@ Keep seller and container structure in seller tools. Buyer receipts show what th
 
 - Acknowledge a press immediately. Show progress while work is pending and prevent accidental repeats. Keep motion brief and respect reduced motion and transparency preferences.
 - Distinguish loading, empty, stale and failed states. Never replace unknown data with zero. Explain how to recover without discarding user input.
+- Design every state a view can be in before it ships: loading, empty, failed, stale and loaded, plus long text and the narrowest width. Each state has a Storybook story.
+- Make states move as little as possible. A loading skeleton has the shape and size of the loaded content: the same card, row height, heading positions and money alignment. Keep static text such as titles, labels and actions real while loading; only the data is a placeholder. Empty and failed states take the same place in the same card. Swapping one state for another moves nothing outside the area that changes.
+- Show a skeleton only when there is nothing to show yet. Keep data already on screen during a refetch, and mark it as checking instead.
 - Show success only when the system confirms it. If the result is already unmistakable, avoid a duplicate banner. Announce important changes to assistive technology.
 
 ## Review before handoff
