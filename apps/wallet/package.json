@@ -17,6 +17,7 @@
     "@sudosos/api": "workspace:*",
     "@sudosos/auth": "workspace:*",
     "@sudosos/i18n": "workspace:*",
+    "@sudosos/ledger": "workspace:*",
     "@sudosos/ui": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "lucide-react": "catalog:",

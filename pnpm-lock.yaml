@@ -519,6 +519,9 @@ importers:
       '@sudosos/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@sudosos/ledger':
+        specifier: workspace:*
+        version: link:../../packages/ledger
       '@sudosos/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -1426,6 +1429,46 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.3.1
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@24.19.4)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(vite@8.4.3(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.0))
+
+  packages/ledger:
+    dependencies:
+      '@sudosos/api':
+        specifier: workspace:*
+        version: link:../api
+      '@sudosos/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@sudosos/ui':
+        specifier: workspace:*
+        version: link:../ui
+      react-i18next:
+        specifier: 'catalog:'
+        version: 18.0.3(@types/react@19.3.3)(i18next@27.2.11(typescript@5.9.3))(react@19.3.1)(typescript@5.9.3)
+    devDependencies:
+      '@sudosos/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.3)
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: 'catalog:'
         version: 5.9.3

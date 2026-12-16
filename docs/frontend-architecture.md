@@ -36,6 +36,7 @@ packages/
   api/                             # @sudosos/api: HTTP client, useSession, RBAC can(),
                                    #   TanStack Query client & typed domain hooks
   auth/                            # @sudosos/auth: GEWISWeb/local login, reset, ToS, QR confirm
+  ledger/                          # @sudosos/ledger: account history logic and components, shared by wallet and back office
   ui/                              # @sudosos/ui: Tailwind v4 (8 GEWIS themes), shadcn/ui,
                                    #   TanStack Table, Storybook + Vitest + a11y
   i18n/                            # @sudosos/i18n: shared i18next EN/NL setup + parity check
