@@ -135,7 +135,12 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   await expect(a.dayHeadings()).toHaveText(dayLabels);
   await a.proof('activity-list');
   const amounts = newestFirst(entries).map(({ cents }) => signed(cents));
-  await expectAlignedCurrency(a.rows(), amounts);
+  const expectHistoryAlignment = async () => {
+    const title = (await pageHeading.boundingBox())!;
+    const period = (await a.period().boundingBox())!;
+    await expectAlignedCurrency(a.rows(), amounts, { left: title.x, right: period.x + period.width });
+  };
+  await expectHistoryAlignment();
 
   const firstRow = a.rows().first().getByRole('button');
   const background = () => firstRow.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -164,7 +169,9 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   expect(phoneCard.x).toBe(16);
   expect(title.x + title.width).toBeLessThan(period.x);
   expect(title.y + title.height / 2).toBeCloseTo(period.y + period.height / 2, 0);
-  await expectAlignedCurrency(a.rows(), amounts);
+  await expectHistoryAlignment();
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expectHistoryAlignment();
   await a.period().press('Tab');
   await expect(firstRow).toBeFocused();
   await expect(firstRow).toHaveCSS('outline-width', '2px');

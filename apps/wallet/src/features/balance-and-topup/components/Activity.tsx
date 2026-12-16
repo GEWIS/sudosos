@@ -41,15 +41,13 @@ export function Activity({ id, activity, canOpenAll }: ActivityProps) {
       ) : null}
       {data && entries.length === 0 ? <p className="text-muted-foreground">{t('empty')}</p> : null}
       {entries.length > 0 ? (
-        // Extend the row surfaces into the card padding so their inset text aligns with the title.
-        <div className="-mx-3">
-          <LedgerList
-            entries={entries}
-            grouped={false}
-            label={t('activity')}
-            onOpen={canOpenAll ? openEntry : undefined}
-          />
-        </div>
+        <LedgerList
+          alignToCard
+          entries={entries}
+          grouped={false}
+          label={t('activity')}
+          onOpen={canOpenAll ? openEntry : undefined}
+        />
       ) : null}
       {canOpenAll ? (
         <Button asChild variant="link" className={cn('min-h-11 justify-self-end', hasListFooter && '-mt-2')}>

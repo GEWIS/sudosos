@@ -164,7 +164,7 @@ function Activity({ id }: { id: number }) {
             />
           ) : null}
           {ledger.isSuccess && !pastEnd ? (
-            <LedgerList entries={entries} dayHeadingLevel={2} onOpen={openEntry} />
+            <LedgerList alignToCard entries={entries} dayHeadingLevel={2} onOpen={openEntry} />
           ) : null}
           {ledger.isSuccess && !pastEnd && pages > 1 ? (
             <nav aria-label={t('pagination')} className="flex items-center justify-between gap-2 border-t border-border pt-4">

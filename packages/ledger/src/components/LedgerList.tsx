@@ -11,6 +11,8 @@ const sharedColumns = 'col-span-full grid grid-cols-subgrid';
 export interface LedgerListProps {
   entries: Array<LedgerEntry | UnreadableEntry>;
   onOpen?: (key: LedgerKey) => void;
+  /** Align row text with surrounding card content while keeping the padded interaction surface. */
+  alignToCard?: boolean;
   /** Group rows under day headings. Defaults to true. */
   grouped?: boolean;
   /** Level for day headings in the surrounding page. Defaults to 3. */
@@ -23,15 +25,16 @@ export interface LedgerListProps {
   timeZone?: string;
 }
 
-export function LedgerList({ entries, onOpen, grouped = true, dayHeadingLevel = 3, label, now, timeZone }: LedgerListProps) {
+export function LedgerList({ entries, onOpen, alignToCard, grouped = true, dayHeadingLevel = 3, label, now, timeZone }: LedgerListProps) {
   const t = useLedgerTranslation();
   const { i18n } = useTranslation();
 
   if (entries.length === 0) return <EmptyState title={t('empty')} className="border-0 bg-transparent px-0 py-5" />;
 
+  const listColumns = cn(columns, alignToCard && '-mx-3');
   if (!grouped) {
     return (
-      <ul aria-label={label} className={`${columns} divide-y divide-border`} data-ledger-list="">
+      <ul aria-label={label} className={`${listColumns} divide-y divide-border`} data-ledger-list="">
         {entries.map((entry) => (
           <LedgerRow key={entry.key} entry={entry} onOpen={onOpen} showDate timeZone={timeZone} />
         ))}
@@ -42,7 +45,7 @@ export function LedgerList({ entries, onOpen, grouped = true, dayHeadingLevel = 
   const groups = groupByDay(entries, now ?? new Date(), timeZone);
   const DayHeading = `h${dayHeadingLevel}` as const;
   return (
-    <div role={label ? 'group' : undefined} aria-label={label} className={`${columns} gap-y-4`} data-ledger-list="">
+    <div role={label ? 'group' : undefined} aria-label={label} className={`${listColumns} gap-y-4`} data-ledger-list="">
       {groups.map((group) => {
         const heading =
           group.label === 'today'
