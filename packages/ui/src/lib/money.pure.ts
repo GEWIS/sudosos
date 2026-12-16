@@ -46,9 +46,6 @@ function getLocaleFormat(locale: string): LocaleMoneyFormat {
   return entry;
 }
 
-/**
- * Split integer Euro cents into localized parts without floating-point division.
- */
 export function formatMoneyParts(
   cents: number,
   locale = 'nl-NL',

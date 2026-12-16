@@ -8,7 +8,6 @@ export interface MoneyProps extends Omit<ComponentProps<'span'>, 'children'> {
   cents: number;
   variant?: MoneyVariant;
   locale?: string;
-  /** Align the euro sign and final digit when amounts share a column width. */
   alignCurrency?: boolean;
 }
 
@@ -30,7 +29,6 @@ export function Money({
           'inline-flex items-baseline font-bold tracking-[-0.03em] tabular-nums text-4xl sm:text-5xl',
           'text-foreground',
           className,
-          // After className: a custom text size there would otherwise drop the tight line height.
           'leading-none',
         )}
         {...props}
@@ -74,7 +72,6 @@ export function Money({
           <span className={cn('inline-block [text-align-last:right]', !isDelta && 'min-w-[2em] text-right')}>
             {currencyPrefix}
           </span>
-          {/* The generated space stretches without adding characters to the copied amount. */}
           <span aria-hidden="true" className="before:text-[0px] before:content-['_']" />
           {amount}
         </>

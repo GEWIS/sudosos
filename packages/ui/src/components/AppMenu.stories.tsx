@@ -68,7 +68,6 @@ export const Desktop: Story = {
 
     await userEvent.click(canvas.getByRole('button', { name: 'Language: en' }));
     await userEvent.click(await body.findByRole('menuitemradio', { name: 'Nederlands' }));
-    // The page stays aria-hidden until the closing menu has animated out.
     await expect(await canvas.findByRole('button', { name: 'Language: nl' })).toBeInTheDocument();
 
     await userEvent.click(canvas.getByRole('button', { name: 'Signed in as Sam One' }));

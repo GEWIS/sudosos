@@ -73,10 +73,6 @@ type RouteTuple<T extends readonly AnyRoute[] | undefined> = T extends readonly 
   ? [...T]
   : [];
 
-/**
- * Assemble feature route groups into the wallet's four layout trees. Both `createWalletRouter`
- * (runtime) and `FeatureRouter` (compile-time) derive from this single source of truth.
- */
 export function assembleWalletRouteTree<
   const TGuest extends readonly AnyRoute[] = readonly [],
   const TPublic extends readonly AnyRoute[] = readonly [],
@@ -111,10 +107,6 @@ type RouteGroup<TRoutes, K extends keyof FeatureRoutes> = K extends keyof TRoute
     : readonly []
   : readonly [];
 
-/**
- * Compile-time router type for one feature slice's `registerRoutes` return value, derived
- * directly from `assembleWalletRouteTree` with no duplicated tree nesting or dummy router.
- */
 export type FeatureRouter<TRoutes extends FeatureRoutes> = ReturnType<
   typeof createRouter<
     ReturnType<
@@ -128,11 +120,6 @@ export type FeatureRouter<TRoutes extends FeatureRoutes> = ReturnType<
   >
 >;
 
-/**
- * Bind `getRouteApi` hooks (`useLoaderData`, `useRouteContext`, `useSearch`, `useParams`) to
- * `TRouter` and `TId` once, so lazy view call sites stay strictly typed without repeating
- * `<TRouter>` or silently falling back to untyped `RegisteredRouter`.
- */
 export function createFeatureRouteApi<TRouter extends AnyRouter>() {
   return <const TId extends RouteIds<TRouter['routeTree']>>(id: TId) => {
     const api = getRouteApi<TId, TRouter>(id);

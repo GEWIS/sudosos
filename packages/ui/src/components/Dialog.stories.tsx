@@ -44,7 +44,6 @@ export const Interactive: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('button', { name: 'Confirm payout' }));
     const dialog = await within(document.body).findByRole('dialog');
-    // The dialog fades in from opacity 0, which jest-dom counts as hidden.
     await waitFor(() => expect(dialog).toBeVisible());
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   },

@@ -25,14 +25,12 @@ for (const [label, enabled] of [
       await page.reload();
     }
 
-    // Exercise a failed save before retrying. Neither control may navigate on failure.
     await page.route('**/api/v1/users/*/settings', (route) => route.fulfill({ status: 500 }), { times: 1 });
     const button = driver.button(label);
     await button.click();
     await expect(driver.errorAlert()).toContainText('Could not save your app preference');
     expect(driver.pathname()).toBe('/profile');
 
-    // At handoff, read the account setting as classic would when it restores the session.
     const switchPath = enabled ? '/enable-beta' : '/disable-beta';
     await page.route(new URL(switchPath, walletUrl).href, async (route) => {
       const restored = await page.request.get(settings, { headers });

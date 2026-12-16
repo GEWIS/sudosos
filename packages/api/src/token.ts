@@ -9,11 +9,6 @@ export interface StoredToken {
 
 export type TermsOfServiceStatus = 'ACCEPTED' | 'NOT_ACCEPTED' | 'NOT_REQUIRED';
 
-/**
- * Claims SudoSOS signs into its JWTs. They are a snapshot taken at signing time: the sliding
- * `Set-Authorization` refresh re-signs them unchanged, so only a login or
- * `GET /authentication/refreshToken` updates them.
- */
 export interface DecodedSudososToken extends JwtPayload {
   user?: {
     id: number;
@@ -28,7 +23,6 @@ export interface DecodedSudososToken extends JwtPayload {
   };
   acceptedToS?: TermsOfServiceStatus;
   overrideMaintenance?: boolean;
-  /** Set on lesser tokens (PIN/NFC/EAN/QR login at a point of sale). */
   posId?: number;
 }
 
@@ -97,10 +91,6 @@ export function decodeSudososToken(rawToken: string): DecodedSudososToken {
   return jwtDecode<DecodedSudososToken>(rawToken);
 }
 
-/**
- * Whether two JWTs represent the same session identity and security claims
- * (`user.id`, `posId`, `acceptedToS`, `overrideMaintenance`).
- */
 export function hasSameSessionClaims(currentRaw: string, nextRaw: string): boolean {
   try {
     const current = decodeSudososToken(currentRaw);
@@ -117,14 +107,6 @@ export function hasSameSessionClaims(currentRaw: string, nextRaw: string): boole
   }
 }
 
-/**
- * Whether a token from a `Set-Authorization` header may replace the stored token.
- *
- * The backend re-signs the claims of the token the request carried. A response can arrive after
- * logout, after a login as someone else, after `/refreshToken` stored newer claims (for example
- * an accepted ToS), or after a later response already rotated the token. Only a newer re-signed
- * copy of the stored identity and claims may replace it.
- */
 export function shouldApplyRotatedToken(currentRaw: string | null, rotatedRaw: string): boolean {
   if (!currentRaw || !hasSameSessionClaims(currentRaw, rotatedRaw)) return false;
   try {

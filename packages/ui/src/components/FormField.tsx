@@ -4,14 +4,12 @@ import { cn } from '../lib/cn';
 import { Label } from './Label';
 
 export interface FormFieldProps {
-  /** The control's `id`; the label, description and error are linked to it. */
   id: string;
   label: ReactNode;
   labelAction?: ReactNode;
   description?: ReactNode;
   error?: string;
   className?: string;
-  /** A single form control, such as `<Input />`. It receives `id`, `aria-invalid` and `aria-describedby`. */
   children: ReactElement;
 }
 

@@ -24,15 +24,10 @@ export interface PurchaseReceipt {
 export interface LedgerEntryDetailProps {
   entryKey: LedgerKey;
   accountId: number;
-  /** The described list row. Without it, a transfer is loaded by id. Purchases always load their lines. */
   entry?: LedgerEntry;
-  /** Opens another entry (the purchase a card payment paid for). Without it that reference is plain text. */
   onOpenEntry?: (key: LedgerKey) => void;
-  /** Renders an app-specific action below the total of a buyer's purchase receipt. */
   renderPurchaseAction?: (receipt: PurchaseReceipt) => ReactNode;
-  /** Use DialogTitle for the heading when this detail is inside a dialog. */
   titleAs?: ComponentType<{ children: ReactNode; className: string }> | 'h2';
-  /** Time zone for displayed times. Defaults to the runtime's zone. */
   timeZone?: string;
 }
 

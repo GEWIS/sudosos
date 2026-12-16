@@ -20,7 +20,6 @@ export type LedgerKind =
   | 'manualCredit'
   | 'manualDebit';
 
-/** One entry the `ledger-history` Scenario command created, signed from the account's view. */
 export interface FixtureEntry {
   key: `transaction-${number}` | `transfer-${number}`;
   kind: LedgerKind;
@@ -28,7 +27,6 @@ export interface FixtureEntry {
   createdAt: string;
 }
 
-/** `ledger-history` output. `entries` are oldest first. */
 export interface LedgerHistory {
   ok: true;
   pointOfSale: string;
@@ -44,7 +42,6 @@ export const OTHER = 'Robin Other';
 export const REQUEST = 'Borrel ticket';
 export const INVOICE = 'SCN-INV-1';
 
-/** Row label per kind, from the kinds table, for the names the fixture uses. */
 export const LABELS: Record<LedgerKind, string> = {
   purchase: `Purchase at ${POINT_OF_SALE}`,
   purchaseForYou: `Purchase at ${POINT_OF_SALE}`,
@@ -63,13 +60,11 @@ export const LABELS: Record<LedgerKind, string> = {
   manualDebit: 'Correction',
 };
 
-/** An English ledger amount with an implied credit sign and a visible debit sign. */
 export function signed(cents: number): string {
   const sign = cents < 0 ? '−' : '';
   return `€\u00a0${sign}${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
-/** An amount without a sign, as totals and line amounts show it. */
 export function plain(cents: number): string {
   return `\u20ac${(Math.abs(cents) / 100).toFixed(2)}`;
 }
@@ -78,13 +73,11 @@ export function idOf(key: string): number {
   return Number(key.slice(key.indexOf('-') + 1));
 }
 
-/** Semantic (ARIA) handles for the wallet's `/activity` page and its entry dialog. */
 export class ActivityDriver extends WalletSessionDriver {
   constructor(readonly tab: Page) {
     super(tab);
   }
 
-  /** Arrange a wallet user that can sign in locally (members included). */
   async arrange(email: string, type = 'MEMBER') {
     const result = await runScenario<ArrangedUserResult>([
       'arrange-user',
@@ -115,12 +108,10 @@ export class ActivityDriver extends WalletSessionDriver {
     await expect(this.tab.getByTestId('balance')).toBeVisible();
   }
 
-  /** Open `/activity` with a full page load. */
   async openActivity(search = '') {
     await this.open(`/activity${search}`);
   }
 
-  /** The activity card. `includeHidden` also finds it behind an open dialog. */
   card(includeHidden = false) {
     return this.tab.getByRole('region', { name: 'Activity', exact: true, includeHidden });
   }
@@ -162,7 +153,6 @@ export class ActivityDriver extends WalletSessionDriver {
     return this.dialog(name).getByRole('heading', { name, exact: true });
   }
 
-  /** The detail's `term` and its `definition`, as the dialog lists them. */
   async expectField(term: string, definition: string | RegExp) {
     const label = this.dialog().getByText(term, { exact: true }).and(this.dialog().getByRole('term'));
     const field = label.locator('xpath=following-sibling::dd[1]');
@@ -180,7 +170,6 @@ export class ActivityDriver extends WalletSessionDriver {
     return this.detailHeading("This entry no longer exists or isn't yours");
   }
 
-  /** Rows of the home page's recent activity preview. */
   homeRows() {
     return this.tab.getByRole('list', { name: 'Recent activity' }).getByRole('listitem');
   }
@@ -193,9 +182,7 @@ export class ActivityDriver extends WalletSessionDriver {
     return new URL(this.tab.url()).searchParams.get(name);
   }
 
-  /** Proof at the current width and, by default, at 390×844. */
   async proof(name: string, { currentWidthOnly = false } = {}) {
-    // A dialog fades in; capture it once its animation has finished.
     await this.tab.waitForFunction(() =>
       document.getAnimations().every((animation) => animation.playState !== 'running'),
     );

@@ -18,7 +18,6 @@ import type { FeatureRouter, FeatureRoutes, WalletRouteTrees } from '../../route
 import { readResetLink } from './hooks/credentials.pure';
 import { GewiswebCallbackPending } from './views/GewiswebCallbackPending';
 
-// Views load with their route, so the sign-in forms stay out of the signed-in app's bundle.
 const LoginView = lazyRouteComponent(() => import('./views/LoginView'), 'LoginView');
 const PasswordResetView = lazyRouteComponent(
   () => import('./views/PasswordResetView'),
@@ -39,8 +38,6 @@ export function registerRoutes(trees: WalletRouteTrees) {
     component: LoginView,
   });
 
-  // The reset email links `?email=&token=`. The guard moves both into memory and drops them
-  // from the address bar; the loader hands them to the view.
   const passwordReset = createRoute({
     getParentRoute: () => trees.public,
     path: '/passwordreset',
@@ -56,8 +53,6 @@ export function registerRoutes(trees: WalletRouteTrees) {
     component: PasswordResetView,
   });
 
-  // GEWIS Web returns with `#token=`. The guard pairs it with this tab's nonce and drops it from
-  // the address bar; the loader signs in once and continues to `/tos` (if pre-ToS) or `next`.
   const gewiswebCallback = createRoute({
     getParentRoute: () => trees.public,
     path: '/auth/gewisweb/callback',
@@ -81,7 +76,6 @@ export function registerRoutes(trees: WalletRouteTrees) {
           return { failure: 'maintenance.body' };
         }
       } catch {
-        // Fail open when `/ping` itself cannot be reached so sign-in reports the real error.
       }
       const signIn = context.credentials.signInWithGewisweb((body) =>
         signInWithGewisweb(context.session, body, context.queryClient),
@@ -133,5 +127,4 @@ export function registerRoutes(trees: WalletRouteTrees) {
   } as const satisfies FeatureRoutes;
 }
 
-/** Compile-time router type for this slice's routes, derived from `assembleWalletRouteTree`. */
 export type SessionRouter = FeatureRouter<ReturnType<typeof registerRoutes>>;

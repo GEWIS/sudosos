@@ -58,11 +58,6 @@ const FORBIDDEN_STORE_PATHS = [
   },
 ];
 
-/**
- * Create a flat ESLint config for a SudoSOS React app or shared package.
- *
- * @param {{ layer: 'app' | 'auth' | 'ui' | 'api' | 'lib' }} options
- */
 export function createSudososConfig(options) {
   const { layer } = options;
   const isAppLike = layer === 'app' || layer === 'auth';

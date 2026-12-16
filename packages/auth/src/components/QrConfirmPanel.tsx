@@ -8,11 +8,6 @@ export interface QrConfirmPanelProps {
   sessionId: string;
 }
 
-/**
- * Confirm a till's QR sign-in. The page names the till and warns before the button; it never
- * confirms on load. The till receives a token scoped to itself, not the wallet session.
- * Render it with `key={sessionId}`, so a second request starts without the first one's result.
- */
 export function QrConfirmPanel({ sessionId }: QrConfirmPanelProps) {
   const t = useAuthTranslation();
   const normalizedId = sessionId.trim();

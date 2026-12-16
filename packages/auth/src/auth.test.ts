@@ -131,7 +131,6 @@ describe('@sudosos/auth QR view', () => {
   it('maps backend statuses to views', () => {
     expect(qrStatusView({})).toBe('loading');
     expect(qrStatusView({ status: 'PENDING' })).toBe('confirmable');
-    // The status does not say who confirmed, so only this page's own confirm is a success.
     expect(qrStatusView({ status: 'CONFIRMED' })).toBe('used');
     expect(qrStatusView({ status: 'CANCELLED' })).toBe('cancelled');
     expect(qrStatusView({ status: 'EXPIRED' })).toBe('expired');
@@ -207,7 +206,6 @@ describe('@sudosos/auth credential handoff', () => {
 
     finish(session);
     await expect(first?.attempt).resolves.toBe(session);
-    // Once settled, the session promise is not retained for later visits.
     expect(handoff.signInWithGewisweb(signIn)).toBeNull();
     expect(signIn).toHaveBeenCalledTimes(1);
   });

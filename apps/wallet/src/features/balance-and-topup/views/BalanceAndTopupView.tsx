@@ -93,7 +93,6 @@ function Wallet({ id }: { id: number }) {
     <div
       className={cn(
         'mx-auto grid w-full max-w-[30rem] min-w-0 gap-4 sm:gap-5',
-        // From lg: balance and top-up on the left, activity in the wider right column.
         showActivity && 'lg:max-w-none lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-6',
       )}
     >

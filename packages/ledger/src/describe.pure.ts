@@ -31,17 +31,11 @@ export type LedgerKey = `transaction-${number}` | `transfer-${number}`;
 export interface LedgerEntry {
   key: LedgerKey;
   kind: LedgerKind;
-  /** Signed from the account's view: money from the account is negative. */
   cents: number;
-  /** ISO `createdAt`. */
   date: string;
-  /** Display name of the other side, for `transferIn` and `transferOut`. */
   counterparty?: string;
-  /** Display name of whoever entered the purchase, for `purchaseForYou` only. */
   enteredBy?: string;
-  /** Point of sale name, for purchases and sales. */
   pointOfSale?: string;
-  /** Whether a purchase was paid with a card terminal. */
   paidByCard?: boolean;
   record: TransferResponse | BaseTransactionResponse;
 }
@@ -66,7 +60,6 @@ type TransferRelation =
   | 'writeOff'
   | 'inactiveAdministrativeCost';
 
-/** Precedence order when a transfer carries more than one relation (spec section 0). */
 const RELATION_KINDS: ReadonlyArray<readonly [TransferRelation, LedgerKind]> = [
   ['deposit', 'topUp'],
   ['paymentRequest', 'paymentRequest'],
@@ -90,13 +83,11 @@ function displayName(user: BaseUserResponse | null | undefined): string | undefi
   return name === '' ? undefined : name;
 }
 
-/** Cents, or `undefined` when the amount is not a whole number of euro cents. */
 function readCents(money: DineroObjectResponse | null | undefined): number | undefined {
   if (money == null || money.currency !== 'EUR' || money.precision !== 2) return undefined;
   return Number.isSafeInteger(money.amount) ? money.amount : undefined;
 }
 
-/** Applies a sign without turning zero into -0. */
 function signed(cents: number, negative: boolean): number {
   return negative && cents !== 0 ? -cents : cents;
 }
@@ -130,7 +121,6 @@ function describeTransaction(
   }
 
   const createdBy = mutation.createdBy;
-  // The till's own account creates card payments, so a card-paid purchase never names a person who entered it.
   const forYou = createdBy != null && createdBy.id !== mutation.from.id && mutation.paidByTerminal !== true;
 
   return {
@@ -160,7 +150,6 @@ function describeTransfer(mutation: TransferResponse, key: LedgerKey, accountId:
     return { key, kind: 'transferOut', cents: 0, date, record: mutation };
   }
 
-  // The request backfill preserves the original Stripe deposit link on older credits.
   const present = RELATION_KINDS.filter(([relation]) =>
     mutation[relation] != null && !(relation === 'deposit' && mutation.paymentRequest != null),
   );
@@ -185,10 +174,6 @@ function keyOf(record: FinancialMutationResponse): LedgerKey | undefined {
   return record.type === 'transaction' ? `transaction-${id}` : `transfer-${id}`;
 }
 
-/**
- * Describes one history record as seen from `accountId`. `index` is the record's position in its page and only
- * names records without a payload (`unknown-<index>`).
- */
 export function describeEntry(
   record: FinancialMutationResponse,
   accountId: number,
@@ -204,7 +189,6 @@ export function describeEntry(
     : describeTransfer(mutation as TransferResponse, key, accountId);
 }
 
-/** Describes a page in server order, keeping only the first record for each key. */
 export function describePage(
   records: FinancialMutationResponse[],
   accountId: number,

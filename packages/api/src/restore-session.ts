@@ -12,7 +12,6 @@ import {
   type TokenKey,
 } from './token';
 
-/** Pin the request to the token being restored, even if storage changes before dispatch. */
 export function refreshSessionToken(token: string) {
   return refreshToken({ headers: { Authorization: `Bearer ${token}` } });
 }
@@ -23,15 +22,6 @@ export interface RestoreSessionOptions {
   baseUrl?: string;
 }
 
-/**
- * Refresh the stored token once per page load, before the app renders. A stored token's claims
- * are a snapshot and it carries no permissions, so route guards would otherwise act on an old
- * ToS status or roles.
- *
- * Returns the fresh session for `SudososApiProvider`'s `initialSession`, or `null`: no token, an
- * expired, corrupt or rejected token (removed), or a refresh that failed. A `503` keeps the token
- * and loads `/ping`, so the maintenance notice shows on the first render.
- */
 export async function restoreSession({
   queryClient,
   tokenKey = 'jwt_token',
@@ -58,7 +48,6 @@ export async function restoreSession({
   } catch {
     return null;
   }
-  // A logout or replacement login in another tab supersedes success and rejection alike.
   if (getTokenFromStorage(tokenKey)?.token !== stored.token) return null;
   if (response?.ok && data) {
     try {

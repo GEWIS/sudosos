@@ -9,7 +9,6 @@ function genericKey(error: unknown): AuthMessageKey {
   return 'common.unexpected';
 }
 
-/** Local and LDAP login: every 403 is the same message, so accounts cannot be enumerated. */
 export function loginErrorKey(error: unknown, method: 'local' | 'ldap' = 'local'): AuthMessageKey {
   if (error instanceof MaintenanceModeError) return 'local.maintenanceBlocked';
   if (error instanceof ApiError && error.status === 403) {
@@ -18,7 +17,6 @@ export function loginErrorKey(error: unknown, method: 'local' | 'ldap' = 'local'
   return genericKey(error);
 }
 
-/** `PUT /authentication/local`: `403 Token expired.` or `403 Invalid request.` */
 export function passwordResetErrorKey(error: unknown): AuthMessageKey {
   if (error instanceof ApiError && error.status === 403) {
     return error.message === 'Token expired.' ? 'reset.expired' : 'reset.invalid';
@@ -37,7 +35,6 @@ export function gewiswebErrorKey(error: unknown): AuthMessageKey {
   return genericKey(error);
 }
 
-/** A failed QR status check or confirm that `qrStatusView` did not map to a view of its own. */
 export function qrErrorKey(error: unknown): AuthMessageKey {
   return genericKey(error);
 }

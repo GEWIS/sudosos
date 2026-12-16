@@ -96,7 +96,6 @@ export const EveryKind: Story = {
     await expect(canvas.getByText('entered by Sam Smith')).toBeInTheDocument();
     await expect(canvas.getByRole('heading', { name: 'Today' })).toBeInTheDocument();
     await expect(canvas.getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument();
-    // 22:30Z on 15 Dec is 23:30 in Amsterdam: yesterday, not today.
     const yesterday = canvas.getByRole('heading', { name: 'Yesterday' }).closest('section');
     await expect(within(yesterday as HTMLElement).getByText('Purchase at Kiosk')).toBeInTheDocument();
     await expect(canvas.queryByText(/Secret admin note/)).toBeNull();
@@ -158,7 +157,6 @@ export const RowTimeUsesListZone: Story = {
   },
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
-    // 22:30Z is 23:30 in Amsterdam whatever zone the browser runs in.
     const time = canvasElement.querySelector('time');
     await expect(time?.textContent).toMatch(/11:30\s?PM/);
     await expect(within(canvasElement).getByRole('heading', { name: 'Yesterday' })).toBeInTheDocument();

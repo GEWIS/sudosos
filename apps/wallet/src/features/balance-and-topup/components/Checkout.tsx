@@ -28,7 +28,6 @@ import { cents, depositError, validConfig } from '../hooks/wallet.pure';
 const schema = z.object({ amount: z.string().refine((raw) => cents(raw) !== undefined) });
 
 function paymentAppearance(mode: ColorMode): Appearance {
-  // Stripe renders in an iframe, so pass it the resolved wallet colors.
   const styles = getComputedStyle(document.documentElement);
   const color = (token: string) => styles.getPropertyValue(token).trim();
   return {
@@ -91,7 +90,6 @@ function PaymentDialog({ payment, close, focus }: { payment: Payment; close: () 
         return;
       }
     } catch {
-      // A transport error cannot tell us whether the provider accepted the payment.
     }
     setUncertain(true);
     setBusy(false);

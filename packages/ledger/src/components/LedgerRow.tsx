@@ -7,14 +7,12 @@ import { useLedgerTranslation } from '../i18n';
 type Described = LedgerEntry | UnreadableEntry;
 type Translate = ReturnType<typeof useLedgerTranslation>;
 
-// Shared by the row hitbox and the day headings it lines up with.
 export const ledgerRowInset = 'px-3';
 
 function nonEmpty(value: string | undefined | null): string | undefined {
   return value == null || value.trim() === '' ? undefined : value;
 }
 
-/** Interpolated labels fall back to the plain label when the value is missing. Never reads a transfer's own `description`. */
 export function entryLabel(entry: LedgerEntry, t: Translate): string {
   const transfer = entry.record as TransferResponse;
   switch (entry.kind) {
@@ -64,9 +62,7 @@ function transferId(key: string): string | undefined {
 export interface LedgerRowProps {
   entry: Described;
   onOpen?: (key: LedgerKey) => void;
-  /** Show the date next to the time, for lists without day headings. */
   showDate?: boolean;
-  /** Time zone for the displayed time. Defaults to the runtime's zone. */
   timeZone?: string;
 }
 

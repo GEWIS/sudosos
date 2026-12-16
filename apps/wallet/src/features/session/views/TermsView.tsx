@@ -4,7 +4,6 @@ import { Alert, Button, Markdown, PageHeader } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
-/** Public terms, laid out like the acceptance page without its accept bar. */
 export function TermsView() {
   const { t } = useTranslation();
   const authT = useAuthTranslation();

@@ -41,7 +41,6 @@ export function useLedgerPage(id: number, params: LedgerPageParams) {
 
 type Detail<T> = T | 'notFound';
 
-/** The server answers 403 for a missing transaction and organ members can read organ transfers, so both collapse to `notFound`. */
 async function orNotFound<T>(load: () => Promise<T>): Promise<Detail<T>> {
   try {
     return await load();

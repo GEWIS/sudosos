@@ -2,7 +2,6 @@ import { TermsOfServiceGate } from '@sudosos/auth';
 import { PageHeader } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 
-/** The terms read as one document; `TermsOfServiceGate` pins the accept controls to the bottom. */
 export function TosGateView() {
   const { t } = useTranslation();
   return (

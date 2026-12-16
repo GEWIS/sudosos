@@ -1,4 +1,3 @@
-/** Accept a single address. Recipient separators, display names and URI syntax are excluded. */
 const MAILBOX = /^[a-z\d_+-]+(?:\.[a-z\d_+-]+)*@[a-z\d](?:[a-z\d-]*[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]*[a-z\d])?)*$/i;
 
 export function purchaseReportRecipient(email: string | undefined) {

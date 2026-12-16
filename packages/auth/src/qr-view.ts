@@ -10,11 +10,6 @@ export type QrView =
   | 'not-found'
   | 'error';
 
-/**
- * What the confirm page shows. The backend computes `EXPIRED` from `expiresAt`, so the client
- * needs no clock; a confirm that arrives too late answers `410`. `CONFIRMED` only reads as
- * signed in after this page confirmed it: the status does not say who confirmed.
- */
 export function qrStatusView(input: {
   status?: QrStatusResponse['status'];
   statusError?: unknown;

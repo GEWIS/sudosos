@@ -36,7 +36,6 @@ export function ActivityEntryDialog({
         closeLabel={t('close')}
         closeClassName="top-2 right-2 grid size-11 place-items-center rounded-lg hover:bg-muted active:bg-muted sm:top-4 sm:right-4"
         onOpenAutoFocus={() => {
-          // Keep the initiating row even if a linked purchase replaces the selected entry.
           returnTo.current = origin;
         }}
         onCloseAutoFocus={(event) => {

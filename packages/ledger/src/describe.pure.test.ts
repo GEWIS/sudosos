@@ -50,7 +50,6 @@ function transaction(overrides: Partial<BaseTransactionResponse> = {}): Financia
   };
 }
 
-// The relation payloads only need to be present; describeEntry never reads into them.
 const relation = { id: 1 } as never;
 
 function described(record: FinancialMutationResponse, accountId = ME): LedgerEntry {

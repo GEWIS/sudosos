@@ -109,7 +109,6 @@ export class BalanceDriver extends WalletSessionDriver {
   async custom(value: string) {
     await this.amount().fill(value);
   }
-  /** Return to the tab: TanStack Query refetches stale wallet reads on window focus. */
   async refresh() {
     const balances = this.tab.waitForRequest('**/balances');
     await this.tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));

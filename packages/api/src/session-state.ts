@@ -27,20 +27,11 @@ export interface SessionState {
   token: string | null;
   user: SessionUser | null;
   permissions: readonly PermissionEntry[];
-  /** `null` when signed out. */
   acceptedToS: TermsOfServiceStatus | null;
   overrideMaintenance: boolean;
-  /**
-   * Whether user and permissions come from an `AuthenticationResponse` in this tab. After a
-   * reload only the JWT claims are known and permissions are empty until the session is refreshed.
-   */
   hydrated: boolean;
 }
 
-/**
- * Which route tree the session may enter: `anonymous` (public only), `pre-tos` (only `/tos`) or
- * `authenticated`. `active: false` users are `authenticated`: the backend lets them sign in.
- */
 export type SessionStatus = 'anonymous' | 'pre-tos' | 'authenticated';
 
 export const ANONYMOUS_SESSION: SessionState = {
@@ -60,12 +51,10 @@ export function toTermsOfServiceStatus(value: unknown): TermsOfServiceStatus | n
 
 export function sessionStatus(state: Pick<SessionState, 'token' | 'acceptedToS'>): SessionStatus {
   if (!state.token) return 'anonymous';
-  // A token without a known ToS status is treated as not accepted: the backend 403s it anyway.
   if (state.acceptedToS !== 'ACCEPTED' && state.acceptedToS !== 'NOT_REQUIRED') return 'pre-tos';
   return 'authenticated';
 }
 
-/** Flatten `rolesWithPermissions` into `action:relation:resource:attributes` entries. */
 export function flattenPermissions(
   roles: readonly RoleWithPermissionsResponse[],
 ): PermissionEntry[] {
@@ -90,7 +79,6 @@ function userFromClaims(decoded: DecodedSudososToken): SessionUser | null {
   return { id, firstName, lastName, nickname, email, type, active, extensiveDataProcessing };
 }
 
-/** Session as far as the stored JWT's claims tell (after a reload, before a refresh). */
 export function sessionFromToken(token: string): SessionState {
   const decoded = decodeSudososToken(token);
   return {
@@ -103,10 +91,6 @@ export function sessionFromToken(token: string): SessionState {
   };
 }
 
-/**
- * Session from a login or refresh response. The body's top-level `acceptedToS` is authoritative;
- * `user.acceptedToS` is never set by the backend. `overrideMaintenance` only exists as a claim.
- */
 export function sessionFromAuthResponse(response: AuthenticationResponse): SessionState {
   const decoded = decodeSudososToken(response.token);
   const { id, firstName, lastName, nickname, email, type, active, extensiveDataProcessing } =
@@ -121,7 +105,6 @@ export function sessionFromAuthResponse(response: AuthenticationResponse): Sessi
   };
 }
 
-/** Session from storage, without React. Route guards use this so they never see a stale render. */
 export function readStoredSession(tokenKey: TokenKey = 'jwt_token'): SessionState {
   const token = getValidToken(tokenKey);
   if (!token) return ANONYMOUS_SESSION;
@@ -133,7 +116,6 @@ export function readStoredSession(tokenKey: TokenKey = 'jwt_token'): SessionStat
   }
 }
 
-/** During maintenance only tokens with `overrideMaintenance` can do anything after signing in. */
 export function mayKeepSessionDuringMaintenance(
   maintenanceMode: boolean,
   session: Pick<SessionState, 'overrideMaintenance'>,
@@ -141,10 +123,6 @@ export function mayKeepSessionDuringMaintenance(
   return !maintenanceMode || session.overrideMaintenance;
 }
 
-/**
- * Whether `SessionProvider` should call `GET /authentication/refreshToken` to hydrate permissions
- * for a stored token whose boot refresh failed (transient 503 or network outage).
- */
 export function shouldHydrateSession(input: {
   token: string | null;
   hydrated: boolean;
@@ -155,12 +133,6 @@ export function shouldHydrateSession(input: {
   return mayKeepSessionDuringMaintenance(input.maintenanceMode, input);
 }
 
-/**
- * Run `refresh()` for an unhydrated session and pass its response to `apply()` only if the
- * session generation did not advance, the request was not cancelled, and the same token is stored.
- * Prevents an in-flight hydration from clobbering a newer `setSession()` (for example ToS
- * acceptance) or resurrecting a session after `logout()`.
- */
 export async function hydrateSessionIfCurrent(options: {
   getGeneration: () => number;
   isCancelled: () => boolean;
@@ -190,10 +162,6 @@ export type StorageSyncAction =
   | { type: 'rotate'; next: SessionState }
   | { type: 'replace'; next: SessionState };
 
-/**
- * Whether `stored` is a sliding rotation for the same hydrated user and security claims
- * (`user.id`, `acceptedToS`, `overrideMaintenance`, `posId`).
- */
 export function isSameSessionRotation(current: SessionState, stored: SessionState): boolean {
   if (!current.token || !stored.token || !current.hydrated) return false;
   return (
@@ -205,17 +173,6 @@ export function isSameSessionRotation(current: SessionState, stored: SessionStat
   );
 }
 
-/**
- * Decide how a tab's React `SessionState` should reconcile with the session currently in storage.
- *
- * - `noop`: exact same token (or both anonymous).
- * - `logout`: storage has no valid token while this tab still holds a session.
- * - `rotate`: another tab rotated the token for the same hydrated user and claims; update `token`
- *   without wiping queries or forcing re-hydration.
- * - `replace`: another tab signed in, switched accounts, changed ToS/maintenance/POS claims, or
- *   this tab was unhydrated; drop session-scoped queries, re-hydrate permissions, and re-run
- *   route guards.
- */
 export function reconcileSessionWithStorage(
   current: SessionState,
   stored: SessionState,
@@ -232,13 +189,6 @@ export function reconcileSessionWithStorage(
   return { type: 'replace', next: stored };
 }
 
-/**
- * Whether `logout()` in a tab holding `active` may clear `tokenKey` in storage.
- *
- * Returns `false` when storage already holds a valid token for a different user (another tab
- * switched accounts before this tab processed the `storage` event) so signing out in a stale tab
- * cannot wipe the new user's session.
- */
 export function shouldLogoutClearStorage(
   active: Pick<SessionState, 'token' | 'user'>,
   stored: Pick<SessionState, 'token' | 'user'>,
@@ -257,10 +207,6 @@ export interface SyncSessionWithStorageOptions {
   onSessionChange?: (state: SessionState) => void;
 }
 
-/**
- * Reconcile a tab's in-memory session with `localStorage` after a `storage` event, tab focus,
- * or request-time drift check.
- */
 export function syncSessionWithStorage(
   options: SyncSessionWithStorageOptions,
 ): StorageSyncAction {
@@ -280,8 +226,6 @@ export function syncSessionWithStorage(
   options.bumpGeneration();
 
   if (action.type === 'logout') {
-    // Only remove an already-expired token we just read; never clear a slot another tab emptied
-    // or replaced.
     if (
       rawStored !== null &&
       isTokenExpired(Number(rawStored.expires)) &&
@@ -295,8 +239,6 @@ export function syncSessionWithStorage(
     return action;
   }
 
-  // Unmount the previous user before removing cached queries so old screens cannot refetch with
-  // the new token and the new user's hydration query is not cancelled by `clearSessionQueries`.
   if (current.token !== null) {
     options.applyState(ANONYMOUS_SESSION, { flush: true });
   }

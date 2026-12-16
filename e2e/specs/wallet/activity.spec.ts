@@ -35,7 +35,6 @@ async function purchaseReport(a: ActivityDriver) {
   return draft.searchParams;
 }
 
-/** Newest first, as the list shows them. */
 const newestFirst = (entries: FixtureEntry[]) => [...entries].reverse();
 const only = (entries: FixtureEntry[], kind: LedgerKind) => {
   const found = entries.find((entry) => entry.kind === kind);
@@ -342,7 +341,6 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
     const check = checks[entry.kind];
     expect(check, `${entry.kind} has a detail check`).toBeDefined();
     const row = a.row(entry.kind, entry.cents);
-    // Centre the row, so the click needs no scroll of its own past the sticky top bar.
     await row.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     const scrolled = await a.scrollY();
     positions.push(scrolled);
@@ -448,7 +446,6 @@ test('S6: a purchase entered by another member names who entered it', async ({ a
   await page.setViewportSize({ width: 320, height: 720 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 
-  // Exercise wrapping with long display names on the otherwise unchanged scenario purchase.
   const pointOfSale = 'Studentengezelligheidsverenigingsborrel';
   const product = 'Paprikachipsmetgerooktezeezoutkruiden';
   const purchaseId = idOf(purchase.key);
