@@ -8,7 +8,7 @@ import {
   useSession,
 } from '@sudosos/api';
 import { Alert, Card, CardTitle, Money, PageHeader, cn, formatMoney } from '@sudosos/ui';
-import { isWalletSession, readDepositId } from '../../../layouts/route-access.pure';
+import { canOpenActivity, isWalletSession, readDepositId } from '../../../layouts/route-access.pure';
 import { BalanceRecovery } from '../components/BalanceRecovery';
 import { Activity } from '../components/Activity';
 import { Checkout, type TopupVerification } from '../components/Checkout';
@@ -26,7 +26,7 @@ export function BalanceAndTopupView() {
 
 function Wallet({ id }: { id: number }) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
-  const { can, user } = useSession();
+  const { can, user, token } = useSession();
   const name = user?.firstName?.trim();
   const maintenance = useMaintenance();
   const balance = useBalance();
@@ -115,7 +115,7 @@ function Wallet({ id }: { id: number }) {
       ) : (
         renderCard(checkout?.())
       )}
-      {showActivity ? <Activity id={id} activity={activity} /> : null}
+      {showActivity ? <Activity id={id} activity={activity} canOpenAll={canOpenActivity({ user, token, can })} /> : null}
       {transfers ? <Processing id={id} depositId={depositId} /> : null}
     </div>
   );

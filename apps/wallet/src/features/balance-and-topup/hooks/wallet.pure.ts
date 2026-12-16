@@ -1,6 +1,5 @@
 import {
   ApiError,
-  type FinancialMutationResponse,
   type DineroObjectResponse,
   type StripePublicKeyResponse,
 } from '@sudosos/api';
@@ -36,25 +35,4 @@ export function depositError(error: unknown) {
     if (error.status === 503) return 'unavailable';
   }
   return 'unknown';
-}
-
-export function activityRow({ mutation }: FinancialMutationResponse, id: number) {
-  if (!mutation) return;
-  const transfer = 'amountInclVat' in mutation;
-  const money = transfer ? mutation.amountInclVat : mutation.value;
-  if (!supported(money)) return;
-  const debit = mutation.from?.id === id;
-  const label = transfer
-    ? mutation.deposit
-      ? 'deposit'
-      : 'transfer'
-    : debit
-      ? 'purchase'
-      : 'sale';
-  return {
-    label,
-    cents: debit ? -money.amount : money.amount,
-    date: mutation.createdAt,
-    transfer: transfer ? mutation.id : undefined,
-  };
 }

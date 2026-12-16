@@ -379,6 +379,21 @@ test('S12b preview order', async ({ wallet: w, page }) => {
   expect(phoneList!.y).toBeGreaterThan(phoneBalance!.y + phoneBalance!.height);
   await ledger(id, 375);
 });
+test('S12d preview rows open their detail and link to all activity', async ({ wallet: w, page }) => {
+  const id = await w.login();
+  await runScenario(['wallet-activity', '--id', String(id), '--purchase']);
+  await w.refresh();
+  await w.balance(375);
+  await expect(w.items().first()).toContainText('Purchase');
+  await w.items().first().getByRole('button').click();
+  await expect(page).toHaveURL(/\/activity\?.*entry=transaction-\d+/);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(w.tab.getByTestId('balance')).toBeVisible();
+  await w.tab.getByRole('link', { name: 'See all activity' }).click();
+  await expect(page).toHaveURL(/\/activity(\?|$)/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
 test('S12c preview retry', async ({ wallet: w, page }) => {
   await page.route('**/financialmutations?*', (r) => r.abort());
   const id = await w.login(2500);
