@@ -63,7 +63,12 @@ test('S1 returning GEWIS member on a phone', async ({ wallet: w, page }) => {
   expect(w.requests).not.toContain('POST /users/acceptTos');
   await new AppShellDriver(page).saveProofScreenshot('wallet-phone.png');
   const attempt = await w.start();
-  await expect(w.status(/Checking payment/)).toBeVisible();
+  await expect(w.status(/Verifying payment/)).toBeVisible();
+  await expect(w.amount()).toBeDisabled();
+  await expect(w.amount()).toHaveValue('20.00');
+  await expect(w.button('Verifying payment…')).toBeDisabled();
+  await expect(w.tab.getByTestId('projected-balance')).toHaveText(money(3000));
+  await w.balance(1000);
   await deliver(attempt, 'processing');
   await expect(w.status(/Processing/)).toBeVisible();
   await w.balance(1000);
@@ -140,10 +145,18 @@ for (const [name, amount, error] of [
 test('S5a deadline does not restart', async ({ wallet: w, page }) => {
   await page.clock.install();
   const id = await w.login();
+  const panel = page.getByRole('heading', { name: 'Your balance' }).locator('..');
+  const idleHeight = (await panel.boundingBox())?.height;
+  const actionY = (await w.button('Top up').boundingBox())?.y;
   await w.start();
-  await expect(w.status(/Checking payment/)).toBeVisible();
+  await expect(w.status(/Verifying payment/)).toBeVisible();
+  await expect(page.getByTestId('projected-balance')).toBeVisible();
+  expect((await panel.boundingBox())?.height).toBe(idleHeight);
   await page.clock.fastForward(60000);
   await expect(w.status(/support/)).toBeVisible();
+  await expect(w.tab.getByTestId('projected-balance')).toHaveCount(0);
+  expect((await panel.boundingBox())?.height).toBe(idleHeight);
+  expect((await w.button('Check payment').boundingBox())?.y).toBe(actionY);
   const checks = () => w.requests.filter((r) => r.includes('/stripe/deposits/')).length;
   const count = checks();
   await page.clock.fastForward(10000);
@@ -160,6 +173,7 @@ test('S5b unrelated credit', async ({ wallet: w }) => {
   await runScenario(['wallet-activity', '--id', String(id), '--unrelated']);
   await w.refresh();
   await w.balance(2000);
+  await expect(w.tab.getByTestId('projected-balance')).toHaveText(money(4000));
   await expect(w.status(/Processing/)).toBeVisible();
   await deliver(a);
   expect((await w.settle(id, a, 4000, 2000, [2, 3])).credits).toBe(2);

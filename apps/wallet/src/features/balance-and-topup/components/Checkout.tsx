@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import { loadStripe } from '@stripe/stripe-js/pure';
 import type { Appearance, Stripe, StripeElements } from '@stripe/stripe-js';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,28 +16,42 @@ import {
   DialogTitle,
   FormField,
   formatMoneyParts,
+  type ColorMode,
   type InputProps,
   Input,
   Money,
   useColorMode,
 } from '@sudosos/ui';
+import { BalanceRecovery } from './BalanceRecovery';
 import { cents, depositError, validConfig } from '../hooks/wallet.pure';
 
 const schema = z.object({ amount: z.string().refine((raw) => cents(raw) !== undefined) });
 
-function darkPaymentAppearance(): Appearance {
+function paymentAppearance(mode: ColorMode): Appearance {
   // Stripe renders in an iframe, so pass it the resolved wallet colors.
   const styles = getComputedStyle(document.documentElement);
   const color = (token: string) => styles.getPropertyValue(token).trim();
   return {
-    theme: 'night',
+    theme: mode === 'dark' ? 'night' : 'stripe',
     variables: {
-      colorBackground: color('--surface-muted'),
+      colorBackground: color('--surface-card'),
+      accordionItemSpacing: '0px',
       colorText: color('--surface-foreground'),
       colorTextSecondary: color('--surface-muted-foreground'),
       colorTextPlaceholder: color('--surface-muted-foreground'),
       colorPrimary: color('--brand-accent-text'),
       colorDanger: color('--status-destructive'),
+    },
+    rules: {
+      '.AccordionItem': {
+        backgroundColor: 'transparent',
+        border: 'none',
+        borderBottom: `1px solid ${color('--surface-border')}`,
+        borderRadius: '0',
+        boxShadow: 'none',
+      },
+      '.Input': { backgroundColor: color('--surface-muted'), boxShadow: 'none' },
+      '.Input:focus': { outline: `2px solid ${color('--brand-accent-text')}` },
     },
   };
 }
@@ -132,12 +147,19 @@ function EuroInput(props: InputProps) {
   );
 }
 
+export interface TopupVerification {
+  amount?: number;
+  status: 'PENDING' | 'PROCESSING';
+  startSeparate: () => void;
+}
+
 interface AmountProps {
+  verification?: TopupVerification;
   balance: number;
-  start: (amount: number) => Promise<Payment>;
+  start?: (amount: number) => Promise<Payment>;
   refresh: () => Promise<void>;
 }
-export function AmountForm({ balance, start, refresh }: AmountProps) {
+export function AmountForm({ balance, start, refresh, verification }: AmountProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
   const [payment, setPayment] = useState<Payment>();
   const [problem, setProblem] = useState<ReturnType<typeof depositError>>();
@@ -146,8 +168,8 @@ export function AmountForm({ balance, start, refresh }: AmountProps) {
   const submit = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
   const debt = Math.max(0, -balance);
-  const initial = debt || 2000;
-  const decimal = formatMoneyParts(initial, i18n.language).decimal;
+  const initial = verification ? verification.amount : debt || 2000;
+  const decimal = formatMoneyParts(0, i18n.language).decimal;
   const asInput = (value: number) => (value / 100).toFixed(2).replace('.', decimal);
   const {
     register,
@@ -157,7 +179,7 @@ export function AmountForm({ balance, start, refresh }: AmountProps) {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(schema),
-    values: { amount: asInput(initial) },
+    values: { amount: initial === undefined ? '' : asInput(initial) },
     resetOptions: { keepDirtyValues: true },
   });
   const raw = useWatch({ control, name: 'amount' });
@@ -165,7 +187,7 @@ export function AmountForm({ balance, start, refresh }: AmountProps) {
   const after = amount === undefined ? undefined : balance + amount;
   const send = async ({ amount }: { amount: string }) => {
     const value = cents(amount);
-    if (!value || submitting.current || payment || problem) return;
+    if (!start || verification || !value || submitting.current || payment || problem) return;
     submitting.current = true;
     setProblem(undefined);
     try {
@@ -178,67 +200,64 @@ export function AmountForm({ balance, start, refresh }: AmountProps) {
   };
   if (problem === 'unknown') {
     return (
-      <div className="grid gap-3 border-t border-border pt-5">
-        <p role="status" className="text-sm">
-          {t(checked ? 'support' : 'unknown')}
-        </p>
-        <Button
-          size="lg"
-          disabled={checking}
-          aria-busy={checking}
-          onClick={async () => {
-            setChecking(true);
-            try {
-              await refresh();
-            } finally {
-              setChecking(false);
-              setChecked(true);
-            }
-          }}
-        >
-          {t(checking ? 'checking' : 'checkActivity')}
-        </Button>
-        <Button
-          variant="ghost"
-          disabled={checking}
-          onClick={() => {
-            setProblem(undefined);
-            setChecked(false);
-          }}
-        >
-          {t('separate')}
-        </Button>
-      </div>
+      <BalanceRecovery
+        title={t('unconfirmed')}
+        detail={t(checked ? 'support' : 'unknown')}
+        busy={checking}
+        action={t(checking ? 'checking' : 'checkActivity')}
+        onCheck={async () => {
+          setChecking(true);
+          try {
+            await refresh();
+          } finally {
+            setChecking(false);
+            setChecked(true);
+          }
+        }}
+        onSeparate={() => { setProblem(undefined); setChecked(false); }}
+      />
     );
   }
+  const error = errors.amount || (raw && !amount) ? t('invalid') : problem ? t(problem) : undefined;
   return (
-    <form onSubmit={(event) => handleSubmit(send)(event)} className="border-t border-border pt-5">
-      <fieldset disabled={isSubmitting || !!payment} className="relative grid min-w-0 gap-4">
+    <form onSubmit={(event) => handleSubmit(send)(event)} className="grid min-w-0">
+      <fieldset disabled={isSubmitting || !!payment} className="relative flex min-w-0 flex-col gap-2">
         <FormField
           id="topup-amount"
           label={t('amount')}
+          labelAction={verification && (
+            <button type="button" className="text-xs leading-none text-muted-foreground underline underline-offset-2" onClick={verification.startSeparate}>
+              {t('separate')}
+            </button>
+          )}
           className="gap-2"
-          error={errors.amount || (raw && !amount) ? t('invalid') : problem ? t(problem) : undefined}
-          description={
+          error={error}
+          description={!error && (
             <span className="flex flex-wrap justify-between gap-1 pt-1 text-sm" aria-live="polite">
-              <span>{t('after')}</span>
+              <span>{t(verification ? 'confirmed' : 'after')}</span>
               {after !== undefined && Number.isSafeInteger(after) && !problem ? (
-                <Money className="font-medium" cents={after} locale={i18n.language} />
+                <Money
+                  className="font-medium"
+                  data-testid={verification ? 'balance' : undefined}
+                  cents={verification ? balance : after}
+                  locale={i18n.language}
+                />
               ) : (
                 <span>-</span>
               )}
             </span>
-          }
+          )}
         >
           <EuroInput
             inputMode="decimal"
-            placeholder={asInput(0)}
+            disabled={!!verification}
+            placeholder={verification ? '—' : asInput(0)}
             autoComplete="off"
             onFocus={(event) => event.currentTarget.select()}
             {...register('amount', { onChange: () => setProblem(undefined) })}
           />
         </FormField>
-        {debt > 0 && amount !== debt ? (
+        {!verification && debt > 0 && amount !== debt ? (
           <Button
             variant="link"
             className="absolute -top-3 right-0 min-h-10 text-foreground"
@@ -250,15 +269,23 @@ export function AmountForm({ balance, start, refresh }: AmountProps) {
             {t('debt')}
           </Button>
         ) : null}
-        <Button
-          ref={submit}
-          type="submit"
-          size="lg"
-          disabled={!amount || isSubmitting || !!problem}
-          aria-busy={isSubmitting}
-        >
-          {isSubmitting ? t('starting') : t('topup')}
-        </Button>
+        <div role={verification ? 'status' : undefined} className="mt-auto grid">
+          <Button
+            ref={submit}
+            type="submit"
+            size="lg"
+            disabled={!!verification || !amount || isSubmitting || !!problem}
+            className={verification ? 'disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100' : undefined}
+            aria-busy={isSubmitting || !!verification}
+          >
+            {verification ? (
+              <span className="inline-flex items-center gap-2">
+                <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                {t(verification.status)}
+              </span>
+            ) : isSubmitting ? t('starting') : t('topup')}
+          </Button>
+        </div>
       </fieldset>
       {payment ? (
         <PaymentDialog payment={payment} focus={() => submit.current?.focus()} close={() => setPayment(undefined)} />
@@ -267,19 +294,18 @@ export function AmountForm({ balance, start, refresh }: AmountProps) {
   );
 }
 
-export function Checkout({ id, balance, refresh }: { id: number; balance: number; refresh: () => Promise<void> }) {
+export function Checkout({ id, balance, refresh, verification }: Pick<AmountProps, 'balance' | 'refresh' | 'verification'> & { id: number }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
   const mode = useColorMode();
   const config = useStripeConfig();
   const deposit = useCreateDeposit(id);
+  if (verification) {
+    return <AmountForm key="receipt" balance={balance} verification={verification} refresh={refresh} />;
+  }
   if (config.isPending) return null;
   if (config.isError || !validConfig(config.data, window.location.origin))
     return (
-      <Alert variant="warning" title={t('unavailable')}>
-        <Button variant="outline" onClick={() => config.refetch()}>
-          {t('retry')}
-        </Button>
-      </Alert>
+      <BalanceRecovery title={t('unavailable')} action={t('retry')} busy={config.isFetching} onCheck={() => config.refetch()} />
     );
   async function start(amount: number, { publicKey, returnUrl }: StripePublicKeyResponse) {
     try {
@@ -294,7 +320,7 @@ export function Checkout({ id, balance, refresh }: { id: number; balance: number
         stripe,
         elements: stripe.elements({
           clientSecret: result.clientSecret,
-          appearance: mode === 'dark' ? darkPaymentAppearance() : undefined,
+          appearance: paymentAppearance(mode),
         }),
         amount,
         returnUrl: url.href,
