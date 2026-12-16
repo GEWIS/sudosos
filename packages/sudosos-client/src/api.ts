@@ -5839,6 +5839,18 @@ export interface TransferResponse {
      * @memberof TransferResponse
      */
     'sellerPayout'?: SellerPayoutResponse;
+    /**
+     * 
+     * @type {BaseInvoiceResponse}
+     * @memberof TransferResponse
+     */
+    'creditInvoice'?: BaseInvoiceResponse;
+    /**
+     * 
+     * @type {TransferTerminalPaymentResponse}
+     * @memberof TransferResponse
+     */
+    'terminalPayment'?: TransferTerminalPaymentResponse;
 }
 /**
  * 
@@ -5911,6 +5923,12 @@ export interface TransferSummaryResponse {
      * @type {TransferAggregateResponse}
      * @memberof TransferSummaryResponse
      */
+    'terminalPayments': TransferAggregateResponse;
+    /**
+     * 
+     * @type {TransferAggregateResponse}
+     * @memberof TransferSummaryResponse
+     */
     'manualCreations': TransferAggregateResponse;
     /**
      * 
@@ -5918,6 +5936,25 @@ export interface TransferSummaryResponse {
      * @memberof TransferSummaryResponse
      */
     'manualDeletions': TransferAggregateResponse;
+}
+/**
+ * 
+ * @export
+ * @interface TransferTerminalPaymentResponse
+ */
+export interface TransferTerminalPaymentResponse {
+    /**
+     * ID of the terminal payment
+     * @type {number}
+     * @memberof TransferTerminalPaymentResponse
+     */
+    'id': number;
+    /**
+     * ID of the transaction that was paid, if any
+     * @type {number}
+     * @memberof TransferTerminalPaymentResponse
+     */
+    'transactionId'?: number;
 }
 /**
  * API Request for updating a `container` entity.
@@ -22625,7 +22662,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, inactiveAdministrativeCost, manualCreation, manualDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -22732,7 +22769,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, inactiveAdministrativeCost
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22919,7 +22956,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, inactiveAdministrativeCost, manualCreation, manualDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -22951,7 +22988,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, inactiveAdministrativeCost
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -23136,7 +23173,7 @@ export interface TransfersApiGetAllTransfersRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost, manualCreation, manualDeletion
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, inactiveAdministrativeCost, manualCreation, manualDeletion
      * @type {string}
      * @memberof TransfersApiGetAllTransfers
      */
@@ -23206,7 +23243,7 @@ export interface TransfersApiGetTransferAggregateRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, inactiveAdministrativeCost
      * @type {string}
      * @memberof TransfersApiGetTransferAggregate
      */

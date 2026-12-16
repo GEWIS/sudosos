@@ -66,6 +66,7 @@ export enum TransferCategory {
   WAIVED_FINES = 'waivedFines',
   WRITE_OFF = 'writeOff',
   INACTIVE_ADMINISTRATIVE_COST = 'inactiveAdministrativeCost',
+  TERMINAL_PAYMENT = 'terminalPayment',
   /**
    * Orphaned transfer with no entity attached where fromId IS NULL — money entering the system
    * without a linked deposit, invoice, etc.
@@ -94,6 +95,7 @@ export interface TransferSummaryResult {
   waivedFines: TransferAggregateResult;
   writeOffs: TransferAggregateResult;
   inactiveAdministrativeCosts: TransferAggregateResult;
+  terminalPayments: TransferAggregateResult;
   manualCreations: TransferAggregateResult;
   manualDeletions: TransferAggregateResult;
 }
@@ -164,6 +166,11 @@ export default class TransferService extends WithManager {
       inactiveAdministrativeCost: transfer.inactiveAdministrativeCost ? transfer.inactiveAdministrativeCost.toBaseResponse() : null,
       sellerPayout: transfer.sellerPayout ? SellerPayoutService.asSellerPayoutResponse(transfer.sellerPayout) : null,
       vat: transfer.vat ? parseVatGroupToResponse(transfer.vat) : null,
+      creditInvoice: transfer.creditInvoice ? InvoiceService.asBaseInvoiceResponse(transfer.creditInvoice) : null,
+      terminalPayment: transfer.terminalPayment ? {
+        id: transfer.terminalPayment.id,
+        transactionId: transfer.terminalPayment.finalTransaction?.id ?? null,
+      } : null,
     };
   }
 
@@ -274,6 +281,8 @@ export default class TransferService extends WithManager {
         fine: { userFineGroup: { user: true } },
         waivedFines: { fines: { userFineGroup: true } },
         inactiveAdministrativeCost: {  transfer: true  },
+        creditInvoice: { invoiceStatus: true, transfer: true },
+        terminalPayment: { finalTransaction: true },
       },
       take,
       skip,
@@ -296,6 +305,7 @@ export default class TransferService extends WithManager {
     [TransferCategory.WAIVED_FINES]: 'waivedFines',
     [TransferCategory.WRITE_OFF]: 'writeOff',
     [TransferCategory.INACTIVE_ADMINISTRATIVE_COST]: 'inactiveAdministrativeCost',
+    [TransferCategory.TERMINAL_PAYMENT]: 'terminalPayment',
   };
 
   private static applyCategoryFilter(
@@ -387,7 +397,7 @@ export default class TransferService extends WithManager {
    * @param filters - Optional filters (fromId, toId, fromDate, tillDate)
    */
   public async getTransferSummary(filters: Omit<TransferAggregateFilterParameters, 'category'> = {}): Promise<TransferSummaryResult> {
-    const [total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, manualCreations, manualDeletions] = await Promise.all([
+    const [total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, manualCreations, manualDeletions] = await Promise.all([
       this.getTransferAggregate(filters),
       this.getTransferAggregate({ ...filters, category: TransferCategory.DEPOSIT }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.PAYOUT_REQUEST }),
@@ -398,11 +408,12 @@ export default class TransferService extends WithManager {
       this.getTransferAggregate({ ...filters, category: TransferCategory.WAIVED_FINES }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.WRITE_OFF }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.INACTIVE_ADMINISTRATIVE_COST }),
+      this.getTransferAggregate({ ...filters, category: TransferCategory.TERMINAL_PAYMENT }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_CREATION }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_DELETION }),
     ]);
 
-    return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, manualCreations, manualDeletions };
+    return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, manualCreations, manualDeletions };
   }
 
   /**
@@ -425,6 +436,7 @@ export default class TransferService extends WithManager {
         fine: true,
         writeOff: true,
         waivedFines: true,
+        terminalPayment: true,
         inactiveAdministrativeCost: true,
       },
     });
@@ -433,7 +445,7 @@ export default class TransferService extends WithManager {
       throw new Error('Transfer not found');
     }
 
-    if (transfer.payoutRequest || transfer.sellerPayout || transfer.deposit || transfer.invoice || transfer.creditInvoice || transfer.fine || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
+    if (transfer.terminalPayment || transfer.payoutRequest || transfer.sellerPayout || transfer.deposit || transfer.invoice || transfer.creditInvoice || transfer.fine || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
       throw new Error('Cannot delete transfer because it is referenced by another entity');
     }
 

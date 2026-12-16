@@ -23,7 +23,8 @@ import bodyParser from 'body-parser';
 import { expect } from 'chai';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull } from 'typeorm';
+import { AppDataSource } from '../../../src/database/database';
 import TransferRequest from '../../../src/controller/request/transfer-request';
 import Database from '../../../src/database/database';
 import Transfer from '../../../src/entity/transactions/transfer';
@@ -41,11 +42,17 @@ import {
   PointOfSaleSeeder,
   ProductSeeder,
   SellerPayoutSeeder,
+  TerminalPaymentSeeder,
   TransactionSeeder, TransferSeeder,
   UserSeeder,
   VatGroupSeeder,
 } from '../../seed';
 import sinon from 'sinon';
+import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
+import TerminalPayment, { TerminalPaymentState } from '../../../src/entity/transactions/terminal/terminal-payment';
+import TerminalPaymentService from '../../../src/service/terminal-payment-service';
+import InvoiceService from '../../../src/service/invoice-service';
+import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 
 describe('TransferService', async (): Promise<void> => {
@@ -57,6 +64,7 @@ describe('TransferService', async (): Promise<void> => {
     transfers: Transfer[],
     sellerPayouts: SellerPayout[],
     vatGroups: VatGroup[],
+    pointOfSaleRevisions: PointOfSaleRevision[],
   };
   beforeAll(async () => {
     const connection = await Database.initialize();
@@ -99,6 +107,7 @@ describe('TransferService', async (): Promise<void> => {
       users: users2,
       sellerPayouts,
       vatGroups,
+      pointOfSaleRevisions,
       transfers: transfers2.concat(fineTransfers),
     };
   });
@@ -739,7 +748,7 @@ describe('TransferService', async (): Promise<void> => {
       expect(summary).to.have.all.keys([
         'total', 'deposits', 'payoutRequests', 'sellerPayouts',
         'invoices', 'creditInvoices', 'fines', 'waivedFines',
-        'writeOffs', 'inactiveAdministrativeCosts', 'manualCreations', 'manualDeletions',
+        'writeOffs', 'inactiveAdministrativeCosts', 'terminalPayments', 'manualCreations', 'manualDeletions',
       ]);
     });
 
@@ -842,6 +851,70 @@ describe('TransferService', async (): Promise<void> => {
       await TransferService.invalidateBalanceCaches(transfer);
 
       expect(clearStub).to.not.have.been.called;
+    });
+  });
+
+  describe('transfer links to what they pay for', async () => {
+    let terminalPayment: TerminalPayment;
+
+    beforeAll(async () => {
+      const { terminalPayments } = await new TerminalPaymentSeeder()
+        .seed(ctx.users.slice(0, 1), ctx.pointOfSaleRevisions, []);
+      const tp = terminalPayments.find((t) => t.getState() === TerminalPaymentState.PROCESSING)!;
+      tp.stripePaymentIntent.terminalPayment = tp;
+      terminalPayment = await new TerminalPaymentService().handleTerminalPaymentSuccess(tp.stripePaymentIntent);
+    });
+
+    it('getTransfers returns creditInvoice for an invoice reversal', async () => {
+      const invoice = await Invoice.findOne({
+        where: { creditTransfer: IsNull() },
+        relations: { to: true, transfer: true, invoiceStatus: true },
+      });
+      if (!invoice || InvoiceService.isState(invoice, InvoiceState.DELETED)) throw new Error('no usable invoice');
+      const deleted = await AppDataSource.manager.transaction(async (manager) => {
+        return new InvoiceService(manager).deleteInvoice(invoice.id, invoice.to.id);
+      });
+
+      const [entities] = await new TransferService().getTransfers({}, {}, invoice.to);
+      const records = entities.map((t) => TransferService.asTransferResponse(t));
+      const reversal = records.find((r) => r.id === deleted!.creditTransfer.id)!;
+      expect(reversal.creditInvoice!.id).to.equal(invoice.id);
+      const original = records.find((r) => r.id === invoice.transfer.id)!;
+      expect(original.creditInvoice).to.be.null;
+    });
+
+    it('getTransfers returns the terminal payment and its transaction', async () => {
+      const [entities] = await new TransferService().getTransfers({ id: terminalPayment.transfer!.id });
+      const records = entities.map((t) => TransferService.asTransferResponse(t));
+      expect(records).to.have.length(1);
+      expect(records[0].terminalPayment!.id).to.equal(terminalPayment.id);
+      expect(records[0].terminalPayment!.transactionId).to.equal(terminalPayment.finalTransaction!.id);
+      expect(records[0].creditInvoice).to.be.null;
+    });
+
+    it('manual creation aggregate excludes terminal credits', async () => {
+      const { toId, createdAt } = terminalPayment.transfer!;
+      const filters = { toId, fromDate: new Date(createdAt.getTime() - 1000) };
+      const manual = await new TransferService().getTransferAggregate({
+        ...filters, category: TransferCategory.MANUAL_CREATION,
+      });
+      const terminal = await new TransferService().getTransferAggregate({
+        ...filters, category: TransferCategory.TERMINAL_PAYMENT,
+      });
+      expect(manual.count).to.equal(0);
+      expect(terminal.count).to.equal(1);
+      const summary = await new TransferService().getTransferSummary(filters);
+      expect(summary.terminalPayments.count).to.equal(terminal.count);
+      const { total, ...categories } = summary;
+      expect(Object.values(categories).reduce((sum, item) => sum + item.count, 0)).to.equal(total.count);
+      expect(Object.values(categories).reduce((sum, item) => sum + item.total.getAmount(), 0)).to.equal(total.total.getAmount());
+    });
+
+    it('preserves the credit and terminal payment on attempted manual deletion', async () => {
+      const transferId = terminalPayment.transfer!.id;
+      await expect(new TransferService().deleteTransfer(transferId)).to.be.rejectedWith('referenced by another entity');
+      const saved = await TerminalPayment.findOneByOrFail({ id: terminalPayment.id });
+      expect(saved.transfer!.id).to.equal(transferId);
     });
   });
 });

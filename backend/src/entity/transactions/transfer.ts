@@ -86,6 +86,7 @@ import UserFineGroup from '../fine/userFineGroup';
 import VatGroup from '../vat-group';
 import WriteOff from './write-off';
 import InactiveAdministrativeCost from './inactive-administrative-cost';
+import TerminalPayment from './terminal/terminal-payment';
 
 /**
  * TypeORM entity for the `transfer` table. A single money movement on or off SudoSOS; one of
@@ -163,4 +164,7 @@ export default class Transfer extends BaseEntity {
 
   @OneToOne(() => SellerPayout, (s) => s.transfer, { nullable: true })
   public sellerPayout: SellerPayout | null;
+
+  @OneToOne(() => TerminalPayment, (t) => t.transfer, { nullable: true })
+  public terminalPayment: TerminalPayment | null;
 }
