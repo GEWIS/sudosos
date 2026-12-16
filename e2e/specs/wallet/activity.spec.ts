@@ -132,6 +132,31 @@ test('S2 pages of 20 with back, next and past the end', async ({ activity: a, pa
   await a.link('Go to the first page').click();
   await expect(page).toHaveURL(/[?&]page=1/);
   await expectRow(a, 0, ordered[0]!);
+
+  await page.context().addCookies([{ name: 'sudosos_locale', value: 'nl', url: page.url() }]);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await a.openActivity('?page=3');
+  const history = page.getByRole('region', { name: 'Rekeninggeschiedenis' });
+  const pager = history.getByRole('navigation', { name: "Pagina's" });
+  const previous = pager.getByRole('button', { name: 'Vorige' });
+  const next = pager.getByRole('button', { name: 'Volgende' });
+  await expect(pager.getByText('Pagina 3 van 3')).toBeVisible();
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(page).toHaveURL(/[?&]page=2/);
+  const status = pager.getByText('Pagina 2 van 3');
+  await expect(status).toBeVisible();
+
+  const inset = (await history.boundingBox())!;
+  for (const control of [previous, status, next]) {
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(inset.x);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(inset.x + inset.width);
+  }
+  expect(await page.locator('html').evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  await next.click();
+  await expect(page).toHaveURL(/[?&]page=3/);
+  await expect(pager.getByText('Pagina 3 van 3')).toBeVisible();
 });
 
 test('S3 every reachable kind has its own label and sign', async ({ activity: a }) => {
