@@ -109,7 +109,7 @@ The deployment of SudoSOS at GEWIS is done via Kubernetes. You can see the files
 
 Wallet and backoffice changes merged into `next` trigger a build of the test beta image. The build reads the public `VITE_APP_TREASURER_EMAIL` from the existing `ENV_FILE_DEVELOPMENT` configuration. It tags the image as `registry.net.gewis.nl/sudosos/wallet:trial-<git-tree-id>`. A missing or invalid address fails publication.
 
-After the image is published, update the [test deployment overlay](https://github.com/GEWIS/abc-deployments/tree/main/sudosos/overlays/test) to the published image. Enable beta in your profile to save the preference on your account. The wallet profile and **Return to classic SudoSOS** footer action save your choice before switching the browser. When signed out, the footer switches only that browser.
+After publication, the workflow pins the published digest in the [test deployment overlay](https://github.com/GEWIS/abc-deployments/tree/main/sudosos/overlays/test). Flux rolls it out to the test beta frontend. Enable beta in your profile to save the preference on your account. The wallet profile and **Return to classic SudoSOS** footer action save your choice before switching the browser. When signed out, the footer switches only that browser.
 
 ### Wallet purchase reports
 
