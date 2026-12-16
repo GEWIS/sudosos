@@ -1,28 +1,77 @@
-import { expect, within } from 'storybook/test';
-import { ACCOUNT_ID, json, money, transfer, transferEntry } from '../detail.fixtures';
-import { fineDescription, fineTransfer, invoice } from './charges.fixtures';
+import { expect, userEvent, within } from 'storybook/test';
+import { json, money, transfer, transferEntry } from '../detail.fixtures';
+import {
+  fineDescription,
+  fineTransfer,
+  finesWaivedTransfer,
+  inactivityFeeTransfer,
+  INVOICE_TRANSFER_ID,
+  invoiceCreditTransfer,
+  invoiceTransfer,
+  longInvoiceDescription,
+  waivedFines,
+  writeOffTransfer,
+} from './charges.fixtures';
 import { detailMeta, type DetailMeta, expectAmountOnRight, i18n, renderDialog, type Story, type StoryParameters, transferStory } from '../story-kit';
 
 const meta: DetailMeta = { ...detailMeta, title: 'Ledger/Entry detail/Charges' };
 export default meta;
 
-export const Invoice: Story = transferStory(
-  'invoice shows reference and description',
-  transfer(106, { invoice: invoice('SENT') }),
-  ['INV-12', 'Annual invoice'],
-  ['Reversed'],
+type Canvas = ReturnType<typeof within>;
+
+function expectSection(canvas: Canvas, label: string, value: string | RegExp) {
+  const term = canvas.getByText(label, { selector: 'dt' });
+  expect(term).toBeVisible();
+  expect(term.nextElementSibling).toHaveTextContent(value);
+}
+
+export const Invoice: Story = {
+  ...transferStory(
+    'invoice shows its reference and description and says why it was credited',
+    invoiceTransfer(INVOICE_TRANSFER_ID, 'SENT'),
+    ['INV-12', 'Annual invoice', 'The purchases on this invoice are paid by bank transfer, so their total was added to your balance.'],
+    ['Reversed', 'Internal note nobody should see', 'Invoice Transfer'],
+  ),
+};
+
+export const InvoiceReversed: Story = {
+  name: 'a reversed invoice says so and points to the reversal entry',
+  args: { entryKey: `transfer-${INVOICE_TRANSFER_ID}`, entry: transferEntry(invoiceTransfer(INVOICE_TRANSFER_ID, 'DELETED')) },
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    const canvas = within(canvasElement);
+    expectSection(canvas, 'Status', /^Reversed\s*This invoice was cancelled\./);
+    expect(canvas.getByText(/separate “Invoice INV-12 reversed” entry/)).toBeVisible();
+    expectAmountOnRight(canvas);
+  },
+};
+
+export const InvoiceWithLongDescription: Story = transferStory(
+  'a long invoice description wraps in full',
+  invoiceTransfer(INVOICE_TRANSFER_ID, 'SENT', longInvoiceDescription),
+  [longInvoiceDescription],
 );
 
-export const InvoiceReversed: Story = transferStory(
-  'deleted invoice is marked reversed',
-  transfer(107, { invoice: invoice('DELETED') }),
-  ['INV-12', 'Reversed'],
-);
+export const InvoiceCredit: Story = {
+  name: 'invoice credit says which invoice it reverses and opens it',
+  args: { entryKey: 'transfer-108', entry: transferEntry(invoiceCreditTransfer(108)) },
+  play: async ({ canvasElement, args }) => {
+    await i18n.changeLanguage('en');
+    const canvas = within(canvasElement);
+    expect(canvas.getByText('The invoice was cancelled, so the amount it had added to your balance was taken off again.')).toBeVisible();
+    expectSection(canvas, 'Description', 'Annual invoice');
+    expect(canvas.queryByText('Deletion of Invoice')).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Reverses invoice INV-12' }));
+    expect(args.onOpenEntry).toHaveBeenCalledWith(`transfer-${INVOICE_TRANSFER_ID}`);
+    expectAmountOnRight(canvas);
+  },
+};
 
-export const InvoiceCredit: Story = transferStory(
-  'invoice credit says which invoice it reverses',
-  transfer(108, { to: undefined, from: { id: ACCOUNT_ID } as never, creditInvoice: invoice('DELETED') }),
+export const InvoiceCreditWithoutLink: Story = transferStory(
+  'invoice credit without the invoice transfer names the invoice as text',
+  transfer(109, { to: undefined, from: { id: 7 } as never, creditInvoice: { reference: 'INV-12', description: '' } as never }),
   ['Reverses invoice INV-12'],
+  ['Description'],
 );
 
 const fineRule =
@@ -90,26 +139,65 @@ export const FineWithoutOptionalData: Story = {
   },
 };
 
-export const FinesWaived: Story = transferStory(
-  'waived fines show the credited amount and say what it was',
-  transfer(111, { waivedFines: { fines: [] } }),
-  ['Fines waived', 'The organisation waived your fines, in full or in part. This amount was added back to your balance.'],
-  ['Waived amount'],
+export const FinesWaived: Story = {
+  name: 'waived fines say they were waived in full and list the fines they cover',
+  args: { entryKey: 'transfer-111', entry: transferEntry(finesWaivedTransfer(111)) },
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    const canvas = within(canvasElement);
+    expect(canvas.getByText('The organisation waived these fines in full. This amount was added back to your balance.')).toBeVisible();
+    expect(canvas.getByText('Waived on')).toBeVisible();
+    const fines = within(canvas.getByRole('list'));
+    expect(fines.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Fine of Nov 2, 2026, 10:00 AM€\u00a0−5.00',
+      'Fine of Dec 1, 2026, 10:00 AM€\u00a0−5.00',
+    ]);
+    expect(canvas.getByTestId('detail-amount').dataset['cents']).toBe('1000');
+    expect(canvas.queryByText('Waived amount')).toBeNull();
+    expect(canvas.queryByText('Waived fines')).toBeNull();
+    expectAmountOnRight(canvas);
+  },
+};
+
+export const FinesWaivedInPart: Story = transferStory(
+  'a partial waiver says part of the fines was waived',
+  finesWaivedTransfer(114, { waivedFines: waivedFines([500, '2026-11-02T09:00:00Z'], [800, '2026-12-01T09:00:00Z']) }),
+  ['The organisation waived part of these fines. This amount was added back to your balance.'],
+  [],
   1000,
 );
 
-export const InactivityFee: Story = transferStory(
-  'inactivity fee explains itself in one sentence',
-  transfer(112, {
-    to: undefined,
-    from: { id: ACCOUNT_ID } as never,
-    inactiveAdministrativeCost: { id: 1 } as never,
-  }),
-  ['This fee was charged because the account was inactive.'],
+export const FinesWaivedWithoutFines: Story = transferStory(
+  'a waiver without its fines still explains itself',
+  transfer(115, { waivedFines: { fines: [] } }),
+  ['The organisation waived your fines, in full or in part. This amount was added back to your balance.'],
+  ['For these fines'],
+  1000,
 );
 
-export const WriteOff: Story = transferStory(
-  'write-off explains itself in one sentence',
-  transfer(113, { writeOff: { id: 1 } as never }),
-  ['Your outstanding balance was written off by the organisation.'],
-);
+export const InactivityFee: Story = {
+  name: 'inactivity fee explains the three-year rule and how to avoid it',
+  args: { entryKey: 'transfer-112', entry: transferEntry(inactivityFeeTransfer(112)) },
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    const canvas = within(canvasElement);
+    expect(canvas.getByText('Charged on')).toBeVisible();
+    expectSection(canvas, 'Why', /no purchases or top-ups for three years.*never puts you in debt\.$/);
+    expectSection(canvas, 'Avoid this fee', 'Make a purchase or top up at least once every three years.');
+    expect(canvas.queryByText(/InactiveAdministrativeCost/)).toBeNull();
+    expectAmountOnRight(canvas);
+  },
+};
+
+export const WriteOff: Story = {
+  name: 'write-off says the debt was cleared and the account closed',
+  args: { entryKey: 'transfer-113', entry: transferEntry(writeOffTransfer(113)) },
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    const canvas = within(canvasElement);
+    expect(canvas.getByText('Written off on')).toBeVisible();
+    expectSection(canvas, 'What happened', /^The organisation wrote off the debt on this account\./);
+    expect(canvas.queryByText('Write off')).toBeNull();
+    expectAmountOnRight(canvas);
+  },
+};
