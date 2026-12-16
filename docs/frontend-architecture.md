@@ -147,7 +147,7 @@ Derived directly from the 37 backend controllers (`backend/src/controller/*`) an
 3. **`w0-harness`:** Build core Scenario CLI commands in `backend/cli/` (Stop 16: arrange users, balances, POS, containers/products, payment requests, invoices, fines via backend services) + `e2e/` Playwright runner (`pnpm verify`) with backend assertion fixtures and proof output.
 4. **`w0-golden-slice`:** Deliver `wallet/balance-and-topup` end-to-end (approved spec, API hooks, pure logic, hooks, Playwright spec + proof) as the spotless reference every contributor and agent copies.
 
-### Wave 1: `apps/wallet` (`public` + `pre-tos` + `own` scopes, port 5273, 6 slices)
+### Wave 1: `apps/wallet` (`public` + `pre-tos` + `own` scopes, port 5273, 7 slices)
 First cutover target. Covers everything a member or external account holder does for themselves, with zero backoffice or POS weight.
 
 | Slice | Domain & user jobs | Backend controllers |
@@ -157,7 +157,8 @@ First cutover target. Covers everything a member or external account holder does
 | `wallet/balance-and-topup` | Current balance, Stripe top-up (allowing `active: false` accounts), view/create/cancel own `PaymentRequest` links, recent activity preview. | `balance`, `stripe`, `payment-request` (`own`) |
 | `wallet/activity` | Full personal ledger (own purchases & transfers, URL search-param pagination/filters, entry detail) on the shared `@sudosos/ledger` package. | `user` (`/financialmutations`), `transaction` (`own`), `transfer` (`own`) |
 | `wallet/payouts` | Request or cancel own balance payout to a bank account. | `payout-request` (`own`) |
-| `wallet/account` | Profile info, PIN & password changes, notification preferences, theme/locale, feature-flagged Wrapped. | `user` (`own`), `authentication-secure`, `member-authentication-secure`, `user-notification-preference`, `server-settings` |
+| `wallet/profile` | Profile info, PIN & password changes, card unlink, email preferences, data-processing consent, colour theme. See [specs/wallet/profile.md](../specs/wallet/profile.md). | `user` (`own`), `user-notification-preference` |
+| `wallet/wrapped` | Feature-flagged SudoSOS Wrapped. | `user` (`/wrapped`), `server-settings` |
 
 ### Wave 2: `apps/pos` (`POINT_OF_SALE` scope, port 5274, 3 slices)
 
