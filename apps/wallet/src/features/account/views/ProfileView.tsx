@@ -1,8 +1,8 @@
 import { useSession } from '@sudosos/api';
-import { Button, Card, CardContent, PageHeader } from '@sudosos/ui';
+import { Card, CardContent, PageHeader } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
+import { BetaPreferenceButton } from '../../../components/BetaPreferenceButton';
 
-/** Read-only profile from the session. The `wallet/account` slice adds editing and settings. */
 export function ProfileView() {
   const { t } = useTranslation();
   const { user } = useSession();
@@ -31,11 +31,12 @@ export function ProfileView() {
               <div className="contents">
                 <dt className="self-center text-sm text-muted-foreground">{t('account.version')}</dt>
                 <dd>
-                  <Button asChild variant="outline">
-                    <a href={betaEnabled ? '/disable-beta' : '/enable-beta'}>
-                      {betaEnabled ? t('account.disableBeta') : t('account.enableBeta')}
-                    </a>
-                  </Button>
+                  <BetaPreferenceButton
+                    key={user.id}
+                    userId={user.id}
+                    enabled={!betaEnabled}
+                    label={betaEnabled ? t('account.disableBeta') : t('account.enableBeta')}
+                  />
                 </dd>
               </div>
             )}

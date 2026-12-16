@@ -94,6 +94,7 @@ export {
   type StoredToken,
   type TokenKey,
 } from './token';
+export { useSaveBetaPreference } from './domains/settings';
 export { useBalance } from './domains/balance';
 export {
   LEDGER_PAGE_SIZE,
