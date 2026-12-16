@@ -185,7 +185,7 @@ export function LedgerEntryDetail({
   const query = transactionId !== undefined ? transactionQuery : transferQuery;
 
   const heading = (label: string) => (
-    <Title className="min-w-0 pr-9 text-xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-2xl">{label}</Title>
+    <Title className="min-w-0 pr-10 text-xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-2xl">{label}</Title>
   );
   const notFound = () => <div role="status">{heading(t('detail.notFound'))}</div>;
 

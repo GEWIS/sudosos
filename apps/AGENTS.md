@@ -39,6 +39,10 @@ pnpm --filter @sudosos/ui storybook
 - Client state: TanStack Router search params for table filters/pagination; small Context hooks for session/POS cart/terminal FSM. No store libraries.
 - Storybook: mandatory for `@sudosos/ui` primitives and complex stateful widgets, not thin CRUD views. Every view that loads data has a story for each state (loading, empty, failed, loaded) and a test that loading and loaded have the same size, so the swap doesn't move the page ([design charter](../docs/design/DESIGN.md#make-state-changes-clear)).
 
+## Ledger entry details
+
+Each entry kind's detail lives in `packages/ledger/src/components/detail/`, in the folder of its kind group: `purchases/`, `payments/` or `charges/`. A group owns its folder, including its locale files, stories and gallery; the shell, frame and shared parts sit beside them. See [Entry detail frame](../specs/wallet/activity.md#entry-detail-frame) before changing any of them.
+
 ## No code comments
 
 `sudosos/no-comments` rejects every comment in `apps/`, `packages/` and `e2e/`, and it cannot be disabled. Only tool directives pass: `eslint-disable` with a reason, `@ts-expect-error` with a reason, `@vitest-environment` and triple-slash references. Plain JS files may also keep JSDoc type tags.

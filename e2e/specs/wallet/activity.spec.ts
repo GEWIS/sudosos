@@ -556,8 +556,9 @@ test('S6: a purchase entered by another member names who entered it', async ({ a
   await expectTextWrapsWithin(heading, dialog);
   await expectTextWrapsWithin(dialog.getByText(product, { exact: true }), dialog.getByRole('listitem'));
   const box = (await dialog.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(16);
-  expect(box.x + box.width).toBeLessThanOrEqual(304);
+  expect(box.x).toBe(0);
+  expect(box.width).toBe(320);
+  expect(box.y + box.height).toBeCloseTo(720, 0);
   expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
   const close = dialog.getByRole('button', { name: 'Sluiten' });
   expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
