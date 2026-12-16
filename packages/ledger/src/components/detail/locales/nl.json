@@ -1,0 +1,11 @@
+{
+  "loading": "Boeking laden",
+  "notFound": "Deze boeking bestaat niet meer of is niet van jou",
+  "error": "Deze boeking kon niet worden geladen",
+  "retry": "Opnieuw proberen",
+  "time": "Tijdstip",
+  "amount": "Bedrag",
+  "status": "Status",
+  "reference": "Referentie",
+  "description": "Omschrijving"
+}

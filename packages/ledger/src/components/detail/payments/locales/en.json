@@ -1,0 +1,11 @@
+{
+  "topUp": "This amount was added to your SudoSOS balance.",
+  "request": "Request",
+  "requestPaid": "Paid",
+  "paidOut": "Paid out",
+  "requestedAt": "Requested",
+  "period": "Period",
+  "periodRange": "{{from}} to {{till}}",
+  "from": "From",
+  "to": "To"
+}

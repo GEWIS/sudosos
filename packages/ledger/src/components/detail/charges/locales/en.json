@@ -1,0 +1,17 @@
+{
+  "reversed": "Reversed",
+  "invoiceReverses": "Reverses invoice {{reference}}",
+  "invoice": "Invoice",
+  "writeOff": "Your outstanding balance was written off by the organisation.",
+  "inactivityFee": "This fee was charged because the account was inactive.",
+  "finedOn": "Fined on",
+  "fineWhy": "Why",
+  "fineWhyText": "SudoSOS checks balances on set dates. You were €5 or more in debt on two checks in a row, so you got this fine. After the first check you got a warning by email. The bigger the debt, the bigger the fine.",
+  "fineDetails": "Details",
+  "fineZero": "Nothing was taken from your balance for this fine.",
+  "fineAvoid": "Avoid a fine",
+  "fineAvoidText": "Keep your balance above zero. You can top up at any time.",
+  "fineWaiver": "Waivers",
+  "fineWaiverText": "If the organisation waives your fines, you will see a separate “Fines waived” entry in your activity.",
+  "finesWaived": "The organisation waived your fines, in full or in part. This amount was added back to your balance."
+}

@@ -1,6 +1,6 @@
 import { apiClient, type TransferResponse } from '@sudosos/api';
 import type { BaseUserResponse, TransactionResponse } from '@sudosos/api';
-import { describeEntry, type LedgerEntry } from '../describe.pure';
+import { describeEntry, type LedgerEntry } from '../../describe.pure';
 
 export const ACCOUNT_ID = 7;
 export const AT = '2026-12-14T10:30:00Z';

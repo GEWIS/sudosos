@@ -1,0 +1,9 @@
+{
+  "products": "Products",
+  "enteredBy": "Entered by",
+  "total": "Total",
+  "quantity": "Quantity",
+  "paidFor": "Paid for purchase #{{id}}",
+  "purchase": "Purchase",
+  "payment": "Payment"
+}

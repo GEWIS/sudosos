@@ -1,0 +1,11 @@
+{
+  "topUp": "Dit bedrag is bijgeschreven op je SudoSOS-saldo.",
+  "request": "Verzoek",
+  "requestPaid": "Betaald",
+  "paidOut": "Uitbetaald",
+  "requestedAt": "Aangevraagd",
+  "period": "Periode",
+  "periodRange": "{{from}} tot {{till}}",
+  "from": "Van",
+  "to": "Naar"
+}

@@ -1,0 +1,9 @@
+{
+  "products": "Producten",
+  "enteredBy": "Ingevoerd door",
+  "total": "Totaal",
+  "quantity": "Aantal",
+  "paidFor": "Betaald voor aankoop #{{id}}",
+  "purchase": "Aankoop",
+  "payment": "Betaling"
+}
