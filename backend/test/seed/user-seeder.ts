@@ -201,12 +201,11 @@ export default class UserSeeder extends WithManager {
         firstName: 'Admin',
         lastName: 'SudoSOS',
         email: 'admin@sudosos.nl',
-        type: UserType.LOCAL_ADMIN,
+        type: UserType.MEMBER,
         active: true,
         ofAge: true,
         tosRequired: true,
         extensiveDataProcessing: true,
-        expiryDate: defaultExpiry(),
       }),
       Object.assign(new User(), {
         firstName: 'Local',
