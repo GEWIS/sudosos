@@ -43,6 +43,7 @@
     "error": "Could not load this entry",
     "retry": "Retry",
     "time": "Time",
+    "topUp": "This amount was added to your SudoSOS balance.",
     "products": "Products",
     "enteredBy": "Entered by",
     "total": "Total",

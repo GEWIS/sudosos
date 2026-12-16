@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { I18nextProvider } from 'react-i18next';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { createSudososI18n } from '@sudosos/i18n';
 import type { LedgerEntry, LedgerKey, LedgerKind, UnreadableEntry } from '../describe.pure';
 import { ledgerLocales } from '../i18n';
@@ -177,6 +177,99 @@ export const Flat: Story = {
   },
 };
 
+export const RowSurfaces: Story = {
+  args: { entries: [entries[0]!, entries[2]!, entries[3]!, entries[4]!, entries[19]!] },
+  render: (args) => (
+    <div className="w-[246px] max-w-full">
+      <LedgerList {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement, args }) => {
+    await i18n.changeLanguage('en');
+    const canvas = within(canvasElement);
+    const row = canvas.getByRole('button', { name: /Purchase at Bar/ });
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const inset = rem * 0.75;
+    const itemHeight = row.closest('li')!.getBoundingClientRect().height;
+    for (const item of canvas.getAllByRole('listitem')) {
+      const surface = item.firstElementChild!;
+      const bounds = surface.getBoundingClientRect();
+      const copy = surface.firstElementChild!.getBoundingClientRect();
+      const heading = item.closest('section')!.querySelector('h3')!;
+      await expect(bounds.height).toBeCloseTo(4 * rem);
+      await expect(item.getBoundingClientRect().height).toBeCloseTo(itemHeight);
+      await expect(copy.left - bounds.left).toBeCloseTo(inset);
+      await expect(copy.left).toBeCloseTo(heading.getBoundingClientRect().left + inset);
+    }
+
+    const restingBackground = getComputedStyle(row).backgroundColor;
+    await userEvent.tab();
+    await expect(row).toHaveFocus();
+    await expect(getComputedStyle(row).outlineWidth).toBe('2px');
+    await waitFor(() => expect(getComputedStyle(row).backgroundColor).not.toBe(restingBackground));
+    await userEvent.keyboard('{Enter}');
+    await expect(args.onOpen).toHaveBeenCalledWith('transaction-1');
+    await userEvent.tab();
+    await expect(canvas.getByRole('button', { name: /Purchase at Kiosk/ })).toHaveFocus();
+    await userEvent.tab();
+    await expect(canvas.getByRole('button', { name: /Top-up/ })).toHaveFocus();
+  },
+};
+
+const longPointOfSale = 'Studentengezelligheidsverenigingsborrel';
+const longLabel = `Purchase at ${longPointOfSale}`;
+const longEnteredBy = 'Alexandra Studentengezelligheidsverenigingsvoorzitter';
+
+export const EnlargedText: Story = {
+  args: {
+    grouped: false,
+    entries: [
+      make(34, 'purchaseForYou', -450, '2026-12-16T08:00:00Z', {
+        pointOfSale: longPointOfSale,
+        enteredBy: longEnteredBy,
+      }),
+      entries[4]!,
+      entries[19]!,
+    ],
+  },
+  render: (args) => (
+    <div className="w-[246px] max-w-full">
+      <LedgerList {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    const root = canvasElement.ownerDocument.documentElement;
+    const fontSize = root.style.fontSize;
+    try {
+      root.style.fontSize = '200%';
+      const canvas = within(canvasElement);
+      const row = canvas.getByRole('button', { name: new RegExp(`${longLabel}.*${longEnteredBy}`) });
+      const label = within(row).getByText(longLabel, { exact: true });
+      const note = within(row).getByText(`entered by ${longEnteredBy}`).closest<HTMLElement>('[title]')!;
+      const amount = within(row).getByTestId('ledger-row-amount');
+      const surface = row.getBoundingClientRect();
+      await expect(surface.height).toBeCloseTo(4 * parseFloat(getComputedStyle(root).fontSize));
+      for (const text of [label, note]) {
+        await expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
+        await expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
+        await expect(getComputedStyle(text).whiteSpace).toBe('nowrap');
+        await expect(text.getBoundingClientRect().right).toBeLessThan(amount.getBoundingClientRect().left);
+        await expect(text.getBoundingClientRect().bottom).toBeLessThan(surface.bottom);
+      }
+      await expect(label).toHaveAttribute('title', longLabel);
+      await expect(note.title).toContain(longEnteredBy);
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      await expect(range.toString()).toBe(longLabel);
+      const reason = canvas.getByText('Its amount is in an unsupported format.');
+      await expect(reason.getBoundingClientRect().bottom).toBeLessThan(reason.closest('li')!.getBoundingClientRect().bottom);
+    } finally {
+      root.style.fontSize = fontSize;
+    }
+  },
+};
+
 export const Empty: Story = {
   args: { entries: [] },
   play: async ({ canvasElement }) => {
@@ -223,7 +316,8 @@ export const AlignedAmounts: Story = {
         const digitRange = document.createRange();
         digitRange.setStart(lastDigit, length - 1);
         digitRange.setEnd(lastDigit, length);
-        await expect(digitRange.getBoundingClientRect().right).toBeCloseTo(row.getBoundingClientRect().right);
+        const inset = 0.75 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+        await expect(row.getBoundingClientRect().right - digitRange.getBoundingClientRect().right).toBeCloseTo(inset);
         selection.removeAllRanges();
         selection.addRange(range);
         await expect(selection.toString()).toBe(formatted);
@@ -247,7 +341,8 @@ export const StandaloneRow: Story = {
     const label = within(row).getByText('Purchase at Bar');
     const amount = within(row).getByTestId('ledger-row-amount');
     await expect(amount.textContent).toBe('€\u00a0−2.50');
-    await expect(amount.getBoundingClientRect().right).toBeCloseTo(row.getBoundingClientRect().right);
+    const inset = 0.75 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    await expect(row.getBoundingClientRect().right - amount.getBoundingClientRect().right).toBeCloseTo(inset);
     await expect(amount.getBoundingClientRect().top).toBeLessThan(label.getBoundingClientRect().bottom);
   },
 };

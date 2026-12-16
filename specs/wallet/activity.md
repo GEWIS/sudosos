@@ -46,7 +46,7 @@ Migrated payment-request credits may also retain their deposit. Ignore that depo
 | `purchase` | transaction, `from` is account | − | Purchase at *configured name* | One product list with quantities and line totals, receipt total, time, and card payment if applicable | Yes |
 | `purchaseForYou` | as `purchase`, `createdBy` is present, `createdBy.id !== from.id`, and `paidByTerminal` is false | − | Purchase at *configured name* · entered by *name* | As purchase, plus who entered it | Yes |
 | `sale` | transaction, `from` is not account (so account is a seller; the response has no `to`, `controller/response/transaction-response.ts:48-54`) | + | Sale at *point of sale* | No detail link. `value` is the account's share only (`service/transaction-service.ts:838,941-944`) | No: only `ORGAN` accounts own containers (`controller/request/validators/container-request-spec.ts:71`). Kept for the back office |
-| `topUp` | transfer with `deposit` | + | Top-up | Amount and time. Always paid: the transfer exists only after success (`service/stripe-service.ts:325-339`) | Yes |
+| `topUp` | transfer with `deposit` | + | Top-up | Amount, “This amount was added to your SudoSOS balance.” and time. The transfer exists only after success (`service/stripe-service.ts:325-339`). | Yes |
 | `paymentRequest` | transfer with payment request | + | Payment request *description* paid | Request description and “Paid”. A request can have multiple credits. Its `fulfilledBy` identifies who marked the request paid and cannot establish how each credit was paid. | Yes |
 | `cardPayment` | transfer with terminal payment | + | Paid by card | Links to the purchase it paid when its transaction id is present. | Yes |
 | `invoice` | transfer with `invoice` | + | Invoice *reference* | Reference, description, and "reversed" when `invoice.currentState.state` is `DELETED` (`service/invoice-service.ts:174`) | Yes |
@@ -117,7 +117,9 @@ Unit tests (`describe.pure.test.ts`) cover every row of the kinds table, the pre
 
 Use a single page heading inside the wallet card, “Activity” in English and “Activiteit” in Dutch. Keep the period control beside the title when space allows and use second-level headings for the day groups. Center the card at all widths and let it fill the available space up to 48 rem (768 px). Show pagination for histories with multiple pages. Keep the date and entry notes quieter than row labels. Across all visible days and in the home preview, line up the euro symbols and right-align the localized figures with two decimal places. Use a nonbreaking space after the euro sign in both languages and a minus sign directly before the digits for debits. In English, show € 12.50 for a credit, € −4.50 for a debit and € 0.00 for zero. Dutch uses a decimal comma. On phones, keep at least 16 px around the detail dialog. Place one prominent total below the flat purchase lines.
 
-Capture the short history from S1 and check the Dutch dark-mode list and receipt in S6 at 320 px with long point-of-sale and product names.
+Use the [ledger row sizing rule](../../docs/design/DESIGN.md#share-a-visual-language) for the history and home preview. Keep titles and secondary text on separate lines in rows that open details. Preserve the full text in the row's accessible name and in the detail. Keep unreadable entries and their reasons visible even when the text wraps.
+
+Capture the short history from S1 and the top-up detail from S4. In S6, check the Dutch dark-mode list and receipt at 320 px with long point-of-sale and product names. The row title ellipsizes and the receipt heading wraps.
 
 ## 5. Maintainer Nuance Questions (Stage A Sign-Off)
 

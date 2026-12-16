@@ -69,8 +69,19 @@ async function expectAlignedCurrency(rows: Locator, amounts: string[]) {
       };
       return { euro: bounds(/€/).left, lastDigit: bounds(/\d$/).right };
     });
-    const button = (await row.getByRole('button').boundingBox())!;
-    expect(glyphs.lastDigit).toBeCloseTo(button.x + button.width, 0);
+    const surface = await row.getByRole('button').evaluate((element) => {
+      const { left, right, height } = element.getBoundingClientRect();
+      const copyLeft = element.firstElementChild!.getBoundingClientRect().left;
+      const heading = element.closest('section')?.querySelector('h2');
+      const dayLeft = heading
+        ? heading.getBoundingClientRect().left + parseFloat(getComputedStyle(heading).paddingLeft)
+        : undefined;
+      return { left, right, height, copyLeft, dayLeft, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) };
+    });
+    expect(surface.height).toBeCloseTo(surface.rem * 4, 0);
+    expect(surface.right - glyphs.lastDigit).toBeCloseTo(surface.rem * 0.75, 0);
+    expect(surface.copyLeft - surface.left).toBeCloseTo(surface.rem * 0.75, 0);
+    if (surface.dayLeft !== undefined) expect(surface.copyLeft).toBeCloseTo(surface.dayLeft, 0);
     return glyphs;
   }));
   const first = coordinates[0]!;
@@ -122,6 +133,18 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   const amounts = newestFirst(entries).map(({ cents }) => signed(cents));
   await expectAlignedCurrency(a.rows(), amounts);
 
+  const firstRow = a.rows().first().getByRole('button');
+  const background = () => firstRow.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const resting = await background();
+  await firstRow.hover({ position: { x: 4, y: 30 } });
+  await expect.poll(background).not.toBe(resting);
+  await firstRow.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+  const hovered = await background();
+  await page.mouse.down();
+  await expect.poll(background).not.toBe(hovered);
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+
   const desktopCard = (await a.card().boundingBox())!;
   expect(desktopCard.width).toBe(768);
   expect(desktopCard.x).toBe(256);
@@ -139,7 +162,8 @@ test('S1 history newest first, grouped by day', async ({ activity: a, page }) =>
   expect(title.y + title.height / 2).toBeCloseTo(period.y + period.height / 2, 0);
   await expectAlignedCurrency(a.rows(), amounts);
   await a.period().press('Tab');
-  await expect(a.rows().first().getByRole('button')).toBeFocused();
+  await expect(firstRow).toBeFocused();
+  await expect(firstRow).toHaveCSS('outline-width', '2px');
   await expectBalancesConsistent(user.id);
 });
 
@@ -246,7 +270,13 @@ test('S4 each transfer opens its detail and closing keeps the place', async ({ a
   const card = only(entries, 'cardPayment');
   const fine = only(entries, 'fine');
   const checks: Partial<Record<LedgerKind, () => Promise<void>>> = {
-    topUp: () => a.expectField('Time', /\d/),
+    topUp: async () => {
+      await a.expectField('Time', /\d/);
+      await expect(a.dialog().getByText('This amount was added to your SudoSOS balance.')).toBeVisible();
+      const amount = signed(only(entries, 'topUp').cents);
+      await expect(a.dialog().getByText(amount, { exact: true })).toHaveCount(1);
+      await a.proof('activity-top-up');
+    },
     paymentRequest: async () => {
       await a.expectField('Request', REQUEST);
       await a.expectField('Status', 'Paid');
@@ -439,7 +469,13 @@ test('S6 a purchase entered by another member names who entered it', async ({ ac
   const period = page.getByRole('combobox', { name: 'Periode' });
   await expect(period).toBeVisible();
   expect((await period.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expectTextWrapsWithin(dutchRow.getByText(title, { exact: true }), dutchRow);
+  const rowTitle = dutchRow.getByText(title, { exact: true });
+  await expect(rowTitle).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(rowTitle).toHaveCSS('white-space', 'nowrap');
+  await expect(rowTitle).toHaveAttribute('title', title);
+  expect(await rowTitle.evaluate((element) => element.scrollWidth)).toBeGreaterThan(
+    await rowTitle.evaluate((element) => element.clientWidth),
+  );
   expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(320);
   await a.proof('activity-list-nl-dark-320', { currentWidthOnly: true });
 
@@ -555,7 +591,10 @@ test('S9 the home preview shows the same rows and links to all activity', async 
     await expect(a.homeRows().nth(index)).toContainText(LABELS[entry.kind]);
     await expect(a.homeRows().nth(index)).toContainText(signed(entry.cents));
   }
-  await expectAlignedCurrency(a.homeRows(), newest.map(({ cents }) => signed(cents)));
+  const amounts = newest.map(({ cents }) => signed(cents));
+  await expectAlignedCurrency(a.homeRows(), amounts);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectAlignedCurrency(a.homeRows(), amounts);
   await a.link('See all activity').click();
   await expect(page).toHaveURL(/\/activity(\?|$)/);
   await expect(a.rows()).toHaveCount(6);

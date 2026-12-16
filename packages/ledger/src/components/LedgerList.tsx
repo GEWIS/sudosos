@@ -1,9 +1,9 @@
-import { EmptyState } from '@sudosos/ui';
+import { cn, EmptyState } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { LedgerEntry, LedgerKey, UnreadableEntry } from '../describe.pure';
 import { groupByDay } from '../group.pure';
 import { useLedgerTranslation } from '../i18n';
-import { LedgerRow } from './LedgerRow';
+import { ledgerRowInset, LedgerRow } from './LedgerRow';
 
 const columns = 'grid grid-cols-[minmax(0,1fr)_max-content] gap-x-3';
 const sharedColumns = 'col-span-full grid grid-cols-subgrid';
@@ -57,7 +57,9 @@ export function LedgerList({ entries, onOpen, grouped = true, dayHeadingLevel = 
         return (
           <section key={`${group.day}-${group.entries[0]?.key}`} className={`${sharedColumns} gap-y-1 border-t border-border pt-4 first:border-t-0 first:pt-0`}>
             {heading === undefined ? null : (
-              <DayHeading className="col-span-full text-sm font-semibold leading-snug text-foreground wrap-anywhere">{heading}</DayHeading>
+              <DayHeading className={cn('col-span-full text-sm font-semibold leading-snug text-foreground wrap-anywhere', ledgerRowInset)}>
+                {heading}
+              </DayHeading>
             )}
             <ul className={`${sharedColumns} divide-y divide-border`}>
               {group.entries.map((entry) => (

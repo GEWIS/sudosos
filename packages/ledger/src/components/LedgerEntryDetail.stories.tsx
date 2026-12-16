@@ -96,19 +96,33 @@ const settledRequest = {
   fulfilledBy: alex,
 };
 
-export const TopUp: Story = transferStory(
-  'top-up shows its amount and time',
-  transfer(101, { deposit: { id: 1 } as never }),
-  ['Top-up', '€ 10.00', 'Dec 14, 2026, 11:30 AM'],
-  [],
-  1000,
-);
+export const TopUp: Story = {
+  args: { entryKey: 'transfer-101', entry: transferEntry(transfer(101, { deposit: { id: 1 } as never })) },
+  render: renderDialog,
+  play: async ({ canvasElement }) => {
+    try {
+      await i18n.changeLanguage('en');
+      const body = within(canvasElement.ownerDocument.body);
+      const dialog = within(await body.findByRole('dialog', { name: 'Top-up' }));
+      expect(dialog.getByText('This amount was added to your SudoSOS balance.')).toBeVisible();
+      expect(dialog.getAllByText('€ 10.00')).toHaveLength(1);
+      expect(dialog.getByText('Dec 14, 2026, 11:30 AM')).toBeVisible();
+      await i18n.changeLanguage('nl');
+      expect(body.getByRole('dialog', { name: 'Opwaardering' })).toBeVisible();
+      expect(dialog.getByText('Dit bedrag is bijgeschreven op je SudoSOS-saldo.')).toBeVisible();
+      expect(dialog.getAllByText('€ 10,00')).toHaveLength(1);
+      expect(dialog.getByText('Tijdstip')).toBeVisible();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  },
+};
 
 export const PaymentRequestPaid: Story = transferStory(
   'payment request shows its own description and that it was paid',
   transfer(102, { deposit: { id: 2 } as never, paymentRequest: settledRequest }),
   ['Drinks night', 'Paid'],
-  ['Internal note nobody should see'],
+  ['Internal note nobody should see', 'This amount was added to your SudoSOS balance.'],
 );
 
 export const MarkedPaidRequestHidesAdminText: Story = transferStory(

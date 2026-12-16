@@ -207,14 +207,17 @@ function Body({
     <div className="grid min-w-0 gap-4">
       {heading(entryLabel(entry, t))}
       {transfer ? (
-        <Money
-          data-testid="detail-amount"
-          data-cents={entry.cents}
-          className="text-3xl leading-tight font-semibold tracking-tight text-foreground wrap-anywhere"
-          variant="delta"
-          cents={entry.cents}
-          locale={language}
-        />
+        <div className="grid min-w-0 gap-1">
+          <Money
+            data-testid="detail-amount"
+            data-cents={entry.cents}
+            className="text-3xl leading-tight font-semibold tracking-tight text-foreground wrap-anywhere"
+            variant="delta"
+            cents={entry.cents}
+            locale={language}
+          />
+          {entry.kind === 'topUp' ? <p className="text-sm text-muted-foreground">{t('detail.topUp')}</p> : null}
+        </div>
       ) : null}
       {hasDetails ? (
         <dl className="flex flex-wrap gap-x-8 gap-y-2">

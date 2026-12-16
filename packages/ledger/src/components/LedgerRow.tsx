@@ -7,6 +7,9 @@ import { useLedgerTranslation } from '../i18n';
 type Described = LedgerEntry | UnreadableEntry;
 type Translate = ReturnType<typeof useLedgerTranslation>;
 
+// Shared by the row hitbox and the day headings it lines up with.
+export const ledgerRowInset = 'px-3';
+
 function nonEmpty(value: string | undefined | null): string | undefined {
   return value == null || value.trim() === '' ? undefined : value;
 }
@@ -76,6 +79,7 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
 
   const unreadable = entry.kind === 'unreadable';
   const label = unreadable ? t('kind.unreadable') : entryLabel(entry, t);
+  const opens = onOpen !== undefined && !unreadable && entry.kind !== 'sale';
   const notes: string[] = [];
   if (unreadable) notes.push(t(`unreadable.${entry.reason}`));
   else {
@@ -85,10 +89,15 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
 
   const content = (
     <>
-      <div className={cn('min-w-0 text-left wrap-anywhere', unreadable && 'col-span-full')}>
-        <span className="block font-medium leading-snug">{label}</span>
+      <div className={cn('min-w-0 text-left wrap-anywhere select-text', unreadable && 'col-span-full')}>
+        <span className={cn('block font-medium leading-snug', opens && 'truncate')} title={opens ? label : undefined}>
+          {label}
+        </span>
         {time !== undefined || notes.length > 0 ? (
-          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+          <span
+            className={cn('mt-0.5 block text-xs leading-snug text-muted-foreground', opens && 'truncate')}
+            title={opens ? [time, ...notes].filter(Boolean).join(' · ') : undefined}
+          >
             {time !== undefined ? (
               <time dateTime={entry.date}>{time}</time>
             ) : null}
@@ -114,21 +123,23 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
     </>
   );
 
-  const rowClass = 'col-span-full grid min-h-11 w-full grid-cols-[minmax(0,1fr)_max-content] items-center gap-x-3 py-2.5 text-[15px] [[data-ledger-list]_&]:grid-cols-subgrid';
-  const opens = onOpen !== undefined && !unreadable && entry.kind !== 'sale';
+  const rowClass = cn(
+    'col-span-full grid min-h-16 w-full grid-cols-[minmax(0,1fr)_max-content] items-center gap-x-3 py-1 text-[0.9375rem] [[data-ledger-list]_&]:grid-cols-subgrid',
+    ledgerRowInset,
+  );
 
   return (
     <li
       data-transfer={transferId(entry.key)}
-      className={cn('col-span-full grid [[data-ledger-list]_&]:grid-cols-subgrid', showDate && 'first:*:pt-0 last:*:pb-0')}
+      className="col-span-full grid [[data-ledger-list]_&]:grid-cols-subgrid [[data-ledger-list]_&]:last:border-b [[data-ledger-list]_&]:last:border-transparent"
     >
       {opens ? (
         <button
           type="button"
           data-entry-key={entry.key}
           aria-haspopup="dialog"
-          className={cn(rowClass, 'cursor-pointer rounded-md transition-colors hover:bg-muted/50 active:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring')}
-          onClick={() => onOpen(entry.key as LedgerKey)}
+          className={cn(rowClass, 'h-16 cursor-pointer rounded-md transition-colors hover:bg-muted/50 active:bg-muted focus-visible:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none')}
+          onClick={() => onOpen(entry.key)}
         >
           {content}
         </button>
