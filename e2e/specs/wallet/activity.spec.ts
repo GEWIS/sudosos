@@ -49,7 +49,7 @@ async function expectRow(a: ActivityDriver, index: number, entry: FixtureEntry) 
   await expect(row).toContainText(signed(entry.cents));
 }
 
-async function expectAlignedCurrency(rows: Locator, amounts: string[]) {
+async function expectAlignedCurrency(rows: Locator, amounts: string[], cardEdges?: { left: number; right: number }) {
   const coordinates = await Promise.all(amounts.map(async (formatted) => {
     const row = rows.filter({ hasText: formatted });
     const amount = row.getByText(formatted, { exact: true });
@@ -82,6 +82,10 @@ async function expectAlignedCurrency(rows: Locator, amounts: string[]) {
     expect(surface.right - glyphs.lastDigit).toBeCloseTo(surface.rem * 0.75, 0);
     expect(surface.copyLeft - surface.left).toBeCloseTo(surface.rem * 0.75, 0);
     if (surface.dayLeft !== undefined) expect(surface.copyLeft).toBeCloseTo(surface.dayLeft, 0);
+    if (cardEdges) {
+      expect(surface.copyLeft).toBeCloseTo(cardEdges.left, 0);
+      expect(glyphs.lastDigit).toBeCloseTo(cardEdges.right, 0);
+    }
     return glyphs;
   }));
   const first = coordinates[0]!;
@@ -593,9 +597,14 @@ test('S9 the home preview shows the same rows and links to all activity', async 
     await expect(a.homeRows().nth(index)).toContainText(signed(entry.cents));
   }
   const amounts = newest.map(({ cents }) => signed(cents));
-  await expectAlignedCurrency(a.homeRows(), amounts);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expectAlignedCurrency(a.homeRows(), amounts);
+  const heading = page.getByRole('heading', { name: 'Recent activity', exact: true });
+  const seeAll = a.link('See all activity');
+  for (const width of [1280, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const title = (await heading.boundingBox())!;
+    const link = (await seeAll.boundingBox())!;
+    await expectAlignedCurrency(a.homeRows(), amounts, { left: title.x, right: link.x + link.width });
+  }
   await a.link('See all activity').click();
   await expect(page).toHaveURL(/\/activity(\?|$)/);
   await expect(a.rows()).toHaveCount(6);
