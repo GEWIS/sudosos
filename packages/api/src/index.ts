@@ -111,6 +111,8 @@ export {
   useStripeConfig,
 } from './domains/stripe';
 export type {
+  BaseTransactionResponse,
+  BaseUserResponse,
   DineroObjectResponse,
   FinancialMutationResponse,
   PaginatedFinancialMutationResponse,
