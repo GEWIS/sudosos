@@ -7,6 +7,7 @@ export interface FormFieldProps {
   /** The control's `id`; the label, description and error are linked to it. */
   id: string;
   label: ReactNode;
+  labelAction?: ReactNode;
   description?: ReactNode;
   error?: string;
   className?: string;
@@ -14,13 +15,20 @@ export interface FormFieldProps {
   children: ReactElement;
 }
 
-export function FormField({ id, label, description, error, className, children }: FormFieldProps) {
+export function FormField({ id, label, labelAction, description, error, className, children }: FormFieldProps) {
   const descriptionId = description ? `${id}-description` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [descriptionId, errorId].filter(Boolean).join(' ') || undefined;
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <Label htmlFor={id}>{label}</Label>
+      {labelAction ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
+          <Label htmlFor={id}>{label}</Label>
+          {labelAction}
+        </div>
+      ) : (
+        <Label htmlFor={id}>{label}</Label>
+      )}
       <Slot.Root aria-describedby={describedBy} aria-invalid={error ? true : undefined} id={id}>
         {children}
       </Slot.Root>

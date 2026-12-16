@@ -8,10 +8,11 @@ import {
   useMaintenance,
   useSession,
 } from '@sudosos/api';
-import { Alert, Button, Card, CardTitle, Money, PageHeader, cn, formatMoney } from '@sudosos/ui';
+import { Alert, Card, CardTitle, Money, PageHeader, cn, formatMoney } from '@sudosos/ui';
 import { readDepositId } from '../../../layouts/route-access.pure';
+import { BalanceRecovery } from '../components/BalanceRecovery';
 import { Activity } from '../components/Activity';
-import { Checkout } from '../components/Checkout';
+import { Checkout, type TopupVerification } from '../components/Checkout';
 import { Processing, Receipt } from '../components/Payments';
 import { supported } from '../hooks/wallet.pure';
 
@@ -47,9 +48,53 @@ function Wallet({ id }: { id: number }) {
   const refresh = useRefreshWallet(id, depositId);
   const online = !maintenance.active && !maintenance.isPending;
   const checkout =
-    online && !balance.isError && amount && supported(amount) && can('create', 'all', 'StripeDeposit', '*') ? (
-      <Checkout id={id} balance={amount.amount} refresh={refresh} />
-    ) : null;
+    online && !balance.isError && amount && supported(amount) && can('create', 'all', 'StripeDeposit', '*')
+      ? (verification?: TopupVerification) => <Checkout id={id} balance={amount.amount} refresh={refresh} verification={verification} />
+      : undefined;
+  function renderCard(controls: React.ReactNode, pendingCents?: number, note?: React.ReactNode) {
+    const total = pendingCents !== undefined && amount ? amount.amount + pendingCents : undefined;
+    const projected = Number.isSafeInteger(total) ? total : undefined;
+    return (
+      <Card className="min-w-0 p-5 pt-7 sm:p-8">
+        <CardTitle>{t('title')}</CardTitle>
+        <div className="mt-3 text-center text-[clamp(2.75rem,13vw,4rem)] font-semibold leading-none sm:text-[4rem]">
+          {projected !== undefined && <span className="sr-only">{t('expected')} </span>}
+          {amount && supported(amount) ? (
+            <Money
+              className={cn('text-[1em] font-semibold sm:text-[1em]', projected !== undefined && 'text-foreground/80')}
+              data-testid={projected === undefined ? 'balance' : 'projected-balance'}
+              cents={projected ?? amount.amount}
+              variant="hero"
+              locale={i18n.language}
+            />
+          ) : <span aria-hidden="true">—</span>}
+        </div>
+        <div className="grid min-h-6 content-center justify-items-center text-center text-xs leading-4 text-muted-foreground">
+          {fines > 0 && <span>{t('includes', { amount: formatMoney(fines, i18n.language) })}</span>}
+          {balance.isError && controls && (
+            <span role="alert">
+              {t('balanceError')}{' '}
+              <button type="button" className="underline" disabled={balance.isFetching} onClick={refresh}>{t('refresh')}</button>
+            </span>
+          )}
+          {note || (balance.isFetching && <span role="status">{t(amount ? 'checking' : 'loading')}</span>)}
+          {amount && !supported(amount) && <span role="status">{t('unsupported')}</span>}
+        </div>
+        <div className="grid min-h-52 border-t border-border pt-5 min-[24rem]:min-h-48">
+          {balance.isError && !controls ? (
+            <BalanceRecovery
+              title={t('balanceError')}
+              detail={amount && t('last', { date: new Date(balance.dataUpdatedAt).toLocaleString(i18n.language) })}
+              role="alert"
+              busy={balance.isFetching}
+              action={t('refresh')}
+              onCheck={refresh}
+            />
+          ) : controls}
+        </div>
+      </Card>
+    );
+  }
   return (
     <div
       className={cn(
@@ -62,57 +107,22 @@ function Wallet({ id }: { id: number }) {
         className="min-w-0 lg:col-span-2 [&>div]:min-w-0 [&_h1]:font-medium [&_h1]:[overflow-wrap:anywhere]"
         title={name ? t('welcome', { name }) : t('welcomeFallback')}
       />
-      <Card className="grid min-w-0 gap-6 p-5 pt-7 sm:p-8">
-        <div className="grid gap-3">
-          <CardTitle>{t('title')}</CardTitle>
-          <div className="grid justify-items-center gap-2 text-center">
-            {balance.isPending ? <p role="status">{t('loading')}</p> : null}
-            {amount && supported(amount) ? (
-              <Money
-                className="text-[clamp(2.75rem,13vw,4rem)] font-semibold text-foreground sm:text-[4rem]"
-                data-testid="balance"
-                cents={amount.amount}
-                variant="hero"
-                locale={i18n.language}
-              />
-            ) : amount ? (
-              <Alert>{t('unsupported')}</Alert>
-            ) : null}
-            {fines > 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t('includes', { amount: formatMoney(fines, i18n.language) })}
-              </p>
-            ) : null}
-            {balance.isFetching && amount ? (
-              <span role="status" className="text-xs text-muted-foreground">
-                {t('checking')}
-              </span>
-            ) : null}
-          </div>
-        </div>
-        {balance.isError ? (
-          <Alert variant="destructive" title={t('balanceError')}>
-            {amount ? t('last', { date: new Date(balance.dataUpdatedAt).toLocaleString(i18n.language) }) : null}
-            <Button variant="outline" disabled={balance.isFetching} onClick={refresh}>
-              {t('refresh')}
-            </Button>
-          </Alert>
-        ) : null}
-        {transfers ? <Processing id={id} depositId={depositId} /> : null}
-        {depositId && online ? (
-          <Receipt
-            key={depositId}
-            id={id}
-            depositId={depositId}
-            records={showActivity && activity.isSuccess && balance.isSuccess ? activity.data.records : []}
-          >
-            {checkout}
-          </Receipt>
-        ) : (
-          checkout
-        )}
-      </Card>
+      {depositId && online ? (
+        <Receipt
+          balanceUpdatedAt={balance.dataUpdatedAt}
+          lastTransferId={balance.data?.lastTransferId}
+          checkout={checkout}
+          renderCard={renderCard}
+          key={depositId}
+          id={id}
+          depositId={depositId}
+          records={showActivity && activity.isSuccess && balance.isSuccess ? activity.data.records : []}
+        />
+      ) : (
+        renderCard(checkout?.())
+      )}
       {showActivity ? <Activity id={id} activity={activity} /> : null}
+      {transfers ? <Processing id={id} depositId={depositId} /> : null}
     </div>
   );
 }

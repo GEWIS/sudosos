@@ -103,6 +103,7 @@ export function useDepositReceipt(id: number, depositId: number) {
   }, [client, id, terminal, until]);
   return {
     receipt,
+    receiptUpdatedAt: query.dataUpdatedAt,
     status,
     expired: expired && !terminal,
     unavailable: query.isError,
