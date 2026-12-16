@@ -20,6 +20,7 @@ import {
   type InputProps,
   Input,
   Money,
+  Skeleton,
   useColorMode,
 } from '@sudosos/ui';
 import { BalanceRecovery } from './BalanceRecovery';
@@ -292,6 +293,29 @@ export function AmountForm({ balance, start, refresh, verification }: AmountProp
   );
 }
 
+export function AmountFormSkeleton() {
+  const { t } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
+  return (
+    <div className="grid min-w-0" aria-busy="true">
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium leading-none text-foreground">{t('amount')}</span>
+          <Skeleton className="h-13 rounded-xl" data-testid="amount-skeleton" />
+          <div className="text-xs text-muted-foreground">
+            <div className="flex flex-wrap justify-between gap-1 pt-1 text-sm">
+              <span>{t('after')}</span>
+              <Skeleton className="h-4 w-14 self-center" />
+            </div>
+          </div>
+        </div>
+        <div className="mt-auto grid">
+          <Button type="button" size="lg" disabled>{t('topup')}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Checkout({ id, balance, refresh, verification }: Pick<AmountProps, 'balance' | 'refresh' | 'verification'> & { id: number }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
   const mode = useColorMode();
@@ -300,7 +324,7 @@ export function Checkout({ id, balance, refresh, verification }: Pick<AmountProp
   if (verification) {
     return <AmountForm key="receipt" balance={balance} verification={verification} refresh={refresh} />;
   }
-  if (config.isPending) return null;
+  if (config.isPending) return <AmountFormSkeleton />;
   if (config.isError || !validConfig(config.data, window.location.origin))
     return (
       <BalanceRecovery title={t('unavailable')} action={t('retry')} busy={config.isFetching} onCheck={() => config.refetch()} />
