@@ -115,6 +115,7 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
       {opens ? (
         <button
           type="button"
+          data-entry-key={entry.key}
           className={`${rowClass} cursor-pointer rounded-md transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring`}
           onClick={() => onOpen(entry.key as LedgerKey)}
         >

@@ -1,9 +1,10 @@
-import { useLogout, type SessionUser } from '@sudosos/api';
+import { useLogout, useSession, type SessionUser } from '@sudosos/api';
 import { changeLocale, isSupportedLocale, LOCALE_OPTIONS } from '@sudosos/i18n';
 import { AppMenu, DropdownMenuItem } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { LogOut, UserRound } from 'lucide-react';
+import { History, LogOut, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { canOpenActivity } from './route-access.pure';
 
 export interface WalletMenuProps {
   user: SessionUser;
@@ -14,12 +15,23 @@ export interface WalletMenuProps {
 export function WalletMenu({ user, showProfile = true }: WalletMenuProps) {
   const { t, i18n } = useTranslation();
   const logout = useLogout();
+  const { can, token } = useSession();
+  const showActivity =
+    showProfile && canOpenActivity({ user, token, can });
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || '';
 
   return (
     <AppMenu
       accountItems={
         <>
+          {showActivity ? (
+            <DropdownMenuItem asChild>
+              <Link to="/activity">
+                <History aria-hidden="true" />
+                {t('activity.title')}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
           {showProfile ? (
             <DropdownMenuItem asChild>
               <Link to="/profile">

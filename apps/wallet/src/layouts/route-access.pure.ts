@@ -1,4 +1,4 @@
-import type { SessionStatus } from '@sudosos/api';
+import { decodeSudososToken, type SessionContextValue, type SessionStatus } from '@sudosos/api';
 import { sanitizeNextPath } from '@sudosos/auth';
 
 export type RouteTree = 'public' | 'guest' | 'pre-tos' | 'authenticated';
@@ -96,4 +96,26 @@ export function cleanPaymentReturn(url: URL) {
     return;
   const id = readDepositId(url.searchParams);
   return id ? `/?depositId=${id}` : '/';
+}
+
+/** Whether a session belongs to a person using the wallet: not a till (POS account or POS token) and not an integration. */
+export function isWalletSession(user: { type?: string }, token: string): boolean {
+  return (
+    user.type !== 'POINT_OF_SALE' &&
+    user.type !== 'INTEGRATION' &&
+    decodeSudososToken(token).posId === undefined
+  );
+}
+
+const activityTypes = new Set(['MEMBER', 'VOUCHER', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE']);
+
+export function canOpenActivity({ user, token, can }: Pick<SessionContextValue, 'can' | 'user' | 'token'>): boolean {
+  return (
+    !!user?.type &&
+    activityTypes.has(user.type) &&
+    !!token &&
+    isWalletSession(user, token) &&
+    can('get', 'own', 'Transfer', '*') &&
+    can('get', 'own', 'Transaction', '*')
+  );
 }

@@ -1,0 +1,19 @@
+{
+  "title": "Activity",
+  "listLabel": "Account history",
+  "range": "Period",
+  "allTime": "All time",
+  "customRange": "Custom period",
+  "loading": "Loading activity...",
+  "error": "Activity could not be loaded",
+  "retry": "Try again",
+  "previous": "Previous",
+  "next": "Next",
+  "pagination": "Pages",
+  "pageOf": "Page {{page}} of {{pages}}",
+  "pastEnd": "There is nothing on this page",
+  "pastEndHint": "The history has fewer pages than this.",
+  "firstPage": "Go to the first page",
+  "detail": "Entry details",
+  "denied": "This account does not have access."
+}

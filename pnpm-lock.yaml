@@ -568,6 +568,9 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
+      happy-dom:
+        specifier: 'catalog:'
+        version: 21.0.4
       storybook:
         specifier: 'catalog:'
         version: 10.6.10(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1)

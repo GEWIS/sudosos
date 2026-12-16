@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isGewiswebCallbackPath,
+  isWalletSession,
   isOtherAppPath,
   postSignInTarget,
   readNextParam,
@@ -87,5 +88,19 @@ describe('next', () => {
     expect(isGewiswebCallbackPath('/auth/gewisweb/callback')).toBe(true);
     expect(isGewiswebCallbackPath('/auth/gewisweb/callback/')).toBe(true);
     expect(isGewiswebCallbackPath('/login')).toBe(false);
+  });
+});
+
+describe('isWalletSession', () => {
+  const jwt = (payload: object) =>
+    `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify(payload))}.sig`;
+
+  it('accepts people and refuses tills, integrations and POS tokens', () => {
+    const token = jwt({ user: { id: 1 } });
+    for (const type of ['MEMBER', 'VOUCHER', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE'])
+      expect(isWalletSession({ type }, token)).toBe(true);
+    expect(isWalletSession({ type: 'POINT_OF_SALE' }, token)).toBe(false);
+    expect(isWalletSession({ type: 'INTEGRATION' }, token)).toBe(false);
+    expect(isWalletSession({ type: 'MEMBER' }, jwt({ user: { id: 1 }, posId: 2 }))).toBe(false);
   });
 });

@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useLocation } from '@tanstack/react-router';
 import {
-  decodeSudososToken,
   useRecentActivity,
   useRefreshWallet,
   useBalance,
@@ -9,7 +8,7 @@ import {
   useSession,
 } from '@sudosos/api';
 import { Alert, Card, CardTitle, Money, PageHeader, cn, formatMoney } from '@sudosos/ui';
-import { readDepositId } from '../../../layouts/route-access.pure';
+import { isWalletSession, readDepositId } from '../../../layouts/route-access.pure';
 import { BalanceRecovery } from '../components/BalanceRecovery';
 import { Activity } from '../components/Activity';
 import { Checkout, type TopupVerification } from '../components/Checkout';
@@ -20,12 +19,7 @@ export function BalanceAndTopupView() {
   const { t } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
   const { user, token, can, hydrated, status } = useSession();
   if (!user || !token || !hydrated || status !== 'authenticated') return null;
-  if (
-    !can('get', 'own', 'Balance', '*') ||
-    user.type === 'POINT_OF_SALE' ||
-    user.type === 'INTEGRATION' ||
-    decodeSudososToken(token).posId !== undefined
-  )
+  if (!can('get', 'own', 'Balance', '*') || !isWalletSession(user, token))
     return <Alert>{t('denied')}</Alert>;
   return <Wallet key={user.id} id={user.id} />;
 }

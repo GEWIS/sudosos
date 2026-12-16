@@ -1,0 +1,19 @@
+{
+  "title": "Activiteit",
+  "listLabel": "Rekeninggeschiedenis",
+  "range": "Periode",
+  "allTime": "Alles",
+  "customRange": "Eigen periode",
+  "loading": "Activiteit laden...",
+  "error": "Activiteit kon niet worden geladen",
+  "retry": "Opnieuw proberen",
+  "previous": "Vorige",
+  "next": "Volgende",
+  "pagination": "Pagina's",
+  "pageOf": "Pagina {{page}} van {{pages}}",
+  "pastEnd": "Op deze pagina staat niets",
+  "pastEndHint": "De geschiedenis heeft minder pagina's dan dit.",
+  "firstPage": "Naar de eerste pagina",
+  "detail": "Details van de post",
+  "denied": "Dit account heeft hier geen toegang toe."
+}
