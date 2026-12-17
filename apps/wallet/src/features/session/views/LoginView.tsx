@@ -7,26 +7,26 @@ import { useTranslation } from 'react-i18next';
 import { readNextParam } from '../../../layouts/route-access.pure';
 
 const RAINING_MUGS = [
-  { left: '4%', size: 'size-10', opacity: 'opacity-[0.14]', duration: '18s', delay: '-3s', staticTop: '14vh' },
-  { left: '10%', size: 'size-8', opacity: 'opacity-[0.10]', duration: '23s', delay: '-15s', staticTop: '62vh' },
-  { left: '15%', size: 'size-11', opacity: 'opacity-[0.16]', duration: '16s', delay: '-9s', staticTop: '44vh' },
-  { left: '21%', size: 'size-9', opacity: 'opacity-[0.12]', duration: '21s', delay: '-1s', staticTop: '8vh' },
-  { left: '27%', size: 'size-10', opacity: 'opacity-[0.14]', duration: '19s', delay: '-12s', staticTop: '72vh' },
-  { left: '32%', size: 'size-7', opacity: 'opacity-[0.09]', duration: '25s', delay: '-6s', staticTop: '28vh' },
-  { left: '38%', size: 'size-10', opacity: 'opacity-[0.13]', duration: '17s', delay: '-14s', staticTop: '82vh' },
-  { left: '44%', size: 'size-8', opacity: 'opacity-[0.11]', duration: '22s', delay: '-4s', staticTop: '20vh' },
-  { left: '49%', size: 'size-11', opacity: 'opacity-[0.15]', duration: '15s', delay: '-10s', staticTop: '66vh' },
-  { left: '55%', size: 'size-9', opacity: 'opacity-[0.12]', duration: '20s', delay: '-17s', staticTop: '86vh' },
-  { left: '61%', size: 'size-10', opacity: 'opacity-[0.13]', duration: '18s', delay: '-7s', staticTop: '38vh' },
-  { left: '67%', size: 'size-8', opacity: 'opacity-[0.10]', duration: '24s', delay: '-2s', staticTop: '12vh' },
-  { left: '72%', size: 'size-11', opacity: 'opacity-[0.15]', duration: '16s', delay: '-11s', staticTop: '68vh' },
-  { left: '78%', size: 'size-9', opacity: 'opacity-[0.12]', duration: '21s', delay: '-5s', staticTop: '24vh' },
-  { left: '84%', size: 'size-10', opacity: 'opacity-[0.14]', duration: '19s', delay: '-13s', staticTop: '74vh' },
-  { left: '89%', size: 'size-8', opacity: 'opacity-[0.11]', duration: '22s', delay: '-8s', staticTop: '36vh' },
-  { left: '94%', size: 'size-11', opacity: 'opacity-[0.16]', duration: '17s', delay: '-15s', staticTop: '54vh' },
-  { left: '18%', size: 'size-8', opacity: 'opacity-[0.09]', duration: '26s', delay: '-19s', staticTop: '78vh' },
-  { left: '63%', size: 'size-7', opacity: 'opacity-[0.09]', duration: '25s', delay: '-16s', staticTop: '58vh' },
-  { left: '81%', size: 'size-10', opacity: 'opacity-[0.13]', duration: '18s', delay: '-10s', staticTop: '48vh' },
+  { left: '4%', size: 'size-10', opacity: 'opacity-[0.14]', duration: '18s', delay: '-3s' },
+  { left: '10%', size: 'size-8', opacity: 'opacity-[0.10]', duration: '23s', delay: '-15s' },
+  { left: '15%', size: 'size-11', opacity: 'opacity-[0.16]', duration: '16s', delay: '-9s' },
+  { left: '21%', size: 'size-9', opacity: 'opacity-[0.12]', duration: '21s', delay: '-1s' },
+  { left: '27%', size: 'size-10', opacity: 'opacity-[0.14]', duration: '19s', delay: '-12s' },
+  { left: '32%', size: 'size-7', opacity: 'opacity-[0.09]', duration: '25s', delay: '-6s' },
+  { left: '38%', size: 'size-10', opacity: 'opacity-[0.13]', duration: '17s', delay: '-14s' },
+  { left: '44%', size: 'size-8', opacity: 'opacity-[0.11]', duration: '22s', delay: '-4s' },
+  { left: '49%', size: 'size-11', opacity: 'opacity-[0.15]', duration: '15s', delay: '-10s' },
+  { left: '55%', size: 'size-9', opacity: 'opacity-[0.12]', duration: '20s', delay: '-17s' },
+  { left: '61%', size: 'size-10', opacity: 'opacity-[0.13]', duration: '18s', delay: '-7s' },
+  { left: '67%', size: 'size-8', opacity: 'opacity-[0.10]', duration: '24s', delay: '-2s' },
+  { left: '72%', size: 'size-11', opacity: 'opacity-[0.15]', duration: '16s', delay: '-11s' },
+  { left: '78%', size: 'size-9', opacity: 'opacity-[0.12]', duration: '21s', delay: '-5s' },
+  { left: '84%', size: 'size-10', opacity: 'opacity-[0.14]', duration: '19s', delay: '-13s' },
+  { left: '89%', size: 'size-8', opacity: 'opacity-[0.11]', duration: '22s', delay: '-8s' },
+  { left: '94%', size: 'size-11', opacity: 'opacity-[0.16]', duration: '17s', delay: '-15s' },
+  { left: '18%', size: 'size-8', opacity: 'opacity-[0.09]', duration: '26s', delay: '-19s' },
+  { left: '63%', size: 'size-7', opacity: 'opacity-[0.09]', duration: '25s', delay: '-16s' },
+  { left: '81%', size: 'size-10', opacity: 'opacity-[0.13]', duration: '18s', delay: '-10s' },
 ] as const;
 
 export function LoginView() {
@@ -43,7 +43,7 @@ export function LoginView() {
     <>
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none motion-reduce:hidden"
       >
         {RAINING_MUGS.map((mug, index) => (
           <div
@@ -54,7 +54,6 @@ export function LoginView() {
                 left: mug.left,
                 animationDelay: mug.delay,
                 '--rain-duration': mug.duration,
-                '--rain-static-top': mug.staticTop,
               } as CSSProperties
             }
           >
@@ -66,9 +65,7 @@ export function LoginView() {
       <div className="relative z-10 flex w-full flex-col items-center gap-6">
         <div className="flex flex-col items-center gap-4 text-center">
           <BeerMugMark className="size-40 drop-shadow-[0_12px_28px_rgba(255,172,51,0.18)] sm:size-44" />
-          <h1 className="text-3xl font-bold tracking-[-0.03em] text-foreground">
-            {t('session.login.title')}
-          </h1>
+          <h1 className="text-3xl font-bold tracking-[-0.03em] text-foreground">{t('session.login.title')}</h1>
         </div>
 
         {!isPending ? (
