@@ -68,7 +68,8 @@ export default class RoleManager {
    * @param entity - The entity type name of the object. Most often this is a
    *    database entity, but it could also be a computed entity such as 'balance'.
    * @param attributes - The list of attributes to access. The wildcard '*' can be
-   *    used to verify that the user is allowed to access all properties.
+   *    used to verify that the user is allowed to access all properties. An empty list
+   *    still requires a permission for the given action, relation and entity.
    * @returns {boolean} - True if access is allowed, false otherwise.
    */
   public async can(
@@ -106,6 +107,11 @@ export default class RoleManager {
     const applicablePermissions = await Permission.find({ where: {
       entity, action, relation: In(relationsArray), role: { name: In(rolesArray) },
     } });
+
+    // No matching permission means no access, also when no attributes are asked.
+    if (applicablePermissions.length === 0) {
+      return false;
+    }
 
     // For all found permission records, get a single list of all attributes the user is allowed to access
     const allAttributes = applicablePermissions.map((perm) => perm.attributes).flat();
