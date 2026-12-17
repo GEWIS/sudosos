@@ -22,6 +22,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import UserNotificationPreferenceService, {
+  MandatoryNotificationPreferenceError,
   parseUserNotificationPreferenceFilters,
   UserNotificationPreferenceFilterParams,
 } from '../service/user-notification-preference-service';
@@ -74,6 +75,7 @@ export default class UserNotificationController extends BaseController {
           handler: this.getSingleUserNotificationPreference.bind(this),
         },
         PATCH: {
+          body: { modelName: 'UserNotificationPreferenceUpdateRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await UserNotificationController.getRelation(req), 'UserNotificationPreference', ['*']),
           handler: this.updateUserNotificationPreference.bind(this),
         },
@@ -92,7 +94,8 @@ export default class UserNotificationController extends BaseController {
      * @param {string} type.query - Filter on the notification type
      * @param {string} channel.query - Filter on the notification channel
      * @param {boolean} enabled.query - Filter on enabled preferences
-     * @return {PaginatedUserNotificationPreferenceResponse} 200 - All existing invoices
+     * @param {boolean} isMandatory.query - Filter on mandatory preferences
+     * @return {PaginatedUserNotificationPreferenceResponse} 200 - Matching notification preferences
      * @return {string} 400 - Validation error
      * @return {string} 500 - Internal server error
      */
@@ -170,15 +173,21 @@ export default class UserNotificationController extends BaseController {
      * @param {integer} id.path.required - The id of the user notification preference
      * @param {UserNotificationPreferenceUpdateRequest} request.body.required -
      * The user notification preference update to process
-     * @return {BaseUserNotificationPreferenceResponse} 200 - The existing user notification preference
+     * @return {BaseUserNotificationPreferenceResponse} 200 - The updated user notification preference
+     * @return {string} 400 - Invalid request or mandatory preference
      * @return {string} 404 - User notification preference not found
      * @return {string} 500 - Internal server error
      */
   public async updateUserNotificationPreference(req: RequestWithToken, res: Response): Promise<void> {
-    const body  = req.body as UserNotificationPreferenceUpdateRequest;
+    const body = req.body as UserNotificationPreferenceUpdateRequest;
     const { id } = req.params;
     const userNotificationPreferenceId = parseInt(id, 10);
     this.logger.trace('user_notification_preference.update', { id: userNotificationPreferenceId });
+
+    if (body.userNotificationPreferenceId !== undefined && body.userNotificationPreferenceId !== userNotificationPreferenceId) {
+      res.status(400).send('Preference ID in the body must match the path.');
+      return;
+    }
 
     try {
       const params: UserNotificationPreferenceUpdateParams = {
@@ -199,6 +208,10 @@ export default class UserNotificationController extends BaseController {
 
       res.json(response);
     } catch (e) {
+      if (e instanceof MandatoryNotificationPreferenceError) {
+        res.status(400).send(e.message);
+        return;
+      }
       this.logger.error('user_notification_preference.update.failed', { id: userNotificationPreferenceId }, e);
       res.status(500).json('Internal server error');
     }
