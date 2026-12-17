@@ -42,11 +42,14 @@ export function useTosStatus(id: number) {
   return useQuery(getUserTosOptions({ path: { id } }));
 }
 
-export function useEmailPreferences(id: number) {
-  return useQuery({
-    ...getAllUserNotificationPreferencesOptions({ query: preferencesQuery(id) }),
-    select: (page) => pickEmailPreferences(page.records),
-  });
+export const emailPreferencesOptions = (id: number, enabled = true) => ({
+  ...getAllUserNotificationPreferencesOptions({ query: preferencesQuery(id) }),
+  select: (page: { records: BaseUserNotificationPreferenceResponse[] }) => pickEmailPreferences(page.records),
+  enabled,
+});
+
+export function useEmailPreferences(id: number, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery(emailPreferencesOptions(id, enabled));
 }
 
 export function isNoCardLinked(error: unknown) {

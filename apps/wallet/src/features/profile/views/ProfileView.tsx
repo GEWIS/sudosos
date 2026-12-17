@@ -2,9 +2,11 @@ import { useProfile, useSession, useTosStatus, type UserResponse } from '@sudoso
 import type { ReactNode } from 'react';
 import { AppearanceCard } from '../components/AppearanceCard';
 import { DetailsCard } from '../components/DetailsCard';
+import { EmailsCard } from '../components/EmailsCard';
 import { PrivacyCard, type PrivacyCardProps } from '../components/PrivacyCard';
 import { ProfileHeading } from '../components/ProfileHeading';
 import { SignInCard } from '../components/SignInCard';
+import { TillCard } from '../components/TillCard';
 import {
   acceptedTerms,
   inactiveNotice,
@@ -13,6 +15,8 @@ import {
   type InactiveNotice,
   type ProfileSections,
 } from '../hooks/profile-sections.pure';
+import { useEmailSwitches } from '../hooks/useEmailSwitches';
+import { useTillActions } from '../hooks/useTillActions';
 
 export function ProfileView() {
   const { user, token, hydrated, status } = useSession();
@@ -24,11 +28,13 @@ function Profile({ id }: { id: number }) {
   const session = useSession();
   const profile = useProfile(id);
   const tos = useTosStatus(id);
+  const till = useTillActions(id);
   const user = profile.data;
   const state = user ? 'ready' : profile.isError && !profile.isFetching ? 'failed' : 'loading';
   const sections = user
     ? profileSections(user, session.permissions)
     : profileSectionsWhileLoading({ id, type: session.user?.type ?? '' }, session.permissions);
+  const emails = useEmailSwitches(id, sections.showEmails);
   const acceptance = acceptedTerms(tos.data);
   const terms: PrivacyCardProps['terms'] =
     state === 'failed' || !sections.showTosRow
@@ -54,6 +60,29 @@ function Profile({ id }: { id: number }) {
         void profile.refetch();
         if (tos.isError) void tos.refetch();
       }}
+      till={
+        sections.showTill ? (
+          <TillCard
+            state={user ? 'ready' : 'loading'}
+            number={sections.number}
+            isMember={sections.isMember}
+            pin={till.pin}
+            unlink={sections.showUnlink ? till.unlink : null}
+            notice={till.notice}
+          />
+        ) : null
+      }
+      emails={
+        sections.showEmails ? (
+          <EmailsCard
+            state={emails.state}
+            switches={emails.switches}
+            editable={sections.emailsEditable}
+            onChange={(type, enabled) => void emails.onChange(type, enabled)}
+            onRetry={emails.onRetry}
+          />
+        ) : null
+      }
     />
   );
 }

@@ -3,6 +3,8 @@
   "loading": "Loading profile",
   "loadFailed": "Your profile could not be loaded.",
   "retry": "Try again",
+  "saveFailed": "That did not save. Check your connection and try again.",
+  "close": "Close",
   "nameWithNickname": "{{firstName}} “{{nickname}}” {{lastName}}",
   "accountKind": {
     "member": "GEWIS member account",
@@ -36,9 +38,33 @@
     "sourceMember": "Your name, email and age check come from the GEWIS member administration. To change them, contact the GEWIS secretary at <mail>{{email}}</mail>. Changes show here after your next GEWIS sign-in, or within a day.",
     "sourceOther": "Only the SudoSOS administration can change these details. Email <mail>{{email}}</mail>."
   },
+  "till": {
+    "title": "Paying at the till",
+    "lineMember": "At the till, type your number <number>{{number}}</number> and your PIN.",
+    "lineOther": "At the till, type your number <number>{{number}}</number> (press E first) and your PIN.",
+    "changePin": "Change PIN",
+    "newPin": "New PIN",
+    "repeatPin": "Repeat new PIN",
+    "pinFormat": "Use exactly 4 digits.",
+    "pinMismatch": "The PINs do not match.",
+    "pinChanged": "Your PIN has changed. Use it at the till from now on.",
+    "unlink": "Unlink card",
+    "unlinkConfirm": "Unlink your NFC card? You can no longer pay by tapping it until you link a card again at the till.",
+    "unlinkAction": "Unlink",
+    "cancel": "Cancel",
+    "unlinked": "Card unlinked.",
+    "noCard": "No card is linked to your account."
+  },
   "signIn": {
     "title": "Sign-in",
     "gewis": "You sign in with your GEWIS account. Change your password on the GEWIS website."
+  },
+  "emails": {
+    "title": "Emails",
+    "own": "Email me a receipt when I buy something",
+    "chargedByOther": "Email me when someone else puts a purchase on my account",
+    "alwaysSent": "We always email you about debt, fines, inactivity costs, account expiry and sign-in changes.",
+    "failed": "Your email choices could not be loaded."
   },
   "privacy": {
     "title": "Privacy",

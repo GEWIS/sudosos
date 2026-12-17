@@ -3,6 +3,8 @@
   "loading": "Profiel wordt geladen",
   "loadFailed": "Je profiel kon niet worden geladen.",
   "retry": "Opnieuw proberen",
+  "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
+  "close": "Sluiten",
   "nameWithNickname": "{{firstName}} ‘{{nickname}}’ {{lastName}}",
   "accountKind": {
     "member": "GEWIS-lidaccount",
@@ -36,9 +38,33 @@
     "sourceMember": "Je naam, e-mailadres en leeftijdscontrole komen uit de ledenadministratie van GEWIS. Wil je ze wijzigen? Neem contact op met de secretaris van GEWIS via <mail>{{email}}</mail>. Wijzigingen zie je hier na je volgende GEWIS-login, of binnen een dag.",
     "sourceOther": "Alleen de beheerders van SudoSOS kunnen deze gegevens wijzigen. Mail naar <mail>{{email}}</mail>."
   },
+  "till": {
+    "title": "Betalen aan de kassa",
+    "lineMember": "Typ aan de kassa je nummer <number>{{number}}</number> en je pincode.",
+    "lineOther": "Typ aan de kassa je nummer <number>{{number}}</number> (druk eerst op E) en je pincode.",
+    "changePin": "Pincode wijzigen",
+    "newPin": "Nieuwe pincode",
+    "repeatPin": "Herhaal nieuwe pincode",
+    "pinFormat": "Gebruik precies 4 cijfers.",
+    "pinMismatch": "De pincodes komen niet overeen.",
+    "pinChanged": "Je pincode is gewijzigd. Gebruik voortaan deze nieuwe pincode aan de kassa.",
+    "unlink": "Pas ontkoppelen",
+    "unlinkConfirm": "Je NFC-pas ontkoppelen? Je kunt dan niet meer betalen door ermee te tikken, totdat je aan de kassa weer een pas koppelt.",
+    "unlinkAction": "Ontkoppelen",
+    "cancel": "Annuleren",
+    "unlinked": "Pas ontkoppeld.",
+    "noCard": "Er is geen pas aan je account gekoppeld."
+  },
   "signIn": {
     "title": "Inloggen",
     "gewis": "Je logt in met je GEWIS-account. Je wachtwoord wijzig je op de GEWIS-website."
+  },
+  "emails": {
+    "title": "E-mails",
+    "own": "Mail me een bon als ik iets koop",
+    "chargedByOther": "Mail me als iemand anders een aankoop op mijn account zet",
+    "alwaysSent": "We mailen je altijd over schulden, boetes, inactiviteitskosten, het verlopen van je account en wijzigingen in hoe je inlogt.",
+    "failed": "Je e-mailvoorkeuren konden niet worden geladen."
   },
   "privacy": {
     "title": "Privacy",

@@ -11,6 +11,9 @@ export interface ProfileSections {
   accountKind: AccountKind | null;
   showValidUntil: boolean;
   showTill: boolean;
+  showUnlink: boolean;
+  showEmails: boolean;
+  emailsEditable: boolean;
   showSignIn: 'gewis' | null;
   showTosRow: boolean;
   showNickname: boolean;
@@ -36,6 +39,9 @@ export function profileSections(user: ProfileUser, permissions: readonly Permiss
     accountKind,
     showValidUntil: accountKind === 'local' && !!user.expiryDate,
     showTill: user.type !== 'ORGAN' && can(permissions, 'update', 'own', 'Authenticator', 'pin'),
+    showUnlink: can(permissions, 'delete', 'own', 'Authenticator', 'nfcCode'),
+    showEmails: can(permissions, 'get', 'own', 'UserNotificationPreference', '*'),
+    emailsEditable: can(permissions, 'update', 'own', 'UserNotificationPreference', '*'),
     showSignIn: isMember ? 'gewis' : null,
     showTosRow: TERMS_TYPES.has(user.type) && user.tosRequired !== false && user.acceptedToS !== 'NOT_REQUIRED',
     showNickname: !!user.nickname?.trim(),
