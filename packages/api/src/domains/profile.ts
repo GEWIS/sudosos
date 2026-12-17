@@ -6,11 +6,17 @@ import {
   getIndividualUserOptions,
   getIndividualUserQueryKey,
   getUserTosOptions,
+  updateUserLocalPasswordMutation,
+  updateUserMutation,
   updateUserNotificationPreferenceMutation,
   updateUserPinMutation,
 } from '../generated/@tanstack/react-query.gen';
 import type { BaseUserNotificationPreferenceResponse } from '../generated/types.gen';
-import { ApiError } from '../http';
+import { ApiError, unwrap } from '../http';
+import { refreshSessionToken } from '../restore-session';
+import { useSession, type SessionContextValue } from '../session';
+import type { SessionState } from '../session-state';
+import { getValidToken } from '../token';
 
 export const SELF_NOTIFICATION_TYPE = 'TransactionNotificationSelf';
 export const CHARGED_BY_OTHER_NOTIFICATION_TYPE = 'TransactionNotificationChargedByOther';
@@ -80,6 +86,40 @@ export const setEmailPreferenceOptions = (client: QueryClient, id: number) => ({
     }),
 });
 
+export const changePasswordOptions = (client: QueryClient, id: number) => ({
+  ...updateUserLocalPasswordMutation(),
+  retry: false,
+  networkMode: 'always' as const,
+  onSuccess: () => client.invalidateQueries({ queryKey: getIndividualUserQueryKey({ path: { id } }) }),
+});
+
+export async function refreshSessionClaims(
+  session: Pick<SessionContextValue, 'updateSessionClaims'>,
+): Promise<SessionState | null> {
+  const current = getValidToken();
+  if (!current) return null;
+  try {
+    const fresh = await unwrap(refreshSessionToken(current));
+    return getValidToken() === current ? session.updateSessionClaims(fresh) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const setConsentOptions = (
+  client: QueryClient,
+  session: Pick<SessionContextValue, 'updateSessionClaims'>,
+  id: number,
+) => ({
+  ...updateUserMutation(),
+  retry: false,
+  networkMode: 'always' as const,
+  onSuccess: async () => {
+    await client.invalidateQueries({ queryKey: getIndividualUserQueryKey({ path: { id } }) });
+    await refreshSessionClaims(session);
+  },
+});
+
 export function useChangePin(id: number) {
   return useMutation(changePinOptions(useQueryClient(), id));
 }
@@ -90,4 +130,13 @@ export function useUnlinkCard(id: number) {
 
 export function useSetEmailPreference(id: number) {
   return useMutation(setEmailPreferenceOptions(useQueryClient(), id));
+}
+
+export function useChangePassword(id: number) {
+  return useMutation(changePasswordOptions(useQueryClient(), id));
+}
+
+export function useSetConsent(id: number) {
+  const { updateSessionClaims } = useSession();
+  return useMutation(setConsentOptions(useQueryClient(), { updateSessionClaims }, id));
 }

@@ -90,7 +90,7 @@ function signIn(user: Pick<UserResponse, 'id' | 'type'>, permissions = buyer) {
 
 function loaded(user: UserResponse, permissions = buyer) {
   signIn(user, permissions);
-  hooks.profile.mockReturnValue({ data: user, isError: false, isFetching: false, refetch: vi.fn() });
+  hooks.profile.mockReturnValue({ data: user, dataUpdatedAt: 1, isError: false, isFetching: false, refetch: vi.fn() });
   hooks.tos.mockReturnValue({ data: accepted, isPending: false, isError: false, refetch: vi.fn() });
 }
 
@@ -160,7 +160,7 @@ afterEach(() => {
 it('S1: shows a member their details and names the GEWIS secretary as the one who changes them', () => {
   loaded(member);
   render();
-  expect(text()).toContain('Anna Jansen');
+  expect(text().split('Your details')[0]).toBe('ProfileGEWIS member account');
   expect(text()).toContain('GEWIS member account');
   expect(text()).toContain('anna@example.test');
   expect(text()).toContain('Number7001');
@@ -169,7 +169,7 @@ it('S1: shows a member their details and names the GEWIS secretary as the one wh
   expect(text()).toContain('This comes from the GEWIS member administration.');
   expect(text()).toContain('contact the GEWIS secretary at secretary@gewis.nl');
   expect(mailto('secretary@gewis.nl')).not.toBeNull();
-  expect(text()).toContain('You sign in with your GEWIS account.');
+  expect(text()).not.toContain('Sign-in');
   expect(text()).toContain('Terms of Service: version 1.0, accepted on September 2, 2026.');
   expect(host.querySelector('a[href="/terms"]')?.textContent).toBe('Read the terms');
   expect(mailto('privacy@gewis.nl')).not.toBeNull();
@@ -180,7 +180,8 @@ it('S1: shows a member their details and names the GEWIS secretary as the one wh
 it('never puts a member’s SudoSOS id in the page text or attributes', () => {
   loaded({ ...member, nickname: 'Annie' });
   render();
-  expect(text()).toContain('Anna “Annie” Jansen');
+  expect(text()).toContain('NicknameAnnie');
+  expect(text()).not.toContain('Anna “Annie” Jansen');
   expect(host.innerHTML).not.toContain(`E${MEMBER_ID}`);
   expect(host.innerHTML).not.toContain(String(MEMBER_ID));
 });
@@ -215,6 +216,44 @@ it('S11: gives an invoice account its details without the sign-in card or the te
   expect(text()).not.toContain('Sign-in');
   expect(text()).not.toContain('Terms of Service');
   expect(text()).toContain('Want a copy of your data, or close your account?');
+});
+
+function privacyCard() {
+  return [...host.querySelectorAll('h2')].find((heading) => heading.textContent === 'Privacy')?.parentElement;
+}
+
+function follows(earlier: Node | null | undefined, later: Node | null | undefined) {
+  return !!earlier && !!later && !!(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+const paragraphWith = (scope: ParentNode | null | undefined, start: string) =>
+  [...(scope?.querySelectorAll('p') ?? [])].find((item) => item.textContent?.startsWith(start));
+
+it('puts the consent switch first, then the export and closure copy, and the terms line last', () => {
+  loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
+  render();
+  const card = privacyCard();
+  const consent = card?.querySelector('[role=switch]');
+  const data = paragraphWith(card, 'Want a copy of your data');
+  const terms = paragraphWith(card, 'Terms of Service: version 1.0');
+  const readTerms = card?.querySelector('a[href="/terms"]');
+  expect(follows(consent, data)).toBe(true);
+  expect(follows(data, terms)).toBe(true);
+  expect(follows(terms, readTerms)).toBe(true);
+  expect(card?.lastElementChild?.contains(readTerms!)).toBe(true);
+  expect(terms?.parentElement?.className).toContain('text-muted-foreground');
+  expect(terms?.parentElement?.className).toContain('text-sm');
+  expect(data?.className).not.toContain('text-muted-foreground');
+});
+
+it('keeps a failed terms read in the terms line at the bottom of the privacy card', () => {
+  loaded(member);
+  hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: true, isFetching: false, refetch: vi.fn() });
+  render();
+  const card = privacyCard();
+  const failed = paragraphWith(card, 'The terms could not be loaded.');
+  expect(follows(paragraphWith(card, 'Want a copy of your data'), failed)).toBe(true);
+  expect(card?.lastElementChild?.contains(failed!)).toBe(true);
 });
 
 it.each([
@@ -252,9 +291,10 @@ it('S13: keeps titles and labels real while the profile loads, with one loading 
   const statuses = host.querySelectorAll('[role=status]');
   expect(statuses).toHaveLength(1);
   expect(statuses[0]?.textContent).toBe('Loading profile');
-  for (const label of ['Profile', 'Your details', 'Name', 'Email', 'Number', 'Age check', 'Sign-in', 'Privacy', 'Appearance']) {
+  for (const label of ['Profile', 'Your details', 'Name', 'Email', 'Number', 'Age check', 'Privacy', 'Appearance']) {
     expect(text()).toContain(label);
   }
+  expect(text()).not.toContain('Sign-in');
   expect(text()).not.toContain('7001');
   expect(host.innerHTML).not.toContain(String(MEMBER_ID));
 });
@@ -497,4 +537,198 @@ it('shows the till and emails cards in Dutch', async () => {
   expect(text()).toContain('Typ aan de kassa je nummer E42 (druk eerst op E) en je pincode.');
   expect(text()).toContain('Mail me een bon als ik iets koop');
   expect(buttonIn(host, 'Pincode wijzigen')).toBeDefined();
+});
+
+const localGrants: PermissionEntry[] = [
+  ...buyer,
+  { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['password'] },
+  { action: 'update', relation: 'own', resource: 'User', attributes: ['email'] },
+];
+const consentGrant: PermissionEntry = {
+  action: 'update',
+  relation: 'own',
+  resource: 'User',
+  attributes: ['extensiveDataProcessing'],
+};
+const dialogInputs = () => [...(dialog()?.querySelectorAll('input') ?? [])];
+const describedBy = (input: HTMLInputElement) =>
+  (input.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent)
+    .filter(Boolean);
+const RULE = 'At least 8 characters, with a lowercase letter, an uppercase letter, a number and a symbol.';
+
+async function submitPassword(password: string, repeat = password) {
+  const [first, second] = dialogInputs();
+  typeInto(first, password);
+  typeInto(second, repeat);
+  await act(async () => dialog()?.querySelector('form')?.requestSubmit());
+}
+
+function openPasswordDialog() {
+  act(() => buttonIn(host, 'Change password')?.click());
+  expect(dialog()?.querySelector('h2')?.textContent).toBe('Change password');
+}
+
+it('S5: gives a local account with the grant a password form with two fields and the rule line', () => {
+  loaded(local, localGrants);
+  render();
+  expect(text()).toContain('Sign-in');
+  openPasswordDialog();
+  const [first, second] = dialogInputs();
+  expect(dialogInputs()).toHaveLength(2);
+  expect(first?.labels?.[0]?.textContent).toBe('New password');
+  expect(second?.labels?.[0]?.textContent).toBe('Repeat new password');
+  for (const input of [first, second]) {
+    expect(input?.type).toBe('password');
+    expect(input?.getAttribute('autocomplete')).toBe('new-password');
+  }
+  expect(describedBy(first!)).toEqual([RULE]);
+  expect(dialog()?.textContent).not.toContain('Current password');
+});
+
+it('S5: refuses a weak password and a repeat that differs without sending anything, keeping what was typed', async () => {
+  loaded(local, localGrants);
+  render();
+  openPasswordDialog();
+  await submitPassword('password');
+  const [first, second] = dialogInputs();
+  expect(first?.getAttribute('aria-invalid')).toBe('true');
+  expect(describedBy(first!)).toEqual([RULE]);
+  expect(first?.value).toBe('password');
+  await submitPassword('Str0ng!Pass', 'Str0ng!Pas');
+  expect(describedBy(second!)).toEqual(['The passwords do not match.']);
+  expect(first?.getAttribute('aria-invalid')).toBeNull();
+  expect(requests('PUT', `/users/42/authenticator/local`)).toHaveLength(0);
+});
+
+it('S5: changes the password, closes the dialog, says so and returns focus to Change password', async () => {
+  loaded(local, localGrants);
+  render();
+  openPasswordDialog();
+  await submitPassword('Str0ng!Pass');
+  const [request] = requests('PUT', '/users/42/authenticator/local');
+  expect(await request?.json()).toEqual({ password: 'Str0ng!Pass' });
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  const card = [...host.querySelectorAll('h2')].find((heading) => heading.textContent === 'Sign-in')?.parentElement;
+  expect(card?.querySelector('[role=status]')?.textContent).toBe('Your password has changed.');
+  await vi.waitFor(() => expect(document.activeElement).toBe(buttonIn(host, 'Change password')));
+});
+
+it('S5: keeps both passwords typed when the save fails, and a second try succeeds', async () => {
+  loaded(local, localGrants);
+  api.mockImplementationOnce(async () => respond(500, { message: 'Internal server error' }));
+  render();
+  openPasswordDialog();
+  await submitPassword('Str0ng!Pass');
+  await vi.waitFor(() =>
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toBe('That did not save. Check your connection and try again.'),
+  );
+  expect(dialogInputs().map((input) => input.value)).toEqual(['Str0ng!Pass', 'Str0ng!Pass']);
+  await act(async () => dialog()?.querySelector('form')?.requestSubmit());
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  expect(requests('PUT', '/users/42/authenticator/local')).toHaveLength(2);
+});
+
+it('S6: A GEWIS member sees no sign-in section', () => {
+  loaded(member, localGrants);
+  render();
+  expect(text()).not.toContain('Sign-in');
+  expect(buttonIn(host, 'Change password')).toBeUndefined();
+  expect(host.querySelectorAll('input[type=password]')).toHaveLength(0);
+});
+
+const consentSwitch = () =>
+  switches().find((item) => switchLabel(item)?.startsWith('Allow SudoSOS to use my purchase history'));
+
+it('S8: gives a member with the grant the consent switch with the terms wording', () => {
+  loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
+  render();
+  expect(switchLabel(consentSwitch()!)).toBe(
+    'Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.',
+  );
+  expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true');
+});
+
+it.each(['INVOICE', 'VOUCHER', 'ORGAN'])('S11: gives a %s account no consent switch, even with the grant', (type) => {
+  loaded({ ...local, type, tosRequired: false, acceptedToS: 'NOT_REQUIRED', expiryDate: null }, [...buyer, consentGrant]);
+  render();
+  expect(consentSwitch()).toBeUndefined();
+  expect(text()).toContain('Want a copy of your data, or close your account?');
+});
+
+it('offers no consent switch without the grant', () => {
+  loaded({ ...member, extensiveDataProcessing: true });
+  render();
+  expect(consentSwitch()).toBeUndefined();
+});
+
+it('S8: asks before withdrawing consent; Keep leaves it on and sends nothing', async () => {
+  loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
+  render();
+  await act(async () => consentSwitch()?.click());
+  expect(dialog()?.querySelector('h2')?.textContent).toBe('Stop using your purchase history?');
+  expect(dialog()?.textContent).toContain('Your SudoSOS Wrapped will be deleted. You can turn this on again later.');
+  await act(async () => buttonIn(dialog()!, 'Keep')?.click());
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true');
+  expect(requests('PATCH', `/users/${MEMBER_ID}`)).toHaveLength(0);
+  await vi.waitFor(() => expect(document.activeElement).toBe(consentSwitch()));
+});
+
+it('S8: withdraws consent after Stop, and gives it again without asking', async () => {
+  loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
+  api.mockImplementation(async () => respond(200, member));
+  render();
+  await act(async () => consentSwitch()?.click());
+  await act(async () => buttonIn(dialog()!, 'Stop')?.click());
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  await vi.waitFor(() => expect(consentSwitch()?.getAttribute('aria-busy')).toBeNull());
+  expect(consentSwitch()?.getAttribute('aria-checked')).toBe('false');
+  await vi.waitFor(() => expect(document.activeElement).toBe(consentSwitch()));
+
+  await act(async () => consentSwitch()?.click());
+  expect(dialog()).toBeNull();
+  await vi.waitFor(() => expect(consentSwitch()?.getAttribute('aria-busy')).toBeNull());
+  expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true');
+  const bodies = await Promise.all(requests('PATCH', `/users/${MEMBER_ID}`).map((request) => request.json()));
+  expect(bodies).toEqual([{ extensiveDataProcessing: false }, { extensiveDataProcessing: true }]);
+});
+
+it('S8: puts the consent switch back on and says so when withdrawing fails', async () => {
+  loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
+  let fail!: () => void;
+  api.mockImplementation(
+    () => new Promise((resolve) => { fail = () => resolve(respond(500, { message: 'Internal server error' })); }),
+  );
+  render();
+  await act(async () => consentSwitch()?.click());
+  await act(async () => buttonIn(dialog()!, 'Stop')?.click());
+  expect(consentSwitch()?.getAttribute('aria-checked')).toBe('false');
+  expect(consentSwitch()?.getAttribute('aria-busy')).toBe('true');
+  await act(async () => fail());
+  await vi.waitFor(() => expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true'));
+  const alert = host.querySelector('[role=alert]');
+  expect(alert?.textContent).toBe('That did not save. Check your connection and try again.');
+  expect(consentSwitch()?.getAttribute('aria-describedby')).toBe(alert?.id);
+});
+
+it('keeps room for the consent switch and the password button while a local account loads', () => {
+  signIn(local, [...localGrants, consentGrant]);
+  hooks.profile.mockReturnValue({ data: undefined, isError: false, isFetching: true, isPending: true });
+  hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
+  render();
+  expect(text()).toContain('Allow SudoSOS to use my purchase history');
+  expect(consentSwitch()).toBeUndefined();
+  expect(buttonIn(host, 'Change password')).toBeDefined();
+  expect(host.querySelectorAll('[role=status]')).toHaveLength(1);
+});
+
+it('shows the password form and the consent switch in Dutch', async () => {
+  loaded({ ...local, extensiveDataProcessing: true }, [...localGrants, consentGrant]);
+  await i18n.changeLanguage('nl');
+  render();
+  expect(text()).toContain('SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken');
+  act(() => buttonIn(host, 'Wachtwoord wijzigen')?.click());
+  expect(dialog()?.textContent).toContain('Herhaal nieuw wachtwoord');
 });

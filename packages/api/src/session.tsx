@@ -67,6 +67,7 @@ export interface SessionContextValue extends SessionState {
     attribute?: string,
   ) => boolean;
   setSession: (response: AuthenticationResponse) => SessionState;
+  updateSessionClaims: (response: AuthenticationResponse) => SessionState;
   enterSession: (response: AuthenticationResponse) => Promise<SessionState>;
   logout: () => void;
 }
@@ -142,6 +143,20 @@ export function SessionProvider({
       return next;
     },
     [tokenKey, clearSessionQueries, onSessionChange],
+  );
+
+  const updateSessionClaims = useCallback<SessionContextValue['updateSessionClaims']>(
+    (response) => {
+      if (response.user.id !== stateRef.current.user?.id) return setSession(response);
+      sessionGenerationRef.current += 1;
+      const next = sessionFromAuthResponse(response);
+      setTokenInStorage(response.token, tokenKey);
+      stateRef.current = next;
+      setState(next);
+      onSessionChange?.(next);
+      return next;
+    },
+    [tokenKey, setSession, onSessionChange],
   );
 
   const enterSession = useCallback<SessionContextValue['enterSession']>(
@@ -284,10 +299,11 @@ export function SessionProvider({
       status: sessionStatus(state),
       can: canCheck,
       setSession,
+      updateSessionClaims,
       enterSession,
       logout,
     }),
-    [state, canCheck, setSession, enterSession, logout],
+    [state, canCheck, setSession, updateSessionClaims, enterSession, logout],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

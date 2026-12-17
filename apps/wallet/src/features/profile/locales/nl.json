@@ -5,7 +5,6 @@
   "retry": "Opnieuw proberen",
   "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
   "close": "Sluiten",
-  "nameWithNickname": "{{firstName}} ‘{{nickname}}’ {{lastName}}",
   "accountKind": {
     "member": "GEWIS-lidaccount",
     "local": "Lokaal account",
@@ -57,7 +56,12 @@
   },
   "signIn": {
     "title": "Inloggen",
-    "gewis": "Je logt in met je GEWIS-account. Je wachtwoord wijzig je op de GEWIS-website."
+    "changePassword": "Wachtwoord wijzigen",
+    "newPassword": "Nieuw wachtwoord",
+    "repeatPassword": "Herhaal nieuw wachtwoord",
+    "passwordRule": "Minstens 8 tekens, met een kleine letter, een hoofdletter, een cijfer en een symbool.",
+    "passwordMismatch": "De wachtwoorden komen niet overeen.",
+    "passwordChanged": "Je wachtwoord is gewijzigd."
   },
   "emails": {
     "title": "E-mails",
@@ -68,6 +72,11 @@
   },
   "privacy": {
     "title": "Privacy",
+    "consent": "SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken, zoals SudoSOS Wrapped en orgaanranglijsten.",
+    "stopTitle": "Je aankoopgeschiedenis niet meer gebruiken?",
+    "stopDescription": "Je SudoSOS Wrapped wordt verwijderd. Je kunt dit later weer aanzetten.",
+    "stop": "Stoppen",
+    "keep": "Aanlaten",
     "terms": "Algemene voorwaarden: versie {{version}}, geaccepteerd op {{date}}.",
     "readTerms": "Voorwaarden lezen",
     "termsFailed": "De voorwaarden konden niet worden geladen.",

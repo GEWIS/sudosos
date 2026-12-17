@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { passwordFormSchema } from './password-form.pure';
+
+function messages(password: string, repeat = password) {
+  const result = passwordFormSchema.safeParse({ password, repeat });
+  return result.success ? [] : result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+}
+
+describe('passwordFormSchema', () => {
+  it('accepts a strong password typed twice', () => {
+    expect(messages('Str0ng!Pass')).toEqual([]);
+    expect(messages('Aa1!aaaa')).toEqual([]);
+  });
+
+  it.each(['password', 'Aa1!aaa', 'aa1!aaaa', 'AA1!AAAA', 'Aa!aaaaa', 'Aa1aaaaa', ''])(
+    'shows the rule line for %j, which the backend would refuse',
+    (password) => {
+      expect(messages(password)).toEqual(['password: signIn.passwordRule']);
+    },
+  );
+
+  it('requires both fields: an empty repeat of a strong password does not match', () => {
+    expect(messages('Str0ng!Pass', '')).toEqual(['repeat: signIn.passwordMismatch']);
+    expect(messages('', '')).toEqual(['password: signIn.passwordRule']);
+  });
+
+  it('says the passwords do not match only when the new one is strong', () => {
+    expect(messages('Str0ng!Pass', 'Str0ng!Pas')).toEqual(['repeat: signIn.passwordMismatch']);
+    expect(messages('password', 'Str0ng!Pass')).toEqual(['password: signIn.passwordRule']);
+  });
+});

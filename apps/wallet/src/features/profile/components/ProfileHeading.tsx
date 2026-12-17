@@ -15,34 +15,18 @@ export interface ProfileHeadingProps {
 export function ProfileHeading({ state, user, accountKind, notice }: ProfileHeadingProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'profile' });
   const { financial } = contactAddresses();
-  const nickname = user?.nickname?.trim();
-  const name = user
-    ? nickname
-      ? t('nameWithNickname', { firstName: user.firstName, nickname, lastName: user.lastName })
-      : [user.firstName, user.lastName].filter(Boolean).join(' ')
-    : '';
 
   return (
     <div className="grid gap-3">
       <div className="grid gap-1">
         <PageHeader title={t('title')} />
         {state === 'loading' ? (
-          <>
-            <div className="flex h-7 items-center">
-              <Skeleton className="h-5 w-48 max-w-full" />
-            </div>
-            <div className="flex h-5 items-center">
-              <Skeleton className="h-3.5 w-36 max-w-full" />
-            </div>
-          </>
+          <div className="flex h-5 items-center">
+            <Skeleton className="h-3.5 w-36 max-w-full" />
+          </div>
         ) : null}
-        {state === 'ready' ? (
-          <>
-            <div className="text-lg leading-7 font-semibold [overflow-wrap:anywhere]">{name}</div>
-            {accountKind ? (
-              <div className="text-sm leading-5 text-muted-foreground">{t(`accountKind.${accountKind}`)}</div>
-            ) : null}
-          </>
+        {state === 'ready' && accountKind ? (
+          <div className="text-sm leading-5 text-muted-foreground">{t(`accountKind.${accountKind}`)}</div>
         ) : null}
       </div>
       {state === 'ready' && notice ? (

@@ -14,7 +14,8 @@ export interface ProfileSections {
   showUnlink: boolean;
   showEmails: boolean;
   emailsEditable: boolean;
-  showSignIn: 'gewis' | null;
+  showSignIn: boolean;
+  showConsent: boolean;
   showTosRow: boolean;
   showNickname: boolean;
 }
@@ -42,7 +43,8 @@ export function profileSections(user: ProfileUser, permissions: readonly Permiss
     showUnlink: can(permissions, 'delete', 'own', 'Authenticator', 'nfcCode'),
     showEmails: can(permissions, 'get', 'own', 'UserNotificationPreference', '*'),
     emailsEditable: can(permissions, 'update', 'own', 'UserNotificationPreference', '*'),
-    showSignIn: isMember ? 'gewis' : null,
+    showSignIn: accountKind === 'local' && can(permissions, 'update', 'own', 'Authenticator', 'password'),
+    showConsent: TERMS_TYPES.has(user.type) && can(permissions, 'update', 'own', 'User', 'extensiveDataProcessing'),
     showTosRow: TERMS_TYPES.has(user.type) && user.tosRequired !== false && user.acceptedToS !== 'NOT_REQUIRED',
     showNickname: !!user.nickname?.trim(),
   };

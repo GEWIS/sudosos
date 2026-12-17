@@ -1,4 +1,5 @@
 import type { EmailPreferences } from '@sudosos/api';
+import { savedSwitch, type SwitchSave } from './saved-switch.pure';
 
 export type EmailType = keyof EmailPreferences;
 
@@ -13,12 +14,7 @@ export interface EmailSwitch {
 
 export type EmailsState = 'loading' | 'failed' | 'ready';
 
-export interface EmailSave {
-  enabled: boolean;
-  previous: boolean;
-  status: 'pending' | 'saved' | 'failed';
-  at: number;
-}
+export type EmailSave = SwitchSave;
 
 export type EmailSaves = Partial<Record<EmailType, EmailSave>>;
 
@@ -30,10 +26,6 @@ export function emailSwitches(
   return EMAIL_TYPES.flatMap((type) => {
     const preference = preferences?.[type];
     if (!preference) return [];
-    const stored = !!preference.enabled;
-    const save = saves[type];
-    const ahead = !!save && (save.status === 'pending' || listReadAt < save.at);
-    const checked = !save || !ahead ? stored : save.status === 'failed' ? save.previous : save.enabled;
-    return [{ type, checked, pending: save?.status === 'pending', failed: save?.status === 'failed' }];
+    return [{ type, ...savedSwitch(!!preference.enabled, saves[type], listReadAt) }];
   });
 }

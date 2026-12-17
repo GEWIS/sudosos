@@ -5,7 +5,6 @@
   "retry": "Try again",
   "saveFailed": "That did not save. Check your connection and try again.",
   "close": "Close",
-  "nameWithNickname": "{{firstName}} “{{nickname}}” {{lastName}}",
   "accountKind": {
     "member": "GEWIS member account",
     "local": "Local account",
@@ -57,7 +56,12 @@
   },
   "signIn": {
     "title": "Sign-in",
-    "gewis": "You sign in with your GEWIS account. Change your password on the GEWIS website."
+    "changePassword": "Change password",
+    "newPassword": "New password",
+    "repeatPassword": "Repeat new password",
+    "passwordRule": "At least 8 characters, with a lowercase letter, an uppercase letter, a number and a symbol.",
+    "passwordMismatch": "The passwords do not match.",
+    "passwordChanged": "Your password has changed."
   },
   "emails": {
     "title": "Emails",
@@ -68,6 +72,11 @@
   },
   "privacy": {
     "title": "Privacy",
+    "consent": "Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.",
+    "stopTitle": "Stop using your purchase history?",
+    "stopDescription": "Your SudoSOS Wrapped will be deleted. You can turn this on again later.",
+    "stop": "Stop",
+    "keep": "Keep",
     "terms": "Terms of Service: version {{version}}, accepted on {{date}}.",
     "readTerms": "Read the terms",
     "termsFailed": "The terms could not be loaded.",
