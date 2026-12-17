@@ -33,7 +33,10 @@
  * 4. On `SUCCEEDED`, {@link StripeService.handleStripeDepositPaid | handleStripeDepositPaid} creates
  *    the transfer and links it to the deposit.
  *
- * A deposit without a `transfer` is not paid yet.
+ * The local intent and deposit commit together before the client receives the payment secret.
+ * On a repeated success, a linked transfer confirms settlement. Older deposits can have a success
+ * status without a linked transfer. Redelivery credits the deposit unless an existing transfer
+ * references that Stripe intent, in which case the discrepancy is logged for reconciliation.
  *
  * ### Limits
  * Both come from the Stripe configuration:

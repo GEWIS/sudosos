@@ -36,6 +36,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import Transfer from '../../../src/entity/transactions/transfer';
 import User from '../../../src/entity/user/user';
 import { DepositSeeder, UserSeeder } from '../../seed';
@@ -199,6 +200,27 @@ describe('StripeWebhookController', async (): Promise<void> => {
       const unchanged = await StripeDeposit.findOneOrFail({ where: { id: deposit.id }, relations: { transfer: true } });
       expect(unchanged.transfer).to.be.null;
       expect(unchanged.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state)).not.to.include(StripePaymentIntentState.SUCCEEDED);
+    });
+    it('credits a success recorded before its deposit link exactly once on replay', async () => {
+      const { stripePaymentIntent: sample, to } = ctx.stripeDeposits[0];
+      const stripePaymentIntent = await StripePaymentIntent.save({ stripeId: 'pi_prelink', amount: sample.amount });
+      // Older versions exposed this intent before saving its deposit. Their
+      // 204 response for a standalone intent precedes the asynchronous commit.
+      await new StripeWebhookService().createNewPaymentIntentStatus(stripePaymentIntent.id, StripePaymentIntentState.SUCCEEDED);
+      const deposit = await StripeDeposit.save({ stripePaymentIntent, to });
+      const before = await Transfer.count();
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      const settled = await StripeDeposit.findOneOrFail({ where: { id: deposit.id }, relations: { transfer: true } });
+      expect(settled.transfer.toId).to.equal(to.id);
+      expect(settled.transfer.amountInclVat.getAmount()).to.equal(sample.amount.getAmount());
+      expect(settled.stripePaymentIntent.paymentIntentStatuses.map((status) => status.state)).to.deep.equal([StripePaymentIntentState.SUCCEEDED]);
+      expect(await Transfer.count()).to.equal(before + 1);
+
+      // Before atomic settlement, a credit could also survive without a link.
+      await StripeDeposit.update(deposit.id, { transfer: null });
+      expect((await deliverSuccess(deposit)).status).to.equal(500);
+      expect(await Transfer.count()).to.equal(before + 1);
     });
     it.each([
       { hook: 'beforeInsert', target: Transfer, index: 0 },
