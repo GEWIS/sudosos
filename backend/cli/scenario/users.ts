@@ -43,7 +43,7 @@ export function register(program: Command): void {
     .requiredOption('--email <email>', 'User email address')
     .option('--first-name <name>', 'First name', 'Scenario')
     .option('--last-name <name>', 'Last name', 'User')
-    .option('--type <type>', 'UserType (LOCAL_USER, LOCAL_ADMIN, MEMBER)', 'LOCAL_USER')
+    .option('--type <type>', 'UserType (LOCAL_USER, LOCAL_ADMIN, MEMBER, INVOICE, VOUCHER)', 'LOCAL_USER')
     .option('--password <password>', 'Local account password', 'scenario123')
     .option('--pin <pin>', '4-digit POS PIN', '2468')
     .option('--balance <cents>', 'Exact target balance in integer cents (can be negative)')
