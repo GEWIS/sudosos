@@ -6470,11 +6470,11 @@ export interface UserNotificationPreferenceRequest {
  */
 export interface UserNotificationPreferenceUpdateRequest {
     /**
-     * The user notification preference id
+     * Optional for older clients. Must match the id in the path.
      * @type {number}
      * @memberof UserNotificationPreferenceUpdateRequest
      */
-    'userNotificationPreferenceId': number;
+    'userNotificationPreferenceId'?: number;
     /**
      * Whether the preference should be enabled or not
      * @type {boolean}
@@ -23419,10 +23419,11 @@ export const UserNotificationPreferencesApiAxiosParamCreator = function (configu
          * @param {string} [type] Filter on the notification type
          * @param {string} [channel] Filter on the notification channel
          * @param {boolean} [enabled] Filter on enabled preferences
+         * @param {boolean} [isMandatory] Filter on mandatory preferences
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllUserNotificationPreferences: async (userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllUserNotificationPreferences: async (userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, isMandatory?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/user-notification-preferences`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -23457,6 +23458,10 @@ export const UserNotificationPreferencesApiAxiosParamCreator = function (configu
 
             if (enabled !== undefined) {
                 localVarQueryParameter['enabled'] = enabled;
+            }
+
+            if (isMandatory !== undefined) {
+                localVarQueryParameter['isMandatory'] = isMandatory;
             }
 
 
@@ -23570,11 +23575,12 @@ export const UserNotificationPreferencesApiFp = function(configuration?: Configu
          * @param {string} [type] Filter on the notification type
          * @param {string} [channel] Filter on the notification channel
          * @param {boolean} [enabled] Filter on enabled preferences
+         * @param {boolean} [isMandatory] Filter on mandatory preferences
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllUserNotificationPreferences(userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserNotificationPreferenceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUserNotificationPreferences(userNotificationPreferenceId, userId, type, channel, enabled, options);
+        async getAllUserNotificationPreferences(userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, isMandatory?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserNotificationPreferenceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUserNotificationPreferences(userNotificationPreferenceId, userId, type, channel, enabled, isMandatory, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UserNotificationPreferencesApi.getAllUserNotificationPreferences']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -23624,7 +23630,7 @@ export const UserNotificationPreferencesApiFactory = function (configuration?: C
          * @throws {RequiredError}
          */
         getAllUserNotificationPreferences(requestParameters: UserNotificationPreferencesApiGetAllUserNotificationPreferencesRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserNotificationPreferenceResponse> {
-            return localVarFp.getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, requestParameters.isMandatory, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -23689,6 +23695,13 @@ export interface UserNotificationPreferencesApiGetAllUserNotificationPreferences
      * @memberof UserNotificationPreferencesApiGetAllUserNotificationPreferences
      */
     readonly enabled?: boolean
+
+    /**
+     * Filter on mandatory preferences
+     * @type {boolean}
+     * @memberof UserNotificationPreferencesApiGetAllUserNotificationPreferences
+     */
+    readonly isMandatory?: boolean
 }
 
 /**
@@ -23742,7 +23755,7 @@ export class UserNotificationPreferencesApi extends BaseAPI {
      * @memberof UserNotificationPreferencesApi
      */
     public getAllUserNotificationPreferences(requestParameters: UserNotificationPreferencesApiGetAllUserNotificationPreferencesRequest = {}, options?: RawAxiosRequestConfig) {
-        return UserNotificationPreferencesApiFp(this.configuration).getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, options).then((request) => request(this.axios, this.basePath));
+        return UserNotificationPreferencesApiFp(this.configuration).getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, requestParameters.isMandatory, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

@@ -20,7 +20,7 @@
 
 
 import WithManager from '../database/with-manager';
-import { asNumber } from '../helpers/validators';
+import { asBoolean, asNumber } from '../helpers/validators';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { FindManyOptions, FindOptionsRelations, In } from 'typeorm';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
@@ -81,10 +81,12 @@ export function parseUserNotificationPreferenceFilters(req: RequestWithToken): U
     userId: asNumber(req.query.userId),
     type: req.query.type as string,
     channel: req.query.channel as string,
-    enabled: req.query.enabled === undefined ? undefined : Boolean(req.query.enabled),
-    isMandatory: req.query.isMandatory === undefined ? undefined : Boolean(req.query.isMandatory),
+    enabled: asBoolean(req.query.enabled),
+    isMandatory: asBoolean(req.query.isMandatory),
   };
 }
+
+export class MandatoryNotificationPreferenceError extends Error {}
 
 export default class UserNotificationPreferenceService extends WithManager {
   /**
@@ -164,6 +166,9 @@ export default class UserNotificationPreferenceService extends WithManager {
    */
   public async getPaginatedUserNotificationPreference(params: UserNotificationPreferenceFilterParams = {},
     pagination: PaginationParameters = {}): Promise<PaginatedUserNotificationPreferenceResponse> {
+    if (params.userId !== undefined && await this.manager.existsBy(User, { id: params.userId })) {
+      await this.ensureUserPreferences(params.userId);
+    }
     const { take, skip } = pagination;
     const options = { ...UserNotificationPreferenceService.getOptions(params), skip, take };
 
@@ -197,43 +202,38 @@ export default class UserNotificationPreferenceService extends WithManager {
       return undefined;
     }
 
-    await this.manager.update(UserNotificationPreference, { id: base.id }, { enabled: enabled });
+    if (base.isMandatory) throw new MandatoryNotificationPreferenceError('Mandatory notification preferences cannot be changed.');
+
+    await this.manager.update(UserNotificationPreference, { id: base.id }, { enabled });
 
     const options = UserNotificationPreferenceService.getOptions({ userNotificationPreferenceId: base.id });
     return this.manager.findOne(UserNotificationPreference, options);
   }
 
-  /**
-   * Sync all users with all types of notification and channels
-   */
-  public async syncAllUserNotificationPreferences(): Promise<void> {
-    const allCombinations: { type: NotificationTypes; channel: NotificationChannels }[]  = [];
+  /** Insert missing combinations without overwriting choices made during another read or the nightly sync. */
+  private async ensureUserPreferences(userId: number): Promise<void> {
+    const existing = await this.manager.find(UserNotificationPreference, {
+      select: { type: true, channel: true }, where: { userId },
+    });
+    const missing: Partial<UserNotificationPreference>[] = [];
     for (const type of Object.values(NotificationTypes)) {
       for (const channel of Object.values(NotificationChannels)) {
-        allCombinations.push({ type, channel });
+        if (!existing.some(row => row.type === type && row.channel === channel)) {
+          missing.push({ userId, type, channel, enabled: false });
+        }
       }
     }
+    if (missing.length) {
+      await this.manager.createQueryBuilder().insert().into(UserNotificationPreference)
+        .values(missing).orIgnore().updateEntity(false).execute();
+    }
+  }
 
-    const users = await this.manager.find(User);
+  /** Backfill users who have not opened their notification preferences. */
+  public async syncAllUserNotificationPreferences(): Promise<void> {
+    const users = await this.manager.find(User, { select: { id: true } });
     for (const user of users) {
-      const userPreferences = await this.getUserNotificationPreferences({ userId: user.id });
-      
-      const missingCombinations = allCombinations.filter(combo =>
-        !userPreferences.some(up => up.type === combo.type && up.channel === combo.channel),
-      );
-
-      if (missingCombinations.length > 0) {
-        await Promise.all(
-          missingCombinations.map(combo =>
-            this.createUserNotificationPreference({
-              userId: user.id,
-              type: combo.type,
-              channel: combo.channel,
-              enabled: false,
-            }),
-          ),
-        );
-      }
+      await this.ensureUserPreferences(user.id);
     }
   }
 
@@ -271,7 +271,7 @@ export default class UserNotificationPreferenceService extends WithManager {
 
     return {
       where: whereClause,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
       relations,
     };
   }

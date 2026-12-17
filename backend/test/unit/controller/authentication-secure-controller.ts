@@ -196,6 +196,20 @@ describe('AuthenticationSecureController', () => {
   });
 
   describe( 'GET /authentication/pointofsale/{id}', () => {
+    it('issues a device token for the destination when a signed-in operator switches tills', async () => {
+      const [current, destination] = ctx.pointsOfSale.filter((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
+      const token = await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [], current.id);
+      const res = await request(ctx.app)
+        .get(`/authentication/pointofsale/${destination.id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).to.equal(200);
+      const deviceToken = await ctx.tokenHandler.verifyToken(res.body.token);
+      expect(deviceToken.user.id).to.equal(destination.user.id);
+      expect(deviceToken.user.type).to.equal(UserType.POINT_OF_SALE);
+      expect(deviceToken.posId).to.be.undefined;
+    });
+
     it('should return a token for a point of sale if admin', async () => {
       // Admin does not own the POS
       const pos = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.adminUser.id);
@@ -278,16 +292,15 @@ describe('AuthenticationSecureController', () => {
       expect(res.status).to.equal(404);
       expect(res.body).to.equal('Point of sale not found.');
     });
-    it('should return an HTTP 403 if user cannot access POS', async () => {
-      // User part of the organ of POS
-      const pos = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.organUser.id);
-      expect(pos).to.not.be.undefined;
-
+    it.each(['wallet', 'till'])('denies a %s session access to an unrelated till', async (session) => {
+      const current = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
+      const unrelated = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.id === ctx.adminUser.id);
+      const token = session === 'wallet' ? ctx.userToken
+        : await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [ctx.organUser], current.id);
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${pos.id}`)
-        .set('Authorization', `Bearer ${ctx.userToken}`);
-
-      expect(res.status).to.equal(403);
+        .get(`/authentication/pointofsale/${unrelated.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status, res.text).to.equal(403);
       expect(res.body).to.be.empty;
     });
   });

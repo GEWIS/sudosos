@@ -592,6 +592,27 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(403);
     });
 
+    it('lets an owner with update:own cancel their request but reserves denial for update:all', async () => {
+      const payout = await new PayoutRequestSeeder().init(ctx.localUser);
+      const can = sinon.stub(RoleManager.prototype, 'can').callThrough();
+      can.withArgs(sinon.match.any, 'update', 'own', 'PayoutRequest', ['*']).resolves(true);
+
+      try {
+        const changeState = (state: PayoutRequestState) => request(ctx.app)
+          .post(`/payoutrequests/${payout.id}/status`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ state });
+
+        expect((await changeState(PayoutRequestState.DENIED)).status).to.equal(403);
+        const cancelled = await changeState(PayoutRequestState.CANCELLED);
+        expect(cancelled.status).to.equal(200);
+        const states = (cancelled.body as PayoutRequestResponse).statuses.map((status) => status.state);
+        expect(states).to.have.members([PayoutRequestState.CREATED, PayoutRequestState.CANCELLED]);
+      } finally {
+        can.restore();
+      }
+    });
+
     it('should return 403 if user without PayoutRequest permission tries to cancel own', async () => {
       const userRequests = ctx.payoutRequests
         .filter((req) => req.requestedBy.id === ctx.localUser.id

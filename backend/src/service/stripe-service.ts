@@ -253,6 +253,14 @@ export default class StripeService extends WithManager {
     stripePaymentIntent: StripePaymentIntent,
     clientSecret: string | null,
   }> {
+    const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata);
+    const stripePaymentIntent = await this.manager.save(StripePaymentIntent, {
+      stripeId: paymentIntent.id, amount, paymentIntentStatuses: [],
+    });
+    return { stripePaymentIntent, clientSecret: paymentIntent.client_secret };
+  }
+
+  private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>) {
     const config = Config.get();
 
     let paymentIntent: Stripe.Response<Stripe.PaymentIntent>;
@@ -288,12 +296,7 @@ export default class StripeService extends WithManager {
       });
     }
 
-    const stripePaymentIntent = await this.manager.getRepository(StripePaymentIntent).save({
-      stripeId: paymentIntent.id,
-      amount,
-      paymentIntentStatuses: [],
-    });
-    return { stripePaymentIntent, clientSecret: paymentIntent.client_secret };
+    return paymentIntent;
   }
 
   /**
@@ -306,16 +309,15 @@ export default class StripeService extends WithManager {
   public async createStripeDeposit(
     user: User, amount: Dinero, metadata?: Record<string, any>,
   ): Promise<{ deposit: StripeDeposit, clientSecret: string }> {
-    const { stripePaymentIntent, clientSecret } = await this.createStripePaymentIntent(user, amount, 'digital', metadata);
-    const deposit = await this.manager.getRepository(StripeDeposit).save({
-      stripePaymentIntent,
-      to: user,
+    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital', metadata);
+    // Webhooks must only see a committed wallet intent together with its recipient.
+    const deposit = await this.manager.transaction(async (manager) => {
+      const stripePaymentIntent = await manager.save(StripePaymentIntent, {
+        stripeId: paymentIntent.id, amount, paymentIntentStatuses: [],
+      });
+      return manager.save(StripeDeposit, { stripePaymentIntent, to: user });
     });
-
-    return {
-      deposit,
-      clientSecret,
-    };
+    return { deposit, clientSecret: paymentIntent.client_secret };
   }
 
   /**

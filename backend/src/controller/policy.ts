@@ -78,7 +78,10 @@ export interface MethodPolicy {
    */
   handler: RequestHandler,
   /**
-   * Extra restrictions for this endpoint put upon the token.
+   * Extra restrictions for this endpoint put upon the token. Note that lesser
+   * tokens (with a posId) are rejected unless the endpoint opts in via
+   * `restrictions: { lesser: true }`; `own: true` additionally restricts
+   * lesser tokens to the user in the `id` path parameter.
    */
   restrictions?: Partial<TokenRestrictions>,
 }
