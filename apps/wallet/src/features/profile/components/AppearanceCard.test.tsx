@@ -4,10 +4,12 @@ import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { button, host, render } from '../../../../test/activity-harness';
 import { WalletFooter } from '../../../layouts/WalletFooter';
-import { ProfileView } from './ProfileView';
+import { AppearanceCard } from './AppearanceCard';
 
 afterEach(() => {
   document.cookie = 'X-Beta-Enabled=; Max-Age=0; Path=/';
+  localStorage.removeItem('sudosos_theme');
+  delete document.documentElement.dataset.theme;
   vi.unstubAllEnvs();
 });
 
@@ -18,8 +20,9 @@ it.each([
 ] as const)('offers the appropriate switch for build %s and cookie %s', (build, cookie, label) => {
   vi.stubEnv('VITE_WALLET_TRIAL', build);
   document.cookie = `X-Beta-Enabled=${cookie}; Path=/`;
-  render(<SudososApiProvider><ProfileView /></SudososApiProvider>);
-  expect(host.querySelector('button')?.textContent).toBe(label);
+  render(<SudososApiProvider><AppearanceCard userId={1} /></SudososApiProvider>);
+  const beta = [...host.querySelectorAll('button')].find((item) => /beta/.test(item.textContent ?? ''));
+  expect(beta?.textContent).toBe(label);
 });
 
 it('blocks both controls during a save and completes the account update before navigating', async () => {
@@ -34,7 +37,7 @@ it('blocks both controls during a save and completes the account update before n
   vi.stubGlobal('fetch', fetchSettings);
   render(
     <SudososApiProvider queryClient={client} baseUrl="http://api.test">
-      <ProfileView />
+      <AppearanceCard userId={1} />
       <WalletFooter />
     </SudososApiProvider>,
   );
@@ -55,4 +58,14 @@ it('blocks both controls during a save and completes the account update before n
   } finally {
     navigate.mockRestore();
   }
+});
+
+it('applies a picked colour theme at once and remembers it on this device', async () => {
+  render(<SudososApiProvider><AppearanceCard userId={1} /></SudososApiProvider>);
+  const mango = host.querySelector<HTMLButtonElement>('[role=radio][aria-label="Boom mango"]');
+  expect(host.querySelectorAll('[role=radio]')).toHaveLength(8);
+  act(() => mango?.click());
+  expect(document.documentElement.dataset.theme).toBe('boom-mango');
+  expect(localStorage.getItem('sudosos_theme')).toBe('boom-mango');
+  await vi.waitFor(() => expect(mango?.getAttribute('aria-checked')).toBe('true'));
 });

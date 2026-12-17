@@ -104,6 +104,17 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **`isNoCardLinked`** requires both 403 and the message `No saved nfc`, because a missing grant is also a 403 and must not read as an empty card slot (`domains/profile.ts`).
 - **Credential writes never retry** and run with `networkMode: 'always'`, so a PIN change is not replayed or parked while offline (`domains/profile.ts`).
 
+## Profile (`apps/wallet`)
+
+- **Not built yet, by ruling.** Local accounts get no Sign-in card until the current-password check in `BE-credential-guards` lands (S5). The Privacy card has no consent switch until `BE-05` (S8). Nobody changes their email until `BE-local-email-change` (S12). Members get the Sign-in card with the GEWIS sentence only (`features/profile/views/ProfileView.tsx`, `components/SignInCard.tsx`, `components/PrivacyCard.tsx`).
+- **Values come from `GET /users/:id`, never from the token** (D1). While it loads, the session's user type only decides which cards and labels to draw, so the page keeps its shape when the data arrives. The nickname row is left out while loading, because few people have one. A local account always keeps room for the "Account valid until" row while loading. The token carries no expiry date, and most local accounts have one, so a local account without a date moves up once, instead of every dated account moving down (`hooks/profile-sections.pure.ts` `profileSectionsWhileLoading`, `views/ProfileView.tsx`).
+- **The number is `{memberId}` for members and `E{id}` for everyone else.** A member's SudoSOS id is not rendered anywhere, not even in an attribute, because GEWIS reads a bare number as the member number (N7). A member without a member number gets no Number row (`hooks/profile-sections.pure.ts`).
+- **An organ never gets the till card**, even with a role that allows a PIN, because organs never buy (`hooks/profile-sections.pure.ts`).
+- **The terms row** shows only for members and local accounts whose terms are required. It names the newest acceptance of the current version, or the newest acceptance at all when the current one is missing. Its placeholder is two lines below `sm`, where the sentence wraps. A failed `/tos` read keeps the row and says "The terms could not be loaded." with a "Try again" that refetches `/tos` only, so a failure never looks like terms that are not required (`hooks/profile-sections.pure.ts`, `components/PrivacyCard.tsx`).
+- **The inactive notice** says "inactive since {date}" only for a local account whose validity has run out. Any other inactive non-member gets the undated text, because an admin may deactivate an account before its date (`hooks/profile-sections.pure.ts`).
+- **Dates are formatted in `Europe/Amsterdam`**, so an expiry at midnight Dutch time shows the Dutch calendar day anywhere (`hooks/profile-sections.pure.ts`).
+- **When the profile fails to load,** the cards that depend on the account type (Sign-in, and the till and email slots) stay hidden. Privacy copy and Appearance do not depend on it and stay (`views/ProfileView.tsx`).
+
 ## UI (`packages/ui`)
 
 - **`Money`** stretches a generated space, so copying an amount adds no characters (`Money.tsx`).

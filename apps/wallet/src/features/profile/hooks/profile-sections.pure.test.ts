@@ -1,0 +1,126 @@
+import type { PermissionEntry } from '@sudosos/api';
+import { describe, expect, it } from 'vitest';
+import {
+  acceptedTerms,
+  formatLongDate,
+  inactiveNotice,
+  profileSections,
+  profileSectionsWhileLoading,
+} from './profile-sections.pure';
+
+const buyer: PermissionEntry[] = [
+  { action: 'get', relation: 'own', resource: 'User', attributes: ['*'] },
+  { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['pin', 'nfcCode'] },
+];
+const superAdmin: PermissionEntry[] = [{ action: '*', relation: 'all', resource: '*', attributes: ['*'] }];
+const reader: PermissionEntry[] = [{ action: 'get', relation: 'own', resource: 'User', attributes: ['*'] }];
+
+describe('profileSections', () => {
+  it('shows a member their GEWIS number and never the SudoSOS id', () => {
+    const sections = profileSections({ id: 4242, type: 'MEMBER', memberId: 7001 }, buyer);
+    expect(sections.number).toBe('7001');
+    expect(sections.number).not.toContain('E');
+    expect(sections.number).not.toContain('4242');
+    expect(sections).toMatchObject({ isMember: true, accountKind: 'member', showSignIn: 'gewis', showTill: true });
+  });
+
+  it('gives a member without a member number no number at all', () => {
+    expect(profileSections({ id: 4242, type: 'MEMBER' }, buyer).number).toBe('');
+  });
+
+  it.each(['LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE', 'VOUCHER', 'ORGAN'])('numbers a %s account E{id}', (type) => {
+    expect(profileSections({ id: 42, type, memberId: 7001 }, buyer).number).toBe('E42');
+  });
+
+  it('gives a local account a validity date but no sign-in card yet', () => {
+    const sections = profileSections({ id: 42, type: 'LOCAL_USER', expiryDate: '2027-03-03T00:00:00Z' }, buyer);
+    expect(sections).toMatchObject({ accountKind: 'local', showValidUntil: true, showSignIn: null, showTosRow: true });
+    expect(profileSections({ id: 42, type: 'LOCAL_USER', expiryDate: null }, buyer).showValidUntil).toBe(false);
+  });
+
+  it('gives an invoice account no sign-in card and no terms row', () => {
+    const sections = profileSections({ id: 42, type: 'INVOICE' }, buyer);
+    expect(sections).toMatchObject({ accountKind: 'invoice', showSignIn: null, showTosRow: false, showTill: true });
+  });
+
+  it('gives an organ no till card, even when its permissions would allow a PIN', () => {
+    expect(profileSections({ id: 42, type: 'ORGAN' }, superAdmin).showTill).toBe(false);
+  });
+
+  it('shows the till card only when the PIN may be changed', () => {
+    expect(profileSections({ id: 42, type: 'LOCAL_USER' }, reader).showTill).toBe(false);
+    expect(profileSections({ id: 42, type: 'LOCAL_ADMIN' }, superAdmin).showTill).toBe(true);
+  });
+
+  it('hides the terms row when the account does not need the terms', () => {
+    expect(profileSections({ id: 1, type: 'MEMBER', tosRequired: false }, buyer).showTosRow).toBe(false);
+    expect(profileSections({ id: 1, type: 'MEMBER', acceptedToS: 'NOT_REQUIRED' }, buyer).showTosRow).toBe(false);
+    expect(profileSections({ id: 1, type: 'MEMBER', acceptedToS: 'ACCEPTED' }, buyer).showTosRow).toBe(true);
+  });
+
+  it('shows the nickname row only for a nickname with text', () => {
+    expect(profileSections({ id: 1, type: 'MEMBER', nickname: 'Annie' }, buyer).showNickname).toBe(true);
+    expect(profileSections({ id: 1, type: 'MEMBER', nickname: ' ' }, buyer).showNickname).toBe(false);
+  });
+});
+
+describe('profileSectionsWhileLoading', () => {
+  it.each(['LOCAL_USER', 'LOCAL_ADMIN'])('keeps room for the validity row of a %s account', (type) => {
+    expect(profileSectionsWhileLoading({ id: 42, type }, buyer).showValidUntil).toBe(true);
+  });
+
+  it.each(['MEMBER', 'INVOICE', 'VOUCHER', 'ORGAN'])('keeps no validity row for a %s account', (type) => {
+    expect(profileSectionsWhileLoading({ id: 42, type }, buyer).showValidUntil).toBe(false);
+  });
+
+  it('predicts the same cards as the loaded page', () => {
+    expect(profileSectionsWhileLoading({ id: 42, type: 'MEMBER' }, buyer)).toMatchObject({
+      showSignIn: 'gewis',
+      showTill: true,
+      showTosRow: true,
+      showNickname: false,
+    });
+  });
+});
+
+describe('inactiveNotice', () => {
+  const now = new Date('2026-12-17T12:00:00Z');
+
+  it('stays away from active accounts', () => {
+    expect(inactiveNotice({ id: 1, type: 'MEMBER', active: true }, now)).toBeNull();
+  });
+
+  it('dates a local account only when its validity has run out', () => {
+    expect(inactiveNotice({ id: 1, type: 'MEMBER', active: false }, now)).toBe('member');
+    expect(inactiveNotice({ id: 1, type: 'LOCAL_USER', active: false, expiryDate: '2026-12-01T00:00:00Z' }, now)).toBe('since');
+    expect(inactiveNotice({ id: 1, type: 'LOCAL_USER', active: false, expiryDate: '2027-03-01T00:00:00Z' }, now)).toBe('other');
+    expect(inactiveNotice({ id: 1, type: 'INVOICE', active: false, expiryDate: '2026-12-01T00:00:00Z' }, now)).toBe('other');
+  });
+});
+
+describe('acceptedTerms', () => {
+  it('names the newest acceptance of the current version', () => {
+    expect(
+      acceptedTerms({
+        status: 'ACCEPTED',
+        currentVersion: '1.0',
+        acceptances: [
+          { versionNumber: '1.0', acceptedAt: '2026-09-02T10:00:00Z' },
+          { versionNumber: '0.9', acceptedAt: '2026-10-01T10:00:00Z' },
+          { versionNumber: '1.0', acceptedAt: '2026-01-02T10:00:00Z' },
+        ],
+      }),
+    ).toEqual({ versionNumber: '1.0', acceptedAt: '2026-09-02T10:00:00Z' });
+  });
+
+  it('names nothing when the terms are not required or never accepted', () => {
+    expect(acceptedTerms({ status: 'NOT_REQUIRED', currentVersion: '1.0', acceptances: [] })).toBeNull();
+    expect(acceptedTerms({ status: 'ACCEPTED', currentVersion: '1.0', acceptances: [] })).toBeNull();
+    expect(acceptedTerms(undefined)).toBeNull();
+  });
+});
+
+it('formats dates in the reader’s language on the Dutch calendar day', () => {
+  expect(formatLongDate('2027-03-02T23:30:00Z', 'en')).toBe('March 3, 2027');
+  expect(formatLongDate('2027-03-02T23:30:00Z', 'nl')).toBe('3 maart 2027');
+});
