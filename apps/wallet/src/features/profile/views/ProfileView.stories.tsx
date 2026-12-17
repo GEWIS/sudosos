@@ -13,6 +13,7 @@ import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { EmailsCard } from '../components/EmailsCard';
+import { SignInCard } from '../components/SignInCard';
 import { TillCard } from '../components/TillCard';
 import {
   inactiveNotice,
@@ -34,6 +35,19 @@ const buyer: PermissionEntry[] = [
   { action: 'get', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] },
   { action: 'update', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] },
 ];
+const consentGrant: PermissionEntry = {
+  action: 'update',
+  relation: 'own',
+  resource: 'User',
+  attributes: ['extensiveDataProcessing'],
+};
+const passwordGrant: PermissionEntry = { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['password'] };
+
+function permissionsFor(type: string): PermissionEntry[] {
+  if (type === 'MEMBER') return [...buyer, consentGrant];
+  if (type === 'LOCAL_USER') return [...buyer, consentGrant, passwordGrant];
+  return buyer;
+}
 const now = new Date('2026-12-17T12:00:00Z');
 const MEMBER_ID = 4242;
 
@@ -63,6 +77,7 @@ const local: UserResponse = {
   ofAge: false,
   expiryDate: '2027-01-26T12:00:00Z',
 };
+const invoice: UserResponse = { ...local, type: 'INVOICE', tosRequired: false, acceptedToS: 'NOT_REQUIRED', expiryDate: null };
 const acceptance = { versionNumber: '1.0', acceptedAt: '2026-09-02T10:00:00Z' };
 const onRetry = fn();
 const onRetryTerms = fn();
@@ -73,7 +88,16 @@ const emailSwitches: EmailSwitch[] = [
 
 function cards(sections: ProfileSections, state: 'loading' | 'ready', notice: TillNotice | null = null) {
   const control = { open: false, onOpenChange: fn(), pending: false, failed: false };
+  const consent = { checked: true, pending: false, failed: false, confirming: false };
   return {
+    signIn: sections.showSignIn ? (
+      <SignInCard state={state} changed={false} password={{ ...control, onSubmit: fn() }} />
+    ) : null,
+    consent: sections.showConsent
+      ? state === 'ready'
+        ? { state, ...consent, onCheckedChange: fn(), onKeep: fn(), onStop: fn() }
+        : { state }
+      : null,
     till: sections.showTill ? (
       <TillCard
         state={state}
@@ -97,7 +121,7 @@ function cards(sections: ProfileSections, state: 'loading' | 'ready', notice: Ti
 }
 
 function loaded(user: UserResponse): ProfilePageProps {
-  const sections = profileSections(user, buyer);
+  const sections = profileSections(user, permissionsFor(user.type));
   return {
     ...cards(sections, 'ready'),
     userId: user.id,
@@ -112,7 +136,7 @@ function loaded(user: UserResponse): ProfilePageProps {
 }
 
 function loading(type: string): ProfilePageProps {
-  const sections = profileSectionsWhileLoading({ id: MEMBER_ID, type }, buyer);
+  const sections = profileSectionsWhileLoading({ id: MEMBER_ID, type }, permissionsFor(type));
   return {
     ...cards(sections, 'loading'),
     userId: MEMBER_ID,
@@ -169,7 +193,9 @@ export const LoadedMember: Story = {
     await expect(canvas.getByRole('button', { name: 'Unlink card' })).toBeVisible();
     await expect(canvas.getByRole('switch', { name: 'Email me a receipt when I buy something' })).toBeChecked();
     await expect(canvas.getByRole('link', { name: 'secretary@gewis.nl' })).toBeVisible();
-    await expect(canvas.getByText(/You sign in with your GEWIS account/)).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: 'Sign-in' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Change password' })).toBeNull();
+    await expect(canvas.getByRole('switch', { name: /purchase history/ })).toBeChecked();
     await expect(canvas.getByRole('radiogroup', { name: 'Colour theme' })).toBeVisible();
     await expect(canvasElement.innerHTML).not.toContain(String(MEMBER_ID));
   },
@@ -185,18 +211,22 @@ export const LoadedLocal: Story = {
     await expect(canvas.getByText(/press E first/)).toBeVisible();
     await expect(canvas.getByText('Account valid until')).toBeVisible();
     await expect(canvas.getByText('Not allowed')).toBeVisible();
-    await expect(canvas.queryByRole('heading', { name: 'Sign-in' })).toBeNull();
+    await expect(canvas.getByRole('heading', { name: 'Sign-in' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Change password' })).toBeVisible();
+    await expect(canvas.getByRole('switch', { name: /purchase history/ })).toBeChecked();
   },
 };
 
 export const LoadedInvoice: Story = {
   name: 'Loaded: invoice account',
-  args: loaded({ ...local, type: 'INVOICE', tosRequired: false, acceptedToS: 'NOT_REQUIRED', expiryDate: null }),
+  args: loaded(invoice),
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Invoice account')).toBeVisible();
     await expect(canvas.queryByText(/Terms of Service/)).toBeNull();
+    await expect(canvas.queryByRole('switch', { name: /purchase history/ })).toBeNull();
+    await expect(canvas.queryByRole('heading', { name: 'Sign-in' })).toBeNull();
   },
 };
 
@@ -238,7 +268,7 @@ export const Loading: Story = {
 
 export const PinChanged: Story = {
   name: 'Loaded, right after the PIN changed',
-  args: { ...loaded(member), ...cards(profileSections(member, buyer), 'ready', 'pinChanged') },
+  args: { ...loaded(member), ...cards(profileSections(member, permissionsFor('MEMBER')), 'ready', 'pinChanged') },
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
     await expect(await within(canvasElement).findByRole('status')).toHaveTextContent(
@@ -322,8 +352,11 @@ async function expectNoShift(canvasElement: HTMLElement) {
   for (const [index, heading] of loadingHeadings.entries()) {
     await expect(top(loadingFrame, heading)).toBe(top(loadedFrame, loadedHeadings[index]!));
   }
-  const terms = (frame: HTMLElement) => within(frame).getByRole('link', { name: 'Read the terms' });
-  await expect(top(loadingFrame, terms(loadingFrame))).toBe(top(loadedFrame, terms(loadedFrame)));
+  const terms = (frame: HTMLElement) => within(frame).queryByRole('link', { name: 'Read the terms' });
+  const loadingTerms = terms(loadingFrame);
+  const loadedTerms = terms(loadedFrame);
+  await expect(!!loadingTerms).toBe(!!loadedTerms);
+  if (loadingTerms && loadedTerms) await expect(top(loadingFrame, loadingTerms)).toBe(top(loadedFrame, loadedTerms));
 }
 
 export const SameSizeAtPhoneWidth: Story = {
@@ -355,5 +388,21 @@ export const LocalSameSizeAtDesktopWidth: Story = {
   globals: { viewport: { value: 'desktop' } },
   parameters: { a11y: { test: 'off' } },
   render: () => <SideBySide width={768} user={local} />,
+  play: async ({ canvasElement }) => expectNoShift(canvasElement),
+};
+
+export const InvoiceSameSizeAtPhoneWidth: Story = {
+  name: 'Loading and loaded invoice account pages are the same size (390 px phone)',
+  globals: { viewport: { value: 'phone' } },
+  parameters: { a11y: { test: 'off' } },
+  render: () => <SideBySide width={342} user={invoice} />,
+  play: async ({ canvasElement }) => expectNoShift(canvasElement),
+};
+
+export const InvoiceSameSizeAtDesktopWidth: Story = {
+  name: 'Loading and loaded invoice account pages are the same size (desktop column)',
+  globals: { viewport: { value: 'desktop' } },
+  parameters: { a11y: { test: 'off' } },
+  render: () => <SideBySide width={768} user={invoice} />,
   play: async ({ canvasElement }) => expectNoShift(canvasElement),
 };

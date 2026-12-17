@@ -15,7 +15,9 @@ import {
   type InactiveNotice,
   type ProfileSections,
 } from '../hooks/profile-sections.pure';
+import { useConsentSwitch } from '../hooks/useConsentSwitch';
 import { useEmailSwitches } from '../hooks/useEmailSwitches';
+import { usePasswordChange } from '../hooks/usePasswordChange';
 import { useTillActions } from '../hooks/useTillActions';
 
 export function ProfileView() {
@@ -29,7 +31,9 @@ function Profile({ id }: { id: number }) {
   const profile = useProfile(id);
   const tos = useTosStatus(id);
   const till = useTillActions(id);
+  const passwordChange = usePasswordChange(id);
   const user = profile.data;
+  const consent = useConsentSwitch(id, !!user?.extensiveDataProcessing, profile.dataUpdatedAt);
   const state = user ? 'ready' : profile.isError && !profile.isFetching ? 'failed' : 'loading';
   const sections = user
     ? profileSections(user, session.permissions)
@@ -55,6 +59,7 @@ function Profile({ id }: { id: number }) {
       sections={sections}
       notice={user ? inactiveNotice(user, new Date()) : null}
       terms={terms}
+      consent={state === 'failed' || !sections.showConsent ? null : user ? { state: 'ready', ...consent } : { state: 'loading' }}
       onRetryTerms={() => void tos.refetch()}
       onRetry={() => {
         void profile.refetch();
@@ -71,6 +76,9 @@ function Profile({ id }: { id: number }) {
             notice={till.notice}
           />
         ) : null
+      }
+      signIn={
+        sections.showSignIn ? <SignInCard state={user ? 'ready' : 'loading'} {...passwordChange} /> : null
       }
       emails={
         sections.showEmails ? (
@@ -94,9 +102,11 @@ export interface ProfilePageProps {
   sections: ProfileSections;
   notice: InactiveNotice | null;
   terms: PrivacyCardProps['terms'];
+  consent?: PrivacyCardProps['consent'];
   onRetry: () => void;
   onRetryTerms: () => void;
   till?: ReactNode;
+  signIn?: ReactNode;
   emails?: ReactNode;
 }
 
@@ -107,9 +117,11 @@ export function ProfilePage({
   sections,
   notice,
   terms,
+  consent,
   onRetry,
   onRetryTerms,
   till,
+  signIn,
   emails,
 }: ProfilePageProps) {
   const known = state !== 'failed';
@@ -118,9 +130,9 @@ export function ProfilePage({
       <ProfileHeading state={state} user={user} accountKind={sections.accountKind} notice={notice} />
       <DetailsCard state={state} user={user} sections={sections} onRetry={onRetry} />
       {known ? till : null}
-      {known && sections.showSignIn ? <SignInCard method={sections.showSignIn} /> : null}
+      {known ? signIn : null}
       {known ? emails : null}
-      <PrivacyCard terms={terms} onRetry={onRetryTerms} />
+      <PrivacyCard terms={terms} consent={known ? consent : null} onRetry={onRetryTerms} />
       <AppearanceCard userId={userId} />
     </div>
   );

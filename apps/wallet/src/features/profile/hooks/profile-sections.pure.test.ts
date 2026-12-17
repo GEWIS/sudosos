@@ -14,6 +14,16 @@ const buyer: PermissionEntry[] = [
 ];
 const superAdmin: PermissionEntry[] = [{ action: '*', relation: 'all', resource: '*', attributes: ['*'] }];
 const reader: PermissionEntry[] = [{ action: 'get', relation: 'own', resource: 'User', attributes: ['*'] }];
+const localUser: PermissionEntry[] = [
+  ...buyer,
+  { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['password'] },
+  { action: 'update', relation: 'own', resource: 'User', attributes: ['email'] },
+  { action: 'update', relation: 'own', resource: 'User', attributes: ['extensiveDataProcessing'] },
+];
+const consenter: PermissionEntry[] = [
+  ...buyer,
+  { action: 'update', relation: 'own', resource: 'User', attributes: ['extensiveDataProcessing'] },
+];
 
 describe('profileSections', () => {
   it('shows a member their GEWIS number and never the SudoSOS id', () => {
@@ -21,7 +31,7 @@ describe('profileSections', () => {
     expect(sections.number).toBe('7001');
     expect(sections.number).not.toContain('E');
     expect(sections.number).not.toContain('4242');
-    expect(sections).toMatchObject({ isMember: true, accountKind: 'member', showSignIn: 'gewis', showTill: true });
+    expect(sections).toMatchObject({ isMember: true, accountKind: 'member', showSignIn: false, showTill: true });
   });
 
   it('gives a member without a member number no number at all', () => {
@@ -32,15 +42,35 @@ describe('profileSections', () => {
     expect(profileSections({ id: 42, type, memberId: 7001 }, buyer).number).toBe('E42');
   });
 
-  it('gives a local account a validity date but no sign-in card yet', () => {
-    const sections = profileSections({ id: 42, type: 'LOCAL_USER', expiryDate: '2027-03-03T00:00:00Z' }, buyer);
-    expect(sections).toMatchObject({ accountKind: 'local', showValidUntil: true, showSignIn: null, showTosRow: true });
-    expect(profileSections({ id: 42, type: 'LOCAL_USER', expiryDate: null }, buyer).showValidUntil).toBe(false);
+  it('gives a local account a validity date and the password form', () => {
+    const sections = profileSections({ id: 42, type: 'LOCAL_USER', expiryDate: '2027-03-03T00:00:00Z' }, localUser);
+    expect(sections).toMatchObject({ accountKind: 'local', showValidUntil: true, showSignIn: true, showTosRow: true });
+    expect(profileSections({ id: 42, type: 'LOCAL_USER', expiryDate: null }, localUser).showValidUntil).toBe(false);
+  });
+
+  it('offers the password form only with the grant to change the password', () => {
+    expect(profileSections({ id: 42, type: 'LOCAL_USER' }, buyer).showSignIn).toBe(false);
+    expect(profileSections({ id: 42, type: 'LOCAL_ADMIN' }, superAdmin).showSignIn).toBe(true);
+  });
+
+  it.each(['MEMBER', 'INVOICE', 'VOUCHER', 'ORGAN'])('gives a %s account no sign-in card, even with every grant', (type) => {
+    expect(profileSections({ id: 42, type }, buyer).showSignIn).toBe(false);
+    expect(profileSections({ id: 42, type }, superAdmin).showSignIn).toBe(false);
+    expect(profileSections({ id: 42, type }, localUser).showSignIn).toBe(false);
+  });
+
+  it.each(['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN'])('gives a %s account the consent switch with the grant', (type) => {
+    expect(profileSections({ id: 42, type }, consenter).showConsent).toBe(true);
+    expect(profileSections({ id: 42, type }, buyer).showConsent).toBe(false);
+  });
+
+  it.each(['INVOICE', 'VOUCHER', 'ORGAN'])('gives a %s account the privacy copy only, even with every grant', (type) => {
+    expect(profileSections({ id: 42, type }, superAdmin).showConsent).toBe(false);
   });
 
   it('gives an invoice account no sign-in card and no terms row', () => {
     const sections = profileSections({ id: 42, type: 'INVOICE' }, buyer);
-    expect(sections).toMatchObject({ accountKind: 'invoice', showSignIn: null, showTosRow: false, showTill: true });
+    expect(sections).toMatchObject({ accountKind: 'invoice', showSignIn: false, showTosRow: false, showTill: true });
   });
 
   it('gives an organ no till card, even when its permissions would allow a PIN', () => {
@@ -97,11 +127,16 @@ describe('profileSectionsWhileLoading', () => {
   });
 
   it('predicts the same cards as the loaded page', () => {
-    expect(profileSectionsWhileLoading({ id: 42, type: 'MEMBER' }, buyer)).toMatchObject({
-      showSignIn: 'gewis',
+    expect(profileSectionsWhileLoading({ id: 42, type: 'MEMBER' }, consenter)).toMatchObject({
+      showSignIn: false,
+      showConsent: true,
       showTill: true,
       showTosRow: true,
       showNickname: false,
+    });
+    expect(profileSectionsWhileLoading({ id: 42, type: 'LOCAL_USER' }, localUser)).toMatchObject({
+      showSignIn: true,
+      showConsent: true,
     });
   });
 });

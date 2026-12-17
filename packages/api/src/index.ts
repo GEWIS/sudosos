@@ -125,9 +125,11 @@ export type {
 export {
   isNoCardLinked,
   pickEmailPreferences,
+  useChangePassword,
   useChangePin,
   useEmailPreferences,
   useProfile,
+  useSetConsent,
   useSetEmailPreference,
   useTosStatus,
   useUnlinkCard,
