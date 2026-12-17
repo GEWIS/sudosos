@@ -122,3 +122,18 @@ export type {
   TransactionResponse,
   TransferResponse,
 } from './generated/types.gen';
+export {
+  isNoCardLinked,
+  pickEmailPreferences,
+  useChangePin,
+  useEmailPreferences,
+  useProfile,
+  useSetEmailPreference,
+  useTosStatus,
+  useUnlinkCard,
+  type EmailPreferences,
+} from './domains/profile';
+export type {
+  BaseUserNotificationPreferenceResponse,
+  UserResponse,
+} from './generated/types.gen';
