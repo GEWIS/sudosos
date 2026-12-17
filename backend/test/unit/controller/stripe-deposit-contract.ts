@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { json } from 'body-parser';
@@ -110,6 +110,21 @@ describe('Stripe deposit contract', () => {
       const receipt = await request(app).get(`/stripe/deposits/${paymentIntent.id}`)
         .set('Authorization', `Bearer ${userToken}`);
       expect(receipt.body).to.deep.equal({ id: paymentIntent.id, amount, status: 'PENDING', transferId: null });
+    });
+
+    it('rolls back the local intent when its deposit cannot be saved', async () => {
+      createIntent.resolves({ id: 'pi_prelink', client_secret: 'secret_test' });
+      const subscriber: EntitySubscriberInterface = {
+        listenTo: () => StripeDeposit,
+        beforeInsert: () => { throw new Error('Deposit insert failed'); },
+      };
+      connection.subscribers.push(subscriber);
+      try {
+        expect((await post({ amount })).status).to.equal(500);
+        expect(await StripePaymentIntent.countBy({ stripeId: 'pi_prelink' })).to.equal(0);
+      } finally {
+        connection.subscribers.splice(connection.subscribers.indexOf(subscriber), 1);
+      }
     });
 
     it.each([

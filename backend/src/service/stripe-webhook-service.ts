@@ -25,6 +25,7 @@
  */
 
 import log4js, { Logger } from 'log4js';
+import Transfer from '../entity/transactions/transfer';
 import WithManager from '../database/with-manager';
 import { EntityManager } from 'typeorm';
 import Stripe from 'stripe';
@@ -173,9 +174,16 @@ export default class StripeWebhookService extends WithManager {
           await this.createNewPaymentIntentStatus(paymentIntent.id, StripePaymentIntentState.PROCESSING);
           break;
         case 'payment_intent.succeeded':
-          // A success status alone is not proof that the wallet was credited.
-          if (paymentIntent.deposit?.transfer
-            && paymentIntent.paymentIntentStatuses.some((s) => s.state === StripePaymentIntentState.SUCCEEDED)) return;
+          if (paymentIntent.deposit && paymentIntent.paymentIntentStatuses.some((s) => s.state === StripePaymentIntentState.SUCCEEDED)) {
+            if (paymentIntent.deposit.transfer) return;
+            // Older settlements could save the transfer before its link. A matching
+            // description is enough to flag a possible credit, never to claim it.
+            if (await this.manager.existsBy(Transfer, { description: paymentIntent.stripeId })) {
+              throw new Error(`Deposit ${paymentIntent.deposit.id} needs reconciliation: a transfer already references ${paymentIntent.stripeId}.`);
+            }
+            await new StripeService(this.manager).handleStripeDepositPaid(paymentIntent);
+            break;
+          }
           await this.createNewPaymentIntentStatus(paymentIntent.id, StripePaymentIntentState.SUCCEEDED);
           break;
         case 'payment_intent.payment_failed':
