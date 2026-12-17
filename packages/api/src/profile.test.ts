@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   changePinOptions,
+  emailPreferencesOptions,
   isNoCardLinked,
   pickEmailPreferences,
   preferencesQuery,
@@ -39,6 +40,19 @@ describe('pickEmailPreferences', () => {
   it('returns undefined for a missing type', () => {
     expect(pickEmailPreferences([row(1, 'TransactionNotificationSelf')]).chargedByOther).toBeUndefined();
     expect(pickEmailPreferences()).toEqual({ own: undefined, chargedByOther: undefined });
+  });
+});
+
+describe('emailPreferencesOptions', () => {
+  it('reads the own preferences by user id and picks the optional email rows', () => {
+    const options = emailPreferencesOptions(7);
+    expect(options.queryKey).toEqual(getAllUserNotificationPreferencesQueryKey({ query: preferencesQuery(7) }));
+    expect(options.enabled).toBe(true);
+    expect(options.select({ records: [row(4, 'TransactionNotificationSelf'), row(1, 'HelloWorld')] }).own?.id).toBe(4);
+  });
+
+  it('can be turned off, so a hidden Emails card sends no request', () => {
+    expect(emailPreferencesOptions(7, false).enabled).toBe(false);
   });
 });
 

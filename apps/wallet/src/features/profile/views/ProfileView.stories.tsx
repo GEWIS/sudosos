@@ -12,7 +12,16 @@ import {
 import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { expect, fn, userEvent, within } from 'storybook/test';
-import { inactiveNotice, profileSections, profileSectionsWhileLoading } from '../hooks/profile-sections.pure';
+import { EmailsCard } from '../components/EmailsCard';
+import { TillCard } from '../components/TillCard';
+import {
+  inactiveNotice,
+  profileSections,
+  profileSectionsWhileLoading,
+  type ProfileSections,
+} from '../hooks/profile-sections.pure';
+import type { EmailSwitch } from '../hooks/email-switches.pure';
+import type { TillNotice } from '../hooks/useTillActions';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { ProfilePage, type ProfilePageProps } from './ProfileView';
@@ -21,6 +30,9 @@ const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
 
 const buyer: PermissionEntry[] = [
   { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['pin', 'nfcCode'] },
+  { action: 'delete', relation: 'own', resource: 'Authenticator', attributes: ['nfcCode'] },
+  { action: 'get', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] },
+  { action: 'update', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] },
 ];
 const now = new Date('2026-12-17T12:00:00Z');
 const MEMBER_ID = 4242;
@@ -54,10 +66,40 @@ const local: UserResponse = {
 const acceptance = { versionNumber: '1.0', acceptedAt: '2026-09-02T10:00:00Z' };
 const onRetry = fn();
 const onRetryTerms = fn();
+const emailSwitches: EmailSwitch[] = [
+  { type: 'own', checked: true, pending: false, failed: false },
+  { type: 'chargedByOther', checked: false, pending: false, failed: false },
+];
+
+function cards(sections: ProfileSections, state: 'loading' | 'ready', notice: TillNotice | null = null) {
+  const control = { open: false, onOpenChange: fn(), pending: false, failed: false };
+  return {
+    till: sections.showTill ? (
+      <TillCard
+        state={state}
+        number={sections.number}
+        isMember={sections.isMember}
+        pin={{ ...control, onSubmit: fn() }}
+        unlink={sections.showUnlink ? { ...control, onConfirm: fn() } : null}
+        notice={notice}
+      />
+    ) : null,
+    emails: sections.showEmails ? (
+      <EmailsCard
+        state={state}
+        switches={state === 'ready' ? emailSwitches : []}
+        editable={sections.emailsEditable}
+        onChange={fn()}
+        onRetry={fn()}
+      />
+    ) : null,
+  };
+}
 
 function loaded(user: UserResponse): ProfilePageProps {
   const sections = profileSections(user, buyer);
   return {
+    ...cards(sections, 'ready'),
     userId: user.id,
     state: 'ready',
     user,
@@ -72,6 +114,7 @@ function loaded(user: UserResponse): ProfilePageProps {
 function loading(type: string): ProfilePageProps {
   const sections = profileSectionsWhileLoading({ id: MEMBER_ID, type }, buyer);
   return {
+    ...cards(sections, 'loading'),
     userId: MEMBER_ID,
     state: 'loading',
     sections,
@@ -120,7 +163,11 @@ export const LoadedMember: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('heading', { name: 'Profile', level: 1 })).toBeVisible();
     await expect(canvas.getByText('GEWIS member account')).toBeVisible();
-    await expect(canvas.getByText('7001')).toBeVisible();
+    await expect(canvas.getAllByText('7001')).toHaveLength(2);
+    await expect(canvas.getByRole('heading', { name: 'Paying at the till' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Change PIN' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Unlink card' })).toBeVisible();
+    await expect(canvas.getByRole('switch', { name: 'Email me a receipt when I buy something' })).toBeChecked();
     await expect(canvas.getByRole('link', { name: 'secretary@gewis.nl' })).toBeVisible();
     await expect(canvas.getByText(/You sign in with your GEWIS account/)).toBeVisible();
     await expect(canvas.getByRole('radiogroup', { name: 'Colour theme' })).toBeVisible();
@@ -134,7 +181,8 @@ export const LoadedLocal: Story = {
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText('E42')).toBeVisible();
+    await expect(await canvas.findByText('E42', { selector: 'dd *' })).toBeVisible();
+    await expect(canvas.getByText(/press E first/)).toBeVisible();
     await expect(canvas.getByText('Account valid until')).toBeVisible();
     await expect(canvas.getByText('Not allowed')).toBeVisible();
     await expect(canvas.queryByRole('heading', { name: 'Sign-in' })).toBeNull();
@@ -185,6 +233,17 @@ export const Loading: Story = {
     await expect(canvas.getByRole('status')).toHaveTextContent('Loading profile');
     await expect(canvas.getByText('Number')).toBeVisible();
     await expect(canvas.queryByText('7001')).toBeNull();
+  },
+};
+
+export const PinChanged: Story = {
+  name: 'Loaded, right after the PIN changed',
+  args: { ...loaded(member), ...cards(profileSections(member, buyer), 'ready', 'pinChanged') },
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    await expect(await within(canvasElement).findByRole('status')).toHaveTextContent(
+      'Your PIN has changed. Use it at the till from now on.',
+    );
   },
 };
 

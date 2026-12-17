@@ -52,6 +52,29 @@ describe('profileSections', () => {
     expect(profileSections({ id: 42, type: 'LOCAL_ADMIN' }, superAdmin).showTill).toBe(true);
   });
 
+  it('offers to unlink a card only with the grant to delete it', () => {
+    const unlinker: PermissionEntry[] = [
+      ...buyer,
+      { action: 'delete', relation: 'own', resource: 'Authenticator', attributes: ['nfcCode'] },
+    ];
+    expect(profileSections({ id: 42, type: 'MEMBER' }, buyer).showUnlink).toBe(false);
+    expect(profileSections({ id: 42, type: 'MEMBER' }, unlinker).showUnlink).toBe(true);
+  });
+
+  it('shows the email choices to anyone who may read them, and lets them change only with the update grant', () => {
+    const readEmails = { action: 'get', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] };
+    const updateEmails = { ...readEmails, action: 'update' };
+    expect(profileSections({ id: 42, type: 'ORGAN' }, [readEmails, updateEmails])).toMatchObject({
+      showEmails: true,
+      emailsEditable: true,
+    });
+    expect(profileSections({ id: 42, type: 'MEMBER' }, [readEmails])).toMatchObject({
+      showEmails: true,
+      emailsEditable: false,
+    });
+    expect(profileSections({ id: 42, type: 'MEMBER' }, buyer)).toMatchObject({ showEmails: false, emailsEditable: false });
+  });
+
   it('hides the terms row when the account does not need the terms', () => {
     expect(profileSections({ id: 1, type: 'MEMBER', tosRequired: false }, buyer).showTosRow).toBe(false);
     expect(profileSections({ id: 1, type: 'MEMBER', acceptedToS: 'NOT_REQUIRED' }, buyer).showTosRow).toBe(false);
