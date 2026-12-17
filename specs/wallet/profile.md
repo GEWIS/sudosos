@@ -1,6 +1,6 @@
 # Slice Spec: `wallet/profile`
 
-- **App:** `wallet` | **Domain:** Wallet | **Wave:** `1` | **Status:** `Draft` (Stage A)
+- **App:** `wallet` | **Domain:** Wallet | **Wave:** `1` | **Status:** `Stage B` (partially shipped)
 - **Baseline:** `next` (`aca2842e`). Backend citations below are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/user-controller.ts` (`/users/:id`, `/authenticator/{pin,nfc,local}`, `/tos`, `/settings`), `controller/user-notification-preference-controller.ts`. Read-only context: `gewis/gewis.ts`, `gewis/service/gewisdb-sync-service.ts`, `service/sync/user/ldap-sync-service.ts`, `notifications/`, `service/user-expiry-service.ts`.
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Accounts and user types), `4-external-integrations.md` (GEWISDB, GEWIS Web, LDAP, Mail), module JSDoc in `entity/user/user.ts:21-66` and `entity/user-setting.ts:21-38`, Terms of Service `backend/static/terms-of-service/1.0.md` sections 2.2, 3.8 and 5.
@@ -17,24 +17,27 @@ The page serves two groups differently.
 
 Every field says whether the user can change it, and if not, who can. The page works on a phone.
 
-**Name.** The route, the menu item and the page title are all "Profile" (`apps/wallet/src/features/account/routes.tsx`, `apps/wallet/src/layouts/WalletMenu.tsx`), and no account spec existed, so this slice is `wallet/profile` and Stage B renames `features/account` to `features/profile`. Wrapped has its own feature flag and endpoints, so it is a separate slice (`wallet/wrapped`).
+**Name.** The route, the menu item and the page title are all "Profile" (`apps/wallet/src/features/profile/routes.tsx`, `apps/wallet/src/layouts/WalletMenu.tsx`), and no account spec existed, so this slice is `wallet/profile`. Stage B renamed `features/account` to `features/profile`. Wrapped has its own feature flag and endpoints, so it is a separate slice (`wallet/wrapped`).
 
-**What exists today.** `ProfileView.tsx` shows name, nickname and email from the JWT claims, plus the beta switch. JWT claims are a snapshot from the last login or refresh (`specs/wallet/session.md` 1d.1), so a name the GEWISDB sync changed overnight stays old until the next refresh. The new page reads `GET /users/:id` instead.
+**What shipped.** `features/profile/views/ProfileView.tsx` reads `GET /users/:id` rather than the JWT claims. JWT claims are a snapshot from the last login or refresh (`specs/wallet/session.md` 1d.1), so a name the GEWISDB sync changed overnight would stay old until the next refresh. The page has every card from 5a except the consent switch, the password form and the email form. Three stories wait for backend work: S5 for `BE-credential-guards` (the current password check), S8 for `BE-05` (#330) and S12 for `BE-local-email-change`.
 
 **Approach.** Capability first, type second. Each control appears only when the session's permissions allow the exact attribute (`can(permissions, 'update', 'own', 'Authenticator', 'pin')` from `packages/api/src/rbac.ts`), **and** the user type says the field is not owned by another system. The type alone never grants a control. The second rule matters for admins: admins are GEWIS members with the `Super admin` role assigned (`rbac/default-roles.ts:206-261`), so `can()` is true for every attribute, but their names still come from GEWIS and are edited in the back office, not here.
 
 ## 1. User Stories (Parity Checklist)
 
-- [ ] A GEWIS member sees their name, email and member number and learns where to change them (`S1`).
-- [ ] A local account holder sees which details only the administration can change, including when the account expires (`S2`).
-- [ ] A member changes their till PIN; a PIN that is not four digits is refused before it is sent (`S3`, `S4`, `S14`).
-- [ ] A local account holder changes their password; a GEWIS member is told they sign in with GEWIS (`S5`, `S6`).
-- [ ] A member chooses which optional emails they get and sees which emails are always sent (`S7`).
-- [ ] A member withdraws or gives consent for data processing, and withdrawing deletes their Wrapped (`S8`).
-- [ ] A member unlinks a lost NFC card (`S9`).
-- [ ] An inactive member and an invoice account see a profile that fits their account (`S10`, `S11`).
-- [ ] A local account holder changes their email after it is validated server-side (`S12`).
-- [ ] The page keeps its shape while loading, and the chosen colour theme sticks (`S13`, `S15`).
+- [x] A GEWIS member sees their name, email and member number and learns where to change them (`S1`).
+- [x] A local account holder sees which details only the administration can change, including when the account expires (`S2`).
+- [x] A member changes their till PIN; a PIN that is not four digits is refused before it is sent (`S3`, `S4`, `S14`).
+- [x] A GEWIS member is told they sign in with GEWIS (`S6`).
+- [ ] A local account holder changes their password (`S5`). Waits for `BE-credential-guards` (current password).
+- [x] A member chooses which optional emails they get and sees which emails are always sent (`S7`).
+- [ ] A member withdraws or gives consent for data processing, and withdrawing deletes their Wrapped (`S8`). Waits for `BE-05` (#330).
+- [x] A member unlinks a lost NFC card (`S9`).
+- [x] An inactive member and an invoice account see a profile that fits their account (`S10`, `S11`).
+- [ ] A local account holder changes their email after it is validated server-side (`S12`). Waits for `BE-local-email-change`.
+- [x] The page keeps its shape while loading, and the chosen colour theme sticks (`S13`, `S15`).
+
+The shipped stories are proven by `e2e/specs/wallet/profile.spec.ts`. S5, S8 and S12 have no test yet.
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -69,11 +72,11 @@ Every field the backend stores about a person, grouped by section. "Self" is the
 | Field | Self today | Others | Wallet shows | Evidence |
 |---|---|---|---|---|
 | `active` | No. | Admin; GEWISDB sync (re-activates, or closes an expired member when `allowGewisSyncDelete` is on); GEWIS Web login re-activates; the daily expiry job deactivates local accounts. | A notice only when `false` (S10) | `entity/user/user.ts:122-128`; `gewis/service/gewisdb-sync-service.ts:112`, `:126-164`; `gewis/gewis.ts:102`; `service/user-expiry-service.ts:44-71`; `cron.ts:126` |
-| `expiryDate` | No. | Admin, at most 18 months ahead; only for `LOCAL_USER`/`LOCAL_ADMIN`. A mail goes out 30 days before. | "Account valid until 3 March 2027" for local accounts (S2) | `entity/user/user.ts:226-246`; `controller/user-controller.ts:908-925`, `:937-941`; `service/user-service.ts:378-382`; `service/user-expiry-service.ts:80-110` |
+| `expiryDate` | No. | Admin, at most 18 months ahead; only for `LOCAL_USER`/`LOCAL_ADMIN`. A mail goes out 30 days before. | "Account valid until March 3, 2027" for local accounts (S2) | `entity/user/user.ts:226-246`; `controller/user-controller.ts:908-925`, `:937-941`; `service/user-service.ts:378-382`; `service/user-expiry-service.ts:80-110` |
 | `canGoIntoDebt` | No. | Admin; set `true` for members created by GEWIS login; cleared by `closeUser` and the LDAP sync for organs. | Read-only "Balance below €0.00: allowed / not allowed" | `entity/user/user.ts:171-177`; `gewis/gewis.ts:124`; `service/user-service.ts:437`; `service/sync/user/ldap-sync-service.ts:96`; ToS 3.2 |
 | `ofAge` | No. | Admin; GEWISDB sync and GEWIS Web login (`is_18_plus`). LDAP-created members start `false`. | Read-only "Age check: 18 or older / not confirmed". The till refuses alcohol on `ofAge: false` (client-enforced, `BE-10`). | `gewis/helpers/gewis-helper.ts:36`; `service/authentication-service.ts:244`; `docs/backend-nuance-audit.md` section 3 |
 | `deleted` | No (`DELETE /users/:id` refuses yourself and any non-zero balance). | Admin; GEWISDB sync; write-offs. | Never (a deleted user cannot sign in) | `controller/user-controller.ts:974-1003`; `service/user-service.ts:422-439` |
-| `tosRequired`, ToS acceptances | Accept only through `/tos`. | Nobody edits acceptances. | "Terms of Service: version 1.0, accepted on 2 September 2026" with a link to `/terms`; hidden when `NOT_REQUIRED` | `controller/user-controller.ts:251-258`, `:1091-1121`; `controller/response/terms-of-service-response.ts:42-61` |
+| `tosRequired`, ToS acceptances | Accept only through `/tos`. | Nobody edits acceptances. | "Terms of Service: version 1.0, accepted on September 2, 2026" with a link to `/terms`; hidden when `NOT_REQUIRED` | `controller/user-controller.ts:251-258`, `:1091-1121`; `controller/response/terms-of-service-response.ts:42-61` |
 | Roles, organ memberships | No. | Admin (`/users/:id/roles`), LDAP group sync. | Not shown (N8) | `controller/user-controller.ts:268-289`; `service/ad-service.ts:176` |
 | `currentFines`, `inactiveNotificationSend`, `lastSeen`, `expiryNotificationSent`, `productSelfService` | No. | Services only (fines, inactivity costs, refresh, expiry job); `productSelfService` is organs only. | Not shown; balance and fines belong to `wallet/balance-and-topup` and `wallet/activity` | `entity/user/user.ts:215-263`; `service/inactive-administrative-cost-service.ts:195`, `:336` |
 
@@ -159,20 +162,23 @@ Change PIN, change password and change email open a dialog (`layout="sheet"` bel
 | Source note, other types | "Only the SudoSOS administration can change these details. Email {financialEmail}." |
 | Nickname row (when set) | "Nickname" + value, read-only, help text: "Only the administration can change this." |
 | Empty email | "No email address on file. You will not get receipts or reminders until one is added." + the source note |
-| Valid until | "Account valid until {date}. To extend it, email {financialEmail}." |
+| Valid until | Row "Account valid until" with the date as its value, help text: "To extend it, email {financialEmail}." Dates use the wallet's long format: "March 3, 2027" in English, "3 maart 2027" in Dutch, in Amsterdam time. |
 | Balance below €0.00 | "Allowed" / "Not allowed", help text: "Only the administration can change this." |
-| Age check | "18 or older" / "Not confirmed", help text for `MEMBER`: "This comes from the GEWIS member administration." |
+| Age check | "18 or older" / "Not confirmed", help text for `MEMBER`: "This comes from the GEWIS member administration." For every other type: "Only the administration can change this." |
 | Inactive notice, `MEMBER` | "Your account is inactive. You can still top up and see your history, but you cannot buy at the till. If this is wrong, email {financialEmail}." (N9) |
-| Inactive notice, local | "Your account is inactive since {expiryDate}. You can still top up and see your history, but you cannot buy at the till. To reactivate it, email {financialEmail}." |
+| Inactive notice, local | "Your account is inactive since {expiryDate}. You can still top up and see your history, but you cannot buy at the till. To reactivate it, email {financialEmail}." Only when the expiry date has passed. |
+| Inactive notice, other non-members | Every other type (invoice, voucher, organ), and a local account whose expiry date has not passed: "Your account is inactive. You can still top up and see your history, but you cannot buy at the till. To reactivate it, email {financialEmail}." |
 | Till line | `MEMBER`: "At the till, type your number {memberId} and your PIN." Others: "At the till, type your number E{id} (press E first) and your PIN." (N7) |
-| Change PIN dialog | Title "Change PIN". Fields "New PIN", "Repeat new PIN" (`inputmode="numeric"`, `autocomplete="new-password"`). Errors: "Use exactly 4 digits." / "The PINs do not match." Button "Change PIN". Success (toast and status): "Your PIN has changed. Use it at the till from now on." |
+| Change PIN dialog | Title "Change PIN". Fields "New PIN", "Repeat new PIN" (`inputmode="numeric"`, `autocomplete="new-password"`). Errors: "Use exactly 4 digits." / "The PINs do not match." Button "Change PIN". Success: the dialog closes, focus returns to "Change PIN", and a status in the till card says "Your PIN has changed. Use it at the till from now on." The status stays until the next PIN or card action. There is no toast: `@sudosos/ui` has none and the wallet bans timers. |
 | Unlink card | Button "Unlink card". Confirm: "Unlink your NFC card? You can no longer pay by tapping it until you link a card again at the till." Buttons "Unlink" / "Cancel". Success: "Card unlinked." When none: "No card is linked to your account." |
 | Sign-in, `MEMBER` | "You sign in with your GEWIS account. Change your password on the GEWIS website." |
 | Change password dialog | Title "Change password". Fields "Current password", "New password", "Repeat new password". Wrong current password: "Your current password is not correct." Rule line: "At least 8 characters, with a lowercase letter, an uppercase letter, a number and a symbol." Success: "Your password has changed." |
 | Change email dialog (S12) | Title "Change email". Field "New email". Help: "You sign in with this address and we send your receipts and reminders to it." Success: "Your email has changed. Sign in with {email} from now on." |
 | Emails card | Switch labels as in 3e. Always-sent sentence as in 3e. No not-ready state: the backend creates missing rows on the first read (`BE-notification-preference-rows`, fixed in #331). |
+| Emails load failure | "Your email choices could not be loaded." Button "Try again". The always-sent sentence stays. |
 | Consent switch | Label (same string as the ToS gate): "Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings." Confirm on turning off: "Stop using your purchase history? Your SudoSOS Wrapped will be deleted. You can turn this on again later." Buttons "Stop" / "Keep". |
 | ToS row | "Terms of Service: version {version}, accepted on {date}." Link "Read the terms". |
+| ToS load failure | "The terms could not be loaded." Button "Try again", which reloads only the terms. The "Read the terms" link stays. |
 | Export and closure | "Want a copy of your data, or close your account? Email {privacyEmail}. An account can only be closed when its balance is €0.00. Read how GEWIS handles your data in the privacy statement." (link to `https://gewis.nl/association/regulations/privacy-statement`) |
 | Load failure | "Your profile could not be loaded." Button "Try again". |
 | Save failure (any) | "That did not save. Check your connection and try again." The form keeps what was typed. |
@@ -203,12 +209,13 @@ Proof screenshots: S1 and S2 at 1280 px and 390 x 844, S1 in Dutch dark mode at 
 
 ## 7. API & Data Contract
 
-- **Reads (`packages/api/src/domains/profile.ts`, new):** `useProfile(id)` on `getIndividualUserOptions`; `useTosStatus(id)` on `getUserTosOptions`; `useEmailPreferences(id)` on `getAllUserNotificationPreferencesOptions({ query: { userId: id, take: 100 } })` (without `userId` the policy falls back to `all` and answers 403, `controller/user-notification-preference-controller.ts:214-229`), filtered client-side to the two optional types (never the `enabled`/`isMandatory` query filters, which parse `"false"` as `true`, `service/user-notification-preference-service.ts:84-85`). Default `staleTime`; no money here.
-- **Writes:** `useChangePin`, `useChangePassword`, `useUnlinkCard`, `useChangeEmail`, `useSetConsent`, `useSetEmailPreference`. Each invalidates `getIndividualUserQueryKey` (and preferences for its own). `useChangeEmail` and `useSetConsent` then call `GET /authentication/refreshToken`, so the session claims (top-bar name, the ToS gate's consent default) match the database (`specs/wallet/session.md` 1d.1).
+- **Reads (`packages/api/src/domains/profile.ts`, new):** `useProfile(id)` on `getIndividualUserOptions`; `useTosStatus(id)` on `getUserTosOptions`; `useEmailPreferences(id, { enabled })` on `getAllUserNotificationPreferencesOptions({ query: { userId: id } })`, relying on the default page of 25 that holds all 18 types on the one `EMAIL` channel (`BE-notification-preference-pagination`), requested only when the Emails card shows (without `userId` the policy falls back to `all` and answers 403, `controller/user-notification-preference-controller.ts:214-229`), filtered client-side to the two optional types (never the `enabled`/`isMandatory` query filters, which parse `"false"` as `true`, `service/user-notification-preference-service.ts:84-85`). Default `staleTime`; no money here.
+- **Writes (shipped):** `useChangePin` and `useUnlinkCard` invalidate `getIndividualUserQueryKey`; `useSetEmailPreference` invalidates the preferences key. None retries. `isNoCardLinked(error)` tells the 403 `No saved nfc` apart from a missing grant.
+- **Writes (later, with S5, S8, S12):** `useChangePassword`, `useSetConsent`, `useChangeEmail`, each invalidating `getIndividualUserQueryKey`. `useChangeEmail` and `useSetConsent` then call `GET /authentication/refreshToken`, so the session claims (top-bar name, the ToS gate's consent default) match the database (`specs/wallet/session.md` 1d.1).
 - **Form schemas (zod):** PIN `/^\d{4}$/` plus confirm; password mirrors `validator.isStrongPassword` defaults, shared with `packages/auth/src/schemas.ts`; email `z.string().email().max(64)`.
 - **Client state:** none beyond forms; theme through `applyTheme` from `@sudosos/ui`.
 - **New `@sudosos/ui` primitives:** `Switch` with pending state and a swatch `RadioGroup`, if not present; land them first with Storybook and a11y tests.
-- **Scenario CLI (`backend/cli/scenario/wallet-profile.ts`, on `next`):** `profile-member --email --member-id [--nickname]`, `profile-local --email --expires-in-days`, `profile-nfc --email --code`, `profile-wrapped --email`, `profile-preferences --email` (creates this user's rows through `UserNotificationPreferenceService`), `inspect-credentials --email [--pin] [--password]`, `inspect-preferences --email`.
+- **Scenario CLI (`backend/cli/scenario/wallet-profile.ts`, on `next`):** `profile-member --email --member-id [--nickname]`, `profile-local --email --expires-in-days`, `profile-nfc --email --code`, `profile-preferences --email [--with-hello-world]` (creates this user's rows through `UserNotificationPreferenceService`), `inspect-credentials --email [--pin] [--password]`, `inspect-preferences --email`. Every command refuses to run outside `NODE_ENV=test`. `profile-wrapped --email` comes with S8.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
