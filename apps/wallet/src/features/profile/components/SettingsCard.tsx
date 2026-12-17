@@ -1,0 +1,146 @@
+import { Alert, Button, Card, CardTitle, setTheme, ThemeSwatchGroup, useTheme, type GewisTheme } from '@sudosos/ui';
+import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { BetaPreferenceButton } from '../../../components/BetaPreferenceButton';
+import type { ReceiptsAnswer, ReceiptsSetting } from '../hooks/receipts.pure';
+import type { PasswordChange } from '../hooks/usePasswordChange';
+import { useWideLayout } from '../hooks/useWideLayout';
+import { ChangePasswordDialog } from './ChangePasswordDialog';
+import { DataUsePanel, type DataUsePanelProps } from './DataUsePanel';
+import { InlineSkeleton } from './InlineSkeleton';
+import { profileCardClass } from './profile-styles';
+import { ReceiptsPanel } from './ReceiptsPanel';
+import { SettingsRow, SettingsRowButton, SettingsRowWithAction } from './SettingsRow';
+
+export type ReceiptsRow =
+  | { state: 'loading' }
+  | { state: 'failed'; onRetry: () => void }
+  | { state: 'ready'; setting: ReceiptsSetting; editable: boolean; onChoose: (answer: ReceiptsAnswer) => void };
+
+export type PasswordRow = { state: 'loading' | 'ready' } & PasswordChange;
+
+export interface SettingsCardProps {
+  receipts: ReceiptsRow | null;
+  dataUse: DataUsePanelProps;
+  password: PasswordRow | null;
+  version: { userId: number; betaEnabled: boolean } | null;
+}
+
+type SettingKey = 'receipts' | 'dataUse' | 'theme' | 'version';
+
+function ValuePlaceholder() {
+  return <InlineSkeleton className="h-4 w-40 max-w-full align-middle" />;
+}
+
+export function SettingsCard({ receipts, dataUse, password, version }: SettingsCardProps) {
+  const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
+  const wide = useWideLayout();
+  const theme = useTheme();
+  const [openRow, setOpenRow] = useState<SettingKey | null>(null);
+  const row = (key: SettingKey) => ({
+    open: openRow === key,
+    onOpenChange: (open: boolean) => setOpenRow(open ? key : null),
+    wide,
+  });
+  const themeLabels: Record<GewisTheme, string> = {
+    'sudosos-red': t('theme.themes.sudosos-red'),
+    'athena-pink-blue': t('theme.themes.athena-pink-blue'),
+    'beta-blue': t('theme.themes.beta-blue'),
+    'boom-mango': t('theme.themes.boom-mango'),
+    'defi-lilac': t('theme.themes.defi-lilac'),
+    'gepwnage-yellow': t('theme.themes.gepwnage-yellow'),
+    'grolsch-green': t('theme.themes.grolsch-green'),
+    'ivv-navy': t('theme.themes.ivv-navy'),
+  };
+  const consent = dataUse.consent;
+  const dataUseValue: ReactNode = !consent ? (
+    t('privacy.value')
+  ) : consent.state === 'loading' ? (
+    <ValuePlaceholder />
+  ) : (
+    t(consent.checked ? 'dataUse.on' : 'dataUse.off')
+  );
+
+  return (
+    <Card className={profileCardClass}>
+      <CardTitle>{t('settings.title')}</CardTitle>
+      <div className="grid divide-y divide-border">
+        {receipts ? (
+          <div>
+            {receipts.state === 'failed' ? (
+              <SettingsRowWithAction
+                name={t('receipts.name')}
+                value={<span className="text-destructive">{t('receipts.failed')}</span>}
+                action={
+                  <Button className="h-11" variant="outline" onClick={receipts.onRetry}>
+                    {t('retry')}
+                  </Button>
+                }
+              />
+            ) : (
+              <SettingsRow
+                {...row('receipts')}
+                disabled={receipts.state === 'loading'}
+                name={t('receipts.name')}
+                value={
+                  receipts.state === 'ready' ? t(`receipts.answers.${receipts.setting.answer}`) : <ValuePlaceholder />
+                }
+              >
+                {receipts.state === 'ready' ? (
+                  <ReceiptsPanel editable={receipts.editable} onChoose={receipts.onChoose} setting={receipts.setting} />
+                ) : null}
+              </SettingsRow>
+            )}
+          </div>
+        ) : null}
+        <div>
+          <SettingsRow
+            {...row('dataUse')}
+            disabled={consent?.state === 'loading'}
+            name={t(consent ? 'dataUse.name' : 'privacy.name')}
+            value={dataUseValue}
+          >
+            <DataUsePanel {...dataUse} />
+          </SettingsRow>
+        </div>
+        {password ? (
+          <div>
+            <ChangePasswordDialog
+              {...password.password}
+              trigger={<SettingsRowButton chevron="right" name={t('password.name')} value={t('password.value')} />}
+            />
+            {password.state === 'loading' ? null : (
+              <div role="status">
+                {password.changed ? (
+                  <Alert className="mb-4" role="none" variant="success">
+                    {t('password.passwordChanged')}
+                  </Alert>
+                ) : null}
+              </div>
+            )}
+          </div>
+        ) : null}
+        <div>
+          <SettingsRow {...row('theme')} name={t('theme.name')} value={themeLabels[theme]}>
+            <ThemeSwatchGroup labels={themeLabels} legend={t('theme.name')} onValueChange={setTheme} value={theme} />
+          </SettingsRow>
+        </div>
+        {version ? (
+          <div>
+            <SettingsRow
+              {...row('version')}
+              name={t('version.name')}
+              value={t(version.betaEnabled ? 'version.on' : 'version.off')}
+            >
+              <BetaPreferenceButton
+                enabled={!version.betaEnabled}
+                label={version.betaEnabled ? t('disableBeta') : t('enableBeta')}
+                userId={version.userId}
+              />
+            </SettingsRow>
+          </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}

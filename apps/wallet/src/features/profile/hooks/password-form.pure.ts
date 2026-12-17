@@ -3,11 +3,11 @@ import { z } from 'zod';
 
 export const passwordFormSchema = z
   .object({
-    password: z.string().refine(isStrongPassword, 'signIn.passwordRule'),
+    password: z.string().refine(isStrongPassword, 'password.passwordRule'),
     repeat: z.string(),
   })
   .refine(({ password, repeat }) => !isStrongPassword(password) || password === repeat, {
-    message: 'signIn.passwordMismatch',
+    message: 'password.passwordMismatch',
     path: ['repeat'],
   });
 

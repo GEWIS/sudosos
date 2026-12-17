@@ -31,7 +31,7 @@ describe('profileSections', () => {
     expect(sections.number).toBe('7001');
     expect(sections.number).not.toContain('E');
     expect(sections.number).not.toContain('4242');
-    expect(sections).toMatchObject({ isMember: true, accountKind: 'member', showSignIn: false, showTill: true });
+    expect(sections).toMatchObject({ isMember: true, accountKind: 'member', showPassword: false, showTill: true });
   });
 
   it('gives a member without a member number no number at all', () => {
@@ -44,19 +44,19 @@ describe('profileSections', () => {
 
   it('gives a local account a validity date and the password form', () => {
     const sections = profileSections({ id: 42, type: 'LOCAL_USER', expiryDate: '2027-03-03T00:00:00Z' }, localUser);
-    expect(sections).toMatchObject({ accountKind: 'local', showValidUntil: true, showSignIn: true, showTosRow: true });
+    expect(sections).toMatchObject({ accountKind: 'local', showValidUntil: true, showPassword: true, showTosRow: true });
     expect(profileSections({ id: 42, type: 'LOCAL_USER', expiryDate: null }, localUser).showValidUntil).toBe(false);
   });
 
   it('offers the password form only with the grant to change the password', () => {
-    expect(profileSections({ id: 42, type: 'LOCAL_USER' }, buyer).showSignIn).toBe(false);
-    expect(profileSections({ id: 42, type: 'LOCAL_ADMIN' }, superAdmin).showSignIn).toBe(true);
+    expect(profileSections({ id: 42, type: 'LOCAL_USER' }, buyer).showPassword).toBe(false);
+    expect(profileSections({ id: 42, type: 'LOCAL_ADMIN' }, superAdmin).showPassword).toBe(true);
   });
 
-  it.each(['MEMBER', 'INVOICE', 'VOUCHER', 'ORGAN'])('gives a %s account no sign-in card, even with every grant', (type) => {
-    expect(profileSections({ id: 42, type }, buyer).showSignIn).toBe(false);
-    expect(profileSections({ id: 42, type }, superAdmin).showSignIn).toBe(false);
-    expect(profileSections({ id: 42, type }, localUser).showSignIn).toBe(false);
+  it.each(['MEMBER', 'INVOICE', 'VOUCHER', 'ORGAN'])('gives a %s account no Password row, even with every grant', (type) => {
+    expect(profileSections({ id: 42, type }, buyer).showPassword).toBe(false);
+    expect(profileSections({ id: 42, type }, superAdmin).showPassword).toBe(false);
+    expect(profileSections({ id: 42, type }, localUser).showPassword).toBe(false);
   });
 
   it.each(['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN'])('gives a %s account the consent switch with the grant', (type) => {
@@ -68,9 +68,9 @@ describe('profileSections', () => {
     expect(profileSections({ id: 42, type }, superAdmin).showConsent).toBe(false);
   });
 
-  it('gives an invoice account no sign-in card and no terms row', () => {
+  it('gives an invoice account no Password row and no terms line', () => {
     const sections = profileSections({ id: 42, type: 'INVOICE' }, buyer);
-    expect(sections).toMatchObject({ accountKind: 'invoice', showSignIn: false, showTosRow: false, showTill: true });
+    expect(sections).toMatchObject({ accountKind: 'invoice', showPassword: false, showTosRow: false, showTill: true });
   });
 
   it('gives an organ no till card, even when its permissions would allow a PIN', () => {
@@ -91,18 +91,18 @@ describe('profileSections', () => {
     expect(profileSections({ id: 42, type: 'MEMBER' }, unlinker).showUnlink).toBe(true);
   });
 
-  it('shows the email choices to anyone who may read them, and lets them change only with the update grant', () => {
+  it('shows the receipts row to anyone who may read the preferences, and lets them change only with the update grant', () => {
     const readEmails = { action: 'get', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] };
     const updateEmails = { ...readEmails, action: 'update' };
     expect(profileSections({ id: 42, type: 'ORGAN' }, [readEmails, updateEmails])).toMatchObject({
-      showEmails: true,
-      emailsEditable: true,
+      showReceipts: true,
+      receiptsEditable: true,
     });
     expect(profileSections({ id: 42, type: 'MEMBER' }, [readEmails])).toMatchObject({
-      showEmails: true,
-      emailsEditable: false,
+      showReceipts: true,
+      receiptsEditable: false,
     });
-    expect(profileSections({ id: 42, type: 'MEMBER' }, buyer)).toMatchObject({ showEmails: false, emailsEditable: false });
+    expect(profileSections({ id: 42, type: 'MEMBER' }, buyer)).toMatchObject({ showReceipts: false, receiptsEditable: false });
   });
 
   it('hides the terms row when the account does not need the terms', () => {
@@ -128,14 +128,14 @@ describe('profileSectionsWhileLoading', () => {
 
   it('predicts the same cards as the loaded page', () => {
     expect(profileSectionsWhileLoading({ id: 42, type: 'MEMBER' }, consenter)).toMatchObject({
-      showSignIn: false,
+      showPassword: false,
       showConsent: true,
       showTill: true,
       showTosRow: true,
       showNickname: false,
     });
     expect(profileSectionsWhileLoading({ id: 42, type: 'LOCAL_USER' }, localUser)).toMatchObject({
-      showSignIn: true,
+      showPassword: true,
       showConsent: true,
     });
   });

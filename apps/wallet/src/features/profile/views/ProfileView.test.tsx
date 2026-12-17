@@ -77,6 +77,8 @@ const bothEmails: EmailPreferences = {
 let host: HTMLDivElement;
 let root: Root;
 const api = vi.fn<(request: Request) => Promise<Response>>();
+let wide = true;
+const widthListeners = new Set<() => void>();
 
 function signIn(user: Pick<UserResponse, 'id' | 'type'>, permissions = buyer) {
   hooks.session.mockReturnValue({
@@ -145,6 +147,14 @@ beforeEach(async () => {
   api.mockReset();
   api.mockImplementation(async () => respond(204));
   vi.stubGlobal('fetch', api);
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: wide,
+    media: query,
+    addEventListener: (_type: string, listener: () => void) => widthListeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => widthListeners.delete(listener),
+  }));
+  wide = true;
+  widthListeners.clear();
   hooks.emails.mockReturnValue({ data: bothEmails, dataUpdatedAt: 1, isError: false, isFetching: false, refetch: vi.fn() });
   host = document.createElement('div');
   document.body.append(host);
@@ -157,48 +167,87 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('S1: shows a member their details and names the GEWIS secretary as the one who changes them', () => {
+
+const rowButton = (name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>('button[aria-expanded], button[aria-haspopup]')].find((item) =>
+    item.textContent?.startsWith(name),
+  );
+const rowValue = (name: string) => rowButton(name)?.textContent?.slice(name.length);
+function openRow(name: string) {
+  const button = rowButton(name);
+  expect(button, name).toBeDefined();
+  act(() => button?.click());
+  expect(button?.getAttribute('aria-expanded')).toBe('true');
+  return document.getElementById(button?.getAttribute('aria-controls') ?? '') ?? dialog();
+}
+function openAccountDetails() {
+  const more = buttonIn(host, 'View account details');
+  act(() => more?.click());
+  expect(more?.getAttribute('aria-expanded')).toBe('true');
+}
+const till = () =>
+  [...host.querySelectorAll('h2')].find((heading) => ['Paying at the till', 'Betalen aan de kassa'].includes(heading.textContent ?? ''))
+    ?.parentElement;
+const tillNumber = () => ({
+  label: till()?.querySelector('dt')?.textContent,
+  value: till()?.querySelector('dd')?.textContent,
+});
+
+it('S1: shows a member whose account this is, and the number to type at the till, before any click', () => {
   loaded(member);
   render();
-  expect(text().split('Your details')[0]).toBe('ProfileGEWIS member account');
-  expect(text()).toContain('GEWIS member account');
+  expect(text().split('Your details')[0]).toBe('Profile');
+  expect(text()).toContain('Anna Jansen');
   expect(text()).toContain('anna@example.test');
-  expect(text()).toContain('Number7001');
-  expect(text()).toContain('Allowed');
+  expect(tillNumber()).toEqual({ label: 'Member number', value: '7001' });
+  expect(till()?.textContent).toContain('Type this number and your PIN.');
+  expect(text().match(/7001/g)).toHaveLength(1);
+  expect(text()).not.toContain('Valid until');
+  expect(text()).not.toContain('Balance below');
+  expect(rowValue('Email receipts')).toBe('Never');
+  expect(rowButton('Password')).toBeUndefined();
+  expect(host.querySelectorAll('input, textarea, select')).toHaveLength(0);
+});
+
+it('S1: names the GEWIS secretary as the one who changes the details, behind View account details', () => {
+  loaded(member, [...buyer, consentGrant]);
+  render();
+  openAccountDetails();
+  expect(text()).toContain('Balance below €0.00Allowed');
   expect(text()).toContain('18 or older');
   expect(text()).toContain('This comes from the GEWIS member administration.');
   expect(text()).toContain('contact the GEWIS secretary at secretary@gewis.nl');
   expect(mailto('secretary@gewis.nl')).not.toBeNull();
-  expect(text()).not.toContain('Sign-in');
-  expect(text()).toContain('Terms of Service: version 1.0, accepted on September 2, 2026.');
-  expect(host.querySelector('a[href="/terms"]')?.textContent).toBe('Read the terms');
+  expect(text()).not.toContain('To extend your account');
+  const panel = openRow('Data use');
+  expect(panel?.textContent).toContain('Terms of Service: version 1.0, accepted on September 2, 2026.');
+  expect(panel?.querySelector('a[href="/terms"]')?.textContent).toBe('Read the terms');
   expect(mailto('privacy@gewis.nl')).not.toBeNull();
-  expect(text()).not.toContain('Account valid until');
-  expect(host.querySelectorAll('input, textarea, select')).toHaveLength(0);
 });
 
 it('never puts a member’s SudoSOS id in the page text or attributes', () => {
   loaded({ ...member, nickname: 'Annie' });
   render();
+  openAccountDetails();
   expect(text()).toContain('NicknameAnnie');
   expect(text()).not.toContain('Anna “Annie” Jansen');
-  expect(host.innerHTML).not.toContain(`E${MEMBER_ID}`);
-  expect(host.innerHTML).not.toContain(String(MEMBER_ID));
+  openPinDialog();
+  expect(document.body.innerHTML).not.toContain(`E${MEMBER_ID}`);
+  expect(document.body.innerHTML).not.toContain(String(MEMBER_ID));
 });
 
-it('S2: shows a local account holder what only the administration can change and until when', () => {
+it('S2: shows a local account holder until when the account is valid, and what only the administration can change', () => {
   loaded(local);
   render();
-  expect(text()).toContain('Local account');
-  expect(text()).toContain('NumberE42');
-  expect(text()).toContain('Account valid until');
-  expect(text()).toContain('March 3, 2027');
-  expect(text()).toContain('To extend it, email bacpm@gewis.nl.');
+  expect(text()).toContain('Valid until March 3, 2027');
+  expect(tillNumber()).toEqual({ label: 'Number', value: 'E42' });
+  expect(till()?.textContent).toContain('Press E first, then type 42 and your PIN.');
+  openAccountDetails();
+  expect(text()).toContain('To extend your account, email bacpm@gewis.nl.');
   expect(text()).toContain('Not allowed');
   expect(text()).toContain('Not confirmed');
   expect(text()).toContain('Only the SudoSOS administration can change these details. Email bacpm@gewis.nl.');
   expect(text()).not.toContain('GEWIS member administration');
-  expect(text()).not.toContain('Sign-in');
   expect(host.querySelectorAll('a[href="mailto:bacpm@gewis.nl"]')).toHaveLength(2);
 });
 
@@ -208,19 +257,18 @@ it('tells a local account holder without an email address what they miss', () =>
   expect(text()).toContain('No email address on file. You will not get receipts or reminders until one is added.');
 });
 
-it('S11: gives an invoice account its details without the sign-in card or the terms row', () => {
+it('S11: gives an invoice account a Privacy row without consent, terms or password', () => {
   loaded({ ...local, type: 'INVOICE', tosRequired: false, acceptedToS: 'NOT_REQUIRED', expiryDate: null });
   hooks.tos.mockReturnValue({ data: { ...accepted, status: 'NOT_REQUIRED' }, isPending: false, isError: false });
   render();
-  expect(text()).toContain('Invoice account');
-  expect(text()).not.toContain('Sign-in');
-  expect(text()).not.toContain('Terms of Service');
-  expect(text()).toContain('Want a copy of your data, or close your account?');
+  expect(rowButton('Data use')).toBeUndefined();
+  expect(rowButton('Password')).toBeUndefined();
+  expect(rowValue('Privacy')).toBe('Request your data or close your account');
+  const panel = openRow('Privacy');
+  expect(panel?.textContent).toContain('Want a copy of your data, or close your account?');
+  expect(panel?.textContent).not.toContain('Terms of Service');
+  expect(panel?.querySelector('[role=switch]')).toBeNull();
 });
-
-function privacyCard() {
-  return [...host.querySelectorAll('h2')].find((heading) => heading.textContent === 'Privacy')?.parentElement;
-}
 
 function follows(earlier: Node | null | undefined, later: Node | null | undefined) {
   return !!earlier && !!later && !!(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -229,31 +277,36 @@ function follows(earlier: Node | null | undefined, later: Node | null | undefine
 const paragraphWith = (scope: ParentNode | null | undefined, start: string) =>
   [...(scope?.querySelectorAll('p') ?? [])].find((item) => item.textContent?.startsWith(start));
 
-it('puts the consent switch first, then the export and closure copy, and the terms line last', () => {
+it('puts the consent switch first in Data use, then the export and closure copy, and the terms line last', () => {
   loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
   render();
-  const card = privacyCard();
-  const consent = card?.querySelector('[role=switch]');
-  const data = paragraphWith(card, 'Want a copy of your data');
-  const terms = paragraphWith(card, 'Terms of Service: version 1.0');
-  const readTerms = card?.querySelector('a[href="/terms"]');
+  expect(rowValue('Data use')).toBe('Wrapped and statistics on');
+  const panel = openRow('Data use');
+  const consent = panel?.querySelector('[role=switch]');
+  const data = paragraphWith(panel, 'Want a copy of your data');
+  const terms = paragraphWith(panel, 'Terms of Service: version 1.0');
+  const readTerms = panel?.querySelector('a[href="/terms"]');
   expect(follows(consent, data)).toBe(true);
   expect(follows(data, terms)).toBe(true);
   expect(follows(terms, readTerms)).toBe(true);
-  expect(card?.lastElementChild?.contains(readTerms!)).toBe(true);
   expect(terms?.parentElement?.className).toContain('text-muted-foreground');
-  expect(terms?.parentElement?.className).toContain('text-sm');
   expect(data?.className).not.toContain('text-muted-foreground');
 });
 
-it('keeps a failed terms read in the terms line at the bottom of the privacy card', () => {
-  loaded(member);
-  hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: true, isFetching: false, refetch: vi.fn() });
+it('keeps a failed terms read inside the Data use row, and retries only the terms', () => {
+  loaded(member, [...buyer, consentGrant]);
+  const profileRefetch = vi.fn();
+  const termsRefetch = vi.fn();
+  hooks.profile.mockReturnValue({ data: member, isError: false, isFetching: false, refetch: profileRefetch });
+  hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: true, isFetching: false, refetch: termsRefetch });
   render();
-  const card = privacyCard();
-  const failed = paragraphWith(card, 'The terms could not be loaded.');
-  expect(follows(paragraphWith(card, 'Want a copy of your data'), failed)).toBe(true);
-  expect(card?.lastElementChild?.contains(failed!)).toBe(true);
+  const panel = openRow('Data use');
+  const failed = paragraphWith(panel, 'The terms could not be loaded.');
+  expect(follows(paragraphWith(panel, 'Want a copy of your data'), failed)).toBe(true);
+  expect(panel?.querySelector('a[href="/terms"]')?.textContent).toBe('Read the terms');
+  act(() => buttonIn(panel!, 'Try again')?.click());
+  expect(termsRefetch).toHaveBeenCalledOnce();
+  expect(profileRefetch).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -270,82 +323,65 @@ it.each([
   expect(text()).toContain('Your details');
 });
 
-it('offers another try when the profile cannot be loaded', () => {
+it('offers another try when the profile cannot be loaded, and keeps only the rows that do not depend on it', () => {
   signIn(member);
   const refetch = vi.fn();
   hooks.profile.mockReturnValue({ data: undefined, isError: true, isFetching: false, refetch });
   hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
   render();
   expect(host.querySelector('[role=alert]')?.textContent).toContain('Your profile could not be loaded.');
-  const retry = [...host.querySelectorAll('button')].find((item) => item.textContent === 'Try again');
-  act(() => retry?.click());
+  act(() => buttonIn(host, 'Try again')?.click());
   expect(refetch).toHaveBeenCalledOnce();
-  expect(text()).not.toContain('Sign-in');
+  expect(text()).not.toContain('Paying at the till');
+  expect(rowButton('Email receipts')).toBeUndefined();
+  expect(rowValue('Privacy')).toBe('Request your data or close your account');
+  expect(rowButton('Colour theme')).toBeDefined();
 });
 
-it('S13: keeps titles and labels real while the profile loads, with one loading status', () => {
-  signIn(member);
+it('S13: keeps titles, row names and the till instruction real while the profile loads, with one loading status', () => {
+  signIn(member, [...buyer, consentGrant]);
   hooks.profile.mockReturnValue({ data: undefined, isError: false, isFetching: true, isPending: true });
   hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
   render();
   const statuses = host.querySelectorAll('[role=status]');
   expect(statuses).toHaveLength(1);
   expect(statuses[0]?.textContent).toBe('Loading profile');
-  for (const label of ['Profile', 'Your details', 'Name', 'Email', 'Number', 'Age check', 'Privacy', 'Appearance']) {
+  for (const label of ['Profile', 'Your details', 'View account details', 'Paying at the till', 'Type this number and your PIN.', 'My settings', 'Email receipts', 'Data use', 'Colour theme']) {
     expect(text()).toContain(label);
   }
-  expect(text()).not.toContain('Sign-in');
+  expect(rowButton('Data use')?.disabled).toBe(true);
+  expect(buttonIn(host, 'View account details')?.disabled).toBe(true);
+  expect(rowButton('Password')).toBeUndefined();
   expect(text()).not.toContain('7001');
   expect(host.innerHTML).not.toContain(String(MEMBER_ID));
 });
 
-it('keeps room for the validity row while a local account loads', () => {
-  signIn(local);
+it('never shows a local account’s number while it loads, and keeps the Password row', () => {
+  signIn(local, [...localGrants, consentGrant]);
   hooks.profile.mockReturnValue({ data: undefined, isError: false, isFetching: true, isPending: true });
   hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
   render();
-  expect(text()).toContain('Account valid until');
-  expect(text()).toContain('To extend it, email bacpm@gewis.nl.');
   expect(text()).not.toContain('E42');
-});
-
-it('tells a failed terms read apart from terms that are not required, and retries only the terms', () => {
-  loaded(member);
-  const profileRefetch = vi.fn();
-  const termsRefetch = vi.fn();
-  hooks.profile.mockReturnValue({ data: member, isError: false, isFetching: false, refetch: profileRefetch });
-  hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: true, isFetching: false, refetch: termsRefetch });
-  render();
-  expect(text()).toContain('The terms could not be loaded.');
-  expect(host.querySelector('a[href="/terms"]')?.textContent).toBe('Read the terms');
-  const retry = [...host.querySelectorAll('button')].find((item) => item.textContent === 'Try again');
-  act(() => retry?.click());
-  expect(termsRefetch).toHaveBeenCalledOnce();
-  expect(profileRefetch).not.toHaveBeenCalled();
+  expect(text()).toContain('Press E first');
+  expect(rowValue('Password')).toBe('For signing in with your email');
+  expect(rowButton('Data use')?.disabled).toBe(true);
+  expect(host.querySelectorAll('[role=status]')).toHaveLength(1);
 });
 
 it('shows the Dutch profile in natural Dutch', async () => {
-  loaded(member);
+  loaded(local);
   await i18n.changeLanguage('nl');
   render();
-  expect(text()).toContain('GEWIS-lidaccount');
   expect(text()).toContain('Je gegevens');
-  expect(text()).toContain('Algemene voorwaarden: versie 1.0, geaccepteerd op 2 september 2026.');
-});
-
-it('S1: tells a member to type their member number at the till, never their SudoSOS id', () => {
-  loaded(member);
-  render();
-  expect(text()).toContain('Paying at the till');
-  expect(text()).toContain('At the till, type your number 7001 and your PIN.');
-  openPinDialog();
-  expect(document.body.innerHTML).not.toContain(String(MEMBER_ID));
-});
-
-it('tells everyone else to press E before their number', () => {
-  loaded(local);
-  render();
-  expect(text()).toContain('At the till, type your number E42 (press E first) and your PIN.');
+  expect(text()).toContain('Geldig tot 3 maart 2027');
+  expect(buttonIn(host, 'Accountgegevens bekijken')).toBeDefined();
+  expect(tillNumber()).toEqual({ label: 'Nummer', value: 'E42' });
+  expect(text()).toContain('Druk eerst op E, typ dan 42 en je pincode.');
+  expect(buttonIn(host, 'Pincode wijzigen')).toBeDefined();
+  expect(text()).toContain('Mijn instellingen');
+  expect(rowValue('Bonnen per e-mail')).toBe('Nooit');
+  const panel = openRow('Privacy');
+  expect(panel?.textContent).toContain('Algemene voorwaarden: versie 1.0, geaccepteerd op 2 september 2026.');
 });
 
 it('S3: changes the PIN, closes the dialog, says so and returns focus to Change PIN', async () => {
@@ -363,7 +399,7 @@ it('S3: changes the PIN, closes the dialog, says so and returns focus to Change 
   const [request] = requests('PUT', `/users/${MEMBER_ID}/authenticator/pin`);
   expect(await request?.json()).toEqual({ pin: '1357' });
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  expect(host.querySelector('[role=status]')?.textContent).toBe('Your PIN has changed. Use it at the till from now on.');
+  expect(till()?.querySelector('[role=status]')?.textContent).toBe('Your PIN has changed. Use it at the till from now on.');
   await vi.waitFor(() => expect(document.activeElement).toBe(buttonIn(host, 'Change PIN')));
 });
 
@@ -395,7 +431,7 @@ it('S14: keeps both PINs typed when the save fails, and a second try succeeds', 
   await act(async () => dialog()?.querySelector('form')?.requestSubmit());
   await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(requests('PUT', `/users/${MEMBER_ID}/authenticator/pin`)).toHaveLength(2);
-  expect(host.querySelector('[role=status]')?.textContent).toContain('Your PIN has changed.');
+  expect(till()?.querySelector('[role=status]')?.textContent).toContain('Your PIN has changed.');
 });
 
 it('S9: unlinks a card after confirming, then says no card is linked on a second try', async () => {
@@ -410,11 +446,11 @@ it('S9: unlinks a card after confirming, then says no card is linked on a second
   expect(buttonIn(dialog()!, 'Cancel')).toBeDefined();
   await act(async () => buttonIn(dialog()!, 'Unlink')?.click());
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  expect(host.querySelector('[role=status]')?.textContent).toBe('Card unlinked.');
+  expect(till()?.querySelector('[role=status]')?.textContent).toBe('Card unlinked.');
   act(() => buttonIn(host, 'Unlink card')?.click());
   await act(async () => buttonIn(dialog()!, 'Unlink')?.click());
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  expect(host.querySelector('[role=status]')?.textContent).toBe('No card is linked to your account.');
+  expect(till()?.querySelector('[role=status]')?.textContent).toBe('No card is linked to your account.');
   expect(requests('DELETE', `/users/${MEMBER_ID}/authenticator/nfc`)).toHaveLength(2);
 });
 
@@ -427,7 +463,7 @@ it('keeps the unlink dialog open with the save-failure copy when unlinking fails
   await vi.waitFor(() =>
     expect(dialog()?.querySelector('[role=alert]')?.textContent).toBe('That did not save. Check your connection and try again.'),
   );
-  expect(host.querySelector('[role=status]')?.textContent).toBe('');
+  expect(till()?.querySelector('[role=status]')?.textContent).toBe('');
 });
 
 it('offers no unlink without the grant to delete the card', () => {
@@ -437,106 +473,191 @@ it('offers no unlink without the grant to delete the card', () => {
   expect(buttonIn(host, 'Unlink card')).toBeUndefined();
 });
 
-const switches = () => [...host.querySelectorAll<HTMLButtonElement>('[role=switch]')];
-const switchLabel = (item: HTMLButtonElement) => host.querySelector(`label[for="${item.id}"]`)?.textContent;
+const radios = () => [...host.querySelectorAll<HTMLButtonElement>('[role=radio]')];
+const radioLabel = (item: HTMLButtonElement) => item.closest('label')?.textContent;
+const chosen = () => radios().filter((item) => item.getAttribute('aria-checked') === 'true').map(radioLabel);
+const choose = (label: string) => act(async () => radios().find((item) => radioLabel(item) === label)?.click());
 
-it('S7: gives a switch only to the optional receipts that exist, and lists what is always sent', () => {
+it('S7: offers only the receipts answers whose rows exist, and says what is always sent', () => {
   loaded(member);
   hooks.emails.mockReturnValue({ data: { own: bothEmails.own }, dataUpdatedAt: 1, isError: false, isFetching: false, refetch: vi.fn() });
   render();
-  expect(switches().map(switchLabel)).toEqual(['Email me a receipt when I buy something']);
-  expect(text()).not.toContain('Email me when someone else puts a purchase on my account');
-  expect(text()).toContain(
+  const panel = openRow('Email receipts');
+  expect(radios().map(radioLabel)).toEqual(['Never', 'Only for my own purchases']);
+  expect(panel?.textContent).toContain(
     'We always email you about debt, fines, inactivity costs, account expiry and sign-in changes.',
   );
 });
 
-it('S7: saves a receipt choice as soon as it is switched', async () => {
+it('S16: reads the receipts answer from both preference rows before the row is opened', () => {
+  loaded(member);
+  hooks.emails.mockReturnValue({
+    data: { own: preference(11, 'TransactionNotificationSelf', true), chargedByOther: bothEmails.chargedByOther },
+    dataUpdatedAt: 1,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  });
+  render();
+  expect(rowButton('Email receipts')?.getAttribute('aria-expanded')).toBe('false');
+  expect(rowValue('Email receipts')).toBe('Only for my own purchases');
+});
+
+it('S7: saves a receipts answer at once, patching only the row that changes', async () => {
   loaded(member);
   api.mockImplementation(async () => respond(200, { ...bothEmails.own, enabled: true }));
   render();
-  expect(switches().map(switchLabel)).toEqual([
-    'Email me a receipt when I buy something',
-    'Email me when someone else puts a purchase on my account',
-  ]);
-  await act(async () => switches()[0]?.click());
-  await vi.waitFor(() => expect(switches()[0]?.getAttribute('aria-busy')).toBeNull());
+  openRow('Email receipts');
+  expect(radios().map(radioLabel)).toEqual(['Never', 'Only when someone else charges me', 'Only for my own purchases', 'Always']);
+  expect(chosen()).toEqual(['Never']);
+  await choose('Only for my own purchases');
+  await vi.waitFor(() => expect(host.querySelector('[role=radiogroup]')?.getAttribute('aria-busy')).toBeNull());
   const [request] = requests('PATCH', '/user-notification-preferences/11');
   expect(await request?.json()).toEqual({ enabled: true });
-  expect(switches().map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+  expect(requests('PATCH', '/user-notification-preferences/12')).toHaveLength(0);
+  expect(chosen()).toEqual(['Only for my own purchases']);
+  expect(rowValue('Email receipts')).toBe('Only for my own purchases');
   expect(host.querySelector('[role=alert]')).toBeNull();
 });
 
-it('puts a switch back and says so when its save fails', async () => {
+it('S17: shows the in-between answer the server holds when one of two saves fails', async () => {
   loaded(member);
-  let fail!: () => void;
-  api.mockImplementation(
-    () => new Promise((resolve) => { fail = () => resolve(respond(500, { message: 'Internal server error' })); }),
+  let failOther!: () => void;
+  api.mockImplementation((request) =>
+    new URL(request.url).pathname.endsWith('/12')
+      ? new Promise((resolve) => { failOther = () => resolve(respond(500, { message: 'Internal server error' })); })
+      : Promise.resolve(respond(200, { ...bothEmails.own, enabled: true })),
   );
   render();
-  await act(async () => switches()[1]?.click());
-  expect(switches()[1]?.getAttribute('aria-checked')).toBe('true');
-  expect(switches()[1]?.getAttribute('aria-busy')).toBe('true');
-  await act(async () => fail());
-  await vi.waitFor(() => expect(switches()[1]?.getAttribute('aria-checked')).toBe('false'));
+  openRow('Email receipts');
+  await choose('Always');
+  expect(host.querySelector('[role=radiogroup]')?.getAttribute('aria-busy')).toBe('true');
+  expect(chosen()).toEqual(['Always']);
+  await act(async () => failOther());
+  await vi.waitFor(() => expect(host.querySelector('[role=radiogroup]')?.getAttribute('aria-busy')).toBeNull());
+  expect(chosen()).toEqual(['Only for my own purchases']);
+  expect(rowValue('Email receipts')).toBe('Only for my own purchases');
   const alert = host.querySelector('[role=alert]');
   expect(alert?.textContent).toBe('That did not save. Check your connection and try again.');
-  expect(switches()[1]?.getAttribute('aria-describedby')).toBe(alert?.id);
+  expect(host.querySelector('[role=radiogroup]')?.getAttribute('aria-describedby')).toBe(alert?.id);
+  expect(requests('PATCH', '/user-notification-preferences/11')).toHaveLength(1);
+  expect(requests('PATCH', '/user-notification-preferences/12')).toHaveLength(1);
+});
+
+it('ignores another answer while a choice saves', async () => {
+  loaded(member);
+  api.mockImplementation(() => new Promise(() => {}));
+  render();
+  openRow('Email receipts');
+  await choose('Always');
+  await choose('Never');
+  expect(chosen()).toEqual(['Always']);
+  expect(api).toHaveBeenCalledTimes(2);
+});
+
+it('goes back to what the first choice saved when a second choice fails, and clears the error on the next choice', async () => {
+  loaded(member);
+  api.mockImplementationOnce(async () => respond(200, { ...bothEmails.own, enabled: true }));
+  api.mockImplementationOnce(async () => respond(500, { message: 'Internal server error' }));
+  api.mockImplementationOnce(async () => respond(200, { ...bothEmails.chargedByOther, enabled: true }));
+  render();
+  openRow('Email receipts');
+  await choose('Only for my own purchases');
+  await vi.waitFor(() => expect(chosen()).toEqual(['Only for my own purchases']));
+  await choose('Never');
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+  expect(chosen()).toEqual(['Only for my own purchases']);
+  await choose('Always');
+  await vi.waitFor(() => expect(host.querySelector('[role=radiogroup]')?.getAttribute('aria-busy')).toBeNull());
+  expect(chosen()).toEqual(['Always']);
+  expect(host.querySelector('[role=alert]')).toBeNull();
 });
 
 it('does not ask for the email choices of an account that may not read them', () => {
   loaded(member, buyer.filter((entry) => entry.resource !== 'UserNotificationPreference'));
   render();
-  expect(text()).not.toContain('Emails');
+  expect(rowButton('Email receipts')).toBeUndefined();
   expect(hooks.emails).toHaveBeenCalledWith(MEMBER_ID, { enabled: false });
 });
 
-it('asks for the email choices when the card shows', () => {
+it('asks for the email choices when the row shows', () => {
   loaded(member);
   render();
   expect(hooks.emails).toHaveBeenCalledWith(MEMBER_ID, { enabled: true });
 });
 
-it('rolls a failed second change back to what the first change saved', async () => {
-  loaded(member);
-  api.mockImplementationOnce(async () => respond(200, { ...bothEmails.own, enabled: true }));
-  api.mockImplementationOnce(async () => respond(500, { message: 'Internal server error' }));
-  render();
-  await act(async () => switches()[0]?.click());
-  await vi.waitFor(() => expect(switches()[0]?.getAttribute('aria-busy')).toBeNull());
-  expect(switches()[0]?.getAttribute('aria-checked')).toBe('true');
-  await act(async () => switches()[0]?.click());
-  await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
-  expect(switches()[0]?.getAttribute('aria-checked')).toBe('true');
-  expect(requests('PATCH', '/user-notification-preferences/11')).toHaveLength(2);
-});
-
-it('shows the receipt choices read-only without the grant to change them', () => {
+it('shows the receipts answers read-only without the grant to change them', () => {
   loaded(member, buyer.filter((entry) => !(entry.resource === 'UserNotificationPreference' && entry.action === 'update')));
   render();
-  expect(switches()).toHaveLength(2);
-  expect(switches().every((item) => item.disabled)).toBe(true);
+  openRow('Email receipts');
+  expect(radios()).toHaveLength(4);
+  expect(radios().every((item) => item.disabled)).toBe(true);
 });
 
-it('offers another try when the email choices cannot be loaded', () => {
+it('puts a failed email read in the row value, with another try', () => {
   loaded(member);
   const refetch = vi.fn();
   hooks.emails.mockReturnValue({ data: undefined, dataUpdatedAt: 0, isError: true, isFetching: false, refetch });
   render();
-  expect(text()).toContain('Your email choices could not be loaded.');
-  expect(text()).toContain('We always email you about debt');
-  const card = [...host.querySelectorAll('h2')].find((heading) => heading.textContent === 'Emails')?.parentElement;
-  act(() => buttonIn(card!, 'Try again')?.click());
+  expect(rowButton('Email receipts')).toBeUndefined();
+  expect(text()).toContain('Email receiptsCould not loadTry again');
+  act(() => buttonIn(host, 'Try again')?.click());
   expect(refetch).toHaveBeenCalledOnce();
 });
 
-it('shows the till and emails cards in Dutch', async () => {
-  loaded(local);
-  await i18n.changeLanguage('nl');
+it('opens a setting in a sheet titled with its name on a phone, and returns focus to the row', async () => {
+  wide = false;
+  loaded(member);
   render();
-  expect(text()).toContain('Typ aan de kassa je nummer E42 (druk eerst op E) en je pincode.');
-  expect(text()).toContain('Mail me een bon als ik iets koop');
-  expect(buttonIn(host, 'Pincode wijzigen')).toBeDefined();
+  const button = rowButton('Email receipts');
+  act(() => button?.click());
+  expect(button?.getAttribute('aria-expanded')).toBe('true');
+  expect(dialog()?.querySelector('h2')?.textContent).toBe('Email receipts');
+  expect(dialog()?.querySelectorAll('[role=radio]')).toHaveLength(4);
+  act(() => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  await vi.waitFor(() => expect(document.activeElement).toBe(rowButton('Email receipts')));
+});
+
+it('moves focus to the open row when a phone sheet becomes an inline panel', async () => {
+  wide = false;
+  loaded(member);
+  render();
+  act(() => rowButton('Email receipts')?.click());
+  await vi.waitFor(() => expect(dialog()?.contains(document.activeElement)).toBe(true));
+  wide = true;
+  act(() => widthListeners.forEach((listener) => listener()));
+  expect(dialog()).toBeNull();
+  expect(rowButton('Email receipts')?.getAttribute('aria-expanded')).toBe('true');
+  expect(host.querySelectorAll('[role=radiogroup]')).toHaveLength(1);
+  expect(document.activeElement).toBe(rowButton('Email receipts'));
+});
+
+it('keeps one setting open at a time on a laptop', () => {
+  loaded(member);
+  render();
+  openRow('Email receipts');
+  openRow('Colour theme');
+  expect(rowButton('Email receipts')?.getAttribute('aria-expanded')).toBe('false');
+  const closing = host.querySelector('[data-collapse=closed]');
+  expect(closing?.hasAttribute('inert')).toBe(true);
+  act(() => closing?.dispatchEvent(new Event('transitionend', { bubbles: true })));
+  expect(host.querySelectorAll('[role=radiogroup]')).toHaveLength(1);
+});
+
+it('S15: applies a picked colour theme at once, names it in the row and remembers it on this device', async () => {
+  loaded(member);
+  render();
+  expect(rowValue('Colour theme')).toBe('SudoSOS red');
+  openRow('Colour theme');
+  const mango = host.querySelector<HTMLButtonElement>('[role=radio][aria-label="Boom mango"]');
+  expect(host.querySelectorAll('[role=radio]')).toHaveLength(8);
+  act(() => mango?.click());
+  expect(document.documentElement.dataset.theme).toBe('boom-mango');
+  expect(localStorage.getItem('sudosos_theme')).toBe('boom-mango');
+  await vi.waitFor(() => expect(rowValue('Colour theme')).toBe('Boom mango'));
+  localStorage.removeItem('sudosos_theme');
+  delete document.documentElement.dataset.theme;
 });
 
 const localGrants: PermissionEntry[] = [
@@ -566,14 +687,14 @@ async function submitPassword(password: string, repeat = password) {
 }
 
 function openPasswordDialog() {
-  act(() => buttonIn(host, 'Change password')?.click());
+  act(() => rowButton('Password')?.click());
   expect(dialog()?.querySelector('h2')?.textContent).toBe('Change password');
 }
 
-it('S5: gives a local account with the grant a password form with two fields and the rule line', () => {
+it('S5: gives a local account with the grant a Password row that opens a form with two fields and the rule line', () => {
   loaded(local, localGrants);
   render();
-  expect(text()).toContain('Sign-in');
+  expect(rowValue('Password')).toBe('For signing in with your email');
   openPasswordDialog();
   const [first, second] = dialogInputs();
   expect(dialogInputs()).toHaveLength(2);
@@ -602,7 +723,7 @@ it('S5: refuses a weak password and a repeat that differs without sending anythi
   expect(requests('PUT', `/users/42/authenticator/local`)).toHaveLength(0);
 });
 
-it('S5: changes the password, closes the dialog, says so and returns focus to Change password', async () => {
+it('S5: changes the password, closes the dialog, says so and returns focus to the Password row', async () => {
   loaded(local, localGrants);
   render();
   openPasswordDialog();
@@ -610,9 +731,8 @@ it('S5: changes the password, closes the dialog, says so and returns focus to Ch
   const [request] = requests('PUT', '/users/42/authenticator/local');
   expect(await request?.json()).toEqual({ password: 'Str0ng!Pass' });
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  const card = [...host.querySelectorAll('h2')].find((heading) => heading.textContent === 'Sign-in')?.parentElement;
-  expect(card?.querySelector('[role=status]')?.textContent).toBe('Your password has changed.');
-  await vi.waitFor(() => expect(document.activeElement).toBe(buttonIn(host, 'Change password')));
+  expect(rowButton('Password')?.parentElement?.querySelector('[role=status]')?.textContent).toBe('Your password has changed.');
+  await vi.waitFor(() => expect(document.activeElement).toBe(rowButton('Password')));
 });
 
 it('S5: keeps both passwords typed when the save fails, and a second try succeeds', async () => {
@@ -633,17 +753,20 @@ it('S5: keeps both passwords typed when the save fails, and a second try succeed
 it('S6: A GEWIS member sees no sign-in section', () => {
   loaded(member, localGrants);
   render();
-  expect(text()).not.toContain('Sign-in');
+  expect(rowButton('Password')).toBeUndefined();
   expect(buttonIn(host, 'Change password')).toBeUndefined();
   expect(host.querySelectorAll('input[type=password]')).toHaveLength(0);
 });
 
+const switches = () => [...host.querySelectorAll<HTMLButtonElement>('[role=switch]')];
+const switchLabel = (item: HTMLButtonElement) => host.querySelector(`label[for="${item.id}"]`)?.textContent;
 const consentSwitch = () =>
   switches().find((item) => switchLabel(item)?.startsWith('Allow SudoSOS to use my purchase history'));
 
 it('S8: gives a member with the grant the consent switch with the terms wording', () => {
   loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
   render();
+  openRow('Data use');
   expect(switchLabel(consentSwitch()!)).toBe(
     'Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.',
   );
@@ -653,19 +776,22 @@ it('S8: gives a member with the grant the consent switch with the terms wording'
 it.each(['INVOICE', 'VOUCHER', 'ORGAN'])('S11: gives a %s account no consent switch, even with the grant', (type) => {
   loaded({ ...local, type, tosRequired: false, acceptedToS: 'NOT_REQUIRED', expiryDate: null }, [...buyer, consentGrant]);
   render();
+  const panel = openRow('Privacy');
   expect(consentSwitch()).toBeUndefined();
-  expect(text()).toContain('Want a copy of your data, or close your account?');
+  expect(panel?.textContent).toContain('Want a copy of your data, or close your account?');
 });
 
 it('offers no consent switch without the grant', () => {
   loaded({ ...member, extensiveDataProcessing: true });
   render();
+  openRow('Privacy');
   expect(consentSwitch()).toBeUndefined();
 });
 
 it('S8: asks before withdrawing consent; Keep leaves it on and sends nothing', async () => {
   loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
   render();
+  openRow('Data use');
   await act(async () => consentSwitch()?.click());
   expect(dialog()?.querySelector('h2')?.textContent).toBe('Stop using your purchase history?');
   expect(dialog()?.textContent).toContain('Your SudoSOS Wrapped will be deleted. You can turn this on again later.');
@@ -676,21 +802,24 @@ it('S8: asks before withdrawing consent; Keep leaves it on and sends nothing', a
   await vi.waitFor(() => expect(document.activeElement).toBe(consentSwitch()));
 });
 
-it('S8: withdraws consent after Stop, and gives it again without asking', async () => {
+it('S8: withdraws consent after Stop, says so in the row, and gives it again without asking', async () => {
   loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
   api.mockImplementation(async () => respond(200, member));
   render();
+  openRow('Data use');
   await act(async () => consentSwitch()?.click());
   await act(async () => buttonIn(dialog()!, 'Stop')?.click());
   await vi.waitFor(() => expect(dialog()).toBeNull());
   await vi.waitFor(() => expect(consentSwitch()?.getAttribute('aria-busy')).toBeNull());
   expect(consentSwitch()?.getAttribute('aria-checked')).toBe('false');
+  expect(rowValue('Data use')).toBe('Wrapped and statistics off');
   await vi.waitFor(() => expect(document.activeElement).toBe(consentSwitch()));
 
   await act(async () => consentSwitch()?.click());
   expect(dialog()).toBeNull();
   await vi.waitFor(() => expect(consentSwitch()?.getAttribute('aria-busy')).toBeNull());
   expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true');
+  expect(rowValue('Data use')).toBe('Wrapped and statistics on');
   const bodies = await Promise.all(requests('PATCH', `/users/${MEMBER_ID}`).map((request) => request.json()));
   expect(bodies).toEqual([{ extensiveDataProcessing: false }, { extensiveDataProcessing: true }]);
 });
@@ -702,6 +831,7 @@ it('S8: puts the consent switch back on and says so when withdrawing fails', asy
     () => new Promise((resolve) => { fail = () => resolve(respond(500, { message: 'Internal server error' })); }),
   );
   render();
+  openRow('Data use');
   await act(async () => consentSwitch()?.click());
   await act(async () => buttonIn(dialog()!, 'Stop')?.click());
   expect(consentSwitch()?.getAttribute('aria-checked')).toBe('false');
@@ -713,22 +843,31 @@ it('S8: puts the consent switch back on and says so when withdrawing fails', asy
   expect(consentSwitch()?.getAttribute('aria-describedby')).toBe(alert?.id);
 });
 
-it('keeps room for the consent switch and the password button while a local account loads', () => {
-  signIn(local, [...localGrants, consentGrant]);
-  hooks.profile.mockReturnValue({ data: undefined, isError: false, isFetching: true, isPending: true });
-  hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
-  render();
-  expect(text()).toContain('Allow SudoSOS to use my purchase history');
-  expect(consentSwitch()).toBeUndefined();
-  expect(buttonIn(host, 'Change password')).toBeDefined();
-  expect(host.querySelectorAll('[role=status]')).toHaveLength(1);
-});
-
-it('shows the password form and the consent switch in Dutch', async () => {
+it('shows the password row and the consent switch in Dutch', async () => {
   loaded({ ...local, extensiveDataProcessing: true }, [...localGrants, consentGrant]);
   await i18n.changeLanguage('nl');
   render();
+  expect(rowValue('Wachtwoord')).toBe('Voor inloggen met je e-mailadres');
+  expect(rowValue('Gegevensgebruik')).toBe('Wrapped en statistieken aan');
+  openRow('Gegevensgebruik');
   expect(text()).toContain('SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken');
-  act(() => buttonIn(host, 'Wachtwoord wijzigen')?.click());
+  act(() => rowButton('Wachtwoord')?.click());
   expect(dialog()?.textContent).toContain('Herhaal nieuw wachtwoord');
+});
+
+it.each([
+  ['true', 'true', 'Beta enabled'],
+  ['true', '', 'Beta disabled'],
+  ['false', 'true', undefined],
+] as const)('reads the App version row for build %s and beta cookie %s', (build, cookie, value) => {
+  vi.stubEnv('VITE_WALLET_TRIAL', build);
+  document.cookie = `X-Beta-Enabled=${cookie}; Path=/`;
+  try {
+    loaded(member);
+    render();
+    expect(rowValue('App version')).toBe(value);
+  } finally {
+    document.cookie = 'X-Beta-Enabled=; Max-Age=0; Path=/';
+    vi.unstubAllEnvs();
+  }
 });

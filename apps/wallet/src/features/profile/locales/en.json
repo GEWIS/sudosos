@@ -5,13 +5,6 @@
   "retry": "Try again",
   "saveFailed": "That did not save. Check your connection and try again.",
   "close": "Close",
-  "accountKind": {
-    "member": "GEWIS member account",
-    "local": "Local account",
-    "invoice": "Invoice account",
-    "voucher": "Voucher",
-    "organ": "Organ account"
-  },
   "inactive": {
     "member": "Your account is inactive. You can still top up and see your history, but you cannot buy at the till. If this is wrong, email <mail>{{email}}</mail>.",
     "since": "Your account is inactive since {{date}}. You can still top up and see your history, but you cannot buy at the till. To reactivate it, email <mail>{{email}}</mail>.",
@@ -19,13 +12,10 @@
   },
   "details": {
     "title": "Your details",
-    "name": "Name",
-    "nickname": "Nickname",
-    "email": "Email",
+    "validUntil": "Valid until {{date}}",
     "noEmail": "No email address on file. You will not get receipts or reminders until one is added.",
-    "number": "Number",
-    "validUntil": "Account valid until",
-    "extend": "To extend it, email <mail>{{email}}</mail>.",
+    "more": "View account details",
+    "nickname": "Nickname",
     "debt": "Balance below €0.00",
     "debtAllowed": "Allowed",
     "debtNotAllowed": "Not allowed",
@@ -34,13 +24,16 @@
     "notOfAge": "Not confirmed",
     "ageFromGewis": "This comes from the GEWIS member administration.",
     "adminOnly": "Only the administration can change this.",
+    "extend": "To extend your account, email <mail>{{email}}</mail>.",
     "sourceMember": "Your name, email and age check come from the GEWIS member administration. To change them, contact the GEWIS secretary at <mail>{{email}}</mail>. Changes show here after your next GEWIS sign-in, or within a day.",
     "sourceOther": "Only the SudoSOS administration can change these details. Email <mail>{{email}}</mail>."
   },
   "till": {
     "title": "Paying at the till",
-    "lineMember": "At the till, type your number <number>{{number}}</number> and your PIN.",
-    "lineOther": "At the till, type your number <number>{{number}}</number> (press E first) and your PIN.",
+    "memberNumber": "Member number",
+    "number": "Number",
+    "instructionMember": "Type this number and your PIN.",
+    "instructionOther": "Press E first, then type <id>{{id}}</id> and your PIN.",
     "changePin": "Change PIN",
     "newPin": "New PIN",
     "repeatPin": "Repeat new PIN",
@@ -54,24 +47,28 @@
     "unlinked": "Card unlinked.",
     "noCard": "No card is linked to your account."
   },
-  "signIn": {
-    "title": "Sign-in",
-    "changePassword": "Change password",
-    "newPassword": "New password",
-    "repeatPassword": "Repeat new password",
-    "passwordRule": "At least 8 characters, with a lowercase letter, an uppercase letter, a number and a symbol.",
-    "passwordMismatch": "The passwords do not match.",
-    "passwordChanged": "Your password has changed."
+  "settings": {
+    "title": "My settings"
   },
-  "emails": {
-    "title": "Emails",
-    "own": "Email me a receipt when I buy something",
-    "chargedByOther": "Email me when someone else puts a purchase on my account",
+  "receipts": {
+    "name": "Email receipts",
+    "answers": {
+      "never": "Never",
+      "chargedByOther": "Only when someone else charges me",
+      "own": "Only for my own purchases",
+      "always": "Always"
+    },
     "alwaysSent": "We always email you about debt, fines, inactivity costs, account expiry and sign-in changes.",
-    "failed": "Your email choices could not be loaded."
+    "failed": "Could not load"
+  },
+  "dataUse": {
+    "name": "Data use",
+    "on": "Wrapped and statistics on",
+    "off": "Wrapped and statistics off"
   },
   "privacy": {
-    "title": "Privacy",
+    "name": "Privacy",
+    "value": "Request your data or close your account",
     "consent": "Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.",
     "stopTitle": "Stop using your purchase history?",
     "stopDescription": "Your SudoSOS Wrapped will be deleted. You can turn this on again later.",
@@ -82,9 +79,18 @@
     "termsFailed": "The terms could not be loaded.",
     "data": "Want a copy of your data, or close your account? Email <mail>{{email}}</mail>. An account can only be closed when its balance is €0.00. Read how GEWIS handles your data in the <statement>privacy statement</statement>."
   },
-  "appearance": {
-    "title": "Appearance",
-    "theme": "Colour theme",
+  "password": {
+    "name": "Password",
+    "value": "For signing in with your email",
+    "changePassword": "Change password",
+    "newPassword": "New password",
+    "repeatPassword": "Repeat new password",
+    "passwordRule": "At least 8 characters, with a lowercase letter, an uppercase letter, a number and a symbol.",
+    "passwordMismatch": "The passwords do not match.",
+    "passwordChanged": "Your password has changed."
+  },
+  "theme": {
+    "name": "Colour theme",
     "themes": {
       "sudosos-red": "SudoSOS red",
       "athena-pink-blue": "Athena pink and blue",
@@ -96,8 +102,12 @@
       "ivv-navy": "IVV navy"
     }
   },
-  "version": "App version",
+  "version": {
+    "name": "App version",
+    "on": "Beta enabled",
+    "off": "Beta disabled"
+  },
   "disableBeta": "Disable beta",
-  "betaSaveFailed": "Could not save your app preference. Please try again.",
-  "enableBeta": "Enable beta"
+  "enableBeta": "Enable beta",
+  "betaSaveFailed": "Could not save your app preference. Please try again."
 }

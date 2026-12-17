@@ -5,6 +5,7 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
+import { SettingsRowButton } from './SettingsRow';
 
 const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
 const onSubmit = fn();
@@ -20,7 +21,14 @@ const meta: Meta<typeof ChangePasswordDialog> = {
       </I18nextProvider>
     ),
   ],
-  args: { open: true, onOpenChange: fn(), pending: false, failed: false, onSubmit },
+  args: {
+    open: true,
+    onOpenChange: fn(),
+    pending: false,
+    failed: false,
+    onSubmit,
+    trigger: <SettingsRowButton chevron="right" name="Password" value="For signing in with your email" />,
+  },
   beforeEach: async () => {
     onSubmit.mockClear();
     await i18n.changeLanguage('en');
