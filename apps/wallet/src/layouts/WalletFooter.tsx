@@ -13,6 +13,7 @@ import {
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { BetaPreferenceButton } from '../components/BetaPreferenceButton';
+import { contactAddresses } from '../lib/contact-addresses';
 
 export interface WalletFooterProps {
   className?: string;
@@ -22,7 +23,7 @@ export interface WalletFooterProps {
 export function WalletFooter({ className, showTerms = true }: WalletFooterProps) {
   const { t } = useTranslation();
   const { status, user } = useSession();
-  const financialEmail = import.meta.env.WALLET_FINANCIAL_RESPONSIBLE || 'bacpm@gewis.nl';
+  const { financial: financialEmail } = contactAddresses();
 
   const contactTrigger = (
     <Dialog key="contact">

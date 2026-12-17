@@ -221,7 +221,7 @@ async function main() {
         execFileAsync(path.join(dir, 'node_modules', '.bin', 'vite'), ['build', '--outDir', outDir, '--logLevel', 'error'], {
           cwd: dir,
           env: name === 'wallet'
-            ? { ...process.env, VITE_WALLET_TRIAL: 'true', FINANCIAL_RESPONSIBLE: '', VITE_APP_TREASURER_EMAIL: 'treasurer+wallet@example.test' }
+            ? { ...process.env, VITE_WALLET_TRIAL: 'true', FINANCIAL_RESPONSIBLE: '', VITE_APP_TREASURER_EMAIL: 'treasurer+wallet@example.test', VITE_APP_SECRETARY_EMAIL: 'secretary+wallet@example.test', VITE_APP_PRIVACY_EMAIL: 'privacy+wallet@example.test' }
             : process.env,
         }),
       ),

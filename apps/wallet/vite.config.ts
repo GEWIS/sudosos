@@ -6,14 +6,23 @@ import { purchaseReportRecipient } from './src/components/activity/purchase-repo
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:3000';
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), ['FINANCIAL_RESPONSIBLE', 'VITE_APP_TREASURER_EMAIL']);
+  const env = loadEnv(mode, process.cwd(), [
+    'FINANCIAL_RESPONSIBLE',
+    'VITE_APP_TREASURER_EMAIL',
+    'VITE_APP_SECRETARY_EMAIL',
+    'VITE_APP_PRIVACY_EMAIL',
+  ]);
   const configuredEmail = env.FINANCIAL_RESPONSIBLE?.trim() || env.VITE_APP_TREASURER_EMAIL;
   const email = purchaseReportRecipient(configuredEmail);
+  const secretaryEmail = purchaseReportRecipient(env.VITE_APP_SECRETARY_EMAIL);
+  const privacyEmail = purchaseReportRecipient(env.VITE_APP_PRIVACY_EMAIL);
 
   return {
     plugins: [react(), tailwindcss()],
     define: {
       'import.meta.env.WALLET_FINANCIAL_RESPONSIBLE': JSON.stringify(email ?? ''),
+      'import.meta.env.WALLET_SECRETARY_EMAIL': JSON.stringify(secretaryEmail ?? ''),
+      'import.meta.env.WALLET_PRIVACY_EMAIL': JSON.stringify(privacyEmail ?? ''),
     },
     server: {
       host: true,

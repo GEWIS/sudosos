@@ -32,13 +32,15 @@ jobs:
       contents: read
     outputs:
       email: ${{ steps.config.outputs.email }}
+      secretary: ${{ steps.config.outputs.secretary }}
+      privacy: ${{ steps.config.outputs.privacy }}
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Select the public support address from the test dashboard configuration
+      - name: Select the public support addresses from the test dashboard configuration
         id: config
         env:
           DASHBOARD_ENV: ${{ vars.ENV_FILE_DEVELOPMENT }}
@@ -47,9 +49,16 @@ jobs:
           import { appendFileSync } from 'node:fs';
           import { parseEnv } from 'node:util';
           import { purchaseReportRecipient } from './apps/wallet/src/components/activity/purchase-report.pure.ts';
-          const email = purchaseReportRecipient(parseEnv(process.env.DASHBOARD_ENV).VITE_APP_TREASURER_EMAIL);
-          if (!email) throw new Error('Configure VITE_APP_TREASURER_EMAIL in ENV_FILE_DEVELOPMENT.');
-          appendFileSync(process.env.GITHUB_OUTPUT, `email=${email}\n`);
+          const env = parseEnv(process.env.DASHBOARD_ENV);
+          const read = (name) => {
+            const address = purchaseReportRecipient(env[name]);
+            if (!address) throw new Error(`Configure ${name} in ENV_FILE_DEVELOPMENT.`);
+            return address;
+          };
+          const email = read('VITE_APP_TREASURER_EMAIL');
+          const secretary = read('VITE_APP_SECRETARY_EMAIL');
+          const privacy = read('VITE_APP_PRIVACY_EMAIL');
+          appendFileSync(process.env.GITHUB_OUTPUT, `email=${email}\nsecretary=${secretary}\nprivacy=${privacy}\n`);
           JS
       - name: Tag the wallet build inputs independently of the merge commit
         id: tag
@@ -68,7 +77,10 @@ jobs:
       docker-paths: '["pos/sudosos/wallet"]'
       dockerfile: apps/wallet/Dockerfile
       tag: ${{ needs.config.outputs.tag }}
-      build-args: VITE_APP_TREASURER_EMAIL=${{ needs.config.outputs.email }}
+      build-args: |
+        VITE_APP_TREASURER_EMAIL=${{ needs.config.outputs.email }}
+        VITE_APP_SECRETARY_EMAIL=${{ needs.config.outputs.secretary }}
+        VITE_APP_PRIVACY_EMAIL=${{ needs.config.outputs.privacy }}
 
   deploy-test:
     needs: [config, publish]

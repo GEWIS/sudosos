@@ -107,13 +107,13 @@ The deployment of SudoSOS at GEWIS is done via Kubernetes. You can see the files
 
 ### Test frontend beta
 
-Wallet and backoffice changes merged into `next` trigger a build of the test beta image. The build reads the public `VITE_APP_TREASURER_EMAIL` from the existing `ENV_FILE_DEVELOPMENT` configuration. It tags the image as `registry.net.gewis.nl/sudosos/wallet:trial-<git-tree-id>`. A missing or invalid address fails publication.
+Wallet and backoffice changes merged into `next` trigger a build of the test beta image. The build reads the public `VITE_APP_TREASURER_EMAIL`, `VITE_APP_SECRETARY_EMAIL` and `VITE_APP_PRIVACY_EMAIL` from the existing `ENV_FILE_DEVELOPMENT` configuration. It tags the image as `registry.net.gewis.nl/sudosos/wallet:trial-<git-tree-id>`. A missing or invalid address fails publication, and the failure names the variable.
 
 After publication, the workflow pins the published digest in the [test deployment overlay](https://github.com/GEWIS/abc-deployments/tree/main/sudosos/overlays/test). Flux rolls it out to the test beta frontend. Enable beta in your profile to save the preference on your account. The wallet profile and **Return to classic SudoSOS** footer action save your choice before switching the browser. When signed out, the footer switches only that browser.
 
 ### Wallet purchase reports
 
-Set `FINANCIAL_RESPONSIBLE` to the financial contact's email address in the environment where you run `pnpm --filter @sudosos/wallet build` or `pnpm dev:wallet`. Use the same address as the backend's `FINANCIAL_RESPONSIBLE`. You can also set it in `apps/wallet/.env.local` for local development. The wallet supports `VITE_APP_TREASURER_EMAIL` as a fallback when `FINANCIAL_RESPONSIBLE` is absent or blank. Restart the dev server or rebuild the wallet after changing the address.
+Set `FINANCIAL_RESPONSIBLE` to the financial contact's email address in the environment where you run `pnpm --filter @sudosos/wallet build` or `pnpm dev:wallet`. Use the same address as the backend's `FINANCIAL_RESPONSIBLE`. You can also set it in `apps/wallet/.env.local` for local development. The wallet supports `VITE_APP_TREASURER_EMAIL` as a fallback when `FINANCIAL_RESPONSIBLE` is absent or blank. Set `VITE_APP_SECRETARY_EMAIL` (the GEWIS secretary) and `VITE_APP_PRIVACY_EMAIL` (the privacy contact) the same way; the wallet shows them on the profile page and falls back to `secretary@gewis.nl` and `privacy@gewis.nl`. Restart the dev server or rebuild the wallet after changing an address.
 
 The wallet includes this public contact address in its browser bundle. With a valid address, a purchase receipt offers a link that opens an email draft. The link is hidden when no valid address is configured.
 
