@@ -402,11 +402,6 @@
     scroll-behavior: auto !important;
   }
 
-  .animate-sudosos-rain {
-    animation: none !important;
-    transform: translate3d(0, var(--rain-static-top, 20vh), 0);
-  }
-
   /* Reduced motion keeps a short fade, so overlays still read as arriving and leaving. */
   .sudosos-popover[data-state='open'],
   .sudosos-dialog[data-state='open'],

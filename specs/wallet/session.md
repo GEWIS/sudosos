@@ -87,7 +87,7 @@ The QR link `${URL}/auth/qr/confirm?sessionId=<uuid>` and the reset link `${URL}
 
 ### Wallet sign-in and shell
 
-- Lead with the large beer mug and GEWIS sign-in. Let the background mugs fall slowly or stay still under reduced motion. Reveal the local form with a short fade. Keep password recovery inside it. If GEWIS sign-in is unavailable, show the form immediately unless maintenance blocks login.
+- Lead with the large beer mug and GEWIS sign-in. Let the background mugs fall slowly, and hide them under reduced motion. Reveal the local form with a short fade. Keep password recovery inside it. If GEWIS sign-in is unavailable, show the form immediately unless maintenance blocks login.
 - Keep the wordmark, crest, language switch, light/dark switch and account menu (Profile, Sign out; pre-ToS: Sign out only) in the signed-in topbar. The account button shows the member's name and is announced as "Signed in as <name>".
 - Below the `sm` breakpoint, fold the switches and account menu into one Menu button and hide the crest; keep the wordmark.
 - Start in the language saved in the `sudosos_locale` cookie, else the first supported browser language, else English. Save the light/dark choice only when the member picks one; until then follow the device.
