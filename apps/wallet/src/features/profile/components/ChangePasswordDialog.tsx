@@ -10,23 +10,21 @@ import {
   Input,
 } from '@sudosos/ui';
 import { LoaderCircle } from 'lucide-react';
-import { useId } from 'react';
+import { useId, type ReactElement } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { passwordFormSchema, type PasswordFormInput } from '../hooks/password-form.pure';
 import type { PasswordControl } from '../hooks/usePasswordChange';
 
-export type ChangePasswordDialogProps = PasswordControl;
+export type ChangePasswordDialogProps = PasswordControl & { trigger: ReactElement };
 
-export function ChangePasswordDialog({ open, onOpenChange, pending, failed, onSubmit }: ChangePasswordDialogProps) {
+export function ChangePasswordDialog({ open, onOpenChange, pending, failed, onSubmit, trigger }: ChangePasswordDialogProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button className="h-11">{t('signIn.changePassword')}</Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent layout="sheet" aria-describedby={undefined} closeLabel={t('close')}>
-        <DialogTitle className="pr-10">{t('signIn.changePassword')}</DialogTitle>
+        <DialogTitle className="pr-10">{t('password.changePassword')}</DialogTitle>
         <PasswordForm pending={pending} failed={failed} onSubmit={onSubmit} />
       </DialogContent>
     </Dialog>
@@ -57,15 +55,15 @@ function PasswordForm({ pending, failed, onSubmit }: Pick<PasswordControl, 'pend
     >
       <FormField
         id={`${id}-password`}
-        label={t('signIn.newPassword')}
-        description={errors.password ? undefined : t('signIn.passwordRule')}
+        label={t('password.newPassword')}
+        description={errors.password ? undefined : t('password.passwordRule')}
         error={errors.password?.message && t(errors.password.message)}
       >
         <Input {...field} readOnly={pending} {...register('password')} />
       </FormField>
       <FormField
         id={`${id}-repeat`}
-        label={t('signIn.repeatPassword')}
+        label={t('password.repeatPassword')}
         error={errors.repeat?.message && t(errors.repeat.message)}
       >
         <Input {...field} readOnly={pending} {...register('repeat')} />
@@ -79,7 +77,7 @@ function PasswordForm({ pending, failed, onSubmit }: Pick<PasswordControl, 'pend
         type="submit"
       >
         {pending ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : null}
-        {t('signIn.changePassword')}
+        {t('password.changePassword')}
       </Button>
     </form>
   );

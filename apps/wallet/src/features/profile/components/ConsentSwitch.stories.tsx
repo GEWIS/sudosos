@@ -7,7 +7,7 @@ import type { ConsentControl } from '../hooks/useConsentSwitch';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import type { ConsentSwitchProps } from './ConsentSwitch';
-import { PrivacyCard } from './PrivacyCard';
+import { DataUsePanel } from './DataUsePanel';
 
 const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
 const onCheckedChange = fn();
@@ -26,13 +26,13 @@ const on: ConsentSwitchProps = {
   onStop,
 };
 
-function ConsentInPrivacyCard(props: ConsentSwitchProps) {
-  return <PrivacyCard consent={props} terms={null} onRetry={fn()} />;
+function ConsentInDataUsePanel(props: ConsentSwitchProps) {
+  return <DataUsePanel consent={props} terms={null} onRetryTerms={fn()} />;
 }
 
-const meta: Meta<typeof ConsentInPrivacyCard> = {
+const meta: Meta<typeof ConsentInDataUsePanel> = {
   title: 'Wallet/Profile/ConsentSwitch',
-  component: ConsentInPrivacyCard,
+  component: ConsentInDataUsePanel,
   decorators: [
     (Story) => (
       <I18nextProvider i18n={i18n}>
@@ -51,7 +51,7 @@ const meta: Meta<typeof ConsentInPrivacyCard> = {
   },
 };
 export default meta;
-type Story = StoryObj<typeof ConsentInPrivacyCard>;
+type Story = StoryObj<typeof ConsentInDataUsePanel>;
 
 const consentSwitch = (canvasElement: HTMLElement) => within(canvasElement).getByRole('switch', { name: LABEL });
 const confirmDialog = (canvasElement: HTMLElement) =>
@@ -152,7 +152,7 @@ function Interactive() {
       setChecked(false);
     },
   };
-  return <ConsentInPrivacyCard state="ready" {...control} />;
+  return <ConsentInDataUsePanel state="ready" {...control} />;
 }
 
 export const KeepReturnsFocus: Story = {
@@ -192,10 +192,10 @@ function LoadingBesideLoaded({ width }: { width: number }) {
   return (
     <div className="grid gap-10" style={{ width }}>
       <div data-testid="loading-frame">
-        <ConsentInPrivacyCard state="loading" />
+        <ConsentInDataUsePanel state="loading" />
       </div>
       <div data-testid="loaded-frame">
-        <ConsentInPrivacyCard {...on} />
+        <ConsentInDataUsePanel {...on} />
       </div>
     </div>
   );

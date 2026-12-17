@@ -19,7 +19,7 @@ export function UnlinkCardButton({ open, onOpenChange, pending, failed, onConfir
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button className="min-h-11" variant="link">
+        <Button className="h-11" variant="outline">
           {t('till.unlink')}
         </Button>
       </DialogTrigger>

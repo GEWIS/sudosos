@@ -1,11 +1,9 @@
 import { useProfile, useSession, useTosStatus, type UserResponse } from '@sudosos/api';
 import type { ReactNode } from 'react';
-import { AppearanceCard } from '../components/AppearanceCard';
+import type { TermsState } from '../components/DataUsePanel';
 import { DetailsCard } from '../components/DetailsCard';
-import { EmailsCard } from '../components/EmailsCard';
-import { PrivacyCard, type PrivacyCardProps } from '../components/PrivacyCard';
 import { ProfileHeading } from '../components/ProfileHeading';
-import { SignInCard } from '../components/SignInCard';
+import { SettingsCard, type SettingsCardProps } from '../components/SettingsCard';
 import { TillCard } from '../components/TillCard';
 import {
   acceptedTerms,
@@ -26,6 +24,12 @@ export function ProfileView() {
   return <Profile key={user.id} id={user.id} />;
 }
 
+function betaVersion(userId: number): SettingsCardProps['version'] {
+  if (import.meta.env.VITE_WALLET_TRIAL !== 'true') return null;
+  const betaEnabled = document.cookie.split(';').some((cookie) => cookie.trim() === 'X-Beta-Enabled=true');
+  return { userId, betaEnabled };
+}
+
 function Profile({ id }: { id: number }) {
   const session = useSession();
   const profile = useProfile(id);
@@ -38,10 +42,11 @@ function Profile({ id }: { id: number }) {
   const sections = user
     ? profileSections(user, session.permissions)
     : profileSectionsWhileLoading({ id, type: session.user?.type ?? '' }, session.permissions);
-  const emails = useEmailSwitches(id, sections.showEmails);
+  const emails = useEmailSwitches(id, sections.showReceipts);
   const acceptance = acceptedTerms(tos.data);
-  const terms: PrivacyCardProps['terms'] =
-    state === 'failed' || !sections.showTosRow
+  const known = state !== 'failed';
+  const terms: TermsState | null =
+    !known || !sections.showTosRow
       ? null
       : tos.isError && !tos.isFetching
         ? { state: 'failed' }
@@ -53,14 +58,10 @@ function Profile({ id }: { id: number }) {
 
   return (
     <ProfilePage
-      userId={id}
       state={state}
       user={user}
       sections={sections}
       notice={user ? inactiveNotice(user, new Date()) : null}
-      terms={terms}
-      consent={state === 'failed' || !sections.showConsent ? null : user ? { state: 'ready', ...consent } : { state: 'loading' }}
-      onRetryTerms={() => void tos.refetch()}
       onRetry={() => {
         void profile.refetch();
         if (tos.isError) void tos.refetch();
@@ -77,63 +78,57 @@ function Profile({ id }: { id: number }) {
           />
         ) : null
       }
-      signIn={
-        sections.showSignIn ? <SignInCard state={user ? 'ready' : 'loading'} {...passwordChange} /> : null
-      }
-      emails={
-        sections.showEmails ? (
-          <EmailsCard
-            state={emails.state}
-            switches={emails.switches}
-            editable={sections.emailsEditable}
-            onChange={(type, enabled) => void emails.onChange(type, enabled)}
-            onRetry={emails.onRetry}
-          />
-        ) : null
-      }
+      settings={{
+        receipts: !known || !sections.showReceipts
+          ? null
+          : emails.state === 'failed'
+            ? { state: 'failed', onRetry: emails.onRetry }
+            : emails.state === 'loading'
+              ? { state: 'loading' }
+              : {
+                  state: 'ready',
+                  setting: emails.receipts,
+                  editable: sections.receiptsEditable,
+                  onChoose: (answer) => void emails.onChoose(answer),
+                },
+        dataUse: {
+          terms,
+          consent: !known || !sections.showConsent ? null : user ? { state: 'ready', ...consent } : { state: 'loading' },
+          onRetryTerms: () => void tos.refetch(),
+        },
+        password: known && sections.showPassword ? { state: user ? 'ready' : 'loading', ...passwordChange } : null,
+        version: betaVersion(id),
+      }}
     />
   );
 }
 
 export interface ProfilePageProps {
-  userId: number;
   state: 'loading' | 'failed' | 'ready';
   user?: UserResponse;
   sections: ProfileSections;
   notice: InactiveNotice | null;
-  terms: PrivacyCardProps['terms'];
-  consent?: PrivacyCardProps['consent'];
   onRetry: () => void;
-  onRetryTerms: () => void;
   till?: ReactNode;
-  signIn?: ReactNode;
-  emails?: ReactNode;
+  settings: SettingsCardProps;
 }
 
-export function ProfilePage({
-  userId,
-  state,
-  user,
-  sections,
-  notice,
-  terms,
-  consent,
-  onRetry,
-  onRetryTerms,
-  till,
-  signIn,
-  emails,
-}: ProfilePageProps) {
-  const known = state !== 'failed';
+export function ProfilePage({ state, user, sections, notice, onRetry, till, settings }: ProfilePageProps) {
+  const tillCard = state === 'failed' ? null : till;
   return (
-    <div className="mx-auto grid w-full max-w-3xl min-w-0 gap-4 sm:gap-6">
-      <ProfileHeading state={state} user={user} accountKind={sections.accountKind} notice={notice} />
-      <DetailsCard state={state} user={user} sections={sections} onRetry={onRetry} />
-      {known ? till : null}
-      {known ? signIn : null}
-      {known ? emails : null}
-      <PrivacyCard terms={terms} consent={known ? consent : null} onRetry={onRetryTerms} />
-      <AppearanceCard userId={userId} />
+    <div className="mx-auto grid w-full max-w-4xl min-w-0 gap-4 sm:gap-6">
+      <ProfileHeading state={state} user={user} notice={notice} />
+      <div className="grid min-w-0 gap-4 sm:gap-6 md:grid-cols-2">
+        <DetailsCard
+          className={tillCard ? undefined : 'md:col-span-2'}
+          onRetry={onRetry}
+          sections={sections}
+          state={state}
+          user={user}
+        />
+        {tillCard}
+      </div>
+      <SettingsCard {...settings} />
     </div>
   );
 }

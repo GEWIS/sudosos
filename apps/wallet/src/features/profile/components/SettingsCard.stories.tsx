@@ -1,0 +1,324 @@
+import { createSudososI18n } from '@sudosos/i18n';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { useState, type ReactNode } from 'react';
+import { I18nextProvider } from 'react-i18next';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { receiptsSetting, type ReceiptsAnswer } from '../hooks/receipts.pure';
+import type { EmailSwitch } from '../hooks/email-switches.pure';
+import en from '../locales/en.json';
+import nl from '../locales/nl.json';
+import { SettingsCard, type SettingsCardProps } from './SettingsCard';
+
+const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
+const onChoose = fn();
+const onRetry = fn();
+const onRetryTerms = fn();
+
+const switches = (own: boolean, chargedByOther: boolean, extra: Partial<EmailSwitch> = {}): EmailSwitch[] => [
+  { type: 'own', checked: own, pending: false, failed: false, ...extra },
+  { type: 'chargedByOther', checked: chargedByOther, pending: false, failed: false },
+];
+
+const consentOn = {
+  state: 'ready' as const,
+  checked: true,
+  pending: false,
+  failed: false,
+  confirming: false,
+  onCheckedChange: fn(),
+  onKeep: fn(),
+  onStop: fn(),
+};
+
+const memberSettings: SettingsCardProps = {
+  receipts: { state: 'ready', setting: receiptsSetting(switches(true, false)), editable: true, onChoose },
+  dataUse: {
+    consent: consentOn,
+    terms: { state: 'ready', acceptance: { versionNumber: '1.0', acceptedAt: '2026-09-02T10:00:00Z' } },
+    onRetryTerms,
+  },
+  password: null,
+  version: null,
+};
+
+const localSettings: SettingsCardProps = {
+  ...memberSettings,
+  password: {
+    state: 'ready',
+    changed: false,
+    password: { open: false, onOpenChange: fn(), pending: false, failed: false, onSubmit: fn() },
+  },
+  version: { userId: 42, betaEnabled: true },
+};
+
+function Routed({ children }: { children: ReactNode }) {
+  const [router] = useState(() => {
+    const root = createRootRoute({ component: Outlet });
+    const home = createRoute({ getParentRoute: () => root, path: '/', component: () => children });
+    const terms = createRoute({ getParentRoute: () => root, path: '/terms', component: () => null });
+    return createRouter({
+      routeTree: root.addChildren([home, terms]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+  });
+  return <RouterProvider router={router} />;
+}
+
+const meta: Meta<typeof SettingsCard> = {
+  title: 'Wallet/Profile/SettingsCard',
+  component: SettingsCard,
+  decorators: [
+    (Story) => (
+      <I18nextProvider i18n={i18n}>
+        <Routed>
+          <div className="max-w-4xl">
+            <Story />
+          </div>
+        </Routed>
+      </I18nextProvider>
+    ),
+  ],
+  args: memberSettings,
+  beforeEach: async () => {
+    onChoose.mockClear();
+    onRetry.mockClear();
+    await i18n.changeLanguage('en');
+  },
+};
+export default meta;
+type Story = StoryObj<typeof SettingsCard>;
+
+const row = (canvasElement: HTMLElement, name: string) =>
+  within(canvasElement).getByRole('button', { name: new RegExp(`^${name}`) });
+
+export const Collapsed: Story = {
+  name: 'Member: every row collapsed, each answer readable (laptop)',
+  globals: { viewport: { value: 'desktop' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(row(canvasElement, 'Email receipts')).toHaveAccessibleName('Email receipts Only for my own purchases');
+    await expect(row(canvasElement, 'Data use')).toHaveAccessibleName('Data use Wrapped and statistics on');
+    await expect(row(canvasElement, 'Colour theme')).toHaveAccessibleName('Colour theme SudoSOS red');
+    for (const button of canvas.getAllByRole('button')) await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(canvas.queryByRole('button', { name: /^Password/ })).toBeNull();
+    await waitFor(() => expect(canvas.queryByRole('radiogroup')).toBeNull());
+    for (const button of canvas.getAllByRole('button')) {
+      await expect(button.getBoundingClientRect().height).toBe(56);
+    }
+  },
+};
+
+export const LocalCollapsed: Story = {
+  name: 'Local account in the trial build: Password and App version rows (laptop)',
+  globals: { viewport: { value: 'desktop' } },
+  args: localSettings,
+  play: async ({ canvasElement }) => {
+    await expect(row(canvasElement, 'Password')).toHaveAccessibleName('Password For signing in with your email');
+    await expect(row(canvasElement, 'Password')).toHaveAttribute('aria-haspopup', 'dialog');
+    await expect(row(canvasElement, 'App version')).toHaveAccessibleName('App version Beta enabled');
+  },
+};
+
+export const ReceiptsExpanded: Story = {
+  name: 'Email receipts expanded in place (laptop)',
+  globals: { viewport: { value: 'desktop' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const receipts = row(canvasElement, 'Email receipts');
+    await userEvent.click(receipts);
+    await expect(receipts).toHaveAttribute('aria-expanded', 'true');
+    const group = canvas.getByRole('radiogroup', { name: 'Email receipts' });
+    await expect(within(group).getByRole('radio', { name: 'Only for my own purchases' })).toBeChecked();
+    await waitFor(() => expect(canvas.getByText(/We always email you about debt/)).toBeVisible());
+    await userEvent.click(within(group).getByText('Always'));
+    await expect(onChoose).toHaveBeenCalledWith('always');
+    await userEvent.click(row(canvasElement, 'Data use'));
+    await waitFor(() => expect(canvas.queryByRole('radiogroup')).toBeNull());
+    await expect(canvas.getByRole('switch', { name: /purchase history/ })).toBeChecked();
+    await waitFor(() => expect(canvas.getByRole('link', { name: 'Read the terms' })).toBeVisible());
+  },
+};
+
+export const ReceiptsSheetOnPhone: Story = {
+  name: 'Email receipts open as a sheet (390 px phone)',
+  globals: { viewport: { value: 'phone' } },
+  play: async ({ canvasElement }) => {
+    const receipts = row(canvasElement, 'Email receipts');
+    await expect(receipts.getBoundingClientRect().height).toBe(64);
+    await userEvent.click(receipts);
+    const sheet = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Email receipts' });
+    const view = canvasElement.ownerDocument.defaultView!;
+    await waitFor(() => expect(sheet.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0));
+    await expect(within(sheet).getByRole('radio', { name: 'Only for my own purchases' })).toBeChecked();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(receipts).toHaveFocus());
+  },
+};
+
+function LiveReceipts() {
+  const [answer, setAnswer] = useState<ReceiptsAnswer>('never');
+  const own = answer === 'own' || answer === 'always';
+  const other = answer === 'chargedByOther' || answer === 'always';
+  return (
+    <SettingsCard
+      {...memberSettings}
+      receipts={{ state: 'ready', setting: receiptsSetting(switches(own, other)), editable: true, onChoose: setAnswer }}
+    />
+  );
+}
+
+export const SummaryFollowsTheChoice: Story = {
+  name: 'The summary changes as the member chooses (laptop)',
+  globals: { viewport: { value: 'desktop' } },
+  render: () => <LiveReceipts />,
+  play: async ({ canvasElement }) => {
+    const receipts = row(canvasElement, 'Email receipts');
+    await expect(receipts).toHaveAccessibleName('Email receipts Never');
+    await userEvent.click(receipts);
+    await userEvent.click(within(canvasElement).getByText('Only when someone else charges me'));
+    await expect(receipts).toHaveAccessibleName('Email receipts Only when someone else charges me');
+  },
+};
+
+export const ReceiptsSaving: Story = {
+  name: 'Email receipts while a choice saves',
+  globals: { viewport: { value: 'desktop' } },
+  args: {
+    receipts: {
+      state: 'ready',
+      setting: receiptsSetting(switches(true, true, { pending: true })),
+      editable: true,
+      onChoose,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(row(canvasElement, 'Email receipts'));
+    const group = within(canvasElement).getByRole('radiogroup');
+    await expect(group).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(within(group).getByText('Never'));
+    await expect(onChoose).not.toHaveBeenCalled();
+  },
+};
+
+export const ReceiptsPartlySaved: Story = {
+  name: 'Email receipts after a choice only partly saved',
+  globals: { viewport: { value: 'desktop' } },
+  args: {
+    receipts: {
+      state: 'ready',
+      setting: { ...receiptsSetting(switches(true, false)), failed: true },
+      editable: true,
+      onChoose,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const receipts = row(canvasElement, 'Email receipts');
+    await expect(receipts).toHaveAccessibleName('Email receipts Only for my own purchases');
+    await userEvent.click(receipts);
+    const group = within(canvasElement).getByRole('radiogroup');
+    await expect(within(group).getByRole('radio', { name: 'Only for my own purchases' })).toBeChecked();
+    await expect(group).toHaveAccessibleDescription('That did not save. Check your connection and try again.');
+  },
+};
+
+export const ReceiptsReadOnly: Story = {
+  name: 'Email receipts without the grant to change them',
+  globals: { viewport: { value: 'desktop' } },
+  args: { receipts: { state: 'ready', setting: receiptsSetting(switches(false, true)), editable: false, onChoose } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(row(canvasElement, 'Email receipts'));
+    for (const radio of within(canvasElement).getAllByRole('radio')) await expect(radio).toBeDisabled();
+  },
+};
+
+export const ReceiptsLoading: Story = {
+  name: 'Email receipts while the preferences load',
+  globals: { viewport: { value: 'desktop' } },
+  args: { receipts: { state: 'loading' } },
+  play: async ({ canvasElement }) => {
+    await expect(row(canvasElement, 'Email receipts')).toBeDisabled();
+  },
+};
+
+export const ReceiptsFailed: Story = {
+  name: 'Email receipts could not be loaded',
+  globals: { viewport: { value: 'desktop' } },
+  args: { receipts: { state: 'failed', onRetry } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Could not load')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
+    await expect(onRetry).toHaveBeenCalled();
+  },
+};
+
+export const PrivacyOnly: Story = {
+  name: 'Privacy row for an account without consent (laptop)',
+  globals: { viewport: { value: 'desktop' } },
+  args: { receipts: memberSettings.receipts, dataUse: { consent: null, terms: null, onRetryTerms } },
+  play: async ({ canvasElement }) => {
+    const privacy = row(canvasElement, 'Privacy');
+    await expect(privacy).toHaveAccessibleName('Privacy Request your data or close your account');
+    await userEvent.click(privacy);
+    await waitFor(() => expect(within(canvasElement).getByText(/Want a copy of your data/)).toBeVisible());
+    await expect(within(canvasElement).queryByRole('switch')).toBeNull();
+  },
+};
+
+export const TermsFailed: Story = {
+  name: 'Data use with a failed terms read',
+  globals: { viewport: { value: 'desktop' } },
+  args: { dataUse: { ...memberSettings.dataUse, terms: { state: 'failed' } } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(row(canvasElement, 'Data use'));
+    await waitFor(() => expect(within(canvasElement).getByText('The terms could not be loaded.')).toBeVisible());
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Try again' }));
+    await expect(onRetryTerms).toHaveBeenCalled();
+  },
+};
+
+export const ThemeExpanded: Story = {
+  name: 'Colour theme expanded (laptop)',
+  globals: { viewport: { value: 'desktop' } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(row(canvasElement, 'Colour theme'));
+    await expect(within(canvasElement).getAllByRole('radio')).toHaveLength(8);
+  },
+};
+
+export const PasswordChanged: Story = {
+  name: 'Right after the password changed',
+  args: { ...localSettings, password: { ...localSettings.password!, changed: true } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent('Your password has changed.');
+  },
+};
+
+export const DutchOnPhone: Story = {
+  name: 'Local account in Dutch (390 px phone)',
+  globals: { viewport: { value: 'phone' } },
+  args: localSettings,
+  play: async ({ canvasElement }) => {
+    try {
+      await i18n.changeLanguage('nl');
+      await expect(await within(canvasElement).findByRole('heading', { name: 'Mijn instellingen' })).toBeVisible();
+      await expect(row(canvasElement, 'Bonnen per e-mail')).toHaveAccessibleName(
+        'Bonnen per e-mail Alleen voor mijn eigen aankopen',
+      );
+      await expect(row(canvasElement, 'Gegevensgebruik')).toHaveAccessibleName('Gegevensgebruik Wrapped en statistieken aan');
+      await expect(row(canvasElement, 'Wachtwoord')).toHaveAccessibleName('Wachtwoord Voor inloggen met je e-mailadres');
+      await expect(row(canvasElement, 'Kleurthema')).toBeVisible();
+      await expect(row(canvasElement, 'App-versie')).toHaveAccessibleName('App-versie Bèta ingeschakeld');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  },
+};

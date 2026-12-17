@@ -1,33 +1,52 @@
 // @vitest-environment happy-dom
 import { createSudososQueryClient, SudososApiProvider } from '@sudosos/api';
 import { act } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { button, host, render } from '../../../../test/activity-harness';
 import { WalletFooter } from '../../../layouts/WalletFooter';
-import { AppearanceCard } from './AppearanceCard';
+import { SettingsCard, type SettingsCardProps } from './SettingsCard';
+
+const settings = (betaEnabled: boolean | null): SettingsCardProps => ({
+  receipts: null,
+  dataUse: { consent: null, terms: null, onRetryTerms: vi.fn() },
+  password: null,
+  version: betaEnabled === null ? null : { userId: 1, betaEnabled },
+});
+
+const versionRow = () =>
+  [...host.querySelectorAll('button[aria-expanded]')].find((item) => item.textContent?.startsWith('App version'));
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
 
 afterEach(() => {
-  document.cookie = 'X-Beta-Enabled=; Max-Age=0; Path=/';
   localStorage.removeItem('sudosos_theme');
   delete document.documentElement.dataset.theme;
   vi.unstubAllEnvs();
 });
 
 it.each([
-  ['true', 'true', 'Disable beta'],
-  ['true', '', 'Enable beta'],
-  ['false', 'true', undefined],
-] as const)('offers the appropriate switch for build %s and cookie %s', (build, cookie, label) => {
-  vi.stubEnv('VITE_WALLET_TRIAL', build);
-  document.cookie = `X-Beta-Enabled=${cookie}; Path=/`;
-  render(<SudososApiProvider><AppearanceCard userId={1} /></SudososApiProvider>);
-  const beta = [...host.querySelectorAll('button')].find((item) => /beta/.test(item.textContent ?? ''));
-  expect(beta?.textContent).toBe(label);
+  [true, 'Beta enabled', 'Disable beta'],
+  [false, 'Beta disabled', 'Enable beta'],
+] as const)('reads the app version and offers the opposite switch when beta is %s', (betaEnabled, value, action) => {
+  render(<SudososApiProvider><SettingsCard {...settings(betaEnabled)} /></SudososApiProvider>);
+  expect(versionRow()?.textContent).toBe(`App version${value}`);
+  act(() => (versionRow() as HTMLButtonElement).click());
+  expect(button(action)).toBeDefined();
 });
 
-it('blocks both controls during a save and completes the account update before navigating', async () => {
-  vi.stubEnv('VITE_WALLET_TRIAL', 'true');
-  document.cookie = 'X-Beta-Enabled=true; Path=/';
+it('has no App version row outside the trial build', () => {
+  render(<SudososApiProvider><SettingsCard {...settings(null)} /></SudososApiProvider>);
+  expect(versionRow()).toBeUndefined();
+});
+
+it('blocks both beta controls during a save and completes the account update before navigating', async () => {
   const client = createSudososQueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const navigate = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
@@ -35,13 +54,16 @@ it('blocks both controls during a save and completes the account update before n
   const response = new Promise<Response>((resolve) => { finishSave = resolve; });
   const fetchSettings = vi.fn((_request: Request) => response);
   vi.stubGlobal('fetch', fetchSettings);
+  vi.stubEnv('VITE_WALLET_TRIAL', 'true');
+  document.cookie = 'X-Beta-Enabled=true; Path=/';
   render(
     <SudososApiProvider queryClient={client} baseUrl="http://api.test">
-      <AppearanceCard userId={1} />
+      <SettingsCard {...settings(true)} />
       <WalletFooter />
     </SudososApiProvider>,
   );
   try {
+    act(() => (versionRow() as HTMLButtonElement).click());
     await act(async () => { button('Disable beta').click(); });
     await vi.waitFor(() => expect(button('Return to classic SudoSOS').disabled).toBe(true));
     expect(button('Disable beta').disabled).toBe(true);
@@ -57,15 +79,6 @@ it('blocks both controls during a save and completes the account update before n
     });
   } finally {
     navigate.mockRestore();
+    document.cookie = 'X-Beta-Enabled=; Max-Age=0; Path=/';
   }
-});
-
-it('applies a picked colour theme at once and remembers it on this device', async () => {
-  render(<SudososApiProvider><AppearanceCard userId={1} /></SudososApiProvider>);
-  const mango = host.querySelector<HTMLButtonElement>('[role=radio][aria-label="Boom mango"]');
-  expect(host.querySelectorAll('[role=radio]')).toHaveLength(8);
-  act(() => mango?.click());
-  expect(document.documentElement.dataset.theme).toBe('boom-mango');
-  expect(localStorage.getItem('sudosos_theme')).toBe('boom-mango');
-  await vi.waitFor(() => expect(mango?.getAttribute('aria-checked')).toBe('true'));
 });

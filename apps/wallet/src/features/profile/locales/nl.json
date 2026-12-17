@@ -5,13 +5,6 @@
   "retry": "Opnieuw proberen",
   "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
   "close": "Sluiten",
-  "accountKind": {
-    "member": "GEWIS-lidaccount",
-    "local": "Lokaal account",
-    "invoice": "Factuuraccount",
-    "voucher": "Voucher",
-    "organ": "Orgaanaccount"
-  },
   "inactive": {
     "member": "Je account is inactief. Je kunt nog opwaarderen en je geschiedenis bekijken, maar niet afrekenen aan de kassa. Klopt dit niet? Mail dan naar <mail>{{email}}</mail>.",
     "since": "Je account is inactief sinds {{date}}. Je kunt nog opwaarderen en je geschiedenis bekijken, maar niet afrekenen aan de kassa. Mail naar <mail>{{email}}</mail> om het weer te activeren.",
@@ -19,13 +12,10 @@
   },
   "details": {
     "title": "Je gegevens",
-    "name": "Naam",
-    "nickname": "Bijnaam",
-    "email": "E-mail",
+    "validUntil": "Geldig tot {{date}}",
     "noEmail": "Er is geen e-mailadres bekend. Je krijgt geen bonnen of herinneringen tot er een is toegevoegd.",
-    "number": "Nummer",
-    "validUntil": "Account geldig tot",
-    "extend": "Mail naar <mail>{{email}}</mail> om dit te verlengen.",
+    "more": "Accountgegevens bekijken",
+    "nickname": "Bijnaam",
     "debt": "Saldo onder €0,00",
     "debtAllowed": "Toegestaan",
     "debtNotAllowed": "Niet toegestaan",
@@ -34,13 +24,16 @@
     "notOfAge": "Niet bevestigd",
     "ageFromGewis": "Dit komt uit de ledenadministratie van GEWIS.",
     "adminOnly": "Alleen de beheerders kunnen dit wijzigen.",
+    "extend": "Mail naar <mail>{{email}}</mail> om je account te verlengen.",
     "sourceMember": "Je naam, e-mailadres en leeftijdscontrole komen uit de ledenadministratie van GEWIS. Wil je ze wijzigen? Neem contact op met de secretaris van GEWIS via <mail>{{email}}</mail>. Wijzigingen zie je hier na je volgende GEWIS-login, of binnen een dag.",
     "sourceOther": "Alleen de beheerders van SudoSOS kunnen deze gegevens wijzigen. Mail naar <mail>{{email}}</mail>."
   },
   "till": {
     "title": "Betalen aan de kassa",
-    "lineMember": "Typ aan de kassa je nummer <number>{{number}}</number> en je pincode.",
-    "lineOther": "Typ aan de kassa je nummer <number>{{number}}</number> (druk eerst op E) en je pincode.",
+    "memberNumber": "Lidnummer",
+    "number": "Nummer",
+    "instructionMember": "Typ dit nummer en je pincode.",
+    "instructionOther": "Druk eerst op E, typ dan <id>{{id}}</id> en je pincode.",
     "changePin": "Pincode wijzigen",
     "newPin": "Nieuwe pincode",
     "repeatPin": "Herhaal nieuwe pincode",
@@ -54,24 +47,28 @@
     "unlinked": "Pas ontkoppeld.",
     "noCard": "Er is geen pas aan je account gekoppeld."
   },
-  "signIn": {
-    "title": "Inloggen",
-    "changePassword": "Wachtwoord wijzigen",
-    "newPassword": "Nieuw wachtwoord",
-    "repeatPassword": "Herhaal nieuw wachtwoord",
-    "passwordRule": "Minstens 8 tekens, met een kleine letter, een hoofdletter, een cijfer en een symbool.",
-    "passwordMismatch": "De wachtwoorden komen niet overeen.",
-    "passwordChanged": "Je wachtwoord is gewijzigd."
+  "settings": {
+    "title": "Mijn instellingen"
   },
-  "emails": {
-    "title": "E-mails",
-    "own": "Mail me een bon als ik iets koop",
-    "chargedByOther": "Mail me als iemand anders een aankoop op mijn account zet",
+  "receipts": {
+    "name": "Bonnen per e-mail",
+    "answers": {
+      "never": "Nooit",
+      "chargedByOther": "Alleen als iemand voor mij afrekent",
+      "own": "Alleen voor mijn eigen aankopen",
+      "always": "Altijd"
+    },
     "alwaysSent": "We mailen je altijd over schulden, boetes, inactiviteitskosten, het verlopen van je account en wijzigingen in hoe je inlogt.",
-    "failed": "Je e-mailvoorkeuren konden niet worden geladen."
+    "failed": "Laden mislukt"
+  },
+  "dataUse": {
+    "name": "Gegevensgebruik",
+    "on": "Wrapped en statistieken aan",
+    "off": "Wrapped en statistieken uit"
   },
   "privacy": {
-    "title": "Privacy",
+    "name": "Privacy",
+    "value": "Gegevens opvragen of account sluiten",
     "consent": "SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken, zoals SudoSOS Wrapped en orgaanranglijsten.",
     "stopTitle": "Je aankoopgeschiedenis niet meer gebruiken?",
     "stopDescription": "Je SudoSOS Wrapped wordt verwijderd. Je kunt dit later weer aanzetten.",
@@ -82,9 +79,18 @@
     "termsFailed": "De voorwaarden konden niet worden geladen.",
     "data": "Wil je een kopie van je gegevens, of je account opheffen? Mail naar <mail>{{email}}</mail>. Een account kan alleen worden opgeheven als het saldo €0,00 is. Lees in de <statement>privacyverklaring</statement> hoe GEWIS met je gegevens omgaat."
   },
-  "appearance": {
-    "title": "Weergave",
-    "theme": "Kleurenthema",
+  "password": {
+    "name": "Wachtwoord",
+    "value": "Voor inloggen met je e-mailadres",
+    "changePassword": "Wachtwoord wijzigen",
+    "newPassword": "Nieuw wachtwoord",
+    "repeatPassword": "Herhaal nieuw wachtwoord",
+    "passwordRule": "Minstens 8 tekens, met een kleine letter, een hoofdletter, een cijfer en een symbool.",
+    "passwordMismatch": "De wachtwoorden komen niet overeen.",
+    "passwordChanged": "Je wachtwoord is gewijzigd."
+  },
+  "theme": {
+    "name": "Kleurthema",
     "themes": {
       "sudosos-red": "SudoSOS-rood",
       "athena-pink-blue": "Athena-roze-blauw",
@@ -96,8 +102,12 @@
       "ivv-navy": "IVV-marineblauw"
     }
   },
-  "version": "Appversie",
+  "version": {
+    "name": "App-versie",
+    "on": "Bèta ingeschakeld",
+    "off": "Bèta uitgeschakeld"
+  },
   "disableBeta": "Bèta uitschakelen",
-  "betaSaveFailed": "Je appvoorkeur kon niet worden opgeslagen. Probeer het opnieuw.",
-  "enableBeta": "Bèta inschakelen"
+  "enableBeta": "Bèta inschakelen",
+  "betaSaveFailed": "Je appvoorkeur kon niet worden opgeslagen. Probeer het opnieuw."
 }

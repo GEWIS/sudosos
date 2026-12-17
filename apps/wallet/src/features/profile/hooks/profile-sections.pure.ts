@@ -12,9 +12,9 @@ export interface ProfileSections {
   showValidUntil: boolean;
   showTill: boolean;
   showUnlink: boolean;
-  showEmails: boolean;
-  emailsEditable: boolean;
-  showSignIn: boolean;
+  showReceipts: boolean;
+  receiptsEditable: boolean;
+  showPassword: boolean;
   showConsent: boolean;
   showTosRow: boolean;
   showNickname: boolean;
@@ -41,9 +41,9 @@ export function profileSections(user: ProfileUser, permissions: readonly Permiss
     showValidUntil: accountKind === 'local' && !!user.expiryDate,
     showTill: user.type !== 'ORGAN' && can(permissions, 'update', 'own', 'Authenticator', 'pin'),
     showUnlink: can(permissions, 'delete', 'own', 'Authenticator', 'nfcCode'),
-    showEmails: can(permissions, 'get', 'own', 'UserNotificationPreference', '*'),
-    emailsEditable: can(permissions, 'update', 'own', 'UserNotificationPreference', '*'),
-    showSignIn: accountKind === 'local' && can(permissions, 'update', 'own', 'Authenticator', 'password'),
+    showReceipts: can(permissions, 'get', 'own', 'UserNotificationPreference', '*'),
+    receiptsEditable: can(permissions, 'update', 'own', 'UserNotificationPreference', '*'),
+    showPassword: accountKind === 'local' && can(permissions, 'update', 'own', 'Authenticator', 'password'),
     showConsent: TERMS_TYPES.has(user.type) && can(permissions, 'update', 'own', 'User', 'extensiveDataProcessing'),
     showTosRow: TERMS_TYPES.has(user.type) && user.tosRequired !== false && user.acceptedToS !== 'NOT_REQUIRED',
     showNickname: !!user.nickname?.trim(),

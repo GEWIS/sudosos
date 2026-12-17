@@ -1,27 +1,28 @@
-import { Button, Card, CardTitle, Skeleton } from '@sudosos/ui';
+import { Button, Skeleton } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { contactAddresses } from '../../../lib/contact-addresses';
 import { formatLongDate, type TosAcceptance } from '../hooks/profile-sections.pure';
 import { ConsentSwitch, type ConsentSwitchProps } from './ConsentSwitch';
 import { ExternalLink, MailLink } from './MailLink';
-import { profileCardClass, textLinkClass } from './profile-styles';
+import { textLinkClass } from './profile-styles';
 
 export const PRIVACY_STATEMENT_URL = 'https://gewis.nl/association/regulations/privacy-statement';
 
-export interface PrivacyCardProps {
-  terms: { state: 'loading' } | { state: 'failed' } | { state: 'ready'; acceptance: TosAcceptance } | null;
-  consent?: ConsentSwitchProps | null;
-  onRetry: () => void;
+export type TermsState = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; acceptance: TosAcceptance };
+
+export interface DataUsePanelProps {
+  terms: TermsState | null;
+  consent: ConsentSwitchProps | null;
+  onRetryTerms: () => void;
 }
 
-export function PrivacyCard({ terms, consent, onRetry }: PrivacyCardProps) {
+export function DataUsePanel({ terms, consent, onRetryTerms }: DataUsePanelProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   const { privacy } = contactAddresses();
 
   return (
-    <Card className={profileCardClass}>
-      <CardTitle>{t('privacy.title')}</CardTitle>
+    <div className="grid gap-4">
       {consent ? <ConsentSwitch {...consent} /> : null}
       <p className="leading-6">
         <Trans
@@ -34,12 +35,12 @@ export function PrivacyCard({ terms, consent, onRetry }: PrivacyCardProps) {
           }}
         />
       </p>
-      {terms ? <TermsLine terms={terms} onRetry={onRetry} /> : null}
-    </Card>
+      {terms ? <TermsLine terms={terms} onRetry={onRetryTerms} /> : null}
+    </div>
   );
 }
 
-function TermsLine({ terms, onRetry }: { terms: NonNullable<PrivacyCardProps['terms']>; onRetry: () => void }) {
+function TermsLine({ terms, onRetry }: { terms: TermsState; onRetry: () => void }) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'profile' });
   return (
     <div className="grid justify-items-start text-sm leading-5 text-muted-foreground">

@@ -15,7 +15,7 @@ const meta: Meta<typeof TillCard> = {
   decorators: [
     (Story) => (
       <I18nextProvider i18n={i18n}>
-        <div className="max-w-3xl">
+        <div className="max-w-md">
           <Story />
         </div>
       </I18nextProvider>
@@ -39,19 +39,24 @@ type Story = StoryObj<typeof TillCard>;
 export const Member: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/At the till, type your number/)).toHaveTextContent(
-      'At the till, type your number 7001 and your PIN.',
-    );
+    await expect(canvas.getByRole('term')).toHaveTextContent('Member number');
+    await expect(canvas.getByRole('definition')).toHaveTextContent('7001');
+    await expect(canvas.getByText('Type this number and your PIN.')).toBeVisible();
     await expect(canvas.getByRole('status')).toBeEmptyDOMElement();
+    const unlink = canvas.getByRole('button', { name: 'Unlink card' }).getBoundingClientRect();
+    const change = canvas.getByRole('button', { name: 'Change PIN' }).getBoundingClientRect();
+    await expect(change.left).toBeGreaterThan(unlink.right);
+    await expect(change.height).toBeGreaterThanOrEqual(44);
   },
 };
 
 export const Local: Story = {
   args: { number: 'E42', isMember: false },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText(/press E first/)).toHaveTextContent(
-      'At the till, type your number E42 (press E first) and your PIN.',
-    );
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('term')).toHaveTextContent('Number');
+    await expect(canvas.getByRole('definition')).toHaveTextContent('E42');
+    await expect(canvas.getByText(/Press E first/)).toHaveTextContent('Press E first, then type 42 and your PIN.');
   },
 };
 
@@ -61,6 +66,8 @@ export const Loading: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('status')).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Change PIN' })).toBeVisible();
+    await expect(canvas.getByText('Type this number and your PIN.')).toBeVisible();
+    await expect(canvas.queryByText('7001')).toBeNull();
   },
 };
 
@@ -108,6 +115,7 @@ export const NoCardInDutch: Story = {
       const canvas = within(canvasElement);
       await expect(await canvas.findByRole('status')).toHaveTextContent('Er is geen pas aan je account gekoppeld.');
       await expect(canvas.getByRole('button', { name: 'Pas ontkoppelen' })).toBeVisible();
+      await expect(canvas.getByText(/Druk eerst op E/)).toHaveTextContent('Druk eerst op E, typ dan 42 en je pincode.');
     } finally {
       await i18n.changeLanguage('en');
     }
