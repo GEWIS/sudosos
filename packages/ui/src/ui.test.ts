@@ -7,6 +7,7 @@ import {
   getStoredTheme,
   isGewisTheme,
   setColorMode,
+  setTheme,
 } from './index';
 
 describe('@sudosos/ui themes and utilities', () => {
@@ -36,5 +37,21 @@ describe('@sudosos/ui themes and utilities', () => {
     setColorMode('light');
     expect(getStoredColorMode()).toBe('light');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('setTheme keeps the current colour mode and stores the theme', () => {
+    applyTheme('sudosos-red', 'dark');
+    setTheme('boom-mango');
+    expect(document.documentElement.dataset.theme).toBe('boom-mango');
+    expect(localStorage.getItem('sudosos_theme')).toBe('boom-mango');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    applyTheme('sudosos-red', 'light');
+    setTheme('ivv-navy');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('rejects unknown theme names', () => {
+    expect(isGewisTheme('nope')).toBe(false);
   });
 });

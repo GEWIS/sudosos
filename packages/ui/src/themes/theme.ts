@@ -86,3 +86,23 @@ function readColorMode(): ColorMode {
 export function useColorMode(): ColorMode {
   return useSyncExternalStore(subscribeToColorMode, readColorMode, () => 'light');
 }
+
+export function setTheme(theme: GewisTheme): void {
+  const mode: ColorMode = typeof document !== 'undefined' ? readColorMode() : getStoredColorMode();
+  applyTheme(theme, mode);
+}
+
+function subscribeToTheme(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  return () => observer.disconnect();
+}
+
+function readTheme(): GewisTheme {
+  const current = document.documentElement.dataset.theme ?? null;
+  return isGewisTheme(current) ? current : getStoredTheme();
+}
+
+export function useTheme(): GewisTheme {
+  return useSyncExternalStore(subscribeToTheme, readTheme, () => 'sudosos-red');
+}
