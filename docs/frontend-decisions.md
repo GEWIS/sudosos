@@ -101,6 +101,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 ## UI (`packages/ui`)
 
 - **`Money`** stretches a generated space, so copying an amount adds no characters (`Money.tsx`).
+- **A pending `Switch` stays focusable.** `pending` sets `aria-disabled` and `aria-busy` and ignores clicks and Space, instead of setting `disabled`, which would move keyboard focus to the page body on every save (`Switch.tsx`).
 - **Switching light and dark** turns transitions off while the colours change, so every colour flips in the same frame. Reading a style flushes the change before transitions return. Where the browser supports view transitions, the page crossfades in 150 ms. The mode is saved only when a member picks one, so others keep following their device (`themes/theme.ts`).
 - **Menu icon swaps** are transitions, not keyframes, so a quick reopen reverses them from where they are. A closing menu keeps the page `aria-hidden` until it has animated out (`AppMenu.tsx`).
 - **Markdown** from admins shows raw HTML as text and keeps only `http(s)` and `mailto` links (`MarkdownContent.tsx`).

@@ -97,6 +97,8 @@ export {
   type SelectTriggerProps,
 } from './components/Select';
 export { Skeleton, type SkeletonProps } from './components/Skeleton';
+export { Switch, type SwitchProps } from './components/Switch';
+export { ThemeSwatchGroup, type ThemeSwatchGroupProps } from './components/ThemeSwatchGroup';
 export {
   Tabs,
   TabsContent,
@@ -123,7 +125,9 @@ export {
   getStoredTheme,
   isGewisTheme,
   setColorMode,
+  setTheme,
   useColorMode,
+  useTheme,
   type ColorMode,
   type GewisTheme,
 } from './themes/theme';
