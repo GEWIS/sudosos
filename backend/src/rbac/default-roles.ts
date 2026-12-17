@@ -127,6 +127,7 @@ export default class DefaultRoles {
         },
         Authenticator: {
           update: { own: new Set(['pin', 'nfcCode']) },
+          delete: { own: new Set(['nfcCode']) },
         },
       },
     }, {

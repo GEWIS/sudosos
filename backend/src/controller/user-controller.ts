@@ -190,7 +190,7 @@ export default class UserController extends BaseController {
         },
         DELETE: {
           policy: async (req) => this.roleManager.can(
-            req.token.roles, 'delete', UserController.getRelation(req), 'Authenticator', [],
+            req.token.roles, 'delete', UserController.getRelation(req), 'Authenticator', ['nfcCode'],
           ),
           handler: this.deleteUserNfc.bind(this),
         },
