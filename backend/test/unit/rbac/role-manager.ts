@@ -130,6 +130,14 @@ describe('RoleManager', (): void => {
       const r = ctx.manager.can(['Role1'], 'create', 'created', 'Entity1', [...ctx.attrTwo]);
       await expect(r).to.eventually.be.false;
     });
+    it('should return false for no attributes when no permission matches', async () => {
+      const r = ctx.manager.can(['Role1'], 'delete', 'own', 'Entity1', []);
+      await expect(r).to.eventually.be.false;
+    });
+    it('should return true for no attributes when a permission matches', async () => {
+      const r = ctx.manager.can(['Role1'], 'create', 'own', 'Entity1', []);
+      await expect(r).to.eventually.be.true;
+    });
   });
 
   describe('#getRoles', () => {
