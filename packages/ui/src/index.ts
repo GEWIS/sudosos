@@ -83,6 +83,7 @@ export {
   type PageHeaderProps,
   type SectionLabelProps,
 } from './components/PageHeader';
+export { RadioGroup, type RadioGroupOption, type RadioGroupProps } from './components/RadioGroup';
 export {
   Select,
   SelectContent,
@@ -97,6 +98,7 @@ export {
   type SelectTriggerProps,
 } from './components/Select';
 export { Skeleton, type SkeletonProps } from './components/Skeleton';
+export { Collapse, collapseEase, type CollapseProps } from './components/Collapse';
 export { Switch, type SwitchProps } from './components/Switch';
 export { ThemeSwatchGroup, type ThemeSwatchGroupProps } from './components/ThemeSwatchGroup';
 export {

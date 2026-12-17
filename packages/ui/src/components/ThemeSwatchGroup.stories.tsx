@@ -47,3 +47,27 @@ export const EachValue: Story = {
     </div>
   ),
 };
+
+const swatchColour = (canvasElement: HTMLElement, name: string) =>
+  getComputedStyle(within(canvasElement).getByRole('radio', { name })).backgroundColor;
+
+export const DarkMode: Story = {
+  name: 'Each swatch shows its own theme in dark mode',
+  globals: { theme: 'beta-blue', mode: 'dark' },
+  render: () => <Controlled initial="beta-blue" />,
+  play: async ({ canvasElement }) => {
+    await expect(swatchColour(canvasElement, 'Beta blue')).toBe('rgb(42, 66, 189)');
+    await expect(swatchColour(canvasElement, 'IVV navy')).toBe('rgb(128, 0, 32)');
+    await expect(swatchColour(canvasElement, 'SudoSOS red')).toBe('rgb(212, 0, 0)');
+  },
+};
+
+export const LightModeUnderAnotherTheme: Story = {
+  name: 'Each swatch shows its own theme while another theme is active',
+  globals: { theme: 'beta-blue', mode: 'light' },
+  render: () => <Controlled initial="beta-blue" />,
+  play: async ({ canvasElement }) => {
+    await expect(swatchColour(canvasElement, 'Beta blue')).toBe('rgb(30, 58, 138)');
+    await expect(swatchColour(canvasElement, 'SudoSOS red')).toBe('rgb(212, 0, 0)');
+  },
+};
