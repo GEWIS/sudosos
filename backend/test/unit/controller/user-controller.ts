@@ -95,6 +95,7 @@ import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import Wrapped from '../../../src/entity/wrapped';
+import WrappedService from '../../../src/service/wrapped-service';
 import WrappedOrganMember from '../../../src/entity/wrapped/wrapped-organ-member';
 import Redis from 'ioredis';
 import Mailer from '../../../src/mailer';
@@ -3057,6 +3058,36 @@ describe('UserController', (): void => {
     await WrappedOrganMember.createQueryBuilder().delete().execute();
     await Wrapped.createQueryBuilder().delete().execute();
   };
+
+  describe('PATCH /users/:id when withdrawing consent', () => {
+    it('rolls back consent and Wrapped on cleanup failure, then withdraws both on retry', async () => {
+      const { id } = ctx.users[0];
+      await User.update(id, { extensiveDataProcessing: true });
+      await saveWrapped(id, 2021);
+      const withdraw = () => request(ctx.app)
+        .patch(`/users/${id}`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ extensiveDataProcessing: false });
+
+      const cleanup = WrappedService.prototype.deleteWrappedForUser;
+      const failingCleanup = sinon.stub(WrappedService.prototype, 'deleteWrappedForUser')
+        .callsFake(async function (this: WrappedService, userId: number) {
+          await cleanup.call(this, userId);
+          throw new Error('Simulated cleanup failure');
+        });
+      try {
+        expect((await withdraw()).status).to.equal(500);
+        expect((await User.findOneByOrFail({ id })).extensiveDataProcessing).to.be.true;
+        expect(await Wrapped.countBy({ userId: id, year: 2021 })).to.equal(1);
+      } finally {
+        failingCleanup.restore();
+      }
+
+      expect((await withdraw()).status).to.equal(200);
+      expect((await User.findOneByOrFail({ id })).extensiveDataProcessing).to.be.false;
+      expect(await Wrapped.countBy({ userId: id, year: 2021 })).to.equal(0);
+    });
+  });
 
   describe('GET /users/:id/wrapped', () => {
     beforeEach(deleteWrapped);

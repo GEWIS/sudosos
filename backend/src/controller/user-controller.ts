@@ -953,7 +953,7 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
       // Get the user object if it exists
-      let user = await User.findOne({ where: { id, deleted: false } });
+      const user = await User.findOne({ where: { id, deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -970,16 +970,12 @@ export default class UserController extends BaseController {
         return;
       }
 
-      user = { ...body } as unknown as User;
-      if (parsedExpiryDate !== undefined) {
-        user.expiryDate = parsedExpiryDate;
-        user.expiryNotificationSent = false;
-      } else {
-        delete (user as Partial<User>).expiryDate;
-      }
-
-      await User.update(parameters.id, user);
-      const updatedUser = await UserService.getSingleUser(asNumber(parameters.id));
+      const { expiryDate, ...fields } = body;
+      const changes = expiryDate === undefined ? fields : {
+        ...fields, expiryDate: parsedExpiryDate, expiryNotificationSent: false,
+      };
+      await UserService.patchUser(id, changes);
+      const updatedUser = await UserService.getSingleUser(id);
       res.status(200).json(asUserResponse(updatedUser, true));
     } catch (error) {
       this.logger.error('user.update.failed', error);

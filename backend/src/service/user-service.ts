@@ -441,21 +441,31 @@ export default class UserService {
   }
 
   /**
-   * Updates the user object with the new properties. A user that withdraws their consent for
-   * extensive data processing loses their Wrapped.
-   * @param userId - ID of the user to update.
-   * @param updateUserRequest - The update object.
+   * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal.
    */
+  public static async patchUser(
+    userId: number, changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent'>>,
+  ): Promise<void> {
+    if (changes.extensiveDataProcessing === false) {
+      await AppDataSource.transaction(async (manager) => {
+        await manager.update(User, userId, changes);
+        await new WrappedService(manager).deleteWrappedForUser(userId);
+      });
+    } else {
+      await User.update(userId, changes);
+    }
+  }
+
   public static async updateUser(userId: number, updateUserRequest: UpdateUserRequest):
   Promise<User | undefined> {
     const options = this.getOptions({ id: userId, allowDeleted: true });
     const user = await User.findOne(options);
     if (!user) return undefined;
-    const withdrawsConsent = user.extensiveDataProcessing && updateUserRequest.extensiveDataProcessing === false;
-    Object.assign(user, updateUserRequest);
-    await user.save();
-    if (withdrawsConsent) await new WrappedService().deleteWrappedForUser(user.id);
-    return user;
+    const { expiryDate, ...fields } = updateUserRequest;
+    await this.patchUser(userId, {
+      ...fields, expiryDate: typeof expiryDate === 'string' ? new Date(expiryDate) : expiryDate,
+    });
+    return (await User.findOne(options)) ?? undefined;
   }
 
   /**
