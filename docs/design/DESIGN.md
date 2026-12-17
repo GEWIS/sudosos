@@ -33,6 +33,7 @@ Keep seller and container structure in seller tools. Buyer receipts show what th
 ## Make state changes clear
 
 - Acknowledge a press immediately. Show progress while work is pending and prevent accidental repeats. Keep motion brief and respect reduced motion and transparency preferences.
+- Let content that opens in place unfold, never jump: use `Collapse`. Opening grows the height on a decelerating curve while the content fades in a beat later. Closing is quicker and fades the content first. The chevron turns on the same curve. Motion follows the hand; it never bounces or delays the next action.
 - Distinguish loading, empty, stale and failed states. Never replace unknown data with zero. Explain how to recover without discarding user input.
 - Design every state a view can be in before it ships: loading, empty, failed, stale and loaded, plus long text and the narrowest width. Each state has a Storybook story.
 - Make states move as little as possible. A loading skeleton has the shape and size of the loaded content: the same card, row height, heading positions and money alignment. Keep static text such as titles, labels and actions real while loading; only the data is a placeholder. Empty and failed states take the same place in the same card. Swapping one state for another moves nothing outside the area that changes.
