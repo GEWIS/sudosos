@@ -13,7 +13,9 @@ RUN corepack enable && pnpm --filter @sudosos/wallet... --filter @sudosos/backof
 
 COPY . .
 ARG VITE_APP_TREASURER_EMAIL
-RUN test -n "$VITE_APP_TREASURER_EMAIL" && VITE_WALLET_TRIAL=true pnpm --filter @sudosos/wallet exec vite build --base=/wallet-trial-assets/
+ARG VITE_APP_SECRETARY_EMAIL
+ARG VITE_APP_PRIVACY_EMAIL
+RUN test -n "$VITE_APP_TREASURER_EMAIL" && test -n "$VITE_APP_SECRETARY_EMAIL" && test -n "$VITE_APP_PRIVACY_EMAIL" && VITE_WALLET_TRIAL=true pnpm --filter @sudosos/wallet exec vite build --base=/wallet-trial-assets/
 
 RUN pnpm --filter @sudosos/backoffice exec vite build --base=/wallet-trial-assets/backoffice/
 
