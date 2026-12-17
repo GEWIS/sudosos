@@ -3,7 +3,7 @@ import { getVerifyEnv } from '../fixtures/scenario';
 
 export interface DecodedWalletToken {
   exp?: number;
-  user?: { id: number; active?: boolean };
+  user?: { id: number; active?: boolean; extensiveDataProcessing?: boolean };
   acceptedToS?: string;
   overrideMaintenance?: boolean;
   posId?: number;
