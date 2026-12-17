@@ -35,6 +35,13 @@ export const PIN_FORMAT = 'Use exactly 4 digits.';
 export const PIN_MISMATCH = 'The PINs do not match.';
 export const PIN_CHANGED = 'Your PIN has changed. Use it at the till from now on.';
 export const SAVE_FAILED = 'That did not save. Check your connection and try again.';
+export const PASSWORD_RULE =
+  'At least 8 characters, with a lowercase letter, an uppercase letter, a number and a symbol.';
+export const PASSWORD_MISMATCH = 'The passwords do not match.';
+export const PASSWORD_CHANGED = 'Your password has changed.';
+export const CONSENT =
+  'Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.';
+export const STOP_CONSENT = 'Stop using your purchase history?';
 
 export function longDate(iso: string, locale = 'en') {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'Europe/Amsterdam' }).format(new Date(iso));
@@ -82,9 +89,10 @@ export class ProfileDriver extends WalletSessionDriver {
     return runScenario<{ ok: true; preferences: PreferenceRow[] }>(['profile-preferences', '--email', email]);
   }
 
-  credentials(email: string, { pin }: { pin?: string } = {}) {
+  credentials(email: string, { pin, password }: { pin?: string; password?: string } = {}) {
     const args = ['inspect-credentials', '--email', email];
     if (pin !== undefined) args.push('--pin', pin);
+    if (password !== undefined) args.push('--password', password);
     return runScenario<CredentialCheck>(args);
   }
 
@@ -167,6 +175,59 @@ export class ProfileDriver extends WalletSessionDriver {
       this.tab.waitForResponse((res) => res.request().method() === 'DELETE' && res.url().endsWith('/authenticator/nfc')),
       dialog.getByRole('button', { name: 'Unlink', exact: true }).click(),
     ]);
+    return response;
+  }
+
+  passwordField(label: 'New password' | 'Repeat new password') {
+    return this.dialog('Change password').getByLabel(label, { exact: true });
+  }
+
+  changePasswordButton() {
+    return this.card('Sign-in').getByRole('button', { name: 'Change password', exact: true });
+  }
+
+  async openPasswordDialog() {
+    await this.changePasswordButton().click();
+    await expect(this.dialog('Change password')).toBeVisible();
+  }
+
+  async enterPasswords(password: string, repeat = password) {
+    await this.passwordField('New password').fill(password);
+    await this.passwordField('Repeat new password').fill(repeat);
+  }
+
+  submitPassword() {
+    return this.dialog('Change password').getByRole('button', { name: 'Change password', exact: true }).click();
+  }
+
+  async savePassword(): Promise<Response> {
+    const [response] = await Promise.all([
+      this.tab.waitForResponse((res) => res.request().method() === 'PUT' && res.url().endsWith('/authenticator/local')),
+      this.submitPassword(),
+    ]);
+    return response;
+  }
+
+  signInStatus() {
+    return this.card('Sign-in').getByRole('status');
+  }
+
+  consentSwitch() {
+    return this.card('Privacy').getByRole('switch', { name: CONSENT, exact: true });
+  }
+
+  consentDialog() {
+    return this.dialog(STOP_CONSENT);
+  }
+
+  async saveConsent(action: () => Promise<void>): Promise<Response> {
+    const [response] = await Promise.all([
+      this.tab.waitForResponse(
+        (res) => res.request().method() === 'PATCH' && /\/api\/v1\/users\/\d+$/.test(new URL(res.url()).pathname),
+      ),
+      action(),
+    ]);
+    await expect(this.consentSwitch()).not.toHaveAttribute('aria-busy');
     return response;
   }
 
