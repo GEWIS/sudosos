@@ -98,6 +98,12 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **The purchase report email** keeps compact amounts (`€3.00`), while the dialog uses the ledger format with a non-breaking space (`apps/wallet/src/components/activity/purchase-report.pure.ts`, and `mailAmount` in `e2e/specs/wallet/activity.spec.ts`).
 - **Day groups** use the `en-CA` locale to get `YYYY-MM-DD` in a time zone. The previous day is computed on the calendar, never by subtracting 24 hours. A dateless entry joins the group of the entry before it (`group.pure.ts`).
 
+## Profile (`packages/api`)
+
+- **The preference list relies on the default page of 25.** It holds all 18 types on the one EMAIL channel, and the generated query type has no `take` or `skip`; `BE-notification-preference-pagination` tracks the missing Swagger params (`domains/profile.ts`).
+- **`isNoCardLinked`** requires both 403 and the message `No saved nfc`, because a missing grant is also a 403 and must not read as an empty card slot (`domains/profile.ts`).
+- **Credential writes never retry** and run with `networkMode: 'always'`, so a PIN change is not replayed or parked while offline (`domains/profile.ts`).
+
 ## UI (`packages/ui`)
 
 - **`Money`** stretches a generated space, so copying an amount adds no characters (`Money.tsx`).
