@@ -1,0 +1,68 @@
+{
+  "title": "Profiel",
+  "loading": "Profiel wordt geladen",
+  "loadFailed": "Je profiel kon niet worden geladen.",
+  "retry": "Opnieuw proberen",
+  "nameWithNickname": "{{firstName}} ‘{{nickname}}’ {{lastName}}",
+  "accountKind": {
+    "member": "GEWIS-lidaccount",
+    "local": "Lokaal account",
+    "invoice": "Factuuraccount",
+    "voucher": "Voucher",
+    "organ": "Orgaanaccount"
+  },
+  "inactive": {
+    "member": "Je account is inactief. Je kunt nog opwaarderen en je geschiedenis bekijken, maar niet afrekenen aan de kassa. Klopt dit niet? Mail dan naar <mail>{{email}}</mail>.",
+    "since": "Je account is inactief sinds {{date}}. Je kunt nog opwaarderen en je geschiedenis bekijken, maar niet afrekenen aan de kassa. Mail naar <mail>{{email}}</mail> om het weer te activeren.",
+    "other": "Je account is inactief. Je kunt nog opwaarderen en je geschiedenis bekijken, maar niet afrekenen aan de kassa. Mail naar <mail>{{email}}</mail> om het weer te activeren."
+  },
+  "details": {
+    "title": "Je gegevens",
+    "name": "Naam",
+    "nickname": "Bijnaam",
+    "email": "E-mail",
+    "noEmail": "Er is geen e-mailadres bekend. Je krijgt geen bonnen of herinneringen tot er een is toegevoegd.",
+    "number": "Nummer",
+    "validUntil": "Account geldig tot",
+    "extend": "Mail naar <mail>{{email}}</mail> om dit te verlengen.",
+    "debt": "Saldo onder €0,00",
+    "debtAllowed": "Toegestaan",
+    "debtNotAllowed": "Niet toegestaan",
+    "age": "Leeftijdscontrole",
+    "ofAge": "18 jaar of ouder",
+    "notOfAge": "Niet bevestigd",
+    "ageFromGewis": "Dit komt uit de ledenadministratie van GEWIS.",
+    "adminOnly": "Alleen de beheerders kunnen dit wijzigen.",
+    "sourceMember": "Je naam, e-mailadres en leeftijdscontrole komen uit de ledenadministratie van GEWIS. Wil je ze wijzigen? Neem contact op met de secretaris van GEWIS via <mail>{{email}}</mail>. Wijzigingen zie je hier na je volgende GEWIS-login, of binnen een dag.",
+    "sourceOther": "Alleen de beheerders van SudoSOS kunnen deze gegevens wijzigen. Mail naar <mail>{{email}}</mail>."
+  },
+  "signIn": {
+    "title": "Inloggen",
+    "gewis": "Je logt in met je GEWIS-account. Je wachtwoord wijzig je op de GEWIS-website."
+  },
+  "privacy": {
+    "title": "Privacy",
+    "terms": "Algemene voorwaarden: versie {{version}}, geaccepteerd op {{date}}.",
+    "readTerms": "Voorwaarden lezen",
+    "termsFailed": "De voorwaarden konden niet worden geladen.",
+    "data": "Wil je een kopie van je gegevens, of je account opheffen? Mail naar <mail>{{email}}</mail>. Een account kan alleen worden opgeheven als het saldo €0,00 is. Lees in de <statement>privacyverklaring</statement> hoe GEWIS met je gegevens omgaat."
+  },
+  "appearance": {
+    "title": "Weergave",
+    "theme": "Kleurenthema",
+    "themes": {
+      "sudosos-red": "SudoSOS-rood",
+      "athena-pink-blue": "Athena-roze-blauw",
+      "beta-blue": "Beta-blauw",
+      "boom-mango": "Boom-mango",
+      "defi-lilac": "Defi-lila",
+      "gepwnage-yellow": "GEPWNAGE-geel",
+      "grolsch-green": "Grolsch-groen",
+      "ivv-navy": "IVV-marineblauw"
+    }
+  },
+  "version": "Appversie",
+  "disableBeta": "Bèta uitschakelen",
+  "betaSaveFailed": "Je appvoorkeur kon niet worden opgeslagen. Probeer het opnieuw.",
+  "enableBeta": "Bèta inschakelen"
+}

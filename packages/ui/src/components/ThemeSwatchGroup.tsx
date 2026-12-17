@@ -7,14 +7,14 @@ export type ThemeSwatchGroupProps = {
   value: GewisTheme;
   onValueChange: (theme: GewisTheme) => void;
   labels: Record<GewisTheme, string>;
-  legend: string;
   className?: string;
-};
+} & ({ legend: string; labelledBy?: never } | { labelledBy: string; legend?: never });
 
-export function ThemeSwatchGroup({ value, onValueChange, labels, legend, className }: ThemeSwatchGroupProps) {
+export function ThemeSwatchGroup({ value, onValueChange, labels, legend, labelledBy, className }: ThemeSwatchGroupProps) {
   return (
     <RadioGroup.Root
       aria-label={legend}
+      aria-labelledby={labelledBy}
       className={cn('flex flex-wrap gap-3', className)}
       onValueChange={(next) => {
         const theme = GEWIS_THEMES.find((candidate) => candidate === next);

@@ -1,0 +1,98 @@
+import { useProfile, useSession, useTosStatus, type UserResponse } from '@sudosos/api';
+import type { ReactNode } from 'react';
+import { AppearanceCard } from '../components/AppearanceCard';
+import { DetailsCard } from '../components/DetailsCard';
+import { PrivacyCard, type PrivacyCardProps } from '../components/PrivacyCard';
+import { ProfileHeading } from '../components/ProfileHeading';
+import { SignInCard } from '../components/SignInCard';
+import {
+  acceptedTerms,
+  inactiveNotice,
+  profileSections,
+  profileSectionsWhileLoading,
+  type InactiveNotice,
+  type ProfileSections,
+} from '../hooks/profile-sections.pure';
+
+export function ProfileView() {
+  const { user, token, hydrated, status } = useSession();
+  if (!user || !token || !hydrated || status !== 'authenticated') return null;
+  return <Profile key={user.id} id={user.id} />;
+}
+
+function Profile({ id }: { id: number }) {
+  const session = useSession();
+  const profile = useProfile(id);
+  const tos = useTosStatus(id);
+  const user = profile.data;
+  const state = user ? 'ready' : profile.isError && !profile.isFetching ? 'failed' : 'loading';
+  const sections = user
+    ? profileSections(user, session.permissions)
+    : profileSectionsWhileLoading({ id, type: session.user?.type ?? '' }, session.permissions);
+  const acceptance = acceptedTerms(tos.data);
+  const terms: PrivacyCardProps['terms'] =
+    state === 'failed' || !sections.showTosRow
+      ? null
+      : tos.isError && !tos.isFetching
+        ? { state: 'failed' }
+        : tos.isPending
+          ? { state: 'loading' }
+          : acceptance
+            ? { state: 'ready', acceptance }
+            : null;
+
+  return (
+    <ProfilePage
+      userId={id}
+      state={state}
+      user={user}
+      sections={sections}
+      notice={user ? inactiveNotice(user, new Date()) : null}
+      terms={terms}
+      onRetryTerms={() => void tos.refetch()}
+      onRetry={() => {
+        void profile.refetch();
+        if (tos.isError) void tos.refetch();
+      }}
+    />
+  );
+}
+
+export interface ProfilePageProps {
+  userId: number;
+  state: 'loading' | 'failed' | 'ready';
+  user?: UserResponse;
+  sections: ProfileSections;
+  notice: InactiveNotice | null;
+  terms: PrivacyCardProps['terms'];
+  onRetry: () => void;
+  onRetryTerms: () => void;
+  till?: ReactNode;
+  emails?: ReactNode;
+}
+
+export function ProfilePage({
+  userId,
+  state,
+  user,
+  sections,
+  notice,
+  terms,
+  onRetry,
+  onRetryTerms,
+  till,
+  emails,
+}: ProfilePageProps) {
+  const known = state !== 'failed';
+  return (
+    <div className="mx-auto grid w-full max-w-3xl min-w-0 gap-4 sm:gap-6">
+      <ProfileHeading state={state} user={user} accountKind={sections.accountKind} notice={notice} />
+      <DetailsCard state={state} user={user} sections={sections} onRetry={onRetry} />
+      {known ? till : null}
+      {known && sections.showSignIn ? <SignInCard method={sections.showSignIn} /> : null}
+      {known ? emails : null}
+      <PrivacyCard terms={terms} onRetry={onRetryTerms} />
+      <AppearanceCard userId={userId} />
+    </div>
+  );
+}

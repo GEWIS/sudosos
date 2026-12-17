@@ -1,0 +1,68 @@
+{
+  "title": "Profile",
+  "loading": "Loading profile",
+  "loadFailed": "Your profile could not be loaded.",
+  "retry": "Try again",
+  "nameWithNickname": "{{firstName}} “{{nickname}}” {{lastName}}",
+  "accountKind": {
+    "member": "GEWIS member account",
+    "local": "Local account",
+    "invoice": "Invoice account",
+    "voucher": "Voucher",
+    "organ": "Organ account"
+  },
+  "inactive": {
+    "member": "Your account is inactive. You can still top up and see your history, but you cannot buy at the till. If this is wrong, email <mail>{{email}}</mail>.",
+    "since": "Your account is inactive since {{date}}. You can still top up and see your history, but you cannot buy at the till. To reactivate it, email <mail>{{email}}</mail>.",
+    "other": "Your account is inactive. You can still top up and see your history, but you cannot buy at the till. To reactivate it, email <mail>{{email}}</mail>."
+  },
+  "details": {
+    "title": "Your details",
+    "name": "Name",
+    "nickname": "Nickname",
+    "email": "Email",
+    "noEmail": "No email address on file. You will not get receipts or reminders until one is added.",
+    "number": "Number",
+    "validUntil": "Account valid until",
+    "extend": "To extend it, email <mail>{{email}}</mail>.",
+    "debt": "Balance below €0.00",
+    "debtAllowed": "Allowed",
+    "debtNotAllowed": "Not allowed",
+    "age": "Age check",
+    "ofAge": "18 or older",
+    "notOfAge": "Not confirmed",
+    "ageFromGewis": "This comes from the GEWIS member administration.",
+    "adminOnly": "Only the administration can change this.",
+    "sourceMember": "Your name, email and age check come from the GEWIS member administration. To change them, contact the GEWIS secretary at <mail>{{email}}</mail>. Changes show here after your next GEWIS sign-in, or within a day.",
+    "sourceOther": "Only the SudoSOS administration can change these details. Email <mail>{{email}}</mail>."
+  },
+  "signIn": {
+    "title": "Sign-in",
+    "gewis": "You sign in with your GEWIS account. Change your password on the GEWIS website."
+  },
+  "privacy": {
+    "title": "Privacy",
+    "terms": "Terms of Service: version {{version}}, accepted on {{date}}.",
+    "readTerms": "Read the terms",
+    "termsFailed": "The terms could not be loaded.",
+    "data": "Want a copy of your data, or close your account? Email <mail>{{email}}</mail>. An account can only be closed when its balance is €0.00. Read how GEWIS handles your data in the <statement>privacy statement</statement>."
+  },
+  "appearance": {
+    "title": "Appearance",
+    "theme": "Colour theme",
+    "themes": {
+      "sudosos-red": "SudoSOS red",
+      "athena-pink-blue": "Athena pink and blue",
+      "beta-blue": "Beta blue",
+      "boom-mango": "Boom mango",
+      "defi-lilac": "Defi lilac",
+      "gepwnage-yellow": "GEPWNAGE yellow",
+      "grolsch-green": "Grolsch green",
+      "ivv-navy": "IVV navy"
+    }
+  },
+  "version": "App version",
+  "disableBeta": "Disable beta",
+  "betaSaveFailed": "Could not save your app preference. Please try again.",
+  "enableBeta": "Enable beta"
+}
