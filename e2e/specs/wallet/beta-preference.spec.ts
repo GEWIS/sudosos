@@ -26,6 +26,11 @@ for (const [label, enabled] of [
     }
 
     await page.route('**/api/v1/users/*/settings', (route) => route.fulfill({ status: 500 }), { times: 1 });
+    if (label !== 'Return to classic SudoSOS') {
+      const row = page.getByRole('button', { name: /^App version/ });
+      await row.click();
+      await expect(row).toHaveAttribute('aria-expanded', 'true');
+    }
     const button = driver.button(label);
     await button.click();
     await expect(driver.errorAlert()).toContainText('Could not save your app preference');

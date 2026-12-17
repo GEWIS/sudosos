@@ -1,11 +1,12 @@
 import { test as base, expect } from '@playwright/test';
 import {
+  ALWAYS,
   ALWAYS_SENT,
-  CHARGED_BY_OTHER,
   CONSENT,
   FINANCIAL,
   longDate,
-  OWN_RECEIPTS,
+  NEVER,
+  OWN_ONLY,
   PASSWORD_CHANGED,
   PASSWORD_MISMATCH,
   PASSWORD_RULE,
@@ -42,26 +43,27 @@ test('S1: A GEWIS member sees their details and learns where to change them', as
   await p.openProfile();
   await p.loaded();
 
-  await expect(page.getByText('Anna Jansen', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('GEWIS member account', { exact: true })).toBeVisible();
-  await expect(p.detail('Name')).toHaveText('Anna Jansen');
-  await expect(p.detail('Email')).toHaveText(anna);
-  await expect(p.detail('Number')).toHaveText(String(MEMBER_NUMBER));
   const details = p.card('Your details');
+  await expect(details.getByText('Anna Jansen', { exact: true })).toBeVisible();
+  await expect(details.getByText(anna, { exact: true })).toBeVisible();
+  await expect(p.tillNumberLabel()).toHaveText('Member number');
+  await expect(p.tillNumber()).toHaveText(String(MEMBER_NUMBER));
+  await expect(p.card('Paying at the till')).toContainText('Type this number and your PIN.');
+  await expect(page.getByText(String(MEMBER_NUMBER), { exact: true })).toHaveCount(1);
+  await expect(details.getByRole('term')).toHaveCount(0);
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await expect(page.getByRole('combobox')).toHaveCount(0);
+  await p.proof('profile-s1-member');
+
+  await p.openAccountDetails();
   await expect(details).toContainText(
     `Your name, email and age check come from the GEWIS member administration. To change them, contact the GEWIS secretary at ${SECRETARY}.`,
   );
   await expect(details.getByRole('link', { name: SECRETARY })).toHaveAttribute('href', `mailto:${SECRETARY}`);
-  await expect(page.getByRole('textbox')).toHaveCount(0);
-  await expect(page.getByRole('combobox')).toHaveCount(0);
-  await expect(p.card('Paying at the till')).toContainText(
-    `At the till, type your number ${MEMBER_NUMBER} and your PIN.`,
-  );
 
   const text = await page.locator('body').innerText();
   expect(text).not.toContain(`E${user.id}`);
   expect(text.match(/\d+/g) ?? []).not.toContain(String(user.id));
-  await p.proof('profile-s1-member');
 
   const firstName = 'Maximiliaan-Alexander';
   const lastName = 'van Oranje-Nassau tot Studievereniging';
@@ -75,7 +77,7 @@ test('S1: A GEWIS member sees their details and learns where to change them', as
   await expect(page.getByRole('heading', { name: 'Je gegevens', level: 2 })).toBeVisible();
   const longName = page.getByText(`${firstName} ${lastName}`, { exact: true }).filter({ visible: true });
   await expect(longName).toHaveCount(1);
-  await expect(page.getByText('GEWIS-lidaccount', { exact: true })).toBeVisible();
+  await expect(page.getByText('Typ dit nummer en je pincode.', { exact: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Profiel wordt geladen' })).toHaveCount(0);
   expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(320);
   await p.proof('profile-s1-member-nl-dark-320', { currentWidthOnly: true });
@@ -89,22 +91,21 @@ test('S2: A local account holder sees which details only the administration can 
   await p.openProfile();
   await p.loaded();
 
-  await expect(page.getByText('Local account', { exact: true })).toBeVisible();
-  await expect(p.detail('Number')).toHaveText(`E${user.id}`);
-  const validUntil = p.detail('Account valid until');
-  await expect(validUntil).toContainText(longDate(expiryDate));
-  await expect(validUntil).toContainText(`To extend it, email ${FINANCIAL}.`);
-  await expect(validUntil.getByRole('link', { name: FINANCIAL })).toHaveAttribute('href', `mailto:${FINANCIAL}`);
+  await expect(p.card('Your details').getByText(`Valid until ${longDate(expiryDate)}`, { exact: true })).toBeVisible();
+  await expect(p.tillNumberLabel()).toHaveText('Number');
+  await expect(p.tillNumber()).toHaveText(`E${user.id}`);
+  await expect(p.card('Paying at the till')).toContainText(`Press E first, then type ${user.id} and your PIN.`);
+  await p.expectSetting('Password', 'For signing in with your email');
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await p.proof('profile-s2-local');
+
+  await p.openAccountDetails();
+  const details = p.card('Your details');
+  await expect(details).toContainText(`To extend your account, email ${FINANCIAL}.`);
+  await expect(details.getByRole('link', { name: FINANCIAL }).first()).toHaveAttribute('href', `mailto:${FINANCIAL}`);
   await expect(p.detail('Balance below €0.00')).toContainText('Not allowed');
   await expect(p.detail('Balance below €0.00')).toContainText('Only the administration can change this.');
-  await expect(p.card('Your details')).toContainText(
-    `Only the SudoSOS administration can change these details. Email ${FINANCIAL}.`,
-  );
-  await expect(page.getByRole('textbox')).toHaveCount(0);
-  await expect(p.card('Paying at the till')).toContainText(
-    `At the till, type your number E${user.id} (press E first) and your PIN.`,
-  );
-  await p.proof('profile-s2-local');
+  await expect(details).toContainText(`Only the SudoSOS administration can change these details. Email ${FINANCIAL}.`);
 });
 
 test('S3: A member changes their PIN and the new one works', async ({ profile: p, page }) => {
@@ -172,6 +173,7 @@ test('S5: A local account holder changes their password and signs in with it', a
   await p.loaded();
 
   const recorded = p.recordApiRequests();
+  await p.expectSetting('Password', 'For signing in with your email');
   await p.openPasswordDialog();
   const dialog = p.dialog('Change password');
   await expect(dialog.getByLabel('Current password')).toHaveCount(0);
@@ -189,7 +191,7 @@ test('S5: A local account holder changes their password and signs in with it', a
   await p.enterPasswords(newPassword);
   expect((await p.savePassword()).status()).toBe(204);
   await expect(dialog).toHaveCount(0);
-  await expect(p.signInStatus()).toHaveText(PASSWORD_CHANGED);
+  await expect(p.passwordStatus()).toHaveText(PASSWORD_CHANGED);
   await expect(p.changePasswordButton()).toBeFocused();
   expect((await p.credentials(email, { password: newPassword })).passwordMatches).toBe(true);
 
@@ -209,13 +211,14 @@ test('S6: A GEWIS member sees no sign-in section', async ({ profile: p, page }) 
   await p.openProfile();
   await p.loaded();
 
-  await expect(page.getByRole('heading', { name: 'Sign-in', level: 2 })).toHaveCount(0);
+  await expect(p.settingsRow('Password')).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /password/i })).toHaveCount(0);
 
-  const privacy = p.card('Privacy');
-  const exportCopy = privacy.getByText(/^Want a copy of your data/);
-  const terms = privacy.getByText(/^Terms of Service: version/);
+  await p.openSetting('Data use');
+  const settings = p.card('My settings');
+  const exportCopy = settings.getByText(/^Want a copy of your data/);
+  const terms = settings.getByText(/^Terms of Service: version/);
   await expect(terms).toBeVisible();
   const exportBox = (await exportCopy.boundingBox())!;
   const termsBox = (await terms.boundingBox())!;
@@ -229,27 +232,22 @@ test('S7: A member turns on receipts by email and sees what is always sent', asy
   await p.openProfile();
   await p.loaded();
 
-  const emails = p.card('Emails');
-  await expect(emails.getByRole('switch')).toHaveCount(2);
-  await expect(p.emailSwitch(OWN_RECEIPTS)).not.toBeChecked();
-  await expect(p.emailSwitch(CHARGED_BY_OTHER)).not.toBeChecked();
-  await expect(emails).toContainText(ALWAYS_SENT);
+  await p.expectSetting('Email receipts', NEVER);
+  await p.openSetting('Email receipts');
+  await expect(p.receiptsAnswer(NEVER)).toBeChecked();
+  await expect(p.card('My settings')).toContainText(ALWAYS_SENT);
 
-  const [saved] = await Promise.all([
-    page.waitForResponse(
-      (res) => res.request().method() === 'PATCH' && new URL(res.url()).pathname.includes('/user-notification-preferences/'),
-    ),
-    p.emailSwitch(OWN_RECEIPTS).click(),
-  ]);
-  expect(saved.status()).toBe(200);
-  await expect(p.emailSwitch(OWN_RECEIPTS)).toBeChecked();
+  const saved = await p.chooseReceipts(OWN_ONLY, 1);
+  expect(saved.map((res) => res.status())).toEqual([200]);
+  await expect(p.receiptsAnswer(OWN_ONLY)).toBeChecked();
+  await p.expectSetting('Email receipts', OWN_ONLY);
 
   await page.reload();
   await p.loaded();
-  await expect(p.emailSwitch(OWN_RECEIPTS)).toBeChecked();
-  await expect(p.emailSwitch(CHARGED_BY_OTHER)).not.toBeChecked();
-  await expect(p.card('Emails').getByRole('switch')).toHaveCount(2);
-  await expect(p.card('Emails')).toContainText(ALWAYS_SENT);
+  await p.expectSetting('Email receipts', OWN_ONLY);
+  await p.openSetting('Email receipts');
+  await expect(p.receiptsAnswer(OWN_ONLY)).toBeChecked();
+  await expect(p.card('My settings')).toContainText(ALWAYS_SENT);
 
   expect(await p.preference(anna, 'TransactionNotificationSelf')).toMatchObject({ enabled: true });
   expect(await p.preference(anna, 'TransactionNotificationChargedByOther')).toMatchObject({ enabled: false });
@@ -261,6 +259,8 @@ test('S8: Withdrawing consent asks first, and giving it again does not', async (
   await p.signIn(user);
   await p.openProfile();
   await p.loaded();
+  await p.expectSetting('Data use', 'Wrapped and statistics on');
+  await p.openSetting('Data use');
   await expect(p.consentSwitch()).toBeChecked();
 
   const keep = p.recordApiRequests();
@@ -284,6 +284,7 @@ test('S8: Withdrawing consent asks first, and giving it again does not', async (
   await expect(p.consentDialog()).toHaveCount(0);
   await expect(p.consentSwitch()).not.toBeChecked();
   await expect(p.consentSwitch()).toBeFocused();
+  await p.expectSetting('Data use', 'Wrapped and statistics off');
   expect((await scenario.inspectUser(anna)).user.extensiveDataProcessing).toBe(false);
   await expect.poll(async () => (await p.decodedToken())?.user?.extensiveDataProcessing).toBe(false);
   stop.stop();
@@ -298,6 +299,8 @@ test('S8: Withdrawing consent asks first, and giving it again does not', async (
 
   await page.reload();
   await p.loaded();
+  await p.expectSetting('Data use', 'Wrapped and statistics on');
+  await p.openSetting('Data use');
   await expect(page.getByRole('switch', { name: CONSENT, exact: true })).toBeChecked();
 });
 
@@ -332,10 +335,8 @@ test('S10: An inactive member can still read and use their profile', async ({ pr
   await expect(page.getByRole('status').filter({ hasText: 'Your account is inactive.' })).toHaveText(
     `Your account is inactive. You can still top up and see your history, but you cannot buy at the till. If this is wrong, email ${FINANCIAL}.`,
   );
-  await expect(p.detail('Number')).toHaveText(String(MEMBER_NUMBER));
-  for (const title of ['Your details', 'Paying at the till', 'Emails', 'Privacy', 'Appearance']) {
-    await expect(p.card(title)).toBeVisible();
-  }
+  await expect(p.tillNumber()).toHaveText(String(MEMBER_NUMBER));
+  await expect(p.cardTitles()).toHaveText(['Your details', 'Paying at the till', 'My settings']);
 
   await p.openPinDialog();
   await p.enterPins('1357');
@@ -352,17 +353,18 @@ test('S11: An invoice account sees only what applies to it', async ({ profile: p
   await p.openProfile();
   await p.loaded();
 
-  await expect(page.getByText('Invoice account', { exact: true })).toBeVisible();
-  await expect(p.detail('Number')).toHaveText(`E${user.id}`);
+  await expect(p.tillNumber()).toHaveText(`E${user.id}`);
   await expect(page.getByRole('textbox')).toHaveCount(0);
-  await expect(p.card('Paying at the till')).toContainText(
-    `At the till, type your number E${user.id} (press E first) and your PIN.`,
-  );
-  await expect(p.card('Privacy')).toBeVisible();
+  await expect(p.card('Paying at the till')).toContainText(`Press E first, then type ${user.id} and your PIN.`);
+  await expect(p.settingsRow('Data use')).toHaveCount(0);
+  await expect(p.settingsRow('Password')).toHaveCount(0);
+  await p.expectSetting('Privacy', 'Request your data or close your account');
+  await p.openSetting('Privacy');
+  const settings = p.card('My settings');
+  await expect(settings).toContainText('Want a copy of your data, or close your account?');
   await expect(page.getByRole('switch', { name: /purchase history/ })).toHaveCount(0);
-  await expect(p.card('Privacy').getByText(/Terms of Service/)).toHaveCount(0);
-  await expect(p.card('Privacy').getByRole('link', { name: 'Read the terms' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Sign-in', level: 2 })).toHaveCount(0);
+  await expect(settings.getByText(/Terms of Service/)).toHaveCount(0);
+  await expect(settings.getByRole('link', { name: 'Read the terms' })).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
 });
 
@@ -385,16 +387,14 @@ test('S13: The profile shows placeholders while it loads and does not move', asy
 
   const loading = page.getByRole('status').filter({ hasText: 'Loading profile' });
   await expect(loading).toHaveCount(1);
-  const titles = ['Your details', 'Paying at the till', 'Emails', 'Privacy', 'Appearance'];
+  const titles = ['Your details', 'Paying at the till', 'My settings'];
   await expect(p.cardTitles()).toHaveText(titles);
-  for (const label of ['Name', 'Email', 'Number', 'Balance below €0.00', 'Age check']) {
-    await expect(p.card('Your details').getByRole('term').filter({ hasText: label }).first()).toBeVisible();
-  }
+  await expect(p.card('Your details').getByRole('button', { name: 'View account details' })).toBeDisabled();
   await expect(p.card('Your details')).not.toContainText(anna);
-  await expect(p.card('Your details')).not.toContainText(String(MEMBER_NUMBER));
   await expect(p.card('Paying at the till')).not.toContainText(String(MEMBER_NUMBER));
-  await expect(p.card('Emails').getByRole('switch')).toHaveCount(2);
-  await expect(p.card('Privacy').getByText(/^Terms of Service: version/)).toBeVisible();
+  await expect(p.card('Paying at the till')).toContainText('Type this number and your PIN.');
+  await expect(p.settingsRow('Data use')).toBeDisabled();
+  await expect(p.settingsRow('Colour theme')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
 
   const boxes = async () =>
@@ -404,7 +404,7 @@ test('S13: The profile shows placeholders while it loads and does not move', asy
 
   release();
   await p.loaded();
-  await expect(p.detail('Number')).toHaveText(String(MEMBER_NUMBER));
+  await expect(p.tillNumber()).toHaveText(String(MEMBER_NUMBER));
   await expect(loading).toHaveCount(0);
   const after = await boxes();
   for (const [index, box] of after.entries()) {
@@ -453,6 +453,8 @@ test('S15: A chosen colour theme applies at once and survives a reload', async (
   const changePin = p.card('Paying at the till').getByRole('button', { name: 'Change PIN', exact: true });
   const colour = () => changePin.evaluate((element) => getComputedStyle(element).backgroundColor);
   const before = await colour();
+  await p.expectSetting('Colour theme', 'SudoSOS red');
+  await p.openSetting('Colour theme');
   await expect(p.swatch('Boom mango')).not.toBeChecked();
 
   const recorded = p.recordApiRequests();
@@ -460,6 +462,7 @@ test('S15: A chosen colour theme applies at once and survives a reload', async (
   await expect(p.swatch('Boom mango')).toBeChecked();
   await expect(html).toHaveAttribute('data-theme', 'boom-mango');
   await expect.poll(colour).not.toBe(before);
+  await p.expectSetting('Colour theme', 'Boom mango');
   expect(await page.evaluate(() => localStorage.getItem('sudosos_theme'))).toBe('boom-mango');
   recorded.stop();
   expect(recorded.requests).toEqual([]);
@@ -467,6 +470,75 @@ test('S15: A chosen colour theme applies at once and survives a reload', async (
   await page.reload();
   await p.loaded();
   await expect(html).toHaveAttribute('data-theme', 'boom-mango');
+  await p.expectSetting('Colour theme', 'Boom mango');
+  await p.openSetting('Colour theme');
   await expect(p.swatch('Boom mango')).toBeChecked();
   expect(await colour()).not.toBe(before);
+});
+
+test('S16: A member reads when they get a receipt before opening anything', async ({ profile: p, page }) => {
+  const user = await member(p);
+  await p.createPreferences(anna);
+  await p.signIn(user);
+  const ids = await p.preferenceIds(user);
+  await p.enablePreference(ids.TransactionNotificationSelf!);
+  await p.openProfile();
+  await p.loaded();
+
+  const receipts = p.settingsRow('Email receipts');
+  await expect(receipts).toHaveAttribute('aria-expanded', 'false');
+  await p.expectSetting('Email receipts', OWN_ONLY);
+
+  await p.openSetting('Email receipts');
+  await expect(p.receiptsAnswer(OWN_ONLY)).toBeChecked();
+  await page.mouse.move(0, 0);
+  await p.proof('profile-s16-receipts-laptop', { currentWidthOnly: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sheet = p.dialog('Email receipts');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('radio', { name: OWN_ONLY, exact: true })).toBeChecked();
+  await p.proof('profile-s16-receipts-sheet-390', { currentWidthOnly: true, fullPage: false });
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(receipts).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await p.openSetting('Email receipts');
+  const saved = await p.chooseReceipts(ALWAYS, 1);
+  expect(saved.map((res) => new URL(res.url()).pathname.split('/').pop())).toEqual([
+    String(ids.TransactionNotificationChargedByOther),
+  ]);
+  await p.expectSetting('Email receipts', ALWAYS);
+
+  await page.reload();
+  await p.loaded();
+  await p.expectSetting('Email receipts', ALWAYS);
+  expect(await p.preference(anna, 'TransactionNotificationSelf')).toMatchObject({ enabled: true });
+  expect(await p.preference(anna, 'TransactionNotificationChargedByOther')).toMatchObject({ enabled: true });
+});
+
+test('S17: A receipts choice that only partly saves shows what was saved', async ({ profile: p, page }) => {
+  const user = await member(p);
+  await p.createPreferences(anna);
+  await p.signIn(user);
+  const ids = await p.preferenceIds(user);
+  await page.route(`**/api/v1/user-notification-preferences/${ids.TransactionNotificationChargedByOther}`, (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 500, json: { message: 'Internal server error' } })
+      : route.continue(),
+  );
+  await p.openProfile();
+  await p.loaded();
+
+  await p.openSetting('Email receipts');
+  const saved = await p.chooseReceipts(ALWAYS, 2);
+  expect(saved.map((res) => res.status()).sort()).toEqual([200, 500]);
+  await expect(p.receiptsAnswer(OWN_ONLY)).toBeChecked();
+  await expect(p.receiptsAnswer(ALWAYS)).not.toBeChecked();
+  await expect(p.receiptsAnswer(NEVER)).not.toBeChecked();
+  await p.expectSetting('Email receipts', OWN_ONLY);
+  await expect(p.card('My settings').getByRole('alert')).toHaveText(SAVE_FAILED);
+
+  expect(await p.preference(anna, 'TransactionNotificationSelf')).toMatchObject({ enabled: true });
+  expect(await p.preference(anna, 'TransactionNotificationChargedByOther')).toMatchObject({ enabled: false });
 });

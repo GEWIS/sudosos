@@ -27,8 +27,10 @@ export interface PreferenceRow {
 
 export const SECRETARY = 'secretary+wallet@example.test';
 export const FINANCIAL = 'treasurer+wallet@example.test';
-export const OWN_RECEIPTS = 'Email me a receipt when I buy something';
-export const CHARGED_BY_OTHER = 'Email me when someone else puts a purchase on my account';
+export const NEVER = 'Never';
+export const CHARGED_BY_OTHER_ONLY = 'Only when someone else charges me';
+export const OWN_ONLY = 'Only for my own purchases';
+export const ALWAYS = 'Always';
 export const ALWAYS_SENT =
   'We always email you about debt, fines, inactivity costs, account expiry and sign-in changes.';
 export const PIN_FORMAT = 'Use exactly 4 digits.';
@@ -42,6 +44,10 @@ export const PASSWORD_CHANGED = 'Your password has changed.';
 export const CONSENT =
   'Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.';
 export const STOP_CONSENT = 'Stop using your purchase history?';
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 export function longDate(iso: string, locale = 'en') {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'Europe/Amsterdam' }).format(new Date(iso));
@@ -121,6 +127,25 @@ export class ProfileDriver extends WalletSessionDriver {
     await expect(this.tab.locator('[aria-busy="true"]')).toHaveCount(0);
   }
 
+  async preferenceIds(user: ProfileUser): Promise<Record<string, number>> {
+    const headers = { Authorization: `Bearer ${await this.storedToken()}` };
+    const res = await this.tab.request.get(`${getVerifyEnv().backendUrl}/user-notification-preferences?userId=${user.id}`, {
+      headers,
+    });
+    expect(res.ok()).toBe(true);
+    const { records } = (await res.json()) as { records: { id: number; type: string; channel: string }[] };
+    return Object.fromEntries(records.filter((row) => row.channel === 'EMAIL').map((row) => [row.type, row.id]));
+  }
+
+  async enablePreference(id: number) {
+    const headers = { Authorization: `Bearer ${await this.storedToken()}` };
+    const res = await this.tab.request.patch(`${getVerifyEnv().backendUrl}/user-notification-preferences/${id}`, {
+      headers,
+      data: { enabled: true },
+    });
+    expect(res.ok()).toBe(true);
+  }
+
   card(title: string) {
     return this.tab.getByRole('heading', { name: title, level: 2, exact: true }).locator('xpath=..');
   }
@@ -130,11 +155,38 @@ export class ProfileDriver extends WalletSessionDriver {
   }
 
   detail(term: string) {
-    const details = this.card('Your details');
-    return details
+    return this.card('Your details')
       .getByRole('term')
-      .filter({ hasText: new RegExp(`^${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) })
-      .locator('xpath=following-sibling::dd[1]');
+      .filter({ hasText: new RegExp(`^${escapeRegExp(term)}$`) })
+      .locator('xpath=..');
+  }
+
+  async openAccountDetails() {
+    const more = this.card('Your details').getByRole('button', { name: 'View account details', exact: true });
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+  }
+
+  tillNumber() {
+    return this.card('Paying at the till').getByRole('definition');
+  }
+
+  tillNumberLabel() {
+    return this.card('Paying at the till').getByRole('term');
+  }
+
+  settingsRow(name: string) {
+    return this.card('My settings').getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}`) });
+  }
+
+  async expectSetting(name: string, value: string) {
+    await expect(this.settingsRow(name)).toHaveText(new RegExp(`^${escapeRegExp(name)}\\s*${escapeRegExp(value)}$`));
+  }
+
+  async openSetting(name: string) {
+    const row = this.settingsRow(name);
+    await row.click();
+    await expect(row).toHaveAttribute('aria-expanded', 'true');
   }
 
   dialog(name?: string) {
@@ -183,7 +235,7 @@ export class ProfileDriver extends WalletSessionDriver {
   }
 
   changePasswordButton() {
-    return this.card('Sign-in').getByRole('button', { name: 'Change password', exact: true });
+    return this.settingsRow('Password');
   }
 
   async openPasswordDialog() {
@@ -208,12 +260,12 @@ export class ProfileDriver extends WalletSessionDriver {
     return response;
   }
 
-  signInStatus() {
-    return this.card('Sign-in').getByRole('status');
+  passwordStatus() {
+    return this.card('My settings').getByRole('status');
   }
 
   consentSwitch() {
-    return this.card('Privacy').getByRole('switch', { name: CONSENT, exact: true });
+    return this.tab.getByRole('switch', { name: CONSENT, exact: true });
   }
 
   consentDialog() {
@@ -235,12 +287,30 @@ export class ProfileDriver extends WalletSessionDriver {
     return this.card('Paying at the till').getByRole('status');
   }
 
-  emailSwitch(label: string) {
-    return this.card('Emails').getByRole('switch', { name: label, exact: true });
+  receiptsAnswer(label: string) {
+    return this.tab.getByRole('radiogroup', { name: 'Email receipts' }).getByRole('radio', { name: label, exact: true });
+  }
+
+  async chooseReceipts(label: string, patches: number): Promise<Response[]> {
+    const responses: Response[] = [];
+    const collect = (res: Response) => {
+      if (res.request().method() === 'PATCH' && new URL(res.url()).pathname.includes('/user-notification-preferences/')) {
+        responses.push(res);
+      }
+    };
+    this.tab.on('response', collect);
+    try {
+      await this.receiptsAnswer(label).click();
+      await expect.poll(() => responses.length).toBe(patches);
+      await expect(this.tab.getByRole('radiogroup', { name: 'Email receipts' })).not.toHaveAttribute('aria-busy');
+    } finally {
+      this.tab.off('response', collect);
+    }
+    return responses;
   }
 
   swatch(name: string) {
-    return this.card('Appearance').getByRole('radio', { name, exact: true });
+    return this.tab.getByRole('radio', { name, exact: true });
   }
 
   async settle() {
