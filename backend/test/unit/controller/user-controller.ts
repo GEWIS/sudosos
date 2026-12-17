@@ -1922,6 +1922,53 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(403);
       });
     });
+    it('should return an HTTP 204 when a member unlinks their own nfc', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        expect(user.type).to.equal(UserType.MEMBER);
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'memberOwnNfc' });
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(204);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
+    it('should return an HTTP 403 when a user unlinks the nfc of another user', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (user: User, other: User) => {
+        await NfcAuthenticator.save({ userId: other.id, nfcCode: 'otherUsersNfc' });
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+
+        const res = await request(ctx.app)
+          .delete(`/users/${other.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(403);
+        expect(await NfcAuthenticator.count({ where: { userId: other.id } })).to.equal(1);
+      });
+    });
+    it('should return an HTTP 403 when a point of sale unlinks a user nfc', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'posTargetNfc' });
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${ctx.posToken}`);
+        expect(res.status).to.equal(403);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(1);
+      });
+    });
+    it('should return an HTTP 204 when an admin unlinks a user nfc', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'adminTargetNfc' });
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(204);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
   });
   describe('DELETE /users/{id}/authenticator/nfc', () => {
     it('should return an HTTP 204 if authorized', async () => {
