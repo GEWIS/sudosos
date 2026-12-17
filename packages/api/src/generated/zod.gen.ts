@@ -380,7 +380,7 @@ export const zUpdatePinRequest = z.object({
 });
 
 export const zUserNotificationPreferenceUpdateRequest = z.object({
-    userNotificationPreferenceId: z.int(),
+    userNotificationPreferenceId: z.int().optional(),
     enabled: z.boolean()
 });
 
@@ -3452,11 +3452,12 @@ export const zGetAllUserNotificationPreferencesQuery = z.object({
     userId: z.int().optional(),
     type: z.string().optional(),
     channel: z.string().optional(),
-    enabled: z.boolean().optional()
+    enabled: z.boolean().optional(),
+    isMandatory: z.boolean().optional()
 });
 
 /**
- * All existing invoices
+ * Matching notification preferences
  */
 export const zGetAllUserNotificationPreferencesResponse = zPaginatedUserNotificationPreferenceResponse;
 
@@ -3479,7 +3480,7 @@ export const zUpdateUserNotificationPreferencePath = z.object({
 });
 
 /**
- * The existing user notification preference
+ * The updated user notification preference
  */
 export const zUpdateUserNotificationPreferenceResponse = zBaseUserNotificationPreferenceResponse;
 

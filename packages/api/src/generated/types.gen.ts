@@ -789,9 +789,9 @@ export type UpdatePinRequest = {
 
 export type UserNotificationPreferenceUpdateRequest = {
     /**
-     * The user notification preference id
+     * Optional for older clients. Must match the id in the path.
      */
-    userNotificationPreferenceId: number;
+    userNotificationPreferenceId?: number;
     /**
      * Whether the preference should be enabled or not
      */
@@ -7968,7 +7968,7 @@ export type ValidateTransactionErrors = {
      */
     400: string;
     /**
-     * Invalid POS token
+     * Requires a full token with permission to create the transaction
      */
     403: string;
     /**
@@ -9867,6 +9867,10 @@ export type GetAllUserNotificationPreferencesData = {
          * Filter on enabled preferences
          */
         enabled?: boolean;
+        /**
+         * Filter on mandatory preferences
+         */
+        isMandatory?: boolean;
     };
     url: '/user-notification-preferences';
 };
@@ -9886,7 +9890,7 @@ export type GetAllUserNotificationPreferencesError = GetAllUserNotificationPrefe
 
 export type GetAllUserNotificationPreferencesResponses = {
     /**
-     * All existing invoices
+     * Matching notification preferences
      */
     200: PaginatedUserNotificationPreferenceResponse;
 };
@@ -9944,6 +9948,10 @@ export type UpdateUserNotificationPreferenceData = {
 
 export type UpdateUserNotificationPreferenceErrors = {
     /**
+     * Invalid request or mandatory preference
+     */
+    400: string;
+    /**
      * User notification preference not found
      */
     404: string;
@@ -9957,7 +9965,7 @@ export type UpdateUserNotificationPreferenceError = UpdateUserNotificationPrefer
 
 export type UpdateUserNotificationPreferenceResponses = {
     /**
-     * The existing user notification preference
+     * The updated user notification preference
      */
     200: BaseUserNotificationPreferenceResponse;
 };
