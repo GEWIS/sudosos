@@ -1,7 +1,14 @@
 {
   "banners": {
     "title": "Banners",
+    "eyebrow": "Operations",
     "subtitle": "Beheer banners op het POS-inlogscherm.",
+    "refreshing": "Banners verversen...",
+    "retry": "Opnieuw proberen",
+    "tosTitle": "Gebruiksvoorwaarden",
+    "noAccessTitle": "Geen toegang tot banners",
+    "noAccess": "Je account heeft geen rechten om banners te bekijken.",
+    "permissionWarning": "Je account heeft mogelijk geen rechten om banners te beheren.",
     "new": "Nieuwe banner",
     "signOut": "Uitloggen",
     "loginTitle": "Log in om banners te beheren",
@@ -57,7 +64,8 @@
       "delete": "Verwijderen",
       "confirmDelete": "Deze banner en afbeelding verwijderen?",
       "previous": "Vorige",
-      "next": "Volgende"
+      "next": "Volgende",
+      "deleteTitle": "Banner verwijderen"
     },
     "errors": {
       "load": "Banners konden niet worden geladen.",

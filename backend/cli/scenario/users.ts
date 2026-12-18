@@ -51,6 +51,7 @@ export function register(program: Command): void {
     .option('--skip-tos', 'Leave Terms of Service unaccepted', false)
     .option('--test-login', 'Test DB only: enable synthetic local authentication for access probes')
     .option('--test-grant <resource>', 'Single own activity grant and own-only deposit permission')
+    .option('--grant-banner-read', 'Test DB only: grant get:all:Banner:* without maintenance override', false)
     .option('--with-fine', 'Apply a fine before adjusting to the target and mark the inactivity warning')
     .option('--inactive', 'Leave the user inactive (active: false), like an alumnus', false)
     .action(async (opts: {
@@ -67,8 +68,9 @@ export function register(program: Command): void {
       withFine: boolean;
       testLogin: boolean;
       testGrant?: string;
+      grantBannerRead: boolean;
     }) => {
-      if ((opts.testLogin || opts.testGrant || opts.withFine) && !Config.get().app.isTest) {
+      if ((opts.testLogin || opts.testGrant || opts.withFine || opts.grantBannerRead) && !Config.get().app.isTest) {
         throw new Error('Wallet fixtures require NODE_ENV=test');
       }
       const userType = UserType[opts.type as keyof typeof UserType];
@@ -97,6 +99,13 @@ export function register(program: Command): void {
         // createUser leaves users inactive; real members are active unless --inactive.
         user = await UserService.updateUser(user.id, { active: !opts.inactive }) ?? user;
 
+        if (opts.grantBannerRead) {
+          const role = await RBACService.createRole({ name: `Banner reader ${user.id}` });
+          await RBACService.addPermissions(role.id, [
+            { entity: 'Banner', action: 'get', relation: 'all', attributes: ['*'] },
+          ]);
+          await new RoleManager().setRoleUsers([user], role.name);
+        }
         if (opts.testGrant) {
           // INTEGRATION has no default grants. Exercise the real controller policy, not a simulated session.
           if (userType !== UserType.INTEGRATION || !['Transfer', 'Transaction'].includes(opts.testGrant)) {

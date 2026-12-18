@@ -1,5 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import {
   bannerImageUrl,
   useBanner,
@@ -13,11 +14,7 @@ import {
   type BannerListParams,
   type BannerResponse,
 } from '@sudosos/api';
-import {
-  LocalLoginForm,
-  MaintenanceNotice,
-  TermsOfServiceGate,
-} from '@sudosos/auth';
+import { LocalLoginForm, MaintenanceNotice, TermsOfServiceGate } from '@sudosos/auth';
 import {
   Alert,
   Badge,
@@ -32,11 +29,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  EmptyState,
   FormField,
   Input,
   Label,
   PageHeader,
+  Skeleton,
 } from '@sudosos/ui';
 import {
   bannerDateStatus,
@@ -48,11 +45,11 @@ import {
   toBannerListParams,
   toBannerRequestBody,
   toLocalDateTimeInput,
-  validateBannerImageCandidate,
   type BannerDateStatus,
   type BannerFieldErrors,
   type BannerListSearch,
 } from '../banners.pure';
+import { BannerImageField } from '../components/BannerImageField';
 
 const statusVariant: Record<BannerDateStatus, 'default' | 'success' | 'warning' | 'destructive' | 'neutral'> = {
   scheduled: 'default',
@@ -61,33 +58,19 @@ const statusVariant: Record<BannerDateStatus, 'default' | 'success' | 'warning' 
   unknown: 'neutral',
 };
 
+const SKELETON_ROWS = [0, 1, 2];
+
 function formatDate(value: string): string {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : value;
 }
 
-async function validateImageFile(file: File) {
-  const url = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    return validateBannerImageCandidate({
-      type: file.type,
-      width: image.naturalWidth,
-      height: image.naturalHeight,
-    });
-  } catch {
-    return { valid: false as const, reason: 'File is not a valid or supported image.' };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 function BannersLogin() {
   const { t } = useTranslation();
+  const maintenance = useMaintenance();
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-4 p-6">
+      {maintenance.active ? <MaintenanceNotice /> : null}
       <Card>
         <CardHeader>
           <CardTitle>{t('operations.banners.loginTitle')}</CardTitle>
@@ -101,46 +84,69 @@ function BannersLogin() {
   );
 }
 
-function BannersAdmin() {
+export interface BannersPagination {
+  take: number;
+  skip: number;
+  count: number;
+}
+
+export interface BannersAdminViewProps {
+  banners: BannerResponse[];
+  pagination?: BannersPagination;
+  loading: boolean;
+  fetching: boolean;
+  error: string | null;
+  search: BannerListSearch;
+  onSearchChange: (patch: Record<string, unknown>) => void;
+  onPageChange: (skip: number) => void;
+  onRetry: () => void;
+  onCreate: () => void;
+  onEdit: (banner: BannerResponse) => void;
+  onDelete: (banner: BannerResponse) => void;
+  deletingId?: number;
+  onSignOut?: () => void;
+  maintenanceActive?: boolean;
+  canCreate: boolean;
+}
+
+export function BannersAdminView({
+  banners,
+  pagination,
+  loading,
+  fetching,
+  error,
+  search,
+  onSearchChange,
+  onPageChange,
+  onRetry,
+  onCreate,
+  onEdit,
+  onDelete,
+  deletingId,
+  onSignOut,
+  maintenanceActive = false,
+  canCreate,
+}: BannersAdminViewProps) {
   const { t } = useTranslation();
-  const session = useSession();
-  const maintenance = useMaintenance();
-  const [search, setSearch] = useState<BannerListSearch>(() => parseBannerListSearch({ take: '10' }));
-  const [dialog, setDialog] = useState<{ banner?: BannerResponse } | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const params = useMemo<BannerListParams>(() => toBannerListParams(search), [search]);
-  const bannersQuery = useBanners(params);
-  const deleteMutation = useDeleteBanner();
-  const records = bannersQuery.data?.records ?? [];
-  const pagination = bannersQuery.data?._pagination;
-
-  const updateSearch = (patch: Record<string, unknown>) => {
-    setSearch((previous) => parseBannerListSearch({ ...previous, ...patch, skip: 0 }));
-  };
-
-  const onDelete = async (banner: BannerResponse) => {
-    if (typeof window !== 'undefined' && !window.confirm(t('operations.banners.actions.confirmDelete'))) return;
-    setActionError(null);
-    try {
-      await deleteMutation.mutateAsync(banner.id);
-    } catch (error) {
-      setActionError(parseBannerImageError(error));
-    }
-  };
+  const from = pagination && pagination.count > 0 ? Math.min(pagination.skip + 1, pagination.count) : 0;
+  const to = pagination ? Math.min(pagination.skip + pagination.take, pagination.count) : 0;
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
-      {maintenance.active ? <MaintenanceNotice /> : null}
+      {maintenanceActive ? <MaintenanceNotice /> : null}
       <PageHeader
-        eyebrow="Operations"
+        eyebrow={t('operations.banners.eyebrow')}
         title={t('operations.banners.title')}
         actions={
           <>
-            <Button variant="outline" onClick={() => session.logout()}>
-              {t('operations.banners.signOut')}
+            {onSignOut ? (
+              <Button variant="outline" onClick={onSignOut}>
+                {t('operations.banners.signOut')}
+              </Button>
+            ) : null}
+            <Button disabled={!canCreate} onClick={onCreate}>
+              {t('operations.banners.new')}
             </Button>
-            <Button onClick={() => setDialog({})}>{t('operations.banners.new')}</Button>
           </>
         }
       />
@@ -152,7 +158,7 @@ function BannersAdmin() {
           <select
             className="h-10 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
             value={search.active === undefined ? 'any' : String(search.active)}
-            onChange={(event) => updateSearch({ active: event.target.value === 'any' ? undefined : event.target.value })}
+            onChange={(event) => onSearchChange({ active: event.target.value === 'any' ? undefined : event.target.value })}
           >
             <option value="any">{t('operations.banners.filters.any')}</option>
             <option value="true">{t('operations.banners.filters.yes')}</option>
@@ -164,7 +170,7 @@ function BannersAdmin() {
           <select
             className="h-10 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
             value={search.expired === undefined ? 'any' : String(search.expired)}
-            onChange={(event) => updateSearch({ expired: event.target.value === 'any' ? undefined : event.target.value })}
+            onChange={(event) => onSearchChange({ expired: event.target.value === 'any' ? undefined : event.target.value })}
           >
             <option value="any">{t('operations.banners.filters.any')}</option>
             <option value="true">{t('operations.banners.filters.yes')}</option>
@@ -176,7 +182,7 @@ function BannersAdmin() {
           <select
             className="h-10 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
             value={search.order}
-            onChange={(event) => updateSearch({ order: event.target.value })}
+            onChange={(event) => onSearchChange({ order: event.target.value })}
           >
             <option value="DESC">{t('operations.banners.filters.newest')}</option>
             <option value="ASC">{t('operations.banners.filters.oldest')}</option>
@@ -184,22 +190,29 @@ function BannersAdmin() {
         </label>
       </div>
 
-      {actionError ? <Alert variant="destructive">{actionError}</Alert> : null}
-      {bannersQuery.isError ? (
-        <Alert variant="destructive" title={t('operations.banners.errors.load')}>
-          {parseBannerImageError(bannersQuery.error)}
+      {fetching && !loading ? (
+        <p aria-live="polite" className="text-xs text-muted-foreground">
+          {t('operations.banners.refreshing')}
+        </p>
+      ) : null}
+
+      {error ? (
+        <Alert
+          variant="destructive"
+          title={loading ? undefined : t('operations.banners.errors.load')}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button onClick={onRetry} size="sm" variant="outline">
+              {t('operations.banners.retry')}
+            </Button>
+          </div>
         </Alert>
       ) : null}
 
-      {bannersQuery.isPending ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t('operations.banners.table.loading')}
-        </p>
-      ) : records.length === 0 && !bannersQuery.isError ? (
-        <EmptyState title={t('operations.banners.table.empty')} />
-      ) : (
+      {!(error && !loading && banners.length === 0) ? (
         <div className="overflow-x-auto rounded-md border border-border">
-          <table className="w-full text-sm">
+          <table aria-busy={loading || undefined} className="w-full text-sm">
             <thead className="border-b border-border bg-muted/50 text-left text-muted-foreground">
               <tr>
                 <th className="p-3">{t('operations.banners.table.image')}</th>
@@ -212,91 +225,176 @@ function BannersAdmin() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border bg-card">
-              {records.map((banner) => {
-                const status = bannerDateStatus(banner.startDate, banner.endDate);
-                const visible = isBannerVisibleInPos(banner);
-                return (
-                  <tr key={banner.id}>
-                    <td className="p-3">
-                      {banner.image ? (
-                        <img
-                          alt=""
-                          className="h-12 w-24 rounded object-cover"
-                          src={bannerImageUrl(banner.image) ?? undefined}
-                        />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="p-3 font-medium">
-                      {banner.name}
-                      {visible ? (
-                        <Badge className="ml-2" variant="success">
-                          {t('operations.banners.badges.inPos')}
-                        </Badge>
-                      ) : null}
-                    </td>
-                    <td className="p-3">{banner.duration}s</td>
-                    <td className="p-3">
-                      <Badge variant={banner.active ? 'success' : 'neutral'}>
-                        {banner.active
-                          ? t('operations.banners.badges.active')
-                          : t('operations.banners.badges.inactive')}
-                      </Badge>
-                    </td>
-                    <td className="p-3 text-xs">
-                      <div>{formatDate(banner.startDate)}</div>
-                      <div>{formatDate(banner.endDate)}</div>
-                    </td>
-                    <td className="p-3">
-                      <Badge variant={statusVariant[status]}>
-                        {t(`operations.banners.badges.${status}`)}
-                      </Badge>
-                    </td>
-                    <td className="p-3">
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => setDialog({ banner })}>
-                          {t('operations.banners.actions.edit')}
-                        </Button>
-                        <Button
-                          disabled={deleteMutation.isPending}
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => void onDelete(banner)}
-                        >
-                          {t('operations.banners.actions.delete')}
-                        </Button>
-                      </div>
-                    </td>
+              {loading ? (
+                SKELETON_ROWS.map((row) => (
+                  <tr key={row}>
+                    <td className="p-3"><Skeleton className="h-12 w-24" /></td>
+                    <td className="p-3"><Skeleton className="h-4 w-32" /></td>
+                    <td className="p-3"><Skeleton className="h-4 w-10" /></td>
+                    <td className="p-3"><Skeleton className="h-5 w-16 rounded-full" /></td>
+                    <td className="p-3"><Skeleton className="h-8 w-40" /></td>
+                    <td className="p-3"><Skeleton className="h-5 w-20 rounded-full" /></td>
+                    <td className="p-3"><Skeleton className="h-8 w-32" /></td>
                   </tr>
-                );
-              })}
+                ))
+              ) : banners.length === 0 ? (
+                <tr>
+                  <td className="p-6 text-center text-muted-foreground" colSpan={7}>
+                    {t('operations.banners.table.empty')}
+                  </td>
+                </tr>
+              ) : (
+                banners.map((banner) => {
+                  const status = bannerDateStatus(banner.startDate, banner.endDate);
+                  const visible = isBannerVisibleInPos(banner);
+                  return (
+                    <tr key={banner.id}>
+                      <td className="p-3">
+                        {banner.image ? (
+                          <img
+                            alt=""
+                            className="h-12 w-24 rounded object-cover"
+                            src={bannerImageUrl(banner.image) ?? undefined}
+                          />
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="p-3 font-medium">
+                        {banner.name}
+                        {visible ? (
+                          <Badge className="ml-2" variant="success">
+                            {t('operations.banners.badges.inPos')}
+                          </Badge>
+                        ) : null}
+                      </td>
+                      <td className="p-3">{banner.duration}s</td>
+                      <td className="p-3">
+                        <Badge variant={banner.active ? 'success' : 'neutral'}>
+                          {banner.active
+                            ? t('operations.banners.badges.active')
+                            : t('operations.banners.badges.inactive')}
+                        </Badge>
+                      </td>
+                      <td className="p-3 text-xs">
+                        <div>{formatDate(banner.startDate)}</div>
+                        <div>{formatDate(banner.endDate)}</div>
+                      </td>
+                      <td className="p-3">
+                        <Badge variant={statusVariant[status]}>
+                          {t(`operations.banners.badges.${status}`)}
+                        </Badge>
+                      </td>
+                      <td className="p-3">
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="outline" onClick={() => onEdit(banner)}>
+                            {t('operations.banners.actions.edit')}
+                          </Button>
+                          <Button
+                            disabled={deletingId === banner.id}
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => onDelete(banner)}
+                          >
+                            {t('operations.banners.actions.delete')}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
-      )}
+      ) : null}
 
       <div className="flex items-center justify-end gap-3 text-sm">
-        <span>
-          {pagination ? `${pagination.skip + 1}–${Math.min(pagination.skip + pagination.take, pagination.count)} / ${pagination.count}` : ''}
-        </span>
+        <span>{pagination ? `${from}–${to} / ${pagination.count}` : ''}</span>
         <Button
-          disabled={search.skip === 0}
+          disabled={loading || search.skip === 0}
           size="sm"
           variant="outline"
-          onClick={() => setSearch((previous) => ({ ...previous, skip: Math.max(0, previous.skip - previous.take) }))}
+          onClick={() => onPageChange(Math.max(0, search.skip - search.take))}
         >
           {t('operations.banners.actions.previous')}
         </Button>
         <Button
-          disabled={!pagination || search.skip + search.take >= pagination.count}
+          disabled={loading || !pagination || search.skip + search.take >= pagination.count}
           size="sm"
           variant="outline"
-          onClick={() => setSearch((previous) => ({ ...previous, skip: previous.skip + previous.take }))}
+          onClick={() => onPageChange(search.skip + search.take)}
         >
           {t('operations.banners.actions.next')}
         </Button>
       </div>
+    </main>
+  );
+}
+
+function BannersAdmin() {
+  const { t } = useTranslation();
+  const session = useSession();
+  const maintenance = useMaintenance();
+  const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
+  const search = parseBannerListSearch(rawSearch);
+  const navigate = useNavigate();
+  const [dialog, setDialog] = useState<{ banner?: BannerResponse } | null>(null);
+  const [deleting, setDeleting] = useState<BannerResponse | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const params: BannerListParams = toBannerListParams(search);
+  const bannersQuery = useBanners(params);
+  const deleteMutation = useDeleteBanner();
+  const records = bannersQuery.data?.records ?? [];
+
+  const updateSearch = (patch: Record<string, unknown>) => {
+    const next = parseBannerListSearch({
+      ...search,
+      ...patch,
+      skip: patch.skip !== undefined ? patch.skip : 0,
+    });
+    void navigate({ to: '/operations/banners', search: next });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setDeleteError(null);
+    try {
+      await deleteMutation.mutateAsync(deleting.id);
+      setDeleting(null);
+    } catch (error) {
+      setDeleteError(parseBannerImageError(error));
+    }
+  };
+
+  return (
+    <>
+      <BannersAdminView
+        banners={records}
+        canCreate={session.can('create', 'all', 'Banner', '*')}
+        deletingId={deleteMutation.isPending ? deleting?.id : undefined}
+        error={
+          bannersQuery.isError
+            ? parseBannerImageError(bannersQuery.error)
+            : null
+        }
+        fetching={bannersQuery.isFetching}
+        loading={bannersQuery.isPending}
+        maintenanceActive={maintenance.active}
+        onDelete={(banner) => {
+          setDeleteError(null);
+          setDeleting(banner);
+        }}
+        onEdit={(banner) => setDialog({ banner })}
+        onCreate={() => setDialog({})}
+        onPageChange={(skip) => updateSearch({ skip })}
+        onRetry={() => void bannersQuery.refetch()}
+        onSearchChange={updateSearch}
+        onSignOut={() => session.logout()}
+        pagination={bannersQuery.data?._pagination}
+        search={search}
+      />
 
       {dialog ? (
         <BannerFormDialog
@@ -306,7 +404,35 @@ function BannersAdmin() {
           onClose={() => setDialog(null)}
         />
       ) : null}
-    </main>
+
+      <Dialog open={deleting !== null} onOpenChange={(next) => { if (!next && !deleteMutation.isPending) setDeleting(null); }}>
+        <DialogContent closeLabel={t('operations.banners.form.cancel')}>
+          <DialogHeader>
+            <DialogTitle>{t('operations.banners.actions.deleteTitle')}</DialogTitle>
+            <DialogDescription>
+              {deleting ? `${deleting.name}: ${t('operations.banners.actions.confirmDelete')}` : ''}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError ? <Alert variant="destructive">{deleteError}</Alert> : null}
+          <div className="flex justify-end gap-2">
+            <Button
+              disabled={deleteMutation.isPending}
+              variant="outline"
+              onClick={() => setDeleting(null)}
+            >
+              {t('operations.banners.form.cancel')}
+            </Button>
+            <Button
+              disabled={deleteMutation.isPending}
+              variant="destructive"
+              onClick={() => void confirmDelete()}
+            >
+              {t('operations.banners.actions.delete')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -341,29 +467,12 @@ function BannerFormDialog({
   const [fieldErrors, setFieldErrors] = useState<BannerFieldErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [previewBannerId, setPreviewBannerId] = useState<number | undefined>(undefined);
   const previewQuery = useBanner(previewBannerId);
   const existingBanner = banner ?? previewQuery.data;
   const existingImage = bannerImageUrl(existingBanner?.image);
-
-  const onImageChange = async (file: File | undefined) => {
-    setImageError(null);
-    setImageFile(null);
-    setImagePreview(null);
-    if (!file) return;
-    const validation = await validateImageFile(file);
-    if (!validation.valid) {
-      setImageError(validation.reason);
-      return;
-    }
-    setImageFile(file);
-    const reader = new FileReader();
-    reader.onload = () => setImagePreview(typeof reader.result === 'string' ? reader.result : null);
-    reader.readAsDataURL(file);
-  };
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -398,12 +507,6 @@ function BannerFormDialog({
     }
 
     if (imageFile) {
-      const validation = await validateImageFile(imageFile);
-      if (!validation.valid) {
-        setImageError(validation.reason);
-        setSaving(false);
-        return;
-      }
       try {
         await uploadMutation.mutateAsync({ id: savedId, file: imageFile });
       } catch (error) {
@@ -430,9 +533,8 @@ function BannerFormDialog({
           </DialogTitle>
           <DialogDescription>{t('operations.banners.form.posHelp')}</DialogDescription>
         </DialogHeader>
-        <form className="flex flex-col gap-4" onSubmit={(event) => void onSubmit(event)}>
+        <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
           {serverError ? <Alert variant="destructive">{serverError}</Alert> : null}
-          {imageError ? <Alert variant="destructive">{imageError}</Alert> : null}
           <FormField error={fieldErrors.name} id="banner-name" label={t('operations.banners.form.name')}>
             <Input
               aria-invalid={fieldErrors.name ? true : undefined}
@@ -490,29 +592,19 @@ function BannerFormDialog({
               value={endDate}
             />
           </FormField>
-          <FormField
+          <BannerImageField
             description={t('operations.banners.form.imageHint')}
+            error={imageError}
+            existingUrl={existingImage}
             id="banner-image"
             label={t('operations.banners.form.image')}
-          >
-            <Input
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              id="banner-image"
-              onChange={(event) => void onImageChange(event.target.files?.[0])}
-              type="file"
-            />
-          </FormField>
-          {imagePreview || existingImage ? (
-            <img
-              alt=""
-              className="h-20 w-40 rounded border border-border object-cover"
-              src={imagePreview ?? existingImage ?? undefined}
-            />
-          ) : null}
+            onFileChange={(file) => {
+              setImageError(null);
+              setImageFile(file);
+            }}
+          />
           {!session.can('create', 'all', 'Banner', '*') && !banner ? (
-            <Alert variant="warning">
-              Your account may not have permission to create banners.
-            </Alert>
+            <Alert variant="warning">{t('operations.banners.permissionWarning')}</Alert>
           ) : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
@@ -529,13 +621,34 @@ function BannerFormDialog({
 }
 
 export function BannersView() {
+  const { t } = useTranslation();
   const session = useSession();
+  const maintenance = useMaintenance();
   if (session.status === 'anonymous') return <BannersLogin />;
   if (session.status === 'pre-tos') {
     return (
       <main className="mx-auto flex max-w-2xl flex-col gap-4 p-6">
-        <h1 className="text-2xl font-bold">Terms of Service</h1>
+        <h1 className="text-2xl font-bold">{t('operations.banners.tosTitle')}</h1>
         <TermsOfServiceGate />
+      </main>
+    );
+  }
+  if (maintenance.blocksSession) {
+    return (
+      <main className="mx-auto flex max-w-xl flex-col gap-4 p-6">
+        <MaintenanceNotice />
+        <Button className="self-start" variant="outline" onClick={() => session.logout()}>
+          {t('operations.banners.signOut')}
+        </Button>
+      </main>
+    );
+  }
+  if (!session.can('get', 'all', 'Banner', '*')) {
+    return (
+      <main className="mx-auto flex max-w-xl flex-col gap-4 p-6">
+        <Alert title={t('operations.banners.noAccessTitle')} variant="destructive">
+          {t('operations.banners.noAccess')}
+        </Alert>
       </main>
     );
   }

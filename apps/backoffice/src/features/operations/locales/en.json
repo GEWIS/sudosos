@@ -1,7 +1,14 @@
 {
   "banners": {
     "title": "Banners",
+    "eyebrow": "Operations",
     "subtitle": "Manage POS login-screen banners.",
+    "refreshing": "Refreshing banners...",
+    "retry": "Retry",
+    "tosTitle": "Terms of Service",
+    "noAccessTitle": "No access to banners",
+    "noAccess": "Your account does not have permission to view banners.",
+    "permissionWarning": "Your account may not have permission to manage banners.",
     "new": "New banner",
     "signOut": "Sign out",
     "loginTitle": "Sign in to manage banners",
@@ -57,7 +64,8 @@
       "delete": "Delete",
       "confirmDelete": "Delete this banner and its image?",
       "previous": "Previous",
-      "next": "Next"
+      "next": "Next",
+      "deleteTitle": "Delete banner"
     },
     "errors": {
       "load": "Could not load banners.",

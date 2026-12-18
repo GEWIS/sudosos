@@ -156,15 +156,17 @@
 
 ## 7. Verification Checklist (Stage B Definition of Done)
 
-- [ ] Fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`) ran on this spec; all `N*` questions resolved before merge.
-- [ ] N4 production serving confirmed in `abc-deployments`; Stage B verify covers the `/static/banners/<image>` proxy or fixture; `BE-banner-request-required` tracked.
-- [ ] New scenario helper `backend/cli/scenario/backoffice-operations.ts` exports `register(program)` and arranges/inspects banners and image fixtures through backend services/entities only.
-- [ ] Playwright specs in `e2e/specs/backoffice/operations.spec.ts` (or `backoffice-banners.spec.ts` if split files are needed) map 1:1 to S1-S8 with ARIA handles and backend assertions; proof saved under `e2e/proof/`.
-- [ ] Unit tests cover `*.pure.ts` (status derivation, form/date conversion, image pre-check, search-param parsing, error mapping) and API domain invalidation.
-- [ ] View stories cover loading (same size as loaded), empty, failed, stale and loaded states; complex image widget has interaction and a11y stories.
-- [ ] EN/NL locale keys in exact parity; no code comments; `pnpm check` passes cleanly.
-- [ ] `pnpm verify backoffice/operations` passes against the isolated backend under `NODE_ENV=test`.
+- [x] Fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`) ran on this spec; all `N*` questions resolved before merge.
+- [x] N4 production serving confirmed in `abc-deployments`; Stage B verify covers the `/static/banners/<image>` proxy or fixture; `BE-banner-request-required` tracked.
+- [x] New scenario helper `backend/cli/scenario/backoffice-operations.ts` exports `register(program)` and arranges/inspects banners and image fixtures through backend services/entities only.
+- [x] Playwright specs in `e2e/specs/backoffice/operations.spec.ts` (or `backoffice-banners.spec.ts` if split files are needed) map 1:1 to S1-S8 with ARIA handles and backend assertions; proof saved under `e2e/proof/`.
+- [x] Unit tests cover `*.pure.ts` (status derivation, form/date conversion, image pre-check, search-param parsing, error mapping) and API domain invalidation.
+- [x] View stories cover loading (same size as loaded), empty, failed, stale and loaded states; complex image widget has interaction and a11y stories.
+- [x] EN/NL locale keys in exact parity; no code comments; `pnpm check` passes cleanly.
+- [x] `pnpm verify backoffice/operations` passes against the isolated backend under `NODE_ENV=test`.
 - [ ] GitHub Project Draft card moved to `In Review` (blocked locally without `read:project` scope; note in PR).
+- [ ] Shell integration (`specs/backoffice/shell.md`): authenticated backoffice layout, RBAC-filtered Operations navigation entry, and upstream `/backoffice/tos`/login flow replacing the preview gate.
+- [ ] Backend hardening items tracked in `specs/BACKEND_ISSUES.md` (no frontend workaround).
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
