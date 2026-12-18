@@ -70,6 +70,8 @@ export interface SessionContextValue extends SessionState {
   updateSessionClaims: (response: AuthenticationResponse) => SessionState;
   enterSession: (response: AuthenticationResponse) => Promise<SessionState>;
   logout: () => void;
+  hydrationFailed: boolean;
+  retryHydration: () => void;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -270,7 +272,7 @@ export function SessionProvider({
     maintenanceMode: ping.data?.maintenanceMode === true,
     overrideMaintenance: state.overrideMaintenance,
   });
-  useQuery({
+  const hydration = useQuery({
     queryKey: ['session', 'hydrate', state.token] as const,
     queryFn: ({ signal }) =>
       hydrateSessionIfCurrent({
@@ -286,6 +288,11 @@ export function SessionProvider({
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
+  const hydrationFailed = hydrateEnabled && hydration.isError && !hydration.isFetching;
+  const { refetch: refetchHydration } = hydration;
+  const retryHydration = useCallback(() => {
+    void refetchHydration();
+  }, [refetchHydration]);
 
   const canCheck = useCallback<SessionContextValue['can']>(
     (action, relation, resource, attribute) =>
@@ -302,8 +309,10 @@ export function SessionProvider({
       updateSessionClaims,
       enterSession,
       logout,
+      hydrationFailed,
+      retryHydration,
     }),
-    [state, canCheck, setSession, updateSessionClaims, enterSession, logout],
+    [state, canCheck, setSession, updateSessionClaims, enterSession, logout, hydrationFailed, retryHydration],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
