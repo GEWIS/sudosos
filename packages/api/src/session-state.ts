@@ -8,6 +8,7 @@ import {
   hasSameSessionClaims,
   isTokenExpired,
   type DecodedSudososToken,
+  type SessionOrgan,
   type TermsOfServiceStatus,
   type TokenKey,
 } from './token';
@@ -26,6 +27,7 @@ export interface SessionUser {
 export interface SessionState {
   token: string | null;
   user: SessionUser | null;
+  organs: readonly SessionOrgan[];
   permissions: readonly PermissionEntry[];
   acceptedToS: TermsOfServiceStatus | null;
   overrideMaintenance: boolean;
@@ -34,9 +36,12 @@ export interface SessionState {
 
 export type SessionStatus = 'anonymous' | 'pre-tos' | 'authenticated';
 
+export type HydrationStatus = 'idle' | 'pending' | 'error' | 'ready';
+
 export const ANONYMOUS_SESSION: SessionState = {
   token: null,
   user: null,
+  organs: [],
   permissions: [],
   acceptedToS: null,
   overrideMaintenance: false,
@@ -79,11 +84,21 @@ function userFromClaims(decoded: DecodedSudososToken): SessionUser | null {
   return { id, firstName, lastName, nickname, email, type, active, extensiveDataProcessing };
 }
 
+function toSessionOrgan(organ: SessionOrgan): SessionOrgan {
+  const { id, firstName, lastName, nickname, active, deleted, type } = organ;
+  return { id, firstName, lastName, nickname, active, deleted, type };
+}
+
+function organsFromList(organs: readonly SessionOrgan[] | undefined): SessionOrgan[] {
+  return Array.isArray(organs) ? organs.map(toSessionOrgan) : [];
+}
+
 export function sessionFromToken(token: string): SessionState {
   const decoded = decodeSudososToken(token);
   return {
     token,
     user: userFromClaims(decoded),
+    organs: organsFromList(decoded.organs),
     permissions: [],
     acceptedToS: toTermsOfServiceStatus(decoded.acceptedToS),
     overrideMaintenance: decoded.overrideMaintenance === true,
@@ -98,6 +113,7 @@ export function sessionFromAuthResponse(response: AuthenticationResponse): Sessi
   return {
     token: response.token,
     user: { id, firstName, lastName, nickname, email, type, active, extensiveDataProcessing },
+    organs: organsFromList(response.organs),
     permissions: flattenPermissions(response.rolesWithPermissions),
     acceptedToS: toTermsOfServiceStatus(response.acceptedToS),
     overrideMaintenance: decoded.overrideMaintenance === true,
@@ -131,6 +147,21 @@ export function shouldHydrateSession(input: {
 }): boolean {
   if (!input.token || input.hydrated) return false;
   return mayKeepSessionDuringMaintenance(input.maintenanceMode, input);
+}
+
+export function resolveHydrationStatus(input: {
+  token: string | null;
+  hydrated: boolean;
+  hydrateEnabled: boolean;
+  isPending: boolean;
+  isFetching: boolean;
+  isError: boolean;
+}): HydrationStatus {
+  if (input.hydrated) return 'ready';
+  if (!input.token || !input.hydrateEnabled) return 'idle';
+  if (input.isError && !input.isFetching) return 'error';
+  if (input.isPending || input.isFetching) return 'pending';
+  return 'idle';
 }
 
 export async function hydrateSessionIfCurrent(options: {

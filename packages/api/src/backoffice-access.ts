@@ -1,0 +1,143 @@
+import type { RbacAction, RbacRelation } from './rbac';
+import type { SessionContextValue } from './session';
+import { decodeSudososToken, type SessionOrgan } from './token';
+
+export type CanCheck = (
+  action: RbacAction,
+  relation: RbacRelation | readonly RbacRelation[],
+  resource: string,
+  attribute?: string,
+) => boolean;
+
+export type BackofficeAccessInput = Pick<SessionContextValue, 'user' | 'token' | 'can'>;
+
+const USER_LIST_REQUIRED_ATTRIBUTES = ['id', 'firstName', 'lastName'] as const;
+
+export function isBackofficeSession(
+  user: { type?: string } | null | undefined,
+  token: string | null | undefined,
+): boolean {
+  if (!user || !token) return false;
+  if (user.type === 'POINT_OF_SALE' || user.type === 'INTEGRATION') return false;
+  try {
+    return decodeSudososToken(token).posId === undefined;
+  } catch {
+    return false;
+  }
+}
+
+export function canOpenUsers(can: CanCheck): boolean {
+  return (
+    USER_LIST_REQUIRED_ATTRIBUTES.every((attribute) => can('get', 'all', 'User', attribute)) ||
+    can('create', 'all', 'User', '*') ||
+    can('get', 'all', 'VoucherGroup', '*')
+  );
+}
+
+export function canOpenAccessControl(can: CanCheck): boolean {
+  return (
+    can('create', 'all', 'Role', '*') ||
+    can('update', 'all', 'Role', '*') ||
+    can('delete', 'all', 'Role', '*') ||
+    can('create', 'all', 'Permission', '*') ||
+    can('delete', 'all', 'Permission', '*') ||
+    can('create', 'all', 'Roles', '*') ||
+    can('delete', 'all', 'Roles', '*')
+  );
+}
+
+export function canOpenCatalog(can: CanCheck): boolean {
+  return (
+    can('get', ['organ', 'all'], 'Product', '*') ||
+    can('get', ['organ', 'all'], 'Container', '*') ||
+    can('get', 'all', 'ProductCategory', '*')
+  );
+}
+
+export function canOpenPointsOfSale(can: CanCheck): boolean {
+  return (
+    can('get', ['organ', 'all'], 'PointOfSale', '*') ||
+    can('create', ['organ', 'all'], 'PointOfSale', '*')
+  );
+}
+
+export function canOpenInvoices(can: CanCheck): boolean {
+  return can('get', 'all', 'Invoice', '*') || can('create', 'all', 'Invoice', '*');
+}
+
+export function canOpenPaymentRequests(can: CanCheck): boolean {
+  return (
+    can('get', 'all', 'PaymentRequest', '*') ||
+    can('create', 'all', 'PaymentRequest', '*') ||
+    can('update', 'all', 'PaymentRequest', '*')
+  );
+}
+
+export function canOpenDebtAndFines(can: CanCheck): boolean {
+  return (
+    can('get', 'all', 'Fine', '*') ||
+    can('create', 'all', 'Fine', '*') ||
+    can('notify', 'all', 'Fine', '*') ||
+    can('get', 'all', 'WriteOff', '*') ||
+    can('get', 'all', 'InactiveAdministrativeCost', '*')
+  );
+}
+
+export function canOpenMemberPayouts(can: CanCheck): boolean {
+  return can('get', 'all', 'PayoutRequest', '*') || can('update', 'all', 'PayoutRequest', '*');
+}
+
+export function canOpenSellerSettlements(can: CanCheck): boolean {
+  return can('get', 'all', 'SellerPayout', '*') || can('create', 'all', 'SellerPayout', '*');
+}
+
+export function canOpenTransactionsTransfers(can: CanCheck): boolean {
+  return (
+    can('get', ['organ', 'all'], 'Transaction', '*') ||
+    can('get', ['organ', 'all'], 'Transfer', '*')
+  );
+}
+
+export function canOpenFinancialReporting(can: CanCheck): boolean {
+  return (
+    can('get', ['organ', 'all'], 'Balance', '*') ||
+    can('create', 'all', 'VatGroup', '*') ||
+    can('update', 'all', 'VatGroup', '*') ||
+    can('get', 'all', 'AuditLog', '*')
+  );
+}
+
+export function canOpenOperations(can: CanCheck): boolean {
+  return (
+    can('get', 'all', 'Banner', '*') ||
+    can('update', 'all', 'Maintenance', '*') ||
+    can('update', 'all', 'ServerSettings', 'wrappedEnabled')
+  );
+}
+
+const BACKOFFICE_CAPABILITY_CHECKS = [
+  canOpenUsers,
+  canOpenAccessControl,
+  canOpenCatalog,
+  canOpenPointsOfSale,
+  canOpenInvoices,
+  canOpenPaymentRequests,
+  canOpenDebtAndFines,
+  canOpenMemberPayouts,
+  canOpenSellerSettlements,
+  canOpenTransactionsTransfers,
+  canOpenFinancialReporting,
+  canOpenOperations,
+] as const;
+
+export function hasAnyBackofficeCapability(can: CanCheck): boolean {
+  return BACKOFFICE_CAPABILITY_CHECKS.some((check) => check(can));
+}
+
+export function canOpenBackoffice(input: BackofficeAccessInput): boolean {
+  return isBackofficeSession(input.user, input.token) && hasAnyBackofficeCapability(input.can);
+}
+
+export function activeOrgans(organs: readonly SessionOrgan[]): SessionOrgan[] {
+  return organs.filter((organ) => !organ.deleted);
+}

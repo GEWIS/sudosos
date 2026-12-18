@@ -34,11 +34,13 @@ import {
   hydrateSessionIfCurrent,
   mayKeepSessionDuringMaintenance,
   readStoredSession,
+  resolveHydrationStatus,
   sessionFromAuthResponse,
   sessionStatus,
   shouldHydrateSession,
   shouldLogoutClearStorage,
   syncSessionWithStorage,
+  type HydrationStatus,
   type SessionState,
   type SessionStatus,
 } from './session-state';
@@ -60,6 +62,8 @@ export class MaintenanceModeError extends Error {
 
 export interface SessionContextValue extends SessionState {
   status: SessionStatus;
+  hydrationStatus: HydrationStatus;
+  retryHydration: () => void;
   can: (
     action: RbacAction,
     relation: RbacRelation | readonly RbacRelation[],
@@ -270,7 +274,7 @@ export function SessionProvider({
     maintenanceMode: ping.data?.maintenanceMode === true,
     overrideMaintenance: state.overrideMaintenance,
   });
-  useQuery({
+  const hydrateQuery = useQuery({
     queryKey: ['session', 'hydrate', state.token] as const,
     queryFn: ({ signal }) =>
       hydrateSessionIfCurrent({
@@ -287,6 +291,20 @@ export function SessionProvider({
     refetchOnReconnect: true,
   });
 
+  const hydrationStatus = resolveHydrationStatus({
+    token: state.token,
+    hydrated: state.hydrated,
+    hydrateEnabled,
+    isPending: hydrateQuery.isPending,
+    isFetching: hydrateQuery.isFetching,
+    isError: hydrateQuery.isError,
+  });
+
+  const { refetch: refetchHydration } = hydrateQuery;
+  const retryHydration = useCallback(() => {
+    void refetchHydration();
+  }, [refetchHydration]);
+
   const canCheck = useCallback<SessionContextValue['can']>(
     (action, relation, resource, attribute) =>
       evaluatePermission(state.permissions, action, relation, resource, attribute),
@@ -297,13 +315,24 @@ export function SessionProvider({
     () => ({
       ...state,
       status: sessionStatus(state),
+      hydrationStatus,
+      retryHydration,
       can: canCheck,
       setSession,
       updateSessionClaims,
       enterSession,
       logout,
     }),
-    [state, canCheck, setSession, updateSessionClaims, enterSession, logout],
+    [
+      state,
+      hydrationStatus,
+      retryHydration,
+      canCheck,
+      setSession,
+      updateSessionClaims,
+      enterSession,
+      logout,
+    ],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
