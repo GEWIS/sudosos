@@ -1,0 +1,67 @@
+{
+  "banners": {
+    "title": "Banners",
+    "subtitle": "Manage POS login-screen banners.",
+    "new": "New banner",
+    "signOut": "Sign out",
+    "loginTitle": "Sign in to manage banners",
+    "loginHint": "Local preview: sign in with an administrator account, for example admin@sudosos.nl / admin after pnpm bootstrap.",
+    "filters": {
+      "active": "Active",
+      "expired": "Expired",
+      "order": "Order",
+      "any": "Any",
+      "yes": "Yes",
+      "no": "No",
+      "newest": "Newest first",
+      "oldest": "Oldest first"
+    },
+    "table": {
+      "image": "Image",
+      "name": "Name",
+      "duration": "Duration",
+      "active": "Active",
+      "dates": "Dates",
+      "dateStatus": "Date status",
+      "actions": "Actions",
+      "empty": "No banners match these filters.",
+      "loading": "Loading banners..."
+    },
+    "badges": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "scheduled": "Scheduled",
+      "current": "Current",
+      "expired": "Expired",
+      "unknown": "Unknown",
+      "inPos": "Visible in POS"
+    },
+    "form": {
+      "createTitle": "Create banner",
+      "editTitle": "Edit banner",
+      "name": "Name",
+      "duration": "Duration (seconds)",
+      "active": "Active",
+      "startDate": "Start date",
+      "endDate": "End date",
+      "image": "Image",
+      "imageHint": "PNG, JPEG, WebP or GIF; at least 512×64px; aspect ratio 8:1 (±20%).",
+      "posHelp": "A banner appears in the POS only when it is active, within its start/end window, and has an image.",
+      "save": "Save",
+      "saving": "Saving...",
+      "cancel": "Cancel",
+      "uploadFailed": "Banner saved, but the image upload failed: {{reason}}"
+    },
+    "actions": {
+      "edit": "Edit",
+      "delete": "Delete",
+      "confirmDelete": "Delete this banner and its image?",
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "errors": {
+      "load": "Could not load banners.",
+      "server": "Request failed."
+    }
+  }
+}

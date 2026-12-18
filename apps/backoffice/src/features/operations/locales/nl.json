@@ -1,0 +1,67 @@
+{
+  "banners": {
+    "title": "Banners",
+    "subtitle": "Beheer banners op het POS-inlogscherm.",
+    "new": "Nieuwe banner",
+    "signOut": "Uitloggen",
+    "loginTitle": "Log in om banners te beheren",
+    "loginHint": "Lokale preview: log in met een beheerdersaccount, bijvoorbeeld admin@sudosos.nl / admin na pnpm bootstrap.",
+    "filters": {
+      "active": "Actief",
+      "expired": "Verlopen",
+      "order": "Volgorde",
+      "any": "Alle",
+      "yes": "Ja",
+      "no": "Nee",
+      "newest": "Nieuwste eerst",
+      "oldest": "Oudste eerst"
+    },
+    "table": {
+      "image": "Afbeelding",
+      "name": "Naam",
+      "duration": "Duur",
+      "active": "Actief",
+      "dates": "Datums",
+      "dateStatus": "Datumstatus",
+      "actions": "Acties",
+      "empty": "Geen banners voor deze filters.",
+      "loading": "Banners laden..."
+    },
+    "badges": {
+      "active": "Actief",
+      "inactive": "Inactief",
+      "scheduled": "Gepland",
+      "current": "Actueel",
+      "expired": "Verlopen",
+      "unknown": "Onbekend",
+      "inPos": "Zichtbaar in POS"
+    },
+    "form": {
+      "createTitle": "Banner aanmaken",
+      "editTitle": "Banner bewerken",
+      "name": "Naam",
+      "duration": "Duur (seconden)",
+      "active": "Actief",
+      "startDate": "Startdatum",
+      "endDate": "Einddatum",
+      "image": "Afbeelding",
+      "imageHint": "PNG, JPEG, WebP of GIF; minimaal 512×64px; beeldverhouding 8:1 (±20%).",
+      "posHelp": "Een banner verschijnt alleen in de POS als deze actief is, binnen het start/eind-venster valt en een afbeelding heeft.",
+      "save": "Opslaan",
+      "saving": "Opslaan...",
+      "cancel": "Annuleren",
+      "uploadFailed": "Banner opgeslagen, maar het uploaden van de afbeelding mislukte: {{reason}}"
+    },
+    "actions": {
+      "edit": "Bewerken",
+      "delete": "Verwijderen",
+      "confirmDelete": "Deze banner en afbeelding verwijderen?",
+      "previous": "Vorige",
+      "next": "Volgende"
+    },
+    "errors": {
+      "load": "Banners konden niet worden geladen.",
+      "server": "Verzoek mislukt."
+    }
+  }
+}
