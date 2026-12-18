@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import {
+  bannerDateStatus,
+  isBannerVisibleInPos,
+  parseBannerForm,
+  parseBannerImageError,
+  parseBannerListSearch,
+  parseBannerRequestError,
+  toBannerListParams,
+  toBannerRequestBody,
+  toIsoFromLocalDateTime,
+  toLocalDateTimeInput,
+  validateBannerImageCandidate,
+} from './banners.pure';
+
+const NOW = new Date('2026-12-18T12:00:00.000Z');
+
+describe('banner status and POS visibility', () => {
+  it('derives date status with expired at end boundary', () => {
+    expect(bannerDateStatus('2026-12-19T12:00:00.000Z', '2026-12-20T12:00:00.000Z', NOW)).toBe('scheduled');
+    expect(bannerDateStatus('2026-12-18T12:00:00.000Z', '2026-12-19T12:00:00.000Z', NOW)).toBe('current');
+    expect(bannerDateStatus('2026-12-17T12:00:00.000Z', '2026-12-18T12:00:00.000Z', NOW)).toBe('expired');
+    expect(bannerDateStatus('bad', '2026-12-18T12:00:00.000Z', NOW)).toBe('unknown');
+  });
+
+  it('mirrors legacy POS visibility with inclusive date bounds and image required', () => {
+    const base = {
+      active: true,
+      image: 'banner.png',
+      startDate: '2026-12-18T12:00:00.000Z',
+      endDate: '2026-12-18T12:00:00.000Z',
+    };
+    expect(isBannerVisibleInPos(base, NOW)).toBe(true);
+    expect(isBannerVisibleInPos({ ...base, active: false }, NOW)).toBe(false);
+    expect(isBannerVisibleInPos({ ...base, image: undefined }, NOW)).toBe(false);
+    expect(isBannerVisibleInPos({ ...base, endDate: '2026-12-18T11:59:59.000Z' }, NOW)).toBe(false);
+    expect(isBannerVisibleInPos({ ...base, startDate: '2026-12-18T12:00:01.000Z' }, NOW)).toBe(false);
+  });
+});
+
+describe('banner form validation', () => {
+  const valid = {
+    name: '  Lunch  ',
+    duration: 10,
+    active: true,
+    startDate: '2026-12-19T10:00',
+    endDate: '2026-12-20T10:00',
+  };
+
+  it('trims the name and converts local datetime inputs to ISO', () => {
+    const parsed = parseBannerForm(valid, NOW);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.name).toBe('Lunch');
+    expect(parsed.data.startDate).toBe(new Date(valid.startDate).toISOString());
+    expect(parsed.data.endDate).toBe(new Date(valid.endDate).toISOString());
+    expect(toBannerRequestBody(parsed.data)).toMatchObject({
+      name: 'Lunch',
+      duration: 10,
+      active: true,
+    });
+  });
+
+  it('rejects invalid fields and expired or reversed windows', () => {
+    const invalid = parseBannerForm({ ...valid, name: ' ', duration: 1.5 }, NOW);
+    expect(invalid.success).toBe(false);
+    if (invalid.success) return;
+    expect(invalid.fieldErrors.name).toBe('Name is required.');
+    expect(invalid.fieldErrors.duration).toContain('positive whole number');
+
+    const expired = parseBannerForm(
+      { ...valid, startDate: '2026-12-16T10:00', endDate: '2026-12-17T10:00' },
+      NOW,
+    );
+    expect(expired.success).toBe(false);
+    if (!expired.success) {
+      expect(expired.fieldErrors.endDate).toBe('End date cannot be in the past.');
+    }
+
+    const reversed = parseBannerForm(
+      { ...valid, startDate: '2026-12-20T10:00', endDate: '2026-12-19T10:00' },
+      NOW,
+    );
+    expect(reversed.success).toBe(false);
+    if (!reversed.success) {
+      expect(reversed.fieldErrors.endDate).toBe('End date must be after the start date.');
+    }
+  });
+
+  it('round-trips datetime-local display values', () => {
+    const iso = new Date(valid.startDate).toISOString();
+    expect(toIsoFromLocalDateTime(toLocalDateTimeInput(iso))).toBe(iso);
+    expect(toIsoFromLocalDateTime('')).toBeNull();
+    expect(toIsoFromLocalDateTime('not-a-date')).toBeNull();
+  });
+});
+
+describe('banner list search params', () => {
+  it('parses strict values and defaults', () => {
+    expect(parseBannerListSearch({})).toEqual({ order: 'DESC', take: 25, skip: 0 });
+    expect(
+      parseBannerListSearch({
+        active: 'false',
+        expired: true,
+        order: 'ASC',
+        take: '10',
+        skip: '20',
+      }),
+    ).toEqual({ active: false, expired: true, order: 'ASC', take: 10, skip: 20 });
+    expect(parseBannerListSearch({ active: 'garbage', take: '-1', skip: '1.5', order: 'NOPE' })).toEqual({
+      order: 'DESC',
+      take: 25,
+      skip: 0,
+    });
+  });
+
+  it('passes strict filters to the API params', () => {
+    expect(toBannerListParams({ active: true, expired: false, order: 'ASC', take: 10, skip: 30 })).toEqual({
+      active: true,
+      expired: false,
+      order: 'ASC',
+      take: 10,
+      skip: 30,
+    });
+  });
+});
+
+describe('banner image pre-check', () => {
+  it('accepts valid format, resolution and 8:1 tolerance', () => {
+    expect(validateBannerImageCandidate({ type: 'image/png', width: 1024, height: 128 })).toEqual({ valid: true });
+    expect(validateBannerImageCandidate({ type: 'image/jpeg', width: 640, height: 100 }).valid).toBe(true);
+  });
+
+  it('rejects wrong format, format sniffed from type, small size and aspect ratio', () => {
+    expect(validateBannerImageCandidate({ type: 'image/bmp', width: 1024, height: 128 })).toMatchObject({ valid: false });
+    expect(validateBannerImageCandidate({ type: 'image/png', width: 511, height: 64 })).toMatchObject({ valid: false });
+    expect(validateBannerImageCandidate({ type: 'image/png', width: 639, height: 100 }).valid).toBe(false);
+    expect(validateBannerImageCandidate({ type: 'image/png', width: 960, height: 100 }).valid).toBe(true);
+    expect(validateBannerImageCandidate({ type: 'image/png', width: 961, height: 100 }).valid).toBe(false);
+  });
+});
+
+describe('banner error parsing', () => {
+  it('extracts field-prefixed server validation errors', () => {
+    const parsed = parseBannerRequestError({
+      status: 400,
+      message: 'Validation failed',
+      details: { valid: false, errors: ['name: Name cannot be empty.', 'endDate: End date cannot be in the past.'] },
+    });
+    expect(parsed.messages).toHaveLength(2);
+    expect(parsed.fieldErrors).toEqual({
+      name: 'Name cannot be empty.',
+      endDate: 'End date cannot be in the past.',
+    });
+  });
+
+  it('keeps plain-string image errors separate and readable', () => {
+    expect(parseBannerImageError({ status: 400, message: 'Image aspect ratio must be 8:1 (+/- 20%).' })).toBe(
+      'Image aspect ratio must be 8:1 (+/- 20%).',
+    );
+    expect(parseBannerImageError({ status: 404, message: 'Banner not found' })).toBe('Banner not found');
+    expect(parseBannerRequestError({ message: 'Boom' })).toEqual({ messages: ['Boom'], fieldErrors: {} });
+  });
+});
