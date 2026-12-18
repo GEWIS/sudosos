@@ -8,6 +8,8 @@ export interface BannerImageFieldProps {
   description: string;
   existingUrl?: string | null;
   error?: string | null;
+  enlargeLabel?: string;
+  onEnlarge?: (url: string) => void;
   onFileChange: (file: File | null) => void;
 }
 
@@ -44,6 +46,8 @@ export function BannerImageField({
   description,
   existingUrl,
   error,
+  enlargeLabel,
+  onEnlarge,
   onFileChange,
 }: BannerImageFieldProps) {
   const [localError, setLocalError] = useState<string | null>(null);
@@ -64,6 +68,7 @@ export function BannerImageField({
   };
 
   const shownError = localError ?? error ?? null;
+  const shownImage = preview ?? existingUrl ?? null;
   return (
     <div className="flex flex-col gap-3">
       {shownError ? <Alert variant="destructive">{shownError}</Alert> : null}
@@ -75,12 +80,27 @@ export function BannerImageField({
           type="file"
         />
       </FormField>
-      {preview || existingUrl ? (
-        <img
-          alt=""
-          className="h-20 w-40 rounded border border-border object-cover"
-          src={preview ?? existingUrl ?? undefined}
-        />
+      {shownImage ? (
+        onEnlarge ? (
+          <button
+            aria-label={enlargeLabel}
+            className="cursor-zoom-in self-start rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            onClick={() => onEnlarge(shownImage)}
+            type="button"
+          >
+            <img
+              alt=""
+              className="h-20 w-40 rounded border border-border object-cover"
+              src={shownImage}
+            />
+          </button>
+        ) : (
+          <img
+            alt=""
+            className="h-20 w-40 rounded border border-border object-cover"
+            src={shownImage}
+          />
+        )
       ) : null}
     </div>
   );

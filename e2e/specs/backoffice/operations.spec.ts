@@ -86,6 +86,11 @@ test.describe('backoffice/operations banners', () => {
       await expect(expired.getByText('Expired', { exact: true })).toBeVisible();
       await expect(current.getByText('Current', { exact: true })).toBeVisible();
       await expect(future.getByText('Scheduled', { exact: true })).toBeVisible();
+      await current.getByRole('button', { name: `Enlarge ${prefix}current` }).click();
+      await expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
+      await shell.saveProofScreenshot('backoffice-operations-s1-enlarged.png');
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await shell.saveProofScreenshot('backoffice-operations-s1-loaded.png');
 
       const requests: string[] = [];

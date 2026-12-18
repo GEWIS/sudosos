@@ -65,7 +65,10 @@
       "confirmDelete": "Deze banner en afbeelding verwijderen?",
       "previous": "Vorige",
       "next": "Volgende",
-      "deleteTitle": "Banner verwijderen"
+      "deleteTitle": "Banner verwijderen",
+      "enlarge": "Vergroot {{name}}",
+      "imagePreview": "Bannerafbeelding op volledige grootte",
+      "close": "Sluiten"
     },
     "errors": {
       "load": "Banners konden niet worden geladen.",

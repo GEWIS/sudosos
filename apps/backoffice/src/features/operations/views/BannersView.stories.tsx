@@ -55,6 +55,7 @@ const base: BannersAdminViewProps = {
   onCreate: fn(),
   onEdit: fn(),
   onDelete: fn(),
+  onEnlarge: fn(),
   onSignOut: fn(),
   canCreate: true,
 };

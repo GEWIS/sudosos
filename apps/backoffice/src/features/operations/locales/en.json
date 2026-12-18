@@ -65,7 +65,10 @@
       "confirmDelete": "Delete this banner and its image?",
       "previous": "Previous",
       "next": "Next",
-      "deleteTitle": "Delete banner"
+      "deleteTitle": "Delete banner",
+      "enlarge": "Enlarge {{name}}",
+      "imagePreview": "Full-size banner image",
+      "close": "Close"
     },
     "errors": {
       "load": "Could not load banners.",

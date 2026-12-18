@@ -103,6 +103,7 @@ export interface BannersAdminViewProps {
   onCreate: () => void;
   onEdit: (banner: BannerResponse) => void;
   onDelete: (banner: BannerResponse) => void;
+  onEnlarge: (banner: BannerResponse) => void;
   deletingId?: number;
   onSignOut?: () => void;
   maintenanceActive?: boolean;
@@ -122,6 +123,7 @@ export function BannersAdminView({
   onCreate,
   onEdit,
   onDelete,
+  onEnlarge,
   deletingId,
   onSignOut,
   maintenanceActive = false,
@@ -251,11 +253,18 @@ export function BannersAdminView({
                     <tr key={banner.id}>
                       <td className="p-3">
                         {banner.image ? (
-                          <img
-                            alt=""
-                            className="h-12 w-24 rounded object-cover"
-                            src={bannerImageUrl(banner.image) ?? undefined}
-                          />
+                          <button
+                            aria-label={t('operations.banners.actions.enlarge', { name: banner.name })}
+                            className="cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                            onClick={() => onEnlarge(banner)}
+                            type="button"
+                          >
+                            <img
+                              alt=""
+                              className="h-12 w-24 rounded object-cover"
+                              src={bannerImageUrl(banner.image) ?? undefined}
+                            />
+                          </button>
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
                         )}
@@ -342,6 +351,7 @@ function BannersAdmin() {
   const [dialog, setDialog] = useState<{ banner?: BannerResponse } | null>(null);
   const [deleting, setDeleting] = useState<BannerResponse | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [enlarged, setEnlarged] = useState<BannerResponse | null>(null);
 
   const params: BannerListParams = toBannerListParams(search);
   const bannersQuery = useBanners(params);
@@ -387,6 +397,7 @@ function BannersAdmin() {
           setDeleting(banner);
         }}
         onEdit={(banner) => setDialog({ banner })}
+        onEnlarge={setEnlarged}
         onCreate={() => setDialog({})}
         onPageChange={(skip) => updateSearch({ skip })}
         onRetry={() => void bannersQuery.refetch()}
@@ -404,6 +415,25 @@ function BannersAdmin() {
           onClose={() => setDialog(null)}
         />
       ) : null}
+
+      <Dialog open={enlarged !== null} onOpenChange={(next) => { if (!next) setEnlarged(null); }}>
+        <DialogContent
+          className="max-w-5xl"
+          closeLabel={t('operations.banners.actions.close')}
+        >
+          <DialogHeader>
+            <DialogTitle>{enlarged?.name}</DialogTitle>
+            <DialogDescription>{t('operations.banners.actions.imagePreview')}</DialogDescription>
+          </DialogHeader>
+          {enlarged?.image ? (
+            <img
+              alt={enlarged.name}
+              className="max-h-[75vh] w-full rounded-lg object-contain"
+              src={bannerImageUrl(enlarged.image) ?? undefined}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={deleting !== null} onOpenChange={(next) => { if (!next && !deleteMutation.isPending) setDeleting(null); }}>
         <DialogContent closeLabel={t('operations.banners.form.cancel')}>
@@ -468,6 +498,7 @@ function BannerFormDialog({
   const [serverError, setServerError] = useState<string | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [enlargedUrl, setEnlargedUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [previewBannerId, setPreviewBannerId] = useState<number | undefined>(undefined);
   const previewQuery = useBanner(previewBannerId);
@@ -594,15 +625,40 @@ function BannerFormDialog({
           </FormField>
           <BannerImageField
             description={t('operations.banners.form.imageHint')}
+            enlargeLabel={t('operations.banners.actions.enlarge', {
+              name: existingBanner?.name || name || t('operations.banners.form.image'),
+            })}
             error={imageError}
             existingUrl={existingImage}
             id="banner-image"
             label={t('operations.banners.form.image')}
+            onEnlarge={setEnlargedUrl}
             onFileChange={(file) => {
               setImageError(null);
               setImageFile(file);
             }}
           />
+          <Dialog
+            open={enlargedUrl !== null}
+            onOpenChange={(next) => { if (!next) setEnlargedUrl(null); }}
+          >
+            <DialogContent
+              className="max-w-5xl"
+              closeLabel={t('operations.banners.actions.close')}
+            >
+              <DialogHeader>
+                <DialogTitle>{t('operations.banners.form.image')}</DialogTitle>
+                <DialogDescription>{t('operations.banners.actions.imagePreview')}</DialogDescription>
+              </DialogHeader>
+              {enlargedUrl ? (
+                <img
+                  alt=""
+                  className="max-h-[75vh] w-full rounded-lg object-contain"
+                  src={enlargedUrl}
+                />
+              ) : null}
+            </DialogContent>
+          </Dialog>
           {!session.can('create', 'all', 'Banner', '*') && !banner ? (
             <Alert variant="warning">{t('operations.banners.permissionWarning')}</Alert>
           ) : null}
