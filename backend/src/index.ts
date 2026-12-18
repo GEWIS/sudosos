@@ -60,6 +60,7 @@ import PointOfSaleController from './controller/point-of-sale-controller';
 import ContainerController from './controller/container-controller';
 import SimpleFileController from './controller/simple-file-controller';
 import initializeDiskStorage from './files/initialize';
+import registerUploadedFileRoutes from './files/static';
 import StripeController from './controller/stripe-controller';
 import StripeWebhookController from './controller/stripe-webhook-controller';
 import PaymentRequestController from './controller/payment-request-controller';
@@ -233,15 +234,7 @@ export default async function createApp(): Promise<Application> {
     roleManager: application.roleManager,
   }).getRouter());
 
-  // Product images
-  if (config.app.isDevelopment) {
-    application.app.use('/static/products', express.static('data/products'));
-    application.app.use('/static/banners', express.static('data/banners'));
-    application.app.use('/static/invoices', express.static('data/invoices'));
-    application.app.use('/static/payouts', express.static('data/payout_requests'));
-    application.app.use('/static/sellerPayouts', express.static('data/seller_payouts'));
-    application.app.use('/static/writeOffs', express.static('data/write_offs'));
-  }
+  registerUploadedFileRoutes(application.app);
 
   application.roleManager = await new RoleManager().initialize();
 
