@@ -169,7 +169,7 @@ First cutover target. Covers everything a member or external account holder does
 | `pos/checkout` | Product/container grid, pure `useCart()`, buyer search/NFC, age & debt checks, submit & validate `Transaction`, Stripe Terminal Payment FSM (`useTerminalPayment`), recent till transactions, banners, inactivity lock. | `point-of-sale`, `container`, `product`, `user`, `balance`, `transaction`, `terminal-payment`, `banner` |
 
 ### Wave 3: `apps/backoffice` (`organ` + `all` scope at `/backoffice`, port 5275, 12 parallel slices)
-Prerequisite micro-slice: `backoffice/shell` (RBAC-filtered navigation grouped by the 6 domains below, landing summary, `/backoffice/login` mounting `@sudosos/auth` with GEWISWeb SSO + GEWIS LDAP, where LDAP is the maintenance sign-in because admins are members and have no local password, and a "Go to Wallet" nav link using the shared-origin `jwt_token`). Once `backoffice/shell` merges, all 12 slices run cleanly in parallel.
+Prerequisite micro-slice: `backoffice/shell` (RBAC-filtered navigation grouped by the 6 domains below, landing summary, `/backoffice/login` mounting `@sudosos/auth` with GEWISWeb SSO, GEWIS LDAP and local sign-in, and a "Go to Wallet" nav link using the shared-origin `jwt_token`). During maintenance GEWISWeb SSO is unavailable and only accounts allowed to bypass maintenance get in: by default `LOCAL_ADMIN` with local sign-in, and members with LDAP only if one of their roles grants `override:all:Maintenance`. See [specs/backoffice/shell.md](../specs/backoffice/shell.md). Once `backoffice/shell` merges, all 12 slices run cleanly in parallel.
 
 Later, outside these waves: putting all admin access behind Keycloak, see [admin-access-keycloak.md](./admin-access-keycloak.md).
 
