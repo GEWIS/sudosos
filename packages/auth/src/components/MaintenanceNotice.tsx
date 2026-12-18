@@ -1,10 +1,26 @@
-import { Alert } from '@sudosos/ui';
+import { Alert, type AlertLayout } from '@sudosos/ui';
 import { useAuthTranslation } from '../i18n';
 
-export function MaintenanceNotice() {
+export interface MaintenanceNoticeProps {
+  layout?: AlertLayout;
+  className?: string;
+  containerClassName?: string;
+}
+
+export function MaintenanceNotice({
+  layout = 'card',
+  className,
+  containerClassName,
+}: MaintenanceNoticeProps) {
   const t = useAuthTranslation();
   return (
-    <Alert title={t('maintenance.title')} variant="warning">
+    <Alert
+      className={className}
+      containerClassName={containerClassName}
+      layout={layout}
+      title={t('maintenance.title')}
+      variant="warning"
+    >
       {t('maintenance.body')}
     </Alert>
   );
