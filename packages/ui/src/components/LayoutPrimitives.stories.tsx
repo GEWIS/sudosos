@@ -25,7 +25,6 @@ export const PageHeaderAndBadges: Story = {
             <Button variant="primary">Top up</Button>
           </>
         }
-        description="Manage your GEWIS wallet balance and recent transactions."
         eyebrow="Wallet"
         title="Balance and activity"
       />

@@ -21,14 +21,12 @@ export function SectionLabel({ as = 'p', className, ...props }: SectionLabelProp
 export interface PageHeaderProps extends Omit<ComponentProps<'header'>, 'title'> {
   title: ReactNode;
   eyebrow?: ReactNode;
-  description?: ReactNode;
   actions?: ReactNode;
 }
 
 export function PageHeader({
   title,
   eyebrow,
-  description,
   actions,
   className,
   ...props
@@ -46,7 +44,6 @@ export function PageHeader({
         <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
           {title}
         </h1>
-        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </header>

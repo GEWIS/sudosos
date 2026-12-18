@@ -15,6 +15,7 @@ For example, an invoice queue should let a treasurer compare due dates and total
 ## Group by task
 
 - Give the page a clear heading. Make the most important value or decision easy to find before adding labels, badges or supporting copy.
+- Never put subtext under the page title (the hero). No tagline, account type or explanation under it: the content says it. `PageHeader` has no `description` for this reason. A notice the person must act on, such as an inactive account, is an `Alert`, not subtext.
 - Use cards for distinct groups of work. Align adjacent edges and match padding, outlines and corner radii. Use less space within a group than between groups. Separate rows with spacing or fine rules, not nested cards.
 - Give each task one primary action. Reveal less common controls when needed, but keep consequences, restrictions and recovery visible. Remove copy and decoration that repeat information. Use a badge only when it helps someone scan for a meaningful distinction.
 

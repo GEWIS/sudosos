@@ -6,7 +6,7 @@ export function TosGateView() {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t('session.tos.title')} description={t('session.tos.description')} />
+      <PageHeader title={t('session.tos.title')} />
       <TermsOfServiceGate />
     </div>
   );
