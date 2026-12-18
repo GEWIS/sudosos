@@ -2,7 +2,6 @@
   "payments": {
     "from": "From",
     "to": "To",
-    "yourBalance": "Your SudoSOS balance",
     "onlinePayment": "iDEAL or card",
     "onlinePaymentNote": "You paid online",
     "paymentRequest": "Payment request",

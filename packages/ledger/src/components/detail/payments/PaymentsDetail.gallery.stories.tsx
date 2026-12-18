@@ -53,7 +53,7 @@ const requestWithoutDescription = listed('Payment request paid', payments.ownReq
 const topUpCheck = (dialog: Dialog) => {
   expect(dialog.getByText('Added on')).toBeVisible();
   expect(dialog.getByText('iDEAL or card')).toBeVisible();
-  expect(dialog.getByText('Your SudoSOS balance')).toBeVisible();
+  expect(dialog.queryByText('Your SudoSOS balance')).toBeNull();
   hides(dialog, STRIPE_ID);
 };
 export const TopUpDesktop = checked('desktop', topUp, topUpCheck);

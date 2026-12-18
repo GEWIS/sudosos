@@ -6,8 +6,8 @@ import { AUDIT_NOTE, IBAN, payments, settledRequest, STRIPE_ID } from './payment
 const meta: DetailMeta = { ...detailMeta, title: 'Ledger/Entry detail/Payments' };
 export default meta;
 
-function routeOf(canvas: ReturnType<typeof within>) {
-  const route: HTMLElement = canvas.getByTestId('payment-route');
+function partiesOf(canvas: ReturnType<typeof within>) {
+  const route: HTMLElement = canvas.getByTestId('payment-parties');
   return Array.from(route.querySelectorAll('dt')).map((term) => [term.textContent, term.nextElementSibling?.textContent]);
 }
 
@@ -24,9 +24,8 @@ export const TopUp: Story = {
       expectAmountOnRight(dialog);
       expect(dialog.getByText('Added on')).toBeVisible();
       expect(dialog.getByText('Dec 14, 2026, 11:30 AM')).toBeVisible();
-      expect(routeOf(dialog)).toEqual([
+      expect(partiesOf(dialog)).toEqual([
         ['From', 'iDEAL or card'],
-        ['To', 'Your SudoSOS balance'],
       ]);
       expect(dialog.getByText('You paid online')).toBeVisible();
       expect(dialog.queryByText(STRIPE_ID)).toBeNull();
@@ -35,9 +34,8 @@ export const TopUp: Story = {
       expect(dialog.getByTestId('detail-amount')).toHaveTextContent('€ 10,00');
       expect(dialog.getByText('Bedrag')).toBeVisible();
       expect(dialog.getByText('Bijgeschreven op')).toBeVisible();
-      expect(routeOf(dialog)).toEqual([
+      expect(partiesOf(dialog)).toEqual([
         ['Van', 'iDEAL of kaart'],
-        ['Naar', 'Je SudoSOS-saldo'],
       ]);
     } finally {
       await i18n.changeLanguage('en');
@@ -48,7 +46,7 @@ export const TopUp: Story = {
 export const PaymentRequestPaid: Story = transferStory(
   'payment request shows its own description, who asked and that it was paid',
   transfer(102, { deposit: { id: 2 } as never, description: STRIPE_ID, paymentRequest: settledRequest }),
-  ['Drinks night', 'Requested by Alex Jones', 'Paid on', 'Your SudoSOS balance'],
+  ['Drinks night', 'Requested by Alex Jones', 'Paid on'],
   [STRIPE_ID, 'Internal note nobody should see'],
 );
 
