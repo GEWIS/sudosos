@@ -21,6 +21,7 @@
  */
 
 import { spawn, execFile } from 'node:child_process';
+import { startStaticFileServer } from './verify-static-server.mjs';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -166,6 +167,7 @@ async function main() {
   };
 
   const spawned = [];
+  let staticFileServer;
   let cleaningUp = false;
   const logFile = fs.openSync(path.join(proofDir, 'services.log'), 'a');
 
@@ -196,6 +198,8 @@ async function main() {
         child.kill('SIGKILL');
       }
     }
+    await staticFileServer?.close();
+    staticFileServer = undefined;
     fs.closeSync(logFile);
     fs.rmSync(scratchDir, { recursive: true, force: true });
   }
@@ -235,6 +239,8 @@ async function main() {
       env: backendEnv,
     });
 
+    staticFileServer = await startStaticFileServer(path.join(backendDir, 'data'));
+
     process.stdout.write(`[verify] launching backend (${backendUrl}) and apps...\n`);
     startChild('backend', tsNodeBin, ['-T', '-r', path.join(e2eDir, 'fixtures/stripe.cjs'), 'src/index.ts'], {
       cwd: backendDir,
@@ -262,6 +268,7 @@ async function main() {
         env: {
           ...process.env,
           VITE_API_TARGET: backendOrigin,
+          VITE_STATIC_TARGET: staticFileServer.url,
         },
       });
     }

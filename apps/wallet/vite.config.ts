@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { purchaseReportRecipient } from './src/components/activity/purchase-report.pure.ts';
 
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:3000';
+const staticTarget = process.env.VITE_STATIC_TARGET ?? apiTarget;
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), [
@@ -32,6 +33,10 @@ export default defineConfig(({ mode }) => {
           target: apiTarget,
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api/, ''),
+        },
+        '/static': {
+          target: staticTarget,
+          changeOrigin: true,
         },
       },
     },
