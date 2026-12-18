@@ -25,12 +25,12 @@
   },
   "ldap": {
     "title": "Sign in with your GEWIS account",
-    "description": "During maintenance, GEWIS accounts sign in with their account name and password.",
+    "description": "Use your GEWIS account name and password, for example when GEWIS Web is unavailable.",
     "accountName": "GEWIS account name",
     "password": "Password",
     "submit": "Sign in with GEWIS account",
     "submitting": "Signing in...",
-    "invalidCredentials": "Invalid account name or password."
+    "invalidCredentials": "Wrong account name or password, or the GEWIS directory is unreachable."
   },
   "gewisweb": {
     "signIn": "Sign in with GEWIS",

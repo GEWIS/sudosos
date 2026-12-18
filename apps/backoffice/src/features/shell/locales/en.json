@@ -1,4 +1,43 @@
 {
-  "title": "Backoffice",
-  "subtitle": "Manage people, catalog, tills, finance, and operations."
+  "brand": "SudoSOS Backoffice",
+  "goToWallet": "Go to Wallet",
+  "checkingAccess": "Checking your access...",
+  "login": {
+    "title": "Sign in to the backoffice",
+    "other": "Other ways to sign in",
+    "local": "Sign in with a local account"
+  },
+  "home": {
+    "title": "Backoffice",
+    "empty": "No sections yet",
+    "emptyBody": "The backoffice sections are still being built.",
+    "link": "Go to the backoffice home"
+  },
+  "noAccess": {
+    "title": "You have no access to the backoffice",
+    "body": "Your account can't open any backoffice section. Ask the board if you need access.",
+    "pageTitle": "You have no access to this page"
+  },
+  "accessUnknown": {
+    "title": "We couldn't check your access",
+    "body": "SudoSOS didn't answer. Check your connection and try again."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This backoffice page doesn't exist (anymore)."
+  },
+  "nav": {
+    "label": "Backoffice sections",
+    "title": "Sections",
+    "open": "Sections",
+    "close": "Close sections"
+  },
+  "domains": {
+    "people": "People & Access",
+    "catalog": "Catalog & Tills",
+    "money-in": "Money In",
+    "money-out": "Money Out",
+    "ledger": "Ledger & Accounting",
+    "operations": "Operations"
+  }
 }

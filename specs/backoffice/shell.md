@@ -107,7 +107,7 @@ One Playwright test per ID in `e2e/specs/backoffice/shell.spec.ts`, named `<ID>:
 | **S6: A user who has not accepted the terms accepts them in the wallet and comes back** | Admin Dirk has not accepted the terms (`arrange-user --type LOCAL_ADMIN --skip-tos`). He signs in on the backoffice and accepts the terms. | After sign-in the address is the wallet's `/tos?next=%2Fbackoffice%2F`. After accepting, he is back on `/backoffice/`. | `POST /users/acceptTos` 204, then exactly one `GET /authentication/refreshToken` before the backoffice loads (each full page load also refreshes once at boot). The stored token decodes `acceptedToS: ACCEPTED`. |
 | **S7: Signing out in one app signs out both, in every tab** | Ada has the backoffice open in tab A and the wallet in tab B. She signs out in tab A. She signs in again on the backoffice and signs out in the wallet. | Tab B shows the wallet's sign-in page after the first sign-out. Tab A shows the backoffice sign-in page after the second. | No backend request for signing out. `jwt_token` is absent after each. |
 | **S8: "Go to Wallet" opens the wallet signed in** | Ada, signed in on the backoffice, clicks "Go to Wallet". | The wallet home with her balance and "Signed in as Ada …", with no sign-in step. | No new sign-in request; the wallet's boot refresh is 200 with the same token. |
-| **S9: A GEWIS member signs in with GEWIS Web from the backoffice** | Member Eva has accepted the terms (`arrange-user --type MEMBER --member-id 7101`, new option). On `/backoffice/login` she clicks "Sign in with GEWIS". The test intercepts the GEWIS Web redirect, signs a GEWIS Web token with the page's nonce and Eva's arranged name and email (GEWIS Web sign-in overwrites both, `gewis/gewis.ts:100-102`), as in `wallet/session` S10, and opens the wallet's callback with it. | She lands on `/backoffice/`, not on the wallet home. | `POST /authentication/gewisweb` 200. The stored token belongs to Eva. |
+| **S9: A GEWIS member signs in with GEWIS Web from the backoffice** | Eva, a GEWIS member new to SudoSOS, clicks "Sign in with GEWIS" on `/backoffice/login`. The test intercepts the GEWIS Web redirect, signs a GEWIS Web token with the page's nonce and a fresh member number, as in `wallet/session` S10, and opens the wallet's callback with it. A new member has not accepted the terms yet, so the story also crosses the wallet's terms page. | The wallet's `/tos?next=%2Fbackoffice%2F`, then after accepting `/backoffice/`, signed in as Eva. Never the wallet home. | `POST /authentication/gewisweb` 200. The stored token belongs to Eva. |
 | **S10: A failed session check shows a retry, not "no access"** | Ada is signed in. On reload, every `GET /authentication/refreshToken` fails with a network error (route intercept) until she clicks Retry; after that it succeeds. | "We couldn't check your access" with Retry, never the no-access view. Retry shows the home. | Every refresh before Retry was aborted; the one after Retry is 200. |
 
 Proof screenshots: S1 at 1280 px and at 390 x 844 with the Sections dialog open, S1 in Dutch dark mode, the no-access view, S5's maintenance states.
@@ -133,13 +133,11 @@ Proof screenshots: S1 at 1280 px and at 390 x 844 with the Sections dialog open,
   }
   ```
 
-  `visibleSections(sections, session)` (pure, unit-tested) drives the navigation, the home and the access rule. A section route guards itself with its own `isVisible`.
+  `visibleSections(sections, session)` (pure, unit-tested) drives the navigation, the home and the access rule. The signed-in layout matches the address to a registered section (`sectionAt`) and shows the no-access view there unless that section is visible, so a section needs no guard of its own. Sections load data in components, not route loaders, because loaders run before the layout decides.
 - **New `@sudosos/ui` primitives:** none expected. `Topbar`, `BrandLockup`, `Sidebar`, `SidebarGroup`, `SidebarItem`, `AppMenu`, `Dialog`, `PageHeader`, `EmptyState` exist.
-- **Scenario CLI (`backend/cli/scenario/backoffice-shell.ts`, on `next`):**
-  - `backoffice-organ --member <email> [--name]` creates an `ORGAN` account with `UserService.createUser` and sets its members with `AuthenticationService.setMemberAuthenticator` (`service/authentication-service.ts:432`), which replaces all memberships of that organ (S4).
-  - `arrange-user --member-id <n>` creates the `MemberUser` row for a `MEMBER` with `Gewis.createMemberUser` (`gewis/gewis.ts:135`), so GEWIS Web's `sub` claim finds her (S9).
-  - `inspect-user` gains a `roles` field from `RoleManager.getRoles` (S4).
-  - Everything else uses existing helpers (`arrange-user`, `set-maintenance`).
+- **Scenario CLI:** the shell's stories use existing helpers (`arrange-user`, `set-maintenance`). S4 lands with the first organ-scoped section and brings, in `backend/cli/scenario/backoffice-shell.ts`:
+  - `backoffice-organ --member <email> [--name]` creates an `ORGAN` account with `UserService.createUser` and sets its members with `AuthenticationService.setMemberAuthenticator` (`service/authentication-service.ts:432`), which replaces all memberships of that organ.
+  - `inspect-user` gains a `roles` field from `RoleManager.getRoles`.
 
 ## 7. Backend Defects Observed (Perfect-World Policy)
 
@@ -184,8 +182,8 @@ Proof screenshots: S1 at 1280 px and at 390 x 844 with the Sections dialog open,
 
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-18); all `N*` questions answered (2026-12-18).
 - [ ] Prep PR (D3) merged: wallet and backoffice on one origin in `pnpm verify` and `pnpm dev`; `pnpm verify doctor` and the wallet suites pass.
-- [ ] `e2e/specs/backoffice/shell.spec.ts` covers S1, S2 and S5 to S10 with ARIA handles; S3 and S4 are listed for the first section's PR.
-- [ ] Unit tests: route redirects, `next` handling, `visibleSections`, the access rule, the till and integration refusal, the access-unknown state.
-- [ ] Stories for the home (loading, empty, loaded), no-access and access-unknown views, with a test that the home keeps its size while loading.
-- [ ] `pnpm check`, `pnpm build:apps` and `pnpm verify backoffice/shell` pass, with proof in `e2e/proof/backoffice-shell/`.
-- [ ] Reasons the code cannot show are in `docs/frontend-decisions.md` under a backoffice section.
+- [x] `e2e/specs/backoffice/shell.spec.ts` covers S1, S2 and S5 to S10 with ARIA handles; S3 and S4 are listed for the first section's PR.
+- [x] Unit tests: route redirects, `next` handling, `visibleSections`, the access rule, the till and integration refusal, the access-unknown state.
+- [x] Stories for the home (no sections yet, loaded), the section sidebar, and the no-access, access-unknown and checking views. The home loads no data, so it has no loading state to compare sizes with.
+- [x] `pnpm check`, `pnpm build:apps` and `pnpm verify backoffice/shell` pass, with proof screenshots named `backoffice-shell-*.png`.
+- [x] Reasons the code cannot show are in `docs/frontend-decisions.md` under a backoffice section.

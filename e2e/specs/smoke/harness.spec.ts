@@ -60,7 +60,7 @@ test.describe('Wave 0 verification harness smoke', () => {
     await driver.saveProofScreenshot('wallet-shell.png');
 
     await driver.openBackoffice();
-    await expect(driver.heading('Backoffice')).toBeVisible();
+    await expect(driver.heading('Sign in to the backoffice')).toBeVisible();
     await driver.saveProofScreenshot('backoffice-shell.png');
 
     const invariant = await scenario.verifyBalances();

@@ -1,4 +1,43 @@
 {
-  "title": "Backoffice",
-  "subtitle": "Beheer leden, assortiment, kassa's, financien en operaties."
+  "brand": "SudoSOS Backoffice",
+  "goToWallet": "Naar Wallet",
+  "checkingAccess": "Je toegang wordt gecontroleerd...",
+  "login": {
+    "title": "Inloggen bij de backoffice",
+    "other": "Andere manieren om in te loggen",
+    "local": "Inloggen met een lokaal account"
+  },
+  "home": {
+    "title": "Backoffice",
+    "empty": "Nog geen onderdelen",
+    "emptyBody": "De onderdelen van de backoffice worden nog gebouwd.",
+    "link": "Naar de backoffice-startpagina"
+  },
+  "noAccess": {
+    "title": "Je hebt geen toegang tot de backoffice",
+    "body": "Je account kan geen enkel onderdeel van de backoffice openen. Vraag het bestuur als je toegang nodig hebt.",
+    "pageTitle": "Je hebt geen toegang tot deze pagina"
+  },
+  "accessUnknown": {
+    "title": "We konden je toegang niet controleren",
+    "body": "SudoSOS gaf geen antwoord. Controleer je verbinding en probeer het opnieuw."
+  },
+  "notFound": {
+    "title": "Pagina niet gevonden",
+    "body": "Deze backoffice-pagina bestaat niet (meer)."
+  },
+  "nav": {
+    "label": "Onderdelen van de backoffice",
+    "title": "Onderdelen",
+    "open": "Onderdelen",
+    "close": "Onderdelen sluiten"
+  },
+  "domains": {
+    "people": "Mensen & toegang",
+    "catalog": "Assortiment & kassa's",
+    "money-in": "Inkomsten",
+    "money-out": "Uitgaven",
+    "ledger": "Grootboek & boekhouding",
+    "operations": "Beheer"
+  }
 }

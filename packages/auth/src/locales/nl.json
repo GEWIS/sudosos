@@ -25,12 +25,12 @@
   },
   "ldap": {
     "title": "Inloggen met je GEWIS-account",
-    "description": "Tijdens onderhoud log je met een GEWIS-account in met je accountnaam en wachtwoord.",
+    "description": "Gebruik je GEWIS-accountnaam en wachtwoord, bijvoorbeeld als GEWIS Web niet bereikbaar is.",
     "accountName": "GEWIS-accountnaam",
     "password": "Wachtwoord",
     "submit": "Inloggen met GEWIS-account",
     "submitting": "Bezig met inloggen...",
-    "invalidCredentials": "Ongeldige accountnaam of wachtwoord."
+    "invalidCredentials": "Verkeerde accountnaam of wachtwoord, of de GEWIS-directory is niet bereikbaar."
   },
   "gewisweb": {
     "signIn": "Inloggen met GEWIS",

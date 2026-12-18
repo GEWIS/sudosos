@@ -5,6 +5,7 @@ const config: StorybookConfig = {
   stories: [
     '../src/**/*.stories.@(ts|tsx)',
     '../../../apps/wallet/src/features/**/*.stories.tsx',
+    '../../../apps/backoffice/src/**/*.stories.tsx',
     '../../ledger/src/**/*.stories.tsx',
   ],
   addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-vitest'],

@@ -47,6 +47,14 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
   - Pre-ToS sessions always go to `/tos` first, keeping `next` (`route-access.pure.ts`).
 - **Sign-in views load with their route,** so the forms stay out of the signed-in bundle. Stripe and the checkout load with the top-up route (`features/*/routes.tsx`).
 
+## Backoffice shell (`apps/backoffice`)
+
+- **Access is per section.** Every member already holds `organ` and `all` grants (the default `User` and `AuthorizedBuyer` roles), so the backoffice opens for whoever can see at least one section. Each section exports its own check from `features/<slice>/section.ts`; the shell collects them with `import.meta.glob` (`sections.ts`, `layouts/sections.pure.ts`).
+- **Two sources for guards.** Signed-in and terms status come from the stored token, like the wallet. Section visibility needs permissions, which are not in the JWT, so the layout reads the hydrated session. Until hydration succeeds it shows "checking" or "couldn't check your access", never "no access" (`layouts/BackofficeLayout.tsx`, `SessionContextValue.hydrationFailed`).
+- **Sections load data in components, not route loaders.** The layout decides access while rendering; a loader would run before it (`layouts/BackofficeLayout.tsx`).
+- **`next` is a full `/backoffice/...` path.** The wallet's `/tos` and GEWIS Web callback read the same value, so it must work outside the backoffice router. Paths outside `/backoffice` fall back to the home (`layouts/route-access.pure.ts`).
+- **Tills and integrations are refused** even though they can only reach this origin through an admin-set local password (`layouts/route-access.pure.ts`, `BE-local-password-any-type`).
+
 ## Sign-in (`packages/auth`)
 
 - **GEWIS Web.** The app sends the member to `https://gewis.nl/user/token/<app>?nonce=<nonce>`, with a nonce of at most 128 characters.
