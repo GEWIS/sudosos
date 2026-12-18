@@ -335,7 +335,6 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
     topUp: async () => {
       await a.expectField('Added on', /\d/);
       await a.expectField('From', 'iDEAL or card');
-      await a.expectField('To', 'Your SudoSOS balance');
       await expect(a.dialog()).not.toContainText('pi_');
       const amount = signed(only(entries, 'topUp').cents);
       await expect(a.dialog().getByText(amount, { exact: true })).toHaveCount(1);
@@ -345,7 +344,6 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
       await a.expectField('Request', REQUEST);
       await a.expectField('Paid on', /\d/);
       await a.expectField('From', 'Payment request');
-      await a.expectField('To', 'Your SudoSOS balance');
       await expect(a.dialog()).not.toContainText('fulfilled externally');
       await expect(a.dialog()).not.toContainText('pi_');
     },
@@ -410,12 +408,10 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
     transferIn: async () => {
       await a.expectField('Received on', /\d/);
       await a.expectField('From', OTHER);
-      await a.expectField('To', 'Your SudoSOS balance');
       await a.expectField('Description', 'Thanks for the drinks');
     },
     transferOut: async () => {
       await a.expectField('Sent on', /\d/);
-      await a.expectField('From', 'Your SudoSOS balance');
       await a.expectField('To', OTHER);
       await a.expectField('Description', 'Your share of the pizza');
     },

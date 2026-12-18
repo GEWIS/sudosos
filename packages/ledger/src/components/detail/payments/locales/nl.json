@@ -2,7 +2,6 @@
   "payments": {
     "from": "Van",
     "to": "Naar",
-    "yourBalance": "Je SudoSOS-saldo",
     "onlinePayment": "iDEAL of kaart",
     "onlinePaymentNote": "Je hebt online betaald",
     "paymentRequest": "Betaalverzoek",
