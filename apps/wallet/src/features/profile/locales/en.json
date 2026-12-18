@@ -77,7 +77,9 @@
     "terms": "Terms of Service: version {{version}}, accepted on {{date}}.",
     "readTerms": "Read the terms",
     "termsFailed": "The terms could not be loaded.",
-    "data": "Want a copy of your data, or close your account? Email <mail>{{email}}</mail>. An account can only be closed when its balance is €0.00. Read how GEWIS handles your data in the <statement>privacy statement</statement>."
+    "data": "Want a copy of your data, or close your account? Email <mail>{{email}}</mail>. An account can only be closed when its balance is €0.00.",
+    "yourData": "Your data",
+    "statement": "Privacy statement"
   },
   "password": {
     "name": "Password",
@@ -105,7 +107,9 @@
   "version": {
     "name": "App version",
     "on": "Beta enabled",
-    "off": "Beta disabled"
+    "off": "Beta disabled",
+    "onDescription": "You are using the beta version of SudoSOS. Turning it off takes you back to the current version.",
+    "offDescription": "The beta version of SudoSOS has the newest features and can still have rough edges. You can switch back at any time."
   },
   "disableBeta": "Disable beta",
   "enableBeta": "Enable beta",

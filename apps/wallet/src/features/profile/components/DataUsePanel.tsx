@@ -1,4 +1,4 @@
-import { Button, Skeleton } from '@sudosos/ui';
+import { Button, cn, Skeleton } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { contactAddresses } from '../../../lib/contact-addresses';
@@ -24,18 +24,25 @@ export function DataUsePanel({ terms, consent, onRetryTerms }: DataUsePanelProps
   return (
     <div className="grid gap-4">
       {consent ? <ConsentSwitch {...consent} /> : null}
-      <p className="leading-6">
-        <Trans
-          t={t}
-          i18nKey="privacy.data"
-          values={{ email: privacy }}
-          components={{
-            mail: <MailLink email={privacy} />,
-            statement: <ExternalLink href={PRIVACY_STATEMENT_URL} />,
-          }}
-        />
-      </p>
-      {terms ? <TermsLine terms={terms} onRetry={onRetryTerms} /> : null}
+      <div className={cn('grid gap-1', consent && 'border-t border-border pt-4')}>
+        <p className="font-medium">{t('privacy.yourData')}</p>
+        <p className="leading-6">
+          <Trans t={t} i18nKey="privacy.data" values={{ email: privacy }} components={{ mail: <MailLink email={privacy} /> }} />
+        </p>
+      </div>
+      <div className="grid justify-items-start text-sm leading-5 text-muted-foreground">
+        {terms ? <TermsLine terms={terms} onRetry={onRetryTerms} /> : null}
+        <div className="flex flex-wrap gap-x-5">
+          {terms ? (
+            <Link className={`${textLinkClass} inline-flex min-h-11 items-center`} to="/terms">
+              {t('privacy.readTerms')}
+            </Link>
+          ) : null}
+          <ExternalLink className="inline-flex min-h-11 items-center" href={PRIVACY_STATEMENT_URL}>
+            {t('privacy.statement')}
+          </ExternalLink>
+        </div>
+      </div>
     </div>
   );
 }
@@ -43,7 +50,7 @@ export function DataUsePanel({ terms, consent, onRetryTerms }: DataUsePanelProps
 function TermsLine({ terms, onRetry }: { terms: TermsState; onRetry: () => void }) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'profile' });
   return (
-    <div className="grid justify-items-start text-sm leading-5 text-muted-foreground">
+    <div>
       {terms.state === 'loading' ? (
         <div className="grid w-full gap-1 py-0.5 sm:gap-0">
           <Skeleton className="h-4 w-72 max-w-full" />
@@ -64,9 +71,6 @@ function TermsLine({ terms, onRetry }: { terms: TermsState; onRetry: () => void 
           })}
         </p>
       )}
-      <Link className={`${textLinkClass} inline-flex min-h-11 items-center`} to="/terms">
-        {t('privacy.readTerms')}
-      </Link>
     </div>
   );
 }

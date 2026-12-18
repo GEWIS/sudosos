@@ -289,7 +289,7 @@ it('puts the consent switch first in Data use, then the export and closure copy,
   expect(follows(consent, data)).toBe(true);
   expect(follows(data, terms)).toBe(true);
   expect(follows(terms, readTerms)).toBe(true);
-  expect(terms?.parentElement?.className).toContain('text-muted-foreground');
+  expect(terms?.closest('.text-muted-foreground')).not.toBeNull();
   expect(data?.className).not.toContain('text-muted-foreground');
 });
 

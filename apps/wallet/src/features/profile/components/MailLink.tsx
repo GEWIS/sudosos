@@ -1,3 +1,4 @@
+import { cn } from '@sudosos/ui';
 import type { ReactNode } from 'react';
 import { textLinkClass } from './profile-styles';
 
@@ -9,9 +10,9 @@ export function MailLink({ email, children }: { email: string; children?: ReactN
   );
 }
 
-export function ExternalLink({ href, children }: { href: string; children?: ReactNode }) {
+export function ExternalLink({ href, children, className }: { href: string; children?: ReactNode; className?: string }) {
   return (
-    <a className={textLinkClass} href={href} rel="noopener noreferrer" target="_blank">
+    <a className={cn(textLinkClass, className)} href={href} rel="noopener noreferrer" target="_blank">
       {children}
     </a>
   );
