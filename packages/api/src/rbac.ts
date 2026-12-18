@@ -1,4 +1,15 @@
-export type RbacAction = 'get' | 'create' | 'update' | 'delete' | '*';
+export type RbacAction =
+  | 'get'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'acceptToS'
+  | 'authenticate'
+  | 'override'
+  | 'notify'
+  | 'approve'
+  | 'cancel'
+  | '*';
 export type RbacRelation = 'own' | 'organ' | 'all' | '*';
 
 export interface PermissionEntry {

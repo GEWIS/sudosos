@@ -1,4 +1,4 @@
-import { MutationCache, MutationObserver, QueryClient } from '@tanstack/react-query';
+import { MutationCache, MutationObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   emitInvalidToken,
@@ -9,6 +9,7 @@ import {
   resolveRequestToken,
   shouldLogoutOnInvalidToken,
 } from './auth-events';
+import { activeOrgans } from './backoffice-access';
 import {
   acceptTermsOfService,
   pingQueryOptions,
@@ -45,6 +46,7 @@ import {
   mayKeepSessionDuringMaintenance,
   readStoredSession,
   reconcileSessionWithStorage,
+  resolveHydrationStatus,
   sessionFromAuthResponse,
   sessionFromToken,
   sessionStatus,
@@ -53,7 +55,12 @@ import {
   syncSessionWithStorage,
   type SessionState,
 } from './session-state';
-import { getTokenFromStorage, setTokenInStorage, shouldApplyRotatedToken } from './token';
+import {
+  getTokenFromStorage,
+  hasSameSessionClaims,
+  setTokenInStorage,
+  shouldApplyRotatedToken,
+} from './token';
 
 function toBase64Url(value: string): string {
   return btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -144,13 +151,102 @@ describe('session from responses and tokens', () => {
     const token = makeFakeJwt({
       exp: exp(),
       user: { id: 3, firstName: 'Grace', active: false },
+      organs: [
+        { id: 10, firstName: 'BAC', lastName: 'GEWIS', active: true, deleted: false, type: 'ORGAN' },
+        { id: 11, firstName: 'OldComm', active: false, deleted: true, type: 'ORGAN' },
+      ],
       acceptedToS: 'NOT_ACCEPTED',
     });
     const session = sessionFromToken(token);
     expect(session.user).toMatchObject({ id: 3, firstName: 'Grace', active: false });
+    expect(session.organs).toEqual([
+      {
+        id: 10,
+        firstName: 'BAC',
+        lastName: 'GEWIS',
+        nickname: undefined,
+        active: true,
+        deleted: false,
+        type: 'ORGAN',
+      },
+      {
+        id: 11,
+        firstName: 'OldComm',
+        lastName: undefined,
+        nickname: undefined,
+        active: false,
+        deleted: true,
+        type: 'ORGAN',
+      },
+    ]);
+    expect(activeOrgans(session.organs)).toEqual([
+      {
+        id: 10,
+        firstName: 'BAC',
+        lastName: 'GEWIS',
+        nickname: undefined,
+        active: true,
+        deleted: false,
+        type: 'ORGAN',
+      },
+    ]);
     expect(session.acceptedToS).toBe('NOT_ACCEPTED');
     expect(session.permissions).toEqual([]);
     expect(session.hydrated).toBe(false);
+    expect(ANONYMOUS_SESSION.organs).toEqual([]);
+  });
+
+  it('hydrates organs from AuthenticationResponse and defaults missing token organs to empty', () => {
+    const tokenWithoutOrgans = makeFakeJwt({ exp: exp(), user: { id: 7 }, acceptedToS: 'ACCEPTED' });
+    expect(sessionFromToken(tokenWithoutOrgans).organs).toEqual([]);
+
+    const hydrated = sessionFromAuthResponse(
+      authResponse({
+        token: tokenWithoutOrgans,
+        organs: [
+          {
+            id: 21,
+            firstName: 'BAC',
+            lastName: 'Commissie',
+            nickname: 'bac',
+            active: true,
+            deleted: false,
+            type: 'ORGAN',
+            canGoIntoDebt: false,
+          },
+          {
+            id: 22,
+            firstName: 'Archived',
+            lastName: 'Commissie',
+            active: false,
+            deleted: true,
+            type: 'ORGAN',
+            canGoIntoDebt: false,
+          },
+        ],
+      }),
+    );
+    expect(hydrated.organs).toEqual([
+      {
+        id: 21,
+        firstName: 'BAC',
+        lastName: 'Commissie',
+        nickname: 'bac',
+        active: true,
+        deleted: false,
+        type: 'ORGAN',
+      },
+      {
+        id: 22,
+        firstName: 'Archived',
+        lastName: 'Commissie',
+        nickname: undefined,
+        active: false,
+        deleted: true,
+        type: 'ORGAN',
+      },
+    ]);
+    expect(activeOrgans(hydrated.organs).map((organ) => organ.id)).toEqual([21]);
   });
 
   it('ignores unknown ToS values', () => {
@@ -1159,6 +1255,299 @@ describe('cross-tab session sync', () => {
       expect(getTokenFromStorage('jwt_token')?.token).toBe(rotated);
     } finally {
       unsubscribe();
+    }
+  });
+
+  it('compares roles and organs in hasSameSessionClaims regardless of ordering', () => {
+    const base = makeFakeJwt({
+      exp: exp(),
+      user: { id: 7 },
+      acceptedToS: 'ACCEPTED',
+      roles: ['User', 'Seller'],
+      organs: [
+        { id: 10, deleted: false },
+        { id: 2, deleted: true },
+      ],
+    });
+    const reordered = makeFakeJwt({
+      exp: exp() + 60,
+      user: { id: 7 },
+      acceptedToS: 'ACCEPTED',
+      roles: ['Seller', 'User'],
+      organs: [{ id: 2, deleted: true }, { id: 10 }],
+    });
+    const roleAdded = makeFakeJwt({
+      exp: exp() + 60,
+      user: { id: 7 },
+      acceptedToS: 'ACCEPTED',
+      roles: ['User', 'Seller', 'Super admin'],
+      organs: [
+        { id: 10, deleted: false },
+        { id: 2, deleted: true },
+      ],
+    });
+    const roleChanged = makeFakeJwt({
+      exp: exp() + 60,
+      user: { id: 7 },
+      acceptedToS: 'ACCEPTED',
+      roles: ['User', 'SudoSOS - Audit'],
+      organs: [
+        { id: 10, deleted: false },
+        { id: 2, deleted: true },
+      ],
+    });
+    const organDeletedChanged = makeFakeJwt({
+      exp: exp() + 60,
+      user: { id: 7 },
+      acceptedToS: 'ACCEPTED',
+      roles: ['User', 'Seller'],
+      organs: [
+        { id: 10, deleted: true },
+        { id: 2, deleted: true },
+      ],
+    });
+    const organAdded = makeFakeJwt({
+      exp: exp() + 60,
+      user: { id: 7 },
+      acceptedToS: 'ACCEPTED',
+      roles: ['User', 'Seller'],
+      organs: [
+        { id: 10, deleted: false },
+        { id: 2, deleted: true },
+        { id: 30, deleted: false },
+      ],
+    });
+
+    expect(hasSameSessionClaims(base, reordered)).toBe(true);
+    expect(hasSameSessionClaims(base, roleAdded)).toBe(false);
+    expect(hasSameSessionClaims(base, roleChanged)).toBe(false);
+    expect(hasSameSessionClaims(base, organDeletedChanged)).toBe(false);
+    expect(hasSameSessionClaims(base, organAdded)).toBe(false);
+
+    const hydratedBase = sessionFromAuthResponse(authResponse({ token: base }));
+    expect(reconcileSessionWithStorage(hydratedBase, sessionFromToken(reordered)).type).toBe(
+      'rotate',
+    );
+    expect(reconcileSessionWithStorage(hydratedBase, sessionFromToken(roleAdded)).type).toBe(
+      'replace',
+    );
+    expect(
+      reconcileSessionWithStorage(hydratedBase, sessionFromToken(organDeletedChanged)).type,
+    ).toBe('replace');
+  });
+});
+
+describe('hydrationStatus and retryHydration lifecycle', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('maps session and query flags to idle, pending, error, and ready', () => {
+    expect(
+      resolveHydrationStatus({
+        token: 'tok',
+        hydrated: true,
+        hydrateEnabled: false,
+        isPending: false,
+        isFetching: false,
+        isError: false,
+      }),
+    ).toBe('ready');
+    expect(
+      resolveHydrationStatus({
+        token: null,
+        hydrated: false,
+        hydrateEnabled: false,
+        isPending: true,
+        isFetching: false,
+        isError: false,
+      }),
+    ).toBe('idle');
+    expect(
+      resolveHydrationStatus({
+        token: 'tok',
+        hydrated: false,
+        hydrateEnabled: false,
+        isPending: true,
+        isFetching: false,
+        isError: false,
+      }),
+    ).toBe('idle');
+    expect(
+      resolveHydrationStatus({
+        token: 'tok',
+        hydrated: false,
+        hydrateEnabled: true,
+        isPending: true,
+        isFetching: true,
+        isError: false,
+      }),
+    ).toBe('pending');
+    expect(
+      resolveHydrationStatus({
+        token: 'tok',
+        hydrated: false,
+        hydrateEnabled: true,
+        isPending: false,
+        isFetching: false,
+        isError: true,
+      }),
+    ).toBe('error');
+    expect(
+      resolveHydrationStatus({
+        token: 'tok',
+        hydrated: false,
+        hydrateEnabled: true,
+        isPending: false,
+        isFetching: true,
+        isError: true,
+      }),
+    ).toBe('pending');
+    expect(
+      resolveHydrationStatus({
+        token: 'tok',
+        hydrated: false,
+        hydrateEnabled: true,
+        isPending: false,
+        isFetching: false,
+        isError: false,
+      }),
+    ).toBe('idle');
+  });
+
+  it('transitions pending -> error -> pending -> ready via retryHydration while keeping the token intact', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    });
+
+    const initialToken = makeFakeJwt({ exp: exp(), user: { id: 7 }, acceptedToS: 'ACCEPTED' });
+    setTokenInStorage(initialToken);
+    let state = sessionFromToken(initialToken);
+    let generation = 0;
+
+    const freshResponse = authResponse({
+      token: makeFakeJwt({ exp: exp() + 120, user: { id: 7 }, acceptedToS: 'ACCEPTED' }),
+      organs: [
+        {
+          id: 50,
+          firstName: 'BAC',
+          lastName: 'GEWIS',
+          active: true,
+          deleted: false,
+          type: 'ORGAN',
+          canGoIntoDebt: false,
+        },
+      ],
+    });
+
+    let failFirst!: (error: Error) => void;
+    let resolveSecond!: (response: AuthenticationResponse) => void;
+    const refresh = vi
+      .fn<(token: string) => Promise<AuthenticationResponse>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<AuthenticationResponse>((_, reject) => {
+            failFirst = reject;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<AuthenticationResponse>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 0 } },
+    });
+
+    const hydrateEnabled = () =>
+      shouldHydrateSession({
+        token: state.token,
+        hydrated: state.hydrated,
+        maintenanceMode: false,
+        overrideMaintenance: state.overrideMaintenance,
+      });
+
+    const observer = new QueryObserver<AuthenticationResponse | null, Error>(queryClient, {
+      queryKey: ['session', 'hydrate', state.token] as const,
+      queryFn: ({ signal }) =>
+        hydrateSessionIfCurrent({
+          getGeneration: () => generation,
+          isCancelled: () => signal.aborted,
+          token: state.token,
+          refresh,
+          apply: (response) => {
+            generation += 1;
+            setTokenInStorage(response.token);
+            state = sessionFromAuthResponse(response);
+          },
+        }),
+      enabled: hydrateEnabled(),
+    });
+
+    const observedStatuses: string[] = [];
+    const currentStatus = () => {
+      const result = observer.getCurrentResult();
+      return resolveHydrationStatus({
+        token: state.token,
+        hydrated: state.hydrated,
+        hydrateEnabled: hydrateEnabled(),
+        isPending: result.isPending,
+        isFetching: result.isFetching,
+        isError: result.isError,
+      });
+    };
+    const recordStatus = () => {
+      const next = currentStatus();
+      if (observedStatuses[observedStatuses.length - 1] !== next) {
+        observedStatuses.push(next);
+      }
+    };
+
+    const unsubscribe = observer.subscribe(recordStatus);
+
+    try {
+      recordStatus();
+      expect(currentStatus()).toBe('pending');
+      expect(refresh).toHaveBeenCalledTimes(1);
+
+      failFirst(new ApiError(500, 'Server error'));
+      await vi.waitFor(() => {
+        expect(currentStatus()).toBe('error');
+      });
+      expect(getTokenFromStorage()?.token).toBe(initialToken);
+      expect(state.hydrated).toBe(false);
+
+      const retryHydration = () => {
+        void observer.refetch();
+      };
+      retryHydration();
+      await vi.waitFor(() => {
+        expect(currentStatus()).toBe('pending');
+      });
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect(getTokenFromStorage()?.token).toBe(initialToken);
+
+      resolveSecond(freshResponse);
+      await vi.waitFor(() => {
+        expect(currentStatus()).toBe('ready');
+      });
+      expect(state.hydrated).toBe(true);
+      expect(state.organs).toHaveLength(1);
+      expect(getTokenFromStorage()?.token).toBe(freshResponse.token);
+      expect(observedStatuses).toEqual(['pending', 'error', 'pending', 'ready']);
+    } finally {
+      unsubscribe();
+      queryClient.clear();
     }
   });
 });

@@ -28,6 +28,29 @@ describe('@sudosos/api RBAC', () => {
     expect(can(permissions, 'update', 'organ', 'Transaction')).toBe(true);
     expect(can(permissions, 'update', 'all', 'Transaction')).toBe(true);
   });
+
+  it('supports non-CRUD RbacAction verbs, relation arrays, wildcards, and empty attributes', () => {
+    const extended = [
+      { action: 'acceptToS', relation: 'own', resource: 'User', attributes: ['*'] },
+      { action: 'authenticate', relation: 'organ', resource: 'User', attributes: ['pointOfSale'] },
+      { action: 'override', relation: 'all', resource: 'Maintenance', attributes: ['*'] },
+      { action: 'notify', relation: 'all', resource: 'Fine', attributes: ['*'] },
+      { action: 'approve', relation: 'all', resource: 'PayoutRequest', attributes: ['*'] },
+      { action: 'cancel', relation: 'own', resource: 'TerminalPayment', attributes: ['*'] },
+      { action: 'get', relation: 'all', resource: 'EmptyAttr', attributes: [] },
+      { action: '*', relation: '*', resource: '*', attributes: ['special'] },
+    ];
+    expect(can(extended, 'acceptToS', 'own', 'User', '*')).toBe(true);
+    expect(can(extended, 'authenticate', ['organ', 'all'], 'User', 'pointOfSale')).toBe(true);
+    expect(can(extended, 'override', 'all', 'Maintenance', '*')).toBe(true);
+    expect(can(extended, 'notify', 'all', 'Fine', '*')).toBe(true);
+    expect(can(extended, 'approve', 'all', 'PayoutRequest', '*')).toBe(true);
+    expect(can(extended, 'cancel', 'own', 'TerminalPayment', '*')).toBe(true);
+    expect(can(extended, 'get', 'all', 'EmptyAttr', 'id')).toBe(false);
+    expect(can(extended, 'get', 'all', 'EmptyAttr', 'any')).toBe(true);
+    expect(can(extended, 'delete', '*', 'Anything', 'special')).toBe(true);
+    expect(can(extended, 'delete', '*', 'Anything', 'other')).toBe(false);
+  });
 });
 
 describe('@sudosos/api token guards', () => {

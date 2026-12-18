@@ -9,6 +9,16 @@ export interface StoredToken {
 
 export type TermsOfServiceStatus = 'ACCEPTED' | 'NOT_ACCEPTED' | 'NOT_REQUIRED';
 
+export interface SessionOrgan {
+  id: number;
+  firstName?: string;
+  lastName?: string;
+  nickname?: string;
+  active?: boolean;
+  deleted?: boolean;
+  type?: string;
+}
+
 export interface DecodedSudososToken extends JwtPayload {
   user?: {
     id: number;
@@ -24,6 +34,8 @@ export interface DecodedSudososToken extends JwtPayload {
   acceptedToS?: TermsOfServiceStatus;
   overrideMaintenance?: boolean;
   posId?: number;
+  roles?: readonly string[];
+  organs?: readonly SessionOrgan[];
 }
 
 export function parseToken(rawToken: string): StoredToken {
@@ -91,6 +103,20 @@ export function decodeSudososToken(rawToken: string): DecodedSudososToken {
   return jwtDecode<DecodedSudososToken>(rawToken);
 }
 
+function normalizedRoles(roles: readonly string[] | undefined): string[] {
+  return Array.isArray(roles) ? [...roles].sort() : [];
+}
+
+function normalizedOrgans(organs: readonly SessionOrgan[] | undefined): string[] {
+  return Array.isArray(organs)
+    ? organs.map((organ) => `${organ.id}:${organ.deleted === true}`).sort()
+    : [];
+}
+
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
 export function hasSameSessionClaims(currentRaw: string, nextRaw: string): boolean {
   try {
     const current = decodeSudososToken(currentRaw);
@@ -100,7 +126,9 @@ export function hasSameSessionClaims(currentRaw: string, nextRaw: string): boole
       current.user.id === next.user?.id &&
       current.posId === next.posId &&
       current.acceptedToS === next.acceptedToS &&
-      current.overrideMaintenance === next.overrideMaintenance
+      current.overrideMaintenance === next.overrideMaintenance &&
+      sameStringList(normalizedRoles(current.roles), normalizedRoles(next.roles)) &&
+      sameStringList(normalizedOrgans(current.organs), normalizedOrgans(next.organs))
     );
   } catch {
     return false;
