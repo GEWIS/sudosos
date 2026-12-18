@@ -77,7 +77,9 @@
     "terms": "Algemene voorwaarden: versie {{version}}, geaccepteerd op {{date}}.",
     "readTerms": "Voorwaarden lezen",
     "termsFailed": "De voorwaarden konden niet worden geladen.",
-    "data": "Wil je een kopie van je gegevens, of je account opheffen? Mail naar <mail>{{email}}</mail>. Een account kan alleen worden opgeheven als het saldo €0,00 is. Lees in de <statement>privacyverklaring</statement> hoe GEWIS met je gegevens omgaat."
+    "data": "Wil je een kopie van je gegevens, of je account opheffen? Mail naar <mail>{{email}}</mail>. Een account kan alleen worden opgeheven als het saldo €0,00 is.",
+    "yourData": "Jouw gegevens",
+    "statement": "Privacyverklaring"
   },
   "password": {
     "name": "Wachtwoord",
@@ -105,7 +107,9 @@
   "version": {
     "name": "App-versie",
     "on": "Bèta ingeschakeld",
-    "off": "Bèta uitgeschakeld"
+    "off": "Bèta uitgeschakeld",
+    "onDescription": "Je gebruikt de bètaversie van SudoSOS. Als je die uitzet, ga je terug naar de huidige versie.",
+    "offDescription": "De bètaversie van SudoSOS heeft de nieuwste functies en kan nog hobbels bevatten. Je kunt op elk moment terugschakelen."
   },
   "disableBeta": "Bèta uitschakelen",
   "enableBeta": "Bèta inschakelen",

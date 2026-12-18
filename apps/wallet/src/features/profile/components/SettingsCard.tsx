@@ -132,11 +132,14 @@ export function SettingsCard({ receipts, dataUse, password, version }: SettingsC
               name={t('version.name')}
               value={t(version.betaEnabled ? 'version.on' : 'version.off')}
             >
-              <BetaPreferenceButton
-                enabled={!version.betaEnabled}
-                label={version.betaEnabled ? t('disableBeta') : t('enableBeta')}
-                userId={version.userId}
-              />
+              <div className="grid justify-items-start gap-3">
+                <p className="leading-6">{t(version.betaEnabled ? 'version.onDescription' : 'version.offDescription')}</p>
+                <BetaPreferenceButton
+                  enabled={!version.betaEnabled}
+                  label={version.betaEnabled ? t('disableBeta') : t('enableBeta')}
+                  userId={version.userId}
+                />
+              </div>
             </SettingsRow>
           </div>
         ) : null}
