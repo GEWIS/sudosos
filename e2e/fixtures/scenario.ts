@@ -23,7 +23,7 @@ export function getVerifyEnv(): VerifyEnvironment {
     backendUrl: process.env.VERIFY_BACKEND_URL ?? 'http://127.0.0.1:3100/v1',
     walletUrl: process.env.VERIFY_WALLET_URL ?? 'http://127.0.0.1:5373',
     posUrl: process.env.VERIFY_POS_URL ?? 'http://127.0.0.1:5374',
-    backofficeUrl: process.env.VERIFY_BACKOFFICE_URL ?? 'http://127.0.0.1:5375/backoffice/',
+    backofficeUrl: process.env.VERIFY_BACKOFFICE_URL ?? 'http://127.0.0.1:5373/backoffice/',
     proofDir: process.env.VERIFY_PROOF_DIR ?? path.join(e2eDir, 'proof', 'latest'),
   };
 }

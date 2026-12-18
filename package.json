@@ -31,6 +31,7 @@
     "build:apps": "pnpm --filter './apps/*' build",
     "dev:wallet": "pnpm --filter @sudosos/wallet dev",
     "dev:backoffice": "pnpm --filter @sudosos/backoffice dev",
+    "dev:apps": "concurrently --kill-others -n wallet,backoffice \"pnpm run dev:wallet\" \"pnpm run dev:backoffice\"",
     "dev:pos:app": "pnpm --filter @sudosos/pos dev",
     "storybook:ui": "pnpm --filter @sudosos/ui storybook",
     "storybook:todo": "pnpm --filter sudosos-dashboard storybook:todo",

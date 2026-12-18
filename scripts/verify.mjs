@@ -6,6 +6,7 @@
  *   1. Isolate: temp SQLite DB + temp RSA JWT key + dedicated ports (never touches dev DB).
  *   2. Launch:  compile the backend once for the Scenario CLI, reset + dev-seed, build
  *               apps/{wallet,pos,backoffice} and serve them with `vite preview`, boot backend.
+ *               The wallet proxies /backoffice, so both apps share one origin as in production.
  *   3. Doctor:  confirm backend `/v1/ping`, real admin local auth, and HTTP 200 on every app.
  *   4. Drive:   run Playwright behavioral specs against live apps & backend.
  *   5. Evidence: write report + screenshots into `e2e/proof/<runId>/`.
@@ -137,7 +138,8 @@ async function main() {
   const backendUrl = `${backendOrigin}/v1`;
   const walletUrl = `http://127.0.0.1:${walletPort}`;
   const posUrl = `http://127.0.0.1:${posPort}`;
-  const backofficeUrl = `http://127.0.0.1:${backofficePort}/backoffice/`;
+  const backofficeOrigin = `http://127.0.0.1:${backofficePort}`;
+  const backofficeUrl = `${walletUrl}/backoffice/`;
 
   const backendEnv = {
     ...process.env,
@@ -262,6 +264,7 @@ async function main() {
         env: {
           ...process.env,
           VITE_API_TARGET: backendOrigin,
+          VITE_BACKOFFICE_TARGET: backofficeOrigin,
         },
       });
     }
@@ -270,7 +273,8 @@ async function main() {
       waitForHttp(`${backendUrl}/ping`, 'backend'),
       waitForHttp(walletUrl, 'wallet'),
       waitForHttp(posUrl, 'pos'),
-      waitForHttp(backofficeUrl, 'backoffice'),
+      waitForHttp(`${backofficeOrigin}/backoffice/`, 'backoffice'),
+      waitForHttp(backofficeUrl, 'backoffice through the wallet origin'),
     ]);
 
     process.stdout.write('[verify] running doctor checks (ping, admin login, app readiness)...\n');
