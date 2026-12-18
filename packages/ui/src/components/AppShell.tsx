@@ -44,9 +44,18 @@ export interface TopbarProps extends ComponentProps<'header'> {
   brand?: ReactNode;
   nav?: ReactNode;
   utilities?: ReactNode;
+  containerClassName?: string;
 }
 
-export function Topbar({ brand, nav, utilities, className, children, ...props }: TopbarProps) {
+export function Topbar({
+  brand,
+  nav,
+  utilities,
+  containerClassName,
+  className,
+  children,
+  ...props
+}: TopbarProps) {
   return (
     <header
       className={cn(
@@ -55,7 +64,13 @@ export function Topbar({ brand, nav, utilities, className, children, ...props }:
       )}
       {...props}
     >
-      <div className="mx-auto flex min-h-14 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div
+        className={cn(
+          'mx-auto flex min-h-14 w-full items-center justify-between gap-4 px-4 sm:px-6',
+          'max-w-7xl',
+          containerClassName,
+        )}
+      >
         <div className="flex min-w-0 items-center gap-6">
           {brand ?? <BrandLockup />}
           {nav ? <div className="hidden items-center gap-1 md:flex">{nav}</div> : null}
@@ -71,12 +86,14 @@ export interface AppFooterProps extends ComponentProps<'footer'> {
   brand?: ReactNode;
   links?: ReactNode[];
   navLabel?: string;
+  containerClassName?: string;
 }
 
 export function AppFooter({
   brand = `\u00A9 ${new Date().getFullYear()} GEWIS`,
   links,
   navLabel = 'Footer',
+  containerClassName,
   className,
   children,
   ...props
@@ -89,7 +106,13 @@ export function AppFooter({
       )}
       {...props}
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-4 sm:justify-between sm:px-6">
+      <div
+        className={cn(
+          'mx-auto flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-4 sm:justify-between sm:px-6',
+          'max-w-7xl',
+          containerClassName,
+        )}
+      >
         <span className="font-medium text-foreground">{brand}</span>
         {links && links.length > 0 ? (
           <nav aria-label={navLabel} className="flex flex-wrap items-center gap-x-3 gap-y-1">

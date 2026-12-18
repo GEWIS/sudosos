@@ -1,4 +1,4 @@
-export { Alert, type AlertProps } from './components/Alert';
+export { Alert, type AlertLayout, type AlertProps } from './components/Alert';
 export {
   AppMenu,
   type AppMenuLabels,
@@ -25,6 +25,7 @@ export {
 } from './components/AppShell';
 export { Badge, badgeVariants, type BadgeProps } from './components/Badge';
 export {
+  BackofficeBeerMugMark,
   BeerMugMark,
   GewisCrest,
   PosWaveBackdrop,

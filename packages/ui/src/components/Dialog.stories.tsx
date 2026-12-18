@@ -126,3 +126,98 @@ export const SheetOnDesktop: Story = {
     await expectLongContentScrollsUnderAPinnedClose(canvasElement);
   },
 };
+
+const drawerLinks = Array.from({ length: 30 }, (_, index) => `Section ${index + 1}`);
+
+function DrawerExample({
+  defaultOpen = false,
+  instant = false,
+}: {
+  defaultOpen?: boolean;
+  instant?: boolean;
+}) {
+  return (
+    <Dialog defaultOpen={defaultOpen}>
+      <DialogTrigger asChild>
+        <Button>Open navigation</Button>
+      </DialogTrigger>
+      <DialogContent
+        layout="drawer"
+        aria-describedby={undefined}
+        className={instant ? 'animate-none!' : undefined}
+      >
+        <div className="grid gap-4">
+          <DialogTitle className="pr-10">Navigation</DialogTitle>
+          <ul className="grid gap-2">
+            {drawerLinks.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          <DialogClose asChild>
+            <Button variant="outline">Done</Button>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export const Drawer: Story = {
+  render: () => <DrawerExample />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const view = canvasElement.ownerDocument.defaultView!;
+    const trigger = canvas.getByRole('button', { name: 'Open navigation' });
+
+    await userEvent.click(trigger);
+
+    const dialog = await body.findByRole('dialog', { name: 'Navigation' });
+    await waitFor(() => expect(dialog).toBeVisible());
+    await waitFor(() => expect(dialog.getBoundingClientRect().left).toBe(0));
+
+    const box = dialog.getBoundingClientRect();
+    expect(box.top).toBe(0);
+    expect(box.bottom).toBeCloseTo(view.innerHeight, 0);
+    expect(box.width).toBeLessThanOrEqual(288);
+    expect(box.width).toBeLessThanOrEqual(view.innerWidth - 48);
+
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    await waitFor(() => expect(close).toHaveFocus());
+    expect(close.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect(close.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+    expect(within(dialog).getByText('Section 1')).toBeVisible();
+
+    const scroller = dialog.querySelector<HTMLElement>('[data-dialog-body]')!;
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    expect(dialog.scrollHeight).toBe(dialog.clientHeight);
+    const before = close.getBoundingClientRect().top;
+    scroller.scrollTop = scroller.scrollHeight;
+    await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
+    expect(close.getBoundingClientRect().top).toBe(before);
+    expect(within(dialog).getByRole('button', { name: 'Done' })).toBeVisible();
+
+    await userEvent.click(close);
+    await waitFor(() => expect(body.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+export const DrawerOnPhone: Story = {
+  name: 'drawer rests on the left edge of a phone and stays open for a11y',
+  globals: { viewport: { value: 'phone' } },
+  render: () => <DrawerExample defaultOpen instant />,
+  play: async ({ canvasElement }) => {
+    const view = canvasElement.ownerDocument.defaultView!;
+    expect(view.innerWidth).toBe(390);
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = body.getByRole('dialog', { name: 'Navigation' });
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    const box = dialog.getBoundingClientRect();
+    expect(box.left).toBe(0);
+    expect(box.top).toBe(0);
+    expect(box.width).toBe(288);
+    expect(box.bottom).toBeCloseTo(view.innerHeight, 0);
+    await waitFor(() => expect(close).toHaveFocus());
+  },
+};

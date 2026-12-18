@@ -422,6 +422,27 @@
   }
 }
 
+@keyframes sudosos-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes sudosos-drawer-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+/* A dialog with the drawer layout rests on the left edge, so it slides from there. */
+.sudosos-drawer[data-state='open'] {
+  animation: sudosos-drawer-in var(--duration-spring) var(--ease-spring);
+}
+
+.sudosos-drawer[data-state='closed'] {
+  animation: sudosos-drawer-out var(--duration-exit) var(--ease-exit) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
