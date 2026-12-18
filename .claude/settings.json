@@ -27,5 +27,18 @@
       "Bash(curl -sf http://localhost:*)",
       "WebSearch"
     ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/check-changed.mjs\"",
+            "timeout": 900
+          }
+        ]
+      }
+    ]
   }
 }

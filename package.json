@@ -22,6 +22,7 @@
     "frontend:build": "pnpm --filter @gewis/sudosos-client build && pnpm --filter './frontend/**' build",
     "check:scripts": "node --test 'scripts/*.test.mjs'",
     "check:ledger": "node scripts/check-backend-issues.mjs",
+    "check:changed": "node scripts/check-changed.mjs",
     "check": "pnpm check:scripts && pnpm check:ledger && pnpm --filter './packages/*' --filter '!@gewis/sudosos-client' --filter './apps/*' --filter '@sudosos/e2e' typecheck && pnpm --filter './packages/*' --filter '!@gewis/sudosos-client' --filter './apps/*' --filter '@sudosos/e2e' lint && pnpm test:apps",
     "test:apps": "vitest run --coverage",
     "coverage:ratchet": "node scripts/coverage-ratchet.mjs coverage coverage-base",
