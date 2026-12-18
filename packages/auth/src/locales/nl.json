@@ -24,11 +24,9 @@
     "maintenanceBlocked": "SudoSOS is in onderhoud. Je account kan pas inloggen als het onderhoud voorbij is."
   },
   "ldap": {
-    "title": "Inloggen met je GEWIS-account",
-    "description": "Tijdens onderhoud log je met een GEWIS-account in met je accountnaam en wachtwoord.",
     "accountName": "GEWIS-accountnaam",
     "password": "Wachtwoord",
-    "submit": "Inloggen met GEWIS-account",
+    "submit": "Inloggen",
     "submitting": "Bezig met inloggen...",
     "invalidCredentials": "Ongeldige accountnaam of wachtwoord."
   },

@@ -24,11 +24,9 @@
     "maintenanceBlocked": "SudoSOS is in maintenance. Your account cannot sign in until maintenance is over."
   },
   "ldap": {
-    "title": "Sign in with your GEWIS account",
-    "description": "During maintenance, GEWIS accounts sign in with their account name and password.",
     "accountName": "GEWIS account name",
     "password": "Password",
-    "submit": "Sign in with GEWIS account",
+    "submit": "Sign in",
     "submitting": "Signing in...",
     "invalidCredentials": "Invalid account name or password."
   },

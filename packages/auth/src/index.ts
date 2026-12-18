@@ -43,7 +43,7 @@ export {
   type GewiswebSignInButtonProps,
 } from './components/GewiswebSignInButton';
 export { LocalLoginForm, type LocalLoginFormProps } from './components/LocalLoginForm';
-export { MaintenanceNotice } from './components/MaintenanceNotice';
+export { MaintenanceNotice, type MaintenanceNoticeProps } from './components/MaintenanceNotice';
 export { PasswordResetForm, type PasswordResetFormProps } from './components/PasswordResetForm';
 export { PasswordResetRequestForm } from './components/PasswordResetRequestForm';
 export { QrConfirmPanel, type QrConfirmPanelProps } from './components/QrConfirmPanel';

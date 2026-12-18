@@ -8,9 +8,13 @@ import { gewisLdapLoginSchema, type GewisLdapLoginInput } from '../schemas';
 
 export interface GewisLdapLoginFormProps {
   onSignedIn?: () => void;
+  submitVariant?: 'primary' | 'secondary';
 }
 
-export function GewisLdapLoginForm({ onSignedIn }: GewisLdapLoginFormProps) {
+export function GewisLdapLoginForm({
+  onSignedIn,
+  submitVariant = 'primary',
+}: GewisLdapLoginFormProps) {
   const t = useAuthTranslation();
   const login = useGewisLdapLogin();
   const {
@@ -25,18 +29,7 @@ export function GewisLdapLoginForm({ onSignedIn }: GewisLdapLoginFormProps) {
   const onSubmit = handleSubmit((values) => login.mutate({ body: values }, { onSuccess: onSignedIn }));
 
   return (
-    <form
-      aria-labelledby="ldap-login-title"
-      className="flex flex-col gap-4"
-      noValidate
-      onSubmit={onSubmit}
-    >
-      <div className="flex flex-col gap-1">
-        <h2 className="text-base font-semibold" id="ldap-login-title">
-          {t('ldap.title')}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t('ldap.description')}</p>
-      </div>
+    <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
       {login.error ? (
         <Alert variant="destructive">{t(loginErrorKey(login.error, 'ldap'))}</Alert>
       ) : null}
@@ -54,7 +47,13 @@ export function GewisLdapLoginForm({ onSignedIn }: GewisLdapLoginFormProps) {
       >
         <Input autoComplete="current-password" type="password" {...register('password')} />
       </FormField>
-      <Button className="w-full" disabled={login.isPending} type="submit" variant="outline">
+      <Button
+        className="w-full"
+        disabled={login.isPending}
+        size="lg"
+        type="submit"
+        variant={submitVariant}
+      >
         {login.isPending ? t('ldap.submitting') : t('ldap.submit')}
       </Button>
     </form>

@@ -1,17 +1,23 @@
-import { ApiError, MaintenanceModeError, TermsVersionChangedError } from '@sudosos/api';
-import { collectLeafKeys, diffLocaleKeys } from '@sudosos/i18n';
+import { ApiError, MaintenanceModeError, SudososApiProvider, TermsVersionChangedError } from '@sudosos/api';
+import { collectLeafKeys, createSudososI18n, diffLocaleKeys } from '@sudosos/i18n';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it, vi } from 'vitest';
 import {
   acceptTermsErrorKey,
+  authLocales,
   buildGewiswebLoginUrl,
   buildLoginRedirectUrl,
   clearGewiswebLogin,
   createNonce,
   CredentialHandoff,
+  GewisLdapLoginForm,
   gewisLdapLoginSchema,
   isStrongPassword,
   localLoginSchema,
   loginErrorKey,
+  MaintenanceNotice,
   passwordResetErrorKey,
   passwordResetRequestSchema,
   passwordResetSchema,
@@ -21,6 +27,7 @@ import {
   readGewiswebLogin,
   sanitizeNextPath,
   storeGewiswebLogin,
+  type GewisLdapLoginFormProps,
 } from './index';
 import en from './locales/en.json';
 import nl from './locales/nl.json';
@@ -234,5 +241,68 @@ describe('@sudosos/auth credential handoff', () => {
     expect(handoff.resetLink()).toEqual({ accountMail: 'a@b.nl', token: 'x' });
     handoff.clearResetLink();
     expect(handoff.resetLink()).toBeNull();
+  });
+});
+
+describe('@sudosos/auth GewisLdapLoginForm', () => {
+  async function renderLdapForm(
+    props: GewisLdapLoginFormProps = {},
+    locale: 'en' | 'nl' = 'en',
+  ): Promise<string> {
+    const i18n = createSudososI18n(authLocales);
+    if (locale !== 'en') {
+      await i18n.changeLanguage(locale);
+    }
+    return renderToStaticMarkup(
+      createElement(
+        SudososApiProvider,
+        null,
+        createElement(I18nextProvider, { i18n }, createElement(GewisLdapLoginForm, props)),
+      ),
+    );
+  }
+
+  it('renders fields and submit copy without internal heading or explainer lines', async () => {
+    const enHtml = await renderLdapForm({}, 'en');
+    expect(enHtml).toContain(en.ldap.accountName);
+    expect(enHtml).toContain(en.ldap.password);
+    expect(enHtml).toContain(en.ldap.submit);
+    expect(enHtml).not.toContain('<h2');
+    expect(enHtml).toContain('bg-primary');
+
+    const nlHtml = await renderLdapForm({ submitVariant: 'secondary' }, 'nl');
+    expect(nlHtml).toContain(nl.ldap.accountName);
+    expect(nlHtml).toContain(nl.ldap.password);
+    expect(nlHtml).toContain(nl.ldap.submit);
+    expect(nlHtml).not.toContain('<h2');
+    expect(nlHtml).toContain('bg-secondary');
+  });
+});
+
+describe('@sudosos/auth MaintenanceNotice', () => {
+  it('renders a rounded card by default and a full-width strip when layout is banner', () => {
+    const i18n = createSudososI18n(authLocales);
+    const cardHtml = renderToStaticMarkup(
+      createElement(I18nextProvider, { i18n }, createElement(MaintenanceNotice)),
+    );
+    expect(cardHtml).toContain(en.maintenance.title);
+    expect(cardHtml).toContain(en.maintenance.body);
+    expect(cardHtml).toContain('rounded-xl');
+
+    const bannerHtml = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(MaintenanceNotice, {
+          layout: 'banner',
+          containerClassName: 'max-w-none',
+        }),
+      ),
+    );
+    expect(bannerHtml).toContain(en.maintenance.title);
+    expect(bannerHtml).toContain(en.maintenance.body);
+    expect(bannerHtml).toContain('border-b');
+    expect(bannerHtml).toContain('max-w-none');
+    expect(bannerHtml).not.toContain('rounded-xl');
   });
 });
