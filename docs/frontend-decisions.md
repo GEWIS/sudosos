@@ -20,6 +20,12 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **ToS status.** A token without a known ToS status counts as not accepted; the backend rejects it anyway. In a login or refresh response, the top-level `acceptedToS` is authoritative, because the backend never sets `user.acceptedToS` (`session-state.ts`).
 - **`active: false` users** get the signed-in app: they may sign in and read their history (`session-state.ts`).
 
+## RBAC (`packages/api`)
+
+- **Attributes are a field allowlist.** `can()` answers one field at a time: an entry whose `attributes` list is explicit authorizes only those fields, `["*"]` authorizes any field, and an entry without attributes only answers field-agnostic checks (`rbac.ts`). Production data relies on this: `Point of Sale` reads `User` without `email` because its `get all User` row simply does not list it.
+- **No implicit `all` on the request side.** The backend's `RoleManager.can()` adds `all` to the requested relations before querying; the client does not. A caller names every relation it accepts, while a granted `all` (or `*`) satisfies any of them (`rbac.ts`).
+- **Role names carry no semantics.** `flattenPermissions` discards role identity and flattens `rolesWithPermissions` into `(action, relation, resource, attributes)` entries, so UI code must never branch on a role name such as `SudoSOS - Admin`; roles without permissions flatten to nothing (`session-state.ts`).
+
 ## Terms of Service (`packages/api`, `packages/auth`)
 
 - **Accepting** updates the database and returns no token. The refresh afterwards updates the claims (`TermsOfServiceGate.tsx`, `domains/auth.ts`).

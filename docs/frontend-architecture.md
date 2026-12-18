@@ -176,7 +176,7 @@ Later, outside these waves: putting all admin access behind Keycloak, see [admin
 | Domain | Slice | User jobs | Backend controllers |
 |---|---|---|---|
 | People & Access | `backoffice/users` | User & organ directory, create/edit/deactivate accounts, inspect balance/ledger, waive fines, manage voucher groups. | `user`, `balance`, `debtor` (waive), `voucher-group` |
-| People & Access | `backoffice/access-control` | Manage roles, permission matrix (`action:relation:resource:attr`), and role assignments. | `rbac` |
+| People & Access | `backoffice/access-control` | Manage roles, permission matrix (`action:relation:resource:attr`; `attributes` is a field allowlist, actions include non-CRUD verbs, and `SudoSOS - *` roles are DB-only — see [backend-nuance-audit §4](./backend-nuance-audit.md#4-production-role--permission-shape)), and role assignments. | `rbac` |
 | Catalog & Tills | `backoffice/catalog` | Products & immutable revisions, product categories, VAT groups, product images, containers & container owners (sellers). | `product`, `product-category`, `container`, `simple-file`, `vat-group` (read) |
 | Catalog & Tills | `backoffice/points-of-sale` | POS CRUD, immutable revisions, container assignment, auth mode, container sales summaries. | `point-of-sale`, `transaction-summary` |
 | Money In | `backoffice/invoices` | Eligible transaction discovery, create/edit/cancel invoices, printable HTML view (Stop 13, no PDF service). | `invoice` |
@@ -201,7 +201,7 @@ Do **not** create 19+ GitHub Issues in `GEWIS/sudosos`. Instead:
 
 #### Stage A: Two-Agent Domain Spec PR (~5 min human review)
 1. Contributor claims a `Backlog` Draft card and moves it to `Spec in Review`.
-2. **Pass 1 (Spec Author):** Agent reads four backend sources (never `frontend/`): `backend/docs/content/general/`, entity/service module JSDoc & validators, `git log`/linked issues, and `docs/backend-nuance-audit.md` + `backend/src/index.ts` + `default-roles.ts`. It drafts `specs/<app>/<slice>.md` using `specs/SLICE_TEMPLATE.md`, including the mandatory **Auth Surface & Account-State Eligibility** table.
+2. **Pass 1 (Spec Author):** Agent reads four backend sources (never `frontend/`): `backend/docs/content/general/`, entity/service module JSDoc & validators, `git log`/linked issues, and `docs/backend-nuance-audit.md` + `backend/src/index.ts` + `default-roles.ts` + the live `role`/`permission` tables (GEWIS-managed roles are DB-only, see [backend-nuance-audit §4](./backend-nuance-audit.md#4-production-role--permission-shape)). It drafts `specs/<app>/<slice>.md` using `specs/SLICE_TEMPLATE.md`, including the mandatory **Auth Surface & Account-State Eligibility** table.
 3. **Pass 2 (Fresh-Context Nuance Auditor subagent):** Spawn a separate read-only subagent with zero prior chat history using `docs/nuance-auditor-prompt.md` to attack the draft across all 6 backend layers (`index.ts`, policies/relations, async validators, RBAC defaults, services/entities, subscribers/client-only rules). Fold every `file:line` finding into the spec and surface 3-5 pointed **Maintainer Nuance Questions**.
 4. Contributor opens a small docs PR against `next`. A maintainer answers the 3-5 nuance questions and merges (backporting any issue-only or code-only nuance into `backend/docs/content/general/`).
 5. Card moves to `Ready`.
