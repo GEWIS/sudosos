@@ -13,7 +13,7 @@ import {
   Topbar,
 } from './AppShell';
 import { Badge } from './Badge';
-import { BeerMugMark, GewisCrest, PosWaveBackdrop } from './BrandMarks';
+import { BackofficeBeerMugMark, BeerMugMark, GewisCrest, PosWaveBackdrop } from './BrandMarks';
 import { Button } from './Button';
 import { Card, CardContent, CardHeader } from './Card';
 import { Money } from './Money';
@@ -96,11 +96,67 @@ export const WalletShell: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('banner')).toHaveTextContent('SudoSOS');
+    await expect(canvas.getByRole('banner').firstElementChild).toHaveClass('max-w-7xl');
     await expect(canvas.getByRole('contentinfo')).toHaveTextContent('GEWIS');
+    await expect(canvas.getByRole('contentinfo').firstElementChild).toHaveClass('max-w-7xl');
     await expect(canvas.getByRole('link', { name: 'Home' })).toHaveAttribute(
       'aria-current',
       'page',
     );
+  },
+};
+
+export const FullWidthBackofficeTopbar: Story = {
+  globals: { viewport: { value: 'desktop' } },
+  render: () => (
+    <div className="flex min-h-[28rem] flex-col overflow-hidden rounded-2xl border border-border bg-background">
+      <Topbar
+        brand={<BrandLockup label="SudoSOS Backoffice" />}
+        className="static"
+        containerClassName="max-w-none"
+        utilities={
+          <Button size="sm" variant="secondary">
+            Sign out
+          </Button>
+        }
+      />
+      <div className="flex flex-1">
+        <Sidebar header={<SectionLabel>Backoffice</SectionLabel>}>
+          <SidebarGroup title="People & Access">
+            <SidebarItem active href="#users">
+              Users
+            </SidebarItem>
+          </SidebarGroup>
+        </Sidebar>
+        <main className="flex-1 p-6">
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Backoffice</h1>
+        </main>
+      </div>
+      <AppFooter
+        containerClassName="max-w-none"
+        links={[
+          <a key="contact" className="hover:text-foreground" href="#contact">
+            Contact
+          </a>,
+        ]}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const header = canvas.getByRole('banner');
+    const footer = canvas.getByRole('contentinfo');
+    const headerInner = header.querySelector<HTMLElement>(':scope > div')!;
+    const footerInner = footer.querySelector<HTMLElement>(':scope > div')!;
+
+    await expect(header).toHaveTextContent('SudoSOS Backoffice');
+    await expect(headerInner).toHaveClass('max-w-none');
+    await expect(headerInner).not.toHaveClass('max-w-7xl');
+    await expect(getComputedStyle(headerInner).maxWidth).toBe('none');
+
+    await expect(footerInner).toHaveClass('max-w-none');
+    await expect(footerInner).not.toHaveClass('max-w-7xl');
+    await expect(getComputedStyle(footerInner).maxWidth).toBe('none');
   },
 };
 
@@ -219,8 +275,10 @@ export const BrandMarks: Story = {
         <div className="flex items-center gap-3">
           <BeerMugMark className="size-12" data-testid="beer-mug" />
           <BeerMugMark className="size-12" data-testid="beer-mug-gray" grayscale />
+          <BackofficeBeerMugMark className="size-12" data-testid="backoffice-beer-mug" />
+          <BackofficeBeerMugMark className="size-12" data-testid="backoffice-beer-mug-gray" grayscale />
         </div>
-        <span className="text-xs font-semibold">BeerMugMark</span>
+        <span className="text-xs font-semibold">BeerMugMark / BackofficeBeerMugMark</span>
       </div>
       <div className="relative flex flex-col items-center justify-end overflow-hidden rounded-2xl border border-border bg-card p-6 text-card-foreground">
         <PosWaveBackdrop
@@ -236,6 +294,8 @@ export const BrandMarks: Story = {
     await expect(canvas.getByTestId('gewis-crest')).toBeVisible();
     await expect(canvas.getByTestId('beer-mug')).toBeVisible();
     await expect(canvas.getByTestId('beer-mug-gray')).toHaveClass('grayscale');
+    await expect(canvas.getByTestId('backoffice-beer-mug')).toBeVisible();
+    await expect(canvas.getByTestId('backoffice-beer-mug-gray')).toHaveClass('grayscale');
     await expect(canvas.getByTestId('pos-wave')).toBeVisible();
   },
 };

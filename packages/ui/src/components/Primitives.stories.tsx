@@ -85,12 +85,15 @@ export const Alerts: Story = {
       <Alert title="Check the till" variant="warning">
         Only confirm if you are standing at this till.
       </Alert>
+      <Alert layout="banner" title="Maintenance" variant="warning">
+        Only administrators can sign in until maintenance is over.
+      </Alert>
       <Alert variant="destructive">Invalid email or password.</Alert>
     </div>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('alert')).toHaveTextContent('Invalid email or password.');
-    await expect(canvas.getAllByRole('status')).toHaveLength(3);
+    await expect(canvas.getAllByRole('status')).toHaveLength(4);
   },
 };
