@@ -418,7 +418,10 @@ function BannerFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent closeLabel={t('operations.banners.form.cancel')}>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        closeLabel={t('operations.banners.form.cancel')}
+      >
         <DialogHeader>
           <DialogTitle>
             {banner
