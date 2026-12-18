@@ -14,6 +14,7 @@
 > - **Hard quarantine:** Never read, copy, or import anything under legacy `frontend/` when working on `apps/`, `packages/`, or `specs/`.
 > - **Branching on `next`:** Branch feature work from `next` (not `develop`) and target PRs at `next`.
 > - **Verification:** Run `pnpm check` (typecheck + lint + unit + Storybook a11y), `pnpm build:apps`, and `pnpm verify` (isolated `NODE_ENV=test` RBAC + Scenario CLI + Playwright).
+> - **Agent tooling (any agent):** Skills live in [`.agents/skills/`](./.agents/skills/) in the open `SKILL.md` format: `pr-feedback` and `nuance-audit`. Before you finish a turn that changed code, run `pnpm check:changed`, which runs `pnpm check` only when your changes need it. Tool-specific adapters such as `.claude/` only point at these files.
 > - **Coordination board:** [SudoSOS v2](https://github.com/orgs/GEWIS/projects/14) (Draft cards, zero issue spam).
 > - **No AI Contribution Policy on `next`:** For PRs targeting `next`, agents write the PR description, PR comments and review replies themselves. Remove the AI Contribution Policy item from the PR checklist. This overrides the [AI Contribution Policy](#ai-contribution-policy) section and the reviewer-reply rules under [Handling PR Feedback](#handling-pr-feedback) below. PRs targeting `develop` still follow them, and Copilot threads are still resolved without a reply.
 
@@ -63,29 +64,19 @@ SudoSOS follows the [AI Contribution Policy](./AI_POLICY.md): AI may write code 
   - ❌ `chore: remove deprecated non-PoS token endpoints`
   - ✅ `Remove deprecated non-PoS token endpoints`
 - **Do not reply to Copilot review comments** — they are automated feedback. Address findings by fixing code. Only reply to human reviewers.
-- **Resolving Copilot threads**: **Always resolve every Copilot thread after triage** — addressed, hallucination, or skipped nitpick. Copilot is automated noise; we never reply to it, so an open thread communicates nothing and just clutters the review. Resolve via the GitHub GraphQL API — never via `add_reply_to_pull_request_comment`. Use:
-  ```bash
-  gh api graphql -f query='mutation { resolveReviewThread(input: { threadId: "<THREAD_NODE_ID>" }) { thread { isResolved } } }'
-  ```
-  Thread node IDs (e.g. `PRRT_kwDOJ75ivs50YLQG`) come from `get_review_comments` — the `ID` field on each `reviewThread`.
+- **Resolving Copilot threads**: **Always resolve every Copilot thread after triage** — addressed, hallucination, or skipped nitpick. Copilot is automated noise; we never reply to it, so an open thread communicates nothing and just clutters the review. The [`pr-feedback` skill](./.agents/skills/pr-feedback/SKILL.md) has the `gh` commands to list thread node IDs and resolve them.
 - **PR template checklist**: Check each item `[x]` if completed or not applicable. Leave `[ ]` only if it genuinely still needs work. **Exception:** never check the **AI Contribution Policy** item, the contributor checks it themselves (see [AI Contribution Policy](#ai-contribution-policy)).
   - For docs-only PRs: the Test Coverage, Documentation, and Database Changes items can be `[x]` (no new tests needed, docs are the change, no DB migration).
 
 ### Handling PR Feedback
 
-When asked to "go over PR feedback" or "handle PR comments":
+When asked to "go over PR feedback" or "handle PR comments", follow the [`pr-feedback` skill](./.agents/skills/pr-feedback/SKILL.md) (load it as a skill if your agent supports `SKILL.md`, or read the file). It uses only `git` and the `gh` CLI. In short:
 
-1. **Switch to the branch and pull** — `git switch <branch> && git pull` so you have the latest remote state.
-2. **Read all review comments** via GitHub MCP (`pull_request_read` with `get_review_comments`).
-3. **Triage each comment critically** — Copilot can hallucinate or give bad advice. For each comment decide:
-   - **Valid & useful** → apply the fix.
-   - **Wrong / hallucinating** → ignore (do not reply to Copilot).
-   - **Nitpick but correct** → apply if trivial, skip if noisy.
-   - **Out of scope** → skip (pre-existing patterns unrelated to this PR).
-4. **Apply fixes into the correct original commits** — do NOT create a new `fix: apply PR review feedback` commit. Instead, amend the commit where the issue was introduced. A PR should read as a clean story; review feedback is rewriting that story, not appending errata. See [Commit history philosophy](#commit-history-philosophy) below.
-5. **Verify**: `pnpm backend:lint && pnpm --filter sudosos-backend exec tsc --noEmit` (backend) or `pnpm frontend:lint && pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend).
-6. **Force-push** with `--force-with-lease` to the remote branch.
-7. **Resolve every Copilot thread** via `gh api graphql` (`resolveReviewThread` mutation) — addressed, hallucinated, or skipped. Do **not** use `add_reply_to_pull_request_comment` for Copilot threads — resolve only, no reply. Do **not** reply to human reviewer comments either: list for the user which comments were addressed and how, so they can reply in their own words (see [AI Contribution Policy](#ai-contribution-policy)). The maintainer resolves their own threads.
+1. Sync the branch, then read every review thread, review summary and PR comment.
+2. Triage each comment critically: Copilot can hallucinate. Fix what is valid, skip what is wrong, noisy or out of scope.
+3. Fold each fix into the commit that introduced the problem. Never add a `fix: apply PR review feedback` commit. See [Commit history philosophy](#commit-history-philosophy).
+4. Verify the area you touched, then `git push --force-with-lease`.
+5. Resolve every Copilot thread without replying. Leave human threads to the reviewer. On `develop`, do not reply to humans: list for the user which comments you addressed and how, so they can reply in their own words (see [AI Contribution Policy](#ai-contribution-policy)). On `next`, you may reply yourself.
 
 ---
 
