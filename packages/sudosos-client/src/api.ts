@@ -24303,7 +24303,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @summary Get a list of all users
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
-         * @param {string} [search] Filter based on first name, last name, nickname &amp; email
+         * @param {string} [search] Filter based on first name, last name, nickname, email &amp; GEWIS member ID
          * @param {boolean} [active] Filter based if the user is active
          * @param {boolean} [ofAge] Filter based if the user is 18+
          * @param {boolean} [deleted] Filter based on whether the user is soft-deleted (defaults to false)
@@ -26076,7 +26076,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @summary Get a list of all users
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
-         * @param {string} [search] Filter based on first name, last name, nickname &amp; email
+         * @param {string} [search] Filter based on first name, last name, nickname, email &amp; GEWIS member ID
          * @param {boolean} [active] Filter based if the user is active
          * @param {boolean} [ofAge] Filter based if the user is 18+
          * @param {boolean} [deleted] Filter based on whether the user is soft-deleted (defaults to false)
@@ -27163,7 +27163,7 @@ export interface UsersApiGetAllUsersRequest {
     readonly skip?: number
 
     /**
-     * Filter based on first name, last name, nickname &amp; email
+     * Filter based on first name, last name, nickname, email &amp; GEWIS member ID
      * @type {string}
      * @memberof UsersApiGetAllUsers
      */
