@@ -107,7 +107,7 @@ export function OrganMembersTab({
 
   return (
     <Card className="overflow-hidden">
-      <CardHeader className="border-b border-border/60">
+      <CardHeader className="border-b border-border/60 py-4">
         <CardTitle>{t('users.members.title')}</CardTitle>
         <CardDescription>{t('users.members.syncNote')}</CardDescription>
       </CardHeader>
@@ -151,7 +151,7 @@ export function OrganMembersTab({
         )}
       </CardContent>
       {data && (records.length > 0 || page > 1) ? (
-        <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 py-4">
+        <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 py-3">
           <p className="text-sm tabular-nums text-muted-foreground">
             {t('users.table.pageSummary', { page, totalPages, count: totalCount })}
           </p>
