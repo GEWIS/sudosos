@@ -97,7 +97,8 @@ export class BackofficeDriver {
     });
   }
 
-  public dialog(name: string | RegExp) {
+  public dialog(name?: string | RegExp) {
+    if (name === undefined) return this.page.getByRole('dialog');
     return this.page.getByRole('dialog', { name, exact: typeof name === 'string' });
   }
 

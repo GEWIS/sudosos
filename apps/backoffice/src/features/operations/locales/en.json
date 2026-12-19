@@ -1,18 +1,13 @@
 {
   "banners": {
     "title": "Banners",
-    "eyebrow": "Operations",
-    "subtitle": "Manage POS login-screen banners.",
+    "nav": "Banners",
     "refreshing": "Refreshing banners...",
     "retry": "Retry",
-    "tosTitle": "Terms of Service",
     "noAccessTitle": "No access to banners",
     "noAccess": "Your account does not have permission to view banners.",
     "permissionWarning": "Your account may not have permission to manage banners.",
     "new": "New banner",
-    "signOut": "Sign out",
-    "loginTitle": "Sign in to manage banners",
-    "loginHint": "Local preview: sign in with an administrator account, for example admin@sudosos.nl / admin after pnpm bootstrap.",
     "filters": {
       "active": "Active",
       "expired": "Expired",
@@ -31,8 +26,7 @@
       "dates": "Dates",
       "dateStatus": "Date status",
       "actions": "Actions",
-      "empty": "No banners match these filters.",
-      "loading": "Loading banners..."
+      "empty": "No banners match these filters."
     },
     "badges": {
       "active": "Active",
@@ -56,8 +50,7 @@
       "posHelp": "A banner appears in the POS only when it is active, within its start/end window, and has an image.",
       "save": "Save",
       "saving": "Saving...",
-      "cancel": "Cancel",
-      "uploadFailed": "Banner saved, but the image upload failed: {{reason}}"
+      "cancel": "Cancel"
     },
     "actions": {
       "edit": "Edit",
@@ -71,8 +64,7 @@
       "close": "Close"
     },
     "errors": {
-      "load": "Could not load banners.",
-      "server": "Request failed."
+      "load": "Could not load banners."
     }
   }
 }

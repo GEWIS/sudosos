@@ -222,6 +222,18 @@ export function parseBannerListSearch(raw: Record<string, unknown>): BannerListS
   };
 }
 
+export function toBannerSearchParams(
+  search: BannerListSearch,
+): Record<string, string | undefined> {
+  return {
+    active: search.active === undefined ? undefined : String(search.active),
+    expired: search.expired === undefined ? undefined : String(search.expired),
+    order: search.order === 'DESC' ? undefined : search.order,
+    take: search.take === DEFAULT_BANNER_TAKE ? undefined : String(search.take),
+    skip: search.skip === 0 ? undefined : String(search.skip),
+  };
+}
+
 export function toBannerListParams(search: BannerListSearch): BannerListParams {
   return {
     take: search.take,

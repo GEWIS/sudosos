@@ -3,10 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { AppShellDriver } from '../../drivers/app-drivers';
-import { BackofficeDriver } from '../../drivers/backoffice-drivers';
+import { BackofficeOperationsDriver } from '../../drivers/backoffice-operations-driver';
 import { solidPng } from '../../fixtures/png';
-import { getVerifyEnv, scenario } from '../../fixtures/scenario';
+import { getVerifyEnv, loginLocalViaApi, scenario } from '../../fixtures/scenario';
 
 const VALID_IMAGE = solidPng(1024, 128, [210, 35, 55]);
 const WRONG_ASPECT_IMAGE = solidPng(1000, 100, [30, 120, 210]);
@@ -67,11 +66,10 @@ test.describe('backoffice/operations banners', () => {
     await IMAGE_ROUTE_FIXTURE(page);
   });
 
-  test('S1: browses, filters, sorts and pages banners with URL state', async ({ page }) => {
+  test('S1: An administrator browses, filters and sorts banners and keeps the view in the URL', async ({ page }) => {
     const prefix = 'E2E S1 ';
     const admin = await arrangeAdmin('e2e-s1-admin@sudosos.test');
-    const driver = new BackofficeDriver(page);
-    const shell = new AppShellDriver(page);
+    const driver = new BackofficeOperationsDriver(page);
     await scenario.cleanupBanners(prefix);
     await scenario.arrangeBanners({ prefix, extra: 30 });
     try {
@@ -88,10 +86,10 @@ test.describe('backoffice/operations banners', () => {
       await expect(future.getByText('Scheduled', { exact: true })).toBeVisible();
       await current.getByRole('button', { name: `Enlarge ${prefix}current` }).click();
       await expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
-      await shell.saveProofScreenshot('backoffice-operations-s1-enlarged.png');
+      await driver.saveProofScreenshot('backoffice-operations-s1-enlarged.png');
       await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await shell.saveProofScreenshot('backoffice-operations-s1-loaded.png');
+      await driver.saveProofScreenshot('backoffice-operations-s1-loaded.png');
 
       const requests: string[] = [];
       page.on('request', (request) => {
@@ -109,20 +107,20 @@ test.describe('backoffice/operations banners', () => {
       await expect(driver.row(`${prefix}current`)).toBeVisible();
       await page.unroute('**/api/v1/banners?**');
 
-      await page.getByLabel('Active').selectOption('true');
+      await driver.selectOption(driver.activeFilter(), 'Yes');
       await expect.poll(() => driver.searchParam('active')).toBe('true');
       await expect(driver.row(`${prefix}current`)).toBeVisible();
       await expect(driver.row(`${prefix}future`)).toHaveCount(0);
       expect(requests.some((search) => search.includes('active=true'))).toBe(true);
 
-      await page.getByLabel('Expired').selectOption('true');
+      await driver.selectOption(driver.expiredFilter(), 'Yes');
       await expect.poll(() => driver.searchParam('expired')).toBe('true');
       await expect(driver.row(`${prefix}expired`)).toBeVisible();
       await expect(driver.row(`${prefix}current`)).toHaveCount(0);
 
-      await page.getByLabel('Expired').selectOption('any');
-      await page.getByLabel('Active').selectOption('any');
-      await page.getByLabel('Order').selectOption('ASC');
+      await driver.selectOption(driver.expiredFilter(), 'Any');
+      await driver.selectOption(driver.activeFilter(), 'Any');
+      await driver.selectOption(driver.orderFilter(), 'Oldest first');
       await expect.poll(() => driver.searchParam('order')).toBe('ASC');
       await expect(driver.row(`${prefix}extra 30`)).toBeVisible();
       expect(requests.some((search) => search.includes('order=ASC'))).toBe(true);
@@ -136,7 +134,7 @@ test.describe('backoffice/operations banners', () => {
       expect(driver.searchParam('order')).toBe('ASC');
       await expect(driver.row(`${prefix}extra 01`)).toBeVisible();
       await page.goBack();
-      await expect.poll(() => driver.searchParam('skip')).toBe('0');
+      await expect.poll(() => driver.searchParam('skip')).toBeNull();
       expect(driver.searchParam('order')).toBe('ASC');
       await expect(driver.row(`${prefix}extra 30`)).toBeVisible();
     } finally {
@@ -144,10 +142,10 @@ test.describe('backoffice/operations banners', () => {
     }
   });
 
-  test('S2: creates a banner and sees it in place', async ({ page }) => {
+  test('S2: An administrator creates a banner and sees it in place', async ({ page }) => {
     const prefix = 'E2E S2 ';
     const admin = await arrangeAdmin('e2e-s2-admin@sudosos.test');
-    const driver = new BackofficeDriver(page);
+    const driver = new BackofficeOperationsDriver(page);
     await scenario.cleanupBanners(prefix);
     const name = `${prefix}created`;
     const now = Date.now();
@@ -186,10 +184,10 @@ test.describe('backoffice/operations banners', () => {
     }
   });
 
-  test('S3: rejects invalid banner input without losing entered values', async ({ page }) => {
+  test('S3: Invalid banner input is rejected without losing what was entered', async ({ page }) => {
     const prefix = 'E2E S3 ';
     const admin = await arrangeAdmin('e2e-s3-admin@sudosos.test');
-    const driver = new BackofficeDriver(page);
+    const driver = new BackofficeOperationsDriver(page);
     const name = `${prefix}input`;
     const posts: string[] = [];
     page.on('request', (request) => {
@@ -255,10 +253,10 @@ test.describe('backoffice/operations banners', () => {
     }
   });
 
-  test('S4: edits banners and requires a future end date for expired banners', async ({ page }) => {
+  test('S4: An administrator edits a banner; an expired banner needs a future end date', async ({ page }) => {
     const prefix = 'E2E S4 ';
     const admin = await arrangeAdmin('e2e-s4-admin@sudosos.test');
-    const driver = new BackofficeDriver(page);
+    const driver = new BackofficeOperationsDriver(page);
     await scenario.cleanupBanners(prefix);
     const arranged = await scenario.arrangeBanners({ prefix });
     const current = arranged.banners.find((banner) => banner.name === `${prefix}current`)!;
@@ -310,11 +308,10 @@ test.describe('backoffice/operations banners', () => {
     }
   });
 
-  test('S5: uploads valid images, rejects invalid ones and surfaces server reasons', async ({ page }) => {
+  test('S5: An administrator uploads a valid image and invalid uploads are rejected with reasons', async ({ page }) => {
     const prefix = 'E2E S5 ';
     const admin = await arrangeAdmin('e2e-s5-admin@sudosos.test');
-    const driver = new BackofficeDriver(page);
-    const shell = new AppShellDriver(page);
+    const driver = new BackofficeOperationsDriver(page);
     await scenario.cleanupBanners(prefix);
     const arranged = await scenario.arrangeBanners({ prefix });
     const target = arranged.banners.find((banner) => banner.name === `${prefix}future`)!;
@@ -346,7 +343,7 @@ test.describe('backoffice/operations banners', () => {
       expect(refreshed.banners[0]!.imageExists).toBe(true);
       const firstImage = refreshed.banners[0]!.image!;
       await expect(row.locator('img')).toHaveJSProperty('naturalWidth', 1024);
-      await shell.saveProofScreenshot('backoffice-operations-s5-image.png');
+      await driver.saveProofScreenshot('backoffice-operations-s5-image.png');
 
       await row.getByRole('button', { name: 'Edit' }).click();
       await driver.dialog().locator('#banner-image').setInputFiles(wrongAspectFile);
@@ -378,10 +375,10 @@ test.describe('backoffice/operations banners', () => {
     }
   });
 
-  test('S6: deletes a banner and removes its image file', async ({ page }) => {
+  test('S6: An administrator deletes a banner and its image is removed', async ({ page }) => {
     const prefix = 'E2E S6 ';
     const admin = await arrangeAdmin('e2e-s6-admin@sudosos.test');
-    const driver = new BackofficeDriver(page);
+    const driver = new BackofficeOperationsDriver(page);
     await scenario.cleanupBanners(prefix);
     const arranged = await scenario.arrangeBanners({ prefix });
     const current = arranged.banners.find((banner) => banner.name === `${prefix}current`)!;
@@ -412,7 +409,7 @@ test.describe('backoffice/operations banners', () => {
     }
   });
 
-  test('S7: a non-admin cannot open banners or call the API', async ({ page }) => {
+  test('S7: A non-admin cannot open banners or call the API', async ({ page }) => {
     const prefix = 'E2E S7 ';
     const user = await scenario.arrangeUser({
       email: 'e2e-s7-user@sudosos.test',
@@ -421,18 +418,29 @@ test.describe('backoffice/operations banners', () => {
       type: 'LOCAL_USER',
       password: 'user-pass',
     });
-    const driver = new BackofficeDriver(page);
+    await scenario.arrangeCustomRole({
+      email: user.user.email,
+      roleName: 'E2E Invoice Viewer',
+      permissions: ['get:all:Invoice:*'],
+    });
+    const driver = new BackofficeOperationsDriver(page);
     await scenario.cleanupBanners(prefix);
     const arranged = await scenario.arrangeBanners({ prefix });
     const banner = arranged.banners[0]!;
     try {
+      const token = await driver.signInAs(
+        user.credentials.email,
+        user.credentials.password,
+        '/backoffice',
+      );
+      await expect(driver.heading('Backoffice', { level: 1 })).toBeVisible();
+      await expect(
+        driver.sidebarNav().getByRole('link', { name: 'Banners', exact: true }),
+      ).toHaveCount(0);
       await driver.openBanners();
-      await driver.login(user.credentials.email, user.credentials.password);
       await expect(page.getByText('No access to banners')).toBeVisible();
       await expect(page.getByRole('button', { name: 'New banner' })).toHaveCount(0);
       await expect(page.getByRole('heading', { name: 'Banners', exact: true })).toHaveCount(0);
-
-      const token = await storedToken(page);
       expect((await api('/banners', token)).status).toBe(403);
       const body = JSON.stringify({
         name: 'Forbidden',
@@ -462,7 +470,7 @@ test.describe('backoffice/operations banners', () => {
     }
   });
 
-  test('S8: maintenance blocks ordinary sessions while an override admin can manage banners', async ({ page }) => {
+  test('S8: Maintenance blocks ordinary sessions while an override administrator can manage banners', async ({ page }) => {
     const prefix = 'E2E S8 ';
     const admin = await arrangeAdmin('e2e-s8-admin@sudosos.test');
     const viewer = await scenario.arrangeUser({
@@ -471,30 +479,35 @@ test.describe('backoffice/operations banners', () => {
       lastName: 'Viewer',
       type: 'LOCAL_USER',
       password: 'viewer-pass',
-      grantBannerRead: true,
     });
-    const driver = new BackofficeDriver(page);
+    await scenario.arrangeCustomRole({
+      email: viewer.user.email,
+      roleName: 'E2E Banner Viewer',
+      permissions: ['get:all:Banner:*'],
+    });
+    const driver = new BackofficeOperationsDriver(page);
     await scenario.cleanupBanners(prefix);
     await scenario.arrangeBanners({ prefix });
     try {
-      await driver.openBanners();
-      await driver.login(viewer.credentials.email, viewer.credentials.password);
-      await expect(page.getByRole('heading', { name: 'Banners', exact: true })).toBeVisible();
+      await driver.loginToBanners(viewer.credentials.email, viewer.credentials.password);
       const viewerToken = await storedToken(page);
 
       await scenario.setMaintenance(true);
       await page.reload();
-      await expect(page.getByText('SudoSOS is in maintenance')).toBeVisible();
+      await expect(page.getByText(/SudoSOS is in maintenance/)).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Banners', exact: true })).toHaveCount(0);
       expect(await storedToken(page)).toBe(viewerToken);
       expect((await api('/banners', viewerToken)).status).toBe(503);
       expect((await api('/ping', viewerToken, { headers: {} })).status).toBe(200);
 
-      await page.getByRole('button', { name: 'Sign out' }).click();
-      await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
-      await driver.login(admin.credentials.email, admin.credentials.password);
+      await driver.signOut();
+      await expect(driver.heading('Sign in to Backoffice', { level: 1 })).toBeVisible();
+      const adminAuth = await loginLocalViaApi(admin.credentials.email, admin.credentials.password);
+      await driver.open('/backoffice/login');
+      await driver.storeToken(adminAuth.token);
+      await driver.openBanners();
       await expect(page.getByRole('heading', { name: 'Banners', exact: true })).toBeVisible();
-      await expect(page.getByText('SudoSOS is in maintenance')).toBeVisible();
+      await expect(page.getByText(/SudoSOS is in maintenance/)).toBeVisible();
       await expect(driver.row(`${prefix}current`)).toBeVisible();
 
       await driver.row(`${prefix}current`).getByRole('button', { name: 'Edit' }).click();

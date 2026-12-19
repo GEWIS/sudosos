@@ -1,18 +1,13 @@
 {
   "banners": {
     "title": "Banners",
-    "eyebrow": "Operations",
-    "subtitle": "Beheer banners op het POS-inlogscherm.",
+    "nav": "Banners",
     "refreshing": "Banners verversen...",
     "retry": "Opnieuw proberen",
-    "tosTitle": "Gebruiksvoorwaarden",
     "noAccessTitle": "Geen toegang tot banners",
     "noAccess": "Je account heeft geen rechten om banners te bekijken.",
     "permissionWarning": "Je account heeft mogelijk geen rechten om banners te beheren.",
     "new": "Nieuwe banner",
-    "signOut": "Uitloggen",
-    "loginTitle": "Log in om banners te beheren",
-    "loginHint": "Lokale preview: log in met een beheerdersaccount, bijvoorbeeld admin@sudosos.nl / admin na pnpm bootstrap.",
     "filters": {
       "active": "Actief",
       "expired": "Verlopen",
@@ -31,8 +26,7 @@
       "dates": "Datums",
       "dateStatus": "Datumstatus",
       "actions": "Acties",
-      "empty": "Geen banners voor deze filters.",
-      "loading": "Banners laden..."
+      "empty": "Geen banners voor deze filters."
     },
     "badges": {
       "active": "Actief",
@@ -56,8 +50,7 @@
       "posHelp": "Een banner verschijnt alleen in de POS als deze actief is, binnen het start/eind-venster valt en een afbeelding heeft.",
       "save": "Opslaan",
       "saving": "Opslaan...",
-      "cancel": "Annuleren",
-      "uploadFailed": "Banner opgeslagen, maar het uploaden van de afbeelding mislukte: {{reason}}"
+      "cancel": "Annuleren"
     },
     "actions": {
       "edit": "Bewerken",
@@ -71,8 +64,7 @@
       "close": "Sluiten"
     },
     "errors": {
-      "load": "Banners konden niet worden geladen.",
-      "server": "Verzoek mislukt."
+      "load": "Banners konden niet worden geladen."
     }
   }
 }

@@ -190,6 +190,29 @@ export interface ArrangedSharedOrganSaleResult {
   priceCents: number;
 }
 
+export interface BannerFixture {
+  id: number;
+  name: string;
+  image: string | null;
+  duration: number;
+  active: boolean;
+  startDate: string;
+  endDate: string;
+  imageExists: boolean;
+}
+
+export interface ArrangedBannersResult {
+  ok: true;
+  prefix: string;
+  banners: BannerFixture[];
+}
+
+export interface InspectedBannersResult {
+  ok: true;
+  banners: BannerFixture[];
+  imageCount: number;
+}
+
 export const scenario = {
   reset() {
     return runScenario<{ ok: true; seededUsers: number }>(['reset']);
@@ -379,6 +402,35 @@ export const scenario = {
     const args = ['verify-balances'];
     if (userId !== undefined) args.push('--user-id', String(userId));
     return runScenario<BalanceVerificationResult>(args);
+  },
+
+  arrangeBanners(params: { prefix?: string; extra?: number; adminEmail?: string } = {}) {
+    const args = ['arrange-banners'];
+    if (params.prefix) args.push('--prefix', params.prefix);
+    if (params.extra !== undefined) args.push('--extra', String(params.extra));
+    if (params.adminEmail) args.push('--admin-email', params.adminEmail);
+    return runScenario<ArrangedBannersResult>(args);
+  },
+
+  inspectBanners(params: { name?: string; prefix?: string } = {}) {
+    const args = ['inspect-banners'];
+    if (params.name !== undefined) args.push('--name', params.name);
+    if (params.prefix !== undefined) args.push('--prefix', params.prefix);
+    return runScenario<InspectedBannersResult>(args);
+  },
+
+  inspectBannerFile(filename: string) {
+    return runScenario<{ ok: true; filename: string; exists: boolean }>([
+      'inspect-banner-file',
+      '--filename',
+      filename,
+    ]);
+  },
+
+  cleanupBanners(prefix?: string) {
+    const args = ['cleanup-banners'];
+    if (prefix) args.push('--prefix', prefix);
+    return runScenario<{ ok: true; prefix: string; deleted: Array<{ id: number; name: string }> }>(args);
   },
 };
 

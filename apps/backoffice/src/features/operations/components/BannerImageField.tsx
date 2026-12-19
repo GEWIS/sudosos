@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, FormField, Input } from '@sudosos/ui';
-import { validateBannerImageCandidate } from '../banners.pure';
+import { validateBannerImageCandidate } from '../hooks/banners.pure';
 
 export interface BannerImageFieldProps {
   id: string;

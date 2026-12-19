@@ -8,6 +8,7 @@ import {
   parseBannerRequestError,
   toBannerListParams,
   toBannerRequestBody,
+  toBannerSearchParams,
   toIsoFromLocalDateTime,
   toLocalDateTimeInput,
   validateBannerImageCandidate,
@@ -115,6 +116,22 @@ describe('banner list search params', () => {
   });
 
   it('passes strict filters to the API params', () => {
+    expect(toBannerSearchParams({ order: 'DESC', take: 25, skip: 0 })).toEqual({
+      active: undefined,
+      expired: undefined,
+      order: undefined,
+      take: undefined,
+      skip: undefined,
+    });
+    expect(
+      toBannerSearchParams({ active: false, expired: true, order: 'ASC', take: 25, skip: 50 }),
+    ).toEqual({
+      active: 'false',
+      expired: 'true',
+      order: 'ASC',
+      take: undefined,
+      skip: '50',
+    });
     expect(toBannerListParams({ active: true, expired: false, order: 'ASC', take: 10, skip: 30 })).toEqual({
       active: true,
       expired: false,
