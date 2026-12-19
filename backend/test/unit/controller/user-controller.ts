@@ -850,6 +850,26 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(400);
     });
 
+    it('should give HTTP 400 when too long email', async () => {
+      const userObj = { ...ctx.user, email: `${'a'.repeat(56)}@gewis.nl` };
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(userObj);
+      expect(res.status).to.equal(400);
+    });
+
+    it('should give HTTP 400 when too long nickname', async () => {
+      const userObj = { ...ctx.user, nickname: 'a'.repeat(65) };
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(userObj);
+      expect(res.status).to.equal(400);
+    });
+
     it('should give HTTP 400 when no firstName', async () => {
       const userObj = { ...ctx.user };
       delete userObj.firstName;
@@ -1094,6 +1114,7 @@ describe('UserController', (): void => {
       lastName: 'Balance',
       type: UserType.LOCAL_USER,
       active: true,
+      canGoIntoDebt: true,
     } as User));
 
     it('should give HTTP 403 when user is not an admin', async () => {
@@ -1109,6 +1130,11 @@ describe('UserController', (): void => {
         .delete(`/users/${user.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
+
+      const deletedUser = await User.findOne({ where: { id: user.id } });
+      expect(deletedUser.deleted).to.be.true;
+      expect(deletedUser.active).to.be.false;
+      expect(deletedUser.canGoIntoDebt).to.be.false;
 
       // User does not exist anymore
       res = await request(ctx.app)
@@ -1849,16 +1875,16 @@ describe('UserController', (): void => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
-        const updatePinRequest: UpdatePinRequest = {
-          pin: 'wrong',
-        };
-        const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/pin`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updatePinRequest);
-        expect(res.body.valid).to.be.false;
-        expect(res.body.errors[0]).to.include(INVALID_PIN().value);
-        expect(res.status).to.equal(400);
+        for (const pin of ['wrong', '-123', '0x1F', '+123', '1e20', ' 123', '123', '12345']) {
+          const updatePinRequest: UpdatePinRequest = { pin };
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/pin`)
+            .set('Authorization', `Bearer ${userToken}`)
+            .send(updatePinRequest);
+          expect(res.body.valid, pin).to.be.false;
+          expect(res.body.errors[0], pin).to.include(INVALID_PIN().value);
+          expect(res.status, pin).to.equal(400);
+        }
       });
     });
     it('should return an 404 if the user does not exists', async () => {

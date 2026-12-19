@@ -1022,6 +1022,8 @@ export default class UserController extends BaseController {
       }
 
       user.deleted = true;
+      user.active = false;
+      user.canGoIntoDebt = false;
       await user.save();
       res.status(204).json('User deleted');
     } catch (error) {
