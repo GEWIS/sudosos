@@ -94,6 +94,8 @@ import { PdfError } from '../../../src/errors';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
+import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
+import AuthenticationService from '../../../src/service/authentication-service';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import Wrapped from '../../../src/entity/wrapped';
 import WrappedService from '../../../src/service/wrapped-service';
@@ -2470,6 +2472,131 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(updateLocalRequest);
       expect(res.status).to.equal(403);
+    });
+    describe('changing your own password', () => {
+      const currentPassword = 'Curr3ntPassword!@';
+      const newPassword = 'N3wPassword!@';
+
+      async function asLocalUserWithPassword(
+        password: string | undefined,
+        fn: (user: User, token: string) => Promise<void>,
+      ) {
+        await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+          user.type = UserType.LOCAL_USER;
+          await user.save();
+          if (password) {
+            await new AuthenticationService().setUserAuthenticationHash(user, password, LocalAuthenticator);
+          }
+          await fn(user, await signTokenFor(user, ctx.tokenHandler));
+        });
+      }
+
+      async function storedPasswordMatches(user: User, password: string): Promise<boolean> {
+        const auth = await LocalAuthenticator.findOne({ where: { userId: user.id } });
+        return new AuthenticationService().compareHash(password, auth.hash);
+      }
+
+      it('should return an HTTP 204 and change the password when the current password is correct', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword, currentPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(204);
+          expect(await storedPasswordMatches(user, newPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 403 when the current password is missing', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'CURRENT_PASSWORD_REQUIRED',
+            message: 'The current password is required to change your password.',
+          });
+          expect(await storedPasswordMatches(user, currentPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 403 when the current password is empty', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword, currentPassword: '' } as UpdateLocalRequest);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'CURRENT_PASSWORD_REQUIRED',
+            message: 'The current password is required to change your password.',
+          });
+          expect(await storedPasswordMatches(user, currentPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 400 when currentPassword is not a string', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword, currentPassword: 12345 });
+          expect(res.status).to.equal(400);
+          expect(await storedPasswordMatches(user, currentPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 403 when the current password is wrong', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword, currentPassword: 'Wr0ngPassword!@' } as UpdateLocalRequest);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'INVALID_CURRENT_PASSWORD',
+            message: 'The current password is incorrect.',
+          });
+          expect(await storedPasswordMatches(user, currentPassword)).to.be.true;
+        });
+      });
+      it('should still require the current password when a local admin changes their own password', async () => {
+        await inUserContext(await (await UserFactory()).clone(1), async (admin: User) => {
+          admin.type = UserType.LOCAL_ADMIN;
+          await admin.save();
+          await new AuthenticationService().setUserAuthenticationHash(admin, currentPassword, LocalAuthenticator);
+          const ownAdminToken = await signTokenFor(admin, ctx.tokenHandler);
+
+          const res = await request(ctx.app)
+            .put(`/users/${admin.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${ownAdminToken}`)
+            .send({ password: newPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'CURRENT_PASSWORD_REQUIRED',
+            message: 'The current password is required to change your password.',
+          });
+          expect(await storedPasswordMatches(admin, currentPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 204 without a current password when none is set yet', async () => {
+        await asLocalUserWithPassword(undefined, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(204);
+          expect(await storedPasswordMatches(user, newPassword)).to.be.true;
+        });
+      });
+      it('should not ask an admin for the current password of another user', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ password: newPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(204);
+          expect(await storedPasswordMatches(user, newPassword)).to.be.true;
+        });
+      });
     });
   });
   describe('POST /users/{id}/authenticator/key', () => {

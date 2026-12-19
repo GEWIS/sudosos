@@ -40,6 +40,7 @@ export const userUpsertSchema = yup.object({
 });
 
 export const editPasswordSchema = yup.object({
+  currentPassword: yup.string().required(),
   password: yup.string().required(),
   passwordConfirm: yup
     .string()

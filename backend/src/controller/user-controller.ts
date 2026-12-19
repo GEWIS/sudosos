@@ -77,7 +77,7 @@ import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import { AuthenticatorStatusResponse } from './response/user-response';
 import UpdateKeyResponse from './response/update-key-response';
-import { AcceptTosErrorResponse, ErrorResponse } from './response/error-response';
+import { AcceptTosErrorResponse, ErrorResponse, UpdateLocalErrorResponse } from './response/error-response';
 import { randomBytes } from 'crypto';
 import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
 import AuditService from '../service/audit-service';
@@ -812,6 +812,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return 204 - Update success
    * @return {string} 400 - Validation Error
+   * @return {UpdateLocalErrorResponse} 403 - Own password change without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)
    * @return {string} 404 - Nonexistent user id
    */
   public async updateUserLocalPassword(req: RequestWithToken, res: Response): Promise<void> {
@@ -834,7 +835,35 @@ export default class UserController extends BaseController {
         return;
       }
 
-      await new AuthenticationService().setUserAuthenticationHash(user,
+      const authService = new AuthenticationService();
+
+      // Users changing their own password must prove they know the current one, so a
+      // stolen session alone cannot take over the account. Admins setting another
+      // user's password are not asked for it.
+      if (req.token.user.id === id) {
+        const existing = await LocalAuthenticator.findOne({
+          where: { userId: id },
+          loadEagerRelations: false,
+        });
+        if (existing) {
+          if (!updateLocalRequest.currentPassword) {
+            res.status(403).json({
+              code: 'CURRENT_PASSWORD_REQUIRED',
+              message: 'The current password is required to change your password.',
+            } satisfies UpdateLocalErrorResponse);
+            return;
+          }
+          if (!(await authService.compareHash(updateLocalRequest.currentPassword, existing.hash))) {
+            res.status(403).json({
+              code: 'INVALID_CURRENT_PASSWORD',
+              message: 'The current password is incorrect.',
+            } satisfies UpdateLocalErrorResponse);
+            return;
+          }
+        }
+      }
+
+      await authService.setUserAuthenticationHash(user,
         updateLocalRequest.password, LocalAuthenticator);
       res.status(204).json();
     } catch (error) {

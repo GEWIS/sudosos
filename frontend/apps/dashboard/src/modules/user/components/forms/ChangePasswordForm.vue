@@ -1,6 +1,15 @@
 <template>
   <div class="flex flex-col gap-2 justify-between">
     <InputSpan
+      id="currentPassword"
+      v-bind="form.model.currentPassword.attr.value"
+      :errors="form.context.errors.value.currentPassword"
+      :label="t('modules.user.profile.passwordCurrent')"
+      type="password"
+      :value="form.model.currentPassword.value.value"
+      @update:value="form.context.setFieldValue('currentPassword', $event)"
+    />
+    <InputSpan
       id="password"
       v-bind="form.model.password.attr.value"
       :errors="form.context.errors.value.password"
@@ -57,7 +66,7 @@ setSubmit(
       apiService.user
         .updateUserLocalPassword({
           id: userStore.getCurrentUser.user.id,
-          updateLocalRequest: { password: values.passwordConfirm },
+          updateLocalRequest: { password: values.passwordConfirm, currentPassword: values.currentPassword },
         })
         .then(() => {
           emit('submit:success', values);
