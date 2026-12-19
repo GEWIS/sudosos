@@ -28,6 +28,7 @@ import { filter } from 'ldap-escape';
 import log4js, { Logger } from 'log4js';
 import { FindOptionsRelations, FindOptionsWhere, In } from 'typeorm';
 import { randomBytes } from 'crypto';
+import OrganSettingsStore, { OrganBranding } from '../organ-settings/organ-settings-store';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../entity/user/user';
 import JsonWebToken from '../authentication/json-web-token';
 import AuthenticationResponse from '../controller/response/authentication-response';
@@ -67,6 +68,10 @@ export interface AuthenticationResult {
   user: User,
   roles: Role[],
   organs: User[],
+  /**
+   * The theme of each of the user's organs that has one.
+   */
+  organBranding?: OrganBranding[],
   token: string,
   acceptedToS: TermsOfServiceStatus,
 }
@@ -218,10 +223,11 @@ export default class AuthenticationService extends WithManager {
   public static asAuthenticationResponse(
     result: AuthenticationResult,
   ): AuthenticationResponse {
-    const { user, roles, organs, token, acceptedToS } = result;
+    const { user, roles, organs, organBranding, token, acceptedToS } = result;
     return {
       user: asUserResponse(user, true),
       organs: organs.map((organ) => asUserResponse(organ, false)),
+      organBranding: (organBranding ?? []).map((b) => OrganSettingsStore.toBrandingResponse(b)),
       roles: roles.map((r) => r.name),
       token,
       acceptedToS,
@@ -571,8 +577,9 @@ export default class AuthenticationService extends WithManager {
     const contents = await this.makeJsonWebToken(user, roles, organs, overrideMaintenance, posId);
     const finalSalt = salt || (await bcrypt.genSalt(AuthenticationService.BCRYPT_ROUNDS));
     const token = await context.tokenHandler.signToken(contents, finalSalt, expiry);
+    const organBranding = await new OrganSettingsStore(this.manager).getBranding(organs.map((o) => o.id));
 
-    return { user: contents.user, roles, organs: contents.organs, token, acceptedToS: contents.acceptedToS };
+    return { user: contents.user, roles, organs: contents.organs, organBranding, token, acceptedToS: contents.acceptedToS };
   }
 
   public async compareHash(password: string, hash: string): Promise<boolean> {

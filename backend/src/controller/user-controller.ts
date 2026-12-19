@@ -87,6 +87,9 @@ import Role from '../entity/rbac/role';
 import WrappedService from '../service/wrapped-service';
 import UserSettingsStore from '../user-settings/user-settings-store';
 import { PatchUserSettingsRequest } from './request/user-request';
+import OrganSettingsStore from '../organ-settings/organ-settings-store';
+import { PatchOrganSettingsRequest } from './request/organ-settings-request';
+import { THEME_KEY_MAX_LENGTH, THEME_KEY_PATTERN } from '../entity/organ-setting';
 import TermsOfServiceService from '../service/terms-of-service-service';
 import BalanceService from '../service/balance-service';
 import { UserTosResponse } from './response/terms-of-service-response';
@@ -426,6 +429,17 @@ export default class UserController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['settings']),
           handler: this.patchUserSettings.bind(this),
           body: { modelName: 'PatchUserSettingsRequest', allowExtraProperties: false },
+        },
+      },
+      '/:id(\\d+)/organ-settings': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'OrganSetting', ['*']),
+          handler: this.getOrganSettings.bind(this),
+        },
+        PATCH: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'OrganSetting', ['*']),
+          handler: this.patchOrganSettings.bind(this),
+          body: { modelName: 'PatchOrganSettingsRequest', allowExtraProperties: false },
         },
       },
       '/:id(\\d+)/usertype': {
@@ -1265,7 +1279,7 @@ export default class UserController extends BaseController {
 
       const [revisions, count] = await PointOfSaleService
         .getPointsOfSale({}, { take, skip }, user);
-      const records = revisions.map((r) => PointOfSaleService.revisionToResponse(r));
+      const records = await PointOfSaleService.revisionsToResponses(revisions);
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_points_of_sale.failed', error);
@@ -2025,6 +2039,19 @@ export default class UserController extends BaseController {
     const { id: rawUserId } = req.params;
     const body = req.body as PatchUserSettingsRequest;
 
+    if (body.themeChoice === null) {
+      res.status(400).json('themeChoice cannot be null.');
+      return;
+    }
+    if (body.themeChoice) {
+      const { mode, organId } = body.themeChoice;
+      if (mode === 'organ' && (!Number.isInteger(organId) || organId <= 0)) {
+        res.status(400).json('themeChoice.organId must be a positive integer when themeChoice.mode is organ.');
+        return;
+      }
+      body.themeChoice = mode === 'organ' ? { mode, organId } : { mode };
+    }
+
     try {
       const userId = parseInt(rawUserId, 10);
       
@@ -2042,6 +2069,86 @@ export default class UserController extends BaseController {
       res.json(UserSettingsStore.toResponse(settings));
     } catch (error) {
       this.logger.error('user.update_settings.failed', error);
+      res.status(500).json('Internal server error.');
+    }
+  }
+
+  /**
+   * Find the organ with the given id, or send the error response.
+   * @param rawId - The id from the request path
+   * @param res - The response to send errors on
+   * @returns The organ, or undefined if a response was sent
+   */
+  private async findOrganOrRespond(rawId: string, res: Response): Promise<User | undefined> {
+    const organ = await User.findOne(UserService.getOptions({ id: parseInt(rawId, 10) }));
+    if (!organ) {
+      res.status(404).json('User not found.');
+      return undefined;
+    }
+    if (organ.type !== UserType.ORGAN) {
+      res.status(400).json('Organ settings can only be used for organ accounts.');
+      return undefined;
+    }
+    return organ;
+  }
+
+  /**
+   * GET /users/{id}/organ-settings
+   * @summary Get all settings of an organ, like its theme
+   * @operationId getOrganSettings
+   * @tags users - Operations of user controller
+   * @param {integer} id.path.required - The id of the organ
+   * @security JWT
+   * @return {OrganSettingsResponse} 200 - The organ's settings
+   * @return {string} 400 - User is not an organ
+   * @return {string} 404 - User not found
+   * @return {string} 500 - Internal server error
+   */
+  private async getOrganSettings(req: RequestWithToken, res: Response): Promise<void> {
+    try {
+      const organ = await this.findOrganOrRespond(req.params.id, res);
+      if (!organ) return;
+
+      const settings = await new OrganSettingsStore().getAllSettings(organ.id);
+      res.json(OrganSettingsStore.toResponse(settings));
+    } catch (error) {
+      this.logger.error('user.get_organ_settings.failed', error);
+      res.status(500).json('Internal server error.');
+    }
+  }
+
+  /**
+   * PATCH /users/{id}/organ-settings
+   * @summary Update settings of an organ, like its theme
+   * @operationId patchOrganSettings
+   * @tags users - Operations of user controller
+   * @param {integer} id.path.required - The id of the organ
+   * @param {PatchOrganSettingsRequest} request.body.required - The settings to update
+   * @security JWT
+   * @return {OrganSettingsResponse} 200 - The updated organ settings
+   * @return {string} 400 - User is not an organ, or the theme key is invalid
+   * @return {string} 404 - User not found
+   * @return {string} 500 - Internal server error
+   */
+  private async patchOrganSettings(req: RequestWithToken, res: Response): Promise<void> {
+    const body = req.body as PatchOrganSettingsRequest;
+
+    try {
+      const organ = await this.findOrganOrRespond(req.params.id, res);
+      if (!organ) return;
+
+      if (body.theme != null
+        && (body.theme.length > THEME_KEY_MAX_LENGTH || !THEME_KEY_PATTERN.test(body.theme))) {
+        res.status(400).json(`theme must be a lowercase slug of at most ${THEME_KEY_MAX_LENGTH} characters, like grolsch-green.`);
+        return;
+      }
+
+      const store = new OrganSettingsStore();
+      await store.setSettings(organ.id, body);
+      const settings = await store.getAllSettings(organ.id);
+      res.json(OrganSettingsStore.toResponse(settings));
+    } catch (error) {
+      this.logger.error('user.update_organ_settings.failed', error);
       res.status(500).json('Internal server error.');
     }
   }
