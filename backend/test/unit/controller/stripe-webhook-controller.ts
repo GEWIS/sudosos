@@ -280,6 +280,46 @@ describe('StripeWebhookController', async (): Promise<void> => {
       expect((await reload()).transfer.id).to.equal(settled.transfer.id);
       expect(await Transfer.count()).to.equal(transfersBefore + 1);
     });
+    it('keeps a credit when an overlapping delivery rolls back', async () => {
+      const { stripePaymentIntent: sample, to } = ctx.stripeDeposits[0];
+      const createDeposit = async (stripeId: string) => {
+        const stripePaymentIntent = await StripePaymentIntent.save({ stripeId, amount: sample.amount });
+        return StripeDeposit.save({ stripePaymentIntent, to });
+      };
+      const failing = await createDeposit('pi_overlap_failing');
+      const succeeding = await createDeposit('pi_overlap_succeeding');
+
+      // Hold the first delivery inside its transaction until the second has
+      // answered, then fail it. On SQLite both share one connection, so an
+      // unserialized second delivery commits only a savepoint of the first.
+      // When the second is correctly queued it cannot answer, so the wait ends
+      // after a delay instead.
+      let secondAnswered: () => void;
+      const answered = new Promise<void>((resolve) => { secondAnswered = resolve; });
+      const handle = StripeWebhookService.prototype.handleWebhookEvent;
+      stubs.push(sinon.stub(StripeWebhookService.prototype, 'handleWebhookEvent')
+        .callsFake(async function (this: StripeWebhookService, event, intent) {
+          await handle.call(this, event, intent);
+          if (intent.id !== failing.stripePaymentIntent.id) return;
+          await Promise.race([answered, new Promise((resolve) => setTimeout(resolve, 500))]);
+          throw new Error('Transient database failure');
+        }));
+
+      const first = deliverSuccess(failing).then((res) => res);
+      const second = deliverSuccess(succeeding).then((res) => { secondAnswered(); return res; });
+      const [firstRes, secondRes] = await Promise.all([first, second]);
+
+      expect(firstRes.status).to.equal(500);
+      expect(secondRes.status).to.equal(204);
+      const reload = (deposit: StripeDeposit) => StripeDeposit.findOneOrFail({
+        where: { id: deposit.id }, relations: { transfer: true },
+      });
+      expect((await reload(failing)).transfer).to.be.null;
+      const credited = await reload(succeeding);
+      expect(credited.transfer?.toId).to.equal(to.id);
+      expect(credited.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state))
+        .to.deep.equal([StripePaymentIntentState.SUCCEEDED]);
+    });
     it('should return 400 when using unknown payment intent', async () => {
       const payload = {
         ...ctx.payload,
