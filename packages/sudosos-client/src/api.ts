@@ -2611,6 +2611,32 @@ export interface HandoutInactiveAdministrativeCostsRequest {
 /**
  * 
  * @export
+ * @interface IdempotencyKeyErrorResponse
+ */
+export interface IdempotencyKeyErrorResponse {
+    /**
+     * The Idempotency-Key was already used for a request with another body
+     * @type {string}
+     * @memberof IdempotencyKeyErrorResponse
+     */
+    'code': IdempotencyKeyErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof IdempotencyKeyErrorResponse
+     */
+    'message': string;
+}
+
+export const IdempotencyKeyErrorResponseCodeEnum = {
+    IdempotencyKeyReused: 'IDEMPOTENCY_KEY_REUSED'
+} as const;
+
+export type IdempotencyKeyErrorResponseCodeEnum = typeof IdempotencyKeyErrorResponseCodeEnum[keyof typeof IdempotencyKeyErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface InactiveAdministrativeCostReportResponse
  */
 export interface InactiveAdministrativeCostReportResponse {
@@ -20659,10 +20685,11 @@ export const StripeApiAxiosParamCreator = function (configuration?: Configuratio
          * 
          * @summary Start the stripe deposit flow
          * @param {StripeRequest} stripeRequest The deposit that should be created
+         * @param {string} [idempotencyKey] Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deposit: async (stripeRequest: StripeRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        deposit: async (stripeRequest: StripeRequest, idempotencyKey?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'stripeRequest' is not null or undefined
             assertParamExists('deposit', 'stripeRequest', stripeRequest)
             const localVarPath = `/stripe/deposit`;
@@ -20680,6 +20707,10 @@ export const StripeApiAxiosParamCreator = function (configuration?: Configuratio
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (idempotencyKey != null) {
+                localVarHeaderParameter['Idempotency-Key'] = String(idempotencyKey);
+            }
 
 
     
@@ -20807,11 +20838,12 @@ export const StripeApiFp = function(configuration?: Configuration) {
          * 
          * @summary Start the stripe deposit flow
          * @param {StripeRequest} stripeRequest The deposit that should be created
+         * @param {string} [idempotencyKey] Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deposit(stripeRequest: StripeRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<StripePaymentIntentResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.deposit(stripeRequest, options);
+        async deposit(stripeRequest: StripeRequest, idempotencyKey?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<StripePaymentIntentResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deposit(stripeRequest, idempotencyKey, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['StripeApi.deposit']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -20871,7 +20903,7 @@ export const StripeApiFactory = function (configuration?: Configuration, basePat
          * @throws {RequiredError}
          */
         deposit(requestParameters: StripeApiDepositRequest, options?: RawAxiosRequestConfig): AxiosPromise<StripePaymentIntentResponse> {
-            return localVarFp.deposit(requestParameters.stripeRequest, options).then((request) => request(axios, basePath));
+            return localVarFp.deposit(requestParameters.stripeRequest, requestParameters.idempotencyKey, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -20916,6 +20948,13 @@ export interface StripeApiDepositRequest {
      * @memberof StripeApiDeposit
      */
     readonly stripeRequest: StripeRequest
+
+    /**
+     * Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
+     * @type {string}
+     * @memberof StripeApiDeposit
+     */
+    readonly idempotencyKey?: string
 }
 
 /**
@@ -20948,7 +20987,7 @@ export class StripeApi extends BaseAPI {
      * @memberof StripeApi
      */
     public deposit(requestParameters: StripeApiDepositRequest, options?: RawAxiosRequestConfig) {
-        return StripeApiFp(this.configuration).deposit(requestParameters.stripeRequest, options).then((request) => request(this.axios, this.basePath));
+        return StripeApiFp(this.configuration).deposit(requestParameters.stripeRequest, requestParameters.idempotencyKey, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
