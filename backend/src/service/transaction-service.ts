@@ -542,6 +542,12 @@ export default class TransactionService extends WithManager {
       return { valid: false };
     }
 
+    // A buyer can never be one of the sellers. Containers created through the API are owned by
+    // organs, which cannot buy, but legacy containers may still be owned by regular users.
+    if (req.subTransactions.some((sub) => sub.to === req.from)) {
+      return { valid: false };
+    }
+
     // Collect all product IDs/revisions for batch loading
     const rows: SubTransactionRowRequest[] = [];
     req.subTransactions.forEach((sub) => sub.subTransactionRows.forEach((row) => rows.push(row)));

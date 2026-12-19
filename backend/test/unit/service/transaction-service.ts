@@ -89,9 +89,10 @@ describe('TransactionService', (): void => {
     const pos = pointOfSaleRevisions.filter((p) => p.pointOfSale.deletedAt == null)[0];
     const conts = pos.containers.filter((c) => c.container.deletedAt == null).slice(0, 2);
     const products = conts.map((c) => c.products.filter((p) => p.product.deletedAt == null).slice(0, 2));
+    // users[6] is a local admin who owns this POS's containers, and a buyer cannot be a seller.
     const validTransReq: TransactionRequest = {
-      from: users[6].id,
-      createdBy: users[6].id,
+      from: users[2].id,
+      createdBy: users[2].id,
       subTransactions: conts.map((c, i) => (
         {
           to: c.container.owner.id,
@@ -255,6 +256,17 @@ describe('TransactionService', (): void => {
         from: organ.id,
       };
       expect((await new TransactionService().verifyTransaction(badFromReq)).valid, 'organ accepted as from-user').to.be.false;
+    });
+    it('should return false if the buyer is also a seller', async () => {
+      // The factory creates the container through the service, so the seller is a regular
+      // user, like a legacy container that predates the organ-owner rule.
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, otherBuyer: User) => {
+        const otherBuyerReq = await createValidTransactionRequest(otherBuyer.id, seller.id);
+        expect((await new TransactionService().verifyTransaction(otherBuyerReq)).valid, 'sale to another buyer rejected').to.be.true;
+
+        const selfSaleReq = await createValidTransactionRequest(seller.id, seller.id);
+        expect((await new TransactionService().verifyTransaction(selfSaleReq)).valid, 'buyer accepted as seller').to.be.false;
+      });
     });
     it('should return false if an involved user has not accepted TOS', async () => {
       const user = Object.assign(new User(), {
@@ -825,7 +837,9 @@ describe('TransactionService', (): void => {
       );
     });
 
-    it('should return a transaction only once when the user is both buyer and seller with different totals', async () => {
+    // verifyTransaction rejects a buyer who is also a seller, so only data saved before that
+    // rule can look like this. The fixture is saved directly to cover such legacy rows.
+    it('should return a legacy transaction only once when the user is both buyer and seller with different totals', async () => {
       const buyerAndSeller = ctx.users[0];
       const otherSeller = ctx.users[1];
       const pos = ctx.transactions[0].pointOfSale;
