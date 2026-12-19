@@ -48,15 +48,22 @@ export const Underline: Story = {
     <Tabs className="max-w-md" defaultValue="overview" variant="underline">
       <TabsList aria-label="Account details">
         <TabsTrigger value="overview">Overview</TabsTrigger>
+        <TabsTrigger value="ledger">Ledger</TabsTrigger>
         <TabsTrigger value="permissions">Permissions</TabsTrigger>
       </TabsList>
       <TabsContent value="overview">Member account summary.</TabsContent>
+      <TabsContent value="ledger">Financial history.</TabsContent>
       <TabsContent value="permissions">Assigned RBAC roles and scopes.</TabsContent>
     </Tabs>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('tabs-indicator')).toBeInTheDocument();
     await userEvent.click(canvas.getByRole('tab', { name: 'Permissions' }));
     await expect(canvas.getByText('Assigned RBAC roles and scopes.')).toBeVisible();
+    await userEvent.click(canvas.getByRole('tab', { name: 'Ledger' }));
+    await expect(canvas.getByText('Financial history.')).toBeVisible();
+    await userEvent.click(canvas.getByRole('tab', { name: 'Overview' }));
+    await expect(canvas.getByText('Member account summary.')).toBeVisible();
   },
 };
