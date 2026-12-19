@@ -39,6 +39,8 @@ import LocalAuthenticator from '../../../src/entity/authenticator/local-authenti
 import AuthenticationResetTokenRequest from '../../../src/controller/request/authentication-reset-token-request';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
+import OrganSetting from '../../../src/entity/organ-setting';
+import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenHandler from '../../../src/authentication/token-handler';
 import DefaultRoles from '../../../src/rbac/default-roles';
@@ -787,6 +789,36 @@ describe('AuthenticationService', (): void => {
           context: { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler },
         })).to.eventually.be.rejectedWith(DeletedUserError);
         expect(user.lastSeen).to.be.null;
+      });
+    });
+
+    it('should return the theme of each organ of the user that has one', async () => {
+      await inUserContext(await (await UserFactory()).clone(3), async (member: User, themed: User, plain: User) => {
+        for (const organ of [themed, plain]) {
+          organ.type = UserType.ORGAN;
+          await organ.save();
+        }
+        await ctx.connection.transaction(async (manager) => {
+          const service = new AuthenticationService(manager);
+          await service.setMemberAuthenticator([member], themed);
+          await service.setMemberAuthenticator([member], plain);
+        });
+        await new OrganSettingsStore().setSettings(themed.id, { theme: 'ivv-navy', themeTier: 'fraternity' });
+
+        const result = await new AuthenticationService().getSaltedToken({
+          user: member,
+          context: { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler },
+        });
+        const response = AuthenticationService.asAuthenticationResponse(result);
+
+        expect(response.organs.map((o) => o.id)).to.have.members([themed.id, plain.id]);
+        expect(response.organBranding).to.deep.equal([
+          { organId: themed.id, theme: 'ivv-navy', themeTier: 'fraternity' },
+        ]);
+        expect(ctx.spec.validateModel('AuthenticationResponse', response, false, true).valid).to.be.true;
+
+        await OrganMembership.delete({ userId: member.id });
+        await OrganSetting.clear();
       });
     });
   });

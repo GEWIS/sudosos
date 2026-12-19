@@ -1265,6 +1265,16 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(403);
       expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
     });
+
+    it('should not match arbitrary path segments as a parameter route', async () => {
+      const res = await request(ctx.app)
+        .post('/transactions/not-validate')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validTransReq);
+
+      // BaseController registers router.use('/', ... => 405), so unmatched subpaths return 405.
+      expect(res.status).to.equal(405);
+    });
   });
 
   describe('GET /transactions/:id/invoices', () => {

@@ -137,7 +137,7 @@ export default class TransactionController extends BaseController {
           handler: this.getTransactionInvoices.bind(this),
         },
       },
-      '/:validate': {
+      '/validate': {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.validateTransaction.bind(this),

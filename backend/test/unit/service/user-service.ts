@@ -167,7 +167,44 @@ describe('UserService', async (): Promise<void> => {
 
       expect(filters.search).to.be.undefined;
       expect(filters.active).to.be.undefined;
+      expect(filters.ofAge).to.be.undefined;
       expect(filters.id).to.be.undefined;
+      expect(filters.deleted).to.be.false;
+    });
+
+    it('should parse ofAge without active', () => {
+      const reqTrue = { query: { ofAge: 'true' } } as any as RequestWithToken;
+      const reqFalse = { query: { ofAge: 'false' } } as any as RequestWithToken;
+
+      expect(parseGetUsersFilters(reqTrue).ofAge).to.be.true;
+      expect(parseGetUsersFilters(reqTrue).active).to.be.undefined;
+      expect(parseGetUsersFilters(reqFalse).ofAge).to.be.false;
+      expect(parseGetUsersFilters(reqFalse).active).to.be.undefined;
+    });
+
+    it('should parse deleted without active', () => {
+      const reqTrue = { query: { deleted: 'true' } } as any as RequestWithToken;
+      const reqFalse = { query: { deleted: 'false' } } as any as RequestWithToken;
+
+      expect(parseGetUsersFilters(reqTrue).deleted).to.be.true;
+      expect(parseGetUsersFilters(reqTrue).active).to.be.undefined;
+      expect(parseGetUsersFilters(reqFalse).deleted).to.be.false;
+      expect(parseGetUsersFilters(reqFalse).active).to.be.undefined;
+    });
+
+    it('should ignore empty string boolean query parameters', () => {
+      const req = {
+        query: {
+          active: '',
+          ofAge: '',
+          deleted: '',
+        },
+      } as any as RequestWithToken;
+
+      const filters = parseGetUsersFilters(req);
+
+      expect(filters.active).to.be.undefined;
+      expect(filters.ofAge).to.be.undefined;
       expect(filters.deleted).to.be.false;
     });
   });
@@ -429,6 +466,24 @@ describe('UserService', async (): Promise<void> => {
 
       user.deleted = false;
       await user.save();
+    });
+
+    it('should return deleted users when searching with deleted=true', async () => {
+      const user = ctx.users[0];
+      user.deleted = true;
+      await user.save();
+      try {
+        const [records] = await UserService.getUsers(
+          { deleted: true, search: user.firstName },
+          { take: 100 },
+        );
+
+        expect(records.some((u) => u.id === user.id)).to.be.true;
+        expect(records.every((u) => u.deleted)).to.be.true;
+      } finally {
+        user.deleted = false;
+        await user.save();
+      }
     });
 
     it('should exclude POINT_OF_SALE users by default', async () => {

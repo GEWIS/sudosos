@@ -96,12 +96,12 @@ export function parseGetUsersFilters(req: RequestWithToken): UserFilterParameter
 
   return {
     search: req.query.search as string,
-    active: req.query.active ? asBoolean(req.query.active) : undefined,
-    ofAge: req.query.active ? asBoolean(req.query.ofAge) : undefined,
+    active: req.query.active !== undefined && req.query.active !== '' ? asBoolean(req.query.active) : undefined,
+    ofAge: req.query.ofAge !== undefined && req.query.ofAge !== '' ? asBoolean(req.query.ofAge) : undefined,
     id: asNumber(req.query.id),
     assignedRoleIds,
     organId: asNumber(req.query.organ),
-    deleted: req.query.active ? asBoolean(req.query.deleted) : false,
+    deleted: req.query.deleted !== undefined && req.query.deleted !== '' ? asBoolean(req.query.deleted) : false,
     type: asUserType(req.query.type),
   };
 }
@@ -306,7 +306,7 @@ export default class UserService {
 
       // Only filter by deleted if allowDeleted is not true
       if (!processedFilters.allowDeleted) {
-        searchBuilder.andWhere('user.deleted = :deleted', { deleted: false });
+        searchBuilder.andWhere('user.deleted = :deleted', { deleted: processedFilters.deleted ?? false });
       }
 
       searchBuilder.andWhere(new Brackets(qb => {

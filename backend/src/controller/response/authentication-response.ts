@@ -27,12 +27,15 @@
 import { UserResponse } from './user-response';
 import { TermsOfServiceStatus } from '../../entity/user/user';
 import RoleResponse from './rbac/role-response';
+import { OrganBrandingResponse } from './organ-settings-response';
 
 /**
   * @typedef {object} AuthenticationResponse
   * @property {UserResponse} user.required - The user that has authenticated.
   * @property {Array<string>} roles.required - The RBAC roles that the user has. (DEPRECATED)
   * @property {Array<UserResponse>} organs.required - The organs that the user is a member of.
+  * @property {Array<OrganBrandingResponse>} organBranding.required - The theme of each of the user's organs
+  * that has one. Organs without a theme are left out.
   * @property {string} token.required - The JWT token that can be used as Bearer token for authentication.
  *  @property {string} acceptedToS.required - Whether the related user has accepted the Terms of Service
  *  or is not required to.
@@ -45,6 +48,7 @@ export default interface AuthenticationResponse {
    */
   roles: string[],
   organs: UserResponse[],
+  organBranding: OrganBrandingResponse[],
   token: string,
   acceptedToS: TermsOfServiceStatus;
   rolesWithPermissions: RoleResponse[],

@@ -230,6 +230,7 @@ export default class DefaultRoles {
           ...admin,
           cancel: { all: star },
         },
+        OrganSetting: admin,
         Permission: admin,
         PointOfSale: admin,
         ProductCategory: admin,

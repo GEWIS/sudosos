@@ -27,7 +27,7 @@
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
 import { BasePointOfSaleInfoResponse } from './point-of-sale-response';
-import { SupportedLanguage } from '../../entity/user-setting';
+import { SupportedLanguage, ThemeChoice } from '../../entity/user-setting';
 import { TermsOfServiceStatus } from '../../entity/user/user';
 
 /**
@@ -116,9 +116,18 @@ export interface PaginatedUserResponse {
  * @property {boolean} betaEnabled.required - Whether beta features are enabled
  * @property {object} dashboardTheme.required - Dashboard theme configuration with organId and organName, or null
  * @property {string} language - enum:nl-NL,en-US - ISO language code (e.g., "nl-NL", "en-US") or undefined
+ * @property {ThemeChoice} themeChoice.required - The theme the user picked in the wallet
  */
 export interface UserSettingsResponse {
   betaEnabled: boolean;
   dashboardTheme: { organId: number; organName: string } | null;
   language: SupportedLanguage | undefined;
+  themeChoice: ThemeChoice;
 }
+
+/**
+ * @typedef {object} ThemeChoice
+ * @property {string} mode.required - enum:auto,default,organ - auto picks the theme of the user's organs,
+ * default is the plain SudoSOS theme, organ is the theme of the organ in organId
+ * @property {integer} organId - The organ whose theme the user picked. Required when mode is organ.
+ */

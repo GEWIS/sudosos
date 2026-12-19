@@ -393,6 +393,12 @@ export interface AuthenticationResponse {
      */
     'organs': Array<UserResponse>;
     /**
+     * The theme of each of the user\'s organs that has one. Organs without a theme are left out.
+     * @type {Array<OrganBrandingResponse>}
+     * @memberof AuthenticationResponse
+     */
+    'organBranding': Array<OrganBrandingResponse>;
+    /**
      * The JWT token that can be used as Bearer token for authentication.
      * @type {string}
      * @memberof AuthenticationResponse
@@ -3078,6 +3084,66 @@ export interface NotifyDebtRequest {
 /**
  * 
  * @export
+ * @interface OrganBrandingResponse
+ */
+export interface OrganBrandingResponse {
+    /**
+     * The ID of the organ
+     * @type {number}
+     * @memberof OrganBrandingResponse
+     */
+    'organId': number;
+    /**
+     * Key of the organ\'s theme, like grolsch-green
+     * @type {string}
+     * @memberof OrganBrandingResponse
+     */
+    'theme': string;
+    /**
+     * A fraternity theme wins over a committee theme
+     * @type {string}
+     * @memberof OrganBrandingResponse
+     */
+    'themeTier': OrganBrandingResponseThemeTierEnum;
+}
+
+export const OrganBrandingResponseThemeTierEnum = {
+    Fraternity: 'fraternity',
+    Committee: 'committee'
+} as const;
+
+export type OrganBrandingResponseThemeTierEnum = typeof OrganBrandingResponseThemeTierEnum[keyof typeof OrganBrandingResponseThemeTierEnum];
+
+/**
+ * 
+ * @export
+ * @interface OrganSettingsResponse
+ */
+export interface OrganSettingsResponse {
+    /**
+     * Key of the organ\'s theme, like grolsch-green, or null for none
+     * @type {string}
+     * @memberof OrganSettingsResponse
+     */
+    'theme': string | null;
+    /**
+     * How strongly the theme is preferred
+     * @type {string}
+     * @memberof OrganSettingsResponse
+     */
+    'themeTier': OrganSettingsResponseThemeTierEnum;
+}
+
+export const OrganSettingsResponseThemeTierEnum = {
+    Fraternity: 'fraternity',
+    Committee: 'committee'
+} as const;
+
+export type OrganSettingsResponseThemeTierEnum = typeof OrganSettingsResponseThemeTierEnum[keyof typeof OrganSettingsResponseThemeTierEnum];
+
+/**
+ * 
+ * @export
  * @interface PaginatedAuditLogEntryResponse
  */
 export interface PaginatedAuditLogEntryResponse {
@@ -3521,6 +3587,33 @@ export interface PaginationResult {
 /**
  * 
  * @export
+ * @interface PatchOrganSettingsRequest
+ */
+export interface PatchOrganSettingsRequest {
+    /**
+     * Key of the organ\'s theme, like grolsch-green. Null removes the theme.
+     * @type {string}
+     * @memberof PatchOrganSettingsRequest
+     */
+    'theme'?: string | null;
+    /**
+     * How strongly the theme is preferred. Null resets it to committee.
+     * @type {string}
+     * @memberof PatchOrganSettingsRequest
+     */
+    'themeTier'?: PatchOrganSettingsRequestThemeTierEnum | null;
+}
+
+export const PatchOrganSettingsRequestThemeTierEnum = {
+    Fraternity: 'fraternity',
+    Committee: 'committee'
+} as const;
+
+export type PatchOrganSettingsRequestThemeTierEnum = typeof PatchOrganSettingsRequestThemeTierEnum[keyof typeof PatchOrganSettingsRequestThemeTierEnum];
+
+/**
+ * 
+ * @export
  * @interface PatchUserSettingsRequest
  */
 export interface PatchUserSettingsRequest {
@@ -3542,6 +3635,12 @@ export interface PatchUserSettingsRequest {
      * @memberof PatchUserSettingsRequest
      */
     'language'?: PatchUserSettingsRequestLanguageEnum;
+    /**
+     * 
+     * @type {ThemeChoice}
+     * @memberof PatchUserSettingsRequest
+     */
+    'themeChoice'?: ThemeChoice;
 }
 
 export const PatchUserSettingsRequestLanguageEnum = {
@@ -3886,6 +3985,12 @@ export interface PointOfSaleResponse {
      * @memberof PointOfSaleResponse
      */
     'cashierRoles': Array<RoleResponse>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. A POS without authentication shows the theme of its owner organ. Null means the default theme.
+     * @type {string}
+     * @memberof PointOfSaleResponse
+     */
+    'theme': string | null;
 }
 /**
  * 
@@ -3947,6 +4052,12 @@ export interface PointOfSaleWithContainersResponse {
      * @memberof PointOfSaleWithContainersResponse
      */
     'cashierRoles': Array<RoleResponse>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. A POS without authentication shows the theme of its owner organ. Null means the default theme.
+     * @type {string}
+     * @memberof PointOfSaleWithContainersResponse
+     */
+    'theme': string | null;
     /**
      * The containers in the point-of-sale.
      * @type {Array<ContainerWithProductsResponse>}
@@ -5303,6 +5414,34 @@ export type TermsOfServiceStatus = typeof TermsOfServiceStatus[keyof typeof Term
 /**
  * 
  * @export
+ * @interface ThemeChoice
+ */
+export interface ThemeChoice {
+    /**
+     * auto picks the theme of the user\'s organs, default is the plain SudoSOS theme, organ is the theme of the organ in organId
+     * @type {string}
+     * @memberof ThemeChoice
+     */
+    'mode': ThemeChoiceModeEnum;
+    /**
+     * The organ whose theme the user picked. Required when mode is organ.
+     * @type {number}
+     * @memberof ThemeChoice
+     */
+    'organId'?: number;
+}
+
+export const ThemeChoiceModeEnum = {
+    Auto: 'auto',
+    Default: 'default',
+    Organ: 'organ'
+} as const;
+
+export type ThemeChoiceModeEnum = typeof ThemeChoiceModeEnum[keyof typeof ThemeChoiceModeEnum];
+
+/**
+ * 
+ * @export
  * @interface TotalBalanceResponse
  */
 export interface TotalBalanceResponse {
@@ -6635,6 +6774,12 @@ export interface UserSettingsResponse {
      * @memberof UserSettingsResponse
      */
     'language'?: UserSettingsResponseLanguageEnum;
+    /**
+     * 
+     * @type {ThemeChoice}
+     * @memberof UserSettingsResponse
+     */
+    'themeChoice': ThemeChoice;
 }
 
 export const UserSettingsResponseLanguageEnum = {
@@ -24314,6 +24459,44 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Get all settings of an organ, like its theme
+         * @param {number} id The id of the organ
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getOrganSettings: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getOrganSettings', 'id', id)
+            const localVarPath = `/users/{id}/organ-settings`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
          * @param {number} [take] Maximum number of users to return (default 50)
          * @param {*} [options] Override http request option.
@@ -25251,6 +25434,50 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Update settings of an organ, like its theme
+         * @param {number} id The id of the organ
+         * @param {PatchOrganSettingsRequest} patchOrganSettingsRequest The settings to update
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        patchOrganSettings: async (id: number, patchOrganSettingsRequest: PatchOrganSettingsRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('patchOrganSettings', 'id', id)
+            // verify required parameter 'patchOrganSettingsRequest' is not null or undefined
+            assertParamExists('patchOrganSettings', 'patchOrganSettingsRequest', patchOrganSettingsRequest)
+            const localVarPath = `/users/{id}/organ-settings`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(patchOrganSettingsRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Update user settings
          * @param {number} id The id of the user
          * @param {PatchUserSettingsRequest} patchUserSettingsRequest The settings to update
@@ -25811,6 +26038,19 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get all settings of an organ, like its theme
+         * @param {number} id The id of the organ
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getOrganSettings(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<OrganSettingsResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getOrganSettings(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.getOrganSettings']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
          * @param {number} [take] Maximum number of users to return (default 50)
          * @param {*} [options] Override http request option.
@@ -26093,6 +26333,20 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Update settings of an organ, like its theme
+         * @param {number} id The id of the organ
+         * @param {PatchOrganSettingsRequest} patchOrganSettingsRequest The settings to update
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async patchOrganSettings(id: number, patchOrganSettingsRequest: PatchOrganSettingsRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<OrganSettingsResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.patchOrganSettings(id, patchOrganSettingsRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.patchOrganSettings']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Update user settings
          * @param {number} id The id of the user
          * @param {PatchUserSettingsRequest} patchUserSettingsRequest The settings to update
@@ -26347,6 +26601,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
+         * @summary Get all settings of an organ, like its theme
+         * @param {UsersApiGetOrganSettingsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getOrganSettings(requestParameters: UsersApiGetOrganSettingsRequest, options?: RawAxiosRequestConfig): AxiosPromise<OrganSettingsResponse> {
+            return localVarFp.getOrganSettings(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
          * @param {UsersApiGetRecentlyChargedUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -26525,6 +26789,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         getWrapped(requestParameters: UsersApiGetWrappedRequest, options?: RawAxiosRequestConfig): AxiosPromise<WrappedResponse> {
             return localVarFp.getWrapped(requestParameters.id, requestParameters.year, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Update settings of an organ, like its theme
+         * @param {UsersApiPatchOrganSettingsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        patchOrganSettings(requestParameters: UsersApiPatchOrganSettingsRequest, options?: RawAxiosRequestConfig): AxiosPromise<OrganSettingsResponse> {
+            return localVarFp.patchOrganSettings(requestParameters.id, requestParameters.patchOrganSettingsRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -26869,6 +27143,20 @@ export interface UsersApiGetOrganMembersRequest {
      * @memberof UsersApiGetOrganMembers
      */
     readonly skip?: number
+}
+
+/**
+ * Request parameters for getOrganSettings operation in UsersApi.
+ * @export
+ * @interface UsersApiGetOrganSettingsRequest
+ */
+export interface UsersApiGetOrganSettingsRequest {
+    /**
+     * The id of the organ
+     * @type {number}
+     * @memberof UsersApiGetOrganSettings
+     */
+    readonly id: number
 }
 
 /**
@@ -27453,6 +27741,27 @@ export interface UsersApiGetWrappedRequest {
 }
 
 /**
+ * Request parameters for patchOrganSettings operation in UsersApi.
+ * @export
+ * @interface UsersApiPatchOrganSettingsRequest
+ */
+export interface UsersApiPatchOrganSettingsRequest {
+    /**
+     * The id of the organ
+     * @type {number}
+     * @memberof UsersApiPatchOrganSettings
+     */
+    readonly id: number
+
+    /**
+     * The settings to update
+     * @type {PatchOrganSettingsRequest}
+     * @memberof UsersApiPatchOrganSettings
+     */
+    readonly patchOrganSettingsRequest: PatchOrganSettingsRequest
+}
+
+/**
  * Request parameters for patchUserSettings operation in UsersApi.
  * @export
  * @interface UsersApiPatchUserSettingsRequest
@@ -27780,6 +28089,18 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
+     * @summary Get all settings of an organ, like its theme
+     * @param {UsersApiGetOrganSettingsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public getOrganSettings(requestParameters: UsersApiGetOrganSettingsRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).getOrganSettings(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
      * @param {UsersApiGetRecentlyChargedUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -27993,6 +28314,18 @@ export class UsersApi extends BaseAPI {
      */
     public getWrapped(requestParameters: UsersApiGetWrappedRequest, options?: RawAxiosRequestConfig) {
         return UsersApiFp(this.configuration).getWrapped(requestParameters.id, requestParameters.year, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Update settings of an organ, like its theme
+     * @param {UsersApiPatchOrganSettingsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public patchOrganSettings(requestParameters: UsersApiPatchOrganSettingsRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).patchOrganSettings(requestParameters.id, requestParameters.patchOrganSettingsRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

@@ -51,6 +51,9 @@ import { defaultPagination, PaginationResult } from '../../../src/helpers/pagina
 import { TransferResponse } from '../../../src/controller/response/transfer-response';
 import Transfer from '../../../src/entity/transactions/transfer';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
+import OrganSetting from '../../../src/entity/organ-setting';
+import UserSetting from '../../../src/entity/user-setting';
+import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import UpdatePinRequest from '../../../src/controller/request/update-pin-request';
 import {
@@ -416,6 +419,34 @@ describe('UserController', (): void => {
       const filteredUsers = await queryUserBackend(searchQuery);
       expect(filteredUsers).length.to.be.gt(0);
       expect(searchRes.body.records.length).to.equal(filteredUsers.length);
+    });
+    it('should filter by ofAge without requiring active', async () => {
+      const resTrue = await request(ctx.app)
+        .get('/users')
+        .query({ ofAge: 'true', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(resTrue.status).to.equal(200);
+      const ofAgeUsers = resTrue.body.records as UserResponse[];
+      expect(ofAgeUsers.length).to.be.gt(0);
+      expect(ofAgeUsers.every((u) => u.ofAge === true)).to.be.true;
+
+      const resFalse = await request(ctx.app)
+        .get('/users')
+        .query({ ofAge: 'false', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(resFalse.status).to.equal(200);
+      const underageUsers = resFalse.body.records as UserResponse[];
+      expect(underageUsers.every((u) => u.ofAge === false)).to.be.true;
+    });
+    it('should filter by deleted without requiring active', async () => {
+      const res = await request(ctx.app)
+        .get('/users')
+        .query({ deleted: 'true', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      const deletedUsers = res.body.records as UserResponse[];
+      expect(deletedUsers.some((u) => u.id === ctx.deletedUser.id)).to.be.true;
+      expect(deletedUsers.every((u) => u.deleted === true)).to.be.true;
     });
   });
 
@@ -3157,6 +3188,256 @@ describe('UserController', (): void => {
       const res = await request(ctx.app)
         .post(`/users/${ctx.users[1].id}/wrapped`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(403);
+    });
+  });
+
+  describe('PATCH /users/:id/settings themeChoice', () => {
+    afterEach(async () => {
+      await UserSetting.delete({ userId: ctx.users[0].id });
+    });
+
+    it('should default to auto', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeChoice).to.deep.equal({ mode: 'auto' });
+    });
+
+    it('should store an organ choice', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'organ', organId: ctx.organ.id } });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeChoice).to.deep.equal({ mode: 'organ', organId: ctx.organ.id });
+    });
+
+    it('should drop organId when the mode is not organ', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'default', organId: ctx.organ.id } });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeChoice).to.deep.equal({ mode: 'default' });
+    });
+
+    it('should return HTTP 400 for an organ choice without organId', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'organ' } });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 for a non-positive organId', async () => {
+      for (const organId of [0, -1]) {
+        const res = await request(ctx.app)
+          .patch(`/users/${ctx.users[0].id}/settings`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ themeChoice: { mode: 'organ', organId } });
+
+        expect(res.status).to.equal(400);
+      }
+    });
+
+    it('should return HTTP 400 when themeChoice is null', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: null });
+
+      expect(res.status).to.equal(400);
+      expect(await UserSetting.count({ where: { userId: ctx.users[0].id, key: 'themeChoice' } })).to.equal(0);
+    });
+
+    it('should return HTTP 400 for an unknown mode', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'beta' } });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should keep dashboardTheme untouched for the legacy dashboard', async () => {
+      await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ dashboardTheme: { organId: 1, organName: 'Legacy' } });
+
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'auto' } });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.dashboardTheme).to.deep.equal({ organId: 1, organName: 'Legacy' });
+    });
+  });
+
+  async function organMemberToken(): Promise<string> {
+    const member = await User.save(Object.assign(new User(), {
+      firstName: 'Organ', lastName: 'Member', type: UserType.MEMBER, active: true, tosRequired: false,
+    } as User));
+    return signTokenFor(member, ctx.tokenHandler, 'nonce', [ctx.organ]);
+  }
+
+  describe('GET /users/:id/organ-settings', () => {
+    afterEach(async () => {
+      await OrganSetting.clear();
+    });
+
+    it('should return HTTP 200 and the defaults for an organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ theme: null, themeTier: 'committee' });
+      expect(ctx.specification.validateModel('OrganSettingsResponse', res.body, false, true).valid).to.be.true;
+    });
+
+    it('should return HTTP 403 for a member of the organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${await organMemberToken()}`);
+
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return HTTP 400 for a user that is not an organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 404 for a user that does not exist', async () => {
+      const res = await request(ctx.app)
+        .get('/users/99999/organ-settings')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+    });
+
+    it('should return HTTP 404 for a soft-deleted organ', async () => {
+      const deletedOrgan = await User.save(Object.assign(new User(), {
+        firstName: 'Deleted Organ', lastName: '', type: UserType.ORGAN, active: false, deleted: true, tosRequired: false,
+      } as User));
+
+      const res = await request(ctx.app)
+        .get(`/users/${deletedOrgan.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      await User.delete({ id: deletedOrgan.id });
+    });
+
+    it('should return HTTP 404 for a point of sale user', async () => {
+      const posUser = await User.save(Object.assign(new User(), {
+        firstName: 'POS', lastName: '', type: UserType.POINT_OF_SALE, active: true, tosRequired: false,
+      } as User));
+
+      const res = await request(ctx.app)
+        .get(`/users/${posUser.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      await User.delete({ id: posUser.id });
+    });
+  });
+
+  describe('PATCH /users/:id/organ-settings', () => {
+    afterEach(async () => {
+      await OrganSetting.clear();
+    });
+
+    it('should return HTTP 200 and update the theme and tier', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy', themeTier: 'fraternity' });
+
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ theme: 'ivv-navy', themeTier: 'fraternity' });
+      expect(await new OrganSettingsStore().getAllSettings(ctx.organ.id))
+        .to.deep.equal({ theme: 'ivv-navy', themeTier: 'fraternity' });
+    });
+
+    it('should remove the theme when set to null', async () => {
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { theme: 'ivv-navy' });
+
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: null });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.theme).to.be.null;
+    });
+
+    it('should reset themeTier to committee when set to null', async () => {
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { themeTier: 'fraternity' });
+
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ themeTier: null });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeTier).to.equal('committee');
+      expect(await OrganSetting.count({ where: { organId: ctx.organ.id, key: 'themeTier' } })).to.equal(0);
+    });
+
+    it('should return HTTP 400 for a theme key that is not a slug', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'Grolsch Green' });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 for an unknown tier', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ themeTier: 'board' });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 for a user that is not an organ', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy' });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 403 for a member of the organ', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${await organMemberToken()}`)
+        .send({ theme: 'ivv-navy' });
+
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return HTTP 403 for a regular user', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ theme: 'ivv-navy' });
 
       expect(res.status).to.equal(403);
     });
