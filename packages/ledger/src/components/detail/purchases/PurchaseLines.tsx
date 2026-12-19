@@ -3,16 +3,14 @@ import { Money, cn, formatMoneyParts } from '@sudosos/ui';
 import type { CSSProperties } from 'react';
 import { useLedgerTranslation } from '../../../i18n';
 import { AmountRow, moneyColumns, moneyRow } from '../parts';
+import { receiptLines, receiptTotalCents } from './receipt.pure';
+
+export { receiptLines, receiptTotalCents } from './receipt.pure';
 
 export interface PurchaseLinesProps {
   transaction: TransactionResponse;
   locale: string;
-}
-
-export function receiptLines(transaction: TransactionResponse) {
-  return transaction.subTransactions.flatMap((sub) =>
-    sub.subTransactionRows.map((row) => ({ key: `${sub.id}-${row.id}`, ...row })),
-  );
+  sellerId?: number;
 }
 
 export function unitPrice(cents: number, locale: string) {
@@ -20,9 +18,10 @@ export function unitPrice(cents: number, locale: string) {
   return `${parts.currency} ${parts.sign === '-' ? '−' : ''}${parts.amount}`;
 }
 
-export function PurchaseLines({ transaction, locale }: PurchaseLinesProps) {
+export function PurchaseLines({ transaction, locale, sellerId }: PurchaseLinesProps) {
   const t = useLedgerTranslation();
-  const lines = receiptLines(transaction);
+  const lines = receiptLines(transaction, sellerId);
+  const totalCents = receiptTotalCents(transaction, sellerId);
   const quantityDigits = Math.max(1, ...lines.map((line) => String(line.amount).length));
   const quantityColumn = { '--receipt-quantity': `calc(${quantityDigits + 1}ch + 2px)` } as CSSProperties;
 
@@ -59,7 +58,7 @@ export function PurchaseLines({ transaction, locale }: PurchaseLinesProps) {
       </ul>
       <AmountRow
         label={t('detail.total')}
-        cents={transaction.totalPriceInclVat.amount}
+        cents={totalCents}
         locale={locale}
         className="border-t-2 border-foreground/70 pt-3"
         testId="purchase-total"

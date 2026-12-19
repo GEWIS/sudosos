@@ -8,6 +8,7 @@ export type LedgerTranslate = ReturnType<typeof useLedgerTranslation>;
 
 export interface KindDetailProps {
   entry: LedgerEntry;
+  accountId: number;
   transfer?: TransferResponse;
   transaction?: TransactionResponse;
   language: string;

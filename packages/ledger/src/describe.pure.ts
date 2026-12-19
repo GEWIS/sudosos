@@ -3,6 +3,7 @@ import type {
   BaseUserResponse,
   DineroObjectResponse,
   FinancialMutationResponse,
+  TransactionResponse,
   TransferResponse,
 } from '@sudosos/api';
 
@@ -92,13 +93,22 @@ function signed(cents: number, negative: boolean): number {
   return negative && cents !== 0 ? -cents : cents;
 }
 
-function isTransaction(record: TransferResponse | BaseTransactionResponse): record is BaseTransactionResponse {
+type LedgerRecord = TransferResponse | BaseTransactionResponse | TransactionResponse;
+
+function isTransaction(record: LedgerRecord): record is BaseTransactionResponse | TransactionResponse {
   return 'pointOfSale' in record;
 }
 
-export function isOwnEntry(record: TransferResponse | BaseTransactionResponse, accountId: number): boolean {
+function hasSubTransactions(
+  record: BaseTransactionResponse | TransactionResponse,
+): record is TransactionResponse {
+  return 'subTransactions' in record && Array.isArray(record.subTransactions);
+}
+
+export function isOwnEntry(record: LedgerRecord, accountId: number): boolean {
   if (isTransaction(record)) {
-    return record.from?.id === accountId;
+    if (record.from?.id === accountId) return true;
+    return hasSubTransactions(record) && record.subTransactions.some((sub) => sub.to?.id === accountId);
   }
   return record.from?.id === accountId || record.to?.id === accountId;
 }

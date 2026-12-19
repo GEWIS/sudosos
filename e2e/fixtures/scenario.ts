@@ -172,6 +172,24 @@ export interface ArrangedPosLesserTokenResult {
   apiKey: string;
 }
 
+export interface ArrangedUserFineResult {
+  ok: true;
+  userId: number;
+  balanceCents: number;
+  fineCents: number;
+  waivedCents: number;
+}
+
+export interface ArrangedSharedOrganSaleResult {
+  ok: true;
+  transactionId: number;
+  buyerId: number;
+  sellerOrganId: number;
+  posOrganId: number;
+  posId: number;
+  priceCents: number;
+}
+
 export const scenario = {
   reset() {
     return runScenario<{ ok: true; seededUsers: number }>(['reset']);
@@ -233,6 +251,55 @@ export const scenario = {
     if (params.pin !== undefined) args.push('--pin', params.pin);
     if (params.posName !== undefined) args.push('--pos-name', params.posName);
     return runScenario<ArrangedPosLesserTokenResult>(args);
+  },
+
+  arrangeUserFine(params: {
+    email: string;
+    debtCents: number;
+    fineCents: number;
+    waivedCents?: number;
+  }) {
+    const args = [
+      'arrange-user-fine',
+      '--email',
+      params.email,
+      '--debt-cents',
+      String(params.debtCents),
+      '--fine-cents',
+      String(params.fineCents),
+    ];
+    if (params.waivedCents !== undefined) {
+      args.push('--waived-cents', String(params.waivedCents));
+    }
+    return runScenario<ArrangedUserFineResult>(args);
+  },
+
+  arrangeSharedOrganSale(params: {
+    buyerEmail: string;
+    sellerOrganName: string;
+    posOrganName: string;
+    priceCents: number;
+    productName?: string;
+    buyerCreditCents?: number;
+  }) {
+    const args = [
+      'arrange-shared-organ-sale',
+      '--buyer-email',
+      params.buyerEmail,
+      '--seller-organ-name',
+      params.sellerOrganName,
+      '--pos-organ-name',
+      params.posOrganName,
+      '--price-cents',
+      String(params.priceCents),
+    ];
+    if (params.productName !== undefined) {
+      args.push('--product-name', params.productName);
+    }
+    if (params.buyerCreditCents !== undefined) {
+      args.push('--buyer-credit-cents', String(params.buyerCreditCents));
+    }
+    return runScenario<ArrangedSharedOrganSaleResult>(args);
   },
 
   updateUser(params: { email: string; firstName?: string; lastName?: string }) {

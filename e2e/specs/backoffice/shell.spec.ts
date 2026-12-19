@@ -87,9 +87,16 @@ test.describe('backoffice/shell', () => {
       backoffice.sidebarNav().getByRole('link', { name: 'Overview', exact: true }),
     ).toHaveAttribute('aria-current', 'page');
     await expect(
+      backoffice.sidebarNav().getByRole('link', { name: 'Users', exact: true }),
+    ).toBeVisible();
+    await expect(
       backoffice.sidebar().getByRole('link', { name: 'Go to Wallet', exact: true }),
     ).toBeVisible();
-    await expect(backoffice.emptyCard()).toBeVisible();
+    await expect(backoffice.heading('People & Access', { level: 2 })).toBeVisible();
+    await expect(
+      backoffice.main().getByRole('link', { name: 'Users', exact: true }),
+    ).toBeVisible();
+    await expect(backoffice.emptyCard()).toHaveCount(0);
     bootTraffic.stop();
 
     const backofficeRefreshes = bootTraffic.requests.filter(
@@ -114,6 +121,13 @@ test.describe('backoffice/shell', () => {
     await expect(
       backoffice.sidebarNav().getByRole('link', { name: 'Overzicht', exact: true }),
     ).toBeVisible();
+    await expect(
+      backoffice.sidebarNav().getByRole('link', { name: 'Gebruikers', exact: true }),
+    ).toBeVisible();
+    await expect(backoffice.heading('Mensen & toegang', { level: 2 })).toBeVisible();
+    await expect(
+      backoffice.main().getByRole('link', { name: 'Gebruikers', exact: true }),
+    ).toBeVisible();
     await expect(backoffice.menu()).toHaveCount(0);
     await backoffice.saveProofScreenshot('backoffice-shell-s1-nl-dark.png');
 
@@ -123,6 +137,9 @@ test.describe('backoffice/shell', () => {
     await backoffice.switchLanguage('English');
     await expect(
       backoffice.sidebarNav().getByRole('link', { name: 'Overview', exact: true }),
+    ).toBeVisible();
+    await expect(
+      backoffice.sidebarNav().getByRole('link', { name: 'Users', exact: true }),
     ).toBeVisible();
     await expect(backoffice.menu()).toHaveCount(0);
 
@@ -223,9 +240,17 @@ test.describe('backoffice/shell', () => {
 
     await expect(backoffice.heading('Backoffice', { level: 1 })).toBeVisible();
     await expect(backoffice.sidebarNav()).toBeVisible();
+    await expect(
+      backoffice.sidebarNav().getByRole('link', { name: 'Users', exact: true }),
+    ).toBeVisible();
     await expect(backoffice.heading('Active organs', { level: 2 })).toBeVisible();
     await expect(backoffice.main().getByText('BAC', { exact: true })).toBeVisible();
     await expect(backoffice.main().getByText('OldComm', { exact: true })).toHaveCount(0);
+    await expect(backoffice.heading('People & Access', { level: 2 })).toBeVisible();
+    await expect(
+      backoffice.main().getByRole('link', { name: 'Users', exact: true }),
+    ).toBeVisible();
+    await expect(backoffice.emptyCard()).toHaveCount(0);
     traffic.stop();
 
     expect(
@@ -267,6 +292,10 @@ test.describe('backoffice/shell', () => {
 
     await expect(backoffice.heading('Backoffice', { level: 1 })).toBeVisible();
     await expect(backoffice.sidebarNav()).toBeVisible();
+    await expect(
+      backoffice.sidebarNav().getByRole('link', { name: 'Users', exact: true }),
+    ).toHaveCount(0);
+    await expect(backoffice.emptyCard()).toBeVisible();
     await expect(backoffice.heading('No backoffice access', { level: 1 })).toHaveCount(0);
     await expect(backoffice.alert()).toHaveCount(0);
     traffic.stop();
@@ -755,6 +784,7 @@ test.describe('backoffice/shell', () => {
     await backoffice.openMobileDrawer();
     const drawer = backoffice.drawerDialog();
     await expect(drawer.getByRole('link', { name: 'Overview', exact: true })).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'Users', exact: true })).toBeVisible();
     await expect(drawer.getByRole('link', { name: 'Go to Wallet', exact: true })).toBeVisible();
     await backoffice.saveProofScreenshot('backoffice-shell-s10-tablet-drawer.png');
 
@@ -788,6 +818,9 @@ test.describe('backoffice/shell', () => {
     await backoffice.openMobileDrawer();
     await expect(
       backoffice.drawerDialog().getByRole('link', { name: 'Overzicht', exact: true }),
+    ).toBeVisible();
+    await expect(
+      backoffice.drawerDialog().getByRole('link', { name: 'Gebruikers', exact: true }),
     ).toBeVisible();
     await expect(
       backoffice.drawerDialog().getByRole('link', { name: 'Naar Wallet', exact: true }),
@@ -874,6 +907,10 @@ test.describe('backoffice/shell', () => {
 
       await expect(backofficeA.heading('Backoffice', { level: 1 })).toBeVisible();
       await expect(backofficeA.sidebarNav()).toBeVisible();
+      await expect(
+        backofficeA.sidebarNav().getByRole('link', { name: 'Users', exact: true }),
+      ).toHaveCount(0);
+      await expect(backofficeA.emptyCard()).toBeVisible();
       await expect(backofficeA.heading('No backoffice access', { level: 1 })).toHaveCount(0);
 
       await walletB.accountMenu().click();

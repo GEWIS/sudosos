@@ -11,6 +11,7 @@ import {
   type AuthenticationResponse,
 } from '@sudosos/api';
 import { authLocales } from '@sudosos/auth';
+import { ledgerLocales } from '@sudosos/ledger';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
 import { applyTheme, getStoredColorMode, getStoredTheme } from '@sudosos/ui';
 import { createBackofficeRouter } from './router';
@@ -20,7 +21,7 @@ applyTheme(getStoredTheme(), getStoredColorMode());
 const localeModules = import.meta.glob<{ default: LocaleTree }>('./features/*/locales/*.json', {
   eager: true,
 });
-const i18n = createSudososI18n(authLocales, collectFeatureLocales(localeModules));
+const i18n = createSudososI18n(authLocales, ledgerLocales, collectFeatureLocales(localeModules));
 const queryClient = createSudososQueryClient();
 const router = createBackofficeRouter({ queryClient });
 

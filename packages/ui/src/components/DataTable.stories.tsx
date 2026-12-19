@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ColumnDef } from '@tanstack/react-table';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { Badge } from './Badge';
 import { DataTable } from './DataTable';
 
@@ -42,4 +43,28 @@ export const Populated: Story = {
 
 export const Empty: Story = {
   render: () => <DataTable columns={columns} data={[]} emptyMessage="No transactions yet." />,
+};
+
+const onRowClick = fn();
+
+export const ClickableRows: Story = {
+  beforeEach: () => {
+    onRowClick.mockClear();
+  },
+  render: () => (
+    <DataTable
+      columns={columns}
+      data={sampleRows}
+      isRowClickable={(row) => row.id === 1}
+      onRowClick={onRowClick}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText('Stripe top-up'));
+    await expect(onRowClick).toHaveBeenCalledTimes(1);
+    await expect(onRowClick).toHaveBeenCalledWith(sampleRows[0]);
+    await userEvent.click(canvas.getByText('Borrel purchase'));
+    await expect(onRowClick).toHaveBeenCalledTimes(1);
+  },
 };

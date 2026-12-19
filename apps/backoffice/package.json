@@ -12,15 +12,19 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@hookform/resolvers": "catalog:",
     "@sudosos/api": "workspace:*",
     "@sudosos/auth": "workspace:*",
     "@sudosos/i18n": "workspace:*",
+    "@sudosos/ledger": "workspace:*",
     "@sudosos/ui": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-i18next": "catalog:"
+    "react-hook-form": "catalog:",
+    "react-i18next": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@storybook/react-vite": "catalog:",
