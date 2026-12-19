@@ -569,7 +569,10 @@ describe('PayoutRequestController', () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ state: 'APPROVED' });
         expect(res.status).to.equal(400);
-        expect(res.body).to.equal('Insufficient balance.');
+        expect(res.body).to.deep.equal({
+          code: 'INSUFFICIENT_BALANCE',
+          message: 'Insufficient balance.',
+        });
       });
     });
 
@@ -632,6 +635,8 @@ describe('PayoutRequestController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ state: PayoutRequestState.APPROVED });
       expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
+      expect(res.body.message).to.be.a('string');
     });
 
     it('should return 400 if sending invalid state', async () => {
@@ -641,6 +646,8 @@ describe('PayoutRequestController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ state: 'Yeeee' });
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_STATE_TRANSITION');
+      expect(res.body.message).to.be.a('string');
     });
   });
 

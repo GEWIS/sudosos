@@ -338,7 +338,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       expect(res.status).to.equal(403);
       expect(res.body).to.deep.equal({
         code: 'INVALID_GEWISWEB_TOKEN',
-        message: 'Invalid JWT signature',
+        message: 'Invalid JWT signature.',
       });
     });
   });

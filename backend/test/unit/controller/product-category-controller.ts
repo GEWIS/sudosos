@@ -334,7 +334,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       })).to.be.null;
 
       // check if productcategory is not returned
-      expect(res.body).to.equal('Productcategory not found.');
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_CATEGORY_NOT_FOUND',
+        message: 'Productcategory not found.',
+      });
 
       // expected code
       expect(res.status).to.equal(404);
@@ -417,7 +420,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .send(ctx.invalidRequest);
 
       expect(await ProductCategory.count()).to.equal(productCategoryCount);
-      expect(res.body).to.equal('Invalid productcategory.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_PRODUCT_CATEGORY',
+        message: 'Invalid productcategory.',
+      });
 
       expect(res.status).to.equal(400);
     });
@@ -434,7 +440,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(res.status).to.equal(400);
 
       expect(await ProductCategory.count()).to.equal(productCategoryCount);
-      expect(res.body).to.equal('Invalid productcategory.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_PRODUCT_CATEGORY',
+        message: 'Invalid productcategory.',
+      });
     });
     it('should return an HTTP 400 if the given parentCategory does not exist', async () => {
       const productCategoryCount = await ProductCategory.count();
@@ -448,7 +457,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(res.status).to.equal(400);
 
       expect(await ProductCategory.count()).to.equal(productCategoryCount);
-      expect(res.body).to.equal('Invalid productcategory.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_PRODUCT_CATEGORY',
+        message: 'Invalid productcategory.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const productCategoryCount = await ProductCategory.count();
@@ -495,7 +507,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.invalidRequest);
 
-      expect(res.body).to.equal('Invalid productcategory.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_PRODUCT_CATEGORY',
+        message: 'Invalid productcategory.',
+      });
       expect(res.status).to.equal(400);
     });
     it('should return an HTTP 404 if the productcategory with the given id does not exist', async () => {
@@ -517,7 +532,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       })).to.be.null;
 
       // check if productcategory is not returned
-      expect(res.body).to.equal('Productcategory not found.');
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_CATEGORY_NOT_FOUND',
+        message: 'Productcategory not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)

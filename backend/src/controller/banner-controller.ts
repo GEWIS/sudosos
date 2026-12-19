@@ -38,6 +38,7 @@ import { BANNER_IMAGE_LOCATION } from '../files/storage';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { asBoolean } from '../helpers/validators';
 import { isFail } from '../helpers/specification-validation';
+import { BannerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { validateImageUpload } from '../helpers/image-validation';
 
 /**
@@ -117,8 +118,8 @@ export default class BannerController extends BaseController {
    * @param {boolean} expired.query - Filter by expired status (endDate <= now)
    * @param {string} order.query - Sort order by startDate (ASC or DESC, default: DESC)
    * @return {PaginatedBannerResponse} 200 - All existing banners
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {BannerErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllBanners(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('banner.list');
@@ -130,7 +131,7 @@ export default class BannerController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<BannerErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -150,7 +151,7 @@ export default class BannerController extends BaseController {
       if (order === 'ASC' || order === 'DESC') {
         filters.order = order;
       } else {
-        res.status(400).send('Invalid order parameter. Must be ASC or DESC.');
+        sendError<BannerErrorResponse>(res, 400, 'INVALID_ORDER', 'Invalid order parameter. Must be ASC or DESC.');
         return;
       }
     }
@@ -161,7 +162,7 @@ export default class BannerController extends BaseController {
       res.json(toResponse(banners.map(BannerService.asBannerResponse), count, { take, skip }));
     } catch (error) {
       this.logger.error('banner.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -174,7 +175,7 @@ export default class BannerController extends BaseController {
    * @security JWT
    * @return {BannerResponse} 200 - The created banner entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createBanner(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as BannerRequest;
@@ -186,7 +187,7 @@ export default class BannerController extends BaseController {
       res.json(BannerService.asBannerResponse(banner));
     } catch (error) {
       this.logger.error('banner.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -199,8 +200,9 @@ export default class BannerController extends BaseController {
    * @param {FileRequest} request.body.required - banner image - multipart/form-data
    * @security JWT
    * @return 204 - Success
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {BannerErrorResponse} 400 - Validation error
+   * @return {BannerErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async uploadBannerImage(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -208,20 +210,20 @@ export default class BannerController extends BaseController {
     this.logger.trace('banner.update_image', { id });
 
     if (!req.files || Object.keys(files).length !== 1) {
-      res.status(400).send('No file or too many files were uploaded');
+      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', 'No file or too many files were uploaded.');
       return;
     }
     if (files.file === undefined) {
-      res.status(400).send("No file is uploaded in the 'file' field");
+      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', "No file is uploaded in the 'file' field.");
       return;
     }
     const file = files.file as UploadedFile;
     if (file.data === undefined) {
-      res.status(400).send('File body data is missing from request');
+      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File body data is missing from request.');
       return;
     }
     if (file.name === undefined) {
-      res.status(400).send('File name is missing from request');
+      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File name is missing from request.');
       return;
     }
 
@@ -234,7 +236,7 @@ export default class BannerController extends BaseController {
       if (banner) {
         const validation = await validateImageUpload(file, 'banner');
         if (isFail(validation)) {
-          res.status(400).json(validation.fail.value);
+          sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', validation.fail.value);
           return;
         }
         await this.fileService.uploadEntityImage(
@@ -243,11 +245,11 @@ export default class BannerController extends BaseController {
         res.status(204).send();
         return;
       }
-      res.status(404).json('Banner not found');
+      sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
       return;
     } catch (error) {
       this.logger.error('banner.update_image.failed', { id }, error);
-      res.status(500).json('Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -259,8 +261,8 @@ export default class BannerController extends BaseController {
    * @param {integer} id.path.required - The id of the banner which should be returned
    * @security JWT
    * @return {BannerResponse} 200 - The requested banner entity
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {BannerErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSingleBanner(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -273,11 +275,11 @@ export default class BannerController extends BaseController {
       if (banners.length > 0) {
         res.json(BannerService.asBannerResponse(banners[0]));
       } else {
-        res.status(404).json('Banner not found.');
+        sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
       }
     } catch (error) {
       this.logger.error('banner.get.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -291,8 +293,8 @@ export default class BannerController extends BaseController {
    * @security JWT
    * @return {BannerResponse} 200 - The requested banner entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {BannerErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateBanner(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as BannerRequest;
@@ -305,11 +307,11 @@ export default class BannerController extends BaseController {
       if (banner) {
         res.json(BannerService.asBannerResponse(banner));
       } else {
-        res.status(404).json('Banner not found.');
+        sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
       }
     } catch (error) {
       this.logger.error('banner.update.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -321,7 +323,8 @@ export default class BannerController extends BaseController {
    * @param {integer} id.path.required - The id of the banner which should be deleted
    * @security JWT
    * @return 204 - Update success
-   * @return {string} 404 - Not found error
+   * @return {BannerErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async removeBanner(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -334,11 +337,11 @@ export default class BannerController extends BaseController {
       if (banner) {
         res.status(204).json();
       } else {
-        res.status(404).json('Banner not found.');
+        sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
       }
     } catch (error) {
       this.logger.error('banner.delete.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -351,7 +354,7 @@ export default class BannerController extends BaseController {
    * @param {integer} take.query - How many banners the endpoint should return
    * @param {integer} skip.query - How many banners should be skipped (for pagination)
    * @return {PaginatedBannerResponse} 200 - All active banners
-   * @return {string} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnActiveBanners(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -365,7 +368,7 @@ export default class BannerController extends BaseController {
       res.json(toResponse(banners.map(BannerService.asBannerResponse), count, { take, skip }));
     } catch (error) {
       this.logger.error('banner.list_active.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

@@ -34,6 +34,11 @@ import {
   UserNotificationPreferenceUpdateParams,
   UserNotificationPreferenceUpdateRequest,
 } from './request/user-notification-preference-request';
+import {
+  InternalServerErrorResponse,
+  UserNotificationPreferenceErrorResponse,
+  sendError,
+} from './response/error-response';
 import { asNumber } from '../helpers/validators';
 
 /**
@@ -98,8 +103,8 @@ export default class UserNotificationController extends BaseController {
      * @param {integer} take.query - How many notification preferences the endpoint should return
      * @param {integer} skip.query - How many notification preferences should be skipped (for pagination)
      * @return {PaginatedUserNotificationPreferenceResponse} 200 - Matching notification preferences
-     * @return {string} 400 - Validation error
-     * @return {string} 500 - Internal server error
+     * @return {UserNotificationPreferenceErrorResponse} 400 - Validation error
+     * @return {InternalServerErrorResponse} 500 - Internal server error
      */
   public async getAllUserNotificationPreferences(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -115,7 +120,7 @@ export default class UserNotificationController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserNotificationPreferenceErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -126,7 +131,7 @@ export default class UserNotificationController extends BaseController {
       res.json(userNotificationPreferences);
     } catch (e) {
       this.logger.error('user_notification_preference.list.failed', e);
-      res.status(500).json('Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -138,8 +143,8 @@ export default class UserNotificationController extends BaseController {
      * @security JWT
      * @param {integer} id.path.required - The id of the user notification preference
      * @return {BaseUserNotificationPreferenceResponse} 200 - The existing user notification preference
-     * @return {string} 404 - User notification preference not found
-     * @return {string} 500 - Internal server error
+     * @return {UserNotificationPreferenceErrorResponse} 404 - User notification preference not found
+     * @return {InternalServerErrorResponse} 500 - Internal server error
      */
   public async getSingleUserNotificationPreference(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -153,7 +158,7 @@ export default class UserNotificationController extends BaseController {
 
       const userNotificationPreference = userNotificationPreferences[0];
       if (!userNotificationPreference) {
-        res.status(404).send('Unknown user notification preference ID.');
+        sendError<UserNotificationPreferenceErrorResponse>(res, 404, 'PREFERENCE_NOT_FOUND', 'Unknown user notification preference ID.');
         return;
       }
 
@@ -162,7 +167,7 @@ export default class UserNotificationController extends BaseController {
       res.json(response);
     } catch (e) {
       this.logger.error('user_notification_preference.get.failed', { id: userNotificationPreferenceId }, e);
-      res.status(500).json('Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -176,9 +181,9 @@ export default class UserNotificationController extends BaseController {
      * @param {UserNotificationPreferenceUpdateRequest} request.body.required -
      * The user notification preference update to process
      * @return {BaseUserNotificationPreferenceResponse} 200 - The updated user notification preference
-     * @return {string} 400 - Invalid request or mandatory preference
-     * @return {string} 404 - User notification preference not found
-     * @return {string} 500 - Internal server error
+     * @return {UserNotificationPreferenceErrorResponse} 400 - Invalid request or mandatory preference
+     * @return {UserNotificationPreferenceErrorResponse} 404 - User notification preference not found
+     * @return {InternalServerErrorResponse} 500 - Internal server error
      */
   public async updateUserNotificationPreference(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UserNotificationPreferenceUpdateRequest;
@@ -187,7 +192,7 @@ export default class UserNotificationController extends BaseController {
     this.logger.trace('user_notification_preference.update', { id: userNotificationPreferenceId });
 
     if (body.userNotificationPreferenceId !== undefined && body.userNotificationPreferenceId !== userNotificationPreferenceId) {
-      res.status(400).send('Preference ID in the body must match the path.');
+      sendError<UserNotificationPreferenceErrorResponse>(res, 400, 'PREFERENCE_ID_MISMATCH', 'Preference ID in the body must match the path.');
       return;
     }
 
@@ -202,7 +207,7 @@ export default class UserNotificationController extends BaseController {
       );
 
       if (!userNotificationPreference) {
-        res.status(404).send('Unknown user notification preference ID.');
+        sendError<UserNotificationPreferenceErrorResponse>(res, 404, 'PREFERENCE_NOT_FOUND', 'Unknown user notification preference ID.');
         return;
       }
 
@@ -211,11 +216,11 @@ export default class UserNotificationController extends BaseController {
       res.json(response);
     } catch (e) {
       if (e instanceof MandatoryNotificationPreferenceError) {
-        res.status(400).send(e.message);
+        sendError<UserNotificationPreferenceErrorResponse>(res, 400, 'MANDATORY_PREFERENCE', e.message);
         return;
       }
       this.logger.error('user_notification_preference.update.failed', { id: userNotificationPreferenceId }, e);
-      res.status(500).json('Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

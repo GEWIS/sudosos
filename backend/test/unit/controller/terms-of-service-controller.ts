@@ -116,7 +116,7 @@ describe('TermsOfServiceController', () => {
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
         code: 'MISSING_VERSION',
-        message: 'version query parameter is required',
+        message: 'The version query parameter is required.',
       });
     });
 

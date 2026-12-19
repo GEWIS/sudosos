@@ -418,7 +418,10 @@ describe('DebtorController', () => {
         .delete(`/fines/single/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'FINE_NOT_FOUND',
+        message: 'Fine not found.',
+      });
     });
     it('should return 403 if not admin', async () => {
       const fine = ctx.fines[1];
@@ -482,7 +485,10 @@ describe('DebtorController', () => {
         .delete(`/fines/handout/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'FINE_HANDOUT_EVENT_NOT_FOUND',
+        message: 'Fine handout event not found.',
+      });
     });
 
     it('should return 403 if not admin', async () => {

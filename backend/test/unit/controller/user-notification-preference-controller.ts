@@ -349,6 +349,8 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
       const res = await request(ctx.app).patch(`/user-notification-preferences/${row.id}`)
         .set('Authorization', `Bearer ${ctx.token}`).send({ enabled: !row.enabled });
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('MANDATORY_PREFERENCE');
+      expect(res.body.message).to.be.a('string');
       expect((await UserNotificationPreference.findOneByOrFail({ id: row.id })).enabled).to.equal(row.enabled);
     });
 
@@ -361,6 +363,8 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
         .send(ctx.updateRequest);
 
       expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PREFERENCE_NOT_FOUND');
+      expect(res.body.message).to.be.a('string');
     });
   });
 
