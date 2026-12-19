@@ -55,7 +55,7 @@ export interface TransferFilterParameters {
   toId?: number
   fromDate?: Date,
   tillDate?: Date,
-  category?: TransferCategory,
+  category?: TransferCategory | TransferCategory[],
 }
 
 export enum TransferCategory {
@@ -257,8 +257,14 @@ export default class TransferService extends WithManager {
       };
     }
     if (filters.category !== undefined) {
-      const subQuery = this.buildCategorySubQuery(filters.category).getQuery();
-      whereClause = { ...whereClause, id: Raw(alias => `${alias} IN (${subQuery})`) };
+      const categories = Array.isArray(filters.category) ? filters.category : [filters.category];
+      const subQueries = categories.map((c) => this.buildCategorySubQuery(c).getQuery());
+      whereClause = {
+        ...whereClause,
+        id: Raw(alias => (subQueries.length === 0
+          ? '1 = 0'
+          : `(${subQueries.map((q) => `${alias} IN (${q})`).join(' OR ')})`)),
+      };
     }
 
     let whereOptions: any = [];
@@ -293,7 +299,7 @@ export default class TransferService extends WithManager {
       },
       take,
       skip,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
     };
 
     return Promise.all([
