@@ -1539,7 +1539,7 @@ export type TransactionErrorResponse = {
     /**
      * Reason the transaction request was rejected
      */
-    code: 'INVALID_FILTER' | 'INVALID_POS_TOKEN' | 'INVALID_TRANSACTION' | 'INSUFFICIENT_BALANCE' | 'TRANSACTION_NOT_FOUND' | 'TRANSACTION_UPDATE_FAILED' | 'TERMINAL_PAID_TRANSACTION' | 'PDF_GENERATION_FAILED';
+    code: 'INVALID_FILTER' | 'INVALID_POS_TOKEN' | 'INVALID_TRANSACTION' | 'INSUFFICIENT_BALANCE' | 'TRANSACTION_NOT_FOUND' | 'TRANSACTION_UPDATE_FAILED' | 'TERMINAL_PAID_TRANSACTION' | 'PDF_GENERATION_FAILED' | 'POS_REQUIRES_AUTHENTICATION' | 'NOT_POS_CASHIER';
     /**
      * Human-readable error message
      */
@@ -6922,13 +6922,61 @@ export type GetAllProductsData = {
          * How many products should be skipped (for pagination)
          */
         skip?: number;
+        /**
+         * Filter by product ID
+         */
+        productId?: number;
+        /**
+         * Filter by product revision (requires productId)
+         */
+        productRevision?: number;
+        /**
+         * Filter by product owner ID
+         */
+        ownerId?: number;
+        /**
+         * Filter by product category ID
+         */
+        categoryId?: number;
+        /**
+         * Filter by product category name
+         */
+        categoryName?: string;
+        /**
+         * Filter by VAT group ID
+         */
+        vatGroupId?: number;
+        /**
+         * Filter by partial match on product name
+         */
+        productName?: string;
+        /**
+         * Filter by exact price including VAT in minor units
+         */
+        priceInclVat?: number;
+        /**
+         * Filter by alcohol percentage
+         */
+        alcoholPercentage?: number;
+        /**
+         * Filter by featured status
+         */
+        featured?: boolean;
+        /**
+         * Filter by preferred status
+         */
+        preferred?: boolean;
+        /**
+         * Filter by narrowcasting price list visibility
+         */
+        priceList?: boolean;
     };
     url: '/products';
 };
 
 export type GetAllProductsErrors = {
     /**
-     * Validation error
+     * Invalid filter or pagination parameter
      */
     400: ProductErrorResponse;
     /**
@@ -8435,6 +8483,10 @@ export type GetAllTransactionsData = {
          * How many transactions should be skipped (for pagination)
          */
         skip?: number;
+        /**
+         * Transaction ID(s) for selected transactions
+         */
+        transactionId?: number | Array<number>;
     };
     url: '/transactions';
 };
@@ -8477,7 +8529,7 @@ export type CreateTransactionErrors = {
      */
     400: TransactionErrorResponse;
     /**
-     * Insufficient balance error or invalid POS token (`INVALID_POS_TOKEN`, `INSUFFICIENT_BALANCE`)
+     * Insufficient balance, invalid POS token, or POS authorization error (`INVALID_POS_TOKEN`, `INSUFFICIENT_BALANCE`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
      */
     403: TransactionErrorResponse;
     /**
@@ -8668,9 +8720,9 @@ export type ValidateTransactionErrors = {
      */
     400: TransactionErrorResponse;
     /**
-     * Requires a full token with permission to create the transaction
+     * Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
      */
-    403: RestrictionErrorResponse;
+    403: TransactionErrorResponse;
     /**
      * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
@@ -9761,13 +9813,57 @@ export type GetUsersProductsData = {
          * How many products should be skipped (for pagination)
          */
         skip?: number;
+        /**
+         * Filter by product ID
+         */
+        productId?: number;
+        /**
+         * Filter by product revision (requires productId)
+         */
+        productRevision?: number;
+        /**
+         * Filter by product category ID
+         */
+        categoryId?: number;
+        /**
+         * Filter by product category name
+         */
+        categoryName?: string;
+        /**
+         * Filter by VAT group ID
+         */
+        vatGroupId?: number;
+        /**
+         * Filter by partial match on product name
+         */
+        productName?: string;
+        /**
+         * Filter by exact price including VAT in minor units
+         */
+        priceInclVat?: number;
+        /**
+         * Filter by alcohol percentage
+         */
+        alcoholPercentage?: number;
+        /**
+         * Filter by featured status
+         */
+        featured?: boolean;
+        /**
+         * Filter by preferred status
+         */
+        preferred?: boolean;
+        /**
+         * Filter by narrowcasting price list visibility
+         */
+        priceList?: boolean;
     };
     url: '/users/{id}/products';
 };
 
 export type GetUsersProductsErrors = {
     /**
-     * Validation error
+     * Invalid filter or pagination parameter
      */
     400: UserErrorResponse;
     /**
@@ -9933,6 +10029,10 @@ export type GetUsersTransactionsData = {
          * How many transactions should be skipped (for pagination)
          */
         skip?: number;
+        /**
+         * Transaction ID(s) for selected transactions
+         */
+        transactionId?: number | Array<number>;
     };
     url: '/users/{id}/transactions';
 };
