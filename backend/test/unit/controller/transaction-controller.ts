@@ -655,6 +655,18 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(403);
     });
 
+    it('should return organ from filterRelation when filtering by an organ in the token', async () => {
+      const req = (query: Record<string, string>) => ({
+        query,
+        token: { user: { id: 1 }, organs: [{ id: 50 }] },
+      } as any);
+
+      expect(await TransactionController.filterRelation(req({ toId: '50' }))).to.equal('organ');
+      expect(await TransactionController.filterRelation(req({ fromId: '50' }))).to.equal('organ');
+      expect(await TransactionController.filterRelation(req({ createdById: '50' }))).to.equal('organ');
+      expect(await TransactionController.filterRelation(req({ toId: '99' }))).to.equal('all');
+    });
+
     it('should return transactions where user is directly connected by createdBy', async () => {
       const createdById = ctx.users[0].id;
       const res = await request(ctx.app)

@@ -99,6 +99,8 @@ import WrappedService from '../../../src/service/wrapped-service';
 import WrappedOrganMember from '../../../src/entity/wrapped/wrapped-organ-member';
 import Redis from 'ioredis';
 import Mailer from '../../../src/mailer';
+import Notifier from '../../../src/notifications';
+import { NotificationTypes } from '../../../src/notifications/notification-types';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 const { expect, request } = chai;
@@ -850,6 +852,26 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(400);
     });
 
+    it('should give HTTP 400 when too long email', async () => {
+      const userObj = { ...ctx.user, email: `${'a'.repeat(56)}@gewis.nl` };
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(userObj);
+      expect(res.status).to.equal(400);
+    });
+
+    it('should give HTTP 400 when too long nickname', async () => {
+      const userObj = { ...ctx.user, nickname: 'a'.repeat(65) };
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(userObj);
+      expect(res.status).to.equal(400);
+    });
+
     it('should give HTTP 400 when no firstName', async () => {
       const userObj = { ...ctx.user };
       delete userObj.firstName;
@@ -1164,6 +1186,37 @@ describe('UserController', (): void => {
         await ctx.organ.save();
       }
     });
+    it('should return HTTP 400 when attempting to set deleted to true via PATCH', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ deleted: true });
+      expect(res.status).to.equal(400);
+      expect(res.body).to.equal('Cannot delete a user via PATCH; use DELETE /users/:id.');
+    });
+    it('should return HTTP 400 on an empty PATCH body without crashing', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({});
+      expect(res.status).to.equal(400);
+      expect(res.body.valid).to.be.false;
+    });
+    it('should return HTTP 400 for an invalid or overly long email on PATCH', async () => {
+      const invalidRes = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: 'not-an-email' });
+      expect(invalidRes.status).to.equal(400);
+      expect(invalidRes.body).to.equal('invalid e-mail');
+
+      const longRes = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: `${'a'.repeat(60)}@gewis.nl` });
+      expect(longRes.status).to.equal(400);
+      expect(longRes.body).to.equal('email too long');
+    });
   });
 
   describe('DELETE /users/:id', () => {
@@ -1172,6 +1225,7 @@ describe('UserController', (): void => {
       lastName: 'Balance',
       type: UserType.LOCAL_USER,
       active: true,
+      canGoIntoDebt: true,
     } as User));
 
     it('should give HTTP 403 when user is not an admin', async () => {
@@ -1188,11 +1242,27 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
 
+      const deletedUser = await User.findOne({ where: { id: user.id } });
+      expect(deletedUser.deleted).to.be.true;
+      expect(deletedUser.active).to.be.false;
+      expect(deletedUser.canGoIntoDebt).to.be.false;
+
       // User does not exist anymore
       res = await request(ctx.app)
         .get(`/users/${user.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
+    });
+
+    it('should remove the user NFC authenticator when deleting a user', async () => {
+      const user = await createUserWithoutBalance();
+      await NfcAuthenticator.save({ userId: user.id, nfcCode: 'deletedUserNfcToRemove' });
+
+      const res = await request(ctx.app)
+        .delete(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+      expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
     });
 
     it('should give HTTP 400 if user has a non-zero balance', async () => {
@@ -1744,6 +1814,13 @@ describe('UserController', (): void => {
       expect(pagination.count).to.equal(userTransactions.length + userTransfers.length);
       expect(mutations.length).to.be.at.most(take);
     });
+    it('should allow reading financial mutations for a deleted user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/financialmutations`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.be.an('array');
+    });
   });
 
   describe('POST /users/acceptToS', () => {
@@ -1896,18 +1973,26 @@ describe('UserController', (): void => {
 
   describe('PUT /users/{id}/authenticator/pin', () => {
     it('should return an HTTP 204 if authorized', async () => {
-      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        const userToken = await signTokenFor(user, ctx.tokenHandler);
+      const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
+      try {
+        await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+          const userToken = await signTokenFor(user, ctx.tokenHandler);
 
-        const updatePinRequest: UpdatePinRequest = {
-          pin: '1000',
-        };
-        const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/pin`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updatePinRequest);
-        expect(res.status).to.equal(204);
-      });
+          const updatePinRequest: UpdatePinRequest = {
+            pin: '1000',
+          };
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/pin`)
+            .set('Authorization', `Bearer ${userToken}`)
+            .send(updatePinRequest);
+          expect(res.status).to.equal(204);
+          expect(notifyStub.calledOnce).to.be.true;
+          expect(notifyStub.firstCall.args[0].type).to.equal(NotificationTypes.ChangedPin);
+          expect(notifyStub.firstCall.args[0].userId).to.equal(user.id);
+        });
+      } finally {
+        notifyStub.restore();
+      }
     });
     it('should return an 403 if unauthorized', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
@@ -1927,16 +2012,16 @@ describe('UserController', (): void => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
-        const updatePinRequest: UpdatePinRequest = {
-          pin: 'wrong',
-        };
-        const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/pin`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updatePinRequest);
-        expect(res.body.valid).to.be.false;
-        expect(res.body.errors[0]).to.include(INVALID_PIN().value);
-        expect(res.status).to.equal(400);
+        for (const pin of ['wrong', '-123', '0x1F', '+123', '1e20', ' 123', '123', '12345']) {
+          const updatePinRequest: UpdatePinRequest = { pin };
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/pin`)
+            .set('Authorization', `Bearer ${userToken}`)
+            .send(updatePinRequest);
+          expect(res.body.valid, pin).to.be.false;
+          expect(res.body.errors[0], pin).to.include(INVALID_PIN().value);
+          expect(res.status, pin).to.equal(400);
+        }
       });
     });
     it('should return an 404 if the user does not exists', async () => {
@@ -2109,6 +2194,23 @@ describe('UserController', (): void => {
         expect(await NfcAuthenticator.count({ where: { userId: other.id } })).to.equal(1);
       });
     });
+    it('should allow an admin to unlink nfc from a soft-deleted user', async () => {
+      const deleted = await User.save(Object.assign(new User(), {
+        firstName: 'DeletedNfc',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: false,
+        deleted: true,
+        tosRequired: false,
+      } as User));
+      await NfcAuthenticator.save({ userId: deleted.id, nfcCode: 'legacyDeletedUserNfc' });
+
+      const res = await request(ctx.app)
+        .delete(`/users/${deleted.id}/authenticator/nfc`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+      expect(await NfcAuthenticator.count({ where: { userId: deleted.id } })).to.equal(0);
+    });
     it('should return an HTTP 403 when a point of sale unlinks a user nfc', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         await NfcAuthenticator.save({ userId: user.id, nfcCode: 'posTargetNfc' });
@@ -2207,6 +2309,8 @@ describe('UserController', (): void => {
   describe('PUT /users/{id}/authenticator/local', () => {
     it('should return an HTTP 204 if authorized', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        user.type = UserType.LOCAL_USER;
+        await user.save();
         // Use adminToken — production MEMBER users don't have Authenticator.update.own(password)
         // (only LOCAL_USER via "Local User" role has password update)
         const updateLocalRequest: UpdateLocalRequest = {
@@ -2217,6 +2321,17 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(updateLocalRequest);
         expect(res.status).to.equal(204);
+      });
+    });
+    it('should return an HTTP 400 when target user is not a local user type', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        expect(user.type).to.equal(UserType.MEMBER);
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticator/local`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ password: 'P4ssword1!@' });
+        expect(res.status).to.equal(400);
+        expect(res.body).to.equal('Local password can only be set for local user accounts.');
       });
     });
     it('should return an HTTP 400 if the password is weak', async () => {

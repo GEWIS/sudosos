@@ -1065,4 +1065,22 @@ describe('DebtorService', (): void => {
 
   });
 
+  describe('asFineResponse', () => {
+    it('should include fineHandoutEventId and referenceDate when the event is present', () => {
+      const fine = ctx.fines[0];
+      const response = DebtorService.asFineResponse(fine);
+      expect(response.fineHandoutEventId).to.equal(fine.fineHandoutEvent.id);
+      expect(response.referenceDate).to.equal(fine.fineHandoutEvent.referenceDate.toISOString());
+
+      const fallbackEvent = {
+        id: 77,
+        referenceDate: new Date('2025-03-15T00:00:00Z'),
+      } as any;
+      const fineWithoutEvent = Object.assign(new Fine(), fine, { fineHandoutEvent: undefined });
+      const fallbackResponse = DebtorService.asFineResponse(fineWithoutEvent, fallbackEvent);
+      expect(fallbackResponse.fineHandoutEventId).to.equal(77);
+      expect(fallbackResponse.referenceDate).to.equal('2025-03-15T00:00:00.000Z');
+    });
+  });
+
 });

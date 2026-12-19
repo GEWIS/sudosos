@@ -921,4 +921,35 @@ describe('BalanceService', (): void => {
     expect(totalBalanceResponse.totalPositive.amount).to.eq(positiveBalances);
     expect(totalBalanceResponse.totalNegative.amount).to.eq(negativeBalances);
   });
+
+  it('should include transfers inserted at the same timestamp as the cached balance cursor', async () => {
+    const user = await (await UserFactory()).get();
+    const other = await (await UserFactory()).get();
+    const sameTime = new Date('2025-05-01T12:00:00Z');
+    const balanceService = new BalanceService();
+
+    const first = await Transfer.save({
+      from: other,
+      to: user,
+      amountInclVat: DineroTransformer.Instance.from(1000),
+      description: 'First transfer',
+      createdAt: sameTime,
+    });
+    await balanceService.updateBalances({ ids: [user.id] });
+
+    const second = await Transfer.save({
+      from: other,
+      to: user,
+      amountInclVat: DineroTransformer.Instance.from(500),
+      description: 'Same-second transfer',
+      createdAt: sameTime,
+    });
+    try {
+      const balance = await balanceService.getBalance(user.id);
+      expect(balance.amount.amount).to.equal(1500);
+    } finally {
+      await balanceService.clearBalanceCache(user.id);
+      await Transfer.delete([first.id, second.id]);
+    }
+  });
 });

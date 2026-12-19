@@ -55,6 +55,7 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import ResetToken from '../../../src/entity/authenticator/reset-token';
 import Notifier from '../../../src/notifications';
+import Config from '../../../src/config';
 
 const { expect, request } = chai;
 
@@ -335,6 +336,26 @@ describe('AuthenticationController', async (): Promise<void> => {
         await User.delete(localUser.id);
       }
     });
+    it('should return an HTTP 403 for an inactive LOCAL_ADMIN account', async () => {
+      const mail = 'inactive-admin@gewis.nl';
+      const inactiveAdmin = await User.save({
+        firstName: 'InactiveAdmin',
+        email: mail,
+        type: UserType.LOCAL_ADMIN,
+        active: false,
+        tosRequired: true,
+      } as User);
+      await new AuthenticationService().setUserAuthenticationHash(inactiveAdmin, 'admin-pw', LocalAuthenticator);
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: mail, password: 'admin-pw' } as AuthenticationLocalRequest);
+        expect(res.status).to.equal(403);
+      } finally {
+        await LocalAuthenticator.delete({ userId: inactiveAdmin.id });
+        await User.delete(inactiveAdmin.id);
+      }
+    });
     it('should return an HTTP 403 for an empty accountMail even if a local user has an empty email', async () => {
       const emptyMailLocal = await User.save({
         firstName: 'EmptyMailLocal',
@@ -497,6 +518,11 @@ describe('AuthenticationController', async (): Promise<void> => {
       process.env.LDAP_USER_FILTER = '(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=CN=PRIV - SudoSOS Users,OU=Privileges,OU=Groups,DC=gewiswg,DC=gewis,DC=nl)(mail=*)(sAMAccountName=%u))';
       process.env.LDAP_BIND_USER = 'CN=Service account SudoSOS,OU=Service Accounts,OU=Special accounts,DC=gewiswg,DC=gewis,DC=nl';
       process.env.LDAP_BIND_PW = 'BIND PW';
+      const original = Config.get();
+      stubs.push(sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: true },
+      }));
       const clientBindStub = sinon.stub(Client.prototype, 'bind').resolves(null);
       const clientSearchStub = sinon.stub(Client.prototype, 'search').resolves({ searchReferences: [], searchEntries });
       stubs.push(clientBindStub);
@@ -540,6 +566,31 @@ describe('AuthenticationController', async (): Promise<void> => {
       } finally {
         await User.update(userId, { deleted: false });
       }
+    });
+
+    it('should return an HTTP 503 when LDAP authentication is disabled', async () => {
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: false },
+      });
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/LDAP')
+          .send(validLDAPRequest);
+        expect(res.status).to.equal(503);
+        expect(res.body.message).to.equal('LDAP authentication is disabled.');
+      } finally {
+        stub.restore();
+      }
+    });
+  });
+
+  describe('GET /authentication/providers', () => {
+    it('should report whether LDAP authentication is enabled', async () => {
+      const res = await request(ctx.app).get('/authentication/providers');
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ ldap: Config.get().ldap.enabled });
     });
   });
 

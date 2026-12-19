@@ -45,6 +45,7 @@ import LDAPAuthenticator from '../../../../src/entity/authenticator/ldap-authent
 import { truncateAllTables } from '../../../helpers/database-helpers';
 import { finishTestDB } from '../../../helpers/test-helpers';
 import { RbacSeeder } from '../../../seed';
+import Config from '../../../../src/config';
 
 const { expect, request } = chai;
 
@@ -366,6 +367,11 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       process.env.LDAP_USER_FILTER = '(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=CN=PRIV - SudoSOS Users,OU=Privileges,OU=Groups,DC=gewiswg,DC=gewis,DC=nl)(mail=*)(sAMAccountName=%u))';
       process.env.LDAP_BIND_USER = 'CN=Service account SudoSOS,OU=Service Accounts,OU=Special accounts,DC=gewiswg,DC=gewis,DC=nl';
       process.env.LDAP_BIND_PW = 'BIND PW';
+      const original = Config.get();
+      stubs.push(sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: true },
+      }));
       const clientBindStub = sinon.stub(Client.prototype, 'bind').resolves(null);
       const clientSearchStub = sinon.stub(Client.prototype, 'search').resolves({ searchReferences: [], searchEntries });
       stubs.push(clientBindStub);
@@ -434,6 +440,23 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         expect(await LDAPAuthenticator.count({ where: { user: { id: userId } } })).to.equal(0);
       } finally {
         await User.update(userId, { deleted: false });
+      }
+    });
+
+    it('should return an HTTP 503 when LDAP authentication is disabled', async () => {
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: false },
+      });
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/GEWIS/LDAP')
+          .send(validLDAPRequest);
+        expect(res.status).to.equal(503);
+        expect(res.body.message).to.equal('LDAP authentication is disabled.');
+      } finally {
+        stub.restore();
       }
     });
   });

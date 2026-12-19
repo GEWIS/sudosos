@@ -71,6 +71,7 @@ export default class RootController extends BaseController {
         GET: {
           policy: async () => Promise.resolve(true),
           handler: this.getLatestTOS.bind(this),
+          restrictions: { availableDuringMaintenance: true },
         },
       },
     };

@@ -550,7 +550,7 @@ export default class PointOfSaleController extends BaseController {
     const request = req.body as CreatePointOfSaleRequest;
     if (request.ownerId && request.ownerId === req.token.user.id) return 'own';
     if (request.ownerId && userTokenInOrgan(req, request.ownerId)) return 'organ';
-    return 'own';
+    return 'all';
   }
 
   /**

@@ -95,6 +95,8 @@ export default class UserNotificationController extends BaseController {
      * @param {string} channel.query - Filter on the notification channel
      * @param {boolean} enabled.query - Filter on enabled preferences
      * @param {boolean} isMandatory.query - Filter on mandatory preferences
+     * @param {integer} take.query - How many notification preferences the endpoint should return
+     * @param {integer} skip.query - How many notification preferences should be skipped (for pagination)
      * @return {PaginatedUserNotificationPreferenceResponse} 200 - Matching notification preferences
      * @return {string} 400 - Validation error
      * @return {string} 500 - Internal server error

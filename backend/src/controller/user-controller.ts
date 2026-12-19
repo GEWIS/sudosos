@@ -25,7 +25,10 @@
  */
 
 import { Response } from 'express';
+import validator from 'validator';
 import log4js, { Logger } from 'log4js';
+import Notifier, { ChangedPinOptions } from '../notifications';
+import { NotificationTypes } from '../notifications/notification-types';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -596,6 +599,11 @@ export default class UserController extends BaseController {
 
       await new AuthenticationService().setUserAuthenticationHash(user,
         updatePinRequest.pin.toString(), PinAuthenticator);
+      await Notifier.getInstance().notify({
+        type: NotificationTypes.ChangedPin,
+        userId: user.id,
+        params: new ChangedPinOptions(),
+      });
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.update_pin.failed', error);
@@ -646,7 +654,7 @@ export default class UserController extends BaseController {
    * @tags users - Operations of user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
-   * @return 200 - Delete nfc success
+   * @return 204 - Delete nfc success
    * @return {string} 400 - Validation Error
    * @return {string} 403 - Nonexistent user nfc
    * @return {string} 404 - Nonexistent user id
@@ -656,8 +664,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.delete_nfc', { id: parameters.id });
 
     try {
-      // Get the user object if it exists
-      const user = await User.findOne({ where: { id: parseInt(parameters.id, 10), deleted: false } });
+      // Get the user object if it exists (include deleted users so admins can unlink stale NFC cards)
+      const user = await User.findOne({ where: { id: parseInt(parameters.id, 10) } });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -720,7 +728,7 @@ export default class UserController extends BaseController {
    * @tags users - Operations of user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
-   * @return  200 - Deletion succesfull
+   * @return 204 - Deletion successful
    * @return {string} 400 - Validation Error
    * @return {string} 404 - Nonexistent user id
    */
@@ -771,6 +779,11 @@ export default class UserController extends BaseController {
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
+        return;
+      }
+
+      if (!LocalUserTypes.includes(user.type)) {
+        res.status(400).json('Local password can only be set for local user accounts.');
         return;
       }
 
@@ -883,11 +896,10 @@ export default class UserController extends BaseController {
    * @param {CreateUserRequest} request.body.required -
    * The user which should be created
    * @security JWT
-   * @return {UserResponse} 200 - New user
+   * @return {UserResponse} 201 - New user
    * @return {string} 400 - Bad request
    * @return {string} 409 - Email already in use by another local account
    */
-  // eslint-disable-next-line class-methods-use-this
   public async createUser(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateUserRequest;
     this.logger.trace('user.create', { type: body.type });
@@ -898,7 +910,11 @@ export default class UserController extends BaseController {
         return;
       }
       const user = await UserService.createUser(body);
-      res.status(201).json(asUserResponse(user, true));
+      const response = asUserResponse(user, true);
+      if (!await this.canSeeEmail(req, 'all')) {
+        response.email = undefined;
+      }
+      res.status(201).json(response);
     } catch (error) {
       this.logger.error('user.create.failed', error);
       res.status(500).json('Internal server error.');
@@ -922,6 +938,10 @@ export default class UserController extends BaseController {
     const parameters = req.params;
     this.logger.trace('user.update', { id: parameters.id });
 
+    if (body.deleted === true) {
+      res.status(400).json('Cannot delete a user via PATCH; use DELETE /users/:id.');
+      return;
+    }
     if (body.firstName !== undefined && body.firstName.length === 0) {
       res.status(400).json('firstName cannot be empty');
       return;
@@ -933,6 +953,16 @@ export default class UserController extends BaseController {
     if (body.lastName !== undefined && body.lastName.length > 64) {
       res.status(400).json('lastName too long');
       return;
+    }
+    if (body.email !== undefined) {
+      if (body.email.length > 64) {
+        res.status(400).json('email too long');
+        return;
+      }
+      if (!validator.isEmail(body.email)) {
+        res.status(400).json('invalid e-mail');
+        return;
+      }
     }
     if (body.nickname !== undefined && body.nickname.length > 64) {
       res.status(400).json('nickname too long');
@@ -993,7 +1023,11 @@ export default class UserController extends BaseController {
       };
       await UserService.patchUser(id, changes);
       const updatedUser = await UserService.getSingleUser(id);
-      res.status(200).json(asUserResponse(updatedUser, true));
+      const response = asUserResponse(updatedUser, true);
+      if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
+        response.email = undefined;
+      }
+      res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.update.failed', error);
       res.status(500).json('Internal server error.');
@@ -1036,7 +1070,12 @@ export default class UserController extends BaseController {
       }
 
       user.deleted = true;
-      await user.save();
+      user.active = false;
+      user.canGoIntoDebt = false;
+      await AppDataSource.manager.transaction(async (manager) => {
+        await manager.save(user);
+        await manager.delete(NfcAuthenticator, id);
+      });
       res.status(204).json('User deleted');
     } catch (error) {
       this.logger.error('user.delete.failed', error);
@@ -1718,8 +1757,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      // Get the user object if it exists
-      const user = await User.findOne({ where: { id, deleted: false } });
+      // Get the user object if it exists (include deleted users so admins can audit closed accounts)
+      const user = await User.findOne({ where: { id } });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -2231,7 +2270,11 @@ export default class UserController extends BaseController {
 
       await UserService.updateUserType(user, body.userType);
       const updatedUser = await UserService.getSingleUser(userId);
-      res.status(200).json(asUserResponse(updatedUser, true));
+      const response = asUserResponse(updatedUser, true);
+      if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
+        response.email = undefined;
+      }
+      res.status(200).json(response);
     } catch (e) {
       res.status(500).send('Internal server error.');
       this.logger.error('user.update_type.failed', e);
