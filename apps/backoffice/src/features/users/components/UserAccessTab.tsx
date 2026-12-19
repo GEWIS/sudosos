@@ -636,10 +636,10 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                           {t('users.access.tosNoHistory')}
                         </p>
                       ) : (
-                        <ul className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border/70">
+                        <ul className="divide-y divide-border/70">
                           {tosQuery.data.acceptances.map((item) => (
                             <li
-                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm transition-colors duration-100 hover:bg-muted/30 motion-reduce:transition-none"
+                              className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm first:pt-0 last:pb-0"
                               key={`${item.versionNumber}-${item.acceptedAt}`}
                             >
                               <span className="font-medium tabular-nums text-foreground">
@@ -718,24 +718,15 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle>{t('users.access.credentialsTitle')}</CardTitle>
+            <CardDescription role="status">{t('users.access.credentialsNotice')}</CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-3">
-            <Alert className="py-2 text-xs" variant="info">
-              {t('users.access.credentialsNotice')}
-            </Alert>
-            <div className="grid gap-3 md:grid-cols-2">
+          <CardContent className="border-t border-border/70 pt-4">
+            <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
               {canSetPin ? (
-                <div className="flex flex-col justify-between gap-2.5 rounded-lg border border-border/60 bg-muted/20 p-3.5 transition-colors duration-100 hover:border-border hover:bg-muted/35 motion-reduce:transition-none">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card text-muted-foreground"
-                    >
-                      <KeyRound className="size-4" />
-                    </span>
-                    <span className="text-sm font-medium text-foreground">
-                      {t('users.access.pinLabel')}
-                    </span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <KeyRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    <span>{t('users.access.pinLabel')}</span>
                   </div>
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -760,17 +751,13 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
               ) : null}
 
               {canLinkNfc || canUnlinkNfc ? (
-                <div className="flex flex-col justify-between gap-2.5 rounded-lg border border-border/60 bg-muted/20 p-3.5 transition-colors duration-100 hover:border-border hover:bg-muted/35 motion-reduce:transition-none">
-                  <div className="flex items-center gap-2.5">
-                    <span
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <CreditCard
                       aria-hidden="true"
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card text-muted-foreground"
-                    >
-                      <CreditCard className="size-4" />
-                    </span>
-                    <span className="text-sm font-medium text-foreground">
-                      {t('users.access.nfcLabel')}
-                    </span>
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                    <span>{t('users.access.nfcLabel')}</span>
                   </div>
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -808,17 +795,10 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
               ) : null}
 
               {canSetLocalPassword ? (
-                <div className="flex flex-col justify-between gap-2.5 rounded-lg border border-border/60 bg-muted/20 p-3.5 transition-colors duration-100 hover:border-border hover:bg-muted/35 motion-reduce:transition-none">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card text-muted-foreground"
-                    >
-                      <Lock className="size-4" />
-                    </span>
-                    <span className="text-sm font-medium text-foreground">
-                      {t('users.access.passwordLabel')}
-                    </span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <Lock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    <span>{t('users.access.passwordLabel')}</span>
                   </div>
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -843,17 +823,10 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
               ) : null}
 
               {canManageApiKey ? (
-                <div className="flex flex-col justify-between gap-2.5 rounded-lg border border-border/60 bg-muted/20 p-3.5 transition-colors duration-100 hover:border-border hover:bg-muted/35 motion-reduce:transition-none">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card text-muted-foreground"
-                    >
-                      <Key className="size-4" />
-                    </span>
-                    <span className="text-sm font-medium text-foreground">
-                      {t('users.access.apiKeyLabel')}
-                    </span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <Key aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    <span>{t('users.access.apiKeyLabel')}</span>
                   </div>
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
