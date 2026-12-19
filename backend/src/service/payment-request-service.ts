@@ -54,7 +54,6 @@ import { asNumber } from '../helpers/validators';
  *
  * Excluded types and why:
  * - `ORGAN` -- committee account, no human counterpart for share-link UX.
- * - `VOUCHER` -- promotional credit, not a payer.
  * - `POINT_OF_SALE` -- synthetic POS account, no human.
  * - `INTEGRATION` -- bot/service account, no human.
  *
