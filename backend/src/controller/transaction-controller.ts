@@ -32,9 +32,11 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import TransactionService, {
   parseGetTransactionsFilters,
   TerminalPaidTransactionError,
+  TransactionVerificationFailureReason,
 } from '../service/transaction-service';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { TransactionRequest } from './request/transaction-request';
+import { TransactionErrorResponse } from './response/transaction-response';
 import Transaction from '../entity/transactions/transaction';
 import { asNumber } from '../helpers/validators';
 import userTokenInOrgan from '../helpers/token-helper';
@@ -46,6 +48,18 @@ import TransactionPdfService from '../service/pdf/transaction-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
+
+/**
+ * Maps a {@link TransactionVerificationFailureReason} to the error message returned with HTTP 403.
+ */
+function verificationFailureMessage(reason: TransactionVerificationFailureReason): string {
+  switch (reason) {
+    case 'POS_REQUIRES_AUTHENTICATION':
+      return 'This point of sale requires buyer authentication.';
+    case 'NOT_POS_CASHIER':
+      return 'Not authorized to create transactions for other users on this point of sale.';
+  }
+}
 
 /**
  * The fields of a transaction recorded in the audit log when it is changed or deleted.
@@ -203,7 +217,7 @@ export default class TransactionController extends BaseController {
    * @security JWT
    * @return {TransactionResponse} 200 - The created transaction entity
    * @return {string} 400 - Validation error
-   * @return {string} 403 - Insufficient balance error or invalid POS token
+   * @return {TransactionErrorResponse} 403 - POS authorization error (`POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`); insufficient balance and invalid POS token still return plain strings
    * @return {string} 500 - Internal server error
    */
   public async createTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -223,9 +237,16 @@ export default class TransactionController extends BaseController {
       const transactionService = new TransactionService();
       
       // Verify transaction and get context with loaded entities
-      const verification = await transactionService.verifyTransaction(body);
+      const verification = await transactionService.verifyTransaction(body, false, req.token.user);
       
       if (!verification.valid || !verification.context) {
+        if (verification.reason) {
+          res.status(403).json({
+            code: verification.reason,
+            message: verificationFailureMessage(verification.reason),
+          } satisfies TransactionErrorResponse);
+          return;
+        }
         res.status(400).json('Invalid transaction.');
         return;
       }
@@ -435,7 +456,7 @@ export default class TransactionController extends BaseController {
    * @return {boolean} 200 - Transaction validated
    * @security JWT
    * @return {string} 400 - Validation error
-   * @return {string} 403 - Requires a full token with permission to create the transaction
+   * @return {TransactionErrorResponse} 403 - POS authorization error (`POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`); insufficient permissions and invalid POS token still return plain strings
    * @return {string} 500 - Internal server error
    */
   public async validateTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -451,8 +472,15 @@ export default class TransactionController extends BaseController {
         }
       }
 
-      const verification = await new TransactionService().verifyTransaction(body);
+      const verification = await new TransactionService().verifyTransaction(body, false, req.token.user);
       if (!verification.valid) {
+        if (verification.reason) {
+          res.status(403).json({
+            code: verification.reason,
+            message: verificationFailureMessage(verification.reason),
+          } satisfies TransactionErrorResponse);
+          return;
+        }
         res.status(400).json('Transaction is invalid');
         return;
       }

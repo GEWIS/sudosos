@@ -5528,6 +5528,33 @@ export interface TotalBalanceResponse {
 /**
  * 
  * @export
+ * @interface TransactionErrorResponse
+ */
+export interface TransactionErrorResponse {
+    /**
+     * Reason the transaction was rejected
+     * @type {string}
+     * @memberof TransactionErrorResponse
+     */
+    'code': TransactionErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof TransactionErrorResponse
+     */
+    'message': string;
+}
+
+export const TransactionErrorResponseCodeEnum = {
+    PosRequiresAuthentication: 'POS_REQUIRES_AUTHENTICATION',
+    NotPosCashier: 'NOT_POS_CASHIER'
+} as const;
+
+export type TransactionErrorResponseCodeEnum = typeof TransactionErrorResponseCodeEnum[keyof typeof TransactionErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface TransactionFilterParameters
  */
 export interface TransactionFilterParameters {

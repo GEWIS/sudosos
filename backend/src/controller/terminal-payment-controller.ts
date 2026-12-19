@@ -117,7 +117,7 @@ export default class TerminalPaymentController extends BaseController {
     const request = req.body as CreateTerminalPaymentRequest;
 
     try {
-      const { valid, context } = await new TerminalPaymentService().verifyTerminalPaymentRequest(request);
+      const { valid, context } = await new TerminalPaymentService().verifyTerminalPaymentRequest(request, req.token.user);
 
       if (!valid) {
         res.status(400).send('Could not validate terminalPayment.');

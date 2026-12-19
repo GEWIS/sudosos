@@ -116,3 +116,13 @@ export interface PaginatedBaseTransactionResponse {
   _pagination: PaginationResult,
   records: BaseTransactionResponse[],
 }
+
+/**
+ * @typedef {object} TransactionErrorResponse
+ * @property {string} code.required - enum:POS_REQUIRES_AUTHENTICATION,NOT_POS_CASHIER - Reason the transaction was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export interface TransactionErrorResponse {
+  code: 'POS_REQUIRES_AUTHENTICATION' | 'NOT_POS_CASHIER';
+  message: string;
+}

@@ -56,7 +56,12 @@ import TermsOfServiceService from './terms-of-service-service';
 import ContainerRevision from '../entity/container/container-revision';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import ProductRevision from '../entity/product/product-revision';
+import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
+import OrganMembership from '../entity/organ/organ-membership';
+import AssignedRole from '../entity/rbac/assigned-role';
+import RoleUserType from '../entity/rbac/role-user-type';
+import { SELLER_ROLE } from '../rbac/default-roles';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
 import BalanceService from './balance-service';
@@ -105,6 +110,14 @@ export interface TransactionFilterParameters {
   excludeById?: number,
   excludeFromId?: number,
 }
+
+/**
+ * Reason why {@link TransactionService.verifyTransaction} rejected a transaction due to
+ * point-of-sale authorization rules.
+ */
+export type TransactionVerificationFailureReason =
+  | 'POS_REQUIRES_AUTHENTICATION'
+  | 'NOT_POS_CASHIER';
 
 /**
  * Context object to cache loaded entities and calculated values during transaction processing
@@ -354,15 +367,119 @@ export default class TransactionService extends WithManager {
 
 
   /**
+   * Returns whether a user is allowed to ring up purchases for other users on the given POS.
+   * Owners, members of the owning organ, and users holding any of the POS's `cashierRoles`
+   * are authorized.
+   */
+  private async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
+    if (user.id === pos.owner.id) {
+      return true;
+    }
+
+    const organMembership = await this.manager.findOne(OrganMembership, {
+      where: { organId: pos.owner.id, userId: user.id },
+    });
+    if (organMembership) {
+      return true;
+    }
+
+    if (!pos.cashierRoles || pos.cashierRoles.length === 0) {
+      return false;
+    }
+
+    const cashierRoleIds = pos.cashierRoles.map((role) => role.id);
+    const assignedRole = await this.manager.findOne(AssignedRole, {
+      where: { userId: user.id, roleId: In(cashierRoleIds) },
+    });
+    if (assignedRole) {
+      return true;
+    }
+
+    const roleUserType = await this.manager.findOne(RoleUserType, {
+      where: { userType: user.type, roleId: In(cashierRoleIds) },
+    });
+    if (roleUserType) {
+      return true;
+    }
+
+    if (pos.cashierRoles.some((role) => role.name === SELLER_ROLE)) {
+      const anyOrganMembership = await this.manager.findOne(OrganMembership, {
+        where: { userId: user.id, organ: { deleted: false, type: UserType.ORGAN } },
+      });
+      if (anyOrganMembership) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Verifies `PointOfSale.useAuthentication` and `PointOfSale.cashierRoles` rules for a
+   * transaction creation or validation request.
+   */
+  private async verifyPosAuthorization(
+    pointOfSale: PointOfSaleRevision,
+    fromId: number,
+    createdById: number,
+    context: TransactionContext,
+    actor?: User,
+  ): Promise<{ allowed: boolean; reason?: TransactionVerificationFailureReason }> {
+    const dbActor = actor
+      ? (context.users.get(actor.id) ?? await this.manager.findOne(User, { where: { id: actor.id } }))
+      : undefined;
+
+    if (actor && !dbActor) {
+      return {
+        allowed: false,
+        reason: pointOfSale.useAuthentication ? 'POS_REQUIRES_AUTHENTICATION' : 'NOT_POS_CASHIER',
+      };
+    }
+
+    if (dbActor?.type === UserType.LOCAL_ADMIN) {
+      return { allowed: true };
+    }
+
+    const isSelfPurchase = dbActor
+      ? dbActor.id === fromId && fromId === createdById
+      : fromId === createdById;
+
+    if (pointOfSale.useAuthentication) {
+      if (!isSelfPurchase) {
+        return { allowed: false, reason: 'POS_REQUIRES_AUTHENTICATION' };
+      }
+      return { allowed: true };
+    }
+
+    if (isSelfPurchase) {
+      return { allowed: true };
+    }
+
+    const createdByUser = context.users.get(createdById);
+    if (!createdByUser || !(await this.isAuthorizedForPos(createdByUser, pointOfSale.pointOfSale))) {
+      return { allowed: false, reason: 'NOT_POS_CASHIER' };
+    }
+
+    if (dbActor && dbActor.id !== createdByUser.id
+      && !(await this.isAuthorizedForPos(dbActor, pointOfSale.pointOfSale))) {
+      return { allowed: false, reason: 'NOT_POS_CASHIER' };
+    }
+
+    return { allowed: true };
+  }
+
+  /**
    * Verifies whether a transaction is valid and returns context with loaded entities
    * @param {TransactionRequest.model} req - the transaction request to verify
-   * @param isUpdate
-   * @returns {Promise<{valid: boolean, context?: TransactionContext}>} - verification result and context (context is always provided if valid)
+   * @param isUpdate - whether this verification is for updating an existing transaction
+   * @param actor - optional authenticated caller initiating the transaction
+   * @returns {Promise<{valid: boolean, context?: TransactionContext, reason?: TransactionVerificationFailureReason}>}
    */
   public async verifyTransaction(
     req: TransactionRequest,
     isUpdate?: boolean,
-  ): Promise<{ valid: boolean; context?: TransactionContext }> {
+    actor?: User,
+  ): Promise<{ valid: boolean; context?: TransactionContext; reason?: TransactionVerificationFailureReason }> {
     const context: TransactionContext = {
       users: new Map(),
       containers: new Map(),
@@ -458,7 +575,10 @@ export default class TransactionService extends WithManager {
         pointOfSale: { id: req.pointOfSale.id, deletedAt: IsNull() },
       },
       relations: {
-        pointOfSale: true,
+        pointOfSale: {
+          owner: true,
+          cashierRoles: true,
+        },
         containers: true,
       },
     });
@@ -507,6 +627,15 @@ export default class TransactionService extends WithManager {
 
     if (verification.includes(false)) {
       return { valid: false };
+    }
+
+    if (!isUpdate) {
+      const posAuth = await this.verifyPosAuthorization(
+        pointOfSale, req.from, req.createdBy, context, actor,
+      );
+      if (!posAuth.allowed) {
+        return { valid: false, reason: posAuth.reason };
+      }
     }
 
     return { valid: true, context };
