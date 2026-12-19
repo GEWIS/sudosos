@@ -103,12 +103,13 @@ export function UsersDirectoryContent({
       cell: ({ row }) => {
         const user = row.original;
         const fullName = formatUserFullName(user);
-        if (user.deleted) {
-          return <span className="font-medium text-muted-foreground">{fullName}</span>;
-        }
         return (
           <Link
-            className="font-medium text-foreground underline-offset-4 transition-colors duration-100 group-hover:text-accent-text hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+            className={
+              user.deleted
+                ? 'font-medium text-muted-foreground underline-offset-4 transition-colors duration-100 group-hover:text-accent-text hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none'
+                : 'font-medium text-foreground underline-offset-4 transition-colors duration-100 group-hover:text-accent-text hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none'
+            }
             onClick={(event) => {
               if (!onSelectUser) return;
               if (
@@ -190,7 +191,7 @@ export function UsersDirectoryContent({
           isLocalUserType(user.type) && user.expiryDate
             ? formatExpiryDate(user.expiryDate, i18n.language)
             : '';
-        const clickable = Boolean(onSelectUser) && !user.deleted;
+        const clickable = Boolean(onSelectUser);
         if (!expiryLabel && !clickable) {
           return null;
         }
@@ -376,10 +377,6 @@ export function UsersDirectoryContent({
             </CardContent>
           </Card>
 
-          {search.deleted ? (
-            <Alert variant="info">{t('users.table.deletedArchiveNote')}</Alert>
-          ) : null}
-
           <Card className="overflow-hidden" data-testid="users-directory-card">
             <CardContent className="flex flex-col justify-between p-0">
               <div className="min-h-0 overflow-auto lg:h-[calc(100vh-24rem)] lg:min-h-[20rem]">
@@ -434,7 +431,6 @@ export function UsersDirectoryContent({
                     data={users as UserResponse[]}
                     dense
                     emptyMessage={t('users.table.empty')}
-                    isRowClickable={(user) => !user.deleted}
                     onRowClick={onSelectUser ? (user) => onSelectUser(user.id) : undefined}
                     stickyHeader
                   />

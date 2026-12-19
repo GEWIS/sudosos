@@ -274,11 +274,9 @@ describe('UserBalanceCard', () => {
     const finesSection = host.querySelector('[data-testid="user-fines-section"]');
     expect(finesSection).not.toBeNull();
     expect(finesSection?.textContent).toContain('3.00');
-    expect(finesSection?.textContent).toContain('Gross fines (2)');
-    expect(finesSection?.textContent).toContain('5.00');
-    expect(finesSection?.textContent).toContain('Already waived');
+    expect(finesSection?.textContent).toContain('of this balance is unpaid fines');
+    expect(finesSection?.textContent).toContain('already waived');
     expect(finesSection?.textContent).toContain('2.00');
-    expect(finesSection?.textContent).toContain('First fine on');
 
     act(() => {
       findButton('Waive fines', host).click();
@@ -296,6 +294,10 @@ describe('UserBalanceCard', () => {
       />,
     );
     expect(queryButton('Waive fines', host)).toBeUndefined();
+    act(() => {
+      findButton('View fine breakdown', host).click();
+    });
+    expect(onOpenWaive).toHaveBeenCalledTimes(2);
   });
 
   it('handles unparseable dates, missing balance without pending/error, and fines without waived or fineSince', () => {
@@ -328,12 +330,43 @@ describe('UserBalanceCard', () => {
       />,
     );
     expect(host.textContent).toContain('not-a-date');
-    expect(host.textContent).not.toContain('Already waived');
-    expect(host.textContent).not.toContain('First fine on');
+    expect(host.textContent).not.toContain('already waived');
   });
 });
 
 describe('WaiveFinesDialog', () => {
+  it('renders read-only fine breakdown with account credit and unparseable fineSince when canWaive is false', () => {
+    const onOpenChange = vi.fn();
+    const balance = makeBalance({
+      amount: { amount: -350, currency: 'EUR', precision: 2 },
+      fine: { amount: 500, currency: 'EUR', precision: 2 },
+      fineSince: 'not-a-date',
+      nrFines: 1,
+    });
+
+    render(
+      <WaiveFinesDialog
+        balance={balance}
+        canWaive={false}
+        onOpenChange={onOpenChange}
+        open={true}
+        userId={42}
+      />,
+    );
+
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Unpaid fines');
+    expect(dialog.textContent).toContain('Account credit');
+    expect(dialog.textContent).toContain('1.50');
+    expect(dialog.textContent).toContain('not-a-date');
+    expect(queryButton('Waive fines', dialog)).toBeUndefined();
+
+    act(() => {
+      findButton('Close', dialog).click();
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it('submits a full waiver and closes the dialog', async () => {
     const onOpenChange = vi.fn();
     const balance = makeBalance({
