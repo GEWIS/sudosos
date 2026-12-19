@@ -218,7 +218,10 @@ describe('TransferController', async (): Promise<void> => {
         .get('/transfers')
         .set('Authorization', `Bearer ${token}`);
 
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
 
@@ -414,7 +417,10 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${adminAccountWithdraw.id}`)
         .set('Authorization', `Bearer ${token}`);
 
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
     it('should return an HTTP 200 and the deposit transfer with given id if admin', async () => {
@@ -430,7 +436,10 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${adminAccountDeposit.id}`)
         .set('Authorization', `Bearer ${token}`);
 
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
     it('should return an HTTP 404 if the transfer with the given id does not exist for admin', async () => {
@@ -450,7 +459,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${token}`);
 
       expect(await Transfer.findOne({ where: { id: transferCount + 1 } })).to.be.null;
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
   });
@@ -544,7 +556,10 @@ describe('TransferController', async (): Promise<void> => {
         .send(validRequest);
 
       expect(await Transfer.count()).to.equal(transferCount);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
   });

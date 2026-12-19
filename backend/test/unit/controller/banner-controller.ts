@@ -517,8 +517,11 @@ describe('BannerController', async (): Promise<void> => {
       // check if number of banners in the database hasn't increased
       expect(count).to.equal(await Banner.count());
 
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // forbidden code
       expect(res.status).to.equal(403);
@@ -567,7 +570,10 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.token}`);
 
       // check if banner is not returned
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // forbidden code
       expect(res.status).to.equal(403);
@@ -667,8 +673,11 @@ describe('BannerController', async (): Promise<void> => {
 
       // forbidden code
       expect(res.status).to.equal(403);
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -717,8 +726,11 @@ describe('BannerController', async (): Promise<void> => {
       // forbidden code
       expect(res.status).to.equal(403);
 
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // check if banner with id 1 is not deleted
       expect(await Banner.findOne({ where: { id: 1 } })).to.not.be.undefined;
