@@ -105,7 +105,7 @@ describe('LdapSyncService', () => {
   });
 
   describe('guard function', () => {
-    it('should return true if the user is of type ORGAN or INTEGRATION', async () => {
+    it('should return false for unbound ORGAN, INTEGRATION, and LOCAL_USER accounts', async () => {
       await inUserContext(
         await (await UserFactory()).clone(3),
         async (organ: User, integration: User, local: User) => {
@@ -117,9 +117,28 @@ describe('LdapSyncService', () => {
           await User.save(local);
 
           const ldapSyncService = new LdapSyncService(ctx.roleManager);
+          expect(await ldapSyncService.guard(organ)).to.be.false;
+          expect(await ldapSyncService.guard(integration)).to.be.false;
+          expect(await ldapSyncService.guard(local)).to.be.false;
+        },
+      );
+    });
+    it('should return true for ORGAN and INTEGRATION accounts with an LDAPAuthenticator', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (organ: User, integration: User) => {
+          organ.type = UserType.ORGAN;
+          integration.type = UserType.INTEGRATION;
+          await User.save([organ, integration]);
+
+          await AppDataSource.manager.save(LDAPAuthenticator, [
+            { UUID: Buffer.from('aa01', 'hex'), user: organ },
+            { UUID: Buffer.from('aa02', 'hex'), user: integration },
+          ]);
+
+          const ldapSyncService = new LdapSyncService(ctx.roleManager);
           expect(await ldapSyncService.guard(organ)).to.be.true;
           expect(await ldapSyncService.guard(integration)).to.be.true;
-          expect(await ldapSyncService.guard(local)).to.be.false;
         },
       );
     });
@@ -341,12 +360,13 @@ describe('LdapSyncService', () => {
           await (await UserFactory(await ORGAN_USER())).clone(1),
           async (organ: User) => {
             const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
-            expect(await ldapSyncService.guard(organ)).to.be.true;
+            expect(await ldapSyncService.guard(organ)).to.be.false;
             const stub = sinon.stub(Client.prototype, 'search');
             stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, organ);
+            expect(await ldapSyncService.guard(organ)).to.be.true;
             expect(await ldapSyncService.sync(organ)).to.be.false;
 
             const [member] = await (await UserFactory()).clone(1);
@@ -396,12 +416,13 @@ describe('LdapSyncService', () => {
           await (await UserFactory(await ORGAN_USER())).clone(1),
           async (organ: User) => {
             const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
-            expect(await ldapSyncService.guard(organ)).to.be.true;
+            expect(await ldapSyncService.guard(organ)).to.be.false;
             const stub = sinon.stub(Client.prototype, 'search');
             stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, organ);
+            expect(await ldapSyncService.guard(organ)).to.be.true;
             expect(await ldapSyncService.sync(organ)).to.be.false;
 
             const originalDeleted = organ.deleted;

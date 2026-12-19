@@ -64,13 +64,10 @@ export default class LdapSyncService extends UserSyncService {
   async guard(user: User): Promise<boolean> {
     if (!await super.guard(user)) return false;
 
-    // For members, we only sync if we have an LDAPAuthenticator
-    if (user.type === UserType.MEMBER) {
-      const ldapAuth = await this.manager.findOne(LDAPAuthenticator, { where: { user: { id: user.id } } });
-      return !!ldapAuth;
-    }
-
-    return true;
+    // Only sync accounts bound to an LDAPAuthenticator so manually created
+    // INTEGRATION/ORGAN accounts are never soft-deleted by nightly sync.
+    const ldapAuth = await this.manager.findOne(LDAPAuthenticator, { where: { user: { id: user.id } } });
+    return !!ldapAuth;
   }
 
   /**
