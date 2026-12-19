@@ -31,7 +31,7 @@ import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
 import { RequestWithRawBody } from '../helpers/raw-body';
 import { setRequestActor } from '../helpers/request-context';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 
 /**
@@ -89,7 +89,12 @@ export default class TokenMiddleware {
   public constructor(options: MiddlewareOptions) {
     this.options = {
       ...options,
-      isUserDeleted: options.isUserDeleted ?? ((userId) => User.exists({ where: { id: userId, deleted: true } })),
+      isUserDeleted: options.isUserDeleted ?? ((userId) => User.exists({
+        where: [
+          { id: userId, deleted: true },
+          { id: userId, active: false, type: UserType.LOCAL_ADMIN },
+        ],
+      })),
     };
     applyConfiguredLogLevel(this.logger);
   }

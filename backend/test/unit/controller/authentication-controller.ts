@@ -335,6 +335,26 @@ describe('AuthenticationController', async (): Promise<void> => {
         await User.delete(localUser.id);
       }
     });
+    it('should return an HTTP 403 for an inactive LOCAL_ADMIN account', async () => {
+      const mail = 'inactive-admin@gewis.nl';
+      const inactiveAdmin = await User.save({
+        firstName: 'InactiveAdmin',
+        email: mail,
+        type: UserType.LOCAL_ADMIN,
+        active: false,
+        tosRequired: true,
+      } as User);
+      await new AuthenticationService().setUserAuthenticationHash(inactiveAdmin, 'admin-pw', LocalAuthenticator);
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: mail, password: 'admin-pw' } as AuthenticationLocalRequest);
+        expect(res.status).to.equal(403);
+      } finally {
+        await LocalAuthenticator.delete({ userId: inactiveAdmin.id });
+        await User.delete(inactiveAdmin.id);
+      }
+    });
     it('should return an HTTP 403 for an empty accountMail even if a local user has an empty email', async () => {
       const emptyMailLocal = await User.save({
         firstName: 'EmptyMailLocal',

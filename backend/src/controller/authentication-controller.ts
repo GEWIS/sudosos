@@ -307,6 +307,10 @@ export default class AuthenticationController extends BaseController {
         .where('LOWER(user.email) = :email', { email: normalizedMail })
         .andWhere('user.deleted = :deleted', { deleted: false })
         .andWhere('user.type IN (:...types)', { types: LocalUserTypes })
+        .andWhere('(user.type != :adminType OR user.active = :active)', {
+          adminType: UserType.LOCAL_ADMIN,
+          active: true,
+        })
         .getOne();
 
       if (!user) {
