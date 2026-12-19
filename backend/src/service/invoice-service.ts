@@ -29,6 +29,7 @@ import {
   FindOptionsRelations,
   FindOptionsWhere,
   In,
+  IsNull,
   Raw,
 } from 'typeorm';
 import InvoiceStatus, { InvoiceState } from '../entity/invoices/invoice-status';
@@ -417,28 +418,19 @@ export default class InvoiceService extends WithManager {
 
     const [tRecords] = await transactionService.getTransactions({ fromId: forId, fromDate, tillDate }, {});
     const tIds = tRecords.map((t) => t.id);
+    if (tIds.length === 0) return [];
+
     const paidByTerminal = new Set(tRecords.filter((t) => t.paidByTerminal).map((t) => t.id));
 
-
-    // TODO: Remove after TransactionService migration to `getOptions`
-    const relations: FindOptionsRelations<Transaction> = {
-      subTransactions: {
-        subTransactionRows: {
-          invoice: true,
-          product: {
-            vat: true,
-          },
-        },
-        container: true,
+    const transactions = await this.manager.find(Transaction, {
+      where: {
+        id: In(tIds),
+        subTransactions: { subTransactionRows: { invoiceId: IsNull() } },
       },
-      pointOfSale: true,
-    };
+      relations: TransactionService.getRelations({ includeInvoice: true }),
+      withDeleted: true,
+    });
 
-    const transactions = await this.manager.find(Transaction, { where: { id: In(tIds),
-      subTransactions: { subTransactionRows: { invoice: false } } },
-    relations,
-    withDeleted: true });
-    
     const response: Promise<TransactionResponse>[] = [];
     transactions.forEach((t) => response.push(
       transactionService.asTransactionResponse(t, undefined, undefined, paidByTerminal.has(t.id)),
@@ -455,20 +447,10 @@ export default class InvoiceService extends WithManager {
     : Promise<Invoice> {
     const { forId, byId, transactionIDs } = invoiceRequest;
 
-    const relations: FindOptionsRelations<Transaction> = {
-      subTransactions: {
-        subTransactionRows: {
-          invoice: true,
-          product: {
-            vat: true,
-          },
-        },
-        container: true,
-      },
-      pointOfSale: true,
-    };
-
-    const transactions = await this.manager.find(Transaction, { where: { id: In(transactionIDs) }, relations });
+    const transactions = await this.manager.find(Transaction, {
+      where: { id: In(transactionIDs) },
+      relations: TransactionService.getRelations({ includeInvoice: true }),
+    });
     if (transactions.length !== transactionIDs.length) throw new Error('Transaction not found');
 
     await this.checkIfInvoiced(transactions);
