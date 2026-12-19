@@ -1,5 +1,12 @@
 {
   "app": {
-    "backoffice": "Backoffice"
+    "backoffice": "Backoffice",
+    "notFound": {
+      "title": "Pagina niet gevonden",
+      "body": "De pagina die je zoekt bestaat niet.",
+      "signIn": "Inloggen",
+      "terms": "Algemene voorwaarden",
+      "backToWallet": "Terug naar wallet"
+    }
   }
 }

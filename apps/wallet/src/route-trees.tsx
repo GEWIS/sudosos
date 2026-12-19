@@ -11,9 +11,10 @@ import {
   type RouteIds,
 } from '@tanstack/react-router';
 import { AuthenticatedLayout } from './layouts/AuthenticatedLayout';
-import { guardRouteTree } from './layouts/guards';
+import { guardRouteTree, redirectTo } from './layouts/guards';
 import { PreTosLayout } from './layouts/PreTosLayout';
 import { PublicLayout } from './layouts/PublicLayout';
+import { WalletNotFound } from './layouts/WalletNotFound';
 
 export interface WalletRouterContext {
   session: SessionContextValue;
@@ -30,7 +31,10 @@ function RootLayout() {
 }
 
 export function createRouteTrees() {
-  const root = createRootRouteWithContext<WalletRouterContext>()({ component: RootLayout });
+  const root = createRootRouteWithContext<WalletRouterContext>()({
+    component: RootLayout,
+    notFoundComponent: WalletNotFound,
+  });
   const publicTree = createRoute({
     getParentRoute: () => root,
     id: 'public',
@@ -94,7 +98,20 @@ export function assembleWalletRouteTree<
     routes.authenticated ? [...routes.authenticated] : []
   ) as RouteTuple<TAuthenticated>;
 
+  const legacyAdmin = createRoute({
+    getParentRoute: () => trees.root,
+    path: '/admin',
+    beforeLoad: () => redirectTo('/backoffice'),
+  });
+  const legacyAdminSubpath = createRoute({
+    getParentRoute: () => trees.root,
+    path: '/admin/$',
+    beforeLoad: () => redirectTo('/backoffice'),
+  });
+
   return trees.root.addChildren([
+    legacyAdmin,
+    legacyAdminSubpath,
     trees.public.addChildren([trees.guest.addChildren(guestRoutes), ...publicRoutes]),
     trees.preTos.addChildren(preTosRoutes),
     trees.authenticated.addChildren(authenticatedRoutes),

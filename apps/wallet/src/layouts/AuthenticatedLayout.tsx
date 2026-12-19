@@ -2,11 +2,16 @@ import { useMaintenance, useSession } from '@sudosos/api';
 import { MaintenanceNotice } from '@sudosos/auth';
 import { BrandLockup, Topbar } from '@sudosos/ui';
 import { Link, Outlet } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WalletFooter } from './WalletFooter';
 import { WalletMenu } from './WalletMenu';
 
-export function AuthenticatedLayout() {
+export interface AuthenticatedLayoutProps {
+  children?: ReactNode;
+}
+
+export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
   const { t } = useTranslation();
   const { user, status } = useSession();
   const maintenance = useMaintenance();
@@ -25,7 +30,7 @@ export function AuthenticatedLayout() {
         <MaintenanceNotice className="sticky top-14 z-30" layout="banner" />
       ) : null}
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-12">
-        {maintenance.blocksSession ? <MaintenanceNotice /> : <Outlet />}
+        {maintenance.blocksSession ? <MaintenanceNotice /> : (children ?? <Outlet />)}
       </main>
       <WalletFooter />
     </div>
