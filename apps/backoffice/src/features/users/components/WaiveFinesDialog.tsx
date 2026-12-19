@@ -85,25 +85,30 @@ function WaiveFinesForm({ userId, balance, onClose }: WaiveFinesFormProps) {
         <DialogDescription>{t('users.waive.description')}</DialogDescription>
       </DialogHeader>
 
-      <dl className="space-y-1.5 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+      <dl className="space-y-2 rounded-lg border border-border/70 bg-muted/25 p-3.5 text-sm">
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-muted-foreground">
             {t('users.balance.grossFine', { count: nrFines })}
           </dt>
-          <dd className="text-right">
-            <Money cents={grossCents} locale={i18n.language} />
+          <dd className="text-right tabular-nums">
+            <Money cents={grossCents} className="tabular-nums" locale={i18n.language} />
           </dd>
         </div>
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-muted-foreground">{t('users.balance.waivedFine')}</dt>
-          <dd className="text-right">
-            <Money cents={waivedCents} locale={i18n.language} />
+          <dd className="text-right tabular-nums">
+            <Money cents={waivedCents} className="tabular-nums" locale={i18n.language} />
           </dd>
         </div>
-        <div className="flex items-baseline justify-between gap-4 border-t border-border pt-1.5 font-medium">
+        <div className="flex items-baseline justify-between gap-4 border-t border-border/70 pt-2 font-medium">
           <dt className="text-foreground">{t('users.balance.remainingFine')}</dt>
-          <dd className="text-right">
-            <Money cents={remainingCents} locale={i18n.language} variant="debt" />
+          <dd className="text-right tabular-nums">
+            <Money
+              cents={remainingCents}
+              className="tabular-nums"
+              locale={i18n.language}
+              variant="debt"
+            />
           </dd>
         </div>
       </dl>
@@ -117,19 +122,21 @@ function WaiveFinesForm({ userId, balance, onClose }: WaiveFinesFormProps) {
       ) : null}
 
       <form className="space-y-4" noValidate onSubmit={(event) => void handleSubmit(event)}>
-        <RadioGroup<WaiveMode>
-          disabled={waiveUserFines.isPending}
-          legend={t('users.waive.title')}
-          onValueChange={(nextMode) => {
-            setMode(nextMode);
-            setValidationError(null);
-          }}
-          options={[
-            { value: 'all', label: t('users.waive.modeAll') },
-            { value: 'partial', label: t('users.waive.modePartial') },
-          ]}
-          value={mode}
-        />
+        <div className="rounded-lg border border-border/70 bg-muted/15 p-1.5">
+          <RadioGroup<WaiveMode>
+            disabled={waiveUserFines.isPending}
+            legend={t('users.waive.title')}
+            onValueChange={(nextMode) => {
+              setMode(nextMode);
+              setValidationError(null);
+            }}
+            options={[
+              { value: 'all', label: t('users.waive.modeAll') },
+              { value: 'partial', label: t('users.waive.modePartial') },
+            ]}
+            value={mode}
+          />
+        </div>
 
         {mode === 'partial' ? (
           <FormField
@@ -138,6 +145,7 @@ function WaiveFinesForm({ userId, balance, onClose }: WaiveFinesFormProps) {
             label={t('users.waive.amountLabel')}
           >
             <Input
+              className="tabular-nums"
               disabled={waiveUserFines.isPending}
               inputMode="decimal"
               onChange={(event) => {
@@ -156,7 +164,7 @@ function WaiveFinesForm({ userId, balance, onClose }: WaiveFinesFormProps) {
           <Alert variant="destructive">{t('users.waive.error')}</Alert>
         ) : null}
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
           <Button
             disabled={waiveUserFines.isPending}
             onClick={onClose}

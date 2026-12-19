@@ -22,6 +22,7 @@ import {
   Label,
   Switch,
 } from '@sudosos/ui';
+import { ArrowLeftRight, CheckCircle2, Trash2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -97,16 +98,17 @@ function SwitchSettingRow({
   fullWidth?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) {
+  const alignmentClass = fullWidth ? 'items-start sm:col-span-2' : 'items-center';
+  const interactiveClass = disabled
+    ? 'opacity-75'
+    : 'transition-colors duration-100 hover:border-border hover:bg-muted/35 motion-reduce:transition-none';
+
   return (
     <div
-      className={
-        fullWidth
-          ? 'flex items-start justify-between gap-4 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 sm:col-span-2'
-          : 'flex items-center justify-between gap-4 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5'
-      }
+      className={`flex justify-between gap-4 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 ${alignmentClass} ${interactiveClass}`}
     >
       <div className="space-y-0.5">
-        <Label className="cursor-pointer" htmlFor={id}>
+        <Label className={disabled ? 'cursor-not-allowed' : 'cursor-pointer'} htmlFor={id}>
           {label}
         </Label>
         {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
@@ -396,12 +398,16 @@ function ProfileSettingsForm({
       ) : null}
 
       {hasAnyEditableField ? (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 border-t border-border/70 pt-4">
           <Button disabled={diff === null || updateUser.isPending} type="submit">
             {updateUser.isPending ? t('users.actions.saving') : t('users.actions.save')}
           </Button>
           {saved ? (
-            <p className="text-sm text-success" role="status">
+            <p
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-success"
+              role="status"
+            >
+              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
               {t('users.overview.saved')}
             </p>
           ) : null}
@@ -524,18 +530,26 @@ export function UserOverviewTab({
           <CardHeader>
             <CardTitle>{t('users.overview.actionsTitle')}</CardTitle>
           </CardHeader>
-          <CardContent className="divide-y divide-border">
+          <CardContent className="space-y-4">
             {showConvertAction ? (
-              <div className="flex flex-col gap-3 pb-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
-                  <p className="text-sm font-medium text-foreground">
+                  <p className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
+                    <ArrowLeftRight
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
                     {t('users.actions.convertType')}
                   </p>
                   {convertBlockReason ? (
                     <p className="text-xs text-muted-foreground">{convertBlockReason}</p>
                   ) : null}
                   {convertSucceeded ? (
-                    <p className="text-sm text-success" role="status">
+                    <p
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-success"
+                      role="status"
+                    >
+                      <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
                       {t('users.overview.convertSuccess')}
                     </p>
                   ) : null}
@@ -554,9 +568,10 @@ export function UserOverviewTab({
             ) : null}
 
             {canDelete ? (
-              <div className="flex flex-col gap-3 pt-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 rounded-lg border border-destructive/25 bg-destructive-bg/50 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
-                  <p className="text-sm font-medium text-foreground">
+                  <p className="inline-flex items-center gap-2 text-sm font-semibold text-destructive">
+                    <Trash2 aria-hidden="true" className="size-4 shrink-0" />
                     {t('users.actions.deleteAccount')}
                   </p>
                   {deleteBlockReason ? (
@@ -586,7 +601,7 @@ export function UserOverviewTab({
             {patchUserType.isError ? (
               <Alert variant="destructive">{t('users.overview.convertError')}</Alert>
             ) : null}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
               <Button
                 disabled={patchUserType.isPending}
                 onClick={() => handleConvertDialogChange(false)}
@@ -617,7 +632,7 @@ export function UserOverviewTab({
             {deleteUser.isError ? (
               <Alert variant="destructive">{t('users.overview.deleteError')}</Alert>
             ) : null}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
               <Button
                 disabled={deleteUser.isPending}
                 onClick={() => handleDeleteDialogChange(false)}

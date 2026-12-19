@@ -14,6 +14,7 @@ import {
   type ColumnDef,
 } from '@sudosos/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
+import { ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatUserFullName, formatUserIdentifier } from '../hooks/users.pure';
@@ -44,7 +45,7 @@ export function OrganMembersTab({
         header: t('users.table.name'),
         cell: ({ row }) => (
           <Link
-            className="font-medium text-accent-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="font-medium text-foreground underline-offset-4 transition-colors duration-100 hover:text-accent-text hover:underline motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             params={{ userId: String(row.original.id) }}
             to="/users/$userId"
           >
@@ -56,7 +57,7 @@ export function OrganMembersTab({
         id: 'identifier',
         header: t('users.table.identifier'),
         cell: ({ row }) => (
-          <span className="tabular-nums text-muted-foreground">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">
             {formatUserIdentifier(row.original)}
           </span>
         ),
@@ -77,13 +78,21 @@ export function OrganMembersTab({
       id: 'status',
       header: t('users.table.status'),
       cell: ({ row }) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {row.original.deleted ? (
-            <Badge variant="destructive">{t('users.status.deleted')}</Badge>
-          ) : (
-            <Badge variant={row.original.active ? 'success' : 'neutral'}>
-              {row.original.active ? t('users.status.active') : t('users.status.inactive')}
-            </Badge>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {row.original.deleted ? (
+              <Badge variant="destructive">{t('users.status.deleted')}</Badge>
+            ) : (
+              <Badge variant={row.original.active ? 'success' : 'neutral'}>
+                {row.original.active ? t('users.status.active') : t('users.status.inactive')}
+              </Badge>
+            )}
+          </div>
+          {row.original.deleted ? null : (
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground/50 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none motion-reduce:transform-none"
+            />
           )}
         </div>
       ),
@@ -98,7 +107,7 @@ export function OrganMembersTab({
 
   return (
     <Card className="overflow-hidden">
-      <CardHeader className="border-b border-border">
+      <CardHeader className="border-b border-border/60">
         <CardTitle>{t('users.members.title')}</CardTitle>
         <CardDescription>{t('users.members.syncNote')}</CardDescription>
       </CardHeader>
@@ -142,8 +151,8 @@ export function OrganMembersTab({
         )}
       </CardContent>
       {data && (records.length > 0 || page > 1) ? (
-        <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <p className="text-sm text-muted-foreground">
+        <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 py-4">
+          <p className="text-sm tabular-nums text-muted-foreground">
             {t('users.table.pageSummary', { page, totalPages, count: totalCount })}
           </p>
           <div className="flex items-center gap-2">
