@@ -26,6 +26,33 @@ import { BASE_PATH, COLLECTION_FORMATS, BaseAPI, RequiredError, operationServerM
 /**
  * 
  * @export
+ * @interface AcceptTosErrorResponse
+ */
+export interface AcceptTosErrorResponse {
+    /**
+     * Reason the ToS acceptance was rejected
+     * @type {string}
+     * @memberof AcceptTosErrorResponse
+     */
+    'code': AcceptTosErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof AcceptTosErrorResponse
+     */
+    'message': string;
+}
+
+export const AcceptTosErrorResponseCodeEnum = {
+    NotCurrentVersion: 'NOT_CURRENT_VERSION',
+    AlreadyAccepted: 'ALREADY_ACCEPTED'
+} as const;
+
+export type AcceptTosErrorResponseCodeEnum = typeof AcceptTosErrorResponseCodeEnum[keyof typeof AcceptTosErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface AcceptTosRequest
  */
 export interface AcceptTosRequest {
@@ -2299,6 +2326,25 @@ export interface DineroObjectResponse {
 /**
  * 
  * @export
+ * @interface ErrorResponse
+ */
+export interface ErrorResponse {
+    /**
+     * Machine-readable error code
+     * @type {string}
+     * @memberof ErrorResponse
+     */
+    'code': string;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ErrorResponse
+     */
+    'message': string;
+}
+/**
+ * 
+ * @export
  * @interface FinancialMutationResponse
  */
 export interface FinancialMutationResponse {
@@ -4365,6 +4411,37 @@ export interface QRCodeResponse {
     'expiresAt': string;
 }
 /**
+ * 
+ * @export
+ * @interface QRErrorResponse
+ */
+export interface QRErrorResponse {
+    /**
+     * Reason the QR authentication request was rejected
+     * @type {string}
+     * @memberof QRErrorResponse
+     */
+    'code': QRErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof QRErrorResponse
+     */
+    'message': string;
+}
+
+export const QRErrorResponseCodeEnum = {
+    SessionNotFound: 'SESSION_NOT_FOUND',
+    SessionExpired: 'SESSION_EXPIRED',
+    SessionNotPending: 'SESSION_NOT_PENDING',
+    UserNotFound: 'USER_NOT_FOUND',
+    NotPointOfSale: 'NOT_POINT_OF_SALE',
+    SessionOwnerMismatch: 'SESSION_OWNER_MISMATCH'
+} as const;
+
+export type QRErrorResponseCodeEnum = typeof QRErrorResponseCodeEnum[keyof typeof QRErrorResponseCodeEnum];
+
+/**
  * The point of sale that requested a QR session, shown to the user before confirming.
  * @export
  * @interface QRPointOfSaleResponse
@@ -5493,6 +5570,33 @@ export const ThemeChoiceModeEnum = {
 } as const;
 
 export type ThemeChoiceModeEnum = typeof ThemeChoiceModeEnum[keyof typeof ThemeChoiceModeEnum];
+
+/**
+ * 
+ * @export
+ * @interface TokenErrorResponse
+ */
+export interface TokenErrorResponse {
+    /**
+     * Reason the JWT authorization header was rejected
+     * @type {string}
+     * @memberof TokenErrorResponse
+     */
+    'code': TokenErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof TokenErrorResponse
+     */
+    'message': string;
+}
+
+export const TokenErrorResponseCodeEnum = {
+    MissingToken: 'MISSING_TOKEN',
+    InvalidToken: 'INVALID_TOKEN'
+} as const;
+
+export type TokenErrorResponseCodeEnum = typeof TokenErrorResponseCodeEnum[keyof typeof TokenErrorResponseCodeEnum];
 
 /**
  * 

@@ -1,0 +1,64 @@
+/**
+ *  SudoSOS back-end API service.
+ *  Copyright (C) 2026 Study association GEWIS
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU Affero General Public License as published
+ *  by the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU Affero General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Affero General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ *  @license
+ */
+
+/**
+ * Shared structured error response types.
+ *
+ * @module
+ * @hidden
+ */
+
+/**
+ * @typedef {object} ErrorResponse
+ * @property {string} code.required - Machine-readable error code
+ * @property {string} message.required - Human-readable error message
+ */
+export interface ErrorResponse<C extends string = string> {
+  code: C;
+  message: string;
+}
+
+/**
+ * @typedef {object} AcceptTosErrorResponse
+ * @property {string} code.required - enum:NOT_CURRENT_VERSION,ALREADY_ACCEPTED - Reason the ToS acceptance was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type AcceptTosErrorResponse = ErrorResponse<'NOT_CURRENT_VERSION' | 'ALREADY_ACCEPTED'>;
+
+/**
+ * @typedef {object} QRErrorResponse
+ * @property {string} code.required - enum:SESSION_NOT_FOUND,SESSION_EXPIRED,SESSION_NOT_PENDING,USER_NOT_FOUND,NOT_POINT_OF_SALE,SESSION_OWNER_MISMATCH - Reason the QR authentication request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type QRErrorResponse = ErrorResponse<
+| 'SESSION_NOT_FOUND'
+| 'SESSION_EXPIRED'
+| 'SESSION_NOT_PENDING'
+| 'USER_NOT_FOUND'
+| 'NOT_POINT_OF_SALE'
+| 'SESSION_OWNER_MISMATCH'
+>;
+
+/**
+ * @typedef {object} TokenErrorResponse
+ * @property {string} code.required - enum:MISSING_TOKEN,INVALID_TOKEN - Reason the JWT authorization header was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TokenErrorResponse = ErrorResponse<'MISSING_TOKEN' | 'INVALID_TOKEN'>;
