@@ -187,6 +187,7 @@ export default class GewisAuthenticationController extends BaseController {
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {string} 400 - Validation error.
    * @return {string} 403 - Authentication error.
+   * @return {MessageResponse} 503 - LDAP authentication is disabled.
    */
   public async ldapLogin(req: Request, res: Response): Promise<void> {
     this.logger.trace('authentication.gewis_ldap_login');

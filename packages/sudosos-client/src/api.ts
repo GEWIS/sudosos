@@ -194,6 +194,19 @@ export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEn
 /**
  * 
  * @export
+ * @interface AuthProvidersResponse
+ */
+export interface AuthProvidersResponse {
+    /**
+     * Whether LDAP authentication is enabled.
+     * @type {boolean}
+     * @memberof AuthProvidersResponse
+     */
+    'ldap': boolean;
+}
+/**
+ * 
+ * @export
  * @interface AuthenticationEanRequest
  */
 export interface AuthenticationEanRequest {
@@ -8130,6 +8143,36 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
+         * @summary Get which optional authentication providers are enabled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAuthProviders: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/authentication/providers`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get the GEWISWeb public token used by SudoSOS
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8744,6 +8787,18 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get which optional authentication providers are enabled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getAuthProviders(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AuthProvidersResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAuthProviders(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['AuthenticateApi.getAuthProviders']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get the GEWISWeb public token used by SudoSOS
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8992,6 +9047,15 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
          */
         generateQRCode(options?: RawAxiosRequestConfig): AxiosPromise<QRCodeResponse> {
             return localVarFp.generateQRCode(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get which optional authentication providers are enabled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAuthProviders(options?: RawAxiosRequestConfig): AxiosPromise<AuthProvidersResponse> {
+            return localVarFp.getAuthProviders(options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -9431,6 +9495,17 @@ export class AuthenticateApi extends BaseAPI {
      */
     public generateQRCode(options?: RawAxiosRequestConfig) {
         return AuthenticateApiFp(this.configuration).generateQRCode(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get which optional authentication providers are enabled
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuthenticateApi
+     */
+    public getAuthProviders(options?: RawAxiosRequestConfig) {
+        return AuthenticateApiFp(this.configuration).getAuthProviders(options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

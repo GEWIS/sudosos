@@ -30,6 +30,14 @@ import RoleResponse from './rbac/role-response';
 import { OrganBrandingResponse } from './organ-settings-response';
 
 /**
+ * @typedef {object} AuthProvidersResponse
+ * @property {boolean} ldap.required - Whether LDAP authentication is enabled.
+ */
+export interface AuthProvidersResponse {
+  ldap: boolean;
+}
+
+/**
   * @typedef {object} AuthenticationResponse
   * @property {UserResponse} user.required - The user that has authenticated.
   * @property {Array<string>} roles.required - The RBAC roles that the user has. (DEPRECATED)
