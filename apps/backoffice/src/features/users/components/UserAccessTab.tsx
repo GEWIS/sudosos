@@ -34,11 +34,12 @@ import {
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { Check, Copy } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, CreditCard, Key, KeyRound, Lock } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
+  getApiErrorCode,
   isLocalUserType,
   localPasswordFormSchema,
   nfcFormSchema,
@@ -51,18 +52,20 @@ export interface UserAccessTabProps {
 }
 
 export function canAccessUserAccessTab(
-  user: Pick<UserResponse, 'type' | 'tosRequired'>,
+  user: Pick<UserResponse, 'type' | 'tosRequired' | 'deleted'>,
   relation: 'organ' | 'own' | 'all',
   canCheck: CanCheck,
 ): boolean {
+  const isDeleted = Boolean(user.deleted);
   return (
     (Boolean(user.tosRequired) && canCheck('get', relation, 'User', '*')) ||
     canCheck('get', relation, 'Roles', '*') ||
-    canCheck('update', relation, 'Authenticator', 'pin') ||
-    canCheck('update', relation, 'Authenticator', 'nfcCode') ||
-    canCheck('delete', relation, 'Authenticator', 'nfcCode') ||
-    (isLocalUserType(user.type) && canCheck('update', relation, 'Authenticator', 'password')) ||
-    canCheck('update', relation, 'Authenticator', 'key')
+    (!isDeleted &&
+      (canCheck('update', relation, 'Authenticator', 'pin') ||
+        canCheck('update', relation, 'Authenticator', 'nfcCode') ||
+        canCheck('delete', relation, 'Authenticator', 'nfcCode') ||
+        (isLocalUserType(user.type) && canCheck('update', relation, 'Authenticator', 'password')) ||
+        canCheck('update', relation, 'Authenticator', 'key')))
   );
 }
 
@@ -173,7 +176,7 @@ function SetPinDialog({
           {mutation.isError ? (
             <Alert variant="destructive">{t('users.access.pinError')}</Alert>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
             <Button onClick={close} variant="outline">
               {t('users.actions.cancel')}
             </Button>
@@ -263,7 +266,7 @@ function LinkNfcDialog({
             <Input autoComplete="off" readOnly={mutation.isPending} {...register('nfcCode')} />
           </FormField>
           {mutation.isError ? <Alert variant="destructive">{errorMessage}</Alert> : null}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
             <Button onClick={close} variant="outline">
               {t('users.actions.cancel')}
             </Button>
@@ -356,7 +359,7 @@ function SetLocalPasswordDialog({
           {mutation.isError ? (
             <Alert variant="destructive">{t('users.access.passwordError')}</Alert>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
             <Button onClick={close} variant="outline">
               {t('users.actions.cancel')}
             </Button>
@@ -429,7 +432,7 @@ function GenerateApiKeyDialog({
             {mutation.isError ? (
               <Alert variant="destructive">{t('users.access.apiKeyError')}</Alert>
             ) : null}
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
               <Button onClick={close} variant="outline">
                 {t('users.actions.cancel')}
               </Button>
@@ -517,7 +520,7 @@ function RevokeApiKeyDialog({
         {mutation.isError ? (
           <Alert variant="destructive">{t('users.access.apiKeyError')}</Alert>
         ) : null}
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
           <Button onClick={close} variant="outline">
             {t('users.actions.cancel')}
           </Button>
@@ -538,14 +541,15 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
   const { t, i18n } = useTranslation();
   const { can } = useSession();
 
+  const isDeleted = Boolean(user.deleted);
   const canReadTos = Boolean(user.tosRequired) && can('get', relation, 'User', '*');
   const canReadRoles = can('get', relation, 'Roles', '*');
-  const canSetPin = can('update', relation, 'Authenticator', 'pin');
-  const canLinkNfc = can('update', relation, 'Authenticator', 'nfcCode');
-  const canUnlinkNfc = can('delete', relation, 'Authenticator', 'nfcCode');
+  const canSetPin = !isDeleted && can('update', relation, 'Authenticator', 'pin');
+  const canLinkNfc = !isDeleted && can('update', relation, 'Authenticator', 'nfcCode');
+  const canUnlinkNfc = !isDeleted && can('delete', relation, 'Authenticator', 'nfcCode');
   const canSetLocalPassword =
-    isLocalUserType(user.type) && can('update', relation, 'Authenticator', 'password');
-  const canManageApiKey = can('update', relation, 'Authenticator', 'key');
+    !isDeleted && isLocalUserType(user.type) && can('update', relation, 'Authenticator', 'password');
+  const canManageApiKey = !isDeleted && can('update', relation, 'Authenticator', 'key');
   const canShowCredentials =
     canSetPin || canLinkNfc || canUnlinkNfc || canSetLocalPassword || canManageApiKey;
 
@@ -570,7 +574,7 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
       await unlinkNfcMutation.mutateAsync({ path: { id: user.id } });
       setNfcFeedback({ tone: 'success', message: t('users.access.nfcUnlinked') });
     } catch (error) {
-      if (isApiErrorWithStatus(error, 403)) {
+      if (getApiErrorCode(error) === 'NO_SAVED_NFC') {
         setNfcFeedback({ tone: 'info', message: t('users.access.nfcNoneLinked') });
       } else {
         setNfcFeedback({ tone: 'destructive', message: t('users.access.nfcError') });
@@ -579,21 +583,21 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {canReadTos || canReadRoles ? (
         <div
           className={
             canReadTos && canReadRoles
-              ? 'grid gap-6 xl:grid-cols-2 xl:items-start'
-              : 'flex flex-col gap-6'
+              ? 'grid gap-4 lg:grid-cols-2 lg:items-start'
+              : 'flex flex-col gap-4'
           }
         >
           {canReadTos ? (
             <Card>
-              <CardHeader>
+              <CardHeader className="pb-3">
                 <CardTitle>{t('users.access.tosTitle')}</CardTitle>
               </CardHeader>
-              <CardContent className="grid gap-4">
+              <CardContent className="grid gap-3">
                 {tosQuery.isPending ? (
                   <div aria-busy="true" className="grid gap-3">
                     <Skeleton className="h-5 w-40" />
@@ -613,22 +617,22 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                   <>
                     <dl className="grid gap-3 sm:grid-cols-2">
                       <div className="grid gap-1">
-                        <dt className="text-xs font-medium text-muted-foreground">
+                        <dt className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
                           {t('users.access.tosStatus')}
                         </dt>
                         <dd>{tosStatusBadge(tosQuery.data.status, t)}</dd>
                       </div>
                       <div className="grid gap-1">
-                        <dt className="text-xs font-medium text-muted-foreground">
+                        <dt className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
                           {t('users.access.tosCurrentVersion')}
                         </dt>
-                        <dd className="text-sm font-medium text-foreground">
+                        <dd className="text-sm font-medium tabular-nums text-foreground">
                           {tosQuery.data.currentVersion}
                         </dd>
                       </div>
                     </dl>
-                    <div className="grid gap-2 border-t border-border pt-4">
-                      <h3 className="text-sm font-semibold text-foreground">
+                    <div className="grid gap-2 border-t border-border/70 pt-3">
+                      <h3 className="text-xs font-semibold tracking-[0.02em] text-muted-foreground">
                         {t('users.access.tosHistory')}
                       </h3>
                       {tosQuery.data.acceptances.length === 0 ? (
@@ -636,16 +640,19 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                           {t('users.access.tosNoHistory')}
                         </p>
                       ) : (
-                        <ul className="divide-y divide-border rounded-lg border border-border">
+                        <ul className="divide-y divide-border/70">
                           {tosQuery.data.acceptances.map((item) => (
                             <li
-                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
+                              className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm first:pt-0 last:pb-0"
                               key={`${item.versionNumber}-${item.acceptedAt}`}
                             >
-                              <span className="font-medium text-foreground">
+                              <span className="font-medium tabular-nums text-foreground">
                                 {item.versionNumber}
                               </span>
-                              <time className="text-muted-foreground" dateTime={item.acceptedAt}>
+                              <time
+                                className="tabular-nums text-muted-foreground"
+                                dateTime={item.acceptedAt}
+                              >
                                 {formatDateTime(item.acceptedAt, i18n.language)}
                               </time>
                             </li>
@@ -661,18 +668,24 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
 
           {canReadRoles ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex flex-col gap-1.5">
+              <CardHeader className="flex flex-col gap-1.5 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle>{t('users.access.rolesTitle')}</CardTitle>
-                  <CardDescription>{t('users.access.rolesHint')}</CardDescription>
+                  {canOpenAccessControl(can) ? (
+                    <Button asChild className="group shrink-0" size="sm" variant="outline">
+                      <Link to="/access-control">
+                        {t('users.actions.manageInAccessControl')}
+                        <ArrowUpRight
+                          aria-hidden="true"
+                          className="size-3.5 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground motion-reduce:transition-none motion-reduce:transform-none"
+                        />
+                      </Link>
+                    </Button>
+                  ) : null}
                 </div>
-                {canOpenAccessControl(can) ? (
-                  <Button asChild size="sm" variant="outline">
-                    <Link to="/access-control">{t('users.actions.manageInAccessControl')}</Link>
-                  </Button>
-                ) : null}
+                <CardDescription>{t('users.access.rolesHint')}</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="grid gap-3">
                 {rolesQuery.isPending ? (
                   <div aria-busy="true" className="flex flex-wrap gap-2">
                     <Skeleton className="h-6 w-24 rounded-full" />
@@ -707,41 +720,50 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
 
       {canShowCredentials ? (
         <Card>
-          <CardHeader>
+          <CardHeader className="pb-3">
             <CardTitle>{t('users.access.credentialsTitle')}</CardTitle>
+            <CardDescription role="status">{t('users.access.credentialsNotice')}</CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-4">
-            <Alert variant="info">{t('users.access.credentialsNotice')}</Alert>
-            <div className="divide-y divide-border">
+          <CardContent className="border-t border-border/70 pt-4">
+            <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
               {canSetPin ? (
-                <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-sm font-medium text-foreground">
-                      {t('users.access.pinLabel')}
-                    </span>
-                    <Button
-                      onClick={() => {
-                        setPinFeedback(null);
-                        setPinDialogOpen(true);
-                      }}
-                      size="sm"
-                      variant="outline"
-                    >
-                      {t('users.access.pinSet')}
-                    </Button>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <KeyRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    <span>{t('users.access.pinLabel')}</span>
                   </div>
-                  {pinFeedback ? (
-                    <Alert variant={pinFeedback.tone}>{pinFeedback.message}</Alert>
-                  ) : null}
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        onClick={() => {
+                          setPinFeedback(null);
+                          setPinDialogOpen(true);
+                        }}
+                        size="sm"
+                        variant="outline"
+                      >
+                        {t('users.access.pinSet')}
+                      </Button>
+                    </div>
+                    {pinFeedback ? (
+                      <Alert className="py-2 text-xs" variant={pinFeedback.tone}>
+                        {pinFeedback.message}
+                      </Alert>
+                    ) : null}
+                  </div>
                 </div>
               ) : null}
 
               {canLinkNfc || canUnlinkNfc ? (
-                <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-sm font-medium text-foreground">
-                      {t('users.access.nfcLabel')}
-                    </span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <CreditCard
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                    <span>{t('users.access.nfcLabel')}</span>
+                  </div>
+                  <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       {canLinkNfc ? (
                         <Button
@@ -757,6 +779,7 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                       ) : null}
                       {canUnlinkNfc ? (
                         <Button
+                          className="border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
                           disabled={unlinkNfcMutation.isPending}
                           onClick={() => void handleUnlinkNfc()}
                           size="sm"
@@ -766,42 +789,50 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                         </Button>
                       ) : null}
                     </div>
+                    {nfcFeedback ? (
+                      <Alert className="py-2 text-xs" variant={nfcFeedback.tone}>
+                        {nfcFeedback.message}
+                      </Alert>
+                    ) : null}
                   </div>
-                  {nfcFeedback ? (
-                    <Alert variant={nfcFeedback.tone}>{nfcFeedback.message}</Alert>
-                  ) : null}
                 </div>
               ) : null}
 
               {canSetLocalPassword ? (
-                <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-sm font-medium text-foreground">
-                      {t('users.access.passwordLabel')}
-                    </span>
-                    <Button
-                      onClick={() => {
-                        setPasswordFeedback(null);
-                        setPasswordDialogOpen(true);
-                      }}
-                      size="sm"
-                      variant="outline"
-                    >
-                      {t('users.access.passwordSet')}
-                    </Button>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <Lock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    <span>{t('users.access.passwordLabel')}</span>
                   </div>
-                  {passwordFeedback ? (
-                    <Alert variant={passwordFeedback.tone}>{passwordFeedback.message}</Alert>
-                  ) : null}
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        onClick={() => {
+                          setPasswordFeedback(null);
+                          setPasswordDialogOpen(true);
+                        }}
+                        size="sm"
+                        variant="outline"
+                      >
+                        {t('users.access.passwordSet')}
+                      </Button>
+                    </div>
+                    {passwordFeedback ? (
+                      <Alert className="py-2 text-xs" variant={passwordFeedback.tone}>
+                        {passwordFeedback.message}
+                      </Alert>
+                    ) : null}
+                  </div>
                 </div>
               ) : null}
 
               {canManageApiKey ? (
-                <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-sm font-medium text-foreground">
-                      {t('users.access.apiKeyLabel')}
-                    </span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <Key aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    <span>{t('users.access.apiKeyLabel')}</span>
+                  </div>
+                  <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         onClick={() => {
@@ -814,6 +845,7 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                         {t('users.access.apiKeyGenerate')}
                       </Button>
                       <Button
+                        className="border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
                         onClick={() => {
                           setApiKeyFeedback(null);
                           setRevokeKeyDialogOpen(true);
@@ -824,10 +856,12 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                         {t('users.access.apiKeyRevoke')}
                       </Button>
                     </div>
+                    {apiKeyFeedback ? (
+                      <Alert className="py-2 text-xs" variant={apiKeyFeedback.tone}>
+                        {apiKeyFeedback.message}
+                      </Alert>
+                    ) : null}
                   </div>
-                  {apiKeyFeedback ? (
-                    <Alert variant={apiKeyFeedback.tone}>{apiKeyFeedback.message}</Alert>
-                  ) : null}
                 </div>
               ) : null}
             </div>

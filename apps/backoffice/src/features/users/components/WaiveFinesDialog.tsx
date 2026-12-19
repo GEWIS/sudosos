@@ -10,7 +10,6 @@ import {
   FormField,
   Input,
   Money,
-  RadioGroup,
   formatMoney,
 } from '@sudosos/ui';
 import { useId, useState, type FormEvent } from 'react';
@@ -27,34 +26,56 @@ export interface WaiveFinesDialogProps {
   onOpenChange: (open: boolean) => void;
   userId: number;
   balance: BalanceResponse;
+  canWaive?: boolean;
 }
-
-type WaiveMode = 'all' | 'partial';
 
 interface WaiveFinesFormProps {
   userId: number;
   balance: BalanceResponse;
+  canWaive: boolean;
   onClose: () => void;
 }
 
-function WaiveFinesForm({ userId, balance, onClose }: WaiveFinesFormProps) {
+function formatDate(iso: string, locale: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeZone: 'Europe/Amsterdam',
+  }).format(date);
+}
+
+function WaiveFinesForm({ userId, balance, canWaive, onClose }: WaiveFinesFormProps) {
   const { t, i18n } = useTranslation();
   const amountInputId = useId();
-  const [mode, setMode] = useState<WaiveMode>('all');
-  const [amountText, setAmountText] = useState('');
+  const { grossCents, waivedCents, remainingCents, nrFines, fineSince } =
+    computeFineSummary(balance);
+  const [amountText, setAmountText] = useState(() => formatCentsForInput(grossCents));
   const [validationError, setValidationError] = useState<string | null>(null);
   const waiveUserFines = useWaiveUserFines(userId);
 
-  const { grossCents, waivedCents, remainingCents, nrFines } = computeFineSummary(balance);
-  const parsedCents = mode === 'partial' ? parseEurosToCents(amountText) : null;
-  const showAutoClear =
-    mode === 'partial' && parsedCents !== null && willWaiverAutoClear(balance, parsedCents);
+  const accountCents = balance.amount.amount + remainingCents;
+  const parsedCents = parseEurosToCents(amountText);
+  const isValidAmount = parsedCents !== null && parsedCents > 0 && parsedCents <= grossCents;
+  const showAutoClear = isValidAmount && willWaiverAutoClear(balance, parsedCents);
+  const projectedBalanceCents = isValidAmount
+    ? balance.amount.amount + (parsedCents - waivedCents)
+    : null;
+
+  const headerSubtitle = fineSince
+    ? t('users.waive.fineSummaryWithDate', {
+        count: nrFines,
+        date: formatDate(fineSince, i18n.language),
+      })
+    : canWaive
+      ? t('users.waive.description')
+      : t('users.waive.readOnlyDescription');
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (waiveUserFines.isPending) return;
 
-    const targetCents = mode === 'all' ? grossCents : parseEurosToCents(amountText);
+    const targetCents = parseEurosToCents(amountText);
     if (targetCents === null || targetCents <= 0 || targetCents > grossCents) {
       setValidationError(t('users.validation.waiveAmountInvalid'));
       return;
@@ -81,63 +102,88 @@ function WaiveFinesForm({ userId, balance, onClose }: WaiveFinesFormProps) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t('users.waive.title')}</DialogTitle>
-        <DialogDescription>{t('users.waive.description')}</DialogDescription>
+        <DialogTitle>
+          {canWaive ? t('users.waive.title') : t('users.balance.finesTitle')}
+        </DialogTitle>
+        <DialogDescription className="tabular-nums">{headerSubtitle}</DialogDescription>
       </DialogHeader>
 
-      <dl className="space-y-1.5 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+      <dl className="space-y-1.5 border-y border-border/70 py-3 text-sm">
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-muted-foreground">
-            {t('users.balance.grossFine', { count: nrFines })}
+            {accountCents > 0
+              ? t('users.balance.accountCredit')
+              : t('users.balance.accountBalance')}
           </dt>
-          <dd className="text-right">
-            <Money cents={grossCents} locale={i18n.language} />
+          <dd className="text-right tabular-nums">
+            <Money cents={accountCents} className="tabular-nums" locale={i18n.language} />
           </dd>
         </div>
+        {waivedCents > 0 ? (
+          <>
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-muted-foreground">
+                {t('users.balance.grossFine', { count: nrFines })}
+              </dt>
+              <dd className="text-right tabular-nums">
+                <Money cents={grossCents} className="tabular-nums" locale={i18n.language} />
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-muted-foreground">{t('users.balance.waivedFine')}</dt>
+              <dd className="text-right tabular-nums">
+                <Money cents={waivedCents} className="tabular-nums" locale={i18n.language} />
+              </dd>
+            </div>
+          </>
+        ) : null}
         <div className="flex items-baseline justify-between gap-4">
-          <dt className="text-muted-foreground">{t('users.balance.waivedFine')}</dt>
-          <dd className="text-right">
-            <Money cents={waivedCents} locale={i18n.language} />
+          <dt className="text-muted-foreground">{t('users.balance.finesTitle')}</dt>
+          <dd className="text-right tabular-nums">
+            <Money
+              cents={-remainingCents}
+              className="tabular-nums"
+              locale={i18n.language}
+              variant="debt"
+            />
           </dd>
         </div>
-        <div className="flex items-baseline justify-between gap-4 border-t border-border pt-1.5 font-medium">
-          <dt className="text-foreground">{t('users.balance.remainingFine')}</dt>
-          <dd className="text-right">
-            <Money cents={remainingCents} locale={i18n.language} variant="debt" />
+        <div className="flex items-baseline justify-between gap-4 border-t border-border/60 pt-2 font-medium">
+          <dt className="text-foreground">{t('users.balance.currentBalance')}</dt>
+          <dd className="text-right tabular-nums">
+            <Money
+              cents={balance.amount.amount}
+              className="tabular-nums"
+              locale={i18n.language}
+            />
           </dd>
         </div>
       </dl>
 
-      {waivedCents > 0 ? (
-        <Alert variant="warning">
-          {t('users.waive.replacementWarning', {
-            amount: formatMoney(waivedCents, i18n.language),
-          })}
-        </Alert>
-      ) : null}
+      {canWaive ? (
+        <form className="space-y-4" noValidate onSubmit={(event) => void handleSubmit(event)}>
+          {waivedCents > 0 ? (
+            <Alert variant="warning">
+              {t('users.waive.replacementWarning', {
+                amount: formatMoney(waivedCents, i18n.language),
+              })}
+            </Alert>
+          ) : null}
 
-      <form className="space-y-4" noValidate onSubmit={(event) => void handleSubmit(event)}>
-        <RadioGroup<WaiveMode>
-          disabled={waiveUserFines.isPending}
-          legend={t('users.waive.title')}
-          onValueChange={(nextMode) => {
-            setMode(nextMode);
-            setValidationError(null);
-          }}
-          options={[
-            { value: 'all', label: t('users.waive.modeAll') },
-            { value: 'partial', label: t('users.waive.modePartial') },
-          ]}
-          value={mode}
-        />
-
-        {mode === 'partial' ? (
           <FormField
+            description={
+              projectedBalanceCents !== null
+                ? t('users.waive.newBalanceHint', {
+                    amount: formatMoney(projectedBalanceCents, i18n.language),
+                  })
+                : undefined
+            }
             error={validationError ?? undefined}
             id={amountInputId}
             label={t('users.waive.amountLabel')}
           >
             <Input
+              className="tabular-nums"
               disabled={waiveUserFines.isPending}
               inputMode="decimal"
               onChange={(event) => {
@@ -148,27 +194,31 @@ function WaiveFinesForm({ userId, balance, onClose }: WaiveFinesFormProps) {
               value={amountText}
             />
           </FormField>
-        ) : null}
 
-        {showAutoClear ? <Alert variant="info">{t('users.waive.autoClearNote')}</Alert> : null}
+          {showAutoClear ? (
+            <Alert variant="info">{t('users.waive.autoClearNote')}</Alert>
+          ) : null}
 
-        {waiveUserFines.isError ? (
-          <Alert variant="destructive">{t('users.waive.error')}</Alert>
-        ) : null}
+          {waiveUserFines.isError ? (
+            <Alert variant="destructive">{t('users.waive.error')}</Alert>
+          ) : null}
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button
-            disabled={waiveUserFines.isPending}
-            onClick={onClose}
-            variant="outline"
-          >
-            {t('users.actions.cancel')}
-          </Button>
-          <Button disabled={waiveUserFines.isPending} type="submit">
-            {waiveUserFines.isPending ? t('users.waive.submitting') : t('users.waive.submit')}
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <Button disabled={waiveUserFines.isPending} onClick={onClose} variant="outline">
+              {t('users.actions.cancel')}
+            </Button>
+            <Button disabled={waiveUserFines.isPending} type="submit">
+              {waiveUserFines.isPending ? t('users.waive.submitting') : t('users.waive.submit')}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex justify-end pt-1">
+          <Button onClick={onClose} variant="outline">
+            {t('users.actions.close')}
           </Button>
         </div>
-      </form>
+      )}
     </>
   );
 }
@@ -178,6 +228,7 @@ export function WaiveFinesDialog({
   onOpenChange,
   userId,
   balance,
+  canWaive = true,
 }: WaiveFinesDialogProps) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -185,6 +236,7 @@ export function WaiveFinesDialog({
         {open ? (
           <WaiveFinesForm
             balance={balance}
+            canWaive={canWaive}
             onClose={() => onOpenChange(false)}
             userId={userId}
           />

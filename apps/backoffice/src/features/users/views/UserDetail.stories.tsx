@@ -116,14 +116,20 @@ function SampleBalanceCard({ cents }: { cents: number }) {
       <CardContent className="space-y-4">
         <div className="space-y-3">
           <div className="space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">Current balance</p>
+            <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
+              Current balance
+            </p>
             <div className="flex h-9 items-center">
-              <Money cents={cents} className="text-3xl font-bold leading-9 tracking-tight" locale="en" />
+              <Money
+                cents={cents}
+                className="text-3xl font-bold leading-9 tracking-[-0.03em] tabular-nums"
+                locale="en"
+              />
             </div>
           </div>
           <div className="flex min-h-5 items-center justify-between gap-4 text-sm leading-5">
             <span className="text-muted-foreground">Last purchase</span>
-            <span className="text-right text-foreground">12 Nov 2026</span>
+            <span className="text-right tabular-nums text-foreground">12 Nov 2026</span>
           </div>
         </div>
       </CardContent>
@@ -134,20 +140,20 @@ function SampleBalanceCard({ cents }: { cents: number }) {
 function SampleOverviewCard({ user }: { user: UserResponse }) {
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="pt-4 pb-3">
         <CardTitle>Profile &amp; settings</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-2">
-        <div className="flex h-10 items-center rounded-lg border border-border px-3 text-sm">
+      <CardContent className="grid gap-3 pb-4 sm:grid-cols-2">
+        <div className="flex h-9 items-center rounded-lg border border-border px-3 text-sm">
           {user.firstName}
         </div>
-        <div className="flex h-10 items-center rounded-lg border border-border px-3 text-sm">
+        <div className="flex h-9 items-center rounded-lg border border-border px-3 text-sm">
           {user.lastName || '-'}
         </div>
-        <div className="flex h-10 items-center rounded-lg border border-border px-3 text-sm">
+        <div className="flex h-9 items-center rounded-lg border border-border px-3 text-sm">
           {user.email || '-'}
         </div>
-        <div className="flex h-10 items-center rounded-lg border border-border px-3 text-sm">
+        <div className="flex h-9 items-center rounded-lg border border-border px-3 text-sm">
           <Badge variant={user.active ? 'success' : 'neutral'}>
             {user.active ? 'Active' : 'Inactive'}
           </Badge>
@@ -217,9 +223,7 @@ export const NotFound: Story = {
     await i18n.changeLanguage('en');
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Account not found' })).toBeInTheDocument();
-    await expect(
-      canvas.getByText('This account does not exist or has been deleted.'),
-    ).toBeInTheDocument();
+    await expect(canvas.getByText('This account does not exist.')).toBeInTheDocument();
   },
 };
 

@@ -1,5 +1,19 @@
-import type { BalanceResponse, SessionOrgan, UpdateUserRequest, UserResponse, UsersListParams } from '@sudosos/api';
+import {
+  ApiError,
+  type BalanceResponse,
+  type SessionOrgan,
+  type UpdateUserRequest,
+  type UserResponse,
+  type UsersListParams,
+} from '@sudosos/api';
 import { z } from 'zod';
+
+export function getApiErrorCode(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  if (typeof error.details !== 'object' || error.details === null) return null;
+  if (!('code' in error.details)) return null;
+  return typeof error.details.code === 'string' ? error.details.code : null;
+}
 
 export const USER_DIRECTORY_TYPES = [
   'MEMBER',

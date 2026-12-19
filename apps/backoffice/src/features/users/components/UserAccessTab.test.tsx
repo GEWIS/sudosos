@@ -726,12 +726,23 @@ describe('UserAccessTab NFC card link and unlink', () => {
     });
     expect(harness.host?.textContent).toContain('NFC card unlinked.');
 
-    mocks.unlinkNfc.mockRejectedValueOnce(new ApiError(403, 'No saved nfc', null));
+    mocks.unlinkNfc.mockRejectedValueOnce(
+      new ApiError(403, 'No saved NFC.', { code: 'NO_SAVED_NFC', message: 'No saved NFC.' }),
+    );
     await act(async () => {
       findButton('Unlink NFC card', harness.host ?? document.body).click();
       await Promise.resolve();
     });
     expect(harness.host?.textContent).toContain('No NFC card is linked to this account.');
+
+    mocks.unlinkNfc.mockRejectedValueOnce(
+      new ApiError(403, 'Forbidden', { code: 'FORBIDDEN', message: 'Forbidden' }),
+    );
+    await act(async () => {
+      findButton('Unlink NFC card', harness.host ?? document.body).click();
+      await Promise.resolve();
+    });
+    expect(harness.host?.textContent).toContain('Could not update NFC card.');
 
     mocks.unlinkNfc.mockRejectedValueOnce(new ApiError(500, 'Server error', null));
     await act(async () => {

@@ -836,8 +836,8 @@ describe('UserBalanceCard', () => {
     );
     expect(harness.host?.querySelector('[data-testid="user-fines-section"]')).not.toBeNull();
     expect(queryButton('Waive fines', harness.host ?? document.body)).toBeUndefined();
-    expect(harness.host?.textContent).not.toContain('Already waived');
-    expect(harness.host?.textContent).not.toContain('First fine on');
+    expect(queryButton('View fine breakdown', harness.host ?? document.body)).toBeDefined();
+    expect(harness.host?.textContent).not.toContain('already waived');
 
     render(
       <UserBalanceCard
@@ -849,12 +849,37 @@ describe('UserBalanceCard', () => {
         onRetry={vi.fn()}
       />,
     );
-    expect(harness.host?.textContent).toContain('Already waived');
-    expect(harness.host?.textContent).toContain('First fine on');
+    expect(harness.host?.textContent).toContain('already waived');
     act(() => {
       findButton('Waive fines', harness.host ?? document.body).click();
     });
     expect(onOpenWaive).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders soft-deleted accounts read-only in UserDetailView', () => {
+    mocks.useUser.mockReturnValue({
+      data: { ...memberUser, deleted: true, active: false },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    mocks.useUserBalance.mockReturnValue({
+      data: finedBalance,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(<UserDetailView />);
+    expect(harness.host?.textContent).toContain('Deleted');
+    expect(harness.host?.textContent).toContain(
+      'This account has been deleted and is shown read-only.',
+    );
+    expect(queryButton('Save changes', harness.host ?? document.body)).toBeUndefined();
+    expect(queryButton('Waive fines', harness.host ?? document.body)).toBeUndefined();
+    expect(queryButton('View fine breakdown', harness.host ?? document.body)).toBeDefined();
   });
 });
 
@@ -912,12 +937,6 @@ describe('WaiveFinesDialog', () => {
     );
     const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement;
     expect(dialog.textContent).toContain('is already waived.');
-
-    const partialRadio = dialog.querySelector<HTMLInputElement>('input[type="radio"][value="partial"]');
-    expect(partialRadio).not.toBeNull();
-    act(() => {
-      partialRadio?.click();
-    });
 
     const amountInput = dialog.querySelector<HTMLInputElement>('input[inputmode="decimal"]');
     expect(amountInput).not.toBeNull();

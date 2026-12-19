@@ -13,6 +13,8 @@ export interface DataTableProps<TData, TValue> {
   data: TData[];
   emptyMessage?: string;
   className?: string;
+  dense?: boolean;
+  stickyHeader?: boolean;
   onRowClick?: (row: TData) => void;
   isRowClickable?: (row: TData) => boolean;
 }
@@ -24,6 +26,8 @@ export function DataTable<TData, TValue>({
   data,
   emptyMessage = 'No records found.',
   className,
+  dense = false,
+  stickyHeader = false,
   onRowClick,
   isRowClickable,
 }: DataTableProps<TData, TValue>) {
@@ -37,13 +41,21 @@ export function DataTable<TData, TValue>({
   return (
     <div className={cn('w-full overflow-x-auto rounded-md border border-border', className)}>
       <table className="w-full caption-bottom text-sm">
-        <thead className="border-b border-border bg-muted/50">
+        <thead
+          className={cn(
+            'border-b border-border',
+            stickyHeader ? 'sticky top-0 z-10 bg-card/95 backdrop-blur-xs' : 'bg-muted/50',
+          )}
+        >
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
               {headerGroup.headers.map((header) => (
                 <th
                   key={header.id}
-                  className="h-10 whitespace-nowrap px-4 text-left align-middle font-medium text-muted-foreground"
+                  className={cn(
+                    'whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground',
+                    dense ? 'h-9' : 'h-10',
+                  )}
                 >
                   {header.isPlaceholder
                     ? null
@@ -61,7 +73,11 @@ export function DataTable<TData, TValue>({
               return (
                 <tr
                   key={row.id}
-                  className={cn(clickable ? 'cursor-pointer hover:bg-muted/40' : 'hover:bg-muted/40')}
+                  className={cn(
+                    clickable
+                      ? 'group cursor-pointer transition-colors duration-100 hover:bg-muted/45 active:bg-muted/75 motion-reduce:transition-none'
+                      : 'hover:bg-muted/30',
+                  )}
                   onClick={
                     clickable
                       ? (event) => {
@@ -81,7 +97,10 @@ export function DataTable<TData, TValue>({
                   }
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="p-4 align-middle text-foreground">
+                    <td
+                      key={cell.id}
+                      className={cn('align-middle text-foreground', dense ? 'px-4 py-2.5' : 'p-4')}
+                    >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}
