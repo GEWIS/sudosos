@@ -92,6 +92,7 @@ import { ReportResponse } from '../../../src/controller/response/report-response
 import TransactionService from '../../../src/service/transaction-service';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
 import { toMySQLString } from '../../../src/helpers/timestamps';
+import { encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
 import sinon from 'sinon';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
@@ -1914,6 +1915,38 @@ describe('UserController', (): void => {
         'kind=transaction&kind=purchase',
         'kind=',
       ])('should return 400 for an invalid kind (%s)', async (query) => {
+        const res = await get(ctx.users[0].id, query);
+        expect(res.status).to.equal(400);
+      });
+    });
+    describe('cursor', () => {
+      const get = (userId: number, query: Record<string, unknown>) => request(ctx.app)
+        .get(`/users/${userId}/financialmutations`)
+        .query(query)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const ids = (body: PaginatedFinancialMutationResponse) => body.records.map((r) => `${r.type}:${r.mutation.id}`);
+
+      it('should return the page after the cursor', async () => {
+        const user = ctx.users[0];
+        const all = await get(user.id, { take: 1000 });
+        const first = await get(user.id, { take: 2 });
+        expect(first.status).to.equal(200);
+        expect(first.body._pagination.nextCursor).to.be.a('string');
+
+        const next = await get(user.id, { take: 2, cursor: first.body._pagination.nextCursor });
+        expect(next.status).to.equal(200);
+        expect(ids(next.body)).to.deep.equal(ids(all.body).slice(2, 4));
+        expect(next.body._pagination.count).to.equal(all.body._pagination.count);
+        expect(all.body._pagination.nextCursor).to.be.null;
+        expect(ctx.specification.validateModel('PaginatedFinancialMutationResponse', next.body, false, false).valid)
+          .to.be.true;
+      });
+
+      it.each([
+        { cursor: 'abc' },
+        { cursor: encodeFinancialMutationCursor({ type: 'transfer', id: 999999 }) },
+        { cursor: encodeFinancialMutationCursor({ type: 'transfer', id: 1 }), skip: 0 },
+      ])('should return 400 for $cursor with skip $skip', async (query) => {
         const res = await get(ctx.users[0].id, query);
         expect(res.status).to.equal(400);
       });

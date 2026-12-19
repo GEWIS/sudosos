@@ -40,6 +40,7 @@ import BaseUserRequest, {
   UpdateUserRequest,
 } from './request/user-request';
 import { maxPagination, parseRequestPagination, toResponse } from '../helpers/pagination';
+import { decodeFinancialMutationCursor, UnknownFinancialMutationCursorError } from '../helpers/financial-mutation-cursor';
 import ProductService from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
 import TransactionService, { parseGetTransactionsFilters } from '../service/transaction-service';
@@ -1827,11 +1828,12 @@ export default class UserController extends BaseController {
    * @param {string} fromDate.query - Start date for selected transactions (inclusive)
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {integer} skip.query - How many transactions should be skipped (for pagination). Prefer `cursor`; cannot be combined with it.
    * @param {Array<string>} kind.query - enum:transaction,transfer,deposit,payoutRequest,sellerPayout,invoice,creditInvoice,fine,waivedFines,writeOff,inactiveAdministrativeCost,terminalPayment,paymentRequest,manualCreation,manualDeletion - Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+   * @param {string} cursor.query - The `_pagination.nextCursor` of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
    * @security JWT
    * @return {PaginatedFinancialMutationResponse} 200 - The financial mutations of the user
-   * @return {string} 400 - Validation error, such as an unknown kind.
+   * @return {string} 400 - Validation error, such as an unknown kind or cursor.
    * @return {string} 404 - User not found error.
    */
   public async getUsersFinancialMutations(req: RequestWithToken, res: Response): Promise<void> {
@@ -1841,11 +1843,16 @@ export default class UserController extends BaseController {
     let filters;
     let take;
     let skip;
+    let cursor;
     try {
       filters = parseGetFinancialMutationsFilters(req);
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
+      if (req.query.cursor !== undefined) {
+        if (req.query.skip !== undefined) throw new Error('Cannot combine cursor and skip.');
+        cursor = decodeFinancialMutationCursor(req.query.cursor);
+      }
     } catch (e) {
       res.status(400).send(e.message);
       return;
@@ -1861,9 +1868,13 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const mutations = await UserService.getUserFinancialMutations(user, filters, { take, skip });
+      const mutations = await UserService.getUserFinancialMutations(user, filters, { take, skip }, cursor);
       res.status(200).json(mutations);
     } catch (error) {
+      if (error instanceof UnknownFinancialMutationCursorError) {
+        res.status(400).json(error.message);
+        return;
+      }
       this.logger.error('user.get_financial_mutations.failed', error);
       res.status(500).json('Internal server error.');
     }
