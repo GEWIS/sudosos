@@ -1,4 +1,46 @@
 {
   "title": "Backoffice",
-  "subtitle": "Beheer leden, assortiment, kassa's, financien en operaties."
+  "goToWallet": "Naar Wallet",
+  "betaSaveFailed": "Je voorkeur kon niet worden opgeslagen. Probeer het opnieuw.",
+  "domains": {
+    "people": "Mensen & toegang",
+    "catalog": "Catalogus & kassa's",
+    "money-in": "Inkomsten",
+    "money-out": "Uitbetalingen",
+    "ledger": "Grootboek & boekhouding",
+    "operations": "Beheer"
+  },
+  "nav": {
+    "label": "Backoffice-navigatie",
+    "open": "Navigatie openen",
+    "close": "Navigatie sluiten",
+    "drawerTitle": "Navigatie",
+    "drawerDescription": "Navigeer tussen onderdelen van de backoffice.",
+    "overview": "Overzicht"
+  },
+  "login": {
+    "title": "Inloggen bij Backoffice",
+    "ldapToggle": "Inloggen met GEWIS LDAP"
+  },
+  "tos": {
+    "title": "Algemene voorwaarden"
+  },
+  "home": {
+    "organsTitle": "Actieve organen",
+    "emptyTitle": "Backoffice-onderdelen",
+    "emptyBody": "Backoffice-onderdelen verschijnen hier zodra ze worden toegevoegd."
+  },
+  "states": {
+    "loading": "Backoffice laden",
+    "accessUnknownTitle": "Toegang onbekend",
+    "accessUnknownBody": "We konden je rechten niet controleren. Controleer je verbinding en probeer het opnieuw.",
+    "noAccessTitle": "Geen toegang tot de backoffice",
+    "noAccessBody": "Je account heeft geen rechten om de SudoSOS-backoffice te openen."
+  },
+  "notFound": {
+    "title": "Pagina niet gevonden",
+    "body": "De opgevraagde backoffice-pagina bestaat niet.",
+    "backToOverview": "Terug naar Overzicht",
+    "signIn": "Inloggen"
+  }
 }
