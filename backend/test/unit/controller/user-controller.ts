@@ -448,6 +448,18 @@ describe('UserController', (): void => {
       expect(deletedUsers.some((u) => u.id === ctx.deletedUser.id)).to.be.true;
       expect(deletedUsers.every((u) => u.deleted === true)).to.be.true;
     });
+    it('should document deleted, organ, assignedRoleIds, and valid UserType values in Swagger', async () => {
+      const spec = await Swagger.importSpecification();
+      const params = (spec as any).paths['/users'].get.parameters as Array<{
+        name: string;
+        schema?: { enum?: string[] };
+      }>;
+      const names = params.map((p) => p.name);
+      expect(names).to.include.members(['deleted', 'organ', 'assignedRoleIds', 'type']);
+      const typeParam = params.find((p) => p.name === 'type');
+      expect(typeParam?.schema?.enum).to.include(UserType.INTEGRATION);
+      expect(typeParam?.schema?.enum).to.not.include('AUTOMATIC_INVOICE');
+    });
   });
 
   describe('GET /users/nfc/:id', () => {
@@ -1049,6 +1061,29 @@ describe('UserController', (): void => {
       const spec = await Swagger.importSpecification();
       expect(user.extensiveDataProcessing).to.deep.equal(!processing);
       verifyUserResponse(spec, user);
+    });
+    it('should expose productSelfService on GET and PATCH /users/:id for organ accounts', async () => {
+      const initial = ctx.organ.productSelfService;
+      try {
+        const patchRes = await request(ctx.app)
+          .patch(`/users/${ctx.organ.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ productSelfService: !initial });
+        expect(patchRes.status).to.equal(200);
+        expect(patchRes.body.productSelfService).to.equal(!initial);
+        const spec = await Swagger.importSpecification();
+        verifyUserResponse(spec, patchRes.body as UserResponse);
+
+        const getRes = await request(ctx.app)
+          .get(`/users/${ctx.organ.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(getRes.status).to.equal(200);
+        expect(getRes.body.productSelfService).to.equal(!initial);
+        verifyUserResponse(spec, getRes.body as UserResponse);
+      } finally {
+        ctx.organ.productSelfService = initial;
+        await ctx.organ.save();
+      }
     });
   });
 

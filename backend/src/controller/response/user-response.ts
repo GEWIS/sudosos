@@ -63,6 +63,7 @@ export interface BaseUserResponse extends BaseResponse {
  * @property {integer} gewisId - The m-Number of the user (deprecated, use externalId instead. Will be removed after 01/06/2026)
  * @property {BasePointOfSaleInfoResponse} pos - The related Point of Sale, in case user is a POS type
  * @property {string|null} expiryDate - ISO date at which the account expires (null for accounts without expiry)
+ * @property {boolean} productSelfService - Whether organ members can manage this organ's products and containers
  */
 export interface UserResponse extends BaseUserResponse {
   active: boolean;
@@ -80,6 +81,7 @@ export interface UserResponse extends BaseUserResponse {
   gewisId?: number;
   pos?: BasePointOfSaleInfoResponse;
   expiryDate?: string | null;
+  productSelfService?: boolean;
 }
 
 
