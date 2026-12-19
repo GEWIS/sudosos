@@ -335,6 +335,102 @@ describe('SellerPayoutController', () => {
     });
   });
 
+  describe('as a member of the requesting organ', () => {
+    let organ: User;
+    let otherOrgan: User;
+    let memberToken: string;
+
+    beforeAll(async () => {
+      organ = ctx.sellerPayouts[0].requestedBy;
+      otherOrgan = ctx.sellerPayouts[1].requestedBy;
+      expect(organ.id).to.not.equal(otherOrgan.id);
+      memberToken = await signTokenFor(ctx.user, ctx.tokenHandler, 'nonce member', [organ]);
+    });
+
+    afterEach(() => {
+      sinon.restore();
+    });
+
+    it('should return HTTP 200 with only the organ\'s seller payouts when filtering on the organ', async () => {
+      const res = await request(ctx.app)
+        .get('/seller-payouts')
+        .query({ requestedById: organ.id })
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(200);
+
+      const body = res.body as PaginatedSellerPayoutResponse;
+      const expected = ctx.sellerPayouts.filter((s) => s.requestedBy.id === organ.id);
+      expect(body.records.length).to.equal(expected.length);
+      body.records.forEach((r) => expect(r.requestedBy.id).to.equal(organ.id));
+    });
+    it('should return HTTP 403 when not filtering on an organ', async () => {
+      const res = await request(ctx.app)
+        .get('/seller-payouts')
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 403 when filtering on another organ', async () => {
+      const res = await request(ctx.app)
+        .get('/seller-payouts')
+        .query({ requestedById: otherOrgan.id })
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 200 for a single seller payout of the organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${ctx.sellerPayouts[0].id}`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body as SellerPayoutResponse).id).to.equal(ctx.sellerPayouts[0].id);
+    });
+    it('should return HTTP 403 for a single seller payout of another organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${ctx.sellerPayouts[1].id}`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 200 for the sales report of the organ\'s seller payout', async () => {
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${ctx.sellerPayouts[0].id}/report`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(200);
+    });
+    it('should return HTTP 403 for the sales report of another organ\'s seller payout', async () => {
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${ctx.sellerPayouts[1].id}/report`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 200 for the PDF of the organ\'s seller payout', async () => {
+      fs.mkdirSync(SELLER_PAYOUT_PDF_LOCATION, { recursive: true });
+      sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${ctx.sellerPayouts[0].id}/report/pdf`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(200);
+    });
+    it('should return HTTP 403 when forcing a PDF re-render', async () => {
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${ctx.sellerPayouts[0].id}/report/pdf`)
+        .query({ force: true })
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 403 when updating the organ\'s seller payout', async () => {
+      const res = await request(ctx.app)
+        .patch(`/seller-payouts/${ctx.sellerPayouts[0].id}`)
+        .set('Authorization', `Bearer ${memberToken}`)
+        .send({ amount: { amount: 100, precision: 2, currency: 'EUR' } });
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 403 when deleting the organ\'s seller payout', async () => {
+      const res = await request(ctx.app)
+        .delete(`/seller-payouts/${ctx.sellerPayouts[0].id}`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(403);
+    });
+  });
+
   describe('POST /seller-payouts', () => {
     let organ: User;
     let req: CreateSellerPayoutRequest;
