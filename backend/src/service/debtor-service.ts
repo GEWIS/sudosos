@@ -167,6 +167,7 @@ export default class DebtorService extends WithManager {
         fineHandoutEventId: event.id,
         referenceDate: event.referenceDate.toISOString(),
       } : {}),
+      ...(fine.referenceBalance ? { referenceBalance: fine.referenceBalance.toObject() } : {}),
     };
   }
 
@@ -330,6 +331,7 @@ export default class DebtorService extends WithManager {
           fineHandoutEvent,
           userFineGroup,
           amount: calculateFine(b.amount),
+          referenceBalance: DineroTransformer.Instance.from(b.amount.amount),
           previousFine,
           transfer,
         });
