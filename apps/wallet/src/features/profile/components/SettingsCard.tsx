@@ -1,4 +1,4 @@
-import { Alert, Button, Card, CardTitle, setTheme, ThemeSwatchGroup, useTheme, type GewisTheme } from '@sudosos/ui';
+import { Alert, Button, Card, CardTitle, ThemeSwatchGroup, type GewisTheme } from '@sudosos/ui';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BetaPreferenceButton } from '../../../components/BetaPreferenceButton';
@@ -19,10 +19,27 @@ export type ReceiptsRow =
 
 export type PasswordRow = { state: 'loading' | 'ready' } & PasswordChange;
 
+export type ThemeRow =
+  | { state: 'loading' }
+  | { state: 'failed'; onRetry: () => void }
+  | {
+      state: 'ready';
+      theme: GewisTheme;
+      themes: readonly GewisTheme[];
+      autoTheme: GewisTheme;
+      isAuto: boolean;
+      editable: boolean;
+      pending: boolean;
+      failed: boolean;
+      onChoose: (theme: GewisTheme) => void;
+      onUseAutomatic: () => void;
+    };
+
 export interface SettingsCardProps {
   receipts: ReceiptsRow | null;
   dataUse: DataUsePanelProps;
   password: PasswordRow | null;
+  theme: ThemeRow | null;
   version: { userId: number; betaEnabled: boolean } | null;
 }
 
@@ -32,10 +49,9 @@ function ValuePlaceholder() {
   return <InlineSkeleton className="h-4 w-40 max-w-full align-middle" />;
 }
 
-export function SettingsCard({ receipts, dataUse, password, version }: SettingsCardProps) {
+export function SettingsCard({ receipts, dataUse, password, theme, version }: SettingsCardProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   const wide = useWideLayout();
-  const theme = useTheme();
   const [openRow, setOpenRow] = useState<SettingKey | null>(null);
   const row = (key: SettingKey) => ({
     open: openRow === key,
@@ -120,11 +136,55 @@ export function SettingsCard({ receipts, dataUse, password, version }: SettingsC
             )}
           </div>
         ) : null}
-        <div>
-          <SettingsRow {...row('theme')} name={t('theme.name')} value={themeLabels[theme]}>
-            <ThemeSwatchGroup labels={themeLabels} legend={t('theme.name')} onValueChange={setTheme} value={theme} />
-          </SettingsRow>
-        </div>
+        {theme ? (
+          <div>
+            {theme.state === 'failed' ? (
+              <SettingsRowWithAction
+                name={t('theme.name')}
+                value={<span className="text-destructive">{t('theme.failed')}</span>}
+                action={
+                  <Button className="h-11" variant="outline" onClick={theme.onRetry}>
+                    {t('retry')}
+                  </Button>
+                }
+              />
+            ) : (
+              <SettingsRow
+                {...row('theme')}
+                disabled={theme.state === 'loading'}
+                name={t('theme.name')}
+                value={theme.state === 'ready' ? themeLabels[theme.theme] : <ValuePlaceholder />}
+              >
+                {theme.state === 'ready' ? (
+                  <div className="grid justify-items-start gap-3">
+                    <ThemeSwatchGroup
+                      disabled={!theme.editable}
+                      labels={themeLabels}
+                      legend={t('theme.name')}
+                      onValueChange={theme.onChoose}
+                      pending={theme.pending}
+                      themes={theme.themes}
+                      value={theme.theme}
+                    />
+                    {theme.isAuto ? (
+                      <p className="text-sm text-muted-foreground">{t('theme.automaticNote')}</p>
+                    ) : theme.editable ? (
+                      <Button
+                        className="h-11"
+                        disabled={theme.pending}
+                        onClick={theme.onUseAutomatic}
+                        variant="outline"
+                      >
+                        {t('theme.useAutomatic', { theme: themeLabels[theme.autoTheme] })}
+                      </Button>
+                    ) : null}
+                    {theme.failed ? <Alert variant="destructive">{t('saveFailed')}</Alert> : null}
+                  </div>
+                ) : null}
+              </SettingsRow>
+            )}
+          </div>
+        ) : null}
         {version ? (
           <div>
             <SettingsRow

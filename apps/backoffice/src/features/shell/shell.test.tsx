@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { SessionOrgan } from '@sudosos/api';
+import { SudososApiProvider, type SessionOrgan } from '@sudosos/api';
 import { authLocales } from '@sudosos/auth';
 import { createSudososI18n } from '@sudosos/i18n';
 import { createMemoryHistory } from '@tanstack/react-router';
@@ -40,6 +40,7 @@ vi.mock('@sudosos/api', async (original) => ({
 
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
+  Outlet: () => <div data-testid="outlet" />,
   useNavigate: () => hooks.navigate,
   useLocation: (opts?: { select?: (loc: { searchStr: string }) => string }) =>
     opts?.select ? opts.select({ searchStr: hooks.searchStr }) : { searchStr: hooks.searchStr },
@@ -218,5 +219,22 @@ describe('TosGateView and shell routes', () => {
     expect(Object.keys(router.routesById)).toEqual(
       expect.arrayContaining([loginApi.id, tosApi.id, homeApi.id]),
     );
+  });
+
+  it('syncs the active session theme inside the backoffice RootLayout', () => {
+    const router = createBackofficeRouter({
+      history: createMemoryHistory({ initialEntries: ['/backoffice/login'] }),
+      isServer: false,
+      origin: 'http://localhost',
+    });
+    const RootComponent = router.routeTree.options.component as () => ReactNode;
+    document.documentElement.dataset.theme = 'grolsch-green';
+    render(
+      <SudososApiProvider baseUrl="http://api.test">
+        <RootComponent />
+      </SudososApiProvider>,
+    );
+    expect(document.documentElement.dataset.theme).toBe('sudosos-red');
+    delete document.documentElement.dataset.theme;
   });
 });

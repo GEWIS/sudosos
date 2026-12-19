@@ -102,6 +102,21 @@ function settingsFor(sections: ProfileSections, state: 'loading' | 'ready'): Set
       onRetryTerms: fn(),
     },
     password: sections.showPassword ? { state, changed: false, password: { ...control, onSubmit: fn() } } : null,
+    theme:
+      state === 'ready'
+        ? {
+            state,
+            theme: 'gepwnage-yellow',
+            themes: ['sudosos-red', 'gepwnage-yellow', 'grolsch-green'],
+            autoTheme: 'gepwnage-yellow',
+            isAuto: true,
+            editable: true,
+            pending: false,
+            failed: false,
+            onChoose: fn(),
+            onUseAutomatic: fn(),
+          }
+        : { state },
     version: null,
   };
 }
@@ -353,7 +368,24 @@ export const Failed: Story = {
     ...loading(member),
     state: 'failed',
     till: null,
-    settings: { receipts: null, dataUse: { consent: null, terms: null, onRetryTerms: fn() }, password: null, version: null },
+    settings: {
+      receipts: null,
+      dataUse: { consent: null, terms: null, onRetryTerms: fn() },
+      password: null,
+      theme: {
+        state: 'ready',
+        theme: 'gepwnage-yellow',
+        themes: ['sudosos-red', 'gepwnage-yellow', 'grolsch-green'],
+        autoTheme: 'gepwnage-yellow',
+        isAuto: true,
+        editable: true,
+        pending: false,
+        failed: false,
+        onChoose: fn(),
+        onUseAutomatic: fn(),
+      },
+      version: null,
+    },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

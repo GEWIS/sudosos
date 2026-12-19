@@ -93,6 +93,9 @@
   },
   "theme": {
     "name": "Colour theme",
+    "failed": "Could not load",
+    "automaticNote": "Picked automatically from your organs.",
+    "useAutomatic": "Use automatic ({{theme}})",
     "themes": {
       "sudosos-red": "SudoSOS red",
       "athena-pink-blue": "Athena pink and blue",
