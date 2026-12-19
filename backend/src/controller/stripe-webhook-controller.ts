@@ -118,7 +118,7 @@ export default class StripeWebhookController extends BaseController {
     try {
       webhookEvent = await new StripeWebhookService().constructWebhookEvent(rawBody, signature);
     } catch (error) {
-      sendError<StripeWebhookErrorResponse>(res, 400, 'INVALID_WEBHOOK_SIGNATURE', 'Event could not be verified');
+      sendError<StripeWebhookErrorResponse>(res, 400, 'INVALID_WEBHOOK_SIGNATURE', 'Event could not be verified.');
       return;
     }
 

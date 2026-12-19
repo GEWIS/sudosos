@@ -147,7 +147,7 @@ export default class GewisAuthenticationController extends BaseController {
           })();
       } catch (error) {
         // Invalid token supplied.
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_GEWISWEB_TOKEN', 'Invalid JWT signature');
+        sendError<AuthErrorResponse>(res, 403, 'INVALID_GEWISWEB_TOKEN', 'Invalid JWT signature.');
         return;
       }
       // GEWIS Web echoes the nonce the wallet sent when starting the login. A token issued for

@@ -163,9 +163,9 @@ export default class StripeController extends BaseController {
         }
         // Limits follow the ToS. Open deposits count against the maximum.
         if (result.error === 'AMOUNT_TOO_LOW') {
-          sendError<StripeDepositLimitResponse>(res, 422, 'AMOUNT_TOO_LOW', 'Top-up amount is too low');
+          sendError<StripeDepositLimitResponse>(res, 422, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.');
         } else {
-          sendError<StripeDepositLimitResponse>(res, 422, 'AMOUNT_TOO_HIGH', 'Top-up amount is too high');
+          sendError<StripeDepositLimitResponse>(res, 422, 'AMOUNT_TOO_HIGH', 'Top-up amount is too high.');
         }
         return;
       }

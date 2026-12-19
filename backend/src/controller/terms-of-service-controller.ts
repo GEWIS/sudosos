@@ -79,7 +79,7 @@ export default class TermsOfServiceController extends BaseController {
   public async getTOS(req: Request, res: Response): Promise<void> {
     const { version } = req.query;
     if (!version) {
-      sendError<TermsOfServiceErrorResponse>(res, 400, 'MISSING_VERSION', 'version query parameter is required');
+      sendError<TermsOfServiceErrorResponse>(res, 400, 'MISSING_VERSION', 'The version query parameter is required.');
       return;
     }
 

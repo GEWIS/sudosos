@@ -301,7 +301,10 @@ describe('WriteOffController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ toId: 999999 });
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('User not found.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
     });
     it('should return a 403 if the user has positive balance', async () => {
       const amount = 1000;
@@ -312,7 +315,10 @@ describe('WriteOffController', () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ toId: user.id });
         expect(res.status).to.equal(400);
-        expect(res.body).to.equal('User has balance, cannot create write off');
+        expect(res.body).to.deep.equal({
+          code: 'USER_HAS_BALANCE',
+          message: 'User has balance, cannot create write off.',
+        });
       });
     });
   });
@@ -344,7 +350,10 @@ describe('WriteOffController', () => {
         .get(`/writeoffs/${id}/pdf`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Write Off not found.');
+      expect(res.body).to.deep.equal({
+        code: 'WRITE_OFF_NOT_FOUND',
+        message: 'Write Off not found.',
+      });
     });
     it('should return HTTP 403 if not admin', async () => {
       const writeOff = ctx.writeOffs[0];

@@ -376,7 +376,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 404 if the point of sale with given id does not exist', async () => {
       const res = await request(ctx.app)
@@ -384,7 +387,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
@@ -505,7 +511,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 404 if the point of sale does not exist', async () => {
       const nonExistentId = (await PointOfSale.count({ withDeleted: true })) + 1;
@@ -514,7 +523,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 404 if the revision does not exist', async () => {
       const pos = ctx.pointsOfSale[0];
@@ -524,7 +536,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale revision not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_REVISION_NOT_FOUND',
+        message: 'Point of sale revision not found.',
+      });
     });
   });
   describe('GET /pointsofsale/:id/associates', () => {
@@ -594,7 +609,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 404 if the point of sale with given id does not exist', async () => {
       const res = await request(ctx.app)
@@ -602,7 +620,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
   });
   describe('GET /pointsofsale/:id/transactions', () => {
@@ -660,7 +681,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
@@ -1093,7 +1117,10 @@ describe('PointOfSaleController', async () => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of sale not found');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return 404 if point of sale is soft deleted', async () => {
       const pointOfSaleId = ctx.deletedPointsOfSale[0].id;
@@ -1104,7 +1131,10 @@ describe('PointOfSaleController', async () => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of sale not found');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
   });
 });

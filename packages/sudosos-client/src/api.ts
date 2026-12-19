@@ -531,6 +531,35 @@ export interface AuthenticatorStatusResponse {
 /**
  * 
  * @export
+ * @interface BalanceErrorResponse
+ */
+export interface BalanceErrorResponse {
+    /**
+     * Reason the balance request was rejected
+     * @type {string}
+     * @memberof BalanceErrorResponse
+     */
+    'code': BalanceErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof BalanceErrorResponse
+     */
+    'message': string;
+}
+
+export const BalanceErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    InvalidDate: 'INVALID_DATE',
+    MissingDate: 'MISSING_DATE',
+    UserNotFound: 'USER_NOT_FOUND'
+} as const;
+
+export type BalanceErrorResponseCodeEnum = typeof BalanceErrorResponseCodeEnum[keyof typeof BalanceErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface BalanceResponse
  */
 export interface BalanceResponse {
@@ -643,6 +672,35 @@ export interface BalanceResponse {
      */
     'memberId'?: number | null;
 }
+/**
+ * 
+ * @export
+ * @interface BannerErrorResponse
+ */
+export interface BannerErrorResponse {
+    /**
+     * Reason the banner operation was rejected
+     * @type {string}
+     * @memberof BannerErrorResponse
+     */
+    'code': BannerErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof BannerErrorResponse
+     */
+    'message': string;
+}
+
+export const BannerErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    InvalidOrder: 'INVALID_ORDER',
+    InvalidUpload: 'INVALID_UPLOAD',
+    BannerNotFound: 'BANNER_NOT_FOUND'
+} as const;
+
+export type BannerErrorResponseCodeEnum = typeof BannerErrorResponseCodeEnum[keyof typeof BannerErrorResponseCodeEnum];
+
 /**
  * API Request for creating a `banner` entity.
  * @export
@@ -1657,6 +1715,32 @@ export interface BaseWriteOffResponse {
 /**
  * 
  * @export
+ * @interface ContainerErrorResponse
+ */
+export interface ContainerErrorResponse {
+    /**
+     * Reason the container operation was rejected
+     * @type {string}
+     * @memberof ContainerErrorResponse
+     */
+    'code': ContainerErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ContainerErrorResponse
+     */
+    'message': string;
+}
+
+export const ContainerErrorResponseCodeEnum = {
+    ContainerNotFound: 'CONTAINER_NOT_FOUND'
+} as const;
+
+export type ContainerErrorResponseCodeEnum = typeof ContainerErrorResponseCodeEnum[keyof typeof ContainerErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface ContainerResponse
  */
 export interface ContainerResponse {
@@ -2260,6 +2344,35 @@ export interface CreateUserRequest {
 /**
  * 
  * @export
+ * @interface DebtorErrorResponse
+ */
+export interface DebtorErrorResponse {
+    /**
+     * Reason the debtor request was rejected
+     * @type {string}
+     * @memberof DebtorErrorResponse
+     */
+    'code': DebtorErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof DebtorErrorResponse
+     */
+    'message': string;
+}
+
+export const DebtorErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    FineHandoutEventNotFound: 'FINE_HANDOUT_EVENT_NOT_FOUND',
+    FineNotFound: 'FINE_NOT_FOUND',
+    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+} as const;
+
+export type DebtorErrorResponseCodeEnum = typeof DebtorErrorResponseCodeEnum[keyof typeof DebtorErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface Dinero
  */
 export interface Dinero {
@@ -2702,6 +2815,35 @@ export type IdempotencyKeyErrorResponseCodeEnum = typeof IdempotencyKeyErrorResp
 /**
  * 
  * @export
+ * @interface InactiveAdministrativeCostErrorResponse
+ */
+export interface InactiveAdministrativeCostErrorResponse {
+    /**
+     * Reason the inactive administrative cost request was rejected
+     * @type {string}
+     * @memberof InactiveAdministrativeCostErrorResponse
+     */
+    'code': InactiveAdministrativeCostErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof InactiveAdministrativeCostErrorResponse
+     */
+    'message': string;
+}
+
+export const InactiveAdministrativeCostErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    CostNotFound: 'COST_NOT_FOUND',
+    NotImplemented: 'NOT_IMPLEMENTED',
+    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+} as const;
+
+export type InactiveAdministrativeCostErrorResponseCodeEnum = typeof InactiveAdministrativeCostErrorResponseCodeEnum[keyof typeof InactiveAdministrativeCostErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface InactiveAdministrativeCostReportResponse
  */
 export interface InactiveAdministrativeCostReportResponse {
@@ -2922,6 +3064,38 @@ export interface InvoiceEntryResponse {
      */
     'custom': boolean;
 }
+/**
+ * 
+ * @export
+ * @interface InvoiceErrorResponse
+ */
+export interface InvoiceErrorResponse {
+    /**
+     * Reason the invoice request was rejected
+     * @type {string}
+     * @memberof InvoiceErrorResponse
+     */
+    'code': InvoiceErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof InvoiceErrorResponse
+     */
+    'message': string;
+}
+
+export const InvoiceErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    InvoiceNotFound: 'INVOICE_NOT_FOUND',
+    UserNotFound: 'USER_NOT_FOUND',
+    InvoiceUserNotFound: 'INVOICE_USER_NOT_FOUND',
+    InvalidUserType: 'INVALID_USER_TYPE',
+    NotImplemented: 'NOT_IMPLEMENTED',
+    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+} as const;
+
+export type InvoiceErrorResponseCodeEnum = typeof InvoiceErrorResponseCodeEnum[keyof typeof InvoiceErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -3902,6 +4076,38 @@ export interface PatchUserTypeRequest {
     'userType': string;
 }
 /**
+ * 
+ * @export
+ * @interface PaymentRequestErrorResponse
+ */
+export interface PaymentRequestErrorResponse {
+    /**
+     * Reason the payment request operation was rejected
+     * @type {string}
+     * @memberof PaymentRequestErrorResponse
+     */
+    'code': PaymentRequestErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof PaymentRequestErrorResponse
+     */
+    'message': string;
+}
+
+export const PaymentRequestErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    PaymentRequestNotFound: 'PAYMENT_REQUEST_NOT_FOUND',
+    BeneficiaryNotFound: 'BENEFICIARY_NOT_FOUND',
+    InvalidExpiresAt: 'INVALID_EXPIRES_AT',
+    InvalidBeneficiary: 'INVALID_BENEFICIARY',
+    InvalidStateTransition: 'INVALID_STATE_TRANSITION',
+    ReasonRequired: 'REASON_REQUIRED'
+} as const;
+
+export type PaymentRequestErrorResponseCodeEnum = typeof PaymentRequestErrorResponseCodeEnum[keyof typeof PaymentRequestErrorResponseCodeEnum];
+
+/**
  * Response returned from the \"start payment\" endpoint. Contains just enough to let the browser redirect into the Stripe Payment Element.
  * @export
  * @interface PaymentRequestStartResponse
@@ -3926,6 +4132,38 @@ export interface PaymentRequestStartResponse {
      */
     'clientSecret': string;
 }
+/**
+ * 
+ * @export
+ * @interface PayoutRequestErrorResponse
+ */
+export interface PayoutRequestErrorResponse {
+    /**
+     * Reason the payout request operation was rejected
+     * @type {string}
+     * @memberof PayoutRequestErrorResponse
+     */
+    'code': PayoutRequestErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof PayoutRequestErrorResponse
+     */
+    'message': string;
+}
+
+export const PayoutRequestErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    PayoutRequestNotFound: 'PAYOUT_REQUEST_NOT_FOUND',
+    UserNotFound: 'USER_NOT_FOUND',
+    InsufficientBalance: 'INSUFFICIENT_BALANCE',
+    ForbiddenStateChange: 'FORBIDDEN_STATE_CHANGE',
+    InvalidStateTransition: 'INVALID_STATE_TRANSITION',
+    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+} as const;
+
+export type PayoutRequestErrorResponseCodeEnum = typeof PayoutRequestErrorResponseCodeEnum[keyof typeof PayoutRequestErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -4166,6 +4404,34 @@ export interface PointOfSaleAssociateUsersResponse {
 /**
  * 
  * @export
+ * @interface PointOfSaleErrorResponse
+ */
+export interface PointOfSaleErrorResponse {
+    /**
+     * Reason the point of sale operation was rejected
+     * @type {string}
+     * @memberof PointOfSaleErrorResponse
+     */
+    'code': PointOfSaleErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof PointOfSaleErrorResponse
+     */
+    'message': string;
+}
+
+export const PointOfSaleErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    PosNotFound: 'POS_NOT_FOUND',
+    PosRevisionNotFound: 'POS_REVISION_NOT_FOUND'
+} as const;
+
+export type PointOfSaleErrorResponseCodeEnum = typeof PointOfSaleErrorResponseCodeEnum[keyof typeof PointOfSaleErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface PointOfSaleResponse
  */
 export interface PointOfSaleResponse {
@@ -4343,6 +4609,34 @@ export interface ProcessTerminalPaymentRequest {
     'stripeTerminalId': string;
 }
 /**
+ * 
+ * @export
+ * @interface ProductCategoryErrorResponse
+ */
+export interface ProductCategoryErrorResponse {
+    /**
+     * Reason the product category operation was rejected
+     * @type {string}
+     * @memberof ProductCategoryErrorResponse
+     */
+    'code': ProductCategoryErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ProductCategoryErrorResponse
+     */
+    'message': string;
+}
+
+export const ProductCategoryErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    InvalidProductCategory: 'INVALID_PRODUCT_CATEGORY',
+    ProductCategoryNotFound: 'PRODUCT_CATEGORY_NOT_FOUND'
+} as const;
+
+export type ProductCategoryErrorResponseCodeEnum = typeof ProductCategoryErrorResponseCodeEnum[keyof typeof ProductCategoryErrorResponseCodeEnum];
+
+/**
  * API Request for creating or updating a `product category` entity.
  * @export
  * @interface ProductCategoryRequest
@@ -4404,6 +4698,35 @@ export interface ProductCategoryResponse {
      */
     'parent'?: ProductCategoryResponse;
 }
+/**
+ * 
+ * @export
+ * @interface ProductErrorResponse
+ */
+export interface ProductErrorResponse {
+    /**
+     * Reason the product operation was rejected
+     * @type {string}
+     * @memberof ProductErrorResponse
+     */
+    'code': ProductErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ProductErrorResponse
+     */
+    'message': string;
+}
+
+export const ProductErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    OwnerNotFound: 'OWNER_NOT_FOUND',
+    ProductNotFound: 'PRODUCT_NOT_FOUND',
+    InvalidUpload: 'INVALID_UPLOAD'
+} as const;
+
+export type ProductErrorResponseCodeEnum = typeof ProductErrorResponseCodeEnum[keyof typeof ProductErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -4669,6 +4992,35 @@ export const QRStatusResponseStatusEnum = {
 } as const;
 
 export type QRStatusResponseStatusEnum = typeof QRStatusResponseStatusEnum[keyof typeof QRStatusResponseStatusEnum];
+
+/**
+ * 
+ * @export
+ * @interface RbacErrorResponse
+ */
+export interface RbacErrorResponse {
+    /**
+     * Reason the RBAC operation was rejected
+     * @type {string}
+     * @memberof RbacErrorResponse
+     */
+    'code': RbacErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof RbacErrorResponse
+     */
+    'message': string;
+}
+
+export const RbacErrorResponseCodeEnum = {
+    RoleNotFound: 'ROLE_NOT_FOUND',
+    PermissionNotFound: 'PERMISSION_NOT_FOUND',
+    SystemDefaultRole: 'SYSTEM_DEFAULT_ROLE',
+    DuplicatePermissions: 'DUPLICATE_PERMISSIONS'
+} as const;
+
+export type RbacErrorResponseCodeEnum = typeof RbacErrorResponseCodeEnum[keyof typeof RbacErrorResponseCodeEnum];
 
 /**
  * 
@@ -5060,6 +5412,38 @@ export interface RoleWithPermissionsResponse {
      */
     'permissions': Array<PermissionResponse>;
 }
+/**
+ * 
+ * @export
+ * @interface SellerPayoutErrorResponse
+ */
+export interface SellerPayoutErrorResponse {
+    /**
+     * Reason the seller payout operation was rejected
+     * @type {string}
+     * @memberof SellerPayoutErrorResponse
+     */
+    'code': SellerPayoutErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof SellerPayoutErrorResponse
+     */
+    'message': string;
+}
+
+export const SellerPayoutErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    SellerPayoutNotFound: 'SELLER_PAYOUT_NOT_FOUND',
+    UserNotFound: 'USER_NOT_FOUND',
+    InvalidDate: 'INVALID_DATE',
+    InvalidDateRange: 'INVALID_DATE_RANGE',
+    OverlappingWindow: 'OVERLAPPING_WINDOW',
+    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+} as const;
+
+export type SellerPayoutErrorResponseCodeEnum = typeof SellerPayoutErrorResponseCodeEnum[keyof typeof SellerPayoutErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -6334,6 +6718,36 @@ export interface TransferAggregateResponse {
 /**
  * 
  * @export
+ * @interface TransferErrorResponse
+ */
+export interface TransferErrorResponse {
+    /**
+     * Reason the transfer operation was rejected
+     * @type {string}
+     * @memberof TransferErrorResponse
+     */
+    'code': TransferErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof TransferErrorResponse
+     */
+    'message': string;
+}
+
+export const TransferErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    InvalidTransfer: 'INVALID_TRANSFER',
+    TransferNotFound: 'TRANSFER_NOT_FOUND',
+    TransferReferenced: 'TRANSFER_REFERENCED',
+    PdfGenerationFailed: 'PDF_GENERATION_FAILED'
+} as const;
+
+export type TransferErrorResponseCodeEnum = typeof TransferErrorResponseCodeEnum[keyof typeof TransferErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface TransferRequest
  */
 export interface TransferRequest {
@@ -7104,6 +7518,55 @@ export interface UpdateWrappedEnabledRequest {
 /**
  * 
  * @export
+ * @interface UserErrorResponse
+ */
+export interface UserErrorResponse {
+    /**
+     * Reason the user operation was rejected
+     * @type {string}
+     * @memberof UserErrorResponse
+     */
+    'code': UserErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof UserErrorResponse
+     */
+    'message': string;
+}
+
+export const UserErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    UnknownUserType: 'UNKNOWN_USER_TYPE',
+    UserNotFound: 'USER_NOT_FOUND',
+    RoleNotFound: 'ROLE_NOT_FOUND',
+    NoSavedNfc: 'NO_SAVED_NFC',
+    NfcNotFound: 'NFC_NOT_FOUND',
+    InvalidUserType: 'INVALID_USER_TYPE',
+    EmailAlreadyInUse: 'EMAIL_ALREADY_IN_USE',
+    DeleteViaPatchForbidden: 'DELETE_VIA_PATCH_FORBIDDEN',
+    InvalidField: 'INVALID_FIELD',
+    InvalidExpiryDate: 'INVALID_EXPIRY_DATE',
+    CannotDeleteSelf: 'CANNOT_DELETE_SELF',
+    NonZeroBalance: 'NON_ZERO_BALANCE',
+    MissingFilter: 'MISSING_FILTER',
+    NoFines: 'NO_FINES',
+    InvalidWaiveAmount: 'INVALID_WAIVE_AMOUNT',
+    WrappedNotFound: 'WRAPPED_NOT_FOUND',
+    InvalidThemeChoice: 'INVALID_THEME_CHOICE',
+    InvalidTheme: 'INVALID_THEME',
+    InvalidUserTypeChange: 'INVALID_USER_TYPE_CHANGE',
+    UserAlreadyHasType: 'USER_ALREADY_HAS_TYPE',
+    MissingEmail: 'MISSING_EMAIL',
+    MissingMemberId: 'MISSING_MEMBER_ID',
+    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+} as const;
+
+export type UserErrorResponseCodeEnum = typeof UserErrorResponseCodeEnum[keyof typeof UserErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface UserFineGroupResponse
  */
 export interface UserFineGroupResponse {
@@ -7114,6 +7577,35 @@ export interface UserFineGroupResponse {
      */
     'fines': Array<FineResponse>;
 }
+/**
+ * 
+ * @export
+ * @interface UserNotificationPreferenceErrorResponse
+ */
+export interface UserNotificationPreferenceErrorResponse {
+    /**
+     * Reason the notification preference operation was rejected
+     * @type {string}
+     * @memberof UserNotificationPreferenceErrorResponse
+     */
+    'code': UserNotificationPreferenceErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof UserNotificationPreferenceErrorResponse
+     */
+    'message': string;
+}
+
+export const UserNotificationPreferenceErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    PreferenceNotFound: 'PREFERENCE_NOT_FOUND',
+    PreferenceIdMismatch: 'PREFERENCE_ID_MISMATCH',
+    MandatoryPreference: 'MANDATORY_PREFERENCE'
+} as const;
+
+export type UserNotificationPreferenceErrorResponseCodeEnum = typeof UserNotificationPreferenceErrorResponseCodeEnum[keyof typeof UserNotificationPreferenceErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -7593,6 +8085,37 @@ export interface VatDeclarationRow {
 /**
  * 
  * @export
+ * @interface VatGroupErrorResponse
+ */
+export interface VatGroupErrorResponse {
+    /**
+     * Reason the VAT group operation was rejected
+     * @type {string}
+     * @memberof VatGroupErrorResponse
+     */
+    'code': VatGroupErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof VatGroupErrorResponse
+     */
+    'message': string;
+}
+
+export const VatGroupErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    VatGroupNotFound: 'VAT_GROUP_NOT_FOUND',
+    InvalidVatGroup: 'INVALID_VAT_GROUP',
+    CannotCreateDeleted: 'CANNOT_CREATE_DELETED',
+    VatGroupInUse: 'VAT_GROUP_IN_USE',
+    MissingParameter: 'MISSING_PARAMETER'
+} as const;
+
+export type VatGroupErrorResponseCodeEnum = typeof VatGroupErrorResponseCodeEnum[keyof typeof VatGroupErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface VatGroupRequest
  */
 export interface VatGroupRequest {
@@ -8039,6 +8562,36 @@ export interface WrappedTransactions {
      */
     'daytimeTransactionCount': number;
 }
+/**
+ * 
+ * @export
+ * @interface WriteOffErrorResponse
+ */
+export interface WriteOffErrorResponse {
+    /**
+     * Reason the write-off operation was rejected
+     * @type {string}
+     * @memberof WriteOffErrorResponse
+     */
+    'code': WriteOffErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof WriteOffErrorResponse
+     */
+    'message': string;
+}
+
+export const WriteOffErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    WriteOffNotFound: 'WRITE_OFF_NOT_FOUND',
+    UserNotFound: 'USER_NOT_FOUND',
+    UserHasBalance: 'USER_HAS_BALANCE',
+    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+} as const;
+
+export type WriteOffErrorResponseCodeEnum = typeof WriteOffErrorResponseCodeEnum[keyof typeof WriteOffErrorResponseCodeEnum];
+
 /**
  * 
  * @export

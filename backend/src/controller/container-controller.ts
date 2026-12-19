@@ -43,6 +43,7 @@ import {
   UpdateContainerRequest,
 } from './request/container-request';
 import userTokenInOrgan from '../helpers/token-helper';
+import { ContainerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import User from '../entity/user/user';
 
 /**
@@ -117,7 +118,7 @@ export default class ContainerController extends BaseController {
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
    * @return {PaginatedContainerResponse} 200 - All existing containers
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllContainers(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -134,7 +135,7 @@ export default class ContainerController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('container.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -146,9 +147,9 @@ export default class ContainerController extends BaseController {
    * @param {integer} id.path.required - The id of the container which should be returned
    * @security JWT
    * @return {ContainerWithProductsResponse} 200 - The requested container
-   * @return {string} 404 - Not found error
-   * @return {string} 403 - Incorrect permissions
-   * @return {string} 500 - Internal server error
+   * @return {ContainerErrorResponse} 404 - Not found error
+   * @return {PolicyErrorResponse} 403 - Incorrect permissions
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getSingleContainer(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -161,13 +162,13 @@ export default class ContainerController extends BaseController {
       const [revisions] = await ContainerService
         .getContainers({ containerId, returnProducts: true });
       if (!revisions.length) {
-        res.status(404).json('Container not found.');
+        sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
       res.json(ContainerService.revisionToResponse(revisions[0]));
     } catch (error) {
       this.logger.error('container.get.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -179,8 +180,8 @@ export default class ContainerController extends BaseController {
    * @param {integer} id.path.required - The id of the container which should be returned
    * @security JWT
    * @return {Array.<ProductResponse>} 200 - All products in the container
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {ContainerErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getProductsContainer(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -192,7 +193,7 @@ export default class ContainerController extends BaseController {
       // Check if we should return a 404.
       const exist = await ContainerRevision.findOne({ where: { container: { id: containerId } } });
       if (!exist) {
-        res.status(404).json('Container not found.');
+        sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
 
@@ -202,7 +203,7 @@ export default class ContainerController extends BaseController {
       res.json(products);
     } catch (error) {
       this.logger.error('container.get_products.failed', { id: containerId }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -216,7 +217,7 @@ export default class ContainerController extends BaseController {
    * @security JWT
    * @return {ContainerWithProductsResponse} 200 - The created container entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createContainer(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateContainerRequest;
@@ -233,7 +234,7 @@ export default class ContainerController extends BaseController {
       res.json(ContainerService.revisionToResponse(revision));
     } catch (error) {
       this.logger.error('container.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -246,7 +247,7 @@ export default class ContainerController extends BaseController {
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
    * @return {PaginatedContainerResponse} 200 - All existing public containers
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getPublicContainers(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -263,7 +264,7 @@ export default class ContainerController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('container.list_public.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -278,8 +279,8 @@ export default class ContainerController extends BaseController {
    * @security JWT
    * @return {ContainerWithProductsResponse} 200 - The created container entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 404 - Product not found error
-   * @return {string} 500 - Internal server error
+   * @return {ContainerErrorResponse} 404 - Container not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateContainer(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateContainerRequest;
@@ -296,7 +297,7 @@ export default class ContainerController extends BaseController {
 
       const container = await Container.findOne({ where: { id: containerId } });
       if (!container) {
-        res.status(404).json('Container not found.');
+        sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
 
@@ -304,7 +305,7 @@ export default class ContainerController extends BaseController {
       res.json(ContainerService.revisionToResponse(revision));
     } catch (error) {
       this.logger.error('container.update.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -316,8 +317,8 @@ export default class ContainerController extends BaseController {
    * @param {integer} id.path.required - The id of the container which should be deleted
    * @security JWT
    * @return {string} 204 - Success
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {ContainerErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteContainer(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -329,7 +330,7 @@ export default class ContainerController extends BaseController {
       const container = await Container.findOne({ where: { id: containerId } });
 
       if (container == null) {
-        res.status(404).json('Container not found');
+        sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
 
@@ -338,7 +339,7 @@ export default class ContainerController extends BaseController {
       return;
     } catch (error) {
       this.logger.error('container.delete.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

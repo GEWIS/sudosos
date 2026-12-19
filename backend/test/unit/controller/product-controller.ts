@@ -519,7 +519,10 @@ describe('ProductController', async (): Promise<void> => {
       expect(await Product.findOne({ where: { id } })).to.be.null;
 
       // check if product is not returned
-      expect(res.body).to.equal('Product not found.');
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_NOT_FOUND',
+        message: 'Product not found.',
+      });
 
       // success code
       expect(res.status).to.equal(404);
@@ -605,7 +608,10 @@ describe('ProductController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       // check if banner is not returned
-      expect(res.body).to.equal('Product not found.');
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_NOT_FOUND',
+        message: 'Product not found.',
+      });
 
       // success code
       expect(res.status).to.equal(404);
@@ -621,7 +627,10 @@ describe('ProductController', async (): Promise<void> => {
       expect(await Product.findOne({ where: { id } })).to.be.null;
 
       // check if banner is not returned
-      expect(res.body).to.equal('Product not found.');
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_NOT_FOUND',
+        message: 'Product not found.',
+      });
 
       // success code
       expect(res.status).to.equal(404);
@@ -778,7 +787,10 @@ describe('ProductController', async (): Promise<void> => {
         .attach('file', fs.readFileSync(path.join(__dirname, '../../static/image.png')), 'product-image.png');
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal(`Image file is not valid: Image resolution must be at least ${IMAGE_REQUIREMENTS.product.minWidth}x${IMAGE_REQUIREMENTS.product.minHeight}px (received 32x32px).`);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: `Image file is not valid: Image resolution must be at least ${IMAGE_REQUIREMENTS.product.minWidth}x${IMAGE_REQUIREMENTS.product.minHeight}px (received 32x32px).`,
+      });
     });
     it('should return 400 if product image has invalid aspect ratio', async () => {
       const { id } = ctx.products.filter((product) => product.image === undefined)[0];
@@ -789,7 +801,10 @@ describe('ProductController', async (): Promise<void> => {
         .attach('file', fs.readFileSync(path.join(__dirname, '../../static/banner.png')), 'banner-image.png');
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal(`Image file is not valid: Image aspect ratio must be ${IMAGE_REQUIREMENTS.product.aspectRatioLabel} (+/- ${Math.round(IMAGE_REQUIREMENTS.product.aspectRatioTolerance * 100)}%).`);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: `Image file is not valid: Image aspect ratio must be ${IMAGE_REQUIREMENTS.product.aspectRatioLabel} (+/- ${Math.round(IMAGE_REQUIREMENTS.product.aspectRatioTolerance * 100)}%).`,
+      });
     });
     it('should return 400 if product image is not a valid image file', async () => {
       const { id } = ctx.products.filter((product) => product.image === undefined)[0];
@@ -800,7 +815,10 @@ describe('ProductController', async (): Promise<void> => {
         .attach('file', fs.readFileSync(path.join(__dirname, '../../static/not-image.txt')), 'not-image.txt');
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Image file is not valid: File is not a valid or supported image.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: 'Image file is not valid: File is not a valid or supported image.',
+      });
     });
     it('should return 400 if product image is not in a valid format', async () => {
       const { id } = ctx.products.filter((product) => product.image === undefined)[0];
@@ -811,7 +829,10 @@ describe('ProductController', async (): Promise<void> => {
         .attach('file', fs.readFileSync(path.join(__dirname, '../../static/product.avif')), 'product-image.avif');
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal(`Image file is not valid: Unsupported image format (heif). Allowed formats: ${ALLOWED_IMAGE_FORMATS.join(', ')}.`);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: `Image file is not valid: Unsupported image format (heif). Allowed formats: ${ALLOWED_IMAGE_FORMATS.join(', ')}.`,
+      });
     });
 
     it('should return 400 if no file data is given', async () => {
@@ -906,7 +927,10 @@ describe('ProductController', async (): Promise<void> => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Product not found');
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_NOT_FOUND',
+        message: 'Product not found.',
+      });
     });
     it('should return 404 if product is soft deleted', async () => {
       const productId = ctx.deletedProducts[0].id;
@@ -917,7 +941,10 @@ describe('ProductController', async (): Promise<void> => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Product not found');
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_NOT_FOUND',
+        message: 'Product not found.',
+      });
     });
   });
 

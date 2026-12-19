@@ -889,7 +889,10 @@ describe('InvoiceController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.eq('Invoice not found.');
+      expect(res.body).to.deep.equal({
+        code: 'INVOICE_NOT_FOUND',
+        message: 'Invoice not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const invoice = (await Invoice.find())[0];
@@ -954,7 +957,10 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('User not found.');
+        expect(res.body).to.deep.equal({
+          code: 'USER_NOT_FOUND',
+          message: 'User not found.',
+        });
       });
       it('should return an HTTP 404 if user has no matched InvoiceUser', async () => {
         const invoiceUser = await InvoiceUser.findOne({ where: { userId: ctx.invoiceUser.id } });
@@ -965,7 +971,10 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('Invoice User not found.');
+        expect(res.body).to.deep.equal({
+          code: 'INVOICE_USER_NOT_FOUND',
+          message: 'Invoice User not found.',
+        });
       });
       it('should return an HTTP 200 and the InvoiceUser for an ORGAN user', async () => {
         await inUserContext(await (await UserFactory(await ORGAN_USER())).clone(1),
@@ -1001,7 +1010,10 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(400);
-        expect(res.body).to.equal(`User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_USER_TYPE',
+          message: `User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`,
+        });
       });
     });
     describe('DELETE /invoices/users/{id}', () => {
@@ -1058,7 +1070,10 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('Invoice User not found.');
+        expect(res.body).to.deep.equal({
+          code: 'INVOICE_USER_NOT_FOUND',
+          message: 'Invoice User not found.',
+        });
       });
     });
     describe('PUT /invoices/users/{id}', () => {
@@ -1190,7 +1205,10 @@ describe('InvoiceController', async () => {
           .send(update);
 
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('User not found.');
+        expect(res.body).to.deep.equal({
+          code: 'USER_NOT_FOUND',
+          message: 'User not found.',
+        });
       });
       it('should return an HTTP 400 if user is not of type INVOICE or ORGAN', async () => {
         const user = await User.findOne({ where: { type: Not(In([UserType.INVOICE, UserType.ORGAN])) } });
@@ -1210,7 +1228,10 @@ describe('InvoiceController', async () => {
           .send(update);
 
         expect(res.status).to.equal(400);
-        expect(res.body).to.equal(`User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_USER_TYPE',
+          message: `User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`,
+        });
       });
     });
   });

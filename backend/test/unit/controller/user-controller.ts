@@ -492,7 +492,10 @@ describe('UserController', (): void => {
         .get('/users/nfc/12345')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Unknown nfc code');
+      expect(res.body).to.deep.equal({
+        code: 'NFC_NOT_FOUND',
+        message: 'Unknown NFC code.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const user = ctx.users[0];
@@ -531,7 +534,10 @@ describe('UserController', (): void => {
           .get(`/users/nfc/${nfc.nfcCode}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('Unknown nfc code');
+        expect(res.body).to.deep.equal({
+          code: 'NFC_NOT_FOUND',
+          message: 'Unknown NFC code.',
+        });
       } finally {
         await NfcAuthenticator.delete({ userId: ctx.deletedUser.id });
       }
@@ -1236,7 +1242,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ deleted: true });
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot delete a user via PATCH; use DELETE /users/:id.');
+      expect(res.body).to.deep.equal({
+        code: 'DELETE_VIA_PATCH_FORBIDDEN',
+        message: 'Cannot delete a user via PATCH; use DELETE /users/:id.',
+      });
     });
     it('should return HTTP 400 on an empty PATCH body without crashing', async () => {
       const res = await request(ctx.app)
@@ -1252,14 +1261,20 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ email: 'not-an-email' });
       expect(invalidRes.status).to.equal(400);
-      expect(invalidRes.body).to.equal('invalid e-mail');
+      expect(invalidRes.body).to.deep.equal({
+        code: 'INVALID_FIELD',
+        message: 'Invalid email.',
+      });
 
       const longRes = await request(ctx.app)
         .patch(`/users/${ctx.users[0].id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ email: `${'a'.repeat(60)}@gewis.nl` });
       expect(longRes.status).to.equal(400);
-      expect(longRes.body).to.equal('email too long');
+      expect(longRes.body).to.deep.equal({
+        code: 'INVALID_FIELD',
+        message: 'The email field is too long.',
+      });
     });
     it('should return HTTP 404 when patching a soft-deleted user', async () => {
       const res = await request(ctx.app)
@@ -1335,7 +1350,10 @@ describe('UserController', (): void => {
         .delete(`/users/${userId}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot delete user with non-zero balance.');
+      expect(res.body).to.deep.equal({
+        code: 'NON_ZERO_BALANCE',
+        message: 'Cannot delete user with non-zero balance.',
+      });
 
       const user = await User.findOne({ where: { id: userId } });
       expect(user.deleted).to.be.false;
@@ -1727,7 +1745,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query(parameters);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Need to provide either a toId or a fromId.');
+      expect(res.body).to.deep.equal({
+        code: 'MISSING_FILTER',
+        message: 'Need to provide either a toId or a fromId.',
+      });
     });
     it('should thrown an HTTP 400 if both to and from are defined', async () => {
       const parameters: TransactionFilterParameters = {
@@ -1742,7 +1763,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query(parameters);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Need to provide either a toId or a fromId.');
+      expect(res.body).to.deep.equal({
+        code: 'MISSING_FILTER',
+        message: 'Need to provide either a toId or a fromId.',
+      });
     });
   });
   describe('GET /users/:id/transfers', () => {
@@ -2634,7 +2658,10 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ password: 'P4ssword1!@' });
         expect(res.status).to.equal(400);
-        expect(res.body).to.equal('Local password can only be set for local user accounts.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_USER_TYPE',
+          message: 'Local password can only be set for local user accounts.',
+        });
       });
     });
     it('should return an HTTP 400 if the password is weak', async () => {
@@ -2943,7 +2970,10 @@ describe('UserController', (): void => {
         .get('/users/999999999/deposits')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Unknown user ID.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'Unknown user ID.',
+      });
     });
   });
   describe('getAttributes function', () => {
@@ -3081,7 +3111,10 @@ describe('UserController', (): void => {
         .send({ amount: amount.toObject() })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Amount to waive cannot be zero or negative.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_WAIVE_AMOUNT',
+        message: 'Amount to waive cannot be zero or negative.',
+      });
     });
     it('should return 400 if amount to waive is negative', async () => {
       const user = ctx.users.find((u) => u.currentFines != null);
@@ -3093,7 +3126,10 @@ describe('UserController', (): void => {
         .send({ amount: amount.toObject() })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Amount to waive cannot be zero or negative.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_WAIVE_AMOUNT',
+        message: 'Amount to waive cannot be zero or negative.',
+      });
     });
     it('should return 400 if amount to waive is more than the user\'s fines', async () => {
       const user = ctx.users.find((u) => u.currentFines != null);
@@ -3106,7 +3142,10 @@ describe('UserController', (): void => {
         .send({ amount: amount.toObject() })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Amount to waive cannot be more than the total amount of fines.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_WAIVE_AMOUNT',
+        message: 'Amount to waive cannot be more than the total amount of fines.',
+      });
     });
     it('should return 400 if user has no fines', async () => {
       const user = ctx.users.find((u) => u.currentFines == null);
@@ -3115,14 +3154,20 @@ describe('UserController', (): void => {
         .post(`/users/${user.id}/fines/waive`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('User has no fines.');
+      expect(res.body).to.deep.equal({
+        code: 'NO_FINES',
+        message: 'User has no fines.',
+      });
     });
     it('should return 404 if user does not exist', async () => {
       const res = await request(ctx.app)
         .post('/users/999999999/fines/waive')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Unknown user ID.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'Unknown user ID.',
+      });
     });
     it('should return 404 if user is not admin', async () => {
       const user = ctx.users.find((u) => u.currentFines != null);
@@ -3632,7 +3677,10 @@ describe('UserController', (): void => {
         .delete('/users/999999999/roles/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('user not found');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
     });
 
     it('should return 404 if role does not exist', async () => {
@@ -3641,7 +3689,10 @@ describe('UserController', (): void => {
           .delete(`/users/${user.id}/roles/999999999`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('role not found');
+        expect(res.body).to.deep.equal({
+          code: 'ROLE_NOT_FOUND',
+          message: 'Role not found.',
+        });
       });
     });
   });
@@ -3671,7 +3722,10 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ roleId: 999999999 });
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('role not found');
+        expect(res.body).to.deep.equal({
+          code: 'ROLE_NOT_FOUND',
+          message: 'Role not found.',
+        });
       });
     });
 
@@ -3808,7 +3862,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Wrapped not found for user');
+      expect(res.body).to.deep.equal({
+        code: 'WRAPPED_NOT_FOUND',
+        message: 'Wrapped not found for user.',
+      });
     });
 
     it('should return 400 when the year is not a number', async () => {
@@ -4183,7 +4240,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('User not found.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
     });
 
     it('should return HTTP 403 if user tries to access another user\'s settings', async () => {
@@ -4315,7 +4375,10 @@ describe('UserController', (): void => {
         .send({ betaEnabled: true });
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('User not found.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
     });
 
     it('should return HTTP 403 if user tries to update another user\'s settings', async () => {
@@ -4397,7 +4460,10 @@ describe('UserController', (): void => {
         .send({ userType: 'MEMBER' });
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('User not found.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
     });
 
     it('should return HTTP 403 if user has insufficient permissions', async () => {
@@ -4422,7 +4488,10 @@ describe('UserController', (): void => {
         .send({ userType: 'MEMBER' });
 
       expect(res.status).to.equal(422);
-      expect(res.body).to.equal('It is not possible to change the user type for users of this type.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_USER_TYPE_CHANGE',
+        message: 'It is not possible to change the user type for users of this type.',
+      });
     });
 
     it('should return HTTP 422 if trying to update to invalid type', async () => {
@@ -4435,7 +4504,8 @@ describe('UserController', (): void => {
         .send({ userType: 'Organ' });
 
       expect(res.status).to.equal(422);
-      expect(res.body).to.contain('User type can only be changed to [');
+      expect(res.body.code).to.equal('INVALID_USER_TYPE_CHANGE');
+      expect(res.body.message).to.contain('User type can only be changed to [');
     });
 
     it('should return HTTP 409 if user is already of type', async () => {
@@ -4448,7 +4518,10 @@ describe('UserController', (): void => {
         .send({ userType: 'MEMBER' });
 
       expect(res.status).to.equal(409);
-      expect(res.body).to.equal('User is already of this type.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_ALREADY_HAS_TYPE',
+        message: 'User is already of this type.',
+      });
     });
 
     it('should return HTTP 400 if user has no email set', async () => {

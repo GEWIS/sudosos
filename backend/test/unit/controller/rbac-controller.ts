@@ -217,7 +217,10 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Role not found.');
+      expect(res.body).to.deep.equal({
+        code: 'ROLE_NOT_FOUND',
+        message: 'Role not found.',
+      });
     });
   });
 
@@ -246,7 +249,10 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Role not found.');
+      expect(res.body).to.deep.equal({
+        code: 'ROLE_NOT_FOUND',
+        message: 'Role not found.',
+      });
     });
 
     it('should return an HTTP 403 for a Seller role token with only User.get.all', async () => {
@@ -422,7 +428,10 @@ describe('RbacController', async (): Promise<void> => {
         .send(params);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot update system default role.');
+      expect(res.body).to.deep.equal({
+        code: 'SYSTEM_DEFAULT_ROLE',
+        message: 'Cannot update system default role.',
+      });
 
       const dbRole = await Role.findOne({ where: { id: role.id } });
       expect(dbRole.name).to.equal(role.name);
@@ -464,7 +473,10 @@ describe('RbacController', async (): Promise<void> => {
         .send(params);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Role not found.');
+      expect(res.body).to.deep.equal({
+        code: 'ROLE_NOT_FOUND',
+        message: 'Role not found.',
+      });
     });
     it('should return an HTTP 403 if no permissions', async () => {
       const res = await request(ctx.app)
@@ -513,7 +525,10 @@ describe('RbacController', async (): Promise<void> => {
         .delete(`/rbac/roles/${role.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot delete system default role.');
+      expect(res.body).to.deep.equal({
+        code: 'SYSTEM_DEFAULT_ROLE',
+        message: 'Cannot delete system default role.',
+      });
 
       const dbRole = await Role.findOne({ where: { id: role.id } });
       expect(dbRole).to.not.be.null;
@@ -525,7 +540,10 @@ describe('RbacController', async (): Promise<void> => {
         .delete(`/rbac/roles/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Role not found.');
+      expect(res.body).to.deep.equal({
+        code: 'ROLE_NOT_FOUND',
+        message: 'Role not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
@@ -621,7 +639,10 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(newPermissions);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal(`Follow permissions are duplicates. They either already exist as permissions, or are duplicate in the request body: ${JSON.stringify(newPermissions)}`);
+      expect(res.body).to.deep.equal({
+        code: 'DUPLICATE_PERMISSIONS',
+        message: `Follow permissions are duplicates. They either already exist as permissions, or are duplicate in the request body: ${JSON.stringify(newPermissions)}`,
+      });
 
       const dbRole = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
       // No new permissions added
@@ -634,7 +655,10 @@ describe('RbacController', async (): Promise<void> => {
         .send([newPermissions[0], newPermissions[0]]);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal(`Follow permissions are duplicates. They either already exist as permissions, or are duplicate in the request body: ${JSON.stringify([newPermissions[0], newPermissions[0]])}`);
+      expect(res.body).to.deep.equal({
+        code: 'DUPLICATE_PERMISSIONS',
+        message: `Follow permissions are duplicates. They either already exist as permissions, or are duplicate in the request body: ${JSON.stringify([newPermissions[0], newPermissions[0]])}`,
+      });
 
       const dbRole = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
       // No new permissions added
@@ -660,7 +684,10 @@ describe('RbacController', async (): Promise<void> => {
         .send(newPermissions);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot add permission to system default role.');
+      expect(res.body).to.deep.equal({
+        code: 'SYSTEM_DEFAULT_ROLE',
+        message: 'Cannot add permission to system default role.',
+      });
 
       const dbRole = await Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
       // No new permissions added
@@ -674,7 +701,10 @@ describe('RbacController', async (): Promise<void> => {
         .send(newPermissions);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Role not found.');
+      expect(res.body).to.deep.equal({
+        code: 'ROLE_NOT_FOUND',
+        message: 'Role not found.',
+      });
     });
     it('should return an HTTP 403 if no permissions', async () => {
       const res = await request(ctx.app)
@@ -752,7 +782,10 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot delete permission from system default role.');
+      expect(res.body).to.deep.equal({
+        code: 'SYSTEM_DEFAULT_ROLE',
+        message: 'Cannot delete permission from system default role.',
+      });
 
       const dbRole = await Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
       expect(dbRole.permissions).to.be.length(role.permissions.length);
@@ -765,7 +798,10 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Role not found.');
+      expect(res.body).to.deep.equal({
+        code: 'ROLE_NOT_FOUND',
+        message: 'Role not found.',
+      });
     });
     it('should return an HTTP 404 when permission does not exist', async () => {
       const perm = newPermissions[0];
@@ -774,7 +810,10 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Permission not found.');
+      expect(res.body).to.deep.equal({
+        code: 'PERMISSION_NOT_FOUND',
+        message: 'Permission not found.',
+      });
 
       const dbRole = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
       expect(dbRole.permissions).to.be.length(newPermissions.length);
