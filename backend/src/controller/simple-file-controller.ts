@@ -32,6 +32,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import FileService from '../service/file-service';
 import SimpleFileRequest from './request/simple-file-request';
+import { InternalServerErrorResponse, SimpleFileErrorResponse, sendError } from './response/error-response';
 import putFileInResponse from '../files/response';
 
 /**
@@ -97,19 +98,19 @@ export default class SimpleFileController extends BaseController {
    * @param {FileUpload} request.body.required - simple file - multipart/form-data
    * @security JWT
    * @return {SimpleFileResponse} 200 - The uploaded file entity
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {SimpleFileErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async uploadFile(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('simple_file.upload');
     const { body, files } = req;
 
     if (!req.files || Object.keys(files).length !== 1) {
-      res.status(400).send('No file or too many files were uploaded');
+      sendError<SimpleFileErrorResponse>(res, 400, 'INVALID_UPLOAD', 'No file or too many files were uploaded.');
       return;
     }
     if (files.file === undefined) {
-      res.status(400).send("No file is uploaded in the 'file' field");
+      sendError<SimpleFileErrorResponse>(res, 400, 'INVALID_UPLOAD', "No file is uploaded in the 'file' field.");
       return;
     }
 
@@ -120,7 +121,7 @@ export default class SimpleFileController extends BaseController {
       ));
     } catch (error) {
       this.logger.error('simple_file.upload.failed', error);
-      res.status(500).json('Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -132,8 +133,8 @@ export default class SimpleFileController extends BaseController {
    * @param {integer} id.path.required - The id of the file which should be downloaded
    * @security JWT
    * @return {string} 200 - The requested file
-   * @return {string} 404 - File not found
-   * @return {string} 500 - Internal server error
+   * @return {SimpleFileErrorResponse} 404 - File not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async downloadFile(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -142,14 +143,15 @@ export default class SimpleFileController extends BaseController {
     try {
       const fileInfo = await this.fileService.getSimpleFile(Number.parseInt(id, 10));
       if (fileInfo === undefined) {
-        res.status(404);
+        sendError<SimpleFileErrorResponse>(res, 404, 'FILE_NOT_FOUND', 'File not found.');
+        return;
       }
 
       const { file, data } = fileInfo;
       putFileInResponse(res, file, data);
     } catch (error) {
       this.logger.error('simple_file.download.failed', { id }, error);
-      res.status(500).json('Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -161,8 +163,7 @@ export default class SimpleFileController extends BaseController {
    * @param {integer} id.path.required - The id of the file which should be deleted
    * @security JWT
    * @return 204 - Success
-   * @return {string} 404 - File not found
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteFile(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -174,7 +175,7 @@ export default class SimpleFileController extends BaseController {
       res.send();
     } catch (error) {
       this.logger.error('simple_file.delete.failed', { id }, error);
-      res.status(500).json('Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

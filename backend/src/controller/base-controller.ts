@@ -34,6 +34,7 @@ import AsyncValidatorMiddleware from '../middleware/async-validator-middleware';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import RoleManager from '../rbac/role-manager';
 import RestrictionMiddleware from '../middleware/restriction-middleware';
+import { MethodNotAllowedErrorResponse, sendError } from './response/error-response';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 
 /**
@@ -131,7 +132,7 @@ export default abstract class BaseController {
 
     // If the request is not handled by the above handlers, the method is not supported.
     Object.keys(policy).forEach((route: string) => {
-      this.router.use(route, (_req, res) => res.status(405).end('Method not allowed.'));
+      this.router.use(route, (_req, res) => sendError<MethodNotAllowedErrorResponse>(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
     });
   }
 
