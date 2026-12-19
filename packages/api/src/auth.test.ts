@@ -90,6 +90,7 @@ function authResponse(overrides: Partial<AuthenticationResponse> = {}): Authenti
     } as AuthenticationResponse['user'],
     roles: [],
     organs: [],
+    organBranding: [],
     acceptedToS: 'ACCEPTED',
     rolesWithPermissions: [
       {

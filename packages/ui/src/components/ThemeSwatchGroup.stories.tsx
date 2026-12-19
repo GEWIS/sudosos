@@ -71,3 +71,49 @@ export const LightModeUnderAnotherTheme: Story = {
     await expect(swatchColour(canvasElement, 'SudoSOS red')).toBe('rgb(212, 0, 0)');
   },
 };
+
+function ControlledSubset() {
+  const [theme, setTheme] = useState<GewisTheme>('gepwnage-yellow');
+  return (
+    <ThemeSwatchGroup
+      labels={labels}
+      legend="Colour theme"
+      onValueChange={setTheme}
+      themes={['sudosos-red', 'gepwnage-yellow', 'grolsch-green']}
+      value={theme}
+    />
+  );
+}
+
+export const UnlockedSubset: Story = {
+  name: 'Unlocked subset only',
+  render: () => <ControlledSubset />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole('radio')).toHaveLength(3);
+    await expect(canvas.queryByRole('radio', { name: 'Beta blue' })).toBeNull();
+    await expect(canvas.getByRole('radio', { name: 'Gepwnage yellow' })).toBeChecked();
+    await userEvent.click(canvas.getByRole('radio', { name: 'Grolsch green' }));
+    await expect(canvas.getByRole('radio', { name: 'Grolsch green' })).toBeChecked();
+  },
+};
+
+export const Pending: Story = {
+  render: () => (
+    <ThemeSwatchGroup
+      labels={labels}
+      legend="Colour theme"
+      onValueChange={() => {}}
+      pending
+      themes={['sudosos-red', 'grolsch-green']}
+      value="grolsch-green"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('radiogroup')).toHaveAttribute('aria-busy', 'true');
+    for (const radio of canvas.getAllByRole('radio')) {
+      await expect(radio).toBeDisabled();
+    }
+  },
+};

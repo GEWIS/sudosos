@@ -138,6 +138,7 @@ const SUPER_ADMIN_ROLE: PermissionEntry[] = [
   ...adminGrants('SellerPayout'),
   ...adminGrants('TerminalPayment'),
   { action: 'cancel', relation: 'all', resource: 'TerminalPayment', attributes: ['*'] },
+  ...adminGrants('OrganSetting'),
   ...adminGrants('Permission'),
   ...adminGrants('PointOfSale'),
   ...adminGrants('ProductCategory'),
@@ -357,6 +358,14 @@ describe('per-slice narrow capability predicates', () => {
     expect(
       canOpenUsers(
         checkerFor([{ action: 'get', relation: 'all', resource: 'VoucherGroup', attributes: ['*'] }]),
+      ),
+    ).toBe(false);
+    expect(
+      canOpenUsers(
+        checkerFor([
+          { action: 'get', relation: 'all', resource: 'OrganSetting', attributes: ['*'] },
+          { action: 'update', relation: 'all', resource: 'OrganSetting', attributes: ['*'] },
+        ]),
       ),
     ).toBe(false);
   });

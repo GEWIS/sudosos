@@ -24,6 +24,7 @@ function signedIn(id: number, extensiveDataProcessing: boolean, permissionEntity
     user: { id, firstName: 'Anna', lastName: 'Jansen', type: 'MEMBER', active: true, extensiveDataProcessing },
     roles: [],
     organs: [],
+    organBranding: [],
     acceptedToS: 'ACCEPTED',
     rolesWithPermissions: [
       {

@@ -129,6 +129,7 @@ export {
   isGewisTheme,
   setColorMode,
   setTheme,
+  useApplyTheme,
   useColorMode,
   useTheme,
   type ColorMode,
