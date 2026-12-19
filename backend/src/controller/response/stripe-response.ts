@@ -33,10 +33,14 @@ import { BaseUserResponse } from './user-response';
  * @typedef {object} StripePublicKeyResponse
  * @property {string} publicKey.required - Stripe public key
  * @property {string} returnUrl.required - Redirect url after payment
+ * @property {integer} minTopupAmount.required - Minimum top-up amount in euro cents
+ * @property {integer} maxBalanceAmount.required - Maximum balance allowed after a top-up in euro cents
  */
 export interface StripePublicKeyResponse {
   publicKey: string;
   returnUrl: string;
+  minTopupAmount: number;
+  maxBalanceAmount: number;
 }
 
 /**

@@ -25,7 +25,10 @@
  */
 
 import { Response } from 'express';
+import validator from 'validator';
 import log4js, { Logger } from 'log4js';
+import Notifier, { ChangedPinOptions } from '../notifications';
+import { NotificationTypes } from '../notifications/notification-types';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -596,6 +599,11 @@ export default class UserController extends BaseController {
 
       await new AuthenticationService().setUserAuthenticationHash(user,
         updatePinRequest.pin.toString(), PinAuthenticator);
+      await Notifier.getInstance().notify({
+        type: NotificationTypes.ChangedPin,
+        userId: user.id,
+        params: new ChangedPinOptions(),
+      });
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.update_pin.failed', error);
@@ -945,6 +953,16 @@ export default class UserController extends BaseController {
     if (body.lastName !== undefined && body.lastName.length > 64) {
       res.status(400).json('lastName too long');
       return;
+    }
+    if (body.email !== undefined) {
+      if (body.email.length > 64) {
+        res.status(400).json('email too long');
+        return;
+      }
+      if (!validator.isEmail(body.email)) {
+        res.status(400).json('invalid e-mail');
+        return;
+      }
     }
     if (body.nickname !== undefined && body.nickname.length > 64) {
       res.status(400).json('nickname too long');

@@ -5136,6 +5136,18 @@ export interface StripePublicKeyResponse {
      * @memberof StripePublicKeyResponse
      */
     'returnUrl': string;
+    /**
+     * Minimum top-up amount in euro cents
+     * @type {number}
+     * @memberof StripePublicKeyResponse
+     */
+    'minTopupAmount': number;
+    /**
+     * Maximum balance allowed after a top-up in euro cents
+     * @type {number}
+     * @memberof StripePublicKeyResponse
+     */
+    'maxBalanceAmount': number;
 }
 /**
  * 
