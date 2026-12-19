@@ -528,9 +528,9 @@ export default class TransactionController extends BaseController {
 
       // Check organ relation
       if (
-        (fromId && (await UserService.areInSameOrgan(userId, fromId))) ||
-          (toId && (await UserService.areInSameOrgan(userId, toId))) ||
-          (createdById && (await UserService.areInSameOrgan(userId, createdById)))
+        (fromId && (userTokenInOrgan(req, fromId) || (await UserService.areInSameOrgan(userId, fromId)))) ||
+          (toId && (userTokenInOrgan(req, toId) || (await UserService.areInSameOrgan(userId, toId)))) ||
+          (createdById && (userTokenInOrgan(req, createdById) || (await UserService.areInSameOrgan(userId, createdById))))
       ) {
         return 'organ';
       }

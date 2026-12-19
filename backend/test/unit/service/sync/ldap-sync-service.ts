@@ -31,6 +31,7 @@ import LdapSyncService from '../../../../src/service/sync/user/ldap-sync-service
 import Config from '../../../../src/config';
 import { expect } from 'chai';
 import LDAPAuthenticator from '../../../../src/entity/authenticator/ldap-authenticator';
+import OrganMembership from '../../../../src/entity/organ/organ-membership';
 import sinon from 'sinon';
 import { Client, EqualityFilter } from 'ldapts';
 import { LDAPResponse, LDAPResult, LDAPUser } from '../../../../src/helpers/ad';
@@ -348,6 +349,13 @@ describe('LdapSyncService', () => {
             await addLDAPAuthenticator(UUID, organ);
             expect(await ldapSyncService.sync(organ)).to.be.false;
 
+            const [member] = await (await UserFactory()).clone(1);
+            await AppDataSource.manager.save(OrganMembership, {
+              userId: member.id,
+              organId: organ.id,
+              index: 0,
+            });
+
             await ldapSyncService.down(organ);
             const auth = await LDAPAuthenticator.findOne({ where: { UUID } });
             expect(auth).to.be.null;
@@ -355,6 +363,10 @@ describe('LdapSyncService', () => {
             const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
             expect(dbUser.deleted).to.be.true;
             expect(dbUser.active).to.be.false;
+            const membership = await AppDataSource.manager.findOne(OrganMembership, {
+              where: { organId: organ.id, userId: member.id },
+            });
+            expect(membership).to.be.null;
           },
         );
       });

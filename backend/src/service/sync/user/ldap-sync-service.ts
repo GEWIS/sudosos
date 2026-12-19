@@ -25,6 +25,7 @@
  */
 
 import User, { UserType } from '../../../entity/user/user';
+import OrganMembership from '../../../entity/organ/organ-membership';
 import { Client } from 'ldapts';
 import ADService from '../../ad-service';
 import LDAPAuthenticator from '../../../entity/authenticator/ldap-authenticator';
@@ -125,6 +126,9 @@ export default class LdapSyncService extends UserSyncService {
     user.active = false;
     
     if (!isDryRun) {
+      if (user.type === UserType.ORGAN) {
+        await this.manager.delete(OrganMembership, { organId: user.id });
+      }
       await this.manager.save(user);
     }
   }

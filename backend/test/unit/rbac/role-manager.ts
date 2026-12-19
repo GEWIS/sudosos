@@ -25,7 +25,8 @@ import { SeededRole } from '../../seed/rbac-seeder';
 import { DataSource } from 'typeorm';
 import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
-import { UserFactory } from '../../helpers/user-factory';
+import { UserFactory, ORGAN_USER } from '../../helpers/user-factory';
+import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { RbacSeeder } from '../../seed';
 
 describe('RoleManager', (): void => {
@@ -171,6 +172,23 @@ describe('RoleManager', (): void => {
       expect(roles.length).to.equal(2);
       expect(roleNames).to.contain('Role1');
       expect(roleNames).to.contain('Role2');
+    });
+  });
+
+  describe('#getUserOrgans', () => {
+    it('should exclude soft-deleted organs', async () => {
+      const [member] = await (await UserFactory()).clone(1);
+      const [activeOrgan, deletedOrgan] = await (await UserFactory(await ORGAN_USER())).clone(2);
+      deletedOrgan.deleted = true;
+      await deletedOrgan.save();
+
+      await OrganMembership.save([
+        Object.assign(new OrganMembership(), { userId: member.id, organId: activeOrgan.id, index: 0 }),
+        Object.assign(new OrganMembership(), { userId: member.id, organId: deletedOrgan.id, index: 1 }),
+      ]);
+
+      const organs = await ctx.manager.getUserOrgans(member);
+      expect(organs.map((o) => o.id)).to.deep.equal([activeOrgan.id]);
     });
   });
 });
