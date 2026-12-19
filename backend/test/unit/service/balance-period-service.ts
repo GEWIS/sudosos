@@ -309,6 +309,23 @@ describe('BalanceService balance periods', (): void => {
     expect(after.builtTransferId).to.be.greaterThan(before.builtTransferId);
   });
 
+  it('should count an event that arrives later with the timestamp of an already summed event', async () => {
+    const open = new Date();
+    // Mid-day and on a month boundary in closed history, and in the open day.
+    for (const t of [at('2024-08-15T10:00:00.000'), at('2024-08-01T00:00:00.000'), open]) {
+      const around = [new Date(t.getTime() - 1), t, undefined];
+      await addTx(ctx.buyer, ctx.seller, t, 1);
+      await addTf(ctx.buyer, ctx.buyer2, t, 100);
+      await expectExact(around, [ctx.buyer]);
+
+      // One kind at a time, so each has to be picked up on its own.
+      await addTx(ctx.buyer, ctx.seller, t, 2);
+      await expectExact(around, [ctx.buyer]);
+      await addTf(ctx.buyer, ctx.buyer2, t, 50);
+      await expectExact(around, [ctx.buyer]);
+    }
+  });
+
   it('should detect a row added to an old sub transaction', async () => {
     const old = await SubTransaction.findOne({
       where: { transaction: { createdAt: at('2024-03-01T00:00:00.000') } },
