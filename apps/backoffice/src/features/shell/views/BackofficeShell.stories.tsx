@@ -61,7 +61,7 @@ import { BackofficeLoginPanel } from './LoginView';
 
 const sliceLabels = {
   slices: {
-    users: 'Users & Vouchers',
+    users: 'Users',
     accessControl: 'Access Control',
     catalog: 'Catalog',
     pointsOfSale: 'Points of Sale',

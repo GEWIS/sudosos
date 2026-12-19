@@ -29,8 +29,7 @@ export function isBackofficeSession(
 export function canOpenUsers(can: CanCheck): boolean {
   return (
     USER_LIST_REQUIRED_ATTRIBUTES.every((attribute) => can('get', 'all', 'User', attribute)) ||
-    can('create', 'all', 'User', '*') ||
-    can('get', 'all', 'VoucherGroup', '*')
+    can('create', 'all', 'User', '*')
   );
 }
 
