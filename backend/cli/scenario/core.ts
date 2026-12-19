@@ -20,6 +20,7 @@
 
 import dinero, { Currency } from 'dinero.js';
 import log4js from 'log4js';
+import type { EntityManager, EntityTarget, ObjectLiteral } from 'typeorm';
 import Config from '../../src/config';
 import Database from '../../src/database/database';
 import initializeDiskStorage from '../../src/files/initialize';
@@ -91,4 +92,21 @@ export async function getUserBalanceCents(
   const balanceService = new BalanceService(manager);
   const [balances] = await balanceService.getBalances({ ids: [userId], allowDeleted: true });
   return balances[0]?.amount.amount ?? 0;
+}
+
+export async function setCreatedAt(
+  manager: EntityManager,
+  target: EntityTarget<ObjectLiteral>,
+  id: number,
+  createdAt: Date,
+): Promise<void> {
+  const { tableName, columns } = manager.connection.getMetadata(target);
+  const col = columns.find((column) => column.propertyName === 'createdAt');
+  if (!col) throw new Error(`No createdAt column on ${tableName}`);
+  const { driver } = manager.connection;
+  const formatted = driver.preparePersistentValue(createdAt, col);
+  await manager.query(
+    `UPDATE ${driver.escape(tableName)} SET ${driver.escape(col.databaseName)} = ? WHERE ${driver.escape('id')} = ?`,
+    [formatted, id],
+  );
 }

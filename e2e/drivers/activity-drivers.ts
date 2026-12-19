@@ -1,6 +1,6 @@
-import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { getVerifyEnv, runScenario, type ArrangedUserResult } from '../fixtures/scenario';
+import { PROOF_TIME, saveProof } from '../fixtures/proof';
+import { runScenario, type ArrangedUserResult } from '../fixtures/scenario';
 import { WalletSessionDriver } from './session-drivers';
 
 export type LedgerKind =
@@ -95,7 +95,7 @@ export class ActivityDriver extends WalletSessionDriver {
   }
 
   history(id: number, ...options: string[]) {
-    return runScenario<LedgerHistory>(['ledger-history', '--id', String(id), ...options]);
+    return runScenario<LedgerHistory>(['ledger-history', '--id', String(id), '--now', PROOF_TIME, ...options]);
   }
 
   deletePurchase(key: string) {
@@ -183,18 +183,6 @@ export class ActivityDriver extends WalletSessionDriver {
   }
 
   async proof(name: string, { currentWidthOnly = false } = {}) {
-    await this.tab.waitForFunction(() =>
-      document.getAnimations().every((animation) => animation.playState !== 'running'),
-    );
-    const screenshots = path.join(getVerifyEnv().proofDir, 'screenshots');
-    await this.tab.screenshot({ path: path.join(screenshots, `${name}.png`), animations: 'disabled' });
-    if (currentWidthOnly) return;
-    const viewport = this.tab.viewportSize();
-    await this.tab.setViewportSize({ width: 390, height: 844 });
-    try {
-      await this.tab.screenshot({ path: path.join(screenshots, `${name}-phone.png`), animations: 'disabled' });
-    } finally {
-      if (viewport) await this.tab.setViewportSize(viewport);
-    }
+    await saveProof(this.tab, name, { fullPage: false, phone: !currentWidthOnly });
   }
 }

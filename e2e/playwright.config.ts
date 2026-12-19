@@ -24,6 +24,7 @@ export default defineConfig({
     ['html', { outputFolder: path.join(proofDir, 'html-report'), open: 'never' }],
   ],
   use: {
+    timezoneId: 'Europe/Amsterdam',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',

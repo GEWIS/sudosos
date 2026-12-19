@@ -76,15 +76,18 @@ export function register(program: Command): void {
     .description('Set the expiry date of a local account some days from now')
     .requiredOption('--email <email>', 'User email')
     .requiredOption('--expires-in-days <days>', 'Days from now until the account expires')
-    .action(async (opts: { email: string; expiresInDays: string }) => {
+    .option('--now <iso>', 'Reference ISO timestamp instead of wall-clock time')
+    .action(async (opts: { email: string; expiresInDays: string; now?: string }) => {
       requireTest();
       const days = parseIntOption(opts.expiresInDays, '--expires-in-days');
+      const nowMs = opts.now ? new Date(opts.now).getTime() : Date.now();
+      if (Number.isNaN(nowMs)) throw new Error(`Invalid --now timestamp: ${opts.now}`);
       const result = await withBackend(async (connection) => {
         const user = await requireUser(connection.manager, opts.email);
         if (user.type !== UserType.LOCAL_USER && user.type !== UserType.LOCAL_ADMIN) {
           throw new Error(`Only local accounts expire; ${opts.email} is ${user.type}.`);
         }
-        const expiryDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+        const expiryDate = new Date(nowMs + days * 24 * 60 * 60 * 1000);
         user.expiryDate = expiryDate;
         await connection.manager.save(user);
         const updated = await requireUser(connection.manager, opts.email);

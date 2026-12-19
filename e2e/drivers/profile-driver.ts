@@ -1,5 +1,5 @@
-import path from 'node:path';
 import { expect, type Page, type Response } from '@playwright/test';
+import { saveProof, settlePage } from '../fixtures/proof';
 import { getVerifyEnv, runScenario, type ArrangedUserResult } from '../fixtures/scenario';
 import { WalletSessionDriver } from './session-drivers';
 
@@ -77,14 +77,10 @@ export class ProfileDriver extends WalletSessionDriver {
     return runScenario<{ ok: true; memberId: number }>(['profile-member', '--email', email, '--member-id', String(memberId)]);
   }
 
-  expiresIn(email: string, days: number) {
-    return runScenario<{ ok: true; expiryDate: string }>([
-      'profile-local',
-      '--email',
-      email,
-      '--expires-in-days',
-      String(days),
-    ]);
+  expiresIn(email: string, days: number, now?: string) {
+    const args = ['profile-local', '--email', email, '--expires-in-days', String(days)];
+    if (now) args.push('--now', now);
+    return runScenario<{ ok: true; expiryDate: string }>(args);
   }
 
   linkCard(email: string, code: string) {
@@ -314,24 +310,10 @@ export class ProfileDriver extends WalletSessionDriver {
   }
 
   async settle() {
-    await this.tab.waitForFunction(() =>
-      document
-        .getAnimations()
-        .every((animation) => animation.playState !== 'running' || animation.effect?.getComputedTiming().iterations === Infinity),
-    );
+    await settlePage(this.tab);
   }
 
   async proof(name: string, { currentWidthOnly = false, fullPage = true } = {}) {
-    await this.settle();
-    const screenshots = path.join(getVerifyEnv().proofDir, 'screenshots');
-    await this.tab.screenshot({ path: path.join(screenshots, `${name}.png`), animations: 'disabled', fullPage });
-    if (currentWidthOnly) return;
-    const viewport = this.tab.viewportSize();
-    await this.tab.setViewportSize({ width: 390, height: 844 });
-    try {
-      await this.tab.screenshot({ path: path.join(screenshots, `${name}-phone.png`), animations: 'disabled', fullPage });
-    } finally {
-      if (viewport) await this.tab.setViewportSize(viewport);
-    }
+    await saveProof(this.tab, name, { fullPage, phone: !currentWidthOnly });
   }
 }
