@@ -575,7 +575,9 @@ export default class TransactionController extends BaseController {
       relations: {
         from: true,
         createdBy: true,
-
+        subTransactions: {
+          to: true,
+        },
         pointOfSale: {
           pointOfSale: {
             owner: true,
@@ -584,10 +586,15 @@ export default class TransactionController extends BaseController {
       },
     });
     if (!transaction) return 'all';
+    const subTransactions = transaction.subTransactions ?? [];
+    const posOwnerId = transaction.pointOfSale?.pointOfSale?.owner?.id;
     if (userTokenInOrgan(req, transaction.from.id)
         || userTokenInOrgan(req, transaction.createdBy.id)
-        || userTokenInOrgan(req, transaction.pointOfSale.pointOfSale.owner.id)) return 'organ';
-    if (transaction.from.id === req.token.user.id || transaction.createdBy.id === req.token.user.id) return 'own';
+        || (posOwnerId !== undefined && userTokenInOrgan(req, posOwnerId))
+        || subTransactions.some((st) => st.to && userTokenInOrgan(req, st.to.id))) return 'organ';
+    if (transaction.from.id === req.token.user.id
+        || transaction.createdBy.id === req.token.user.id
+        || subTransactions.some((st) => st.to?.id === req.token.user.id)) return 'own';
     return 'all';
   }
 }

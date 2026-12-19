@@ -81,6 +81,8 @@ export default class Config {
     bcryptRounds: number;
     bcryptRoundsPin: number;
     resetTokenExpiresInSeconds: number;
+    resetTokenCooldownSeconds: number;
+    maxActiveResetTokens: number;
     qrAuthenticatorExpiresInMs: number;
   };
 
@@ -260,6 +262,8 @@ export default class Config {
       bcryptRounds: getInteger('BCRYPT_ROUNDS', 12),
       bcryptRoundsPin: getInteger('BCRYPT_ROUNDS_PIN', 1),
       resetTokenExpiresInSeconds: getInteger('RESET_TOKEN_EXPIRES', 3600),
+      resetTokenCooldownSeconds: getInteger('RESET_TOKEN_COOLDOWN_SECONDS', 60),
+      maxActiveResetTokens: getInteger('MAX_ACTIVE_RESET_TOKENS', 5),
       qrAuthenticatorExpiresInMs: getInteger('QR_AUTHENTICATOR_EXPIRES_IN', 5 * 60 * 1000),
     };
 

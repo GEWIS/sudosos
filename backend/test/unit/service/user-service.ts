@@ -19,7 +19,8 @@
  */
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
+import Dinero from 'dinero.js';
 import UserService, { AcceptTosResult, parseGetUsersFilters, parseGetFinancialMutationsFilters, asUserResponse } from '../../../src/service/user-service';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
@@ -47,6 +48,8 @@ import Transfer from '../../../src/entity/transactions/transfer';
 import UserTypeUpdatedWithReset from '../../../src/mailer/messages/user-type-updated-with-reset';
 import UserTypeUpdated from '../../../src/mailer/messages/user-type-updated';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
+import Wrapped from '../../../src/entity/wrapped';
+import WrappedService from '../../../src/service/wrapped-service';
 
 describe('UserService', async (): Promise<void> => {
   let ctx: {
@@ -848,6 +851,76 @@ describe('UserService', async (): Promise<void> => {
         version: await TermsOfServiceService.getCurrentVersion(),
       });
       expect(result).to.equal(AcceptTosResult.USER_NOT_FOUND);
+    });
+
+    it('should roll back acceptance, consent change, and Wrapped deletion on failure, then succeed on retry', async () => {
+      const user = ctx.users[0];
+      const currentVersion = await TermsOfServiceService.getCurrentVersion();
+      await TermsOfServiceAcceptance.delete({ userId: user.id });
+      await User.update(user.id, { extensiveDataProcessing: true });
+      await Wrapped.delete({ userId: user.id });
+      await Wrapped.save(Object.assign(new Wrapped(), {
+        userId: user.id,
+        year: 2021,
+        transactionCount: 1,
+        transactionPercentile: 50,
+        transactionMaxDate: new Date(2021, 0, 1),
+        transactionMaxAmount: 1,
+        transactionHeatmap: [],
+        previousTransactionCount: 0,
+        totalSpent: Dinero({ amount: 100 }),
+        previousTotalSpent: Dinero({ amount: 0 }),
+        borrelSpent: Dinero({ amount: 0 }),
+        spentPercentile: 50,
+        topProducts: [],
+        categories: [],
+        hourHistogram: new Array(24).fill(0),
+        daytimeTransactionCount: 0,
+        itemCount: 1,
+        alcoholicItemCount: 0,
+        distinctProducts: 1,
+        biggestRoundItems: 1,
+        biggestRoundSpent: Dinero({ amount: 100 }),
+        biggestRoundDate: new Date(2021, 0, 1),
+        topUpCount: 0,
+        topUpTotal: Dinero({ amount: 0 }),
+        fineCount: 0,
+        fineTotal: Dinero({ amount: 0 }),
+      }));
+
+      const cleanup = WrappedService.prototype.deleteWrappedForUser;
+      const failingCleanup = sinon.stub(WrappedService.prototype, 'deleteWrappedForUser')
+        .callsFake(async function (this: WrappedService, userId: number) {
+          await cleanup.call(this, userId);
+          throw new QueryFailedError('DELETE FROM wrapped', [], new Error('Simulated DB failure'));
+        });
+
+      try {
+        let thrown: unknown;
+        try {
+          await UserService.acceptToS(user.id, {
+            extensiveDataProcessing: false,
+            version: currentVersion,
+          });
+        } catch (err) {
+          thrown = err;
+        }
+        expect(thrown).to.be.instanceOf(QueryFailedError);
+        expect(await TermsOfServiceAcceptance.countBy({ userId: user.id, versionNumber: currentVersion })).to.equal(0);
+        expect((await User.findOneByOrFail({ id: user.id })).extensiveDataProcessing).to.be.true;
+        expect(await Wrapped.countBy({ userId: user.id, year: 2021 })).to.equal(1);
+      } finally {
+        failingCleanup.restore();
+      }
+
+      const retryResult = await UserService.acceptToS(user.id, {
+        extensiveDataProcessing: false,
+        version: currentVersion,
+      });
+      expect(retryResult).to.equal(AcceptTosResult.SUCCESS);
+      expect(await TermsOfServiceAcceptance.countBy({ userId: user.id, versionNumber: currentVersion })).to.equal(1);
+      expect((await User.findOneByOrFail({ id: user.id })).extensiveDataProcessing).to.be.false;
+      expect(await Wrapped.countBy({ userId: user.id, year: 2021 })).to.equal(0);
     });
   });
 

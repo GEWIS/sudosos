@@ -6747,6 +6747,12 @@ export interface UserResponse {
      * @memberof UserResponse
      */
     'expiryDate'?: string | null;
+    /**
+     * Whether organ members can manage this organ\'s products and containers
+     * @type {boolean}
+     * @memberof UserResponse
+     */
+    'productSelfService'?: boolean;
 }
 
 
@@ -24262,12 +24268,15 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {string} [search] Filter based on first name, last name, nickname &amp; email
          * @param {boolean} [active] Filter based if the user is active
          * @param {boolean} [ofAge] Filter based if the user is 18+
+         * @param {boolean} [deleted] Filter based on whether the user is soft-deleted (defaults to false)
          * @param {number} [id] Filter based on user ID
+         * @param {number} [organ] Filter based on organ membership ID
+         * @param {Array<number>} [assignedRoleIds] Filter based on assigned role IDs
          * @param {GetAllUsersTypeEnum} [type] Filter based on user type.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllUsers: async (take?: number, skip?: number, search?: string, active?: boolean, ofAge?: boolean, id?: number, type?: GetAllUsersTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllUsers: async (take?: number, skip?: number, search?: string, active?: boolean, ofAge?: boolean, deleted?: boolean, id?: number, organ?: number, assignedRoleIds?: Array<number>, type?: GetAllUsersTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/users`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -24304,8 +24313,20 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
                 localVarQueryParameter['ofAge'] = ofAge;
             }
 
+            if (deleted !== undefined) {
+                localVarQueryParameter['deleted'] = deleted;
+            }
+
             if (id !== undefined) {
                 localVarQueryParameter['id'] = id;
+            }
+
+            if (organ !== undefined) {
+                localVarQueryParameter['organ'] = organ;
+            }
+
+            if (assignedRoleIds) {
+                localVarQueryParameter['assignedRoleIds'] = assignedRoleIds;
             }
 
             if (type !== undefined) {
@@ -25982,13 +26003,16 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {string} [search] Filter based on first name, last name, nickname &amp; email
          * @param {boolean} [active] Filter based if the user is active
          * @param {boolean} [ofAge] Filter based if the user is 18+
+         * @param {boolean} [deleted] Filter based on whether the user is soft-deleted (defaults to false)
          * @param {number} [id] Filter based on user ID
+         * @param {number} [organ] Filter based on organ membership ID
+         * @param {Array<number>} [assignedRoleIds] Filter based on assigned role IDs
          * @param {GetAllUsersTypeEnum} [type] Filter based on user type.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllUsers(take?: number, skip?: number, search?: string, active?: boolean, ofAge?: boolean, id?: number, type?: GetAllUsersTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUsers(take, skip, search, active, ofAge, id, type, options);
+        async getAllUsers(take?: number, skip?: number, search?: string, active?: boolean, ofAge?: boolean, deleted?: boolean, id?: number, organ?: number, assignedRoleIds?: Array<number>, type?: GetAllUsersTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUsers(take, skip, search, active, ofAge, deleted, id, organ, assignedRoleIds, type, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getAllUsers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -26567,7 +26591,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @throws {RequiredError}
          */
         getAllUsers(requestParameters: UsersApiGetAllUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserResponse> {
-            return localVarFp.getAllUsers(requestParameters.take, requestParameters.skip, requestParameters.search, requestParameters.active, requestParameters.ofAge, requestParameters.id, requestParameters.type, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllUsers(requestParameters.take, requestParameters.skip, requestParameters.search, requestParameters.active, requestParameters.ofAge, requestParameters.deleted, requestParameters.id, requestParameters.organ, requestParameters.assignedRoleIds, requestParameters.type, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -27061,6 +27085,13 @@ export interface UsersApiGetAllUsersRequest {
     readonly ofAge?: boolean
 
     /**
+     * Filter based on whether the user is soft-deleted (defaults to false)
+     * @type {boolean}
+     * @memberof UsersApiGetAllUsers
+     */
+    readonly deleted?: boolean
+
+    /**
      * Filter based on user ID
      * @type {number}
      * @memberof UsersApiGetAllUsers
@@ -27068,8 +27099,22 @@ export interface UsersApiGetAllUsersRequest {
     readonly id?: number
 
     /**
+     * Filter based on organ membership ID
+     * @type {number}
+     * @memberof UsersApiGetAllUsers
+     */
+    readonly organ?: number
+
+    /**
+     * Filter based on assigned role IDs
+     * @type {Array<number>}
+     * @memberof UsersApiGetAllUsers
+     */
+    readonly assignedRoleIds?: Array<number>
+
+    /**
      * Filter based on user type.
-     * @type {'MEMBER' | 'ORGAN' | 'VOUCHER' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'AUTOMATIC_INVOICE'}
+     * @type {'MEMBER' | 'ORGAN' | 'VOUCHER' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION'}
      * @memberof UsersApiGetAllUsers
      */
     readonly type?: GetAllUsersTypeEnum
@@ -28048,7 +28093,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getAllUsers(requestParameters: UsersApiGetAllUsersRequest = {}, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getAllUsers(requestParameters.take, requestParameters.skip, requestParameters.search, requestParameters.active, requestParameters.ofAge, requestParameters.id, requestParameters.type, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getAllUsers(requestParameters.take, requestParameters.skip, requestParameters.search, requestParameters.active, requestParameters.ofAge, requestParameters.deleted, requestParameters.id, requestParameters.organ, requestParameters.assignedRoleIds, requestParameters.type, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -28447,7 +28492,8 @@ export const GetAllUsersTypeEnum = {
     LocalUser: 'LOCAL_USER',
     LocalAdmin: 'LOCAL_ADMIN',
     Invoice: 'INVOICE',
-    AutomaticInvoice: 'AUTOMATIC_INVOICE'
+    PointOfSale: 'POINT_OF_SALE',
+    Integration: 'INTEGRATION'
 } as const;
 export type GetAllUsersTypeEnum = typeof GetAllUsersTypeEnum[keyof typeof GetAllUsersTypeEnum];
 /**

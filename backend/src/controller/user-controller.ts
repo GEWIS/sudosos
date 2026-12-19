@@ -495,8 +495,11 @@ export default class UserController extends BaseController {
    * @param {string} search.query - Filter based on first name, last name, nickname & email
    * @param {boolean} active.query - Filter based if the user is active
    * @param {boolean} ofAge.query - Filter based if the user is 18+
+   * @param {boolean} deleted.query - Filter based on whether the user is soft-deleted (defaults to false)
    * @param {integer} id.query - Filter based on user ID
-   * @param {string} type.query - enum:MEMBER,ORGAN,VOUCHER,LOCAL_USER,LOCAL_ADMIN,INVOICE,AUTOMATIC_INVOICE - Filter based on user type.
+   * @param {integer} organ.query - Filter based on organ membership ID
+   * @param {Array<integer>} assignedRoleIds.query - Filter based on assigned role IDs
+   * @param {string} type.query - enum:MEMBER,ORGAN,VOUCHER,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - Filter based on user type.
    * @return {PaginatedUserResponse} 200 - A list of all users
    */
   public async getAllUsers(req: RequestWithToken, res: Response): Promise<void> {
@@ -882,6 +885,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return {UserResponse} 200 - New user
    * @return {string} 400 - Bad request
+   * @return {string} 409 - Email already in use by another local account
    */
   // eslint-disable-next-line class-methods-use-this
   public async createUser(req: RequestWithToken, res: Response): Promise<void> {
@@ -889,6 +893,10 @@ export default class UserController extends BaseController {
     this.logger.trace('user.create', { type: body.type });
 
     try {
+      if (LocalUserTypes.includes(body.type) && await UserService.isLocalEmailTaken(body.email)) {
+        res.status(409).json('Email address is already in use by another local account.');
+        return;
+      }
       const user = await UserService.createUser(body);
       res.status(201).json(asUserResponse(user, true));
     } catch (error) {
@@ -907,6 +915,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return {UserResponse} 200 - New user
    * @return {string} 400 - Bad request
+   * @return {string} 409 - Email already in use by another local account
    */
   public async updateUser(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateUserRequest;
@@ -953,7 +962,7 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
       // Get the user object if it exists
-      let user = await User.findOne({ where: { id, deleted: false } });
+      const user = await User.findOne({ where: { id, deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -969,17 +978,21 @@ export default class UserController extends BaseController {
         res.status(400).json('productSelfService can only be set for organ accounts');
         return;
       }
-
-      user = { ...body } as unknown as User;
-      if (parsedExpiryDate !== undefined) {
-        user.expiryDate = parsedExpiryDate;
-        user.expiryNotificationSent = false;
-      } else {
-        delete (user as Partial<User>).expiryDate;
+      if (
+        isLocalUser
+        && body.email !== undefined
+        && await UserService.isLocalEmailTaken(body.email, id)
+      ) {
+        res.status(409).json('Email address is already in use by another local account.');
+        return;
       }
 
-      await User.update(parameters.id, user);
-      const updatedUser = await UserService.getSingleUser(asNumber(parameters.id));
+      const { expiryDate, ...fields } = body;
+      const changes = expiryDate === undefined ? fields : {
+        ...fields, expiryDate: parsedExpiryDate, expiryNotificationSent: false,
+      };
+      await UserService.patchUser(id, changes);
+      const updatedUser = await UserService.getSingleUser(id);
       res.status(200).json(asUserResponse(updatedUser, true));
     } catch (error) {
       this.logger.error('user.update.failed', error);
@@ -2205,6 +2218,14 @@ export default class UserController extends BaseController {
 
       if (body.userType === UserType.MEMBER && !user.memberUser) {
         res.status(400).json('Cannot change to MEMBER since no memberId is associated to this user.');
+        return;
+      }
+
+      if (
+        LocalUserTypes.includes(body.userType)
+        && await UserService.isLocalEmailTaken(user.email, userId)
+      ) {
+        res.status(409).json('Email address is already in use by another local account.');
         return;
       }
 

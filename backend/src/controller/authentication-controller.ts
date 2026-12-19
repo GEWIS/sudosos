@@ -28,7 +28,7 @@ import { Request, Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
-import User, { UserType } from '../entity/user/user';
+import User, { LocalUserTypes, UserType } from '../entity/user/user';
 import AuthenticationMockRequest from './request/authentication-mock-request';
 import TokenHandler from '../authentication/token-handler';
 import AuthenticationService, { AuthenticationContext } from '../service/authentication-service';
@@ -47,6 +47,8 @@ import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeWithResetOptions } from '../notifications';
 import UserService from '../service/user-service';
 import Config from '../config';
+import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
+import { authenticationResetTokenRequestSpecFactory } from './request/validators/authentication-reset-token-request-spec';
 
 /**
  * The authentication controller is responsible for verifying user authentications and handing out json web tokens.
@@ -74,6 +76,10 @@ export default class AuthenticationController extends BaseController {
     super(options);
     this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
+    globalAsyncValidatorRegistry.register(
+      'AuthenticationResetTokenRequest',
+      authenticationResetTokenRequestSpecFactory,
+    );
   }
 
   /**
@@ -288,10 +294,20 @@ export default class AuthenticationController extends BaseController {
     this.logger.trace('authentication.local_login');
 
     try {
+      const normalizedMail = body.accountMail?.trim().toLowerCase();
+      if (!normalizedMail) {
+        res.status(403).json({
+          message: 'Invalid credentials.',
+        });
+        return;
+      }
+
       // Email-based lookup is specific to local auth; UserService.getOptions does not support email filter
-      const user = await User.findOne({
-        where: { email: body.accountMail, deleted: false },
-      });
+      const user = await User.createQueryBuilder('user')
+        .where('LOWER(user.email) = :email', { email: normalizedMail })
+        .andWhere('user.deleted = :deleted', { deleted: false })
+        .andWhere('user.type IN (:...types)', { types: LocalUserTypes })
+        .getOne();
 
       if (!user) {
         res.status(403).json({
@@ -340,6 +356,7 @@ export default class AuthenticationController extends BaseController {
    * @tags authenticate - Operations of authentication controller
    * @param {AuthenticationResetTokenRequest} request.body.required - The reset token.
    * @return 204 - Successfully reset
+   * @return {string} 400 - Validation error.
    * @return {string} 403 - Authentication error.
    */
   public async resetLocalUsingToken(req: Request, res: Response): Promise<void> {
@@ -394,7 +411,13 @@ export default class AuthenticationController extends BaseController {
         return;
       }
 
-      const resetTokenInfo = await new AuthenticationService().createResetToken(user);
+      const resetTokenInfo = await new AuthenticationService().requestResetToken(user);
+      // Silently succeed if within cooldown or active-token cap so we neither leak accounts nor flood inboxes.
+      if (!resetTokenInfo) {
+        res.status(204).send();
+        return;
+      }
+
       await Notifier.getInstance().notify({
         type: NotificationTypes.PasswordReset,
         userId: user.id,

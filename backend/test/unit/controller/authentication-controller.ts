@@ -53,6 +53,8 @@ import { UserSeeder } from '../../seed';
 import { ensureProductionRoles } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
+import ResetToken from '../../../src/entity/authenticator/reset-token';
+import Notifier from '../../../src/notifications';
 
 const { expect, request } = chai;
 
@@ -290,6 +292,70 @@ describe('AuthenticationController', async (): Promise<void> => {
       expect(res.status).to.equal(403);
       expect(res.body.message).to.equal('Invalid credentials.');
     });
+    it('should match local user types only when a member shares the same email', async () => {
+      const sharedMail = 'shared-local-member@gewis.nl';
+      const member = await User.save({
+        firstName: 'SharedMember',
+        email: sharedMail,
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const localUser = await User.save({
+        firstName: 'SharedLocal',
+        email: sharedMail,
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(member, 'member-pw', LocalAuthenticator);
+      await authService.setUserAuthenticationHash(localUser, 'local-pw', LocalAuthenticator);
+      try {
+        const memberRes = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: sharedMail, password: 'member-pw' } as AuthenticationLocalRequest);
+        expect(memberRes.status).to.equal(403);
+
+        const localRes = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: sharedMail, password: 'local-pw' } as AuthenticationLocalRequest);
+        expect(localRes.status).to.equal(200);
+        expect((localRes.body as AuthenticationResponse).user.id).to.equal(localUser.id);
+
+        const mixedCaseRes = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: sharedMail.toUpperCase(), password: 'local-pw' } as AuthenticationLocalRequest);
+        expect(mixedCaseRes.status).to.equal(200);
+        expect((mixedCaseRes.body as AuthenticationResponse).user.id).to.equal(localUser.id);
+      } finally {
+        await LocalAuthenticator.delete({ userId: member.id });
+        await LocalAuthenticator.delete({ userId: localUser.id });
+        await User.delete(member.id);
+        await User.delete(localUser.id);
+      }
+    });
+    it('should return an HTTP 403 for an empty accountMail even if a local user has an empty email', async () => {
+      const emptyMailLocal = await User.save({
+        firstName: 'EmptyMailLocal',
+        email: '',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(emptyMailLocal, 'empty-pw', LocalAuthenticator);
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: '', password: 'empty-pw' } as AuthenticationLocalRequest);
+        expect(res.status).to.equal(403);
+        expect(res.body.message).to.equal('Invalid credentials.');
+      } finally {
+        await LocalAuthenticator.delete({ userId: emptyMailLocal.id });
+        await User.delete(emptyMailLocal.id);
+      }
+    });
   });
 
   describe('POST /authentication/key', () => {
@@ -506,7 +572,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -529,13 +595,33 @@ describe('AuthenticationController', async (): Promise<void> => {
         expect(res.status).to.be.eq(200);
       });
     });
+    it('should return an HTTP 400 if the new password is not strong enough', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        // eslint-disable-next-line no-param-reassign
+        user.type = UserType.LOCAL_USER;
+        await User.save(user);
+        const resetToken = await new AuthenticationService().createResetToken(user);
+        const req: AuthenticationResetTokenRequest = {
+          accountMail: user.email,
+          password: 'Password2',
+          token: resetToken.password,
+        };
+
+        const res = await request(ctx.app)
+          .put('/authentication/local')
+          .send(req);
+        expect(res.status).to.equal(400);
+        expect(res.body.valid).to.be.false;
+        expect(res.body.errors[0]).to.include('Password not strong enough.');
+      });
+    });
     it('should return an HTTP 403 if user does not exist', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: 'wrong@sudosos.nl',
           password,
@@ -554,7 +640,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -576,7 +662,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -599,7 +685,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -612,6 +698,38 @@ describe('AuthenticationController', async (): Promise<void> => {
         expect(res.status).to.equal(403);
         expect(res.body.message).to.equal('Invalid request.');
       });
+    });
+    it('should keep earlier valid reset tokens working and suppress duplicate emails during cooldown', async () => {
+      const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
+      try {
+        await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+          // eslint-disable-next-line no-param-reassign
+          user.type = UserType.LOCAL_USER;
+          await User.save(user);
+
+          const firstToken = await new AuthenticationService().createResetToken(user);
+
+          // Second request inside cooldown returns 204 without sending another email or deleting firstToken.
+          const res = await request(ctx.app)
+            .post('/authentication/local/reset')
+            .send({ accountMail: user.email });
+          expect(res.status).to.equal(204);
+          expect(notifyStub.called).to.be.false;
+          expect(await ResetToken.countBy({ userId: user.id })).to.equal(1);
+
+          // The original reset link still works.
+          const confirmRes = await request(ctx.app)
+            .put('/authentication/local')
+            .send({
+              accountMail: user.email,
+              password: 'Password2!',
+              token: firstToken.password,
+            });
+          expect(confirmRes.status).to.equal(204);
+        });
+      } finally {
+        notifyStub.restore();
+      }
     });
   });
 });

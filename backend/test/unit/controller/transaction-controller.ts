@@ -753,6 +753,103 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(200);
       expect(res.body.id).to.equal(sale.id);
     });
+    it('should allow a seller organ member to view a receipt when their organ is a subTransaction seller on another organ POS', async () => {
+      const baseTx = await Transaction.findOne({
+        relations: {
+          from: true,
+          createdBy: true,
+          subTransactions: { to: true, container: true },
+          pointOfSale: { pointOfSale: { owner: true } },
+        },
+        where: { id: ctx.transactions[0].id },
+      });
+      expect(baseTx).to.not.be.null;
+      const sellerOrgan = await User.save(
+        Object.assign(new User(), {
+          firstName: 'SharedTillSellerOrgan',
+          lastName: '',
+          email: '',
+          type: UserType.ORGAN,
+          active: true,
+        }),
+      );
+      const sharedSale = await Transaction.save(
+        Object.assign(new Transaction(), {
+          from: baseTx.from,
+          createdBy: baseTx.createdBy,
+          pointOfSale: baseTx.pointOfSale,
+          subTransactions: [
+            {
+              to: sellerOrgan,
+              container: baseTx.subTransactions[0].container,
+              subTransactionRows: [],
+            },
+          ],
+        }),
+      );
+
+      try {
+        const sellerMember = await User.save(
+          Object.assign(new User(), {
+            firstName: 'SharedTill',
+            lastName: 'Seller',
+            email: 'shared-till-seller@sudosos.nl',
+            type: UserType.MEMBER,
+            active: true,
+            ofAge: true,
+          }),
+        );
+        await OrganMembership.save(
+          Object.assign(new OrganMembership(), {
+            user: sellerMember,
+            organ: sellerOrgan,
+            index: 0,
+          }),
+        );
+        const sellerToken = await signTokenFor(sellerMember, ctx.tokenHandler, 'seller-subtx', [sellerOrgan]);
+
+        const allowed = await request(ctx.app)
+          .get(`/transactions/${sharedSale.id}`)
+          .set('Authorization', `Bearer ${sellerToken}`);
+        expect(allowed.status).to.equal(200);
+        expect(allowed.body.id).to.equal(sharedSale.id);
+
+        const unrelatedOrgan = await User.save(
+          Object.assign(new User(), {
+            firstName: 'UnrelatedOrgan',
+            lastName: '',
+            email: '',
+            type: UserType.ORGAN,
+            active: true,
+          }),
+        );
+        const unrelatedMember = await User.save(
+          Object.assign(new User(), {
+            firstName: 'Unrelated',
+            lastName: 'Seller',
+            email: 'unrelated-seller@sudosos.nl',
+            type: UserType.MEMBER,
+            active: true,
+            ofAge: true,
+          }),
+        );
+        await OrganMembership.save(
+          Object.assign(new OrganMembership(), {
+            user: unrelatedMember,
+            organ: unrelatedOrgan,
+            index: 0,
+          }),
+        );
+        const unrelatedToken = await signTokenFor(unrelatedMember, ctx.tokenHandler, 'unrelated-subtx', [unrelatedOrgan]);
+
+        const denied = await request(ctx.app)
+          .get(`/transactions/${sharedSale.id}`)
+          .set('Authorization', `Bearer ${unrelatedToken}`);
+        expect(denied.status).to.equal(403);
+      } finally {
+        await Transaction.remove(sharedSale);
+      }
+    });
     it('should return HTTP 403 if not admin and not connected via organ', async () => {
       const trans = await Transaction.findOne({ relations: {
         from: true,

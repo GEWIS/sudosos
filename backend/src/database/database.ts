@@ -143,6 +143,7 @@ import { QrAuthenticatorPointOfSale1796883099000 } from '../migrations/179688309
 import { PaymentRequestTransfer1797000000000 } from '../migrations/1797000000000-payment-request-transfer';
 import { OrganSetting1797100000000 } from '../migrations/1797100000000-organ-setting';
 import { SeedOrganThemes1797100000001 } from '../migrations/1797100000001-seed-organ-themes';
+import { MultipleResetTokens1797689082478 } from '../migrations/1797689082478-multiple-reset-tokens';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -208,6 +209,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PaymentRequestTransfer1797000000000,
       OrganSetting1797100000000,
       SeedOrganThemes1797100000001,
+      MultipleResetTokens1797689082478,
     ],
     extra: {
       authPlugins: {
