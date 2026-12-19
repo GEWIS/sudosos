@@ -55,7 +55,7 @@ export function UserLedgerTab({
   return (
     <>
       <Card className="overflow-hidden">
-        <CardHeader className="flex flex-col gap-3 border-b border-border/60 sm:flex-row sm:items-center sm:justify-between">
+        <CardHeader className="flex flex-col gap-3 border-b border-border/60 py-4 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>{t('users.ledger.title')}</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -72,7 +72,7 @@ export function UserLedgerTab({
             ) : null}
           </div>
         </CardHeader>
-        <CardContent className="pt-6">
+        <CardContent className="pt-4">
           {isPending ? (
             <LedgerListSkeleton alignToCard rows={5} />
           ) : isError ? (
@@ -99,7 +99,7 @@ export function UserLedgerTab({
           )}
         </CardContent>
         {data && (entries.length > 0 || page > 1) ? (
-          <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 py-4">
+          <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 py-3">
             <p className="text-sm tabular-nums text-muted-foreground">
               {t('users.ledger.pageSummary', { page, totalPages })}
             </p>

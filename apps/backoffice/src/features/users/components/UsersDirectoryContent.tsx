@@ -221,7 +221,7 @@ export function UsersDirectoryContent({
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         actions={
           canCreate && canList ? (
@@ -254,7 +254,7 @@ export function UsersDirectoryContent({
       ) : canList ? (
         <>
           <Card data-testid="users-filters-card">
-            <CardContent className="pt-6">
+            <CardContent className="p-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
                 <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
                   <Label htmlFor={`${id}-search`}>{t('users.filters.searchLabel')}</Label>
@@ -381,64 +381,68 @@ export function UsersDirectoryContent({
           ) : null}
 
           <Card className="overflow-hidden" data-testid="users-directory-card">
-            <CardContent className="flex min-h-[40rem] flex-col justify-between p-0">
-              {state === 'loading' ? (
-                <div
-                  aria-busy="true"
-                  className="w-full overflow-x-auto"
-                  data-testid="users-loading-table"
-                >
-                  <table className="w-full caption-bottom text-sm">
-                    <thead className="border-b border-border bg-muted/50">
-                      <tr>
-                        {skeletonColumns.map((column) => (
-                          <th
-                            key={column.key}
-                            className="h-10 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground"
-                          >
-                            {column.label}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border bg-card">
-                      {SKELETON_ROWS.map((rowIndex) => (
-                        <tr key={rowIndex}>
+            <CardContent className="flex flex-col justify-between p-0">
+              <div className="min-h-0 overflow-auto lg:h-[calc(100vh-24rem)] lg:min-h-[20rem]">
+                {state === 'loading' ? (
+                  <div
+                    aria-busy="true"
+                    className="w-full"
+                    data-testid="users-loading-table"
+                  >
+                    <table className="w-full caption-bottom text-sm">
+                      <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
+                        <tr>
                           {skeletonColumns.map((column) => (
-                            <td key={column.key} className="p-4 align-middle">
-                              <Skeleton className={`h-6 ${column.width}`} />
-                            </td>
+                            <th
+                              key={column.key}
+                              className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground"
+                            >
+                              {column.label}
+                            </th>
                           ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : state === 'error' ? (
-                <div
-                  className="flex flex-1 flex-col items-start justify-center gap-4 p-6"
-                  data-testid="users-error-state"
-                >
-                  <Alert className="w-full" variant="destructive">
-                    {t('users.table.loadError')}
-                  </Alert>
-                  <Button onClick={onRetry} type="button" variant="outline">
-                    {t('users.actions.retry')}
-                  </Button>
-                </div>
-              ) : (
-                <DataTable
-                  className="rounded-none border-0"
-                  columns={columns}
-                  data={users as UserResponse[]}
-                  emptyMessage={t('users.table.empty')}
-                  isRowClickable={(user) => !user.deleted}
-                  onRowClick={onSelectUser ? (user) => onSelectUser(user.id) : undefined}
-                />
-              )}
+                      </thead>
+                      <tbody className="divide-y divide-border bg-card">
+                        {SKELETON_ROWS.map((rowIndex) => (
+                          <tr key={rowIndex}>
+                            {skeletonColumns.map((column) => (
+                              <td key={column.key} className="px-4 py-2.5 align-middle">
+                                <Skeleton className={`h-5 ${column.width}`} />
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : state === 'error' ? (
+                  <div
+                    className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6"
+                    data-testid="users-error-state"
+                  >
+                    <Alert className="w-full" variant="destructive">
+                      {t('users.table.loadError')}
+                    </Alert>
+                    <Button onClick={onRetry} type="button" variant="outline">
+                      {t('users.actions.retry')}
+                    </Button>
+                  </div>
+                ) : (
+                  <DataTable
+                    className="overflow-visible rounded-none border-0"
+                    columns={columns}
+                    data={users as UserResponse[]}
+                    dense
+                    emptyMessage={t('users.table.empty')}
+                    isRowClickable={(user) => !user.deleted}
+                    onRowClick={onSelectUser ? (user) => onSelectUser(user.id) : undefined}
+                    stickyHeader
+                  />
+                )}
+              </div>
 
               <div
-                className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-4"
+                className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3"
                 data-testid="users-pagination"
               >
                 <div className="flex flex-wrap items-center gap-4">

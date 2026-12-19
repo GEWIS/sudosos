@@ -140,20 +140,20 @@ function SampleBalanceCard({ cents }: { cents: number }) {
 function SampleOverviewCard({ user }: { user: UserResponse }) {
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="pt-4 pb-3">
         <CardTitle>Profile &amp; settings</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-2">
-        <div className="flex h-10 items-center rounded-lg border border-border px-3 text-sm">
+      <CardContent className="grid gap-3 pb-4 sm:grid-cols-2">
+        <div className="flex h-9 items-center rounded-lg border border-border px-3 text-sm">
           {user.firstName}
         </div>
-        <div className="flex h-10 items-center rounded-lg border border-border px-3 text-sm">
+        <div className="flex h-9 items-center rounded-lg border border-border px-3 text-sm">
           {user.lastName || '-'}
         </div>
-        <div className="flex h-10 items-center rounded-lg border border-border px-3 text-sm">
+        <div className="flex h-9 items-center rounded-lg border border-border px-3 text-sm">
           {user.email || '-'}
         </div>
-        <div className="flex h-10 items-center rounded-lg border border-border px-3 text-sm">
+        <div className="flex h-9 items-center rounded-lg border border-border px-3 text-sm">
           <Badge variant={user.active ? 'success' : 'neutral'}>
             {user.active ? 'Active' : 'Inactive'}
           </Badge>
