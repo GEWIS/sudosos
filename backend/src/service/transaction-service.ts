@@ -24,7 +24,7 @@
  * @module transactions
  */
 
-import { EntityManager, In, IsNull, SelectQueryBuilder } from 'typeorm';
+import { Brackets, EntityManager, In, IsNull, SelectQueryBuilder } from 'typeorm';
 import dinero from 'dinero.js';
 import { RequestWithToken } from '../middleware/token-middleware';
 import {
@@ -84,6 +84,9 @@ import ProductCategoryService from './product-category-service';
 import WithManager from '../database/with-manager';
 import ProductService from './product-service';
 import { convertToPositional } from '../helpers/params';
+import {
+  FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
+} from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
 
@@ -865,11 +868,21 @@ export default class TransactionService extends WithManager {
     return query;
   }
 
+  private static applyKeyset(
+    query: SelectQueryBuilder<Transaction>, { createdAtSql, params, tie }: FinancialMutationKeyset,
+  ): SelectQueryBuilder<Transaction> {
+    if (tie === 'all') return query.andWhere(`transaction.createdAt <= (${createdAtSql})`, params);
+    if (tie === 'none') return query.andWhere(`transaction.createdAt < (${createdAtSql})`, params);
+    return query.andWhere(new Brackets((qb) => qb
+      .where(`transaction.createdAt < (${createdAtSql})`)
+      .orWhere(`transaction.createdAt = (${createdAtSql}) AND transaction.id < :mutationCursorId`)), params);
+  }
+
   private buildGetTransactionsQuery(
     params: TransactionFilterParameters = {},
   ): SelectQueryBuilder<Transaction> {
     const query = this.buildGetTransactionsQueryBase(params);
-    query.orderBy({ 'transaction.createdAt': 'DESC' });
+    query.orderBy({ 'transaction.createdAt': 'DESC', 'transaction.id': 'DESC' });
     return query;
   }
 
@@ -922,12 +935,14 @@ export default class TransactionService extends WithManager {
    * @param {TransactionFilterParameters} params - the filter parameters
    * @param {PaginationParameters} pagination
    * @param user - A user that is involved in all transactions
+   * @param after - Only return transactions that sort after this cursor; the count ignores it
    * @private
    */
   private async getUsersTransactionQuery(
     params: TransactionFilterParameters,
     pagination: PaginationParameters,
     user: User,
+    after?: FinancialMutationCursor,
   ): Promise<[BaseTransactionResponse[], number]> {
     const { take, skip } = pagination;
 
@@ -955,19 +970,31 @@ export default class TransactionService extends WithManager {
       qbTo.getParameters(),
     );
 
+    const keyset = after ? financialMutationKeyset(this.manager, 'transaction', after) : undefined;
+    const qbFromPage = keyset ? TransactionService.applyKeyset(qbFrom.clone(), keyset) : qbFrom;
+    const qbToPage = keyset ? TransactionService.applyKeyset(qbTo.clone(), keyset) : qbTo;
+    const { sql: pageSqlFrom, values: pageValsFrom } = convertToPositional(
+      qbFromPage.getQuery(),
+      qbFromPage.getParameters(),
+    );
+    const { sql: pageSqlTo, values: pageValsTo } = convertToPositional(
+      qbToPage.getQuery(),
+      qbToPage.getParameters(),
+    );
+
     // Combine for UNION, use positional params
     const unionSql = `
     SELECT * FROM (
-      ${sqlFromPos}
+      ${pageSqlFrom}
       UNION
-      ${sqlToPos}
+      ${pageSqlTo}
     ) AS merged
-    ORDER BY merged.transaction_createdAt DESC
+    ORDER BY merged.transaction_createdAt DESC, merged.transaction_id DESC
     ` + (take !== undefined && skip !== undefined ? ' LIMIT ? OFFSET ?' : '');
 
     const allParams = take !== undefined && skip !== undefined
-      ? [...valsFrom, ...valsTo, take, skip]
-      : [...valsFrom, ...valsTo];
+      ? [...pageValsFrom, ...pageValsTo, take, skip]
+      : [...pageValsFrom, ...pageValsTo];
 
     const countSql = `
     SELECT COUNT(*) as total FROM (
@@ -990,20 +1017,25 @@ export default class TransactionService extends WithManager {
    * @param {TransactionFilterParameters.model} params - the filter parameters
    * @param {PaginationParameters} pagination
    * @param {User.model} user - A user that is involved in all transactions
+   * @param after - Only return transactions that sort after this cursor; the count ignores it
    * @returns {Promise<[BaseTransactionResponse[], number]>} - the transactions without sub transactions and total count
    */
   public async getTransactions(
     params: TransactionFilterParameters, pagination: PaginationParameters = {}, user?: User,
+    after?: FinancialMutationCursor,
   ): Promise<[BaseTransactionResponse[], number]> {
     const { take, skip } = pagination;
 
     if (user) {
-      return this.getUsersTransactionQuery(params, pagination, user);
+      return this.getUsersTransactionQuery(params, pagination, user, after);
     }
 
     const builder = this.buildGetTransactionsQuery(params);
+    const page = after
+      ? TransactionService.applyKeyset(builder.clone(), financialMutationKeyset(this.manager, 'transaction', after))
+      : builder;
     const results = await Promise.all([
-      builder.limit(take).offset(skip).getRawMany(),
+      page.limit(take).offset(skip).getRawMany(),
       builder.getCount(),
     ]);
 

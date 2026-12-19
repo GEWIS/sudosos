@@ -21,7 +21,13 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { DataSource, QueryFailedError } from 'typeorm';
 import Dinero from 'dinero.js';
-import UserService, { AcceptTosResult, parseGetUsersFilters, parseGetFinancialMutationsFilters, asUserResponse } from '../../../src/service/user-service';
+import UserService, {
+  AcceptTosResult, FinancialMutationKind, FinancialMutationsFilterParams, parseGetUsersFilters,
+  parseGetFinancialMutationsFilters, asUserResponse,
+} from '../../../src/service/user-service';
+import {
+  decodeFinancialMutationCursor, encodeFinancialMutationCursor, UnknownFinancialMutationCursorError,
+} from '../../../src/helpers/financial-mutation-cursor';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
@@ -45,11 +51,20 @@ import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
+import WriteOff from '../../../src/entity/transactions/write-off';
+import TransactionService from '../../../src/service/transaction-service';
+import { TransferCategory } from '../../../src/service/transfer-service';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import UserTypeUpdatedWithReset from '../../../src/mailer/messages/user-type-updated-with-reset';
 import UserTypeUpdated from '../../../src/mailer/messages/user-type-updated';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
 import Wrapped from '../../../src/entity/wrapped';
 import WrappedService from '../../../src/service/wrapped-service';
+import { StripeFactory } from '../../../src/service/stripe-service';
+import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import { OpenDepositsError } from '../../../src/errors';
 
 describe('UserService', async (): Promise<void> => {
   let ctx: {
@@ -236,6 +251,27 @@ describe('UserService', async (): Promise<void> => {
 
       expect(filters.fromDate).to.be.undefined;
       expect(filters.tillDate).to.be.undefined;
+      expect(filters.kind).to.be.undefined;
+    });
+
+    it('should parse a single kind', () => {
+      const req = { query: { kind: 'transaction' } } as any as RequestWithToken;
+      expect(parseGetFinancialMutationsFilters(req).kind).to.deep.equal(['transaction']);
+    });
+
+    it('should parse repeated kinds and drop duplicates', () => {
+      const req = { query: { kind: ['fine', 'transaction', 'fine'] } } as any as RequestWithToken;
+      expect(parseGetFinancialMutationsFilters(req).kind).to.deep.equal(['fine', 'transaction']);
+    });
+
+    it('should throw on an unknown kind', () => {
+      const req = { query: { kind: ['transaction', 'purchase'] } } as any as RequestWithToken;
+      expect(() => parseGetFinancialMutationsFilters(req)).to.throw("Invalid kind 'purchase'");
+    });
+
+    it('should throw on an empty kind', () => {
+      const req = { query: { kind: '' } } as any as RequestWithToken;
+      expect(() => parseGetFinancialMutationsFilters(req)).to.throw('Invalid kind');
     });
   });
 
@@ -557,6 +593,123 @@ describe('UserService', async (): Promise<void> => {
 
       expect(records.length).to.equal(0);
     });
+
+    describe('search by GEWIS member ID', () => {
+      let memberA: User;
+      let memberB: User;
+      let memberNonPrefix: User;
+      let localNoMemberId: User;
+
+      beforeAll(async () => {
+        memberA = await User.save(Object.assign(new User(), {
+          firstName: 'MemberIdAlpha',
+          lastName: 'TestOne',
+          email: 'alpha.memberid@example.test',
+          type: UserType.MEMBER,
+          active: true,
+          deleted: false,
+        }));
+        await MemberUser.save(Object.assign(new MemberUser(), {
+          userId: memberA.id,
+          user: memberA,
+          memberId: 4201,
+        }));
+
+        memberB = await User.save(Object.assign(new User(), {
+          firstName: 'MemberIdBeta',
+          lastName: 'TestTwo',
+          email: 'beta.memberid@example.test',
+          type: UserType.MEMBER,
+          active: true,
+          deleted: false,
+        }));
+        await MemberUser.save(Object.assign(new MemberUser(), {
+          userId: memberB.id,
+          user: memberB,
+          memberId: 4209,
+        }));
+
+        memberNonPrefix = await User.save(Object.assign(new User(), {
+          firstName: 'MemberIdGamma',
+          lastName: 'TestThree',
+          email: 'gamma.memberid@example.test',
+          type: UserType.MEMBER,
+          active: true,
+          deleted: false,
+        }));
+        await MemberUser.save(Object.assign(new MemberUser(), {
+          userId: memberNonPrefix.id,
+          user: memberNonPrefix,
+          memberId: 14201,
+        }));
+
+        localNoMemberId = await User.save(Object.assign(new User(), {
+          firstName: 'LocalNoMember',
+          lastName: 'TestFour',
+          email: 'local.nomemberid@example.test',
+          type: UserType.LOCAL_USER,
+          active: true,
+          deleted: false,
+        }));
+      });
+
+      afterAll(async () => {
+        await MemberUser.delete([memberA.id, memberB.id, memberNonPrefix.id]);
+        await User.delete([memberA.id, memberB.id, memberNonPrefix.id, localNoMemberId.id]);
+      });
+
+      it('should find a member by exact numeric GEWIS ID', async () => {
+        const [records] = await UserService.getUsers({ search: '4201' }, { take: 100 });
+        const ids = records.map((u) => u.id);
+
+        expect(ids).to.include(memberA.id);
+        expect(ids).to.not.include(memberB.id);
+        expect(ids).to.not.include(memberNonPrefix.id);
+        expect(ids).to.not.include(localNoMemberId.id);
+      });
+
+      it('should find a member by lowercase and uppercase m-number', async () => {
+        const [lowerRecords] = await UserService.getUsers({ search: 'm4201' }, { take: 100 });
+        const lowerIds = lowerRecords.map((u) => u.id);
+        expect(lowerIds).to.include(memberA.id);
+        expect(lowerIds).to.not.include(memberB.id);
+        expect(lowerIds).to.not.include(memberNonPrefix.id);
+        expect(lowerIds).to.not.include(localNoMemberId.id);
+
+        const [upperRecords] = await UserService.getUsers({ search: 'M4201' }, { take: 100 });
+        const upperIds = upperRecords.map((u) => u.id);
+        expect(upperIds).to.include(memberA.id);
+        expect(upperIds).to.not.include(memberB.id);
+        expect(upperIds).to.not.include(memberNonPrefix.id);
+        expect(upperIds).to.not.include(localNoMemberId.id);
+      });
+
+      it('should find members by numeric or m-prefixed GEWIS ID prefix and exclude non-matches', async () => {
+        const [numericPrefix] = await UserService.getUsers({ search: '420' }, { take: 100 });
+        const numericIds = numericPrefix.map((u) => u.id);
+        expect(numericIds).to.include(memberA.id);
+        expect(numericIds).to.include(memberB.id);
+        expect(numericIds).to.not.include(memberNonPrefix.id);
+        expect(numericIds).to.not.include(localNoMemberId.id);
+
+        const [mPrefix] = await UserService.getUsers({ search: 'm42' }, { take: 100 });
+        const mPrefixIds = mPrefix.map((u) => u.id);
+        expect(mPrefixIds).to.include(memberA.id);
+        expect(mPrefixIds).to.include(memberB.id);
+        expect(mPrefixIds).to.not.include(memberNonPrefix.id);
+        expect(mPrefixIds).to.not.include(localNoMemberId.id);
+      });
+
+      it('should trim surrounding whitespace when matching member ID', async () => {
+        const [records] = await UserService.getUsers({ search: '  m4201  ' }, { take: 100 });
+        expect(records.map((u) => u.id)).to.include(memberA.id);
+      });
+
+      it('should not match member ID for non-m-number alphanumeric queries', async () => {
+        const [records] = await UserService.getUsers({ search: 'm4201x' }, { take: 100 });
+        expect(records.map((u) => u.id)).to.not.include(memberA.id);
+      });
+    });
   });
 
   describe('getSingleUser', () => {
@@ -572,6 +725,29 @@ describe('UserService', async (): Promise<void> => {
       const result = await UserService.getSingleUser(999999);
 
       expect(result).to.be.undefined;
+    });
+
+    it('should exclude soft-deleted users by default and include them when allowDeleted is true', async () => {
+      const deletedUser = await User.save(Object.assign(new User(), {
+        firstName: 'Deleted',
+        lastName: 'SingleUser',
+        type: UserType.MEMBER,
+        deleted: true,
+        active: false,
+        canGoIntoDebt: false,
+      } as User));
+
+      try {
+        const defaultResult = await UserService.getSingleUser(deletedUser.id);
+        expect(defaultResult).to.be.undefined;
+
+        const allowedResult = await UserService.getSingleUser(deletedUser.id, { allowDeleted: true });
+        expect(allowedResult).to.not.be.undefined;
+        expect(allowedResult.id).to.equal(deletedUser.id);
+        expect(allowedResult.deleted).to.be.true;
+      } finally {
+        await User.delete(deletedUser.id);
+      }
     });
   });
 
@@ -758,6 +934,163 @@ describe('UserService', async (): Promise<void> => {
     it('should return undefined for non-existent user', async () => {
       const result = await UserService.closeUser(999999);
       expect(result).to.be.undefined;
+    });
+
+    describe('with Stripe deposits', () => {
+      let depositCount = 0;
+      let stripe: { paymentIntents: { retrieve: sinon.SinonStub, cancel: sinon.SinonStub } };
+
+      const createUserWithoutBalance = () => User.save({
+        firstName: 'Deposit', lastName: 'Closure', type: UserType.MEMBER, active: true,
+      } as User);
+
+      const createDeposit = async (to: User, states: StripePaymentIntentState[] = [], credited = false) => {
+        depositCount += 1;
+        const stripePaymentIntent = await StripePaymentIntent.save({
+          stripeId: `pi_closure_${depositCount}`, amount: DineroTransformer.Instance.from(1000),
+        });
+        for (const state of states) {
+          // eslint-disable-next-line no-await-in-loop
+          await StripePaymentIntentStatus.save({ stripePaymentIntent, state });
+        }
+        const transfer = credited ? await Transfer.save({
+          toId: to.id, amountInclVat: DineroTransformer.Instance.from(1000), description: stripePaymentIntent.stripeId,
+        } as Transfer) : undefined;
+        return StripeDeposit.save({ stripePaymentIntent, to, transfer });
+      };
+
+      beforeEach(() => {
+        stripe = { paymentIntents: { retrieve: sinon.stub(), cancel: sinon.stub().resolves({ status: 'canceled' }) } };
+        sinon.stub(StripeFactory, 'create').returns(stripe as any);
+        sinon.stub(BalanceService.prototype, 'getBalance')
+          .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
+      });
+
+      it('should cancel an unpaid deposit at Stripe and delete the user', async () => {
+        const user = await createUserWithoutBalance();
+        const deposit = await createDeposit(user, [StripePaymentIntentState.CREATED]);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_payment_method' });
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+        expect(stripe.paymentIntents.cancel).to.have.been.calledOnceWith(deposit.stripePaymentIntent.stripeId);
+        const intent = await StripePaymentIntent.findOne({ where: { id: deposit.stripePaymentIntent.id } });
+        expect(intent.cancelledWithAPI).to.be.true;
+      });
+
+      it('should delete the user when Stripe already cancelled the deposit', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user);
+        stripe.paymentIntents.retrieve.resolves({ status: 'canceled' });
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+        expect(stripe.paymentIntents.cancel).to.not.have.been.called;
+      });
+
+      it.each(['processing', 'succeeded', 'requires_capture'])(
+        'should refuse to delete the user while a deposit is %s', async (status) => {
+          const user = await createUserWithoutBalance();
+          const deposit = await createDeposit(user, [StripePaymentIntentState.PROCESSING]);
+          stripe.paymentIntents.retrieve.resolves({ status });
+
+          const error = await UserService.closeUser(user.id, true).catch((e) => e);
+
+          expect(error).to.be.instanceOf(OpenDepositsError);
+          expect(error.depositIds).to.deep.equal([deposit.id]);
+          expect(stripe.paymentIntents.cancel).to.not.have.been.called;
+          expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+        },
+      );
+
+      it('should refuse to delete the user when the payer starts paying before the cancel', async () => {
+        const user = await createUserWithoutBalance();
+        const deposit = await createDeposit(user);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_action' });
+        stripe.paymentIntents.cancel.rejects(Object.assign(new Error('unexpected state'), { code: 'payment_intent_unexpected_state' }));
+
+        const error = await UserService.closeUser(user.id, true).catch((e) => e);
+
+        expect(error).to.be.instanceOf(OpenDepositsError);
+        expect(error.depositIds).to.deep.equal([deposit.id]);
+        expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+      });
+
+      it('should rethrow other Stripe errors without deleting the user', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_payment_method' });
+        stripe.paymentIntents.cancel.rejects(new Error('Stripe is down'));
+
+        await expect(UserService.closeUser(user.id, true)).to.be.rejectedWith('Stripe is down');
+        expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+      });
+
+      it('should also cancel a locally failed deposit because Stripe leaves it payable', async () => {
+        const user = await createUserWithoutBalance();
+        const deposit = await createDeposit(user, [StripePaymentIntentState.PROCESSING, StripePaymentIntentState.FAILED]);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_payment_method' });
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+        expect(stripe.paymentIntents.cancel).to.have.been.calledOnceWith(deposit.stripePaymentIntent.stripeId);
+      });
+
+      it('should not cancel earlier deposits when another open deposit is already payable', async () => {
+        const user = await createUserWithoutBalance();
+        const unpaid = await createDeposit(user, [StripePaymentIntentState.CREATED]);
+        const paid = await createDeposit(user, [StripePaymentIntentState.SUCCEEDED], false);
+        stripe.paymentIntents.retrieve.withArgs(unpaid.stripePaymentIntent.stripeId)
+          .resolves({ status: 'requires_payment_method' });
+        stripe.paymentIntents.retrieve.withArgs(paid.stripePaymentIntent.stripeId)
+          .resolves({ status: 'succeeded' });
+
+        const error = await UserService.closeUser(user.id, true).catch((e) => e);
+
+        expect(error).to.be.instanceOf(OpenDepositsError);
+        expect(error.depositIds).to.deep.equal([paid.id]);
+        expect(stripe.paymentIntents.cancel).to.not.have.been.called;
+        expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+      });
+
+      it('should succeed when cancel reports the intent was already canceled concurrently', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_action' });
+        stripe.paymentIntents.cancel.rejects(Object.assign(new Error('already canceled'), {
+          code: 'payment_intent_unexpected_state',
+          payment_intent: { status: 'canceled' },
+        }));
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+      });
+
+      it('should ignore cancelled and credited deposits without calling Stripe', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user, [StripePaymentIntentState.CANCELLED]);
+        await createDeposit(user, [StripePaymentIntentState.SUCCEEDED], true);
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+        expect(StripeFactory.create).to.not.have.been.called;
+      });
+
+      it('should leave deposits alone when only deactivating the user', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user, [StripePaymentIntentState.PROCESSING]);
+
+        const result = await UserService.closeUser(user.id, false);
+
+        expect(result.active).to.be.false;
+        expect(result.deleted).to.be.false;
+        expect(StripeFactory.create).to.not.have.been.called;
+      });
     });
   });
 
@@ -974,6 +1307,22 @@ describe('UserService', async (): Promise<void> => {
       }
     });
 
+    it('should return stable pages when mutations share a creation date', async () => {
+      const user = ctx.users[0];
+      const key = (r: { type: string, mutation: { id: number } }) => `${r.type}:${r.mutation.id}`;
+
+      const all = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+      const createdAts = all.records.map((r) => r.mutation.createdAt);
+      expect(new Set(createdAts).size).to.be.lessThan(createdAts.length);
+
+      for (let take = 1; take <= 5; take += 1) {
+        for (let skip = 0; skip < all.records.length; skip += take) {
+          const page = await UserService.getUserFinancialMutations(user, {}, { take, skip });
+          expect(page.records.map(key)).to.deep.equal(all.records.slice(skip, skip + take).map(key));
+        }
+      }
+    });
+
     it('should filter by date range', async () => {
       const user = ctx.users[0];
       const fromDate = new Date('2022-01-01');
@@ -989,6 +1338,276 @@ describe('UserService', async (): Promise<void> => {
         const createdAt = new Date(record.mutation.createdAt);
         expect(createdAt.getTime()).to.be.greaterThanOrEqual(fromDate.getTime());
         expect(createdAt.getTime()).to.be.lessThanOrEqual(tillDate.getTime());
+      });
+    });
+
+    describe('kind filter', () => {
+      let kindUser: User;
+
+      beforeAll(async () => {
+        kindUser = await User.save(Object.assign(new User(), {
+          firstName: 'Kind',
+          lastName: 'Filter',
+          type: UserType.MEMBER,
+          active: true,
+        } as User));
+        const amount = DineroTransformer.Instance.from(100);
+        const save = (fromId: number | null, toId: number | null) => Transfer.save(Object.assign(new Transfer(), {
+          fromId, toId, amountInclVat: amount, description: 'kind filter test',
+        }));
+
+        await save(null, kindUser.id);
+        await save(null, kindUser.id);
+        await save(kindUser.id, null);
+        await save(kindUser.id, ctx.users[1].id);
+        const writeOffTransfer = await save(null, kindUser.id);
+        await WriteOff.save(Object.assign(new WriteOff(), { to: kindUser, amount, transfer: writeOffTransfer }));
+      });
+
+      const get = (user: User, kind: FinancialMutationKind[], take = 100, skip = 0) => UserService
+        .getUserFinancialMutations(user, { kind }, { take, skip });
+
+      it('should only return transactions for kind transaction', async () => {
+        const user = ctx.users[0];
+        const [, expectedCount] = await new TransactionService().getTransactions({}, {}, user);
+        expect(expectedCount).to.be.greaterThan(0);
+
+        const result = await get(user, ['transaction'], 1000);
+        expect(result._pagination.count).to.equal(expectedCount);
+        expect(result.records).to.have.lengthOf(expectedCount);
+        result.records.forEach((r) => expect(r.type).to.equal('transaction'));
+
+        expect((await get(kindUser, ['transaction']))._pagination.count).to.equal(0);
+      });
+
+      it('should return every transfer for kind transfer', async () => {
+        const result = await get(kindUser, ['transfer']);
+        expect(result._pagination.count).to.equal(5);
+        expect(result.records).to.have.lengthOf(5);
+        result.records.forEach((r) => expect(r.type).to.equal('transfer'));
+      });
+
+      it('should return all mutations for kinds transaction and transfer', async () => {
+        const user = ctx.users[0];
+        const all = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+        const both = await get(user, ['transaction', 'transfer'], 1000);
+        expect(both._pagination.count).to.equal(all._pagination.count);
+      });
+
+      it('should filter on a single transfer category', async () => {
+        const result = await get(kindUser, [TransferCategory.MANUAL_CREATION]);
+        expect(result._pagination.count).to.equal(2);
+        expect(result.records).to.have.lengthOf(2);
+        result.records.forEach((r) => {
+          expect(r.type).to.equal('transfer');
+          expect((r.mutation as any).from).to.be.undefined;
+          expect((r.mutation as any).writeOff).to.be.null;
+        });
+
+        const writeOffs = await get(kindUser, [TransferCategory.WRITE_OFF]);
+        expect(writeOffs._pagination.count).to.equal(1);
+        expect((writeOffs.records[0].mutation as any).writeOff).to.not.be.null;
+      });
+
+      it('should combine several transfer categories', async () => {
+        const result = await get(kindUser, [TransferCategory.MANUAL_CREATION, TransferCategory.WRITE_OFF]);
+        expect(result._pagination.count).to.equal(3);
+        expect(result.records).to.have.lengthOf(3);
+
+        // The uncategorised user-to-user transfer matches no category, only kind 'transfer'.
+        const categories = await get(kindUser, [
+          TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION, TransferCategory.WRITE_OFF,
+        ]);
+        expect(categories._pagination.count).to.equal(4);
+      });
+
+      it('should combine transactions with a transfer category', async () => {
+        const user = ctx.users[0];
+        const transactions = await get(user, ['transaction'], 1000);
+        const manual = await get(user, [TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION], 1000);
+        const combined = await get(user, ['transaction', TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION], 1000);
+        expect(combined._pagination.count).to.equal(transactions._pagination.count + manual._pagination.count);
+        expect(combined.records).to.have.lengthOf(combined._pagination.count);
+      });
+
+      it('should paginate within the filtered result and count only filtered mutations', async () => {
+        const kind: FinancialMutationKind[] = [TransferCategory.MANUAL_CREATION, TransferCategory.WRITE_OFF];
+        const all = await get(kindUser, kind);
+        const page = await get(kindUser, kind, 2, 1);
+        expect(page._pagination.count).to.equal(3);
+        expect(page._pagination.take).to.equal(2);
+        expect(page._pagination.skip).to.equal(1);
+        expect(page.records.map((r) => r.mutation.id)).to.deep.equal(all.records.slice(1, 3).map((r) => r.mutation.id));
+
+        const user = ctx.users[0];
+        const allTransactions = await get(user, ['transaction'], 1000);
+        const transactionPage = await get(user, ['transaction'], 3, 2);
+        expect(transactionPage._pagination.count).to.equal(allTransactions._pagination.count);
+        expect(transactionPage.records.map((r) => r.mutation.id))
+          .to.deep.equal(allTransactions.records.slice(2, 5).map((r) => r.mutation.id));
+      });
+    });
+
+    describe('cursor pagination', () => {
+      const key = (r: { type: string, mutation: { id: number } }) => `${r.type}:${r.mutation.id}`;
+
+      const walk = async (user: User, take: number, filters: FinancialMutationsFilterParams = {}) => {
+        const keys: string[] = [];
+        let cursor: string | null = null;
+        do {
+          const after = cursor === null ? undefined : decodeFinancialMutationCursor(cursor);
+          const page = await UserService.getUserFinancialMutations(user, filters, { take, skip: 0 }, after);
+          expect(page.records.length).to.be.at.most(take);
+          keys.push(...page.records.map(key));
+          cursor = page._pagination.nextCursor;
+          expect(keys.length).to.be.at.most(10000);
+        } while (cursor !== null);
+        return keys;
+      };
+
+      const setCreatedAt = async (entity: typeof Transfer | typeof Transaction, id: number, createdAt: string) => {
+        const { manager } = Transfer.getRepository();
+        const { driver } = manager.connection;
+        const table = driver.escape(manager.connection.getMetadata(entity).tableName);
+        await manager.query(
+          `UPDATE ${table} SET ${driver.escape('createdAt')} = ? WHERE ${driver.escape('id')} = ?`,
+          [createdAt, id],
+        );
+      };
+
+      it.each([
+        { filters: {} },
+        { filters: { kind: ['transfer'] } },
+        { filters: { kind: ['transaction', TransferCategory.MANUAL_CREATION] } },
+      ] as { filters: FinancialMutationsFilterParams }[])('should return every mutation once when following cursors ($filters)', async ({ filters }) => {
+        const user = ctx.users[0];
+        const all = await UserService.getUserFinancialMutations(user, filters, { take: 1000, skip: 0 });
+        expect(all.records.length).to.be.greaterThan(1);
+
+        for (let take = 1; take <= 5; take += 1) {
+          expect(await walk(user, take, filters)).to.deep.equal(all.records.map(key));
+        }
+      });
+
+      it('should only return a next cursor when more mutations follow', async () => {
+        const user = ctx.users[0];
+        const { count } = (await UserService.getUserFinancialMutations(user, {}, { take: 0, skip: 0 }))._pagination;
+
+        const lastPage = await UserService.getUserFinancialMutations(user, {}, { take: count, skip: 0 });
+        expect(lastPage._pagination.nextCursor).to.be.null;
+
+        const page = await UserService.getUserFinancialMutations(user, {}, { take: count - 1, skip: 0 });
+        const last = page.records[count - 2];
+        expect(page._pagination.nextCursor)
+          .to.equal(encodeFinancialMutationCursor({ type: last.type, id: last.mutation.id }));
+
+        const rest = await UserService.getUserFinancialMutations(
+          user, {}, { take: 10, skip: 0 }, decodeFinancialMutationCursor(page._pagination.nextCursor),
+        );
+        expect(rest.records).to.have.lengthOf(1);
+        expect(rest._pagination.count).to.equal(count);
+        expect(rest._pagination.nextCursor).to.be.null;
+      });
+
+      it('should not shift the next page when a mutation is inserted', async () => {
+        const user = ctx.users[0];
+        const before = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+        const first = await UserService.getUserFinancialMutations(user, {}, { take: 3, skip: 0 });
+
+        const inserted = await Transfer.save(Object.assign(new Transfer(), {
+          fromId: null, toId: user.id, amountInclVat: DineroTransformer.Instance.from(100), description: 'cursor test',
+        }));
+        try {
+          const next = await UserService.getUserFinancialMutations(
+            user, {}, { take: 3, skip: 0 }, decodeFinancialMutationCursor(first._pagination.nextCursor),
+          );
+          expect(next.records.map(key)).to.deep.equal(before.records.slice(3, 6).map(key));
+          expect(next._pagination.count).to.equal(before._pagination.count + 1);
+        } finally {
+          await Transfer.delete(inserted.id);
+        }
+      });
+
+      it('should order mutations created within the same millisecond by their full precision', async () => {
+        const user = await User.save(Object.assign(new User(), {
+          firstName: 'Cursor', lastName: 'Precision', type: UserType.MEMBER, active: true,
+        } as User));
+        const amount = DineroTransformer.Instance.from(100);
+        const newTransfer = () => Transfer.save(Object.assign(new Transfer(), {
+          fromId: null, toId: user.id, amountInclVat: amount, description: 'precision test',
+        }));
+        const latest = await newTransfer();
+        const oldest = await newTransfer();
+        const middle = await Transaction.save(Object.assign(new Transaction(), {
+          from: user, createdBy: user, pointOfSale: ctx.transactions[0].pointOfSale, subTransactions: [],
+        }));
+        // Same millisecond, so a JavaScript Date cannot tell these apart.
+        await setCreatedAt(Transfer, latest.id, '2020-01-01 00:00:00.123800');
+        await setCreatedAt(Transaction, middle.id, '2020-01-01 00:00:00.123600');
+        await setCreatedAt(Transfer, oldest.id, '2020-01-01 00:00:00.123400');
+        const expected = [`transfer:${latest.id}`, `transaction:${middle.id}`, `transfer:${oldest.id}`];
+
+        const all = await UserService.getUserFinancialMutations(user, {}, { take: 10, skip: 0 });
+        expect(all.records.map(key)).to.deep.equal(expected);
+        expect(await walk(user, 1)).to.deep.equal(expected);
+        expect(await walk(user, 2)).to.deep.equal(expected);
+      });
+
+      it('should break exact equal-timestamp ties across transfers and transactions without skipping or duplicating', async () => {
+        const user = await User.save(Object.assign(new User(), {
+          firstName: 'Cursor', lastName: 'Tie', type: UserType.MEMBER, active: true,
+        } as User));
+        const amount = DineroTransformer.Instance.from(100);
+        const newTransfer = () => Transfer.save(Object.assign(new Transfer(), {
+          fromId: null, toId: user.id, amountInclVat: amount, description: 'tie test',
+        }));
+        const newTx = () => Transaction.save(Object.assign(new Transaction(), {
+          from: user, createdBy: user, pointOfSale: ctx.transactions[0].pointOfSale, subTransactions: [],
+        }));
+        const t1 = await newTransfer();
+        const t2 = await newTransfer();
+        const x1 = await newTx();
+        const x2 = await newTx();
+        const sameTime = '2020-02-02 00:00:00.500000';
+        await setCreatedAt(Transfer, t1.id, sameTime);
+        await setCreatedAt(Transfer, t2.id, sameTime);
+        await setCreatedAt(Transaction, x1.id, sameTime);
+        await setCreatedAt(Transaction, x2.id, sameTime);
+        const expected = [`transfer:${t2.id}`, `transfer:${t1.id}`, `transaction:${x2.id}`, `transaction:${x1.id}`];
+
+        expect(await walk(user, 1)).to.deep.equal(expected);
+        expect(await walk(user, 2)).to.deep.equal(expected);
+      });
+
+      it('should reject oversized or non-canonical cursors', () => {
+        const huge = Buffer.from('transfer:99999999999999999999').toString('base64url');
+        expect(() => decodeFinancialMutationCursor(huge)).to.throw('Invalid cursor.');
+        const padded = `${encodeFinancialMutationCursor({ type: 'transfer', id: 1 })}==`;
+        expect(() => decodeFinancialMutationCursor(padded)).to.throw('Invalid cursor.');
+      });
+
+      it('should throw for a cursor belonging to another user', async () => {
+        const other = await User.save(Object.assign(new User(), {
+          firstName: 'Other', lastName: 'User', type: UserType.MEMBER, active: true,
+        } as User));
+        const otherTransfer = await Transfer.save(Object.assign(new Transfer(), {
+          fromId: null, toId: other.id, amountInclVat: DineroTransformer.Instance.from(100), description: 'other user',
+        }));
+        const otherTx = await Transaction.save(Object.assign(new Transaction(), {
+          from: other, createdBy: other, pointOfSale: ctx.transactions[0].pointOfSale, subTransactions: [],
+        }));
+        await expect(UserService.getUserFinancialMutations(
+          ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transfer', id: otherTransfer.id },
+        )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
+        await expect(UserService.getUserFinancialMutations(
+          ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transaction', id: otherTx.id },
+        )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
+      });
+
+      it('should throw for a cursor of a mutation that does not exist', async () => {
+        await expect(UserService.getUserFinancialMutations(
+          ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transfer', id: 999999 },
+        )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
       });
     });
   });

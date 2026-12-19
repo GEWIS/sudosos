@@ -43,6 +43,7 @@ export const useUserStore = defineStore('user', {
           take: -1,
           skip: -1,
           count: -1,
+          nextCursor: null,
         },
         records: [],
       },

@@ -94,7 +94,8 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
       tosRequired: true,
     });
 
-    const { stripeDeposits } = await new DepositSeeder().seed([localUser, adminUser]);
+    // Only for the admin: open deposits of the local user would count against its balance cap.
+    const { stripeDeposits } = await new DepositSeeder().seed([adminUser]);
 
     // start app
     const app = express();

@@ -178,9 +178,9 @@ test('S5: A local account holder changes their password and signs in with it', a
   await p.expectSetting('Password', 'For signing in with your email');
   await p.openPasswordDialog();
   const dialog = p.dialog('Change password');
-  await expect(dialog.getByLabel('Current password')).toHaveCount(0);
+  await expect(p.passwordField('Current password')).toBeVisible();
   await expect(p.passwordField('New password')).toHaveAccessibleDescription(PASSWORD_RULE);
-  await p.enterPasswords('password');
+  await p.enterPasswords(user.password, 'password');
   await p.submitPassword();
   await expect(p.passwordField('New password')).toHaveAttribute('aria-invalid', 'true');
   await expect(p.passwordField('New password')).toHaveAccessibleDescription(PASSWORD_RULE);
@@ -190,7 +190,11 @@ test('S5: A local account holder changes their password and signs in with it', a
   recorded.stop();
   expect(recorded.requests.filter((request) => request.startsWith('PUT '))).toEqual([]);
 
-  await p.enterPasswords(newPassword);
+  await p.enterPasswords('Wr0ng!Pass1', newPassword);
+  expect((await p.savePassword()).status()).toBe(403);
+  await expect(dialog.getByRole('alert')).toHaveText('Your current password is incorrect.');
+
+  await p.enterPasswords(user.password, newPassword);
   expect((await p.savePassword()).status()).toBe(204);
   await expect(dialog).toHaveCount(0);
   await expect(p.passwordStatus()).toHaveText(PASSWORD_CHANGED);

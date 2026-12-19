@@ -168,7 +168,9 @@ describe('refreshSessionClaims', () => {
       onCall?.();
       return {
         data: response.ok ? fresh : undefined,
-        error: response.ok ? undefined : 'Invalid token supplied.',
+        error: response.ok
+          ? undefined
+          : { code: 'INVALID_TOKEN', message: 'Invalid token supplied.' },
         request: new Request('http://localhost/api/v1/authentication/refreshToken', { headers: options?.headers as HeadersInit }),
         response,
       } as never;

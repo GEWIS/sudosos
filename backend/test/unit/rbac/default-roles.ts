@@ -89,6 +89,12 @@ describe('DefaultRoles', () => {
       expect(seller.permissions.ProductCategory?.get).to.not.have.property('organ');
       expect(seller.permissions).to.not.have.property('PayoutRequest');
     });
+
+    it('should not grant the FinancialOverview permission that no endpoint checks', () => {
+      DefaultRoles.definitions.forEach((definition) => {
+        expect(definition.permissions, `Role "${definition.name}"`).to.not.have.property('FinancialOverview');
+      });
+    });
   });
 
   describe('#synchronize', () => {

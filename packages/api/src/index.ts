@@ -1,5 +1,5 @@
 export {
-  INVALID_TOKEN_MESSAGE,
+  INVALID_TOKEN_CODE,
   onInvalidToken,
   onTokenRotated,
   rejectedToken,

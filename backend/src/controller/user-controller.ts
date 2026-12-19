@@ -40,6 +40,7 @@ import BaseUserRequest, {
   UpdateUserRequest,
 } from './request/user-request';
 import { maxPagination, parseRequestPagination, toResponse } from '../helpers/pagination';
+import { decodeFinancialMutationCursor, UnknownFinancialMutationCursorError } from '../helpers/financial-mutation-cursor';
 import ProductService from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
 import TransactionService, { parseGetTransactionsFilters } from '../service/transaction-service';
@@ -77,6 +78,9 @@ import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import { AuthenticatorStatusResponse } from './response/user-response';
 import UpdateKeyResponse from './response/update-key-response';
+import {
+  AcceptTosErrorResponse, ErrorResponse, OpenDepositsErrorResponse, UpdateLocalErrorResponse,
+} from './response/error-response';
 import { randomBytes } from 'crypto';
 import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
 import AuditService from '../service/audit-service';
@@ -85,7 +89,7 @@ import { AppDataSource } from '../database/database';
 import ReportService, { BuyerReportService, SalesReportService } from '../service/report-service';
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
-import { PdfError } from '../errors';
+import { OpenDepositsError, PdfError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import Role from '../entity/rbac/role';
@@ -505,7 +509,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
-   * @param {string} search.query - Filter based on first name, last name, nickname & email
+   * @param {string} search.query - Filter based on first name, last name, nickname, email & GEWIS member ID
    * @param {boolean} active.query - Filter based if the user is active
    * @param {boolean} ofAge.query - Filter based if the user is 18+
    * @param {boolean} deleted.query - Filter based on whether the user is soft-deleted (defaults to false)
@@ -595,7 +599,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.get_authenticator_status', { id });
 
     try {
-      const exists = await User.exists({ where: { id, deleted: false } });
+      // Include deleted users so admins can audit closed accounts and inspect stale authenticators
+      const exists = await User.exists({ where: { id } });
       if (!exists) {
         res.status(404).json('Unknown user ID.');
         return;
@@ -811,6 +816,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return 204 - Update success
    * @return {string} 400 - Validation Error
+   * @return {UpdateLocalErrorResponse} 403 - Own password change without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)
    * @return {string} 404 - Nonexistent user id
    */
   public async updateUserLocalPassword(req: RequestWithToken, res: Response): Promise<void> {
@@ -833,7 +839,35 @@ export default class UserController extends BaseController {
         return;
       }
 
-      await new AuthenticationService().setUserAuthenticationHash(user,
+      const authService = new AuthenticationService();
+
+      // Users changing their own password must prove they know the current one, so a
+      // stolen session alone cannot take over the account. Admins setting another
+      // user's password are not asked for it.
+      if (req.token.user.id === id) {
+        const existing = await LocalAuthenticator.findOne({
+          where: { userId: id },
+          loadEagerRelations: false,
+        });
+        if (existing) {
+          if (!updateLocalRequest.currentPassword) {
+            res.status(403).json({
+              code: 'CURRENT_PASSWORD_REQUIRED',
+              message: 'The current password is required to change your password.',
+            } satisfies UpdateLocalErrorResponse);
+            return;
+          }
+          if (!(await authService.compareHash(updateLocalRequest.currentPassword, existing.hash))) {
+            res.status(403).json({
+              code: 'INVALID_CURRENT_PASSWORD',
+              message: 'The current password is incorrect.',
+            } satisfies UpdateLocalErrorResponse);
+            return;
+          }
+        }
+      }
+
+      await authService.setUserAuthenticationHash(user,
         updateLocalRequest.password, LocalAuthenticator);
       res.status(204).json();
     } catch (error) {
@@ -915,8 +949,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.get', { id: parameters.id });
 
     try {
-      // Get the user object if it exists
-      const user = await UserService.getSingleUser(asNumber(parameters.id));
+      // Get the user object if it exists (include deleted users so admins can audit closed accounts)
+      const user = await UserService.getSingleUser(asNumber(parameters.id), { allowDeleted: true });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -1089,6 +1123,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return 204 - User successfully deleted
    * @return {string} 400 - Cannot delete yourself, or user has a non-zero balance
+   * @return {OpenDepositsErrorResponse} 409 - A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
    */
   public async deleteUser(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -1115,15 +1150,16 @@ export default class UserController extends BaseController {
         return;
       }
 
-      user.deleted = true;
-      user.active = false;
-      user.canGoIntoDebt = false;
       await AppDataSource.manager.transaction(async (manager) => {
-        await manager.save(user);
+        await UserService.closeUser(id, true, manager);
         await manager.delete(NfcAuthenticator, id);
       });
       res.status(204).json('User deleted');
     } catch (error) {
+      if (error instanceof OpenDepositsError) {
+        res.status(409).json({ code: 'DEPOSIT_PENDING', message: error.message } satisfies OpenDepositsErrorResponse);
+        return;
+      }
       this.logger.error('user.delete.failed', error);
       res.status(500).json('Internal server error.');
     }
@@ -1171,8 +1207,9 @@ export default class UserController extends BaseController {
    * @param {AcceptTosRequest} request.body.required - "Tosrequest body"
    * @security JWT
    * @return 204 - ToS accepted
-   * @return {string} 400 - Given version is not the current TOS version, or this version was already accepted
-   * @return {string} 404 - User not found
+   * @return {AcceptTosErrorResponse} 400 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
+   * @return {ErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
+   * @return {ErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async acceptToS(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.accept_tos');
@@ -1184,13 +1221,22 @@ export default class UserController extends BaseController {
       const result = await UserService.acceptToS(id, body);
       switch (result) {
         case AcceptTosResult.USER_NOT_FOUND:
-          res.status(404).json('User not found.');
+          res.status(404).json({
+            code: 'USER_NOT_FOUND',
+            message: 'User not found.',
+          } satisfies ErrorResponse);
           return;
         case AcceptTosResult.NOT_CURRENT_VERSION:
-          res.status(400).json('Given version is not the current Terms of Service version.');
+          res.status(400).json({
+            code: 'NOT_CURRENT_VERSION',
+            message: 'Given version is not the current Terms of Service version.',
+          } satisfies AcceptTosErrorResponse);
           return;
         case AcceptTosResult.ALREADY_ACCEPTED:
-          res.status(400).json('User already accepted this ToS version.');
+          res.status(400).json({
+            code: 'ALREADY_ACCEPTED',
+            message: 'User already accepted this ToS version.',
+          } satisfies AcceptTosErrorResponse);
           return;
         case AcceptTosResult.SUCCESS:
           res.status(204).json();
@@ -1198,7 +1244,10 @@ export default class UserController extends BaseController {
       }
     } catch (error) {
       this.logger.error('user.accept_tos.failed', error);
-      res.status(500).json('Internal server error.');
+      res.status(500).json({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      } satisfies ErrorResponse);
     }
   }
 
@@ -1218,7 +1267,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      const user = await User.findOne({ where: { id, deleted: false } });
+      // Include deleted users so admins can open closed accounts
+      const user = await User.findOne(UserService.getOptions({ id, allowDeleted: true }));
       if (user == null) {
         res.status(404).json('User not found.');
         return;
@@ -1753,8 +1803,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      // Get the user object if it exists
-      const user = await User.findOne({ where: { id, deleted: false } });
+      // Get the user object if it exists (include deleted users so admins can audit closed accounts)
+      const user = await User.findOne({ where: { id } });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -1779,9 +1829,12 @@ export default class UserController extends BaseController {
    * @param {string} fromDate.query - Start date for selected transactions (inclusive)
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {integer} skip.query - How many transactions should be skipped (for pagination). Prefer `cursor`; cannot be combined with it.
+   * @param {Array<string>} kind.query - enum:transaction,transfer,deposit,payoutRequest,sellerPayout,invoice,creditInvoice,fine,waivedFines,writeOff,inactiveAdministrativeCost,terminalPayment,paymentRequest,manualCreation,manualDeletion - Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+   * @param {string} cursor.query - The `_pagination.nextCursor` of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
    * @security JWT
    * @return {PaginatedFinancialMutationResponse} 200 - The financial mutations of the user
+   * @return {string} 400 - Validation error, such as an unknown kind or cursor.
    * @return {string} 404 - User not found error.
    */
   public async getUsersFinancialMutations(req: RequestWithToken, res: Response): Promise<void> {
@@ -1791,11 +1844,16 @@ export default class UserController extends BaseController {
     let filters;
     let take;
     let skip;
+    let cursor;
     try {
       filters = parseGetFinancialMutationsFilters(req);
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
+      if (req.query.cursor !== undefined) {
+        if (req.query.skip !== undefined) throw new Error('Cannot combine cursor and skip.');
+        cursor = decodeFinancialMutationCursor(req.query.cursor);
+      }
     } catch (e) {
       res.status(400).send(e.message);
       return;
@@ -1811,9 +1869,13 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const mutations = await UserService.getUserFinancialMutations(user, filters, { take, skip });
+      const mutations = await UserService.getUserFinancialMutations(user, filters, { take, skip }, cursor);
       res.status(200).json(mutations);
     } catch (error) {
+      if (error instanceof UnknownFinancialMutationCursorError) {
+        res.status(400).json(error.message);
+        return;
+      }
       this.logger.error('user.get_financial_mutations.failed', error);
       res.status(500).json('Internal server error.');
     }

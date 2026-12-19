@@ -253,7 +253,7 @@ export class ProfileDriver extends WalletSessionDriver {
     return response;
   }
 
-  passwordField(label: 'New password' | 'Repeat new password') {
+  passwordField(label: 'Current password' | 'New password' | 'Repeat new password') {
     return this.dialog('Change password').getByLabel(label, { exact: true });
   }
 
@@ -266,7 +266,8 @@ export class ProfileDriver extends WalletSessionDriver {
     await expect(this.dialog('Change password')).toBeVisible();
   }
 
-  async enterPasswords(password: string, repeat = password) {
+  async enterPasswords(currentPassword: string, password: string, repeat = password) {
+    await this.passwordField('Current password').fill(currentPassword);
     await this.passwordField('New password').fill(password);
     await this.passwordField('Repeat new password').fill(repeat);
   }

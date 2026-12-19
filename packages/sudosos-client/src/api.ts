@@ -26,6 +26,33 @@ import { BASE_PATH, COLLECTION_FORMATS, BaseAPI, RequiredError, operationServerM
 /**
  * 
  * @export
+ * @interface AcceptTosErrorResponse
+ */
+export interface AcceptTosErrorResponse {
+    /**
+     * Reason the ToS acceptance was rejected
+     * @type {string}
+     * @memberof AcceptTosErrorResponse
+     */
+    'code': AcceptTosErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof AcceptTosErrorResponse
+     */
+    'message': string;
+}
+
+export const AcceptTosErrorResponseCodeEnum = {
+    NotCurrentVersion: 'NOT_CURRENT_VERSION',
+    AlreadyAccepted: 'ALREADY_ACCEPTED'
+} as const;
+
+export type AcceptTosErrorResponseCodeEnum = typeof AcceptTosErrorResponseCodeEnum[keyof typeof AcceptTosErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface AcceptTosRequest
  */
 export interface AcceptTosRequest {
@@ -2299,6 +2326,56 @@ export interface DineroObjectResponse {
 /**
  * 
  * @export
+ * @interface ErrorResponse
+ */
+export interface ErrorResponse {
+    /**
+     * Machine-readable error code
+     * @type {string}
+     * @memberof ErrorResponse
+     */
+    'code': string;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ErrorResponse
+     */
+    'message': string;
+}
+/**
+ * 
+ * @export
+ * @interface FinancialMutationPaginationResult
+ */
+export interface FinancialMutationPaginationResult {
+    /**
+     * Number of records queried
+     * @type {number}
+     * @memberof FinancialMutationPaginationResult
+     */
+    'take': number;
+    /**
+     * Number of skipped records
+     * @type {number}
+     * @memberof FinancialMutationPaginationResult
+     */
+    'skip': number;
+    /**
+     * Total number of resulting records
+     * @type {number}
+     * @memberof FinancialMutationPaginationResult
+     */
+    'count': number;
+    /**
+     * Pass as `cursor` to get the next page; null on the last page
+     * @type {string}
+     * @memberof FinancialMutationPaginationResult
+     */
+    'nextCursor': string | null;
+}
+/**
+ * 
+ * @export
  * @interface FinancialMutationResponse
  */
 export interface FinancialMutationResponse {
@@ -2482,6 +2559,12 @@ export interface FineResponse {
      * @memberof FineResponse
      */
     'referenceDate'?: string;
+    /**
+     * 
+     * @type {DineroObjectResponse}
+     * @memberof FineResponse
+     */
+    'referenceBalance'?: DineroObjectResponse;
 }
 /**
  * 
@@ -2556,6 +2639,32 @@ export interface HandoutInactiveAdministrativeCostsRequest {
      */
     'userIds': Array<number>;
 }
+/**
+ * 
+ * @export
+ * @interface IdempotencyKeyErrorResponse
+ */
+export interface IdempotencyKeyErrorResponse {
+    /**
+     * The Idempotency-Key was already used for a request with another body
+     * @type {string}
+     * @memberof IdempotencyKeyErrorResponse
+     */
+    'code': IdempotencyKeyErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof IdempotencyKeyErrorResponse
+     */
+    'message': string;
+}
+
+export const IdempotencyKeyErrorResponseCodeEnum = {
+    IdempotencyKeyReused: 'IDEMPOTENCY_KEY_REUSED'
+} as const;
+
+export type IdempotencyKeyErrorResponseCodeEnum = typeof IdempotencyKeyErrorResponseCodeEnum[keyof typeof IdempotencyKeyErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -3146,6 +3255,32 @@ export interface NotifyDebtRequest {
 /**
  * 
  * @export
+ * @interface OpenDepositsErrorResponse
+ */
+export interface OpenDepositsErrorResponse {
+    /**
+     * A Stripe deposit to the account is processing or paid but not yet credited
+     * @type {string}
+     * @memberof OpenDepositsErrorResponse
+     */
+    'code': OpenDepositsErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof OpenDepositsErrorResponse
+     */
+    'message': string;
+}
+
+export const OpenDepositsErrorResponseCodeEnum = {
+    DepositPending: 'DEPOSIT_PENDING'
+} as const;
+
+export type OpenDepositsErrorResponseCodeEnum = typeof OpenDepositsErrorResponseCodeEnum[keyof typeof OpenDepositsErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface OrganBrandingResponse
  */
 export interface OrganBrandingResponse {
@@ -3363,10 +3498,10 @@ export interface PaginatedContainerWithProductResponse {
 export interface PaginatedFinancialMutationResponse {
     /**
      * 
-     * @type {PaginationResult}
+     * @type {FinancialMutationPaginationResult}
      * @memberof PaginatedFinancialMutationResponse
      */
-    '_pagination': PaginationResult;
+    '_pagination': FinancialMutationPaginationResult;
     /**
      * Returned mutations
      * @type {Array<FinancialMutationResponse>}
@@ -4364,6 +4499,37 @@ export interface QRCodeResponse {
      */
     'expiresAt': string;
 }
+/**
+ * 
+ * @export
+ * @interface QRErrorResponse
+ */
+export interface QRErrorResponse {
+    /**
+     * Reason the QR authentication request was rejected
+     * @type {string}
+     * @memberof QRErrorResponse
+     */
+    'code': QRErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof QRErrorResponse
+     */
+    'message': string;
+}
+
+export const QRErrorResponseCodeEnum = {
+    SessionNotFound: 'SESSION_NOT_FOUND',
+    SessionExpired: 'SESSION_EXPIRED',
+    SessionNotPending: 'SESSION_NOT_PENDING',
+    UserNotFound: 'USER_NOT_FOUND',
+    NotPointOfSale: 'NOT_POINT_OF_SALE',
+    SessionOwnerMismatch: 'SESSION_OWNER_MISMATCH'
+} as const;
+
+export type QRErrorResponseCodeEnum = typeof QRErrorResponseCodeEnum[keyof typeof QRErrorResponseCodeEnum];
+
 /**
  * The point of sale that requested a QR session, shown to the user before confirming.
  * @export
@@ -5497,6 +5663,33 @@ export type ThemeChoiceModeEnum = typeof ThemeChoiceModeEnum[keyof typeof ThemeC
 /**
  * 
  * @export
+ * @interface TokenErrorResponse
+ */
+export interface TokenErrorResponse {
+    /**
+     * Reason the JWT authorization header was rejected
+     * @type {string}
+     * @memberof TokenErrorResponse
+     */
+    'code': TokenErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof TokenErrorResponse
+     */
+    'message': string;
+}
+
+export const TokenErrorResponseCodeEnum = {
+    MissingToken: 'MISSING_TOKEN',
+    InvalidToken: 'INVALID_TOKEN'
+} as const;
+
+export type TokenErrorResponseCodeEnum = typeof TokenErrorResponseCodeEnum[keyof typeof TokenErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface TotalBalanceResponse
  */
 export interface TotalBalanceResponse {
@@ -6329,6 +6522,33 @@ export interface UpdateKeyResponse {
 /**
  * 
  * @export
+ * @interface UpdateLocalErrorResponse
+ */
+export interface UpdateLocalErrorResponse {
+    /**
+     * Reason the local password change was rejected
+     * @type {string}
+     * @memberof UpdateLocalErrorResponse
+     */
+    'code': UpdateLocalErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof UpdateLocalErrorResponse
+     */
+    'message': string;
+}
+
+export const UpdateLocalErrorResponseCodeEnum = {
+    CurrentPasswordRequired: 'CURRENT_PASSWORD_REQUIRED',
+    InvalidCurrentPassword: 'INVALID_CURRENT_PASSWORD'
+} as const;
+
+export type UpdateLocalErrorResponseCodeEnum = typeof UpdateLocalErrorResponseCodeEnum[keyof typeof UpdateLocalErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface UpdateLocalRequest
  */
 export interface UpdateLocalRequest {
@@ -6338,6 +6558,12 @@ export interface UpdateLocalRequest {
      * @memberof UpdateLocalRequest
      */
     'password': string;
+    /**
+     * The current password, required when changing your own existing password
+     * @type {string}
+     * @memberof UpdateLocalRequest
+     */
+    'currentPassword'?: string;
 }
 /**
  * 
@@ -20490,10 +20716,11 @@ export const StripeApiAxiosParamCreator = function (configuration?: Configuratio
          * 
          * @summary Start the stripe deposit flow
          * @param {StripeRequest} stripeRequest The deposit that should be created
+         * @param {string} [idempotencyKey] Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deposit: async (stripeRequest: StripeRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        deposit: async (stripeRequest: StripeRequest, idempotencyKey?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'stripeRequest' is not null or undefined
             assertParamExists('deposit', 'stripeRequest', stripeRequest)
             const localVarPath = `/stripe/deposit`;
@@ -20511,6 +20738,10 @@ export const StripeApiAxiosParamCreator = function (configuration?: Configuratio
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (idempotencyKey != null) {
+                localVarHeaderParameter['Idempotency-Key'] = String(idempotencyKey);
+            }
 
 
     
@@ -20638,11 +20869,12 @@ export const StripeApiFp = function(configuration?: Configuration) {
          * 
          * @summary Start the stripe deposit flow
          * @param {StripeRequest} stripeRequest The deposit that should be created
+         * @param {string} [idempotencyKey] Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deposit(stripeRequest: StripeRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<StripePaymentIntentResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.deposit(stripeRequest, options);
+        async deposit(stripeRequest: StripeRequest, idempotencyKey?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<StripePaymentIntentResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deposit(stripeRequest, idempotencyKey, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['StripeApi.deposit']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -20702,7 +20934,7 @@ export const StripeApiFactory = function (configuration?: Configuration, basePat
          * @throws {RequiredError}
          */
         deposit(requestParameters: StripeApiDepositRequest, options?: RawAxiosRequestConfig): AxiosPromise<StripePaymentIntentResponse> {
-            return localVarFp.deposit(requestParameters.stripeRequest, options).then((request) => request(axios, basePath));
+            return localVarFp.deposit(requestParameters.stripeRequest, requestParameters.idempotencyKey, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -20747,6 +20979,13 @@ export interface StripeApiDepositRequest {
      * @memberof StripeApiDeposit
      */
     readonly stripeRequest: StripeRequest
+
+    /**
+     * Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
+     * @type {string}
+     * @memberof StripeApiDeposit
+     */
+    readonly idempotencyKey?: string
 }
 
 /**
@@ -20779,7 +21018,7 @@ export class StripeApi extends BaseAPI {
      * @memberof StripeApi
      */
     public deposit(requestParameters: StripeApiDepositRequest, options?: RawAxiosRequestConfig) {
-        return StripeApiFp(this.configuration).deposit(requestParameters.stripeRequest, options).then((request) => request(this.axios, this.basePath));
+        return StripeApiFp(this.configuration).deposit(requestParameters.stripeRequest, requestParameters.idempotencyKey, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -24303,7 +24542,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @summary Get a list of all users
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
-         * @param {string} [search] Filter based on first name, last name, nickname &amp; email
+         * @param {string} [search] Filter based on first name, last name, nickname, email &amp; GEWIS member ID
          * @param {boolean} [active] Filter based if the user is active
          * @param {boolean} [ofAge] Filter based if the user is 18+
          * @param {boolean} [deleted] Filter based on whether the user is soft-deleted (defaults to false)
@@ -24800,11 +25039,13 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
-         * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {number} [skip] How many transactions should be skipped (for pagination). Prefer &#x60;cursor&#x60;; cannot be combined with it.
+         * @param {Array<GetUsersFinancialMutationsKindEnum>} [kind] Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+         * @param {string} [cursor] The &#x60;_pagination.nextCursor&#x60; of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersFinancialMutations: async (id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersFinancialMutations: async (id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, kind?: Array<GetUsersFinancialMutationsKindEnum>, cursor?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersFinancialMutations', 'id', id)
             const localVarPath = `/users/{id}/financialmutations`
@@ -24838,6 +25079,14 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
 
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
+            }
+
+            if (kind) {
+                localVarQueryParameter['kind'] = kind;
+            }
+
+            if (cursor !== undefined) {
+                localVarQueryParameter['cursor'] = cursor;
             }
 
 
@@ -26076,7 +26325,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @summary Get a list of all users
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
-         * @param {string} [search] Filter based on first name, last name, nickname &amp; email
+         * @param {string} [search] Filter based on first name, last name, nickname, email &amp; GEWIS member ID
          * @param {boolean} [active] Filter based if the user is active
          * @param {boolean} [ofAge] Filter based if the user is 18+
          * @param {boolean} [deleted] Filter based on whether the user is soft-deleted (defaults to false)
@@ -26236,12 +26485,14 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
-         * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {number} [skip] How many transactions should be skipped (for pagination). Prefer &#x60;cursor&#x60;; cannot be combined with it.
+         * @param {Array<GetUsersFinancialMutationsKindEnum>} [kind] Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+         * @param {string} [cursor] The &#x60;_pagination.nextCursor&#x60; of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersFinancialMutations(id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedFinancialMutationResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersFinancialMutations(id, fromDate, tillDate, take, skip, options);
+        async getUsersFinancialMutations(id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, kind?: Array<GetUsersFinancialMutationsKindEnum>, cursor?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedFinancialMutationResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersFinancialMutations(id, fromDate, tillDate, take, skip, kind, cursor, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersFinancialMutations']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -26790,7 +27041,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @throws {RequiredError}
          */
         getUsersFinancialMutations(requestParameters: UsersApiGetUsersFinancialMutationsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedFinancialMutationResponse> {
-            return localVarFp.getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.kind, requestParameters.cursor, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -27163,7 +27414,7 @@ export interface UsersApiGetAllUsersRequest {
     readonly skip?: number
 
     /**
-     * Filter based on first name, last name, nickname &amp; email
+     * Filter based on first name, last name, nickname, email &amp; GEWIS member ID
      * @type {string}
      * @memberof UsersApiGetAllUsers
      */
@@ -27436,11 +27687,25 @@ export interface UsersApiGetUsersFinancialMutationsRequest {
     readonly take?: number
 
     /**
-     * How many transactions should be skipped (for pagination)
+     * How many transactions should be skipped (for pagination). Prefer &#x60;cursor&#x60;; cannot be combined with it.
      * @type {number}
      * @memberof UsersApiGetUsersFinancialMutations
      */
     readonly skip?: number
+
+    /**
+     * Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+     * @type {Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion'>}
+     * @memberof UsersApiGetUsersFinancialMutations
+     */
+    readonly kind?: Array<GetUsersFinancialMutationsKindEnum>
+
+    /**
+     * The &#x60;_pagination.nextCursor&#x60; of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
+     * @type {string}
+     * @memberof UsersApiGetUsersFinancialMutations
+     */
+    readonly cursor?: string
 }
 
 /**
@@ -28338,7 +28603,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getUsersFinancialMutations(requestParameters: UsersApiGetUsersFinancialMutationsRequest, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.kind, requestParameters.cursor, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -28620,6 +28885,27 @@ export const GetAllUsersTypeEnum = {
     Integration: 'INTEGRATION'
 } as const;
 export type GetAllUsersTypeEnum = typeof GetAllUsersTypeEnum[keyof typeof GetAllUsersTypeEnum];
+/**
+ * @export
+ */
+export const GetUsersFinancialMutationsKindEnum = {
+    Transaction: 'transaction',
+    Transfer: 'transfer',
+    Deposit: 'deposit',
+    PayoutRequest: 'payoutRequest',
+    SellerPayout: 'sellerPayout',
+    Invoice: 'invoice',
+    CreditInvoice: 'creditInvoice',
+    Fine: 'fine',
+    WaivedFines: 'waivedFines',
+    WriteOff: 'writeOff',
+    InactiveAdministrativeCost: 'inactiveAdministrativeCost',
+    TerminalPayment: 'terminalPayment',
+    PaymentRequest: 'paymentRequest',
+    ManualCreation: 'manualCreation',
+    ManualDeletion: 'manualDeletion'
+} as const;
+export type GetUsersFinancialMutationsKindEnum = typeof GetUsersFinancialMutationsKindEnum[keyof typeof GetUsersFinancialMutationsKindEnum];
 /**
  * @export
  */

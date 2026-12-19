@@ -25,7 +25,9 @@
  */
 
 import dinero, { Dinero } from 'dinero.js';
-import { EntityManager, FindManyOptions, FindOptionsWhere, Raw, SelectQueryBuilder } from 'typeorm';
+import {
+  And, EntityManager, Equal, FindManyOptions, FindOperator, FindOptionsWhere, LessThan, Raw, SelectQueryBuilder,
+} from 'typeorm';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Transfer from '../entity/transactions/transfer';
 import { TransferResponse } from '../controller/response/transfer-response';
@@ -48,6 +50,9 @@ import WithManager from '../database/with-manager';
 import BalanceService from './balance-service';
 import PaymentRequestService from './payment-request-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
+import {
+  FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
+} from '../helpers/financial-mutation-cursor';
 
 export interface TransferFilterParameters {
   id?: number;
@@ -55,7 +60,7 @@ export interface TransferFilterParameters {
   toId?: number
   fromDate?: Date,
   tillDate?: Date,
-  category?: TransferCategory,
+  category?: TransferCategory | TransferCategory[],
 }
 
 export enum TransferCategory {
@@ -215,9 +220,10 @@ export default class TransferService extends WithManager {
    * @param filters - Parameters to query the transfers with
    * @param pagination
    * @param user
+   * @param after - Only return transfers that sort after this cursor; the count ignores it
    */
   public async getTransfers(filters: TransferFilterParameters = {},
-    pagination: PaginationParameters = {}, user?: User)
+    pagination: PaginationParameters = {}, user?: User, after?: FinancialMutationCursor)
     : Promise<[Transfer[], number]> {
     const { take, skip } = pagination;
 
@@ -257,8 +263,14 @@ export default class TransferService extends WithManager {
       };
     }
     if (filters.category !== undefined) {
-      const subQuery = this.buildCategorySubQuery(filters.category).getQuery();
-      whereClause = { ...whereClause, id: Raw(alias => `${alias} IN (${subQuery})`) };
+      const categories = Array.isArray(filters.category) ? filters.category : [filters.category];
+      const subQueries = categories.map((c) => this.buildCategorySubQuery(c).getQuery());
+      whereClause = {
+        ...whereClause,
+        id: Raw(alias => (subQueries.length === 0
+          ? '1 = 0'
+          : `(${subQueries.map((q) => `${alias} IN (${q})`).join(' OR ')})`)),
+      };
     }
 
     let whereOptions: any = [];
@@ -277,7 +289,9 @@ export default class TransferService extends WithManager {
     }
 
     const options: FindManyOptions<Transfer> = {
-      where: whereOptions,
+      where: after
+        ? TransferService.applyKeyset(whereOptions, financialMutationKeyset(this.manager, 'transfer', after))
+        : whereOptions,
       relations: {
         from: true, to: true, vat: true, writeOff: true,
         invoice: { invoiceStatus: true, transfer: true },
@@ -293,13 +307,35 @@ export default class TransferService extends WithManager {
       },
       take,
       skip,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
     };
 
     return Promise.all([
       this.manager.find(Transfer, options),
-      this.manager.count(Transfer, options),
+      this.manager.count(Transfer, { ...options, where: whereOptions }),
     ]);
+  }
+
+  private static applyKeyset(
+    where: FindOptionsWhere<Transfer> | FindOptionsWhere<Transfer>[],
+    { createdAtSql, params, tie }: FinancialMutationKeyset,
+  ): FindOptionsWhere<Transfer>[] {
+    const createdAt = (op: string) => Raw((alias) => `${alias} ${op} (${createdAtSql})`, params);
+    let keysets: { createdAt: FindOperator<Date>, id?: FindOperator<number> }[];
+    if (tie === 'all') keysets = [{ createdAt: createdAt('<=') }];
+    else if (tie === 'none') keysets = [{ createdAt: createdAt('<') }];
+    else keysets = [{ createdAt: createdAt('<') }, { createdAt: createdAt('='), id: LessThan(tie) }];
+
+    const and = <T>(existing: T | FindOperator<T> | undefined, extra: FindOperator<T>) => {
+      if (existing === undefined) return extra;
+      return And(existing instanceof FindOperator ? existing : Equal(existing), extra);
+    };
+
+    return (Array.isArray(where) ? where : [where]).flatMap((branch) => keysets.map((keyset) => ({
+      ...branch,
+      createdAt: and(branch.createdAt as Date | FindOperator<Date>, keyset.createdAt),
+      ...(keyset.id ? { id: and(branch.id as number | FindOperator<number>, keyset.id) } : {}),
+    })));
   }
 
   private static readonly CATEGORY_RELATION_MAP: Partial<Record<TransferCategory, string>> = {

@@ -40,6 +40,8 @@ import WriteOffPdfService from '../service/pdf/write-off-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
+import { OpenDepositsError } from '../errors';
+import { OpenDepositsErrorResponse } from './response/error-response';
 
 /**
  * Controller for the `/writeoffs` endpoints in the {@link write-offs | write-offs}
@@ -165,6 +167,7 @@ export default class WriteOffController extends BaseController {
    * @security JWT
    * @return {WriteOffResponse} 200 - The created write off.
    * @return {string} 400 - Validation error
+   * @return {OpenDepositsErrorResponse} 409 - A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
    * @return {string} 500 - Internal server error.
    */
   public async createWriteOff(req: RequestWithToken, res: Response): Promise<void> {
@@ -197,6 +200,10 @@ export default class WriteOffController extends BaseController {
 
       res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {
+      if (error instanceof OpenDepositsError) {
+        res.status(409).json({ code: 'DEPOSIT_PENDING', message: error.message } satisfies OpenDepositsErrorResponse);
+        return;
+      }
       this.logger.error('write_off.create.failed', error);
       res.status(500).json('Internal server error.');
     }

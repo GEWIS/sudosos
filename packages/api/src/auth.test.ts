@@ -350,9 +350,14 @@ describe('invalid token events', () => {
 
   it('rejects the sent token on the token middleware 403 only', () => {
     const base = { sentToken: 'sent', storedToken: stored('sent', 3600) };
-    expect(rejectedToken({ ...base, status: 403, body: 'Invalid token supplied.' })).toBe('sent');
+    const invalidTokenBody = JSON.stringify({
+      code: 'INVALID_TOKEN',
+      message: 'Invalid token supplied.',
+    });
+    expect(rejectedToken({ ...base, status: 403, body: invalidTokenBody })).toBe('sent');
     expect(rejectedToken({ ...base, status: 403, body: '{"message":"Forbidden"}' })).toBeNull();
-    expect(rejectedToken({ ...base, status: 500, body: 'Invalid token supplied.' })).toBeNull();
+    expect(rejectedToken({ ...base, status: 403, body: 'Invalid token supplied.' })).toBeNull();
+    expect(rejectedToken({ ...base, status: 500, body: invalidTokenBody })).toBeNull();
   });
 
   it('rejects the stored token on a 401 once it has expired', () => {
@@ -490,6 +495,41 @@ describe('session hydration and corrupt storage recovery', () => {
     expect(session.setSession).toHaveBeenCalledExactlyOnceWith(fresh);
   });
 
+  it('handles structured ALREADY_ACCEPTED and NOT_CURRENT_VERSION codes from acceptTos', async () => {
+    installMemoryStorage();
+    configureApiClient({ baseUrl: 'http://localhost/api/v1' });
+    const token = makeFakeJwt({ user: { id: 7 }, acceptedToS: 'NOT_ACCEPTED', exp: exp() });
+    setTokenInStorage(token);
+    const session = { ...sessionFromToken(token), setSession: vi.fn(sessionFromAuthResponse) };
+    const body = { version: '1.0', extensiveDataProcessing: false };
+    const fresh = authResponse();
+
+    const already = vi.fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          { code: 'ALREADY_ACCEPTED', message: 'Already accepted this version of the ToS.' },
+          { status: 400 },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json(fresh));
+    vi.stubGlobal('fetch', already);
+    await acceptTermsOfService(session, body);
+    expect(already).toHaveBeenCalledTimes(2);
+    expect(session.setSession).toHaveBeenCalledExactlyOnceWith(fresh);
+
+    setTokenInStorage(token);
+    const stale = vi.fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          { code: 'NOT_CURRENT_VERSION', message: 'Given version is not the current TOS version.' },
+          { status: 400 },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({ status: 'NOT_ACCEPTED', currentVersion: '2.0' }));
+    vi.stubGlobal('fetch', stale);
+    await expect(acceptTermsOfService(session, body)).rejects.toThrow(TermsVersionChangedError);
+  });
+
   it('re-hydrates unhydrated sessions once maintenance does not block them', () => {
     expect(
       shouldHydrateSession({
@@ -559,10 +599,15 @@ describe('session hydration and corrupt storage recovery', () => {
     vi.stubGlobal('fetch', async (request: Request) => {
       expect(request.headers.get('Authorization')).toBe(`Bearer ${original}`);
       setTokenInStorage(replacement);
-      return Response.json(status === 200 ? authResponse() : 'Invalid token supplied.', {
-        status,
-        headers: { 'Set-Authorization': rotated },
-      });
+      return Response.json(
+        status === 200
+          ? authResponse()
+          : { code: 'INVALID_TOKEN', message: 'Invalid token supplied.' },
+        {
+          status,
+          headers: { 'Set-Authorization': rotated },
+        },
+      );
     });
 
     const result = await restoreSession({

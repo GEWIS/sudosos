@@ -782,6 +782,10 @@ export type UpdateLocalRequest = {
      * The password to set
      */
     password: string;
+    /**
+     * The current password, required when changing your own existing password
+     */
+    currentPassword?: string;
 };
 
 export type UpdateNfcRequest = {
@@ -1321,6 +1325,7 @@ export type FineResponse = BaseResponse & {
      * Reference date of the fine handout round
      */
     referenceDate?: string;
+    referenceBalance?: DineroObjectResponse;
 };
 
 export type BaseFineHandoutEventResponse = BaseResponse & {
@@ -1387,6 +1392,83 @@ export type Dinero = {
     currency: string;
 };
 
+export type ErrorResponse = {
+    /**
+     * Machine-readable error code
+     */
+    code: string;
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type AcceptTosErrorResponse = {
+    /**
+     * Reason the ToS acceptance was rejected
+     */
+    code: 'NOT_CURRENT_VERSION' | 'ALREADY_ACCEPTED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type QrErrorResponse = {
+    /**
+     * Reason the QR authentication request was rejected
+     */
+    code: 'SESSION_NOT_FOUND' | 'SESSION_EXPIRED' | 'SESSION_NOT_PENDING' | 'USER_NOT_FOUND' | 'NOT_POINT_OF_SALE' | 'SESSION_OWNER_MISMATCH';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type TokenErrorResponse = {
+    /**
+     * Reason the JWT authorization header was rejected
+     */
+    code: 'MISSING_TOKEN' | 'INVALID_TOKEN';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type UpdateLocalErrorResponse = {
+    /**
+     * Reason the local password change was rejected
+     */
+    code: 'CURRENT_PASSWORD_REQUIRED' | 'INVALID_CURRENT_PASSWORD';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type OpenDepositsErrorResponse = {
+    /**
+     * A Stripe deposit to the account is processing or paid but not yet credited
+     */
+    code: 'DEPOSIT_PENDING';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type IdempotencyKeyErrorResponse = {
+    /**
+     * The Idempotency-Key was already used for a request with another body
+     */
+    code: 'IDEMPOTENCY_KEY_REUSED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
 export type FinancialMutationResponse = {
     /**
      * Type of mutation ('transfer' or 'transaction')
@@ -1398,8 +1480,27 @@ export type FinancialMutationResponse = {
     mutation: TransferResponse | BaseTransactionResponse;
 };
 
+export type FinancialMutationPaginationResult = {
+    /**
+     * Number of records queried
+     */
+    take: number;
+    /**
+     * Number of skipped records
+     */
+    skip: number;
+    /**
+     * Total number of resulting records
+     */
+    count: number;
+    /**
+     * Pass as `cursor` to get the next page; null on the last page
+     */
+    nextCursor: string | null;
+};
+
 export type PaginatedFinancialMutationResponse = {
-    _pagination: PaginationResult;
+    _pagination: FinancialMutationPaginationResult;
     /**
      * Returned mutations
      */
@@ -3234,13 +3335,13 @@ export type GenerateQrCodeData = {
 
 export type GenerateQrCodeErrors = {
     /**
-     * The token does not belong to a point of sale
+     * The token does not belong to a point of sale (`NOT_POINT_OF_SALE`)
      */
-    403: string;
+    403: QrErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: ErrorResponse;
 };
 
 export type GenerateQrCodeError = GenerateQrCodeErrors[keyof GenerateQrCodeErrors];
@@ -3268,13 +3369,13 @@ export type GetQrStatusData = {
 
 export type GetQrStatusErrors = {
     /**
-     * Session not found
+     * Session not found (`SESSION_NOT_FOUND`)
      */
-    404: string;
+    404: QrErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: ErrorResponse;
 };
 
 export type GetQrStatusError = GetQrStatusErrors[keyof GetQrStatusErrors];
@@ -3302,13 +3403,13 @@ export type CancelQrCodeData = {
 
 export type CancelQrCodeErrors = {
     /**
-     * The session belongs to another point of sale
+     * The session belongs to another point of sale (`SESSION_OWNER_MISMATCH`)
      */
-    403: string;
+    403: QrErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: ErrorResponse;
 };
 
 export type CancelQrCodeError = CancelQrCodeErrors[keyof CancelQrCodeErrors];
@@ -3386,21 +3487,21 @@ export type ConfirmQrCodeData = {
 
 export type ConfirmQrCodeErrors = {
     /**
-     * Session is no longer pending
+     * Session is no longer pending (`SESSION_NOT_PENDING`)
      */
-    400: string;
+    400: QrErrorResponse;
     /**
-     * Session not found
+     * Session or user not found (`SESSION_NOT_FOUND`, `USER_NOT_FOUND`)
      */
-    404: string;
+    404: QrErrorResponse;
     /**
-     * Session expired
+     * Session expired (`SESSION_EXPIRED`)
      */
-    410: string;
+    410: QrErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: ErrorResponse;
 };
 
 export type ConfirmQrCodeError = ConfirmQrCodeErrors[keyof ConfirmQrCodeErrors];
@@ -7427,6 +7528,12 @@ export type DepositData = {
      * The deposit that should be created
      */
     body: StripeRequest;
+    headers?: {
+        /**
+         * Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
+         */
+        'Idempotency-Key'?: string;
+    };
     path?: never;
     query?: never;
     url: '/stripe/deposit';
@@ -7434,7 +7541,7 @@ export type DepositData = {
 
 export type DepositErrors = {
     /**
-     * Invalid amount, currency or precision
+     * Invalid amount, currency, precision or Idempotency-Key
      */
     400: ValidationResponse;
     /**
@@ -7446,7 +7553,11 @@ export type DepositErrors = {
      */
     403: string;
     /**
-     * Below the minimum without settling debt exactly, or above the balance cap
+     * The Idempotency-Key was already used with another amount
+     */
+    409: IdempotencyKeyErrorResponse;
+    /**
+     * Below the minimum without settling debt exactly, or above the balance cap including open deposits
      */
     422: StripeDepositLimitResponse;
     /**
@@ -8448,7 +8559,7 @@ export type GetAllUsersData = {
          */
         skip?: number;
         /**
-         * Filter based on first name, last name, nickname & email
+         * Filter based on first name, last name, nickname, email & GEWIS member ID
          */
         search?: string;
         /**
@@ -8794,6 +8905,10 @@ export type UpdateUserLocalPasswordErrors = {
      */
     400: string;
     /**
+     * Own password change without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)
+     */
+    403: UpdateLocalErrorResponse;
+    /**
      * Nonexistent user id
      */
     404: string;
@@ -8870,6 +8985,10 @@ export type DeleteUserErrors = {
      * Cannot delete yourself, or user has a non-zero balance
      */
     400: string;
+    /**
+     * A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
+     */
+    409: OpenDepositsErrorResponse;
 };
 
 export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
@@ -8992,13 +9111,17 @@ export type AcceptTosData = {
 
 export type AcceptTosErrors = {
     /**
-     * Given version is not the current TOS version, or this version was already accepted
+     * Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
      */
-    400: string;
+    400: AcceptTosErrorResponse;
     /**
-     * User not found
+     * User not found (`USER_NOT_FOUND`)
      */
-    404: string;
+    404: ErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: ErrorResponse;
 };
 
 export type AcceptTosError = AcceptTosErrors[keyof AcceptTosErrors];
@@ -9594,14 +9717,26 @@ export type GetUsersFinancialMutationsData = {
          */
         take?: number;
         /**
-         * How many transactions should be skipped (for pagination)
+         * How many transactions should be skipped (for pagination). Prefer `cursor`; cannot be combined with it.
          */
         skip?: number;
+        /**
+         * Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+         */
+        kind?: Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion'>;
+        /**
+         * The `_pagination.nextCursor` of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
+         */
+        cursor?: string;
     };
     url: '/users/{id}/financialmutations';
 };
 
 export type GetUsersFinancialMutationsErrors = {
+    /**
+     * Validation error, such as an unknown kind or cursor.
+     */
+    400: string;
     /**
      * User not found error.
      */
@@ -10438,6 +10573,10 @@ export type CreateWriteOffErrors = {
      * Validation error
      */
     400: string;
+    /**
+     * A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
+     */
+    409: OpenDepositsErrorResponse;
     /**
      * Internal server error.
      */

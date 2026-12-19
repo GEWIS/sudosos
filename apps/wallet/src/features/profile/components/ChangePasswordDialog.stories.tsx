@@ -42,6 +42,7 @@ function parts(canvasElement: HTMLElement) {
   const scope = within(dialog);
   return {
     dialog,
+    currentPassword: scope.getByLabelText('Current password'),
     password: scope.getByLabelText('New password'),
     repeat: scope.getByLabelText('Repeat new password'),
     submit: scope.getByRole('button', { name: 'Change password' }),
@@ -50,13 +51,14 @@ function parts(canvasElement: HTMLElement) {
 
 export const Idle: Story = {
   play: async ({ canvasElement }) => {
-    const { dialog, password, repeat, submit } = parts(canvasElement);
+    const { currentPassword, password, repeat, submit } = parts(canvasElement);
+    await expect(currentPassword).toHaveAttribute('type', 'password');
+    await expect(currentPassword).toHaveAttribute('autocomplete', 'current-password');
     for (const field of [password, repeat]) {
       await expect(field).toHaveAttribute('type', 'password');
       await expect(field).toHaveAttribute('autocomplete', 'new-password');
     }
     await expect(password).toHaveAccessibleDescription(RULE);
-    await expect(within(dialog).queryByLabelText('Current password')).toBeNull();
     await expect(submit).toBeEnabled();
   },
 };
@@ -75,7 +77,8 @@ export const IdleAsSheetOnPhone: Story = {
 
 export const Invalid: Story = {
   play: async ({ canvasElement }) => {
-    const { dialog, password, repeat, submit } = parts(canvasElement);
+    const { dialog, currentPassword, password, repeat, submit } = parts(canvasElement);
+    await userEvent.type(currentPassword, 'Old!Pass1');
     await userEvent.type(password, 'password');
     await userEvent.type(repeat, 'password');
     await userEvent.click(submit);
@@ -109,16 +112,26 @@ export const Saving: Story = {
 export const Failed: Story = {
   args: { failed: true },
   play: async ({ canvasElement }) => {
-    const { dialog, password, repeat, submit } = parts(canvasElement);
+    const { dialog, currentPassword, password, repeat, submit } = parts(canvasElement);
     await expect(within(dialog).getByRole('alert')).toHaveTextContent(
       'That did not save. Check your connection and try again.',
     );
+    await userEvent.type(currentPassword, 'Old!Pass1');
     await userEvent.type(password, 'Str0ng!Pass');
     await userEvent.type(repeat, 'Str0ng!Pass');
     await userEvent.click(submit);
-    await expect(onSubmit).toHaveBeenCalledWith('Str0ng!Pass');
+    await expect(onSubmit).toHaveBeenCalledWith('Old!Pass1', 'Str0ng!Pass');
+    await expect(currentPassword).toHaveValue('Old!Pass1');
     await expect(password).toHaveValue('Str0ng!Pass');
     await expect(repeat).toHaveValue('Str0ng!Pass');
+  },
+};
+
+export const WrongCurrentPassword: Story = {
+  args: { failed: true, wrongCurrentPassword: true },
+  play: async ({ canvasElement }) => {
+    const { dialog } = parts(canvasElement);
+    await expect(within(dialog).getByRole('alert')).toHaveTextContent('Your current password is incorrect.');
   },
 };
 
