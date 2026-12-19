@@ -202,7 +202,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
       expect(res.status).to.equal(422);
       expect(res.body).to.deep.equal({
         code: 'AMOUNT_TOO_LOW',
-        error: 'Top-up amount is too low',
+        message: 'Top-up amount is too low',
       });
     });
     it('should return an HTTP 422 if deposit request amount is too high', async () => {
@@ -214,7 +214,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
       expect(res.status).to.equal(422);
       expect(res.body).to.deep.equal({
         code: 'AMOUNT_TOO_HIGH',
-        error: 'Top-up amount is too high',
+        message: 'Top-up amount is too high',
       });
     });
     it('should return an HTTP 401 if no Bearer token provided', async () => {

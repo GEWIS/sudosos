@@ -113,6 +113,76 @@ export type OpenDepositsErrorResponse = ErrorResponse<'DEPOSIT_PENDING'>;
 export type IdempotencyKeyErrorResponse = ErrorResponse<'IDEMPOTENCY_KEY_REUSED'>;
 
 /**
+ * @typedef {object} AuthErrorResponse
+ * @property {string} code.required - enum:INVALID_CREDENTIALS,INVALID_GEWISWEB_TOKEN,LDAP_DISABLED,INVALID_RESET_TOKEN,RESET_TOKEN_EXPIRED,USER_NOT_FOUND,POS_NOT_FOUND,NOT_POINT_OF_SALE,POS_MISMATCH - Reason the authentication request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type AuthErrorResponse = ErrorResponse<
+| 'INVALID_CREDENTIALS'
+| 'INVALID_GEWISWEB_TOKEN'
+| 'LDAP_DISABLED'
+| 'INVALID_RESET_TOKEN'
+| 'RESET_TOKEN_EXPIRED'
+| 'USER_NOT_FOUND'
+| 'POS_NOT_FOUND'
+| 'NOT_POINT_OF_SALE'
+| 'POS_MISMATCH'
+>;
+
+/**
+ * @typedef {object} StripeErrorResponse
+ * @property {string} code.required - enum:INVALID_DEPOSIT_ID,DEPOSIT_NOT_FOUND - Reason the Stripe request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type StripeErrorResponse = ErrorResponse<'INVALID_DEPOSIT_ID' | 'DEPOSIT_NOT_FOUND'>;
+
+/**
+ * @typedef {object} StripeWebhookErrorResponse
+ * @property {string} code.required - enum:INVALID_WEBHOOK_SIGNATURE,PAYMENT_INTENT_NOT_FOUND - Reason the Stripe webhook event was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type StripeWebhookErrorResponse = ErrorResponse<'INVALID_WEBHOOK_SIGNATURE' | 'PAYMENT_INTENT_NOT_FOUND'>;
+
+/**
+ * @typedef {object} TransactionErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_POS_TOKEN,INVALID_TRANSACTION,INSUFFICIENT_BALANCE,TRANSACTION_NOT_FOUND,TRANSACTION_UPDATE_FAILED,TERMINAL_PAID_TRANSACTION,PDF_GENERATION_FAILED - Reason the transaction request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TransactionErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'INVALID_POS_TOKEN'
+| 'INVALID_TRANSACTION'
+| 'INSUFFICIENT_BALANCE'
+| 'TRANSACTION_NOT_FOUND'
+| 'TRANSACTION_UPDATE_FAILED'
+| 'TERMINAL_PAID_TRANSACTION'
+| 'PDF_GENERATION_FAILED'
+>;
+
+/**
+ * @typedef {object} TerminalPaymentErrorResponse
+ * @property {string} code.required - enum:INVALID_TERMINAL_PAYMENT,UNSUPPORTED_USER_TYPE,TERMINAL_PAYMENT_NOT_FOUND,TERMINAL_PAYMENT_ALREADY_PAID,TERMINAL_PAYMENT_CANCELLED,TERMINAL_NOT_FOUND,TERMINAL_UNAVAILABLE,TERMINAL_PAYMENT_NOT_CANCELLABLE - Reason the terminal payment request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TerminalPaymentErrorResponse = ErrorResponse<
+| 'INVALID_TERMINAL_PAYMENT'
+| 'UNSUPPORTED_USER_TYPE'
+| 'TERMINAL_PAYMENT_NOT_FOUND'
+| 'TERMINAL_PAYMENT_ALREADY_PAID'
+| 'TERMINAL_PAYMENT_CANCELLED'
+| 'TERMINAL_NOT_FOUND'
+| 'TERMINAL_UNAVAILABLE'
+| 'TERMINAL_PAYMENT_NOT_CANCELLABLE'
+>;
+
+/**
+ * @typedef {object} TermsOfServiceErrorResponse
+ * @property {string} code.required - enum:MISSING_VERSION,TOS_NOT_FOUND - Reason the terms of service request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TermsOfServiceErrorResponse = ErrorResponse<'MISSING_VERSION' | 'TOS_NOT_FOUND'>;
+
+/**
  * Send a structured `{ code, message }` JSON error response.
  * Pass a narrower `ErrorResponse` subtype as `T` to type-check `code` against that response's enum.
  */
