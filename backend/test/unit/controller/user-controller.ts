@@ -681,11 +681,43 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
-    it('should give an HTTP 404 when admin requests deleted user', async () => {
+    it('should return HTTP 200 with deleted: true when admin requests deleted user', async () => {
       const res = await request(ctx.app)
         .get(`/users/${ctx.deletedUser.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(404);
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel(
+        'UserResponse',
+        res.body,
+        false,
+        true,
+      ).valid).to.be.true;
+      const body = res.body as UserResponse;
+      expect(body.id).to.equal(ctx.deletedUser.id);
+      expect(body.deleted).to.be.true;
+    });
+    it('should redact email on deleted user when token lacks email permission', async () => {
+      const originalEmail = ctx.deletedUser.email;
+      ctx.deletedUser.email = 'deleted-audit@gewis.nl';
+      await User.save(ctx.deletedUser);
+      try {
+        const adminRes = await request(ctx.app)
+          .get(`/users/${ctx.deletedUser.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(adminRes.status).to.equal(200);
+        expect((adminRes.body as UserResponse).deleted).to.be.true;
+        expect((adminRes.body as UserResponse).email).to.equal('deleted-audit@gewis.nl');
+
+        const posRes = await request(ctx.app)
+          .get(`/users/${ctx.deletedUser.id}`)
+          .set('Authorization', `Bearer ${ctx.posToken}`);
+        expect(posRes.status).to.equal(200);
+        expect((posRes.body as UserResponse).deleted).to.be.true;
+        expect((posRes.body as UserResponse).email).to.be.undefined;
+      } finally {
+        ctx.deletedUser.email = originalEmail;
+        await User.save(ctx.deletedUser);
+      }
     });
     it('should give an HTTP 403 when the token belongs to a deleted user', async () => {
       // Exercises the default database check of TokenMiddleware
@@ -1217,6 +1249,13 @@ describe('UserController', (): void => {
       expect(longRes.status).to.equal(400);
       expect(longRes.body).to.equal('email too long');
     });
+    it('should return HTTP 404 when patching a soft-deleted user', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.deletedUser.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ firstName: 'StillDeleted' });
+      expect(res.status).to.equal(404);
+    });
   });
 
   describe('DELETE /users/:id', () => {
@@ -1247,9 +1286,19 @@ describe('UserController', (): void => {
       expect(deletedUser.active).to.be.false;
       expect(deletedUser.canGoIntoDebt).to.be.false;
 
-      // User does not exist anymore
+      // Deleted user remains readable for auditing with deleted: true
       res = await request(ctx.app)
         .get(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body as UserResponse).deleted).to.be.true;
+      expect((res.body as UserResponse).active).to.be.false;
+      expect((res.body as UserResponse).canGoIntoDebt).to.be.false;
+    });
+
+    it('should give HTTP 404 when deleting an already soft-deleted user', async () => {
+      const res = await request(ctx.app)
+        .delete(`/users/${ctx.deletedUser.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
@@ -2002,6 +2051,19 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
+    it('should return HTTP 200 when admin queries authenticators of a soft-deleted user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/authenticators`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({
+        pin: false,
+        nfc: false,
+        local: false,
+        key: false,
+        ldap: false,
+      });
+    });
   });
   describe('PUT /users/{id}/authenticator/pin', () => {
     it('should return an HTTP 204 if authorized', async () => {
@@ -2516,6 +2578,13 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${userToken}`);
         expect(res.status).to.equal(403);
       });
+    });
+    it('should return an HTTP 200 when admin requests roles of a soft-deleted user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/roles`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body).to.be.an('array');
     });
   });
   describe('GET /users/{id}/deposits', () => {

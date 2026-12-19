@@ -182,11 +182,16 @@ export default class BalanceController extends BaseController {
   private async getBalance(req: RequestWithToken, res: Response): Promise<void> {
     try {
       const userId = Number.parseInt(req.params.id, 10);
-      if (await User.findOne({ where: { id: userId, deleted: false } })) {
-        res.json(await new BalanceService().getBalance(userId));
-      } else {
-        res.status(404).json('User does not exist');
+      // Include deleted users so admins can audit closed accounts
+      const user = await User.findOne({ where: { id: userId } });
+      if (user) {
+        const balance = await new BalanceService().getBalance(userId);
+        if (balance) {
+          res.json(balance);
+          return;
+        }
       }
+      res.status(404).json('User does not exist');
     } catch (error) {
       const id = req?.params?.id ?? req.token.user.id;
       this.logger.error('balance.get.failed', { userId: id }, error);

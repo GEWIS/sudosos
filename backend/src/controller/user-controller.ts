@@ -595,7 +595,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.get_authenticator_status', { id });
 
     try {
-      const exists = await User.exists({ where: { id, deleted: false } });
+      // Include deleted users so admins can audit closed accounts and inspect stale authenticators
+      const exists = await User.exists({ where: { id } });
       if (!exists) {
         res.status(404).json('Unknown user ID.');
         return;
@@ -915,8 +916,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.get', { id: parameters.id });
 
     try {
-      // Get the user object if it exists
-      const user = await UserService.getSingleUser(asNumber(parameters.id));
+      // Get the user object if it exists (include deleted users so admins can audit closed accounts)
+      const user = await UserService.getSingleUser(asNumber(parameters.id), { allowDeleted: true });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -1753,8 +1754,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      // Get the user object if it exists
-      const user = await User.findOne({ where: { id, deleted: false } });
+      // Get the user object if it exists (include deleted users so admins can audit closed accounts)
+      const user = await User.findOne({ where: { id } });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');

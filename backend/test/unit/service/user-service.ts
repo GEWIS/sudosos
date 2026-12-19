@@ -573,6 +573,29 @@ describe('UserService', async (): Promise<void> => {
 
       expect(result).to.be.undefined;
     });
+
+    it('should exclude soft-deleted users by default and include them when allowDeleted is true', async () => {
+      const deletedUser = await User.save(Object.assign(new User(), {
+        firstName: 'Deleted',
+        lastName: 'SingleUser',
+        type: UserType.MEMBER,
+        deleted: true,
+        active: false,
+        canGoIntoDebt: false,
+      } as User));
+
+      try {
+        const defaultResult = await UserService.getSingleUser(deletedUser.id);
+        expect(defaultResult).to.be.undefined;
+
+        const allowedResult = await UserService.getSingleUser(deletedUser.id, { allowDeleted: true });
+        expect(allowedResult).to.not.be.undefined;
+        expect(allowedResult.id).to.equal(deletedUser.id);
+        expect(allowedResult.deleted).to.be.true;
+      } finally {
+        await User.delete(deletedUser.id);
+      }
+    });
   });
 
   describe('createUser', () => {
