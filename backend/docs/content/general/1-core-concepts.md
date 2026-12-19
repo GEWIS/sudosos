@@ -64,17 +64,22 @@ If you need to move money without a product row, you will almost always end up i
 
 A manual transfer that turns out to be wrong is **reversed**, not removed. `DELETE /transfers/{id}` keeps it and adds a transfer of the same amount in the opposite direction, dated now. `reversesId` on the reversal and `reversedById` on the original link the two. The user's balance is restored, balances on earlier dates do not change, and both lines stay visible in the history. A reversal has no PDF. Reversing a transfer twice, reversing a reversal, or reversing a transfer of a deleted user answers 409. Transfers that belong to another record, such as an invoice, a fine or a seller payout, are undone through that record.
 
-## Balance (cached snapshot)
+## Balance (computed from the ledger)
 
-SudoSOS stores a `Balance` record per user in the `balance` table. It is a **cache** derived from:
+A user's balance is not stored. `BalanceService` computes it from:
 - transaction rows (purchases and sales)
 - transfers (topups/payout money movement)
 
-The cache is updated by the backend (see `BalanceService.updateBalances`). The audit trail lives in the event tables (`transaction`, `sub_transaction_row`, `transfer`), and the balance is the fast “current total” view.
+The `balance_period` table keeps this fast. It holds each user's net change per closed day and per closed month. A read adds events from open days and backdated rows that the nightly job has yet to count. Reads never write.
+
+The job records the highest included ids for `sub_transaction_row` and `transfer` in `balance_period_state`. MariaDB assigns ids before commit, so a lower id can commit later. If a new row is locked, the job keeps the previous cutoff for that table. Reads keep counting those rows directly from the ledger until a later refresh includes them.
+
+Changes to existing events cannot be detected on read. The service that makes the change must call `BalanceService.clearBalanceCache(userIds, createdAt)`, which rebuilds that day and month.
 
 Practical implications:
 - do not add a “balance” column to `User`
-- money-changing features must update the event tables correctly; the balance cache follows from that
+- money-changing features must update the event tables correctly; balances follow from that
+- a feature that hard-deletes or edits a transaction or transfer must call `clearBalanceCache` with the event's `createdAt`
 - deleting a fine also lowers the waiver of its `UserFineGroup` to the total of the fines that are left, or deletes the waiver with the last fine; if the fines that are left are then waived in full, `currentFines` is cleared
 - the fines and inactivity fees of a deleted user cannot be deleted (`409 USER_DELETED`), because that would credit a closed account; one deleted user blocks the deletion of the whole fine round, but the other fines in it can still be deleted one by one
 
