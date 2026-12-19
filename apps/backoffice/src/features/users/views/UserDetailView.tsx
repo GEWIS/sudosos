@@ -191,7 +191,8 @@ export function UserDetailFrame({
 
   const typeLabel =
     user && isDirectoryType(user.type) ? t(`users.types.${user.type}`) : (user?.type ?? '');
-  const syncKey = user ? syncMessageKey(user.type) : null;
+  const isDeleted = Boolean(user?.deleted);
+  const syncKey = user && !isDeleted ? syncMessageKey(user.type) : null;
 
   return (
     <div className="flex flex-col gap-3" data-testid="user-detail-root">
@@ -248,12 +249,18 @@ export function UserDetailFrame({
                 <Badge className="tracking-[0.01em]" variant="neutral">
                   {typeLabel}
                 </Badge>
-                <Badge
-                  className="tracking-[0.01em]"
-                  variant={user.active ? 'success' : 'neutral'}
-                >
-                  {user.active ? t('users.status.active') : t('users.status.inactive')}
-                </Badge>
+                {isDeleted ? (
+                  <Badge className="tracking-[0.01em]" variant="destructive">
+                    {t('users.status.deleted')}
+                  </Badge>
+                ) : (
+                  <Badge
+                    className="tracking-[0.01em]"
+                    variant={user.active ? 'success' : 'neutral'}
+                  >
+                    {user.active ? t('users.status.active') : t('users.status.inactive')}
+                  </Badge>
+                )}
                 {user.memberId != null ? (
                   <Badge className="font-mono tracking-[0.01em] tabular-nums" variant="outline">
                     {`m${user.memberId}`}
@@ -267,9 +274,13 @@ export function UserDetailFrame({
               </div>
             </div>
 
-            {syncKey || isSelf ? (
+            {isDeleted || syncKey || isSelf ? (
               <div className="flex flex-wrap items-center gap-3 lg:justify-end">
-                {syncKey ? (
+                {isDeleted ? (
+                  <Alert className="px-3 py-1.5 text-xs lg:max-w-lg" variant="info">
+                    {t('users.detail.deletedNotice')}
+                  </Alert>
+                ) : syncKey ? (
                   <Alert className="px-3 py-1.5 text-xs lg:max-w-lg" variant="info">
                     {t(syncKey)}
                   </Alert>
@@ -388,6 +399,8 @@ export function UserDetailView() {
 
   const userQuery = useUser(userId ?? 0, userId !== null);
   const user = userQuery.data;
+  const isDeleted = Boolean(user?.deleted);
+  const effectiveCanWaive = canWaive && !isDeleted;
   const balanceQuery = useUserBalance(
     userId ?? 0,
     userId !== null && canReadBalance && Boolean(user),
@@ -427,7 +440,7 @@ export function UserDetailView() {
           canReadBalance ? (
             <UserBalanceCard
               balance={balanceQuery.data}
-              canWaive={canWaive}
+              canWaive={effectiveCanWaive}
               isError={balanceQuery.isError}
               isPending={balanceQuery.isPending}
               onOpenWaive={() => setWaiveOpen(true)}
@@ -466,10 +479,10 @@ export function UserDetailView() {
           user ? (
             <UserOverviewTab
               balance={balanceQuery.data}
-              canConvertType={canConvertType}
-              canDelete={canDelete}
+              canConvertType={canConvertType && !isDeleted}
+              canDelete={canDelete && !isDeleted}
               canReadBalance={canReadBalance}
-              canUpdateField={canUpdateField}
+              canUpdateField={(field) => !isDeleted && canUpdateField(field)}
               isSelf={isSelf}
               onDeleted={() => {
                 void navigate({ to: '/users' });
@@ -483,9 +496,10 @@ export function UserDetailView() {
         user={user}
       />
 
-      {canReadBalance && canWaive && user && balanceQuery.data ? (
+      {canReadBalance && user && balanceQuery.data ? (
         <WaiveFinesDialog
           balance={balanceQuery.data}
+          canWaive={effectiveCanWaive}
           onOpenChange={setWaiveOpen}
           open={waiveOpen}
           userId={user.id}

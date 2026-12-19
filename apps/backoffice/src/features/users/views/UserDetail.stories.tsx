@@ -223,9 +223,7 @@ export const NotFound: Story = {
     await i18n.changeLanguage('en');
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Account not found' })).toBeInTheDocument();
-    await expect(
-      canvas.getByText('This account does not exist or has been deleted.'),
-    ).toBeInTheDocument();
+    await expect(canvas.getByText('This account does not exist.')).toBeInTheDocument();
   },
 };
 

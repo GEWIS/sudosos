@@ -275,7 +275,7 @@ describe('UsersDirectoryContent', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it('renders loaded rows with links only for non-deleted users, local-only expiry, and conditional email column', () => {
+  it('renders loaded rows with links for active and deleted users, local-only expiry, and conditional email column', () => {
     const onSelectUser = vi.fn();
     render(
       <UsersDirectoryContent
@@ -297,8 +297,7 @@ describe('UsersDirectoryContent', () => {
     const adaLink = host.querySelector('a[href="/backoffice/users/1"]') as HTMLAnchorElement | null;
     expect(adaLink?.textContent).toBe('Ada Lovelace');
     expect(host.querySelector('a[href="/backoffice/users/2"]')?.textContent).toBe('Bram "B" Bakker');
-    expect(host.querySelector('a[href="/backoffice/users/3"]')).toBeNull();
-    expect(host.textContent).toContain('Old User');
+    expect(host.querySelector('a[href="/backoffice/users/3"]')?.textContent).toBe('Old User');
     expect(host.textContent).toContain('m7701');
     expect(host.textContent).not.toContain('#2');
     expect(host.textContent).toContain('ToS pending');
@@ -337,7 +336,7 @@ describe('UsersDirectoryContent', () => {
     expect(host.textContent).not.toContain('ada@gewis.nl');
   });
 
-  it('opens an active user when clicking anywhere on the row and ignores deleted rows', () => {
+  it('opens active and deleted users when clicking anywhere on the row', () => {
     const onSelectUser = vi.fn();
 
     render(
@@ -377,7 +376,8 @@ describe('UsersDirectoryContent', () => {
     act(() => {
       rows[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
-    expect(onSelectUser).toHaveBeenCalledTimes(1);
+    expect(onSelectUser).toHaveBeenCalledTimes(2);
+    expect(onSelectUser).toHaveBeenLastCalledWith(3);
   });
 
   it('supports changing rows per page and jumping directly to a numbered page', () => {
@@ -412,7 +412,7 @@ describe('UsersDirectoryContent', () => {
     expect(onSearchChange).toHaveBeenCalledWith({ pageSize: 50, page: 1 });
   });
 
-  it('handles search, deleted archive notice, clear filters, pagination, and create-only mode', () => {
+  it('handles search, clear filters, pagination, and create-only mode', () => {
     const onSearchChange = vi.fn();
     const onClearFilters = vi.fn();
     const onOpenCreate = vi.fn();
@@ -432,8 +432,6 @@ describe('UsersDirectoryContent', () => {
         users={SAMPLE_USERS}
       />,
     );
-
-    expect(host.textContent).toContain('read-only archive rows');
 
     const searchInput = host.querySelector('input[type="search"]') as HTMLInputElement;
     setInputValue(searchInput, 'bram');

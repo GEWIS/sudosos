@@ -51,18 +51,20 @@ export interface UserAccessTabProps {
 }
 
 export function canAccessUserAccessTab(
-  user: Pick<UserResponse, 'type' | 'tosRequired'>,
+  user: Pick<UserResponse, 'type' | 'tosRequired' | 'deleted'>,
   relation: 'organ' | 'own' | 'all',
   canCheck: CanCheck,
 ): boolean {
+  const isDeleted = Boolean(user.deleted);
   return (
     (Boolean(user.tosRequired) && canCheck('get', relation, 'User', '*')) ||
     canCheck('get', relation, 'Roles', '*') ||
-    canCheck('update', relation, 'Authenticator', 'pin') ||
-    canCheck('update', relation, 'Authenticator', 'nfcCode') ||
-    canCheck('delete', relation, 'Authenticator', 'nfcCode') ||
-    (isLocalUserType(user.type) && canCheck('update', relation, 'Authenticator', 'password')) ||
-    canCheck('update', relation, 'Authenticator', 'key')
+    (!isDeleted &&
+      (canCheck('update', relation, 'Authenticator', 'pin') ||
+        canCheck('update', relation, 'Authenticator', 'nfcCode') ||
+        canCheck('delete', relation, 'Authenticator', 'nfcCode') ||
+        (isLocalUserType(user.type) && canCheck('update', relation, 'Authenticator', 'password')) ||
+        canCheck('update', relation, 'Authenticator', 'key')))
   );
 }
 
@@ -538,14 +540,15 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
   const { t, i18n } = useTranslation();
   const { can } = useSession();
 
+  const isDeleted = Boolean(user.deleted);
   const canReadTos = Boolean(user.tosRequired) && can('get', relation, 'User', '*');
   const canReadRoles = can('get', relation, 'Roles', '*');
-  const canSetPin = can('update', relation, 'Authenticator', 'pin');
-  const canLinkNfc = can('update', relation, 'Authenticator', 'nfcCode');
-  const canUnlinkNfc = can('delete', relation, 'Authenticator', 'nfcCode');
+  const canSetPin = !isDeleted && can('update', relation, 'Authenticator', 'pin');
+  const canLinkNfc = !isDeleted && can('update', relation, 'Authenticator', 'nfcCode');
+  const canUnlinkNfc = !isDeleted && can('delete', relation, 'Authenticator', 'nfcCode');
   const canSetLocalPassword =
-    isLocalUserType(user.type) && can('update', relation, 'Authenticator', 'password');
-  const canManageApiKey = can('update', relation, 'Authenticator', 'key');
+    !isDeleted && isLocalUserType(user.type) && can('update', relation, 'Authenticator', 'password');
+  const canManageApiKey = !isDeleted && can('update', relation, 'Authenticator', 'key');
   const canShowCredentials =
     canSetPin || canLinkNfc || canUnlinkNfc || canSetLocalPassword || canManageApiKey;
 

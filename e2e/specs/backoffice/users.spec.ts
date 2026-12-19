@@ -186,19 +186,28 @@ test.describe('backoffice/users', () => {
     await driver.setSwitch(driver.deletedOnlySwitch(), true);
     expect((await deletedResponse).status()).toBe(200);
 
-    await expect(
-      driver.status(/Deleted accounts are shown as read-only archive rows/),
-    ).toBeVisible();
     const deletedRow = driver.tableRow('S1Deleted Gamma');
     await expect(deletedRow).toBeVisible();
     await expect(deletedRow.getByText('Deleted', { exact: true })).toBeVisible();
-    await expect(deletedRow.getByRole('link')).toHaveCount(0);
+    await expect(deletedRow.getByRole('link', { name: 'S1Deleted Gamma', exact: true })).toBeVisible();
     await expect(driver.tableRow('S1Member Alpha')).toHaveCount(0);
     expect(driver.searchParam('deleted')).toBe('true');
 
     await driver.reload();
     await expect(driver.tableRow('S1Deleted Gamma')).toBeVisible();
     expect(driver.searchParam('deleted')).toBe('true');
+
+    await driver.userLink('S1Deleted Gamma').click();
+    await expect(driver.heading('S1Deleted Gamma', { level: 1 })).toBeVisible();
+    await expect(driver.detailBadges().getByText('Deleted', { exact: true })).toBeVisible();
+    await expect(
+      driver.status(/This account has been deleted and is shown read-only/),
+    ).toBeVisible();
+    await expect(driver.saveChangesButton()).toHaveCount(0);
+    await driver.backToUsersLink().click();
+    await expect(driver.heading('Users', { level: 1 })).toBeVisible();
+    await expect(driver.userLink('S1Member Alpha')).toBeVisible();
+    expect(driver.search()).toBe('');
 
     const deletedQueryRequest = traffic.requests.find(
       (req) =>
@@ -207,10 +216,6 @@ test.describe('backoffice/users', () => {
         req.searchParams.get('deleted') === 'true',
     );
     expect(deletedQueryRequest).toBeDefined();
-
-    await driver.clearFiltersButton().click();
-    await expect(driver.userLink('S1Member Alpha')).toBeVisible();
-    expect(driver.search()).toBe('');
 
     traffic.stop();
     expect(traffic.responses.filter((res) => res.status >= 400)).toEqual([]);
@@ -668,7 +673,7 @@ test.describe('backoffice/users', () => {
     const archivedRow = driver.tableRow('S5Zero User');
     await expect(archivedRow).toBeVisible();
     await expect(archivedRow.getByText('Deleted', { exact: true })).toBeVisible();
-    await expect(archivedRow.getByRole('link')).toHaveCount(0);
+    await expect(archivedRow.getByRole('link', { name: 'S5Zero User', exact: true })).toBeVisible();
 
     const inspected = await runScenario<InspectedUserResult>([
       'inspect-user',
@@ -805,7 +810,6 @@ test.describe('backoffice/users', () => {
     await driver.button('Waive fines').click();
     const firstDialog = driver.waiveFinesDialog();
     await expect(firstDialog).toBeVisible();
-    await firstDialog.getByRole('radio', { name: 'Set total waived amount', exact: true }).click();
     await firstDialog.getByLabel('Total waived amount (EUR)', { exact: true }).fill('2.00');
 
     await driver.saveProofScreenshot('backoffice-users-s7-waive-fines.png');
@@ -819,7 +823,7 @@ test.describe('backoffice/users', () => {
     await expect(firstDialog).toHaveCount(0);
 
     await expect(driver.balanceAmount()).toHaveText(moneyPattern(-800));
-    await expect(driver.finesSection()).toContainText('Already waived');
+    await expect(driver.finesSection()).toContainText('already waived');
     await expect(driver.finesSection()).toContainText(moneyPattern(200));
     await expect(driver.finesSection()).toContainText(moneyPattern(300));
 
@@ -837,7 +841,6 @@ test.describe('backoffice/users', () => {
       }),
     ).toContainText(moneyPattern(200));
 
-    await secondDialog.getByRole('radio', { name: 'Set total waived amount', exact: true }).click();
     await secondDialog.getByLabel('Total waived amount (EUR)', { exact: true }).fill('5.00');
 
     const secondWaivePromise = driver.waitForApiResponse(

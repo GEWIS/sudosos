@@ -289,9 +289,8 @@ export const DeletedArchive: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/read-only archive rows/i)).toBeInTheDocument();
-    await expect(canvas.getByText('Archived Member')).toBeInTheDocument();
-    await expect(canvas.queryByRole('link', { name: 'Archived Member' })).toBeNull();
+    await expect(canvas.getByRole('link', { name: 'Archived Member' })).toBeInTheDocument();
+    await expect(canvas.getByText('Deleted')).toBeInTheDocument();
   },
 };
 
