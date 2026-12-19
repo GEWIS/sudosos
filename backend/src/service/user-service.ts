@@ -300,8 +300,11 @@ export default class UserService {
       const escapeLikeWildcard = (value: string) => value.replace(/[%_]/g, '\\$&');
       const searchTerms = processedFilters.search.split(' ').slice(0, 2).map(term => `%${escapeLikeWildcard(term)}%`);
       const fullNameSearch = `%${escapeLikeWildcard(processedFilters.search)}%`;
+      const memberIdMatch = processedFilters.search.trim().match(/^m?(\d+)$/i);
+      const memberIdTerm = memberIdMatch ? `${memberIdMatch[1]}%` : undefined;
 
       const searchBuilder = User.createQueryBuilder('user')
+        .leftJoin('user.memberUser', 'memberUser')
         .select('user.id', 'id')
         .where('user.type != :posType', { posType: UserType.POINT_OF_SALE });
 
@@ -320,9 +323,14 @@ export default class UserService {
             .orWhere(`user.lastName LIKE :term${index}`)
             .orWhere(`user.email LIKE :term${index}`);
         });
+
+        if (memberIdTerm) {
+          qb.orWhere('CAST(memberUser.memberId AS CHAR) LIKE :memberIdTerm');
+        }
       }), {
         name: fullNameSearch,
         ...Object.fromEntries(searchTerms.map((term, index) => [`term${index}`, term])),
+        ...(memberIdTerm ? { memberIdTerm } : {}),
       });
 
       const searchResults = await searchBuilder.getRawMany();

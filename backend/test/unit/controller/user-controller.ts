@@ -28,6 +28,7 @@ import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import UserController from '../../../src/controller/user-controller';
 import TransactionController from '../../../src/controller/transaction-controller';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
+import MemberUser from '../../../src/entity/user/member-user';
 import BalanceService from '../../../src/service/balance-service';
 import Product from '../../../src/entity/product/product';
 import Transaction from '../../../src/entity/transactions/transaction';
@@ -4211,6 +4212,117 @@ describe('UserController', (): void => {
         .get(`/users/${ctx.users[1].id}/transactions`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
+    });
+  });
+
+  describe('GET /users search by GEWIS member ID', () => {
+    let memberExact: User;
+    let memberPrefix: User;
+    let memberNonPrefix: User;
+    let localUser: User;
+
+    beforeAll(async () => {
+      memberExact = await User.save(Object.assign(new User(), {
+        firstName: 'CtrlMemberOne',
+        lastName: 'SearchTest',
+        email: 'ctrl.member1@example.test',
+        type: UserType.MEMBER,
+        active: true,
+        deleted: false,
+      }));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: memberExact.id,
+        user: memberExact,
+        memberId: 4201,
+      }));
+
+      memberPrefix = await User.save(Object.assign(new User(), {
+        firstName: 'CtrlMemberTwo',
+        lastName: 'SearchTest',
+        email: 'ctrl.member2@example.test',
+        type: UserType.MEMBER,
+        active: true,
+        deleted: false,
+      }));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: memberPrefix.id,
+        user: memberPrefix,
+        memberId: 4209,
+      }));
+
+      memberNonPrefix = await User.save(Object.assign(new User(), {
+        firstName: 'CtrlMemberThree',
+        lastName: 'SearchTest',
+        email: 'ctrl.member3@example.test',
+        type: UserType.MEMBER,
+        active: true,
+        deleted: false,
+      }));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: memberNonPrefix.id,
+        user: memberNonPrefix,
+        memberId: 14201,
+      }));
+
+      localUser = await User.save(Object.assign(new User(), {
+        firstName: 'CtrlLocalUser',
+        lastName: 'SearchTest',
+        email: 'ctrl.local@example.test',
+        type: UserType.LOCAL_USER,
+        active: true,
+        deleted: false,
+      }));
+    });
+
+    afterAll(async () => {
+      await MemberUser.delete([memberExact.id, memberPrefix.id, memberNonPrefix.id]);
+      await User.delete([memberExact.id, memberPrefix.id, memberNonPrefix.id, localUser.id]);
+    });
+
+    it('should return matching member for exact numeric GEWIS ID', async () => {
+      const res = await request(ctx.app)
+        .get('/users')
+        .query({ search: '4201', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const ids = (res.body.records as UserResponse[]).map((u) => u.id);
+      expect(ids).to.include(memberExact.id);
+      expect(ids).to.not.include(memberPrefix.id);
+      expect(ids).to.not.include(memberNonPrefix.id);
+      expect(ids).to.not.include(localUser.id);
+    });
+
+    it('should return matching member for lowercase and uppercase m-number', async () => {
+      for (const query of ['m4201', 'M4201']) {
+        const res = await request(ctx.app)
+          .get('/users')
+          .query({ search: query, take: 100 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        const ids = (res.body.records as UserResponse[]).map((u) => u.id);
+        expect(ids).to.include(memberExact.id);
+        expect(ids).to.not.include(memberPrefix.id);
+        expect(ids).to.not.include(memberNonPrefix.id);
+        expect(ids).to.not.include(localUser.id);
+      }
+    });
+
+    it('should return matching members for numeric and m-prefixed GEWIS ID prefixes', async () => {
+      for (const query of ['420', 'm42']) {
+        const res = await request(ctx.app)
+          .get('/users')
+          .query({ search: query, take: 100 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        const ids = (res.body.records as UserResponse[]).map((u) => u.id);
+        expect(ids).to.include(memberExact.id);
+        expect(ids).to.include(memberPrefix.id);
+        expect(ids).to.not.include(memberNonPrefix.id);
+        expect(ids).to.not.include(localUser.id);
+      }
     });
   });
 });
