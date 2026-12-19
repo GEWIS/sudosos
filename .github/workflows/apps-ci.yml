@@ -8,7 +8,8 @@ on:
       - 'packages/**'
       - 'e2e/**'
       - 'scripts/verify.mjs'
-      - 'scripts/publish-proof.mjs'
+      - 'scripts/publish-proof*'
+      - 'scripts/diff-proof*'
       - 'scripts/publish-coverage.mjs'
       - 'scripts/coverage-*.mjs'
       - 'vitest.config.mts'
@@ -56,7 +57,8 @@ jobs:
               - 'packages/**'
               - 'e2e/**'
               - 'scripts/verify.mjs'
-              - 'scripts/publish-proof.mjs'
+              - 'scripts/publish-proof*'
+              - 'scripts/diff-proof*'
               - 'scripts/publish-coverage.mjs'
               - 'scripts/coverage-*.mjs'
               - 'vitest.config.mts'
@@ -150,11 +152,89 @@ jobs:
           [ "$APPS" = true ] || exit 0
           [ "$CHECK" = success ] && [ "$VERIFY" = success ]
 
-  # Separate job so dependency install scripts never run with a write token.
-  publish-proof:
+  # Only updates ci-proof/next when all verify shards succeed on next, and runs
+  # without dependency installs so the write token is isolated.
+  publish-proof-baseline:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/next' && needs.verify.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/publish-proof.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: verify-proof-${{ github.run_id }}-*
+          merge-multiple: true
+          path: proof
+      - name: Publish next proof baseline
+        run: node scripts/publish-proof.mjs proof --baseline
+
+  # Runs pixelmatch in a read-only job so publish-proof keeps its write token
+  # with zero dependency installs.
+  diff-proof:
     needs: verify
     if: >-
       !cancelled() && needs.verify.result != 'skipped' && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Install diff dependencies
+        # Pure-JS pixelmatch + pngjs; skips native builds and postinstall scripts.
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: verify-proof-${{ github.run_id }}-*
+          merge-multiple: true
+          path: proof
+      - name: Fetch next proof baseline
+        id: baseline
+        run: |
+          mkdir -p proof-base
+          if git fetch --depth=1 origin refs/heads/ci-proof/next:refs/remotes/origin/ci-proof/next 2>/dev/null; then
+            base_sha=$(git rev-parse refs/remotes/origin/ci-proof/next)
+            git archive refs/remotes/origin/ci-proof/next | tar -x -C proof-base
+            echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          else
+            echo "No ci-proof/next baseline branch yet"
+          fi
+      - name: Diff proof screenshots against next
+        env:
+          BASE_SHA: ${{ steps.baseline.outputs.base_sha }}
+        run: |
+          args=(scripts/diff-proof.mjs proof proof-base --out proof-diff)
+          if [ -n "$BASE_SHA" ]; then
+            args+=(--base-sha "$BASE_SHA")
+          fi
+          node "${args[@]}"
+      - name: Upload proof diff artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-proof-diff-${{ github.run_id }}
+          path: proof-diff/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Separate job so dependency install scripts never run with a write token.
+  publish-proof:
+    needs: [verify, diff-proof]
+    if: >-
+      always() && !cancelled() && needs.verify.result != 'skipped' &&
+      github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
@@ -172,11 +252,16 @@ jobs:
           pattern: verify-proof-${{ github.run_id }}-*
           merge-multiple: true
           path: proof
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: verify-proof-diff-${{ github.run_id }}
+          path: proof-diff
       - name: Post proof screenshots on the PR
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node scripts/publish-proof.mjs proof
+        run: node scripts/publish-proof.mjs proof --diff proof-diff
 
   # Separate job for the same reason as publish-proof. The baseline is the newest `next` push run.
   publish-coverage:
