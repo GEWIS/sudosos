@@ -578,6 +578,26 @@ export const zErrorResponse = z.object({
     message: z.string()
 });
 
+export const zInternalServerErrorResponse = z.object({
+    code: z.enum(['INTERNAL_SERVER_ERROR']),
+    message: z.string()
+});
+
+export const zRestrictionErrorResponse = z.object({
+    code: z.enum([
+        'MAINTENANCE_MODE',
+        'LESSER_TOKEN_FORBIDDEN',
+        'LESSER_TOKEN_OWN_ONLY',
+        'TOS_NOT_ACCEPTED'
+    ]),
+    message: z.string()
+});
+
+export const zPolicyErrorResponse = z.object({
+    code: z.enum(['INSUFFICIENT_PERMISSIONS']),
+    message: z.string()
+});
+
 export const zAcceptTosErrorResponse = z.object({
     code: z.enum(['NOT_CURRENT_VERSION', 'ALREADY_ACCEPTED']),
     message: z.string()
@@ -612,6 +632,298 @@ export const zOpenDepositsErrorResponse = z.object({
 
 export const zIdempotencyKeyErrorResponse = z.object({
     code: z.enum(['IDEMPOTENCY_KEY_REUSED']),
+    message: z.string()
+});
+
+export const zAuthErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_CREDENTIALS',
+        'INVALID_GEWISWEB_TOKEN',
+        'LDAP_DISABLED',
+        'INVALID_RESET_TOKEN',
+        'RESET_TOKEN_EXPIRED',
+        'USER_NOT_FOUND',
+        'POS_NOT_FOUND',
+        'NOT_POINT_OF_SALE',
+        'POS_MISMATCH'
+    ]),
+    message: z.string()
+});
+
+export const zStripeErrorResponse = z.object({
+    code: z.enum(['INVALID_DEPOSIT_ID', 'DEPOSIT_NOT_FOUND']),
+    message: z.string()
+});
+
+export const zStripeWebhookErrorResponse = z.object({
+    code: z.enum(['INVALID_WEBHOOK_SIGNATURE', 'PAYMENT_INTENT_NOT_FOUND']),
+    message: z.string()
+});
+
+export const zTransactionErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'INVALID_POS_TOKEN',
+        'INVALID_TRANSACTION',
+        'INSUFFICIENT_BALANCE',
+        'TRANSACTION_NOT_FOUND',
+        'TRANSACTION_UPDATE_FAILED',
+        'TERMINAL_PAID_TRANSACTION',
+        'PDF_GENERATION_FAILED'
+    ]),
+    message: z.string()
+});
+
+export const zTerminalPaymentErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_TERMINAL_PAYMENT',
+        'UNSUPPORTED_USER_TYPE',
+        'TERMINAL_PAYMENT_NOT_FOUND',
+        'TERMINAL_PAYMENT_ALREADY_PAID',
+        'TERMINAL_PAYMENT_CANCELLED',
+        'TERMINAL_NOT_FOUND',
+        'TERMINAL_UNAVAILABLE',
+        'TERMINAL_PAYMENT_NOT_CANCELLABLE'
+    ]),
+    message: z.string()
+});
+
+export const zTermsOfServiceErrorResponse = z.object({
+    code: z.enum(['MISSING_VERSION', 'TOS_NOT_FOUND']),
+    message: z.string()
+});
+
+export const zBalanceErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'INVALID_DATE',
+        'MISSING_DATE',
+        'USER_NOT_FOUND'
+    ]),
+    message: z.string()
+});
+
+export const zDebtorErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'FINE_HANDOUT_EVENT_NOT_FOUND',
+        'FINE_NOT_FOUND',
+        'PDF_SERVICE_FAILED'
+    ]),
+    message: z.string()
+});
+
+export const zInactiveAdministrativeCostErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'COST_NOT_FOUND',
+        'NOT_IMPLEMENTED',
+        'PDF_SERVICE_FAILED'
+    ]),
+    message: z.string()
+});
+
+export const zInvoiceErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'INVOICE_NOT_FOUND',
+        'USER_NOT_FOUND',
+        'INVOICE_USER_NOT_FOUND',
+        'INVALID_USER_TYPE',
+        'NOT_IMPLEMENTED',
+        'PDF_SERVICE_FAILED'
+    ]),
+    message: z.string()
+});
+
+export const zPaymentRequestErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'PAYMENT_REQUEST_NOT_FOUND',
+        'BENEFICIARY_NOT_FOUND',
+        'INVALID_EXPIRES_AT',
+        'INVALID_BENEFICIARY',
+        'INVALID_STATE_TRANSITION',
+        'REASON_REQUIRED'
+    ]),
+    message: z.string()
+});
+
+export const zPayoutRequestErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'PAYOUT_REQUEST_NOT_FOUND',
+        'USER_NOT_FOUND',
+        'INSUFFICIENT_BALANCE',
+        'FORBIDDEN_STATE_CHANGE',
+        'INVALID_STATE_TRANSITION',
+        'PDF_SERVICE_FAILED'
+    ]),
+    message: z.string()
+});
+
+export const zSellerPayoutErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'SELLER_PAYOUT_NOT_FOUND',
+        'USER_NOT_FOUND',
+        'INVALID_DATE',
+        'INVALID_DATE_RANGE',
+        'OVERLAPPING_WINDOW',
+        'PDF_SERVICE_FAILED'
+    ]),
+    message: z.string()
+});
+
+export const zTransferErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'INVALID_TRANSFER',
+        'TRANSFER_NOT_FOUND',
+        'TRANSFER_REFERENCED',
+        'PDF_GENERATION_FAILED'
+    ]),
+    message: z.string()
+});
+
+export const zVatGroupErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'VAT_GROUP_NOT_FOUND',
+        'INVALID_VAT_GROUP',
+        'CANNOT_CREATE_DELETED',
+        'VAT_GROUP_IN_USE',
+        'MISSING_PARAMETER'
+    ]),
+    message: z.string()
+});
+
+export const zWriteOffErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'WRITE_OFF_NOT_FOUND',
+        'USER_NOT_FOUND',
+        'USER_HAS_BALANCE',
+        'PDF_SERVICE_FAILED'
+    ]),
+    message: z.string()
+});
+
+export const zBannerErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'INVALID_ORDER',
+        'INVALID_UPLOAD',
+        'BANNER_NOT_FOUND'
+    ]),
+    message: z.string()
+});
+
+export const zContainerErrorResponse = z.object({
+    code: z.enum(['CONTAINER_NOT_FOUND']),
+    message: z.string()
+});
+
+export const zPointOfSaleErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'POS_NOT_FOUND',
+        'POS_REVISION_NOT_FOUND'
+    ]),
+    message: z.string()
+});
+
+export const zProductCategoryErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'INVALID_PRODUCT_CATEGORY',
+        'PRODUCT_CATEGORY_NOT_FOUND'
+    ]),
+    message: z.string()
+});
+
+export const zProductErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'OWNER_NOT_FOUND',
+        'PRODUCT_NOT_FOUND',
+        'INVALID_UPLOAD'
+    ]),
+    message: z.string()
+});
+
+export const zRbacErrorResponse = z.object({
+    code: z.enum([
+        'ROLE_NOT_FOUND',
+        'PERMISSION_NOT_FOUND',
+        'SYSTEM_DEFAULT_ROLE',
+        'DUPLICATE_PERMISSIONS'
+    ]),
+    message: z.string()
+});
+
+export const zUserNotificationPreferenceErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'PREFERENCE_NOT_FOUND',
+        'PREFERENCE_ID_MISMATCH',
+        'MANDATORY_PREFERENCE'
+    ]),
+    message: z.string()
+});
+
+export const zUserErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'UNKNOWN_USER_TYPE',
+        'USER_NOT_FOUND',
+        'ROLE_NOT_FOUND',
+        'NO_SAVED_NFC',
+        'NFC_NOT_FOUND',
+        'INVALID_USER_TYPE',
+        'EMAIL_ALREADY_IN_USE',
+        'DELETE_VIA_PATCH_FORBIDDEN',
+        'INVALID_FIELD',
+        'INVALID_EXPIRY_DATE',
+        'CANNOT_DELETE_SELF',
+        'NON_ZERO_BALANCE',
+        'MISSING_FILTER',
+        'NO_FINES',
+        'INVALID_WAIVE_AMOUNT',
+        'WRAPPED_NOT_FOUND',
+        'INVALID_THEME_CHOICE',
+        'INVALID_THEME',
+        'INVALID_USER_TYPE_CHANGE',
+        'USER_ALREADY_HAS_TYPE',
+        'MISSING_EMAIL',
+        'MISSING_MEMBER_ID',
+        'PDF_SERVICE_FAILED'
+    ]),
+    message: z.string()
+});
+
+export const zMethodNotAllowedErrorResponse = z.object({
+    code: z.enum(['METHOD_NOT_ALLOWED']),
+    message: z.string()
+});
+
+export const zSimpleFileErrorResponse = z.object({
+    code: z.enum(['INVALID_UPLOAD', 'FILE_NOT_FOUND']),
+    message: z.string()
+});
+
+export const zRootErrorResponse = z.object({
+    code: z.enum(['INVALID_FILTER']),
+    message: z.string()
+});
+
+export const zSyncErrorResponse = z.object({
+    code: z.enum(['INVALID_SERVICE', 'NO_SYNC_SERVICES']),
+    message: z.string()
+});
+
+export const zAuditErrorResponse = z.object({
+    code: z.enum(['INVALID_FILTER']),
     message: z.string()
 });
 
@@ -769,7 +1081,7 @@ export const zStripePaymentIntentResponse = zBaseResponse.and(z.object({
 
 export const zStripeDepositLimitResponse = z.object({
     code: z.enum(['AMOUNT_TOO_LOW', 'AMOUNT_TOO_HIGH']),
-    error: z.string()
+    message: z.string()
 });
 
 export const zStripeDepositReceiptResponse = z.object({
