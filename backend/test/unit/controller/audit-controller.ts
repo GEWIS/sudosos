@@ -275,6 +275,8 @@ describe('AuditController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+      expect(res.body.message).to.be.a('string');
     });
 
     [
@@ -293,6 +295,8 @@ describe('AuditController', () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+        expect(res.body.message).to.be.a('string');
       });
     });
   });

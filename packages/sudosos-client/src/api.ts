@@ -104,6 +104,32 @@ export interface AddRoleRequest {
 /**
  * 
  * @export
+ * @interface AuditErrorResponse
+ */
+export interface AuditErrorResponse {
+    /**
+     * Reason the audit log request was rejected
+     * @type {string}
+     * @memberof AuditErrorResponse
+     */
+    'code': AuditErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof AuditErrorResponse
+     */
+    'message': string;
+}
+
+export const AuditErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER'
+} as const;
+
+export type AuditErrorResponseCodeEnum = typeof AuditErrorResponseCodeEnum[keyof typeof AuditErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface AuditLogEntryResponse
  */
 export interface AuditLogEntryResponse {
@@ -3476,6 +3502,32 @@ export interface MessageResponse {
 /**
  * 
  * @export
+ * @interface MethodNotAllowedErrorResponse
+ */
+export interface MethodNotAllowedErrorResponse {
+    /**
+     * HTTP method is not supported on this route
+     * @type {string}
+     * @memberof MethodNotAllowedErrorResponse
+     */
+    'code': MethodNotAllowedErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof MethodNotAllowedErrorResponse
+     */
+    'message': string;
+}
+
+export const MethodNotAllowedErrorResponseCodeEnum = {
+    MethodNotAllowed: 'METHOD_NOT_ALLOWED'
+} as const;
+
+export type MethodNotAllowedErrorResponseCodeEnum = typeof MethodNotAllowedErrorResponseCodeEnum[keyof typeof MethodNotAllowedErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface NotifyDebtRequest
  */
 export interface NotifyDebtRequest {
@@ -5415,6 +5467,32 @@ export interface RoleWithPermissionsResponse {
 /**
  * 
  * @export
+ * @interface RootErrorResponse
+ */
+export interface RootErrorResponse {
+    /**
+     * Reason the public route request was rejected
+     * @type {string}
+     * @memberof RootErrorResponse
+     */
+    'code': RootErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof RootErrorResponse
+     */
+    'message': string;
+}
+
+export const RootErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER'
+} as const;
+
+export type RootErrorResponseCodeEnum = typeof RootErrorResponseCodeEnum[keyof typeof RootErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface SellerPayoutErrorResponse
  */
 export interface SellerPayoutErrorResponse {
@@ -5518,6 +5596,33 @@ export interface ServerStatusResponse {
      */
     'maintenanceMode': boolean;
 }
+/**
+ * 
+ * @export
+ * @interface SimpleFileErrorResponse
+ */
+export interface SimpleFileErrorResponse {
+    /**
+     * Reason the file operation was rejected
+     * @type {string}
+     * @memberof SimpleFileErrorResponse
+     */
+    'code': SimpleFileErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof SimpleFileErrorResponse
+     */
+    'message': string;
+}
+
+export const SimpleFileErrorResponseCodeEnum = {
+    InvalidUpload: 'INVALID_UPLOAD',
+    FileNotFound: 'FILE_NOT_FOUND'
+} as const;
+
+export type SimpleFileErrorResponseCodeEnum = typeof SimpleFileErrorResponseCodeEnum[keyof typeof SimpleFileErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -6084,6 +6189,33 @@ export interface SubTransactionRowResponse {
      */
     'totalPriceInclVat': DineroObjectResponse;
 }
+/**
+ * 
+ * @export
+ * @interface SyncErrorResponse
+ */
+export interface SyncErrorResponse {
+    /**
+     * Reason the sync operation was rejected
+     * @type {string}
+     * @memberof SyncErrorResponse
+     */
+    'code': SyncErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof SyncErrorResponse
+     */
+    'message': string;
+}
+
+export const SyncErrorResponseCodeEnum = {
+    InvalidService: 'INVALID_SERVICE',
+    NoSyncServices: 'NO_SYNC_SERVICES'
+} as const;
+
+export type SyncErrorResponseCodeEnum = typeof SyncErrorResponseCodeEnum[keyof typeof SyncErrorResponseCodeEnum];
+
 /**
  * 
  * @export

@@ -137,7 +137,10 @@ describe('ServerSettingsController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ enabled: !enabled });
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       stub.restore();
       expect(store.getSetting('maintenanceMode')).to.equal(enabled);
@@ -206,7 +209,10 @@ describe('ServerSettingsController', () => {
         .get('/server-settings/wrapped-enabled')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       stub.restore();
     });
@@ -260,7 +266,10 @@ describe('ServerSettingsController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ enabled: !enabled });
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       stub.restore();
       expect(store.getSetting('wrappedEnabled')).to.equal(enabled);

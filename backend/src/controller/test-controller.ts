@@ -30,6 +30,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import Notifier, { HelloWorldOptions } from '../notifications';
+import { InternalServerErrorResponse, sendError } from './response/error-response';
 import { NotificationTypes } from '../notifications/notification-types';
 
 export default class TestController extends BaseController {
@@ -68,7 +69,7 @@ export default class TestController extends BaseController {
    * @tags test- Operations of the test controller
    * @security JWT
    * @return 204 - Success
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async helloWorld(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('test.hello_world');
@@ -81,7 +82,7 @@ export default class TestController extends BaseController {
       });
       res.status(204).send();
     } catch (e) {
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }
