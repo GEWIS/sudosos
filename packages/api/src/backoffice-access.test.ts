@@ -335,7 +335,7 @@ describe('DefaultRoles backoffice access matrix', () => {
 });
 
 describe('per-slice narrow capability predicates', () => {
-  it('gates Users on field-restricted get:all:User, create:all:User, or get:all:VoucherGroup', () => {
+  it('gates Users on field-restricted get:all:User or create:all:User (ignores deprecated VoucherGroup)', () => {
     const fieldRestricted = checkerFor([
       { action: 'get', relation: 'all', resource: 'User', attributes: ['id', 'firstName', 'lastName'] },
     ]);
@@ -358,7 +358,7 @@ describe('per-slice narrow capability predicates', () => {
       canOpenUsers(
         checkerFor([{ action: 'get', relation: 'all', resource: 'VoucherGroup', attributes: ['*'] }]),
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('gates AccessControl strictly on Role, Permission, and Roles write grants', () => {
