@@ -15,6 +15,8 @@ import { ledgerLocales } from '@sudosos/ledger';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
 import { applyTheme, getStoredColorMode, getStoredTheme } from '@sudosos/ui';
 import { cleanPaymentReturn, isGewiswebCallbackPath } from './layouts/route-access.pure';
+import walletEn from './locales/en.json';
+import walletNl from './locales/nl.json';
 import { createWalletRouter } from './router';
 
 const clean = cleanPaymentReturn(new URL(window.location.href));
@@ -25,7 +27,12 @@ applyTheme(getStoredTheme(), getStoredColorMode());
 const localeModules = import.meta.glob<{ default: LocaleTree }>('./features/*/locales/*.json', {
   eager: true,
 });
-const i18n = createSudososI18n(authLocales, ledgerLocales, collectFeatureLocales(localeModules));
+const i18n = createSudososI18n(
+  authLocales,
+  ledgerLocales,
+  { en: walletEn, nl: walletNl },
+  collectFeatureLocales(localeModules),
+);
 const queryClient = createSudososQueryClient();
 const router = createWalletRouter({ queryClient });
 

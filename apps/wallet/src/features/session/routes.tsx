@@ -64,25 +64,26 @@ export function registerRoutes(trees: WalletRouteTrees) {
       const token = readGewiswebCallbackToken(location.hash);
       if (token) handOverGewiswebToken(token, context.credentials);
     },
-    loader: async ({ context }): Promise<{ failure: AuthMessageKey }> => {
+    loader: async ({ context }): Promise<{ failure: AuthMessageKey; next: string }> => {
+      const pendingNext = safeNext(readGewiswebLogin()?.next);
       try {
         const status = await context.queryClient.fetchQuery(pingQueryOptions());
         if (status.maintenanceMode) {
           context.credentials.clearGewiswebCallback();
           clearGewiswebLogin();
-          return { failure: 'maintenance.body' };
+          return { failure: 'maintenance.body', next: pendingNext };
         }
       } catch {}
       const signIn = context.credentials.signInWithGewisweb((body) =>
         signInWithGewisweb(context.session, body, context.queryClient),
       );
       clearGewiswebLogin();
-      if (!signIn) return { failure: 'gewisweb.failed' };
+      if (!signIn) return { failure: 'gewisweb.failed', next: pendingNext };
       let session: SessionState;
       try {
         session = await signIn.attempt;
       } catch (error) {
-        return { failure: gewiswebErrorKey(error) };
+        return { failure: gewiswebErrorKey(error), next: signIn.next };
       }
       context.credentials.clearGewiswebCallback();
       return redirectTo(postSignInTarget(sessionStatus(session), signIn.next));

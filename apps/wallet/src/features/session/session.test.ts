@@ -87,6 +87,7 @@ describe('reset link', () => {
     >().toEqualTypeOf<CredentialHandoff>();
     expectTypeOf<ReturnType<typeof callbackApi.useLoaderData>>().toEqualTypeOf<{
       failure: AuthMessageKey;
+      next: string;
     }>();
     expectTypeOf<ReturnType<typeof qrApi.useSearch>>().toEqualTypeOf<{ sessionId: string }>();
   });

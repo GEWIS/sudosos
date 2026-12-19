@@ -1,8 +1,8 @@
-import { useLogout, useSession, type SessionUser } from '@sudosos/api';
+import { canOpenBackoffice, useLogout, useSession, type SessionUser } from '@sudosos/api';
 import { changeLocale, isSupportedLocale, LOCALE_OPTIONS } from '@sudosos/i18n';
 import { AppMenu, DropdownMenuItem } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { History, LogOut, UserRound } from 'lucide-react';
+import { History, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { canOpenActivity } from './route-access.pure';
 
@@ -14,9 +14,11 @@ export interface WalletMenuProps {
 export function WalletMenu({ user, showProfile = true }: WalletMenuProps) {
   const { t, i18n } = useTranslation();
   const logout = useLogout();
-  const { can, token } = useSession();
+  const { can, hydrated, token } = useSession();
   const showActivity =
     showProfile && canOpenActivity({ user, token, can });
+  const showBackoffice =
+    showProfile && hydrated && canOpenBackoffice({ user, token, can });
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || '';
 
   return (
@@ -37,6 +39,14 @@ export function WalletMenu({ user, showProfile = true }: WalletMenuProps) {
                 <UserRound aria-hidden="true" />
                 {t('app.profile')}
               </Link>
+            </DropdownMenuItem>
+          ) : null}
+          {showBackoffice ? (
+            <DropdownMenuItem asChild>
+              <a href="/backoffice">
+                <LayoutDashboard aria-hidden="true" />
+                {t('app.backoffice')}
+              </a>
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuItem onSelect={logout}>
