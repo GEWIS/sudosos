@@ -24,6 +24,7 @@
  * @module stripe
  */
 
+import { createHash } from 'crypto';
 import Stripe from 'stripe';
 import { Dinero } from 'dinero.js';
 import log4js, { Logger } from 'log4js';
@@ -47,8 +48,27 @@ import WithManager from '../database/with-manager';
 import Config from '../config';
 import { STRIPE_API_VERSION } from './stripe-api-version';
 import { AppDataSource } from '../database/database';
+import BalanceService from './balance-service';
 
 export { STRIPE_API_VERSION };
+
+/**
+ * How long an unpaid deposit keeps holding room under the balance cap. A Stripe payment intent
+ * never expires, so without a limit an abandoned checkout would block top-ups near the cap forever.
+ */
+export const DEPOSIT_RESERVATION_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * Why {@link StripeService.startStripeDeposit} refused to start a deposit.
+ */
+export type StartStripeDepositError = 'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH' | 'IDEMPOTENCY_KEY_REUSED';
+
+/**
+ * Result of {@link StripeService.startStripeDeposit}: the deposit to pay, or why none was started.
+ */
+export type StartStripeDepositResult =
+  | { deposit: StripeDeposit, clientSecret: string }
+  | { error: StartStripeDepositError };
 
 /**
  * A normalised view of a Stripe Terminal reader, as used internally by
@@ -93,13 +113,20 @@ export class StripeFactory {
 }
 
 export default class StripeService extends WithManager {
+  /** Tail of the queue of deposit starts per user, so two tabs cannot both pass the cap. */
+  private static depositLocks = new Map<number, Promise<void>>();
+
   private stripe: Stripe;
 
   private logger: Logger;
 
-  constructor(manager?: EntityManager) {
+  /**
+   * @param manager Entity manager to use, e.g. the manager of a running transaction.
+   * @param stripe Stripe client to reuse; a new one is created when omitted.
+   */
+  constructor(manager?: EntityManager, stripe?: Stripe) {
     super(manager);
-    this.stripe = StripeFactory.create();
+    this.stripe = stripe ?? StripeFactory.create();
     this.logger = log4js.getLogger('StripeService');
   }
 
@@ -125,12 +152,36 @@ export default class StripeService extends WithManager {
    * Topup should be at most 150 euros minus user's positive balance or user's negative balance.
    * @param balance
    * @param request
+   * @param reserved Amount of open deposits that may still credit the user, in cents.
    */
-  public static validateStripeRequestMaximumAmount(balance: BalanceResponse, request: StripeRequest): boolean {
+  public static validateStripeRequestMaximumAmount(
+    balance: BalanceResponse, request: StripeRequest, reserved = 0,
+  ): boolean {
     const maximumBalance = Config.get().stripe.maxBalanceAmount;
 
     // Check if top-up will not exceed max balance
-    return maximumBalance >= (balance.amount.amount + request.amount.amount);
+    return maximumBalance >= (balance.amount.amount + reserved + request.amount.amount);
+  }
+
+  /**
+   * Total amount, in cents, of the user's deposits that still hold room under the balance cap.
+   * A deposit holds room until it is credited, failed or cancelled. A processing deposit holds
+   * it at any age; any other one only for {@link DEPOSIT_RESERVATION_WINDOW_MS} after creation.
+   * @param userId The recipient of the deposits.
+   * @param now The current time.
+   */
+  public async getReservedDepositAmount(userId: number, now = new Date()): Promise<number> {
+    const deposits = await this.manager.find(StripeDeposit, {
+      where: { to: { id: userId }, transfer: IsNull() },
+      relations: { stripePaymentIntent: { paymentIntentStatuses: true } },
+    });
+    const since = now.getTime() - DEPOSIT_RESERVATION_WINDOW_MS;
+    return deposits.filter((d) => {
+      const states = new Set(d.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state));
+      if (states.has(StripePaymentIntentState.FAILED) || states.has(StripePaymentIntentState.CANCELLED)) return false;
+      if (states.has(StripePaymentIntentState.PROCESSING) && !states.has(StripePaymentIntentState.SUCCEEDED)) return true;
+      return d.createdAt.getTime() >= since;
+    }).reduce((sum, d) => sum + d.stripePaymentIntent.amount.getAmount(), 0);
   }
 
   private static asStripePaymentIntentStatusResponse(status: StripePaymentIntentStatus): StripePaymentIntentStatusResponse {
@@ -336,7 +387,10 @@ export default class StripeService extends WithManager {
     return { stripePaymentIntent, clientSecret: paymentIntent.client_secret };
   }
 
-  private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>) {
+  private async requestPaymentIntent(
+    user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
+    idempotencyKey?: string,
+  ) {
     const config = Config.get();
 
     let paymentIntent: Stripe.Response<Stripe.PaymentIntent>;
@@ -351,7 +405,7 @@ export default class StripeService extends WithManager {
           'service': config.app.name,
           'userId': user.id,
         },
-      });
+      }, idempotencyKey === undefined ? undefined : { idempotencyKey });
       if (!paymentIntent.client_secret?.trim()) {
         throw new Error('Stripe did not return a usable client secret.');
       }
@@ -375,6 +429,12 @@ export default class StripeService extends WithManager {
     return paymentIntent;
   }
 
+  private static hashIdempotencyKey(idempotencyKey: string): string {
+    // Store a fixed lowercase hex digest so MariaDB's case-insensitive collation never
+    // collapses distinct keys like "Abc" and "abc".
+    return createHash('sha256').update(idempotencyKey).digest('hex');
+  }
+
   /**
    * Create deposit with a payment intent and save it to the database
    * @param user User that wants to deposit some money into their account
@@ -383,17 +443,105 @@ export default class StripeService extends WithManager {
    * @returns The created deposit entity and the Stripe client secret
    */
   public async createStripeDeposit(
-    user: User, amount: Dinero, metadata?: Record<string, any>,
+    user: User, amount: Dinero, metadata?: Record<string, any>, idempotencyKey?: string,
   ): Promise<{ deposit: StripeDeposit, clientSecret: string }> {
-    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital', metadata);
+    // Scope Stripe's own key to the user, so a retry after a failed commit gets the same intent.
+    const stripeKey = idempotencyKey === undefined ? undefined
+      : `sudosos-deposit-${createHash('sha256').update(`${user.id}:${idempotencyKey}`).digest('hex')}`;
+    const storedKey = idempotencyKey === undefined ? null : StripeService.hashIdempotencyKey(idempotencyKey);
+    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital', metadata, stripeKey);
     // Webhooks must only see a committed wallet intent together with its recipient.
     const deposit = await this.manager.transaction(async (manager) => {
       const stripePaymentIntent = await manager.save(StripePaymentIntent, {
         stripeId: paymentIntent.id, amount, paymentIntentStatuses: [],
       });
-      return manager.save(StripeDeposit, { stripePaymentIntent, to: user });
+      return manager.save(StripeDeposit, { stripePaymentIntent, to: user, idempotencyKey: storedKey });
     });
     return { deposit, clientSecret: paymentIntent.client_secret };
+  }
+
+  /**
+   * Start a deposit for the user after checking the top-up limits, one start per user at a time.
+   * Open deposits count against the balance cap (see {@link getReservedDepositAmount}), so
+   * concurrent starts cannot together pass it.
+   *
+   * With an idempotency key, a repeat returns the deposit and client secret of the first start
+   * without checking the limits again. A repeat with another amount is refused.
+   * @param user User that wants to deposit some money into their account
+   * @param amount The amount to be deposited
+   * @param idempotencyKey Optional key from the client, unique per user
+   */
+  public async startStripeDeposit(
+    user: User, amount: Dinero, idempotencyKey?: string,
+  ): Promise<StartStripeDepositResult> {
+    type StartStep = StartStripeDepositResult | { replay: StripeDeposit };
+    const storedKey = idempotencyKey === undefined ? undefined : StripeService.hashIdempotencyKey(idempotencyKey);
+
+    const start = async (manager: EntityManager, lockRows: boolean): Promise<StartStep> => {
+      if (lockRows) {
+        // Serialise deposit starts for this user across processes.
+        const lockedUser = await manager.createQueryBuilder(User, 'u').setLock('pessimistic_write')
+          .where('u.id = :id', { id: user.id }).getOne();
+        if (!lockedUser || lockedUser.deleted) {
+          throw new Error('Cannot start deposit for deleted user.');
+        }
+      }
+
+      if (storedKey !== undefined) {
+        const existing = await manager.findOne(StripeDeposit, {
+          where: { to: { id: user.id }, idempotencyKey: storedKey },
+        });
+        if (existing) {
+          if (!existing.stripePaymentIntent.amount.equalsTo(amount)) return { error: 'IDEMPOTENCY_KEY_REUSED' };
+          return { replay: existing };
+        }
+      }
+
+      const request: StripeRequest = { amount: amount.toObject() };
+      const balance = await new BalanceService(manager).getBalance(user.id);
+      if (!StripeService.validateStripeRequestMinimumAmount(balance, request)) return { error: 'AMOUNT_TOO_LOW' };
+
+      const scoped = new StripeService(manager, this.stripe);
+      const reserved = await scoped.getReservedDepositAmount(user.id);
+      if (!StripeService.validateStripeRequestMaximumAmount(balance, request, reserved)) {
+        return { error: 'AMOUNT_TOO_HIGH' };
+      }
+
+      return scoped.createStripeDeposit(user, amount, undefined, idempotencyKey);
+    };
+
+    const step = await StripeService.withDepositLock(user.id, () => (Config.get().database.isSqlite
+      ? start(this.manager, false)
+      : this.manager.transaction((manager) => start(manager, true))));
+
+    if ('replay' in step) {
+      // Retrieve outside the DB transaction so Stripe I/O does not hold a pooled connection or row lock.
+      const intent = await this.stripe.paymentIntents.retrieve(step.replay.stripePaymentIntent.stripeId);
+      if (!intent.client_secret?.trim()) throw new Error('Stripe did not return a usable client secret.');
+      return { deposit: step.replay, clientSecret: intent.client_secret };
+    }
+
+    return step;
+  }
+
+  /**
+   * Run the given work after any earlier deposit start for the same user in this process.
+   * SQLite has no row locks, and a single process serves it.
+   */
+  private static async withDepositLock<T>(userId: number, work: () => Promise<T>): Promise<T> {
+    const previous = StripeService.depositLocks.get(userId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => { release = resolve; });
+    const tail = previous.then(() => current);
+    StripeService.depositLocks.set(userId, tail);
+
+    await previous;
+    try {
+      return await work();
+    } finally {
+      release();
+      if (StripeService.depositLocks.get(userId) === tail) StripeService.depositLocks.delete(userId);
+    }
   }
 
   /**

@@ -60,7 +60,6 @@ import { StripeFactory } from '../../../src/service/stripe-service';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
-import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import { OpenDepositsError } from '../../../src/errors';
 
 describe('UserService', async (): Promise<void> => {
