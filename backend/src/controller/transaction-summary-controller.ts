@@ -33,6 +33,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import TransactionSummaryService from '../service/transaction-summary-service';
+import { ContainerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { ContainerSummaryResponse } from './response/transaction-summary-response';
 
 export default class TransactionSummaryController extends BaseController {
@@ -63,8 +64,8 @@ export default class TransactionSummaryController extends BaseController {
    * @deprecated - Hotfix for Feestcafé "De BAC" - 70s Disco Edition. Do not use for anything else. https://github.com/GEWIS/sudosos-backend/pull/415
    * @param {integer} id.path.required - The ID of the container
    * @return {Array<ContainerSummaryResponse>} 200 - The requested summary
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {ContainerErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getSingleContainerSummary(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawId } = req.params;
@@ -77,7 +78,7 @@ export default class TransactionSummaryController extends BaseController {
         // This also causes a 404 if the container exists, but no transactions have been made.
         // However, this is a won't fix for now (because time)
         // https://github.com/GEWIS/sudosos-backend/pull/415
-        res.status(404).json('Container not found.');
+        sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
 
@@ -90,7 +91,7 @@ export default class TransactionSummaryController extends BaseController {
 
       res.status(200).json(response);
     } catch (e) {
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('transaction_summary.get_container.failed', e);
     }
   }
