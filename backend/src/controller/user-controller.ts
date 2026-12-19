@@ -77,7 +77,9 @@ import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import { AuthenticatorStatusResponse } from './response/user-response';
 import UpdateKeyResponse from './response/update-key-response';
-import { AcceptTosErrorResponse, ErrorResponse, UpdateLocalErrorResponse } from './response/error-response';
+import {
+  AcceptTosErrorResponse, ErrorResponse, OpenDepositsErrorResponse, UpdateLocalErrorResponse,
+} from './response/error-response';
 import { randomBytes } from 'crypto';
 import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
 import AuditService from '../service/audit-service';
@@ -86,7 +88,7 @@ import { AppDataSource } from '../database/database';
 import ReportService, { BuyerReportService, SalesReportService } from '../service/report-service';
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
-import { PdfError } from '../errors';
+import { OpenDepositsError, PdfError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import Role from '../entity/rbac/role';
@@ -1119,6 +1121,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return 204 - User successfully deleted
    * @return {string} 400 - Cannot delete yourself, or user has a non-zero balance
+   * @return {OpenDepositsErrorResponse} 409 - A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
    */
   public async deleteUser(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -1145,15 +1148,16 @@ export default class UserController extends BaseController {
         return;
       }
 
-      user.deleted = true;
-      user.active = false;
-      user.canGoIntoDebt = false;
       await AppDataSource.manager.transaction(async (manager) => {
-        await manager.save(user);
+        await UserService.closeUser(id, true, manager);
         await manager.delete(NfcAuthenticator, id);
       });
       res.status(204).json('User deleted');
     } catch (error) {
+      if (error instanceof OpenDepositsError) {
+        res.status(409).json({ code: 'DEPOSIT_PENDING', message: error.message } satisfies OpenDepositsErrorResponse);
+        return;
+      }
       this.logger.error('user.delete.failed', error);
       res.status(500).json('Internal server error.');
     }

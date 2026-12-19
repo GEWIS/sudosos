@@ -88,6 +88,7 @@ flowchart TD
 - webhook event authenticity (signature verification)
 - event routing: only accept events intended for this service
 - idempotency: the same Stripe event may be delivered multiple times
+- account closure: `UserService.closeUser` cancels the recipient's unpaid deposits at Stripe before deleting them. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /writeoffs` with 409 `DEPOSIT_PENDING`. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
 
 ## Terminal Payment (Stripe physical payment)
 **Trigger +actor**

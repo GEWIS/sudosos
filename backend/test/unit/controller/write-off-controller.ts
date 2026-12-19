@@ -37,6 +37,10 @@ import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
 import sinon from 'sinon';
 import AuditService from '../../../src/service/audit-service';
+import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import { StripeFactory } from '../../../src/service/stripe-service';
 import { WRITE_OFF_PDF_LOCATION } from '../../../src/files/storage';
 import fs from 'fs';
 
@@ -260,6 +264,35 @@ describe('WriteOffController', () => {
         expect(balance.amount.amount).to.equal(-amount);
         const dbUser = await User.findOne({ where: { id: user.id } });
         expect(dbUser.deleted).to.be.false;
+      });
+    });
+    it('should return a 409 and roll back while a deposit to the user is processing', async () => {
+      const amount = 1000;
+      const builder = await (await UserFactory()).addBalance(-amount);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const stripePaymentIntent = await StripePaymentIntent.save({
+          stripeId: 'pi_write_off_processing', amount: DineroTransformer.Instance.from(amount),
+        });
+        await StripeDeposit.save({ stripePaymentIntent, to: user });
+        const retrieve = sinon.stub().resolves({ status: 'processing' });
+        const factoryStub = sinon.stub(StripeFactory, 'create').returns({ paymentIntents: { retrieve } } as any);
+        const countBefore = await WriteOff.count();
+
+        try {
+          const res = await request(ctx.app)
+            .post('/writeoffs')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ toId: user.id });
+          expect(res.status).to.equal(409);
+          expect(res.body.code).to.equal('DEPOSIT_PENDING');
+        } finally {
+          factoryStub.restore();
+        }
+
+        expect(await WriteOff.count()).to.equal(countBefore);
+        const balance = await new BalanceService().getBalance(user.id);
+        expect(balance.amount.amount).to.equal(-amount);
+        expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
       });
     });
     it('should return a 404 if the user does not exist', async () => {

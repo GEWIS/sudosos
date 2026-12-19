@@ -55,6 +55,8 @@ import { UserTypeUpdatedOptions, UserTypeUpdatedWithResetOptions } from '../noti
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
 import { AppDataSource } from '../database/database';
 import WrappedService from './wrapped-service';
+import StripeService from './stripe-service';
+import { OpenDepositsError } from '../errors';
 
 /**
  * Parameters used to filter on Get Users functions.
@@ -434,10 +436,14 @@ export default class UserService {
    * Closes a user account by setting the user's status to deleted and inactive.
    * Also, it sets canGoIntoDebt to false.
    *
+   * Before deleting, open Stripe deposits to the user are resolved: unpaid ones are cancelled
+   * at Stripe, so they cannot credit the deleted account later.
+   *
    * @param {number} userId - The ID of the user to close the account for.
    * @param deleted - Whether the user is being deleted or not.
    * @param manager - Entity manager to use, e.g. the manager of a running transaction.
    * @throws Error if the user has a non-zero balance and is being deleted.
+   * @throws OpenDepositsError if the user is being deleted while a deposit to them is processing or paid.
    * @returns {Promise<void>} - A promise that resolves when the user account has been closed.
    */
   public static async closeUser(
@@ -451,6 +457,15 @@ export default class UserService {
     const isZero = balance.amount.amount === 0;
     if (deleted && !isZero) {
       throw new Error('Cannot delete user with non-zero balance.');
+    }
+
+    if (deleted) {
+      const openDeposits = await StripeService.getOpenStripeDeposits(userId, manager);
+      // Only reach Stripe when needed: servers without Stripe settings can still delete users.
+      const payable = openDeposits.length > 0
+        ? await new StripeService(manager).cancelOpenStripeDeposits(openDeposits)
+        : [];
+      if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
     }
 
     user.deleted = deleted;
