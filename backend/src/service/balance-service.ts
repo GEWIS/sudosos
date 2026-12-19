@@ -230,7 +230,9 @@ export default class BalanceService extends WithManager {
 
     const balanceSubquery = () => {
       let result = '( '
-      + 'SELECT b.userId as userId, b.amount as amount, t1.createdAt as lastTransactionDate, t2.createdAt as lastTransferDate '
+      + 'SELECT b.userId as userId, b.amount as amount, '
+      + 'b.lastTransactionId as lastTransactionId, t1.createdAt as lastTransactionDate, '
+      + 'b.lastTransferId as lastTransferId, t2.createdAt as lastTransferDate '
       + 'from balance b '
       + 'left join `transaction` t1 on b.lastTransactionId=t1.id '
       + 'left join `transfer` t2 on b.lastTransferId=t2.id ';
@@ -289,7 +291,8 @@ export default class BalanceService extends WithManager {
         + 'inner join sub_transaction st on t.id=st.transactionId '
         + 'inner join sub_transaction_row str on st.id=str.subTransactionId '
         + 'inner join product_revision pr on str.productRevision=pr.revision and str.productProductId=pr.productId '
-        + 'where t.createdAt > COALESCE(b.lastTransactionDate, 0) ';
+        + 'where (b.lastTransactionDate IS NULL OR t.createdAt > b.lastTransactionDate '
+        + 'OR (t.createdAt = b.lastTransactionDate AND t.id > b.lastTransactionId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 't.fromId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't.createdAt', d);
     query += 'UNION ALL '
@@ -298,19 +301,22 @@ export default class BalanceService extends WithManager {
         + 'inner join `transaction` t on t.id=st2.transactionId '
         + 'inner join sub_transaction_row str2 on st2.id=str2.subTransactionId '
         + 'inner join product_revision pr2 on str2.productRevision=pr2.revision and str2.productProductId=pr2.productId '
-        + 'where t.createdAt > COALESCE(b.lastTransactionDate, 0) ';
+        + 'where (b.lastTransactionDate IS NULL OR t.createdAt > b.lastTransactionDate '
+        + 'OR (t.createdAt = b.lastTransactionDate AND t.id > b.lastTransactionId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 'st2.toId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't.createdAt', d);
     query += 'UNION ALL '
         + 'select t2.fromId as `id`, t2.amountInclVat*-1 as `totalValue`, null as `transactionId`, t2.id as `transferId` from transfer t2 '
         + `left join ${balanceSubquery()} b on t2.fromId=b.userId `
-        + 'where t2.createdAt > COALESCE(b.lastTransferDate, 0) ';
+        + 'where (b.lastTransferDate IS NULL OR t2.createdAt > b.lastTransferDate '
+        + 'OR (t2.createdAt = b.lastTransferDate AND t2.id > b.lastTransferId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 't2.fromId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't2.createdAt', d);
     query += 'UNION ALL '
         + 'select t3.toId as `id`, t3.amountInclVat as `totalValue`, null as `transactionId`, t3.id as `transferId` from transfer t3 '
         + `left join ${balanceSubquery()} b on t3.toId=b.userId `
-        + 'where t3.createdAt > COALESCE(b.lastTransferDate, 0) ';
+        + 'where (b.lastTransferDate IS NULL OR t3.createdAt > b.lastTransferDate '
+        + 'OR (t3.createdAt = b.lastTransferDate AND t3.id > b.lastTransferId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 't3.toId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't3.createdAt', d);
     query += ') as moneys on moneys.id=user.id '
