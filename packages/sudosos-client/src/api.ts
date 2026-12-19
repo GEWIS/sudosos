@@ -2766,6 +2766,32 @@ export interface InactiveAdministrativeCostResponse {
 /**
  * 
  * @export
+ * @interface InternalServerErrorResponse
+ */
+export interface InternalServerErrorResponse {
+    /**
+     * Unexpected internal server error
+     * @type {string}
+     * @memberof InternalServerErrorResponse
+     */
+    'code': InternalServerErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof InternalServerErrorResponse
+     */
+    'message': string;
+}
+
+export const InternalServerErrorResponseCodeEnum = {
+    InternalServerError: 'INTERNAL_SERVER_ERROR'
+} as const;
+
+export type InternalServerErrorResponseCodeEnum = typeof InternalServerErrorResponseCodeEnum[keyof typeof InternalServerErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface InvoiceDriftResponse
  */
 export interface InvoiceDriftResponse {
@@ -4246,6 +4272,32 @@ export interface PointOfSaleWithContainersResponse {
 /**
  * 
  * @export
+ * @interface PolicyErrorResponse
+ */
+export interface PolicyErrorResponse {
+    /**
+     * Reason the RBAC policy rejected the request
+     * @type {string}
+     * @memberof PolicyErrorResponse
+     */
+    'code': PolicyErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof PolicyErrorResponse
+     */
+    'message': string;
+}
+
+export const PolicyErrorResponseCodeEnum = {
+    InsufficientPermissions: 'INSUFFICIENT_PERMISSIONS'
+} as const;
+
+export type PolicyErrorResponseCodeEnum = typeof PolicyErrorResponseCodeEnum[keyof typeof PolicyErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface ProcessTerminalPaymentRequest
  */
 export interface ProcessTerminalPaymentRequest {
@@ -4858,6 +4910,35 @@ export interface ResetLocalRequest {
      */
     'accountMail': string;
 }
+/**
+ * 
+ * @export
+ * @interface RestrictionErrorResponse
+ */
+export interface RestrictionErrorResponse {
+    /**
+     * Reason the request was rejected by server or token restrictions
+     * @type {string}
+     * @memberof RestrictionErrorResponse
+     */
+    'code': RestrictionErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof RestrictionErrorResponse
+     */
+    'message': string;
+}
+
+export const RestrictionErrorResponseCodeEnum = {
+    MaintenanceMode: 'MAINTENANCE_MODE',
+    LesserTokenForbidden: 'LESSER_TOKEN_FORBIDDEN',
+    LesserTokenOwnOnly: 'LESSER_TOKEN_OWN_ONLY',
+    TosNotAccepted: 'TOS_NOT_ACCEPTED'
+} as const;
+
+export type RestrictionErrorResponseCodeEnum = typeof RestrictionErrorResponseCodeEnum[keyof typeof RestrictionErrorResponseCodeEnum];
+
 /**
  * 
  * @export
