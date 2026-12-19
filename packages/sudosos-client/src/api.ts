@@ -24905,10 +24905,11 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {Array<GetUsersFinancialMutationsKindEnum>} [kind] Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersFinancialMutations: async (id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersFinancialMutations: async (id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, kind?: Array<GetUsersFinancialMutationsKindEnum>, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersFinancialMutations', 'id', id)
             const localVarPath = `/users/{id}/financialmutations`
@@ -24942,6 +24943,10 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
 
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
+            }
+
+            if (kind) {
+                localVarQueryParameter['kind'] = kind;
             }
 
 
@@ -26341,11 +26346,12 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {Array<GetUsersFinancialMutationsKindEnum>} [kind] Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersFinancialMutations(id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedFinancialMutationResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersFinancialMutations(id, fromDate, tillDate, take, skip, options);
+        async getUsersFinancialMutations(id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, kind?: Array<GetUsersFinancialMutationsKindEnum>, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedFinancialMutationResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersFinancialMutations(id, fromDate, tillDate, take, skip, kind, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersFinancialMutations']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -26894,7 +26900,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @throws {RequiredError}
          */
         getUsersFinancialMutations(requestParameters: UsersApiGetUsersFinancialMutationsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedFinancialMutationResponse> {
-            return localVarFp.getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.kind, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -27545,6 +27551,13 @@ export interface UsersApiGetUsersFinancialMutationsRequest {
      * @memberof UsersApiGetUsersFinancialMutations
      */
     readonly skip?: number
+
+    /**
+     * Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+     * @type {Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion'>}
+     * @memberof UsersApiGetUsersFinancialMutations
+     */
+    readonly kind?: Array<GetUsersFinancialMutationsKindEnum>
 }
 
 /**
@@ -28442,7 +28455,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getUsersFinancialMutations(requestParameters: UsersApiGetUsersFinancialMutationsRequest, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.kind, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -28724,6 +28737,27 @@ export const GetAllUsersTypeEnum = {
     Integration: 'INTEGRATION'
 } as const;
 export type GetAllUsersTypeEnum = typeof GetAllUsersTypeEnum[keyof typeof GetAllUsersTypeEnum];
+/**
+ * @export
+ */
+export const GetUsersFinancialMutationsKindEnum = {
+    Transaction: 'transaction',
+    Transfer: 'transfer',
+    Deposit: 'deposit',
+    PayoutRequest: 'payoutRequest',
+    SellerPayout: 'sellerPayout',
+    Invoice: 'invoice',
+    CreditInvoice: 'creditInvoice',
+    Fine: 'fine',
+    WaivedFines: 'waivedFines',
+    WriteOff: 'writeOff',
+    InactiveAdministrativeCost: 'inactiveAdministrativeCost',
+    TerminalPayment: 'terminalPayment',
+    PaymentRequest: 'paymentRequest',
+    ManualCreation: 'manualCreation',
+    ManualDeletion: 'manualDeletion'
+} as const;
+export type GetUsersFinancialMutationsKindEnum = typeof GetUsersFinancialMutationsKindEnum[keyof typeof GetUsersFinancialMutationsKindEnum];
 /**
  * @export
  */

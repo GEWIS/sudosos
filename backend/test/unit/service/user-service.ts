@@ -21,7 +21,9 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { DataSource, QueryFailedError } from 'typeorm';
 import Dinero from 'dinero.js';
-import UserService, { AcceptTosResult, parseGetUsersFilters, parseGetFinancialMutationsFilters, asUserResponse } from '../../../src/service/user-service';
+import UserService, {
+  AcceptTosResult, FinancialMutationKind, parseGetUsersFilters, parseGetFinancialMutationsFilters, asUserResponse,
+} from '../../../src/service/user-service';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
@@ -45,6 +47,10 @@ import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
+import WriteOff from '../../../src/entity/transactions/write-off';
+import TransactionService from '../../../src/service/transaction-service';
+import { TransferCategory } from '../../../src/service/transfer-service';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import UserTypeUpdatedWithReset from '../../../src/mailer/messages/user-type-updated-with-reset';
 import UserTypeUpdated from '../../../src/mailer/messages/user-type-updated';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
@@ -236,6 +242,27 @@ describe('UserService', async (): Promise<void> => {
 
       expect(filters.fromDate).to.be.undefined;
       expect(filters.tillDate).to.be.undefined;
+      expect(filters.kind).to.be.undefined;
+    });
+
+    it('should parse a single kind', () => {
+      const req = { query: { kind: 'transaction' } } as any as RequestWithToken;
+      expect(parseGetFinancialMutationsFilters(req).kind).to.deep.equal(['transaction']);
+    });
+
+    it('should parse repeated kinds and drop duplicates', () => {
+      const req = { query: { kind: ['fine', 'transaction', 'fine'] } } as any as RequestWithToken;
+      expect(parseGetFinancialMutationsFilters(req).kind).to.deep.equal(['fine', 'transaction']);
+    });
+
+    it('should throw on an unknown kind', () => {
+      const req = { query: { kind: ['transaction', 'purchase'] } } as any as RequestWithToken;
+      expect(() => parseGetFinancialMutationsFilters(req)).to.throw("Invalid kind 'purchase'");
+    });
+
+    it('should throw on an empty kind', () => {
+      const req = { query: { kind: '' } } as any as RequestWithToken;
+      expect(() => parseGetFinancialMutationsFilters(req)).to.throw('Invalid kind');
     });
   });
 
@@ -989,6 +1016,115 @@ describe('UserService', async (): Promise<void> => {
         const createdAt = new Date(record.mutation.createdAt);
         expect(createdAt.getTime()).to.be.greaterThanOrEqual(fromDate.getTime());
         expect(createdAt.getTime()).to.be.lessThanOrEqual(tillDate.getTime());
+      });
+    });
+
+    describe('kind filter', () => {
+      let kindUser: User;
+
+      beforeAll(async () => {
+        kindUser = await User.save(Object.assign(new User(), {
+          firstName: 'Kind',
+          lastName: 'Filter',
+          type: UserType.MEMBER,
+          active: true,
+        } as User));
+        const amount = DineroTransformer.Instance.from(100);
+        const save = (fromId: number | null, toId: number | null) => Transfer.save(Object.assign(new Transfer(), {
+          fromId, toId, amountInclVat: amount, description: 'kind filter test',
+        }));
+
+        await save(null, kindUser.id);
+        await save(null, kindUser.id);
+        await save(kindUser.id, null);
+        await save(kindUser.id, ctx.users[1].id);
+        const writeOffTransfer = await save(null, kindUser.id);
+        await WriteOff.save(Object.assign(new WriteOff(), { to: kindUser, amount, transfer: writeOffTransfer }));
+      });
+
+      const get = (user: User, kind: FinancialMutationKind[], take = 100, skip = 0) => UserService
+        .getUserFinancialMutations(user, { kind }, { take, skip });
+
+      it('should only return transactions for kind transaction', async () => {
+        const user = ctx.users[0];
+        const [, expectedCount] = await new TransactionService().getTransactions({}, {}, user);
+        expect(expectedCount).to.be.greaterThan(0);
+
+        const result = await get(user, ['transaction'], 1000);
+        expect(result._pagination.count).to.equal(expectedCount);
+        expect(result.records).to.have.lengthOf(expectedCount);
+        result.records.forEach((r) => expect(r.type).to.equal('transaction'));
+
+        expect((await get(kindUser, ['transaction']))._pagination.count).to.equal(0);
+      });
+
+      it('should return every transfer for kind transfer', async () => {
+        const result = await get(kindUser, ['transfer']);
+        expect(result._pagination.count).to.equal(5);
+        expect(result.records).to.have.lengthOf(5);
+        result.records.forEach((r) => expect(r.type).to.equal('transfer'));
+      });
+
+      it('should return all mutations for kinds transaction and transfer', async () => {
+        const user = ctx.users[0];
+        const all = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+        const both = await get(user, ['transaction', 'transfer'], 1000);
+        expect(both._pagination.count).to.equal(all._pagination.count);
+      });
+
+      it('should filter on a single transfer category', async () => {
+        const result = await get(kindUser, [TransferCategory.MANUAL_CREATION]);
+        expect(result._pagination.count).to.equal(2);
+        expect(result.records).to.have.lengthOf(2);
+        result.records.forEach((r) => {
+          expect(r.type).to.equal('transfer');
+          expect((r.mutation as any).from).to.be.undefined;
+          expect((r.mutation as any).writeOff).to.be.null;
+        });
+
+        const writeOffs = await get(kindUser, [TransferCategory.WRITE_OFF]);
+        expect(writeOffs._pagination.count).to.equal(1);
+        expect((writeOffs.records[0].mutation as any).writeOff).to.not.be.null;
+      });
+
+      it('should combine several transfer categories', async () => {
+        const result = await get(kindUser, [TransferCategory.MANUAL_CREATION, TransferCategory.WRITE_OFF]);
+        expect(result._pagination.count).to.equal(3);
+        expect(result.records).to.have.lengthOf(3);
+
+        // The uncategorised user-to-user transfer matches no category, only kind 'transfer'.
+        const categories = await get(kindUser, [
+          TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION, TransferCategory.WRITE_OFF,
+        ]);
+        expect(categories._pagination.count).to.equal(4);
+      });
+
+      it('should combine transactions with a transfer category', async () => {
+        const user = ctx.users[0];
+        const transactions = await get(user, ['transaction'], 1000);
+        const manual = await get(user, [TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION], 1000);
+        const combined = await get(user, ['transaction', TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION], 1000);
+        expect(combined._pagination.count).to.equal(transactions._pagination.count + manual._pagination.count);
+        expect(combined.records).to.have.lengthOf(combined._pagination.count);
+      });
+
+      it('should paginate within the filtered result and count only filtered mutations', async () => {
+        const kind: FinancialMutationKind[] = [TransferCategory.MANUAL_CREATION, TransferCategory.WRITE_OFF];
+        const all = await get(kindUser, kind);
+        const page = await get(kindUser, kind, 2, 1);
+        expect(page._pagination.count).to.equal(3);
+        expect(page._pagination.take).to.equal(2);
+        expect(page._pagination.skip).to.equal(1);
+        expect(page.records).to.have.lengthOf(2);
+        // Mutations with equal createdAt have no fixed order, so only check membership.
+        expect(all.records.map((r) => r.mutation.id)).to.include.members(page.records.map((r) => r.mutation.id));
+
+        const user = ctx.users[0];
+        const allTransactions = await get(user, ['transaction'], 1000);
+        const transactionPage = await get(user, ['transaction'], 3, 2);
+        expect(transactionPage._pagination.count).to.equal(allTransactions._pagination.count);
+        expect(transactionPage.records).to.have.lengthOf(3);
+        transactionPage.records.forEach((r) => expect(r.type).to.equal('transaction'));
       });
     });
   });

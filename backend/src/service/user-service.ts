@@ -39,7 +39,9 @@ import {
   FinancialMutationResponse,
   PaginatedFinancialMutationResponse,
 } from '../controller/response/financial-mutation-response';
-import TransferService, { TransferFilterParameters } from './transfer-service';
+import TransferService, { TransferCategory, TransferFilterParameters } from './transfer-service';
+import { BaseTransactionResponse } from '../controller/response/transaction-response';
+import Transfer from '../entity/transactions/transfer';
 import { AcceptTosRequest } from '../controller/request/accept-tos-request';
 import AuthenticationService from './authentication-service';
 import BalanceService from './balance-service';
@@ -73,7 +75,20 @@ export interface UserFilterParameters {
   allowPos?: boolean,
 }
 
-export type FinancialMutationsFilterParams = TransactionFilterParameters & TransferFilterParameters;
+/**
+ * Kind of financial mutation to filter the combined history on:
+ * `transaction` for purchases, `transfer` for every transfer,
+ * or a single {@link TransferCategory}.
+ */
+export type FinancialMutationKind = 'transaction' | 'transfer' | TransferCategory;
+
+export const FINANCIAL_MUTATION_KINDS: readonly FinancialMutationKind[] = [
+  'transaction', 'transfer', ...Object.values(TransferCategory),
+];
+
+export type FinancialMutationsFilterParams = TransactionFilterParameters & TransferFilterParameters & {
+  kind?: FinancialMutationKind[],
+};
 
 export enum AcceptTosResult {
   SUCCESS = 'SUCCESS',
@@ -106,10 +121,21 @@ export function parseGetUsersFilters(req: RequestWithToken): UserFilterParameter
   };
 }
 
+function asFinancialMutationKinds(input: unknown): FinancialMutationKind[] | undefined {
+  if (input === undefined) return undefined;
+  const values = Array.isArray(input) ? input : [input];
+  const invalid = values.filter((v) => !FINANCIAL_MUTATION_KINDS.includes(v as FinancialMutationKind));
+  if (invalid.length > 0) {
+    throw new Error(`Invalid kind '${invalid.join(', ')}'. Must be one of: ${FINANCIAL_MUTATION_KINDS.join(', ')}`);
+  }
+  return Array.from(new Set(values as FinancialMutationKind[]));
+}
+
 export function parseGetFinancialMutationsFilters(req: RequestWithToken): FinancialMutationsFilterParams {
   return {
     fromDate: asDate(req.query.fromDate),
     tillDate: asDate(req.query.tillDate),
+    kind: asFinancialMutationKinds(req.query.kind),
   };
 }
 
@@ -555,8 +581,22 @@ export default class UserService {
       skip: 0,
     };
 
-    const [transactionRecords, transactionCount] = await (new TransactionService()).getTransactions(filters, pagination, user);
-    const [transferRecords, transferCount] = await (new TransferService()).getTransfers(filters, pagination, user);
+    const { kind, ...queryFilters } = filters;
+    const includeTransactions = kind === undefined || kind.includes('transaction');
+    const transferCategories = kind === undefined || kind.includes('transfer')
+      ? undefined
+      : kind.filter((k): k is TransferCategory => k !== 'transaction');
+    const includeTransfers = transferCategories === undefined || transferCategories.length > 0;
+
+    const [transactionRecords, transactionCount]: [BaseTransactionResponse[], number] = includeTransactions
+      ? await (new TransactionService()).getTransactions(queryFilters, pagination, user)
+      : [[], 0];
+    const transferFilters = transferCategories === undefined
+      ? queryFilters
+      : { ...queryFilters, category: transferCategories };
+    const [transferRecords, transferCount]: [Transfer[], number] = includeTransfers
+      ? await (new TransferService()).getTransfers(transferFilters, pagination, user)
+      : [[], 0];
     const financialMutations: FinancialMutationResponse[] = [];
 
     transactionRecords.forEach((mutation) => {

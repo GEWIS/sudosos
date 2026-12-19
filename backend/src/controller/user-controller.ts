@@ -1794,8 +1794,10 @@ export default class UserController extends BaseController {
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {Array<string>} kind.query - enum:transaction,transfer,deposit,payoutRequest,sellerPayout,invoice,creditInvoice,fine,waivedFines,writeOff,inactiveAdministrativeCost,terminalPayment,paymentRequest,manualCreation,manualDeletion - Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
    * @security JWT
    * @return {PaginatedFinancialMutationResponse} 200 - The financial mutations of the user
+   * @return {string} 400 - Validation error, such as an unknown kind.
    * @return {string} 404 - User not found error.
    */
   public async getUsersFinancialMutations(req: RequestWithToken, res: Response): Promise<void> {

@@ -50,6 +50,7 @@ import { TransactionResponse } from '../../../src/controller/response/transactio
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { TransferResponse } from '../../../src/controller/response/transfer-response';
 import Transfer from '../../../src/entity/transactions/transfer';
+import TransferService, { TransferCategory } from '../../../src/service/transfer-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import OrganSetting from '../../../src/entity/organ-setting';
 import UserSetting from '../../../src/entity/user-setting';
@@ -1817,6 +1818,77 @@ describe('UserController', (): void => {
       expect(pagination.skip).to.equal(skip);
       expect(pagination.count).to.equal(userTransactions.length + userTransfers.length);
       expect(mutations.length).to.be.at.most(take);
+    });
+    describe('kind filter', () => {
+      const get = (userId: number, query: string) => request(ctx.app)
+        .get(`/users/${userId}/financialmutations?${query}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      it('should only return transactions for kind=transaction', async () => {
+        const user = ctx.users[0];
+        const [, expected] = await new TransactionService().getTransactions({}, {}, user);
+        expect(expected).to.be.greaterThan(0);
+
+        const res = await get(user.id, 'kind=transaction&take=1000');
+        expect(res.status).to.equal(200);
+        const body = res.body as PaginatedFinancialMutationResponse;
+        expect(body._pagination.count).to.equal(expected);
+        expect(body.records).to.have.lengthOf(expected);
+        body.records.forEach((r) => expect(r.type).to.equal('transaction'));
+      });
+
+      it('should only return transfers of one category', async () => {
+        const user = ctx.users[0];
+        const [, expected] = await new TransferService()
+          .getTransfers({ category: TransferCategory.MANUAL_CREATION }, {}, user);
+        expect(expected).to.be.greaterThan(0);
+
+        const res = await get(user.id, 'kind=manualCreation&take=1000');
+        expect(res.status).to.equal(200);
+        const body = res.body as PaginatedFinancialMutationResponse;
+        expect(body._pagination.count).to.equal(expected);
+        body.records.forEach((r) => {
+          expect(r.type).to.equal('transfer');
+          expect((r.mutation as TransferResponse).from).to.be.undefined;
+        });
+      });
+
+      it('should accept a repeated kind parameter', async () => {
+        const user = ctx.users[0];
+        const [, transactions] = await new TransactionService().getTransactions({}, {}, user);
+        const [, transfers] = await new TransferService().getTransfers({
+          category: [TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION],
+        }, {}, user);
+
+        const res = await get(user.id, 'kind=transaction&kind=manualCreation&kind=manualDeletion&take=1000');
+        expect(res.status).to.equal(200);
+        expect(res.body._pagination.count).to.equal(transactions + transfers);
+        expect(ctx.specification.validateModel('PaginatedFinancialMutationResponse', res.body, false, false).valid)
+          .to.be.true;
+      });
+
+      it('should count only filtered mutations when paginating', async () => {
+        const user = ctx.users[0];
+        const all = await get(user.id, 'kind=transfer&take=1000');
+        const page = await get(user.id, 'kind=transfer&take=2&skip=1');
+        expect(page.status).to.equal(200);
+        expect(page.body._pagination.count).to.equal(all.body._pagination.count);
+        expect(all.body._pagination.count).to.be.greaterThan(3);
+        expect(page.body.records).to.have.lengthOf(2);
+        // Mutations with equal createdAt have no fixed order, so only check membership.
+        expect(all.body.records.map((r: FinancialMutationResponse) => r.mutation.id))
+          .to.include.members(page.body.records.map((r: FinancialMutationResponse) => r.mutation.id));
+        page.body.records.forEach((r: FinancialMutationResponse) => expect(r.type).to.equal('transfer'));
+      });
+
+      it.each([
+        'kind=purchase',
+        'kind=transaction&kind=purchase',
+        'kind=',
+      ])('should return 400 for an invalid kind (%s)', async (query) => {
+        const res = await get(ctx.users[0].id, query);
+        expect(res.status).to.equal(400);
+      });
     });
     it('should allow reading financial mutations for a deleted user', async () => {
       const res = await request(ctx.app)
