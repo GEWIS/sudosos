@@ -129,6 +129,47 @@ export interface BalanceVerificationResult {
   }>;
 }
 
+export interface ProfileMemberResult {
+  ok: true;
+  user: {
+    id: number;
+    email: string;
+    type: string;
+    nickname: string | null;
+  };
+  memberId: number;
+}
+
+export interface ArrangedOrganMemberResult {
+  ok: true;
+  userId: number;
+  organ: {
+    id: number;
+    firstName: string;
+    deleted: boolean;
+  };
+}
+
+export interface ArrangedCustomRoleResult {
+  ok: true;
+  userId: number;
+  role: {
+    id: number;
+    name: string;
+  };
+  permissionsCount: number;
+}
+
+export interface ArrangedPosLesserTokenResult {
+  ok: true;
+  userId: number;
+  pin: string;
+  posId: number;
+  posUserId: number;
+  posName: string;
+  apiKey: string;
+}
+
 export const scenario = {
   reset() {
     return runScenario<{ ok: true; seededUsers: number }>(['reset']);
@@ -145,6 +186,7 @@ export const scenario = {
     canGoIntoDebt?: boolean;
     skipTos?: boolean;
     inactive?: boolean;
+    testLogin?: boolean;
   }) {
     const args = ['arrange-user', '--email', params.email];
     if (params.firstName) args.push('--first-name', params.firstName);
@@ -156,7 +198,39 @@ export const scenario = {
     if (params.canGoIntoDebt) args.push('--can-go-into-debt');
     if (params.skipTos) args.push('--skip-tos');
     if (params.inactive) args.push('--inactive');
+    if (params.testLogin) args.push('--test-login');
     return runScenario<ArrangedUserResult>(args);
+  },
+
+  profileMember(params: { email: string; memberId: number; nickname?: string }) {
+    const args = ['profile-member', '--email', params.email, '--member-id', String(params.memberId)];
+    if (params.nickname !== undefined) args.push('--nickname', params.nickname);
+    return runScenario<ProfileMemberResult>(args);
+  },
+
+  arrangeOrganMember(params: { email: string; organName: string; deletedOrgan?: boolean }) {
+    const args = ['arrange-organ-member', '--email', params.email, '--organ-name', params.organName];
+    if (params.deletedOrgan) args.push('--deleted-organ');
+    return runScenario<ArrangedOrganMemberResult>(args);
+  },
+
+  arrangeCustomRole(params: {
+    email: string;
+    roleName: string;
+    permissions?: readonly string[];
+  }) {
+    const args = ['arrange-custom-role', '--email', params.email, '--role-name', params.roleName];
+    for (const permission of params.permissions ?? []) {
+      args.push('--permission', permission);
+    }
+    return runScenario<ArrangedCustomRoleResult>(args);
+  },
+
+  arrangePosLesserToken(params: { email: string; pin?: string; posName?: string }) {
+    const args = ['arrange-pos-lesser-token', '--email', params.email];
+    if (params.pin !== undefined) args.push('--pin', params.pin);
+    if (params.posName !== undefined) args.push('--pos-name', params.posName);
+    return runScenario<ArrangedPosLesserTokenResult>(args);
   },
 
   updateUser(params: { email: string; firstName?: string; lastName?: string }) {
@@ -259,4 +333,41 @@ export async function loginLocalViaApi(
     throw new Error(`Local login failed (${res.status}): ${body}`);
   }
   return (await res.json()) as LocalLoginResponse;
+}
+
+export async function mintPosLesserToken(params: {
+  posUserId: number;
+  apiKey: string;
+  userId: number;
+  posId: number;
+  pin: string;
+}): Promise<LocalLoginResponse> {
+  const { backendUrl } = getVerifyEnv();
+  const keyRes = await fetch(`${backendUrl}/authentication/key`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: params.posUserId, key: params.apiKey }),
+  });
+  if (!keyRes.ok) {
+    const body = await keyRes.text();
+    throw new Error(`POS key login failed (${keyRes.status}): ${body}`);
+  }
+  const posAuth = (await keyRes.json()) as { token: string };
+  const pinRes = await fetch(`${backendUrl}/authentication/pin`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${posAuth.token}`,
+    },
+    body: JSON.stringify({
+      userId: params.userId,
+      pin: params.pin,
+      posId: params.posId,
+    }),
+  });
+  if (!pinRes.ok) {
+    const body = await pinRes.text();
+    throw new Error(`POS PIN login failed (${pinRes.status}): ${body}`);
+  }
+  return (await pinRes.json()) as LocalLoginResponse;
 }
