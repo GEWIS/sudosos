@@ -2528,6 +2528,12 @@ export interface FineResponse {
      * @memberof FineResponse
      */
     'referenceDate'?: string;
+    /**
+     * 
+     * @type {DineroObjectResponse}
+     * @memberof FineResponse
+     */
+    'referenceBalance'?: DineroObjectResponse;
 }
 /**
  * 
