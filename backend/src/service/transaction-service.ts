@@ -869,7 +869,7 @@ export default class TransactionService extends WithManager {
     params: TransactionFilterParameters = {},
   ): SelectQueryBuilder<Transaction> {
     const query = this.buildGetTransactionsQueryBase(params);
-    query.orderBy({ 'transaction.createdAt': 'DESC' });
+    query.orderBy({ 'transaction.createdAt': 'DESC', 'transaction.id': 'DESC' });
     return query;
   }
 
@@ -962,7 +962,7 @@ export default class TransactionService extends WithManager {
       UNION
       ${sqlToPos}
     ) AS merged
-    ORDER BY merged.transaction_createdAt DESC
+    ORDER BY merged.transaction_createdAt DESC, merged.transaction_id DESC
     ` + (take !== undefined && skip !== undefined ? ' LIMIT ? OFFSET ?' : '');
 
     const allParams = take !== undefined && skip !== undefined
