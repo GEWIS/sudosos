@@ -45,6 +45,12 @@ Keep seller and container structure in seller tools. Buyer receipts show what th
 
 Walk through the main task and a failure path at the intended device size and a narrower width. Check long Dutch and English labels, realistic data, empty states, keyboard order, visible focus, touch targets and focus return. Check WCAG AA contrast in both modes. Record what you tested, any gaps and why a departure from a shared pattern helps this task.
 
+### Backoffice screen sizes
+
+Assume a **1920 x 1080** desktop monitor in a normal (non-fullscreen) browser window: roughly **1050-1200 x 850-950 CSS px** unmaximized, **~1920 x 900-960 CSS px** maximized at 100% scale, or **~1536 x 740-770 CSS px** at 125% scaling. Treat **1280-1440 x 720-900 CSS px** as the working desktop-first target.
+
+Try to fit the primary task, key status, and main actions into that viewport without scrolling whenever practical: use multi-column desktop layouts (such as a sticky side rail for balance or summary state) instead of stacking stretched full-width cards vertically. Layouts must still hold up on larger monitors and smaller laptop, tablet, and phone screens, scaling cleanly up and stacking predictably down.
+
 ### POS screen sizes
 
 Design for the **1280 x 1024** till (5:4) and check the **1333 x 800** Galaxy Tab S6 Lite viewport. These are landscape CSS pixels. The shorter tablet has more width but less room for rows. Keep the order total and primary controls reachable without scrolling the whole page. Scroll long lists within their own area.
