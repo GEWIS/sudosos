@@ -885,6 +885,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return {UserResponse} 200 - New user
    * @return {string} 400 - Bad request
+   * @return {string} 409 - Email already in use by another local account
    */
   // eslint-disable-next-line class-methods-use-this
   public async createUser(req: RequestWithToken, res: Response): Promise<void> {
@@ -892,6 +893,10 @@ export default class UserController extends BaseController {
     this.logger.trace('user.create', { type: body.type });
 
     try {
+      if (LocalUserTypes.includes(body.type) && await UserService.isLocalEmailTaken(body.email)) {
+        res.status(409).json('Email address is already in use by another local account.');
+        return;
+      }
       const user = await UserService.createUser(body);
       res.status(201).json(asUserResponse(user, true));
     } catch (error) {
@@ -910,6 +915,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return {UserResponse} 200 - New user
    * @return {string} 400 - Bad request
+   * @return {string} 409 - Email already in use by another local account
    */
   public async updateUser(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateUserRequest;
@@ -970,6 +976,14 @@ export default class UserController extends BaseController {
       }
       if (body.productSelfService !== undefined && user.type !== UserType.ORGAN) {
         res.status(400).json('productSelfService can only be set for organ accounts');
+        return;
+      }
+      if (
+        isLocalUser
+        && body.email !== undefined
+        && await UserService.isLocalEmailTaken(body.email, id)
+      ) {
+        res.status(409).json('Email address is already in use by another local account.');
         return;
       }
 
@@ -2204,6 +2218,14 @@ export default class UserController extends BaseController {
 
       if (body.userType === UserType.MEMBER && !user.memberUser) {
         res.status(400).json('Cannot change to MEMBER since no memberId is associated to this user.');
+        return;
+      }
+
+      if (
+        LocalUserTypes.includes(body.userType)
+        && await UserService.isLocalEmailTaken(user.email, userId)
+      ) {
+        res.status(409).json('Email address is already in use by another local account.');
         return;
       }
 

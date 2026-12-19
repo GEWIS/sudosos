@@ -900,6 +900,51 @@ describe('UserController', (): void => {
         .send(userObj);
       expect(res.status).to.equal(400);
     });
+
+    it('should give HTTP 409 when creating a local user with an email already used by another local account', async () => {
+      const email = 'duplicate-local@gewis.nl';
+      const firstRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
+      expect(firstRes.status).to.equal(201);
+
+      const secondRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_ADMIN, email });
+      expect(secondRes.status).to.equal(409);
+
+      const caseConflictRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email: 'Duplicate-Local@GEWIS.nl' });
+      expect(caseConflictRes.status).to.equal(409);
+
+      const memberRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.MEMBER, email });
+      expect(memberRes.status).to.equal(201);
+    });
+
+    it('should allow creating a local user with an email only used by a soft-deleted local account', async () => {
+      const email = 'deleted-local-reuse@gewis.nl';
+      await User.save({
+        firstName: 'DeletedLocal',
+        email,
+        type: UserType.LOCAL_USER,
+        deleted: true,
+        active: false,
+        tosRequired: true,
+      } as User);
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
+      expect(res.status).to.equal(201);
+    });
   });
 
   describe('PATCH /users/:id', () => {
@@ -1041,6 +1086,39 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ active: undefined });
       expect(res.status).to.equal(400);
+    });
+    it('should give HTTP 409 when updating a local user email to one already in use by another local user', async () => {
+      const first = await User.save({
+        firstName: 'LocalOne',
+        email: 'local-one@gewis.nl',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const second = await User.save({
+        firstName: 'LocalTwo',
+        email: 'local-two@gewis.nl',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const conflict = await request(ctx.app)
+        .patch(`/users/${second.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email });
+      expect(conflict.status).to.equal(409);
+
+      const caseConflict = await request(ctx.app)
+        .patch(`/users/${second.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email.toUpperCase() });
+      expect(caseConflict.status).to.equal(409);
+
+      const unchanged = await request(ctx.app)
+        .patch(`/users/${first.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email.toUpperCase() });
+      expect(unchanged.status).to.equal(200);
     });
     it('should return 403 when user tries to update own firstName (only admins can)', async () => {
       const res = await request(ctx.app)
@@ -3847,6 +3925,29 @@ describe('UserController', (): void => {
 
       expect(res.status).to.equal(400);
       expect(res.body).to.equal('Cannot change to MEMBER since no memberId is associated to this user.');
+    });
+
+    it('should return HTTP 409 when converting a member to LOCAL_USER if email is already used by a local account', async () => {
+      await User.save({
+        firstName: 'ExistingLocal',
+        email: 'convert-conflict@gewis.nl',
+        type: UserType.LOCAL_ADMIN,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const member = await User.save({
+        firstName: 'ConvertMember',
+        email: 'Convert-Conflict@GEWIS.nl',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User);
+
+      const res = await request(ctx.app)
+        .patch(`/users/${member.id}/usertype`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userType: UserType.LOCAL_USER });
+      expect(res.status).to.equal(409);
     });
   });
 
