@@ -37,6 +37,7 @@ import Config from '../config';
 import StripeWebhookService from '../service/stripe-webhook-service';
 import TerminalPaymentService from '../service/terminal-payment-service';
 import WebSocketService from '../service/websocket-service';
+import { withSqliteTransactionLock } from '../helpers/database';
 
 export default class StripeWebhookController extends BaseController {
   private logger: Logger = log4js.getLogger('StripeWebhookController');
@@ -132,7 +133,8 @@ export default class StripeWebhookController extends BaseController {
 
     const { id } = webhookEvent.data.object as Stripe.PaymentIntent;
     try {
-      const paymentIntent = await AppDataSource.manager.transaction(async (manager) => {
+      // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
+      const paymentIntent = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
         const intent = await new StripeService(manager).getPaymentIntent(id);
         if (!intent) return null;
 
@@ -140,7 +142,7 @@ export default class StripeWebhookController extends BaseController {
         if (!intent.deposit) res.status(204).send();
         await new StripeWebhookService(manager).handleWebhookEvent(webhookEvent, intent);
         return intent;
-      });
+      }));
       if (!paymentIntent) {
         this.logger.warn('stripe_webhook.payment_intent_not_found', { eventId: webhookEvent.id, stripeId: id });
         res.status(400).json(`PaymentIntent with ID "${id}" not found.`);
