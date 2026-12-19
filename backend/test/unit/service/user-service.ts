@@ -593,6 +593,123 @@ describe('UserService', async (): Promise<void> => {
 
       expect(records.length).to.equal(0);
     });
+
+    describe('search by GEWIS member ID', () => {
+      let memberA: User;
+      let memberB: User;
+      let memberNonPrefix: User;
+      let localNoMemberId: User;
+
+      beforeAll(async () => {
+        memberA = await User.save(Object.assign(new User(), {
+          firstName: 'MemberIdAlpha',
+          lastName: 'TestOne',
+          email: 'alpha.memberid@example.test',
+          type: UserType.MEMBER,
+          active: true,
+          deleted: false,
+        }));
+        await MemberUser.save(Object.assign(new MemberUser(), {
+          userId: memberA.id,
+          user: memberA,
+          memberId: 4201,
+        }));
+
+        memberB = await User.save(Object.assign(new User(), {
+          firstName: 'MemberIdBeta',
+          lastName: 'TestTwo',
+          email: 'beta.memberid@example.test',
+          type: UserType.MEMBER,
+          active: true,
+          deleted: false,
+        }));
+        await MemberUser.save(Object.assign(new MemberUser(), {
+          userId: memberB.id,
+          user: memberB,
+          memberId: 4209,
+        }));
+
+        memberNonPrefix = await User.save(Object.assign(new User(), {
+          firstName: 'MemberIdGamma',
+          lastName: 'TestThree',
+          email: 'gamma.memberid@example.test',
+          type: UserType.MEMBER,
+          active: true,
+          deleted: false,
+        }));
+        await MemberUser.save(Object.assign(new MemberUser(), {
+          userId: memberNonPrefix.id,
+          user: memberNonPrefix,
+          memberId: 14201,
+        }));
+
+        localNoMemberId = await User.save(Object.assign(new User(), {
+          firstName: 'LocalNoMember',
+          lastName: 'TestFour',
+          email: 'local.nomemberid@example.test',
+          type: UserType.LOCAL_USER,
+          active: true,
+          deleted: false,
+        }));
+      });
+
+      afterAll(async () => {
+        await MemberUser.delete([memberA.id, memberB.id, memberNonPrefix.id]);
+        await User.delete([memberA.id, memberB.id, memberNonPrefix.id, localNoMemberId.id]);
+      });
+
+      it('should find a member by exact numeric GEWIS ID', async () => {
+        const [records] = await UserService.getUsers({ search: '4201' }, { take: 100 });
+        const ids = records.map((u) => u.id);
+
+        expect(ids).to.include(memberA.id);
+        expect(ids).to.not.include(memberB.id);
+        expect(ids).to.not.include(memberNonPrefix.id);
+        expect(ids).to.not.include(localNoMemberId.id);
+      });
+
+      it('should find a member by lowercase and uppercase m-number', async () => {
+        const [lowerRecords] = await UserService.getUsers({ search: 'm4201' }, { take: 100 });
+        const lowerIds = lowerRecords.map((u) => u.id);
+        expect(lowerIds).to.include(memberA.id);
+        expect(lowerIds).to.not.include(memberB.id);
+        expect(lowerIds).to.not.include(memberNonPrefix.id);
+        expect(lowerIds).to.not.include(localNoMemberId.id);
+
+        const [upperRecords] = await UserService.getUsers({ search: 'M4201' }, { take: 100 });
+        const upperIds = upperRecords.map((u) => u.id);
+        expect(upperIds).to.include(memberA.id);
+        expect(upperIds).to.not.include(memberB.id);
+        expect(upperIds).to.not.include(memberNonPrefix.id);
+        expect(upperIds).to.not.include(localNoMemberId.id);
+      });
+
+      it('should find members by numeric or m-prefixed GEWIS ID prefix and exclude non-matches', async () => {
+        const [numericPrefix] = await UserService.getUsers({ search: '420' }, { take: 100 });
+        const numericIds = numericPrefix.map((u) => u.id);
+        expect(numericIds).to.include(memberA.id);
+        expect(numericIds).to.include(memberB.id);
+        expect(numericIds).to.not.include(memberNonPrefix.id);
+        expect(numericIds).to.not.include(localNoMemberId.id);
+
+        const [mPrefix] = await UserService.getUsers({ search: 'm42' }, { take: 100 });
+        const mPrefixIds = mPrefix.map((u) => u.id);
+        expect(mPrefixIds).to.include(memberA.id);
+        expect(mPrefixIds).to.include(memberB.id);
+        expect(mPrefixIds).to.not.include(memberNonPrefix.id);
+        expect(mPrefixIds).to.not.include(localNoMemberId.id);
+      });
+
+      it('should trim surrounding whitespace when matching member ID', async () => {
+        const [records] = await UserService.getUsers({ search: '  m4201  ' }, { take: 100 });
+        expect(records.map((u) => u.id)).to.include(memberA.id);
+      });
+
+      it('should not match member ID for non-m-number alphanumeric queries', async () => {
+        const [records] = await UserService.getUsers({ search: 'm4201x' }, { take: 100 });
+        expect(records.map((u) => u.id)).to.not.include(memberA.id);
+      });
+    });
   });
 
   describe('getSingleUser', () => {
