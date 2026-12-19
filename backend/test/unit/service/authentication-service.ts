@@ -515,6 +515,26 @@ describe('AuthenticationService', (): void => {
         await expect(new AuthenticationService().compareHash('Password2', auth.hash)).to.eventually.be.false;
       });
     });
+    it('should increment tokenVersion on password reset', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const before = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        const service = new AuthenticationService();
+        const tokenInfo = await service.createResetToken(user);
+        await service.resetLocalUsingToken(tokenInfo.resetToken, tokenInfo.password, 'NewP4ssword1!@');
+
+        const after = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        expect(after.tokenVersion).to.equal(before.tokenVersion + 1);
+
+        const jwt = await service.makeJsonWebToken(user, [], [], false);
+        expect(jwt.tokenVersion).to.equal(after.tokenVersion);
+      });
+    });
   });
   describe('isResetTokenRequestValid function', () => {
     it('should return false if user has no reset token requested', async () => {

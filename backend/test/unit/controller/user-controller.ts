@@ -2337,6 +2337,61 @@ describe('UserController', (): void => {
         .send(updatePinRequest);
       expect(res.status).to.equal(404);
     });
+    it('should increment tokenVersion and revoke prior tokens when updating PIN', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const before = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        const oldToken = await signTokenFor(user, ctx.tokenHandler, 'pin-revoke');
+
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticator/pin`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ pin: '4321' } as UpdatePinRequest);
+        expect(res.status).to.equal(204);
+
+        const after = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        expect(after.tokenVersion).to.equal(before.tokenVersion + 1);
+
+        const followUp = await request(ctx.app)
+          .get(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${oldToken}`);
+        expect(followUp.status).to.equal(403);
+        expect(followUp.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
+      });
+    });
+    it('should revoke other sessions and issue a replacement token in Set-Authorization on self PIN change', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const ownToken = await signTokenFor(user, ctx.tokenHandler, 'self-pin-own');
+        const otherDeviceToken = await signTokenFor(user, ctx.tokenHandler, 'self-pin-other');
+
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticator/pin`)
+          .set('Authorization', `Bearer ${ownToken}`)
+          .send({ pin: '4321' } as UpdatePinRequest);
+        expect(res.status).to.equal(204);
+
+        const refreshedToken = res.header['set-authorization'];
+        expect(refreshedToken).to.be.a('string');
+
+        const oldFollowUp = await request(ctx.app)
+          .get(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${otherDeviceToken}`);
+        expect(oldFollowUp.status).to.equal(403);
+
+        const newFollowUp = await request(ctx.app)
+          .get(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${refreshedToken}`);
+        expect(newFollowUp.status).to.equal(200);
+      });
+    });
   });
   describe('PUT /users/{id}/authenticator/nfc', () => {
     it('should return an HTTP 204 if authorized', async () => {
@@ -2626,6 +2681,38 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(204);
       });
     });
+    it('should increment tokenVersion and revoke prior tokens when updating local password', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        user.type = UserType.LOCAL_USER;
+        await user.save();
+        const before = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        const oldToken = await signTokenFor(user, ctx.tokenHandler, 'local-pw-revoke');
+
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticator/local`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ password: 'P4ssword1!@' } as UpdateLocalRequest);
+        expect(res.status).to.equal(204);
+
+        const after = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        expect(after.tokenVersion).to.equal(before.tokenVersion + 1);
+
+        const followUp = await request(ctx.app)
+          .get(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${oldToken}`);
+        expect(followUp.status).to.equal(403);
+        expect(followUp.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
+      });
+    });
     it('should return an HTTP 400 when target user is not a local user type', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         expect(user.type).to.equal(UserType.MEMBER);
@@ -2692,12 +2779,26 @@ describe('UserController', (): void => {
 
       it('should return an HTTP 204 and change the password when the current password is correct', async () => {
         await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const otherSession = await signTokenFor(user, ctx.tokenHandler, 'other-local-pw');
           const res = await request(ctx.app)
             .put(`/users/${user.id}/authenticator/local`)
             .set('Authorization', `Bearer ${token}`)
             .send({ password: newPassword, currentPassword } as UpdateLocalRequest);
           expect(res.status).to.equal(204);
           expect(await storedPasswordMatches(user, newPassword)).to.be.true;
+
+          const refreshedToken = res.header['set-authorization'];
+          expect(refreshedToken).to.be.a('string');
+
+          const oldFollowUp = await request(ctx.app)
+            .get(`/users/${user.id}`)
+            .set('Authorization', `Bearer ${otherSession}`);
+          expect(oldFollowUp.status).to.equal(403);
+
+          const newFollowUp = await request(ctx.app)
+            .get(`/users/${user.id}`)
+            .set('Authorization', `Bearer ${refreshedToken}`);
+          expect(newFollowUp.status).to.equal(200);
         });
       });
       it('should return an HTTP 403 when the current password is missing', async () => {
@@ -2829,6 +2930,32 @@ describe('UserController', (): void => {
         .send();
       expect(res.status).to.equal(404);
     });
+    it('should increment tokenVersion and revoke prior tokens when rotating API key', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const before = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        const oldToken = await signTokenFor(user, ctx.tokenHandler, 'key-rotate-revoke');
+
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/authenticator/key`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send();
+        expect(res.status).to.equal(200);
+
+        const after = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        expect(after.tokenVersion).to.equal(before.tokenVersion + 1);
+
+        const followUp = await request(ctx.app)
+          .get(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${oldToken}`);
+        expect(followUp.status).to.equal(403);
+      });
+    });
   });
   describe('DELETE /users/{id}/authenticator/key', () => {
     it('should return an HTTP 204 if authorized', async () => {
@@ -2859,6 +2986,32 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send();
       expect(res.status).to.equal(404);
+    });
+    it('should increment tokenVersion and revoke prior tokens when deleting API key', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const before = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        const oldToken = await signTokenFor(user, ctx.tokenHandler, 'key-delete-revoke');
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/key`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send();
+        expect(res.status).to.equal(204);
+
+        const after = await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        });
+        expect(after.tokenVersion).to.equal(before.tokenVersion + 1);
+
+        const followUp = await request(ctx.app)
+          .get(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${oldToken}`);
+        expect(followUp.status).to.equal(403);
+      });
     });
   });
 

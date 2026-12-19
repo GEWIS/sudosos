@@ -327,4 +327,108 @@ describe('TokenMiddleware', (): void => {
       }
     });
   });
+
+  describe('tokenVersion revocation', () => {
+    it('should accept a legacy token without tokenVersion when DB version is 0', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['getTokenVersion'] = async () => 0;
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(200);
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['getTokenVersion'] = undefined;
+      }
+    });
+
+    it('should reject a token whose tokenVersion does not match the DB version', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['refreshFactor'] = 0;
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['getTokenVersion'] = async () => 1;
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(403);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
+        expect(res.header['set-authorization']).to.not.exist;
+        expect(ctx.req).to.be.undefined;
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['refreshFactor'] = 0.5;
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['getTokenVersion'] = undefined;
+      }
+    });
+
+    it('should accept a token whose tokenVersion matches the DB version', async () => {
+      const versionedToken = await ctx.handler.signToken({ ...ctx.token, tokenVersion: 3 }, '2');
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['getTokenVersion'] = async () => 3;
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${versionedToken}`);
+        expect(res.status).to.equal(200);
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['getTokenVersion'] = undefined;
+      }
+    });
+
+    it('should reject a token when getTokenVersion returns null', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['getTokenVersion'] = async () => null;
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(403);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['getTokenVersion'] = undefined;
+      }
+    });
+
+    it('should reject a sliding refresh if resolveRefreshPayload observes a bumped tokenVersion', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['refreshFactor'] = 0;
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['getTokenVersion'] = async () => 0;
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['resolveRefreshPayload'] = async (token) => ({
+        ...token,
+        tokenVersion: 1,
+      });
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(403);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
+        expect(res.header['set-authorization']).to.not.exist;
+        expect(ctx.req).to.be.undefined;
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['refreshFactor'] = 0.5;
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['getTokenVersion'] = undefined;
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['resolveRefreshPayload'] = undefined;
+      }
+    });
+  });
 });

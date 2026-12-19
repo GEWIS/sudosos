@@ -1094,4 +1094,153 @@ describe('AuthenticationSecureController', () => {
       }
     });
   });
+
+  describe('POST /authentication/revoke', () => {
+    it('should return 204 and invalidate existing tokens for the user', async () => {
+      const user = ctx.memberUser;
+      const before = await User.findOne({
+        where: { id: user.id },
+        select: { id: true, tokenVersion: true },
+      });
+      const oldToken = await ctx.tokenHandler.signToken({
+        user,
+        roles: ['User'],
+        acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        tokenVersion: before.tokenVersion,
+      }, 'before-revoke');
+
+      const revokeRes = await request(ctx.app)
+        .post('/authentication/revoke')
+        .set('Authorization', `Bearer ${oldToken}`);
+      expect(revokeRes.status).to.equal(204);
+
+      const after = await User.findOne({
+        where: { id: user.id },
+        select: { id: true, tokenVersion: true },
+      });
+      expect(after.tokenVersion).to.equal(before.tokenVersion + 1);
+
+      // Reusing the revoked token must fail with 403 INVALID_TOKEN
+      const retryRes = await request(ctx.app)
+        .get('/authentication/refreshToken')
+        .set('Authorization', `Bearer ${oldToken}`);
+      expect(retryRes.status).to.equal(403);
+      expect(retryRes.body).to.deep.equal({
+        code: 'INVALID_TOKEN',
+        message: 'Invalid token supplied.',
+      });
+
+      // A freshly issued token carrying the new version works again
+      const newToken = await ctx.tokenHandler.signToken({
+        user,
+        roles: ['User'],
+        acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        tokenVersion: after.tokenVersion,
+      }, 'after-revoke');
+      const refreshRes = await request(ctx.app)
+        .get('/authentication/refreshToken')
+        .set('Authorization', `Bearer ${newToken}`);
+      expect(refreshRes.status).to.equal(200);
+    });
+
+    it('should allow a pre-ToS token to revoke its sessions', async () => {
+      const user = ctx.memberUser;
+      const current = await User.findOne({
+        where: { id: user.id },
+        select: { id: true, tokenVersion: true },
+      });
+      const preTosToken = await ctx.tokenHandler.signToken({
+        user,
+        roles: ['User'],
+        acceptedToS: TermsOfServiceStatus.NOT_ACCEPTED,
+        tokenVersion: current.tokenVersion,
+      }, 'pre-tos-revoke');
+
+      const res = await request(ctx.app)
+        .post('/authentication/revoke')
+        .set('Authorization', `Bearer ${preTosToken}`);
+      expect(res.status).to.equal(204);
+    });
+
+    it('should reject a lesser (POS) token', async () => {
+      const user = ctx.memberUser;
+      const current = await User.findOne({
+        where: { id: user.id },
+        select: { id: true, tokenVersion: true },
+      });
+      const lesserToken = await ctx.tokenHandler.signToken({
+        user,
+        roles: ['User'],
+        acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        posId: ctx.pointsOfSale[0].id,
+        tokenVersion: current.tokenVersion,
+      }, 'lesser-revoke');
+
+      const res = await request(ctx.app)
+        .post('/authentication/revoke')
+        .set('Authorization', `Bearer ${lesserToken}`);
+      expect(res.status).to.equal(403);
+
+      const after = await User.findOne({
+        where: { id: user.id },
+        select: { id: true, tokenVersion: true },
+      });
+      expect(after.tokenVersion).to.equal(current.tokenVersion);
+    });
+
+    it('should not return a Set-Authorization header when sliding refresh fires before revoke', async () => {
+      const user = ctx.memberUser;
+      const current = await User.findOne({
+        where: { id: user.id },
+        select: { id: true, tokenVersion: true },
+      });
+      const token = await ctx.tokenHandler.signToken({
+        user,
+        roles: ['User'],
+        acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        tokenVersion: current.tokenVersion,
+      }, 'sliding-revoke');
+
+      const refreshApp = express();
+      refreshApp.use(json());
+      refreshApp.use(new TokenMiddleware({ tokenHandler: ctx.tokenHandler, refreshFactor: 0 }).getMiddleware());
+      refreshApp.use('/authentication', ctx.controller.getRouter());
+
+      const res = await request(refreshApp)
+        .post('/authentication/revoke')
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(204);
+      expect(res.header['set-authorization']).to.not.exist;
+    });
+
+    it('should reject refreshToken with 403 if tokenVersion changes concurrently', async () => {
+      const user = ctx.memberUser;
+      const current = await User.findOne({
+        where: { id: user.id },
+        select: { id: true, tokenVersion: true },
+      });
+      const token = await ctx.tokenHandler.signToken({
+        user,
+        roles: ['User'],
+        acceptedToS: TermsOfServiceStatus.ACCEPTED,
+        tokenVersion: current.tokenVersion,
+      }, 'concurrent-refresh');
+
+      const getTokenVersionStub = sinon.stub(AuthenticationService.prototype, 'getTokenVersion')
+        .resolves(current.tokenVersion + 1);
+      try {
+        const res = await request(ctx.app)
+          .get('/authentication/refreshToken')
+          .set('Authorization', `Bearer ${token}`);
+        expect(res.status).to.equal(403);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
+        expect(res.header['set-authorization']).to.not.exist;
+      } finally {
+        getTokenVersionStub.restore();
+      }
+    });
+  });
 });

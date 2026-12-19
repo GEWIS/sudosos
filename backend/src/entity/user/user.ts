@@ -222,6 +222,17 @@ export default class User extends BaseEntity {
   public lastSeen: Date | null;
 
   /**
+   * Monotonically incremented when the user's sessions are revoked (password/PIN change or
+   * explicit sign-out everywhere). JWTs with a different `tokenVersion` are rejected.
+   */
+  @Column({
+    type: 'int',
+    default: 0,
+    select: false,
+  })
+  public tokenVersion: number;
+
+  /**
    * Date at which this account is scheduled to expire. When the date is in the past,
    * the daily expiry CRON deactivates the user. Only set for local user types
    * (see {@link LocalUserTypes}); `null` for all other user types.

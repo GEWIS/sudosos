@@ -82,6 +82,12 @@ export default class JsonWebToken {
   public posId?: number;
 
   /**
+   * Snapshot of the user's `tokenVersion` when the token was signed.
+   * Tokens whose version does not match the database value are rejected.
+   */
+  public tokenVersion?: number;
+
+  /**
    * The JWT expiry field. Set automatically by signing the token.
    */
   public readonly iat?: number;

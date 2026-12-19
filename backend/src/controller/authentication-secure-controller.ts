@@ -46,7 +46,7 @@ import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import EanAuthenticator from '../entity/authenticator/ean-authenticator';
 import { AuthenticationContext } from '../service/authentication-service';
 import UserService from '../service/user-service';
-import { ErrorResponse, QRErrorResponse } from './response/error-response';
+import { ErrorResponse, QRErrorResponse, TokenErrorResponse } from './response/error-response';
 
 /**
  * Handles authenticated-only authentication endpoints for token management and specialized flows.
@@ -90,6 +90,13 @@ export default class AuthenticationSecureController extends BaseController {
           policy: async () => Promise.resolve(true),
           handler: this.refreshToken.bind(this),
           restrictions: { lesser: true, acceptedTOS: false },
+        },
+      },
+      '/revoke': {
+        POST: {
+          policy: async () => Promise.resolve(true),
+          handler: this.revokeSessions.bind(this),
+          restrictions: { lesser: false, acceptedTOS: false },
         },
       },
       '/pointofsale/:id(\\d+)': {
@@ -146,13 +153,25 @@ export default class AuthenticationSecureController extends BaseController {
         return;
       }
 
+      const authService = new AuthenticationService();
+      const expectedTokenVersion = req.token.tokenVersion ?? 0;
+      const currentTokenVersion = await authService.getTokenVersion(user.id);
+      if (currentTokenVersion === null || currentTokenVersion !== expectedTokenVersion) {
+        res.removeHeader('Set-Authorization');
+        res.status(403).json({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        } satisfies TokenErrorResponse);
+        return;
+      }
+
       let expiry: number | undefined = undefined;
 
       if (user.type === UserType.POINT_OF_SALE) {
         expiry = ServerSettingsStore.getInstance().getSetting('jwtExpiryPointOfSale') as ISettings['jwtExpiryPointOfSale'];
       }
 
-      const result = await new AuthenticationService().getSaltedToken({
+      const result = await authService.getSaltedToken({
         user,
         context: {
           roleManager: this.roleManager,
@@ -160,11 +179,38 @@ export default class AuthenticationSecureController extends BaseController {
         },
         expiry,
         posId: req.token.posId,
+        // Pin the incoming version so a concurrent revocation can never be promoted.
+        tokenVersion: expectedTokenVersion,
       });
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.refresh_token.failed', error);
       res.status(500).json('Internal server error.');
+    }
+  }
+
+  /**
+   * POST /authentication/revoke
+   * @summary Revoke all active sessions for the authenticated user
+   * @operationId revokeSessions
+   * @tags authenticate - Operations of the authentication controller
+   * @security JWT
+   * @return 204 - All sessions revoked
+   * @return {ErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   */
+  private async revokeSessions(req: RequestWithToken, res: Response): Promise<void> {
+    this.logger.trace('authentication.revoke_sessions', { userId: req.token.user.id });
+
+    try {
+      await new AuthenticationService().revokeSessions(req.token.user.id);
+      res.removeHeader('Set-Authorization');
+      res.status(204).send();
+    } catch (error) {
+      this.logger.error('authentication.revoke_sessions.failed', error);
+      res.status(500).json({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      } satisfies ErrorResponse);
     }
   }
 

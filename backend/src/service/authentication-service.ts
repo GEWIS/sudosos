@@ -213,11 +213,14 @@ export default class AuthenticationService extends WithManager {
    * @param overrideMaintenance - If the token should be able to access all endpoints
    * in maintenance mode
    * @param posId - Optional POS identifier. If provided, creates a lesser token (restricted access).
+   * @param tokenVersion - Optional token version snapshot to pin instead of reading from the DB.
    */
   public async makeJsonWebToken(
     user: User, roles: Role[], organs: User[], overrideMaintenance: boolean, posId?: number,
+    tokenVersion?: number,
   ): Promise<JsonWebToken> {
     const acceptedToS = await TermsOfServiceService.getUserTosStatus(user);
+    const resolvedTokenVersion = tokenVersion ?? (await this.getTokenVersion(user.id)) ?? 0;
 
     return {
       user,
@@ -226,7 +229,28 @@ export default class AuthenticationService extends WithManager {
       organs,
       overrideMaintenance,
       posId,
+      tokenVersion: resolvedTokenVersion,
     };
+  }
+
+  /**
+   * Returns the current `tokenVersion` for the given user, or `null` if the user
+   * does not exist.
+   */
+  public async getTokenVersion(userId: number): Promise<number | null> {
+    const row = await this.manager.getRepository(User).findOne({
+      where: { id: userId },
+      select: { id: true, tokenVersion: true },
+    });
+    return row ? row.tokenVersion : null;
+  }
+
+  /**
+   * Atomically increments a user's `tokenVersion` so all previously issued JWTs
+   * for that user are rejected by {@link TokenMiddleware}.
+   */
+  public async revokeSessions(userId: number): Promise<void> {
+    await this.manager.increment(User, { id: userId }, 'tokenVersion', 1);
   }
 
   /**
@@ -561,6 +585,7 @@ export default class AuthenticationService extends WithManager {
       resetToken.user, newPassword, LocalAuthenticator,
     );
     await this.manager.delete(ResetToken, { userId: resetToken.userId });
+    await this.revokeSessions(resetToken.userId);
     return auth;
   }
 
@@ -681,6 +706,7 @@ export default class AuthenticationService extends WithManager {
    * @param params.salt - Optional salt for token generation. If not provided, a new salt will be generated.
    * @param params.expiry - Custom expiry time (in seconds). If not set, the default tokenHandler expiry will be used
    * @param params.posId - Optional POS identifier. If provided, creates a lesser token (restricted access).
+   * @param params.tokenVersion - Optional token version snapshot to pin instead of reading from the DB.
    * @throws DeletedUserError if the user is soft-deleted.
    */
   public async getSaltedToken(params: {
@@ -689,8 +715,9 @@ export default class AuthenticationService extends WithManager {
     salt?: string;
     expiry?: number;
     posId?: number;
+    tokenVersion?: number;
   }): Promise<AuthenticationResult> {
-    const { user, context, salt, expiry, posId } = params;
+    const { user, context, salt, expiry, posId, tokenVersion } = params;
 
     // Safety net: login paths already reject deleted users as invalid credentials
     if (user.deleted) throw new DeletedUserError();
@@ -712,7 +739,9 @@ export default class AuthenticationService extends WithManager {
     const roles = froles.filter((role) => role);
     const roleNames = roles.map((r) => r.name);
     const overrideMaintenance = await context.roleManager.can(roleNames, 'override', 'all', 'Maintenance', ['*']);
-    const contents = await this.makeJsonWebToken(user, roles, organs, overrideMaintenance, posId);
+    const contents = await this.makeJsonWebToken(
+      user, roles, organs, overrideMaintenance, posId, tokenVersion,
+    );
     const finalSalt = salt || (await bcrypt.genSalt(AuthenticationService.BCRYPT_ROUNDS));
     const token = await context.tokenHandler.signToken(contents, finalSalt, expiry);
     const organBranding = await new OrganSettingsStore(this.manager).getBranding(organs.map((o) => o.id));
