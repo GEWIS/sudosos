@@ -235,8 +235,8 @@ test.describe('wallet/session', () => {
     await new AppShellDriver(page).saveProofScreenshot('session-s5-reset-requested.png');
 
     const userAfter = await scenario.inspectResetToken(user.user.email);
+    expect(userAfter.resetTokens).toHaveLength(userBefore.resetTokens.length + 1);
     expect(userAfter.resetToken?.hash).not.toBe(userBefore.resetToken?.hash);
-    expect(userAfter.resetToken?.expires).not.toBe(userBefore.resetToken?.expires);
     expect(await scenario.inspectResetToken(admin.user.email)).toEqual(adminBefore);
     expect((await scenario.inspectResetToken('nobody@sudosos.test')).userExists).toBe(false);
   });
@@ -263,20 +263,14 @@ test.describe('wallet/session', () => {
     await expect(driver.errorAlert()).toHaveText('This link has expired.');
     await expect(driver.button('Request a new link')).toBeVisible();
 
-    await scenario.arrangeUser({ email: 's6-superseded@sudosos.test' });
-    const first = await scenario.arrangeResetToken({ email: 's6-superseded@sudosos.test' });
-    await scenario.arrangeResetToken({ email: 's6-superseded@sudosos.test' });
-    await openLink(first.accountMail, first.token);
-    await setPassword(403);
-    await expect(driver.errorAlert()).toHaveText('This link is invalid or already used.');
-
     const arranged = await scenario.arrangeUser({ email: 's6+reset@sudosos.test' });
-    const valid = await scenario.arrangeResetToken({ email: arranged.user.email });
-    await openLink(valid.accountMail, valid.token);
+    const first = await scenario.arrangeResetToken({ email: arranged.user.email });
+    const second = await scenario.arrangeResetToken({ email: arranged.user.email });
+    await openLink(first.accountMail, first.token);
     await setPassword(204);
     await expect(driver.status('Your password has been changed.')).toBeVisible();
     await new AppShellDriver(page).saveProofScreenshot('session-s6-password-set.png');
-    expect((await scenario.inspectResetToken(arranged.user.email)).resetToken).toBeNull();
+    expect((await scenario.inspectResetToken(arranged.user.email)).resetTokens).toEqual([]);
 
     await driver.link('Sign in with your new password').click();
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
@@ -288,6 +282,11 @@ test.describe('wallet/session', () => {
     await expect(driver.heading('Choose a new password')).toHaveCount(0);
     await driver.link('Back to sign-in').click();
 
+    await openLink(second.accountMail, second.token);
+    await setPassword(403);
+    await expect(driver.errorAlert()).toHaveText('This link is invalid or already used.');
+
+    await driver.open('/login');
     await driver.fillLocalLogin(arranged.user.email, STRONG_PASSWORD);
     expect((await driver.submitLocalLogin()).status()).toBe(200);
     await expect(driver.heading('Your balance')).toBeVisible();

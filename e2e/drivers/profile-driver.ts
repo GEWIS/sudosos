@@ -9,6 +9,7 @@ export interface ProfileUser {
   id: number;
   email: string;
   password: string;
+  type: ProfileUserType;
 }
 
 export interface CredentialCheck {
@@ -67,10 +68,10 @@ export class ProfileDriver extends WalletSessionDriver {
       inactive?: boolean;
     } = {},
   ): Promise<ProfileUser> {
-    const args = ['arrange-user', '--email', email, '--type', type, '--first-name', firstName, '--last-name', lastName, '--test-login'];
+    const args = ['arrange-user', '--email', email, '--type', type, '--first-name', firstName, '--last-name', lastName];
     if (inactive) args.push('--inactive');
     const result = await runScenario<ArrangedUserResult>(args);
-    return { id: result.user.id, email, password: result.credentials.password };
+    return { id: result.user.id, email, password: result.credentials.password, type };
   }
 
   memberNumber(email: string, memberId: number) {
@@ -130,8 +131,12 @@ export class ProfileDriver extends WalletSessionDriver {
   }
 
   async signIn(user: ProfileUser) {
-    await this.open('/login');
-    expect((await this.loginLocally(user.email, user.password)).ok()).toBeTruthy();
+    if (user.type === 'LOCAL_USER') {
+      await this.open('/login');
+      expect((await this.loginLocally(user.email, user.password)).ok()).toBeTruthy();
+    } else {
+      await this.signInMock(user.id);
+    }
     await expect(this.tab.getByTestId('balance')).toBeVisible();
   }
 

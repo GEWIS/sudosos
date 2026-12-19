@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -104,6 +105,7 @@ export interface InspectedResetTokenResult {
   ok: true;
   userExists: boolean;
   resetToken: { hash: string; expires: string } | null;
+  resetTokens: Array<{ hash: string; expires: string }>;
 }
 
 export interface ArrangedQrSessionResult {
@@ -331,6 +333,20 @@ export async function loginLocalViaApi(
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`Local login failed (${res.status}): ${body}`);
+  }
+  return (await res.json()) as LocalLoginResponse;
+}
+
+export async function loginMockViaApi(userId: number): Promise<LocalLoginResponse> {
+  const { backendUrl } = getVerifyEnv();
+  const res = await fetch(`${backendUrl}/authentication/mock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, nonce: randomUUID() }),
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Mock login failed (${res.status}): ${body}`);
   }
   return (await res.json()) as LocalLoginResponse;
 }

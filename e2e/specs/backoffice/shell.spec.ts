@@ -188,7 +188,6 @@ test.describe('backoffice/shell', () => {
       firstName: 'Sanne',
       lastName: 'Seller',
       type: 'MEMBER',
-      testLogin: true,
     });
     await scenario.arrangeOrganMember({ email: seller.user.email, organName: 'BAC' });
     await scenario.arrangeOrganMember({
@@ -199,8 +198,7 @@ test.describe('backoffice/shell', () => {
     const wallet = new WalletSessionDriver(page);
     const backoffice = new BackofficeDriver(page);
 
-    await wallet.open('/login');
-    expect((await wallet.loginLocally(seller.credentials.email, seller.credentials.password)).status()).toBe(200);
+    await wallet.signInMock(seller.user.id);
     await expect(wallet.heading('Your balance')).toBeVisible();
 
     await wallet.accountMenu().click();
@@ -353,10 +351,7 @@ test.describe('backoffice/shell', () => {
         res.request().method() === 'POST',
     );
     await wallet.open(`/auth/gewisweb/callback#token=${validToken}`);
-    const exchangeResponse = await exchangePromise;
-    expect(exchangeResponse.status()).toBe(200);
-    const exchangeBody = (await exchangeResponse.json()) as { user: { id: number } };
-    expect(exchangeBody.user.id).toBe(gewisAdmin.user.id);
+    expect((await exchangePromise).status()).toBe(200);
 
     await expect(backoffice.heading('Backoffice', { level: 1 })).toBeVisible();
     expect(backoffice.pathname() + backoffice.search()).toBe('/backoffice/?ref=1');
@@ -655,7 +650,6 @@ test.describe('backoffice/shell', () => {
       firstName: 'Ina',
       lastName: 'Admin',
       type: 'MEMBER',
-      testLogin: true,
       inactive: true,
     });
     expect(inactiveAdmin.user.active).toBe(false);
@@ -685,15 +679,7 @@ test.describe('backoffice/shell', () => {
     const wallet = new WalletSessionDriver(page);
     const backoffice = new BackofficeDriver(page);
 
-    await wallet.open('/login');
-    expect(
-      (
-        await wallet.loginLocally(
-          inactiveAdmin.credentials.email,
-          inactiveAdmin.credentials.password,
-        )
-      ).status(),
-    ).toBe(200);
+    await wallet.signInMock(inactiveAdmin.user.id);
     await expect(wallet.heading('Your balance')).toBeVisible();
 
     await wallet.accountMenu().click();

@@ -6,7 +6,7 @@
  *   1. Isolate: temp SQLite DB + temp RSA JWT key + dedicated ports (never touches dev DB).
  *   2. Launch:  compile the backend once for the Scenario CLI, reset + dev-seed, build
  *               apps/{wallet,pos,backoffice} and serve them with `vite preview`, boot backend.
- *   3. Doctor:  confirm backend `/v1/ping`, real admin local auth, and HTTP 200 on every app.
+ *   3. Doctor:  confirm backend `/v1/ping`, dev-seed local and admin mock auth, and HTTP 200 on every app.
  *   4. Drive:   run Playwright behavioral specs against live apps & backend.
  *   5. Evidence: write report + screenshots into `e2e/proof/<runId>/`.
  *   6. Cleanup: kill only processes started by this run and delete scratch DB; preserve proof.
@@ -22,7 +22,7 @@
 
 import { spawn, execFile } from 'node:child_process';
 import { startStaticFileServer } from './verify-static-server.mjs';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -81,17 +81,30 @@ async function runDoctor({ backendUrl, walletUrl, posUrl, backofficeUrl }) {
     throw new Error(`Doctor failed: GET ${backendUrl}/ping returned ${pingRes.status}`);
   }
 
-  const loginRes = await fetch(`${backendUrl}/authentication/local`, {
+  const localLoginRes = await fetch(`${backendUrl}/authentication/local`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ accountMail: 'admin@sudosos.nl', password: 'admin' }),
+    body: JSON.stringify({ accountMail: 'user@sudosos.nl', password: 'user' }),
   });
-  if (!loginRes.ok) {
-    throw new Error(`Doctor failed: dev-seed admin login returned ${loginRes.status}`);
+  if (!localLoginRes.ok) {
+    throw new Error(`Doctor failed: dev-seed local user login returned ${localLoginRes.status}`);
   }
-  const auth = await loginRes.json();
-  if (!auth.token) {
-    throw new Error('Doctor failed: admin login response missing JWT token');
+  const localAuth = await localLoginRes.json();
+  if (!localAuth.token) {
+    throw new Error('Doctor failed: local user login response missing JWT token');
+  }
+
+  const adminMockRes = await fetch(`${backendUrl}/authentication/mock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: 1, nonce: randomUUID() }),
+  });
+  if (!adminMockRes.ok) {
+    throw new Error(`Doctor failed: dev-seed admin mock login returned ${adminMockRes.status}`);
+  }
+  const adminAuth = await adminMockRes.json();
+  if (!adminAuth.token) {
+    throw new Error('Doctor failed: admin mock login response missing JWT token');
   }
 
   for (const [name, url] of [
@@ -160,6 +173,7 @@ async function main() {
     FILE_STORAGE_METHOD: 'disk',
     NAME: 'sudosos-verify',
     CURRENCY_CODE: 'EUR', CURRENCY_PRECISION: '2', MIN_TOPUP: '1000', MAX_BALANCE: '15000',
+    RESET_TOKEN_COOLDOWN_SECONDS: '0',
     STRIPE_PUBLIC_KEY: process.env.STRIPE_PUBLIC_KEY ?? 'pk_test_sudosos_verify',
     STRIPE_PRIVATE_KEY: process.env.STRIPE_PRIVATE_KEY ?? 'sk_test_sudosos_verify',
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec_sudosos_verify',
@@ -303,7 +317,7 @@ async function main() {
       waitForHttp(backofficeUrl, 'backoffice (proxied via wallet)'),
     ]);
 
-    process.stdout.write('[verify] running doctor checks (ping, admin login, app readiness)...\n');
+    process.stdout.write('[verify] running doctor checks (ping, local + admin mock auth, app readiness)...\n');
     await runDoctor({ backendUrl, walletUrl, posUrl, backofficeUrl });
     process.stdout.write('[verify] doctor OK\n');
 

@@ -1,5 +1,5 @@
 import { expect, type Page, type Request, type Response } from '@playwright/test';
-import { getVerifyEnv } from '../fixtures/scenario';
+import { getVerifyEnv, loginMockViaApi, type LocalLoginResponse } from '../fixtures/scenario';
 
 export interface DecodedWalletToken {
   exp?: number;
@@ -102,6 +102,23 @@ export class WalletSessionDriver {
   public async loginLocally(email: string, password: string): Promise<Response> {
     await this.fillLocalLogin(email, password);
     return this.submitLocalLogin();
+  }
+
+  public async signInMock(userId: number, path = '/'): Promise<LocalLoginResponse> {
+    const auth = await loginMockViaApi(userId);
+    const expires = String(decodeJwt(auth.token).exp ?? 0);
+    const walletOrigin = new URL(getVerifyEnv().walletUrl).origin;
+    if (!this.page.url().startsWith(walletOrigin)) {
+      await this.open('/login');
+    }
+    await this.page.evaluate(
+      ({ token, exp }) => {
+        localStorage.setItem('jwt_token', JSON.stringify({ token, expires: exp }));
+      },
+      { token: auth.token, exp: expires },
+    );
+    await this.open(path);
+    return auth;
   }
 
   public signedInAs(name: string) {
