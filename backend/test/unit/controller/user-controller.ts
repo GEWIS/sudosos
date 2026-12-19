@@ -75,6 +75,9 @@ import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-
 import { UserTosResponse } from '../../../src/controller/response/terms-of-service-response';
 import { CreateUserRequest, UpdateUserRequest } from '../../../src/controller/request/user-request';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import { StripeFactory } from '../../../src/service/stripe-service';
 import { StripeDepositResponse } from '../../../src/controller/response/stripe-response';
 import { TransactionReportResponse } from '../../../src/controller/response/transaction-report-response';
 import { TransactionFilterParameters } from '../../../src/service/transaction-service';
@@ -1284,6 +1287,32 @@ describe('UserController', (): void => {
 
       const user = await User.findOne({ where: { id: userId } });
       expect(user.deleted).to.be.false;
+    });
+
+    it('should give HTTP 409 while a deposit to the user is processing', async () => {
+      const user = await createUserWithoutBalance();
+      const stripePaymentIntent = await StripePaymentIntent.save({
+        stripeId: 'pi_delete_user_processing', amount: DineroTransformer.Instance.from(1000),
+      });
+      const deposit = await StripeDeposit.save({ stripePaymentIntent, to: user });
+      const retrieve = sinon.stub().resolves({ status: 'processing' });
+      const factoryStub = sinon.stub(StripeFactory, 'create').returns({ paymentIntents: { retrieve } } as any);
+
+      try {
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('DEPOSIT_PENDING');
+        expect(res.body.message).to.include(String(deposit.id));
+        expect(ctx.specification.validateModel('OpenDepositsErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        factoryStub.restore();
+      }
+
+      const dbUser = await User.findOne({ where: { id: user.id } });
+      expect(dbUser.deleted).to.be.false;
+      expect(dbUser.active).to.be.true;
     });
 
     it('should give HTTP 404 if admin and user does not exist', async () => {

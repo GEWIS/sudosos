@@ -27,6 +27,8 @@
 import WriteOff from '../entity/transactions/write-off';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import TransferService from './transfer-service';
+import StripeService from './stripe-service';
+import { OpenDepositsError } from '../errors';
 import {
   BaseWriteOffResponse,
   WriteOffResponse,
@@ -161,10 +163,18 @@ export default class WriteOffService extends WithManager {
 
   /**
    * Creates a write-off for the given user and closes the account, in one database transaction.
+   * Open Stripe deposits are resolved before starting the write transaction so Stripe network
+   * I/O does not hold a database lock and payable deposits abort before creating a write-off.
    * If any step fails, nothing is saved.
    * @param user - The user to create the write-off for
    */
   public async createWriteOffAndCloseUser(user: User): Promise<WriteOff> {
+    const openDeposits = await StripeService.getOpenStripeDeposits(user.id, this.manager);
+    if (openDeposits.length > 0) {
+      const payable = await new StripeService(this.manager).cancelOpenStripeDeposits(openDeposits);
+      if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
+    }
+
     return this.manager.transaction(async (manager) => {
       const writeOff = await new WriteOffService(manager).createWriteOff(user);
       await UserService.closeUser(user.id, true, manager);

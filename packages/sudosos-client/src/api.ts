@@ -3198,6 +3198,32 @@ export interface NotifyDebtRequest {
 /**
  * 
  * @export
+ * @interface OpenDepositsErrorResponse
+ */
+export interface OpenDepositsErrorResponse {
+    /**
+     * A Stripe deposit to the account is processing or paid but not yet credited
+     * @type {string}
+     * @memberof OpenDepositsErrorResponse
+     */
+    'code': OpenDepositsErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof OpenDepositsErrorResponse
+     */
+    'message': string;
+}
+
+export const OpenDepositsErrorResponseCodeEnum = {
+    DepositPending: 'DEPOSIT_PENDING'
+} as const;
+
+export type OpenDepositsErrorResponseCodeEnum = typeof OpenDepositsErrorResponseCodeEnum[keyof typeof OpenDepositsErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface OrganBrandingResponse
  */
 export interface OrganBrandingResponse {

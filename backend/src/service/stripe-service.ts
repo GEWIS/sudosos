@@ -46,6 +46,7 @@ import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import WithManager from '../database/with-manager';
 import Config from '../config';
 import { STRIPE_API_VERSION } from './stripe-api-version';
+import { AppDataSource } from '../database/database';
 
 export { STRIPE_API_VERSION };
 
@@ -64,6 +65,14 @@ export interface StripePaymentTerminal {
   /** Whether the reader is free to start a new payment (not mid-action). */
   available: boolean;
 }
+
+/**
+ * Payment intent statuses in which the payer has not paid yet, so cancelling stops any credit.
+ * `processing` and `requires_capture` are left out: money may already be on its way.
+ */
+const CANCELLABLE_PAYMENT_INTENT_STATUSES: Stripe.PaymentIntent.Status[] = [
+  'requires_payment_method', 'requires_confirmation', 'requires_action',
+];
 
 export class StripeFactory {
   /**
@@ -186,6 +195,68 @@ export default class StripeService extends WithManager {
       );
       return hasProcessing && !isTerminal;
     });
+  }
+
+  /**
+   * Deposits to the user that may still credit them: not yet linked to a transfer, and not
+   * cancelled (failed intents reset to `requires_payment_method` at Stripe and remain payable).
+   * Includes deposits that succeeded but were never credited.
+   * @param userId The recipient of the deposits.
+   * @param manager Entity manager to use, e.g. the manager of a running transaction.
+   */
+  public static async getOpenStripeDeposits(
+    userId: number, manager: EntityManager = AppDataSource.manager,
+  ): Promise<StripeDeposit[]> {
+    const deposits = await manager.find(StripeDeposit, {
+      where: { to: { id: userId }, transfer: IsNull() },
+      relations: { stripePaymentIntent: { paymentIntentStatuses: true } },
+    });
+    return deposits.filter((d) => !d.stripePaymentIntent.cancelledWithAPI
+      && !d.stripePaymentIntent.paymentIntentStatuses.some(
+        (s) => s.state === StripePaymentIntentState.CANCELLED,
+      ));
+  }
+
+  /**
+   * Cancel the given open deposits at Stripe where the payer has not paid yet, so they can
+   * no longer credit the recipient. Checks every deposit first so a payable deposit aborts
+   * without cancelling unrelated open intents. Stripe records each cancellation through the
+   * `payment_intent.canceled` webhook.
+   * @param deposits Open deposits, as returned by {@link getOpenStripeDeposits}.
+   * @returns The deposits that are processing or paid, and so may still credit the recipient.
+   */
+  public async cancelOpenStripeDeposits(deposits: StripeDeposit[]): Promise<StripeDeposit[]> {
+    const payable: StripeDeposit[] = [];
+    const cancellable: StripeDeposit[] = [];
+
+    for (const deposit of deposits) {
+      const { stripePaymentIntent } = deposit;
+      // eslint-disable-next-line no-await-in-loop
+      const { status } = await this.stripe.paymentIntents.retrieve(stripePaymentIntent.stripeId);
+      if (status === 'canceled') continue;
+      if (!CANCELLABLE_PAYMENT_INTENT_STATUSES.includes(status)) {
+        payable.push(deposit);
+      } else {
+        cancellable.push(deposit);
+      }
+    }
+
+    if (payable.length > 0) return payable;
+
+    for (const deposit of cancellable) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await this.cancelPaymentIntent(deposit.stripePaymentIntent);
+      } catch (error) {
+        const stripeError = error as { code?: string; payment_intent?: { status?: string } };
+        if (stripeError?.code !== 'payment_intent_unexpected_state') throw error;
+        // Already cancelled concurrently: not payable. Any other state means payment started.
+        if (stripeError.payment_intent?.status !== 'canceled') {
+          payable.push(deposit);
+        }
+      }
+    }
+    return payable;
   }
 
   public static async getOwnStripeDeposit(id: number, userId: number): Promise<StripeDeposit | null> {
@@ -344,6 +415,17 @@ export default class StripeService extends WithManager {
     const { affected } = await this.manager.update(StripeDeposit, { id: paymentIntent.deposit.id, transfer: IsNull() }, { transfer });
     if (affected !== 1) throw new Error('Deposit already settled');
     paymentIntent.deposit.transfer = transfer;
+
+    // Closure cancels unpaid deposits and waits for paying ones, but a payment can still race it.
+    // The money was received, so credit it anyway and flag the balance for a refund.
+    if (paymentIntent.deposit.to.deleted) {
+      this.logger.error('stripe_deposit.deleted_recipient', {
+        depositId: paymentIntent.deposit.id,
+        userId: paymentIntent.deposit.to.id,
+        transferId: transfer.id,
+        stripeId: paymentIntent.stripeId,
+      });
+    }
   }
 
   /**

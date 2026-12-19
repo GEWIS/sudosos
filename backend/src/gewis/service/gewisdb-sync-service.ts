@@ -39,6 +39,7 @@ import { EntityManager } from 'typeorm';
 import Notifier, { MembershipExpiryNotificationOptions } from '../../notifications';
 import { NotificationTypes } from '../../notifications/notification-types';
 import Config from '../../config';
+import { OpenDepositsError } from '../../errors';
 
 export default class GewisDBSyncService extends UserSyncService {
 
@@ -141,13 +142,24 @@ export default class GewisDBSyncService extends UserSyncService {
       
       if (!isDryRun) {
         const oldActive = entity.active;
-        const u = await UserService.closeUser(entity.id, shouldDelete);
+        let u: User | undefined;
+        let deleted = shouldDelete;
+        try {
+          u = await UserService.closeUser(entity.id, shouldDelete);
+        } catch (e) {
+          if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
+          // An open deposit blocks deletion; deactivate the account so the ex-member
+          // cannot keep spending while the deposit settles.
+          this.logger.warn('gewisdb_sync.down.open_deposits', { id: entity.id, depositIds: e.depositIds });
+          u = await UserService.closeUser(entity.id, false);
+          deleted = false;
+        }
 
         // If the user was active, and is now inactive, we send a notification
         const isFallingEdge = oldActive !== u.active && u.active === false;
 
         // Send notification to user
-        if (!shouldDelete && isFallingEdge) {
+        if (!deleted && isFallingEdge) {
           this.logger.trace('gewisdb_sync.user_closed', { id: u.id });
           await Notifier.getInstance().notify({
             type: NotificationTypes.MembershipExpiryNotification,

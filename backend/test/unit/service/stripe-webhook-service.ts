@@ -105,6 +105,28 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
     expect(await Transfer.count()).to.equal(before + 1);
   });
 
+  it('credits a deposit that settles after its recipient was deleted and flags it for a refund', async () => {
+    const recipient = await User.save({
+      firstName: 'Late', lastName: 'Credit', type: UserType.MEMBER, active: false, deleted: true,
+    } as User);
+    const intent = await StripePaymentIntent.save({ stripeId: 'pi_deleted_recipient', amount: ctx.dineroTransformer.from(1500) });
+    const deposit = await StripeDeposit.save({ stripePaymentIntent: intent, to: recipient });
+
+    const loggerProto = Object.getPrototypeOf(log4js.getLogger('StripeService'));
+    const errorStub = sinon.stub(loggerProto, 'error');
+    stubs.push(errorStub);
+
+    await AppDataSource.manager.transaction((manager) => new StripeWebhookService(manager)
+      .createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED));
+
+    const settled = await StripeService.getStripeDeposit(deposit.id, { transfer: true });
+    expect(settled.transfer.toId).to.equal(recipient.id);
+    expect(settled.transfer.amountInclVat.getAmount()).to.equal(1500);
+    expect(errorStub).to.have.been.calledWith('stripe_deposit.deleted_recipient', sinon.match({
+      depositId: deposit.id, userId: recipient.id, transferId: settled.transfer.id,
+    }));
+  });
+
   describe('createNewPaymentIntentStatus', () => {
     const testStatusCreation = async (paymentIntentId: number, state: StripePaymentIntentState) => {
       const beforePaymentIntent = await ctx.connection.manager.getRepository(StripePaymentIntent).findOne({
