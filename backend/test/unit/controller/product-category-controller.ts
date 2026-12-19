@@ -57,8 +57,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
     controller: ProductCategoryController,
     adminUser: User,
     localUser: User,
+    organ: User,
     adminToken: String,
     token: String,
+    sellerToken: String,
     validRequest: ProductCategoryRequest,
     validRequest2: ProductCategoryRequest,
     invalidRequest: ProductCategoryRequest,
@@ -88,8 +90,17 @@ describe('ProductCategoryController', async (): Promise<void> => {
       tosRequired: true,
     } as User;
 
+    const organ = {
+      id: 3,
+      firstName: 'Organ',
+      type: UserType.ORGAN,
+      active: true,
+      tosRequired: false,
+    } as User;
+
     await User.save(adminUser);
     await User.save(localUser);
+    await User.save(organ);
 
     const categories = await new ProductCategorySeeder().seed();
 
@@ -118,6 +129,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, tokenHandler);
+    const sellerToken = await signTokenFor(localUser, tokenHandler, 'nonce seller', [organ]);
 
     const controller = new ProductCategoryController({ specification, roleManager });
     app.use(json());
@@ -132,8 +144,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       controller,
       adminUser,
       localUser,
+      organ,
       adminToken,
       token,
+      sellerToken,
       validRequest,
       validRequest2,
       invalidRequest,
@@ -222,6 +236,14 @@ describe('ProductCategoryController', async (): Promise<void> => {
         expect(children).to.be.lengthOf(0);
       });
     });
+    it('should return an HTTP 200 if seller', async () => {
+      const res = await request(ctx.app)
+        .get('/productcategories/')
+        .set('Authorization', `Bearer ${ctx.sellerToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body.records as ProductCategoryResponse[]).length)
+        .to.equal(Math.min(ctx.categories.length, defaultPagination()));
+    });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
         .get('/productcategories')
@@ -276,6 +298,13 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
       // success code
       expect(res.status).to.equal(200);
+    });
+    it('should return an HTTP 200 and the productcategory with given id if seller', async () => {
+      const res = await request(ctx.app)
+        .get('/productcategories/1')
+        .set('Authorization', `Bearer ${ctx.sellerToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body as ProductCategoryResponse).id).to.equal(1);
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
