@@ -495,8 +495,11 @@ export default class UserController extends BaseController {
    * @param {string} search.query - Filter based on first name, last name, nickname & email
    * @param {boolean} active.query - Filter based if the user is active
    * @param {boolean} ofAge.query - Filter based if the user is 18+
+   * @param {boolean} deleted.query - Filter based on whether the user is soft-deleted (defaults to false)
    * @param {integer} id.query - Filter based on user ID
-   * @param {string} type.query - enum:MEMBER,ORGAN,VOUCHER,LOCAL_USER,LOCAL_ADMIN,INVOICE,AUTOMATIC_INVOICE - Filter based on user type.
+   * @param {integer} organ.query - Filter based on organ membership ID
+   * @param {Array<integer>} assignedRoleIds.query - Filter based on assigned role IDs
+   * @param {string} type.query - enum:MEMBER,ORGAN,VOUCHER,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - Filter based on user type.
    * @return {PaginatedUserResponse} 200 - A list of all users
    */
   public async getAllUsers(req: RequestWithToken, res: Response): Promise<void> {
