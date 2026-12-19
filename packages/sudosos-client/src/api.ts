@@ -6491,7 +6491,9 @@ export const TransactionErrorResponseCodeEnum = {
     TransactionNotFound: 'TRANSACTION_NOT_FOUND',
     TransactionUpdateFailed: 'TRANSACTION_UPDATE_FAILED',
     TerminalPaidTransaction: 'TERMINAL_PAID_TRANSACTION',
-    PdfGenerationFailed: 'PDF_GENERATION_FAILED'
+    PdfGenerationFailed: 'PDF_GENERATION_FAILED',
+    PosRequiresAuthentication: 'POS_REQUIRES_AUTHENTICATION',
+    NotPosCashier: 'NOT_POS_CASHIER'
 } as const;
 
 export type TransactionErrorResponseCodeEnum = typeof TransactionErrorResponseCodeEnum[keyof typeof TransactionErrorResponseCodeEnum];

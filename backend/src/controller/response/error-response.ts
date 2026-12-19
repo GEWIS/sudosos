@@ -145,7 +145,7 @@ export type StripeWebhookErrorResponse = ErrorResponse<'INVALID_WEBHOOK_SIGNATUR
 
 /**
  * @typedef {object} TransactionErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_POS_TOKEN,INVALID_TRANSACTION,INSUFFICIENT_BALANCE,TRANSACTION_NOT_FOUND,TRANSACTION_UPDATE_FAILED,TERMINAL_PAID_TRANSACTION,PDF_GENERATION_FAILED - Reason the transaction request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_POS_TOKEN,INVALID_TRANSACTION,INSUFFICIENT_BALANCE,TRANSACTION_NOT_FOUND,TRANSACTION_UPDATE_FAILED,TERMINAL_PAID_TRANSACTION,PDF_GENERATION_FAILED,POS_REQUIRES_AUTHENTICATION,NOT_POS_CASHIER - Reason the transaction request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type TransactionErrorResponse = ErrorResponse<
@@ -157,6 +157,8 @@ export type TransactionErrorResponse = ErrorResponse<
 | 'TRANSACTION_UPDATE_FAILED'
 | 'TERMINAL_PAID_TRANSACTION'
 | 'PDF_GENERATION_FAILED'
+| 'POS_REQUIRES_AUTHENTICATION'
+| 'NOT_POS_CASHIER'
 >;
 
 /**
