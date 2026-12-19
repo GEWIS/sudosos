@@ -101,6 +101,7 @@ import WrappedOrganMember from '../entity/wrapped/wrapped-organ-member';
 import { AddWrappedTable1764842063654 } from '../migrations/1764842063654-add-wrapped-table';
 import { AddWrappedOrganMember1765826596888 } from '../migrations/1765826596888-add-wrapped-organ-member';
 import UserSetting from '../entity/user-setting';
+import OrganSetting from '../entity/organ-setting';
 import { UserSetting1768697568707 } from '../migrations/1768697568707-user-setting';
 import {
   RemoveCreditTransferFromInactiveAdministrativeCost1769005123365,
@@ -140,6 +141,8 @@ import {
 } from '../migrations/1796824946966-remove-polish-language-setting';
 import { QrAuthenticatorPointOfSale1796883099000 } from '../migrations/1796883099000-qr-authenticator-point-of-sale';
 import { PaymentRequestTransfer1797000000000 } from '../migrations/1797000000000-payment-request-transfer';
+import { OrganSetting1797100000000 } from '../migrations/1797100000000-organ-setting';
+import { SeedOrganThemes1797100000001 } from '../migrations/1797100000001-seed-organ-themes';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -203,6 +206,8 @@ function getDataSourceOptions(): DataSourceOptions {
       RemovePolishLanguageSetting1796824946966,
       QrAuthenticatorPointOfSale1796883099000,
       PaymentRequestTransfer1797000000000,
+      OrganSetting1797100000000,
+      SeedOrganThemes1797100000001,
     ],
     extra: {
       authPlugins: {
@@ -275,6 +280,7 @@ function getDataSourceOptions(): DataSourceOptions {
       NotificationLog,
       UserNotificationPreference,
       UserSetting,
+      OrganSetting,
       PaymentRequest,
       PaymentRequestAttempt,
       TermsOfServiceAcceptance,
