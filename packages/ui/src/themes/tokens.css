@@ -54,6 +54,7 @@
 }
 
 :root {
+  color-scheme: light;
   --surface-background: #f8fafc;
   --surface-foreground: #0f172a;
   --surface-card: #ffffff;
@@ -85,6 +86,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --surface-background: #0b0b0c;
   --surface-foreground: #f5f5f7;
   --surface-card: #161618;
