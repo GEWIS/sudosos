@@ -465,31 +465,44 @@ export default class UserService {
    * @returns The result of processing the request
    */
   public static async acceptToS(userId: number, params: AcceptTosRequest): Promise<AcceptTosResult> {
-    const user = await User.findOne(this.getOptions({ id: userId }));
-    if (!user) return AcceptTosResult.USER_NOT_FOUND;
-
     const currentVersion = await TermsOfServiceService.getCurrentVersion();
     if (params.version !== currentVersion) return AcceptTosResult.NOT_CURRENT_VERSION;
 
-    const existing = await TermsOfServiceAcceptance.findOne({
-      where: { userId, versionNumber: params.version },
-    });
-    if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
+    class AlreadyAcceptedError extends Error {}
 
     try {
-      await TermsOfServiceAcceptance.save({
-        userId,
-        versionNumber: params.version,
-      } as TermsOfServiceAcceptance);
+      return await AppDataSource.transaction(async (manager) => {
+        const user = await manager.findOne(User, this.getOptions({ id: userId }));
+        if (!user) return AcceptTosResult.USER_NOT_FOUND;
+
+        const existing = await manager.findOne(TermsOfServiceAcceptance, {
+          where: { userId, versionNumber: params.version },
+        });
+        if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
+
+        try {
+          await manager.save(TermsOfServiceAcceptance, {
+            userId,
+            versionNumber: params.version,
+          } as TermsOfServiceAcceptance);
+        } catch (error) {
+          if (error instanceof QueryFailedError) throw new AlreadyAcceptedError();
+          throw error;
+        }
+
+        const withdrawsConsent = user.extensiveDataProcessing && !params.extensiveDataProcessing;
+        await manager.update(User, userId, {
+          extensiveDataProcessing: params.extensiveDataProcessing,
+        });
+        if (withdrawsConsent) {
+          await new WrappedService(manager).deleteWrappedForUser(userId);
+        }
+        return AcceptTosResult.SUCCESS;
+      });
     } catch (error) {
-      if (error instanceof QueryFailedError) return AcceptTosResult.ALREADY_ACCEPTED;
+      if (error instanceof AlreadyAcceptedError) return AcceptTosResult.ALREADY_ACCEPTED;
       throw error;
     }
-    const withdrawsConsent = user.extensiveDataProcessing && !params.extensiveDataProcessing;
-    user.extensiveDataProcessing = params.extensiveDataProcessing;
-    await user.save();
-    if (withdrawsConsent) await new WrappedService().deleteWrappedForUser(user.id);
-    return AcceptTosResult.SUCCESS;
   }
 
   /**
