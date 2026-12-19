@@ -643,4 +643,17 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(400);
     });
   });
+
+  describe('Swagger', () => {
+    it('should document status query param as an array of strings on GET /payoutrequests', async () => {
+      const spec = await Swagger.importSpecification();
+      const params = (spec as any).paths['/payoutrequests'].get.parameters as Array<{
+        name: string;
+        schema?: { type?: string; items?: { type?: string } };
+      }>;
+      const statusParam = params.find((p) => p.name === 'status');
+      expect(statusParam?.schema?.type).to.equal('array');
+      expect(statusParam?.schema?.items?.type).to.equal('string');
+    });
+  });
 });

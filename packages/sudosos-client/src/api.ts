@@ -15985,13 +15985,13 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {string} [status] Status of the payout requests (OR relation)
+         * @param {Array<string>} [status] Status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/payoutrequests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -16028,7 +16028,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
                 localVarQueryParameter['tillDate'] = tillDate;
             }
 
-            if (status !== undefined) {
+            if (status) {
                 localVarQueryParameter['status'] = status;
             }
 
@@ -16206,13 +16206,13 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {string} [status] Status of the payout requests (OR relation)
+         * @param {Array<string>} [status] Status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
+        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPayoutRequests(requestedById, approvedById, fromDate, tillDate, status, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.getAllPayoutRequests']?.[index]?.url;
@@ -16372,10 +16372,10 @@ export interface PayoutRequestsApiGetAllPayoutRequestsRequest {
 
     /**
      * Status of the payout requests (OR relation)
-     * @type {string}
+     * @type {Array<string>}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
-    readonly status?: string
+    readonly status?: Array<string>
 
     /**
      * How many payout requests the endpoint should return
