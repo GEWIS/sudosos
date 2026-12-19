@@ -1232,7 +1232,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      const user = await User.findOne({ where: { id, deleted: false } });
+      // Include deleted users so admins can open closed accounts
+      const user = await User.findOne(UserService.getOptions({ id, allowDeleted: true }));
       if (user == null) {
         res.status(404).json('User not found.');
         return;
