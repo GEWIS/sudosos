@@ -77,6 +77,7 @@ import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import { AuthenticatorStatusResponse } from './response/user-response';
 import UpdateKeyResponse from './response/update-key-response';
+import { AcceptTosErrorResponse, ErrorResponse } from './response/error-response';
 import { randomBytes } from 'crypto';
 import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
 import AuditService from '../service/audit-service';
@@ -1171,8 +1172,9 @@ export default class UserController extends BaseController {
    * @param {AcceptTosRequest} request.body.required - "Tosrequest body"
    * @security JWT
    * @return 204 - ToS accepted
-   * @return {string} 400 - Given version is not the current TOS version, or this version was already accepted
-   * @return {string} 404 - User not found
+   * @return {AcceptTosErrorResponse} 400 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
+   * @return {ErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
+   * @return {ErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async acceptToS(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.accept_tos');
@@ -1184,13 +1186,22 @@ export default class UserController extends BaseController {
       const result = await UserService.acceptToS(id, body);
       switch (result) {
         case AcceptTosResult.USER_NOT_FOUND:
-          res.status(404).json('User not found.');
+          res.status(404).json({
+            code: 'USER_NOT_FOUND',
+            message: 'User not found.',
+          } satisfies ErrorResponse);
           return;
         case AcceptTosResult.NOT_CURRENT_VERSION:
-          res.status(400).json('Given version is not the current Terms of Service version.');
+          res.status(400).json({
+            code: 'NOT_CURRENT_VERSION',
+            message: 'Given version is not the current Terms of Service version.',
+          } satisfies AcceptTosErrorResponse);
           return;
         case AcceptTosResult.ALREADY_ACCEPTED:
-          res.status(400).json('User already accepted this ToS version.');
+          res.status(400).json({
+            code: 'ALREADY_ACCEPTED',
+            message: 'User already accepted this ToS version.',
+          } satisfies AcceptTosErrorResponse);
           return;
         case AcceptTosResult.SUCCESS:
           res.status(204).json();
@@ -1198,7 +1209,10 @@ export default class UserController extends BaseController {
       }
     } catch (error) {
       this.logger.error('user.accept_tos.failed', error);
-      res.status(500).json('Internal server error.');
+      res.status(500).json({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      } satisfies ErrorResponse);
     }
   }
 

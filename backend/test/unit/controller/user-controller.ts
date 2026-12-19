@@ -70,6 +70,7 @@ import {
 import UpdateLocalRequest from '../../../src/controller/request/update-local-request';
 import { AcceptTosRequest } from '../../../src/controller/request/accept-tos-request';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
+import UserService, { AcceptTosResult } from '../../../src/service/user-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import { UserTosResponse } from '../../../src/controller/response/terms-of-service-response';
 import { CreateUserRequest, UpdateUserRequest } from '../../../src/controller/request/user-request';
@@ -694,7 +695,10 @@ describe('UserController', (): void => {
         .get(`/users/${ctx.deletedUser.id}`)
         .set('Authorization', `Bearer ${deletedUserToken}`);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('Invalid token supplied.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TOKEN',
+        message: 'Invalid token supplied.',
+      });
     });
     it('should include email when admin requests a user (all relation)', async () => {
       const res = await request(ctx.app)
@@ -1912,7 +1916,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('User already accepted this ToS version.');
+      expect(res.body).to.deep.equal({
+        code: 'ALREADY_ACCEPTED',
+        message: 'User already accepted this ToS version.',
+      });
     });
     it('should return 400 if version is not the current version', async () => {
       const res = await request(ctx.app)
@@ -1923,7 +1930,10 @@ describe('UserController', (): void => {
           version: '0.1',
         } as AcceptTosRequest);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Given version is not the current Terms of Service version.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_CURRENT_VERSION',
+        message: 'Given version is not the current Terms of Service version.',
+      });
     });
     it('should return 400 if version is missing', async () => {
       const res = await request(ctx.app)
@@ -1931,6 +1941,38 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ extensiveDataProcessing: true });
       expect(res.status).to.equal(400);
+    });
+    it('should return 404 with USER_NOT_FOUND when user does not exist', async () => {
+      const stub = sinon.stub(UserService, 'acceptToS').resolves(AcceptTosResult.USER_NOT_FOUND);
+      try {
+        const res = await request(ctx.app)
+          .post('/users/acceptToS')
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send(body);
+        expect(res.status).to.equal(404);
+        expect(res.body).to.deep.equal({
+          code: 'USER_NOT_FOUND',
+          message: 'User not found.',
+        });
+      } finally {
+        stub.restore();
+      }
+    });
+    it('should return 500 with INTERNAL_SERVER_ERROR on unexpected service error', async () => {
+      const stub = sinon.stub(UserService, 'acceptToS').rejects(new Error('Database error'));
+      try {
+        const res = await request(ctx.app)
+          .post('/users/acceptToS')
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send(body);
+        expect(res.status).to.equal(500);
+        expect(res.body).to.deep.equal({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error.',
+        });
+      } finally {
+        stub.restore();
+      }
     });
   });
 
