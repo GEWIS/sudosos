@@ -391,6 +391,7 @@ export default class DebtorService extends WithManager {
     // remove() clears the primary key, but callers still need to know which fine this was.
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
+    await TransferService.invalidateBalanceCaches(transfer, this.manager);
     if (userFineGroup.fines.length === 1) {
       await this.manager.remove(UserFineGroup, userFineGroup);
     }
@@ -428,6 +429,7 @@ export default class DebtorService extends WithManager {
     // If the fine is already partially waived, delete the old transfer
     if (userFineGroup.waivedTransfer) {
       await this.manager.remove(Transfer, userFineGroup.waivedTransfer);
+      await TransferService.invalidateBalanceCaches(userFineGroup.waivedTransfer, this.manager);
     }
 
     // Create the transfer for the waived amount
