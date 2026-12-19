@@ -70,81 +70,79 @@ export function UserDetailSkeleton({ showBalance = true }: UserDetailSkeletonPro
   const { t } = useTranslation();
 
   return (
-    <div aria-busy="true" className="flex flex-col gap-6" data-testid="user-detail-skeleton">
-      <div className="flex flex-col gap-3">
-        <PageHeader
-          title={
-            <>
-              <span className="sr-only">{t('users.title')}</span>
-              <Skeleton className="block h-[1lh] w-56" />
-            </>
-          }
-        />
-        <div className="flex flex-wrap items-center gap-2" data-testid="user-detail-badges">
-          <Skeleton className="h-6 w-20 rounded-full" />
-          <Skeleton className="h-6 w-16 rounded-full" />
-        </div>
-      </div>
-      <div
-        className={
-          showBalance
-            ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
-            : 'flex flex-col gap-6'
-        }
-      >
-        <div className="flex min-w-0 flex-col" data-testid="user-detail-tabs">
-          <div className="inline-flex w-full items-center gap-1 border-b border-border text-muted-foreground">
-            <span className="-mb-px inline-flex items-center border-b-2 border-accent-text px-3.5 py-2.5 text-sm font-medium text-foreground">
-              {t('users.detail.tabs.overview')}
-            </span>
-            <span className="-mb-px inline-flex items-center border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium">
-              <Skeleton className="h-4 w-14" />
-            </span>
-            <span className="-mb-px inline-flex items-center border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium">
-              <Skeleton className="h-4 w-28" />
-            </span>
+    <div aria-busy="true" className="flex flex-col gap-4" data-testid="user-detail-skeleton">
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
+            <span className="sr-only">{t('users.title')}</span>
+            <Skeleton className="block h-[1lh] w-56" />
+          </h1>
+          <div className="flex flex-wrap items-center gap-2" data-testid="user-detail-badges">
+            <Skeleton className="h-6 w-20 rounded-full" />
+            <Skeleton className="h-6 w-16 rounded-full" />
           </div>
-          <div className="mt-4" data-testid="user-detail-tab-panel">
+        </div>
+      </header>
+      <div className="flex flex-col" data-testid="user-detail-tabs">
+        <div className="inline-flex w-full items-center gap-1 border-b border-border text-muted-foreground">
+          <span className="-mb-px inline-flex items-center border-b-2 border-accent-text px-3.5 py-2.5 text-sm font-medium text-foreground">
+            {t('users.detail.tabs.overview')}
+          </span>
+          <span className="-mb-px inline-flex items-center border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium">
+            <Skeleton className="h-4 w-14" />
+          </span>
+          <span className="-mb-px inline-flex items-center border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium">
+            <Skeleton className="h-4 w-28" />
+          </span>
+        </div>
+        <div
+          className={
+            showBalance
+              ? 'mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
+              : 'mt-3 flex flex-col gap-5'
+          }
+        >
+          <div className="min-w-0" data-testid="user-detail-tab-panel">
             <Card>
-              <CardHeader>
+              <CardHeader className="pt-4 pb-3">
                 <CardTitle>{t('users.overview.profileTitle')}</CardTitle>
               </CardHeader>
-              <CardContent className="grid gap-4 sm:grid-cols-2">
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
+              <CardContent className="grid gap-3 pb-4 sm:grid-cols-2">
+                <Skeleton className="h-9 w-full" />
+                <Skeleton className="h-9 w-full" />
+                <Skeleton className="h-9 w-full" />
+                <Skeleton className="h-9 w-full" />
               </CardContent>
             </Card>
           </div>
-        </div>
-        {showBalance ? (
-          <aside className="lg:sticky lg:top-6" data-testid="user-detail-balance">
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle>{t('users.balance.title')}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-3">
-                  <div className="space-y-1">
-                    <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                      {t('users.balance.currentBalance')}
-                    </p>
-                    <div className="flex h-9 items-center">
-                      <Skeleton className="h-8 w-28" />
+          {showBalance ? (
+            <aside className="lg:sticky lg:top-6" data-testid="user-detail-balance">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle>{t('users.balance.title')}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                        {t('users.balance.currentBalance')}
+                      </p>
+                      <div className="flex h-9 items-center">
+                        <Skeleton className="h-8 w-28" />
+                      </div>
+                    </div>
+                    <div className="flex min-h-5 items-center justify-between gap-4 text-sm leading-5">
+                      <span className="text-muted-foreground">
+                        {t('users.balance.lastTransaction')}
+                      </span>
+                      <Skeleton className="h-4 w-28" />
                     </div>
                   </div>
-                  <div className="flex min-h-5 items-center justify-between gap-4 text-sm leading-5">
-                    <span className="text-muted-foreground">
-                      {t('users.balance.lastTransaction')}
-                    </span>
-                    <Skeleton className="h-4 w-28" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </aside>
-        ) : null}
+                </CardContent>
+              </Card>
+            </aside>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -196,7 +194,7 @@ export function UserDetailFrame({
   const syncKey = user ? syncMessageKey(user.type) : null;
 
   return (
-    <div className="flex flex-col gap-6" data-testid="user-detail-root">
+    <div className="flex flex-col gap-3" data-testid="user-detail-root">
       <div>
         <Button asChild className="group -ml-2" size="sm" variant="ghost">
           <Link to="/users">
@@ -212,7 +210,7 @@ export function UserDetailFrame({
       {state === 'loading' ? (
         <UserDetailSkeleton showBalance={canReadBalance} />
       ) : state === 'notFound' ? (
-        <div className="flex flex-col gap-6" data-testid="user-detail-not-found">
+        <div className="flex flex-col gap-4" data-testid="user-detail-not-found">
           <PageHeader title={t('users.detail.notFoundTitle')} />
           <EmptyState
             action={
@@ -225,7 +223,7 @@ export function UserDetailFrame({
           />
         </div>
       ) : state === 'failed' ? (
-        <div className="flex flex-col gap-6" data-testid="user-detail-failed">
+        <div className="flex flex-col gap-4" data-testid="user-detail-failed">
           <PageHeader title={t('users.title')} />
           <Alert variant="destructive">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -239,12 +237,45 @@ export function UserDetailFrame({
           </Alert>
         </div>
       ) : user ? (
-        <div className="flex flex-col gap-6" data-testid="user-detail-ready">
-          <div className="flex flex-col gap-3">
-            <PageHeader
-              actions={
-                isSelf ? (
-                  <Button asChild className="group" size="sm" variant="link">
+        <div className="flex flex-col gap-4" data-testid="user-detail-ready">
+          <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
+                {formatUserFullName(user)}
+              </h1>
+
+              <div className="flex flex-wrap items-center gap-2" data-testid="user-detail-badges">
+                <Badge className="tracking-[0.01em]" variant="neutral">
+                  {typeLabel}
+                </Badge>
+                <Badge
+                  className="tracking-[0.01em]"
+                  variant={user.active ? 'success' : 'neutral'}
+                >
+                  {user.active ? t('users.status.active') : t('users.status.inactive')}
+                </Badge>
+                {user.memberId != null ? (
+                  <Badge className="font-mono tracking-[0.01em] tabular-nums" variant="outline">
+                    {`m${user.memberId}`}
+                  </Badge>
+                ) : null}
+                {user.acceptedToS === 'NOT_ACCEPTED' ? (
+                  <Badge className="tracking-[0.01em]" variant="warning">
+                    {t('users.status.tosPending')}
+                  </Badge>
+                ) : null}
+              </div>
+            </div>
+
+            {syncKey || isSelf ? (
+              <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+                {syncKey ? (
+                  <Alert className="px-3 py-1.5 text-xs lg:max-w-lg" variant="info">
+                    {t(syncKey)}
+                  </Alert>
+                ) : null}
+                {isSelf ? (
+                  <Button asChild className="group shrink-0" size="sm" variant="link">
                     <a href="/profile">
                       {t('users.detail.ownAccountLink')}
                       <ExternalLink
@@ -253,102 +284,77 @@ export function UserDetailFrame({
                       />
                     </a>
                   </Button>
-                ) : undefined
+                ) : null}
+              </div>
+            ) : null}
+          </header>
+
+          <Tabs
+            data-testid="user-detail-tabs"
+            onValueChange={(value) => {
+              if (
+                value === 'overview' ||
+                value === 'ledger' ||
+                value === 'members' ||
+                value === 'access'
+              ) {
+                onTabChange?.(value);
               }
-              title={formatUserFullName(user)}
-            />
-
-            <div className="flex flex-wrap items-center gap-2" data-testid="user-detail-badges">
-              <Badge className="tracking-[0.01em]" variant="neutral">
-                {typeLabel}
-              </Badge>
-              <Badge
-                className="tracking-[0.01em]"
-                variant={user.active ? 'success' : 'neutral'}
-              >
-                {user.active ? t('users.status.active') : t('users.status.inactive')}
-              </Badge>
-              {user.memberId != null ? (
-                <Badge className="font-mono tracking-[0.01em] tabular-nums" variant="outline">
-                  {`m${user.memberId}`}
-                </Badge>
-              ) : null}
-              {user.acceptedToS === 'NOT_ACCEPTED' ? (
-                <Badge className="tracking-[0.01em]" variant="warning">
-                  {t('users.status.tosPending')}
-                </Badge>
-              ) : null}
-            </div>
-          </div>
-
-          {syncKey ? <Alert variant="info">{t(syncKey)}</Alert> : null}
-
-          <div
-            className={
-              canReadBalance
-                ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
-                : 'flex flex-col gap-6'
-            }
+            }}
+            value={resolvedTab}
+            variant="underline"
           >
-            <div className="min-w-0">
-              <Tabs
-                data-testid="user-detail-tabs"
-                onValueChange={(value) => {
-                  if (
-                    value === 'overview' ||
-                    value === 'ledger' ||
-                    value === 'members' ||
-                    value === 'access'
-                  ) {
-                    onTabChange?.(value);
-                  }
-                }}
-                value={resolvedTab}
-                variant="underline"
-              >
-                <TabsList>
-                  <TabsTrigger value="overview">{t('users.detail.tabs.overview')}</TabsTrigger>
-                  {canReadLedger ? (
-                    <TabsTrigger value="ledger">{t('users.detail.tabs.ledger')}</TabsTrigger>
-                  ) : null}
-                  {user.type === 'ORGAN' ? (
-                    <TabsTrigger value="members">{t('users.detail.tabs.members')}</TabsTrigger>
-                  ) : null}
-                  {canShowAccessTab ? (
-                    <TabsTrigger value="access">{t('users.detail.tabs.access')}</TabsTrigger>
-                  ) : null}
-                </TabsList>
+            <TabsList>
+              <TabsTrigger value="overview">{t('users.detail.tabs.overview')}</TabsTrigger>
+              {canReadLedger ? (
+                <TabsTrigger value="ledger">{t('users.detail.tabs.ledger')}</TabsTrigger>
+              ) : null}
+              {user.type === 'ORGAN' ? (
+                <TabsTrigger value="members">{t('users.detail.tabs.members')}</TabsTrigger>
+              ) : null}
+              {canShowAccessTab ? (
+                <TabsTrigger value="access">{t('users.detail.tabs.access')}</TabsTrigger>
+              ) : null}
+            </TabsList>
 
-                <TabsContent data-testid="user-detail-tab-panel" value="overview">
+            <div
+              className={
+                canReadBalance
+                  ? 'mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
+                  : 'mt-3 flex flex-col gap-5'
+              }
+            >
+              <div className="min-w-0">
+                <TabsContent className="mt-0" data-testid="user-detail-tab-panel" value="overview">
                   {overviewSlot}
                 </TabsContent>
 
                 {canReadLedger ? (
-                  <TabsContent data-testid="user-detail-tab-panel" value="ledger">
+                  <TabsContent className="mt-0" data-testid="user-detail-tab-panel" value="ledger">
                     {ledgerSlot}
                   </TabsContent>
                 ) : null}
 
                 {user.type === 'ORGAN' ? (
-                  <TabsContent data-testid="user-detail-tab-panel" value="members">
+                  <TabsContent className="mt-0" data-testid="user-detail-tab-panel" value="members">
                     {membersSlot}
                   </TabsContent>
                 ) : null}
 
                 {canShowAccessTab ? (
-                  <TabsContent data-testid="user-detail-tab-panel" value="access">
+                  <TabsContent className="mt-0" data-testid="user-detail-tab-panel" value="access">
                     {accessSlot}
                   </TabsContent>
                 ) : null}
-              </Tabs>
-            </div>
+              </div>
 
-            {canReadBalance ? (
-              <aside className="lg:sticky lg:top-6" data-testid="user-detail-balance">
-                {balanceSlot}
-              </aside>
-            ) : null}
-          </div>
+              {canReadBalance ? (
+                <aside className="lg:sticky lg:top-6" data-testid="user-detail-balance">
+                  {balanceSlot}
+                </aside>
+              ) : null}
+            </div>
+          </Tabs>
         </div>
       ) : null}
     </div>
