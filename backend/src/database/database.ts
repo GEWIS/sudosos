@@ -143,6 +143,7 @@ import { OrganSetting1797100000000 } from '../migrations/1797100000000-organ-set
 import { SeedOrganThemes1797100000001 } from '../migrations/1797100000001-seed-organ-themes';
 import { MultipleResetTokens1797689082478 } from '../migrations/1797689082478-multiple-reset-tokens';
 import { DropVoucherTables1797700000000 } from '../migrations/1797700000000-drop-voucher-tables';
+import { FineReferenceBalance1797900000000 } from '../migrations/1797900000000-fine-reference-balance';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -210,6 +211,7 @@ function getDataSourceOptions(): DataSourceOptions {
       SeedOrganThemes1797100000001,
       MultipleResetTokens1797689082478,
       DropVoucherTables1797700000000,
+      FineReferenceBalance1797900000000,
     ],
     extra: {
       authPlugins: {
