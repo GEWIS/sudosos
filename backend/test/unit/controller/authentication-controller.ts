@@ -53,6 +53,8 @@ import { UserSeeder } from '../../seed';
 import { ensureProductionRoles } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
+import ResetToken from '../../../src/entity/authenticator/reset-token';
+import Notifier from '../../../src/notifications';
 
 const { expect, request } = chai;
 
@@ -506,7 +508,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -529,13 +531,33 @@ describe('AuthenticationController', async (): Promise<void> => {
         expect(res.status).to.be.eq(200);
       });
     });
+    it('should return an HTTP 400 if the new password is not strong enough', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        // eslint-disable-next-line no-param-reassign
+        user.type = UserType.LOCAL_USER;
+        await User.save(user);
+        const resetToken = await new AuthenticationService().createResetToken(user);
+        const req: AuthenticationResetTokenRequest = {
+          accountMail: user.email,
+          password: 'Password2',
+          token: resetToken.password,
+        };
+
+        const res = await request(ctx.app)
+          .put('/authentication/local')
+          .send(req);
+        expect(res.status).to.equal(400);
+        expect(res.body.valid).to.be.false;
+        expect(res.body.errors[0]).to.include('Password not strong enough.');
+      });
+    });
     it('should return an HTTP 403 if user does not exist', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: 'wrong@sudosos.nl',
           password,
@@ -554,7 +576,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -576,7 +598,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -599,7 +621,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -612,6 +634,38 @@ describe('AuthenticationController', async (): Promise<void> => {
         expect(res.status).to.equal(403);
         expect(res.body.message).to.equal('Invalid request.');
       });
+    });
+    it('should keep earlier valid reset tokens working and suppress duplicate emails during cooldown', async () => {
+      const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
+      try {
+        await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+          // eslint-disable-next-line no-param-reassign
+          user.type = UserType.LOCAL_USER;
+          await User.save(user);
+
+          const firstToken = await new AuthenticationService().createResetToken(user);
+
+          // Second request inside cooldown returns 204 without sending another email or deleting firstToken.
+          const res = await request(ctx.app)
+            .post('/authentication/local/reset')
+            .send({ accountMail: user.email });
+          expect(res.status).to.equal(204);
+          expect(notifyStub.called).to.be.false;
+          expect(await ResetToken.countBy({ userId: user.id })).to.equal(1);
+
+          // The original reset link still works.
+          const confirmRes = await request(ctx.app)
+            .put('/authentication/local')
+            .send({
+              accountMail: user.email,
+              password: 'Password2!',
+              token: firstToken.password,
+            });
+          expect(confirmRes.status).to.equal(204);
+        });
+      } finally {
+        notifyStub.restore();
+      }
     });
   });
 });
