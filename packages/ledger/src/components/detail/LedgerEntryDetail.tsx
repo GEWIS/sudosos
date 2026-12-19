@@ -9,6 +9,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   describeEntry,
+  isOwnEntry,
   type LedgerEntry,
   type LedgerKey,
   type LedgerKind,
@@ -21,6 +22,7 @@ import type { KindDetailGroup, KindDetailProps } from './kind-detail';
 import { AmountRow, Field, moneyColumns } from './parts';
 import { paymentsDetail } from './payments/PaymentsDetail';
 import { purchasesDetail } from './purchases/PurchasesDetail';
+import { transactionValueForAccount } from './purchases/receipt.pure';
 
 type Described = LedgerEntry | UnreadableEntry;
 
@@ -83,6 +85,7 @@ function Skeletons() {
 
 function Body({
   entry,
+  accountId,
   transfer,
   transaction,
   heading,
@@ -92,6 +95,7 @@ function Body({
   renderPurchaseAction,
 }: {
   entry: Described;
+  accountId: number;
   transfer?: TransferResponse;
   transaction?: TransactionResponse;
   heading: (label: string) => ReactNode;
@@ -119,7 +123,7 @@ function Body({
   }
 
   const group: KindDetailGroup = detailGroups[entry.kind];
-  const props: KindDetailProps = { entry, transfer, transaction, language, formatDate, onOpenEntry };
+  const props: KindDetailProps = { entry, accountId, transfer, transaction, language, formatDate, onOpenEntry };
   const time = formatDate(entry.date);
   const facts = group.facts?.(props, t) ?? [];
   const ownPurchase = entry.kind === 'purchase' || entry.kind === 'purchaseForYou';
@@ -211,13 +215,14 @@ export function LedgerEntryDetail({
   }
   if (!fromList && query.data === 'notFound') return notFound();
 
-  const common = { heading, language: i18n.language, timeZone, onOpenEntry };
+  const common = { accountId, heading, language: i18n.language, timeZone, onOpenEntry };
   if (transactionId !== undefined) {
     const transaction = transactionQuery.data;
     if (!transaction || transaction === 'notFound') return notFound();
+    if (!isOwnEntry(transaction, accountId)) return notFound();
     const described = describeEntry({
       type: 'transaction',
-      mutation: { ...transaction, value: transaction.totalPriceInclVat },
+      mutation: { ...transaction, value: transactionValueForAccount(transaction, accountId) },
     }, accountId);
     return <Body entry={described} transaction={transaction} renderPurchaseAction={renderPurchaseAction} {...common} />;
   }

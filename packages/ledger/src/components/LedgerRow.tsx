@@ -79,7 +79,7 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
 
   const unreadable = entry.kind === 'unreadable';
   const label = unreadable ? t('kind.unreadable') : entryLabel(entry, t);
-  const opens = onOpen !== undefined && !unreadable && entry.kind !== 'sale';
+  const opens = onOpen !== undefined && !unreadable;
   const notes: string[] = [];
   if (unreadable) notes.push(t(`unreadable.${entry.reason}`));
   else {

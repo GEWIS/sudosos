@@ -3,6 +3,7 @@ import type {
   BaseUserResponse,
   DineroObjectResponse,
   FinancialMutationResponse,
+  TransactionResponse,
   TransferResponse,
 } from '@sudosos/api';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
@@ -345,6 +346,57 @@ describe('isOwnEntry', () => {
     expect(isOwnEntry(t, ME)).toBe(true);
     expect(isOwnEntry(t, OTHER)).toBe(false);
     expect(isOwnEntry(t, 8)).toBe(false);
+  });
+
+  it('owns a full transaction as buyer or as any organ seller in subTransactions', () => {
+    const barOrgan = 20;
+    const kitchenOrgan = 21;
+    const t: TransactionResponse = {
+      id: 55,
+      createdAt: AT,
+      from: user(ME),
+      createdBy: user(OTHER),
+      pointOfSale: { id: 3, name: 'Bar', revision: 1, useAuthentication: false },
+      totalPriceInclVat: eur(850),
+      paidByTerminal: false,
+      subTransactions: [
+        {
+          id: 1,
+          to: user(barOrgan, 'Bar', 'Organ'),
+          container: { id: 1, name: 'Drinks', revision: 1 },
+          totalPriceInclVat: eur(550),
+          subTransactionRows: [],
+        },
+        {
+          id: 2,
+          to: user(kitchenOrgan, 'Kitchen', 'Organ'),
+          container: { id: 2, name: 'Snacks', revision: 1 },
+          totalPriceInclVat: eur(300),
+          subTransactionRows: [],
+        },
+      ],
+    };
+    expect(isOwnEntry(t, ME)).toBe(true);
+    expect(isOwnEntry(t, barOrgan)).toBe(true);
+    expect(isOwnEntry(t, kitchenOrgan)).toBe(true);
+    expect(isOwnEntry(t, OTHER)).toBe(false);
+    expect(isOwnEntry(t, 99)).toBe(false);
+  });
+
+  it('rejects non-buyer accounts when subTransactions is empty', () => {
+    const t: TransactionResponse = {
+      id: 56,
+      createdAt: AT,
+      from: user(ME),
+      createdBy: user(OTHER),
+      pointOfSale: { id: 3, name: 'Bar', revision: 1, useAuthentication: false },
+      totalPriceInclVat: eur(0),
+      paidByTerminal: false,
+      subTransactions: [],
+    };
+    expect(isOwnEntry(t, ME)).toBe(true);
+    expect(isOwnEntry(t, OTHER)).toBe(false);
+    expect(isOwnEntry(t, 20)).toBe(false);
   });
 });
 

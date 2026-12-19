@@ -44,7 +44,7 @@ export {
   type CardTitleProps,
 } from './components/Card';
 export { Checkbox, type CheckboxProps } from './components/Checkbox';
-export { DataTable, type DataTableProps } from './components/DataTable';
+export { DataTable, type ColumnDef, type DataTableProps } from './components/DataTable';
 export {
   Dialog,
   DialogClose,

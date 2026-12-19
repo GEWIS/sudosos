@@ -36,8 +36,8 @@ export function ledgerPageOptions(id: number, { page, fromDate, tillDate }: Ledg
   };
 }
 
-export function useLedgerPage(id: number, params: LedgerPageParams) {
-  return useQuery(ledgerPageOptions(id, params));
+export function useLedgerPage(id: number, params: LedgerPageParams, enabled = true) {
+  return useQuery({ ...ledgerPageOptions(id, params), enabled });
 }
 
 type Detail<T> = T | 'notFound';
@@ -66,13 +66,20 @@ export function transferDetailOptions(id: number | undefined, accountId: number)
   });
 }
 
+function involvesAccount(transaction: TransactionResponse, accountId: number): boolean {
+  return (
+    transaction.from?.id === accountId ||
+    transaction.subTransactions?.some((sub) => sub.to?.id === accountId) === true
+  );
+}
+
 export function transactionDetailOptions(id: number | undefined, accountId: number) {
   const generated = getSingleTransactionOptions({ path: { id: id ?? 0 } });
   return queryOptions<TransactionResponse | 'notFound', Error, TransactionResponse | 'notFound', typeof generated.queryKey>({
     queryKey: generated.queryKey,
     queryFn: (context) =>
       orNotFound(async () => (await generated.queryFn!(context)) as TransactionResponse),
-    select: (data) => (data !== 'notFound' && data.from?.id !== accountId ? 'notFound' : data),
+    select: (data) => (data !== 'notFound' && !involvesAccount(data, accountId) ? 'notFound' : data),
     enabled: id !== undefined,
     staleTime: 0,
     retry: false,

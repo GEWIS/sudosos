@@ -143,7 +143,7 @@ export const UnreadableNotClickable: Story = {
     const unreadable = canvas.getAllByText("Entry can't be shown");
     await expect(unreadable).toHaveLength(2);
     await expect(canvas.queryByRole('button', { name: /Entry can't be shown/ })).toBeNull();
-    await expect(canvas.queryByRole('button', { name: /Sale at Bar/ })).toBeNull();
+    await expect(canvas.getByRole('button', { name: /Sale at Bar/ })).toBeVisible();
     await expect(canvas.getByText('Its amount is in an unsupported format.')).toBeInTheDocument();
     await userEvent.click(unreadable[0] as HTMLElement);
     await expect(args.onOpen).not.toHaveBeenCalled();
@@ -213,6 +213,8 @@ export const RowSurfaces: Story = {
     await expect(args.onOpen).toHaveBeenCalledWith('transaction-1');
     await userEvent.tab();
     await expect(canvas.getByRole('button', { name: /Purchase at Kiosk/ })).toHaveFocus();
+    await userEvent.tab();
+    await expect(canvas.getByRole('button', { name: /Sale at Bar/ })).toHaveFocus();
     await userEvent.tab();
     await expect(canvas.getByRole('button', { name: /Top-up/ })).toHaveFocus();
   },

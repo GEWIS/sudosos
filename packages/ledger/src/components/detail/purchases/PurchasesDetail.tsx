@@ -4,9 +4,10 @@ import type { DetailFact } from '../parts';
 import { CardPaymentBody } from './CardPaymentDetail';
 import { PurchaseLines } from './PurchaseLines';
 
-function ReceiptBody({ entry, transaction, language, action }: KindDetailBodyProps) {
+function ReceiptBody({ entry, accountId, transaction, language, action }: KindDetailBodyProps) {
   const t = useLedgerTranslation();
   if (!transaction) return null;
+  const sellerId = entry.kind === 'sale' ? accountId : undefined;
   return (
     <div className="grid min-w-0 gap-4 border-t border-border pt-4">
       {entry.kind === 'purchaseForYou' ? (
@@ -14,7 +15,7 @@ function ReceiptBody({ entry, transaction, language, action }: KindDetailBodyPro
           {t('detail.enteredForYou')}
         </p>
       ) : null}
-      <PurchaseLines transaction={transaction} locale={language} />
+      <PurchaseLines transaction={transaction} locale={language} sellerId={sellerId} />
       {entry.paidByCard ? (
         <p data-testid="paid-by-card" className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{t('detail.paidByCardAtTill')}</span>{' '}

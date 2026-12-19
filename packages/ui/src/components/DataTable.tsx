@@ -6,18 +6,26 @@ import {
 } from '@tanstack/react-table';
 import { cn } from '../lib/cn';
 
+export type { ColumnDef };
+
 export interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
   emptyMessage?: string;
   className?: string;
+  onRowClick?: (row: TData) => void;
+  isRowClickable?: (row: TData) => boolean;
 }
+
+const INTERACTIVE_SELECTOR = 'a, button, input, select, textarea, [role="button"]';
 
 export function DataTable<TData, TValue>({
   columns,
   data,
   emptyMessage = 'No records found.',
   className,
+  onRowClick,
+  isRowClickable,
 }: DataTableProps<TData, TValue>) {
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table v8 useReactTable is isolated in this single @sudosos/ui wrapper without React Compiler
   const table = useReactTable({
@@ -35,7 +43,7 @@ export function DataTable<TData, TValue>({
               {headerGroup.headers.map((header) => (
                 <th
                   key={header.id}
-                  className="h-10 px-4 text-left align-middle font-medium text-muted-foreground"
+                  className="h-10 whitespace-nowrap px-4 text-left align-middle font-medium text-muted-foreground"
                 >
                   {header.isPlaceholder
                     ? null
@@ -47,15 +55,39 @@ export function DataTable<TData, TValue>({
         </thead>
         <tbody className="divide-y divide-border bg-card">
           {table.getRowModel().rows.length > 0 ? (
-            table.getRowModel().rows.map((row) => (
-              <tr key={row.id} className="hover:bg-muted/40">
-                {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className="p-4 align-middle text-foreground">
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
-              </tr>
-            ))
+            table.getRowModel().rows.map((row) => {
+              const clickable =
+                Boolean(onRowClick) && (isRowClickable ? isRowClickable(row.original) : true);
+              return (
+                <tr
+                  key={row.id}
+                  className={cn(clickable ? 'cursor-pointer hover:bg-muted/40' : 'hover:bg-muted/40')}
+                  onClick={
+                    clickable
+                      ? (event) => {
+                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                            return;
+                          }
+                          const target = event.target;
+                          if (target instanceof Element && target.closest(INTERACTIVE_SELECTOR)) {
+                            return;
+                          }
+                          if (window.getSelection()?.toString()) {
+                            return;
+                          }
+                          onRowClick?.(row.original);
+                        }
+                      : undefined
+                  }
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <td key={cell.id} className="p-4 align-middle text-foreground">
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })
           ) : (
             <tr>
               <td className="h-24 text-center text-muted-foreground" colSpan={columns.length}>
