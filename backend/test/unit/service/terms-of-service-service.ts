@@ -216,21 +216,15 @@ describe('TermsOfServiceService', () => {
   });
 
   describe('getCurrentVersion', () => {
-    beforeEach(() => {
-      TermsOfServiceService.resetVersionCache();
-    });
-
-    afterEach(() => {
-      TermsOfServiceService.resetVersionCache();
-    });
-
-    it('should return the highest version and cache it', async () => {
-      const readdirStub = sinon.stub(fs, 'readdir').resolves(['1.0.md', '2.0.md', '1.5.md'] as any);
+    it('should return the highest version and pick up new files without caching', async () => {
+      const readdirStub = sinon.stub(fs, 'readdir');
+      readdirStub.onFirstCall().resolves(['1.0.md', '2.0.md', '1.5.md'] as any);
+      readdirStub.onSecondCall().resolves(['1.0.md', '2.0.md', '2.1.md'] as any);
       stubs.push(readdirStub);
 
       expect(await TermsOfServiceService.getCurrentVersion()).to.equal('2.0');
-      expect(await TermsOfServiceService.getCurrentVersion()).to.equal('2.0');
-      expect(readdirStub.calledOnce).to.be.true;
+      expect(await TermsOfServiceService.getCurrentVersion()).to.equal('2.1');
+      expect(readdirStub.calledTwice).to.be.true;
     });
 
     it('should throw an error when no TOS files exist', async () => {
@@ -259,7 +253,6 @@ describe('TermsOfServiceService', () => {
     beforeAll(async () => {
       connection = await Database.initialize();
       await truncateAllTables(connection);
-      TermsOfServiceService.resetVersionCache();
       currentVersion = await TermsOfServiceService.getCurrentVersion();
       userRequired = await saveUser('Required', true);
       userNotRequired = await saveUser('NotRequired', false);
@@ -358,7 +351,6 @@ describe('TermsOfServiceService', () => {
     beforeAll(async () => {
       connection = await Database.initialize();
       await truncateAllTables(connection);
-      TermsOfServiceService.resetVersionCache();
       currentVersion = await TermsOfServiceService.getCurrentVersion();
     });
 
