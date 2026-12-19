@@ -43,7 +43,7 @@ export function DataTable<TData, TValue>({
               {headerGroup.headers.map((header) => (
                 <th
                   key={header.id}
-                  className="h-10 whitespace-nowrap px-4 text-left align-middle font-medium text-muted-foreground"
+                  className="h-10 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground"
                 >
                   {header.isPlaceholder
                     ? null
@@ -61,7 +61,11 @@ export function DataTable<TData, TValue>({
               return (
                 <tr
                   key={row.id}
-                  className={cn(clickable ? 'cursor-pointer hover:bg-muted/40' : 'hover:bg-muted/40')}
+                  className={cn(
+                    clickable
+                      ? 'group cursor-pointer transition-colors duration-100 hover:bg-muted/45 active:bg-muted/75 motion-reduce:transition-none'
+                      : 'hover:bg-muted/30',
+                  )}
                   onClick={
                     clickable
                       ? (event) => {

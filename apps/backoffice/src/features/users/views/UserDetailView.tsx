@@ -127,7 +127,7 @@ export function UserDetailSkeleton({ showBalance = true }: UserDetailSkeletonPro
               <CardContent className="space-y-4">
                 <div className="space-y-3">
                   <div className="space-y-1">
-                    <p className="text-xs font-medium text-muted-foreground">
+                    <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
                       {t('users.balance.currentBalance')}
                     </p>
                     <div className="flex h-9 items-center">
@@ -198,9 +198,12 @@ export function UserDetailFrame({
   return (
     <div className="flex flex-col gap-6" data-testid="user-detail-root">
       <div>
-        <Button asChild className="-ml-2" size="sm" variant="ghost">
+        <Button asChild className="group -ml-2" size="sm" variant="ghost">
           <Link to="/users">
-            <ArrowLeft aria-hidden="true" className="size-4" />
+            <ArrowLeft
+              aria-hidden="true"
+              className="size-4 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none"
+            />
             {t('users.actions.backToUsers')}
           </Link>
         </Button>
@@ -241,10 +244,13 @@ export function UserDetailFrame({
             <PageHeader
               actions={
                 isSelf ? (
-                  <Button asChild size="sm" variant="link">
+                  <Button asChild className="group" size="sm" variant="link">
                     <a href="/profile">
                       {t('users.detail.ownAccountLink')}
-                      <ExternalLink aria-hidden="true" className="size-3.5" />
+                      <ExternalLink
+                        aria-hidden="true"
+                        className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:transform-none"
+                      />
                     </a>
                   </Button>
                 ) : undefined
@@ -253,17 +259,24 @@ export function UserDetailFrame({
             />
 
             <div className="flex flex-wrap items-center gap-2" data-testid="user-detail-badges">
-              <Badge variant="neutral">{typeLabel}</Badge>
-              <Badge variant={user.active ? 'success' : 'neutral'}>
+              <Badge className="tracking-[0.01em]" variant="neutral">
+                {typeLabel}
+              </Badge>
+              <Badge
+                className="tracking-[0.01em]"
+                variant={user.active ? 'success' : 'neutral'}
+              >
                 {user.active ? t('users.status.active') : t('users.status.inactive')}
               </Badge>
               {user.memberId != null ? (
-                <Badge className="font-mono" variant="outline">
+                <Badge className="font-mono tracking-[0.01em] tabular-nums" variant="outline">
                   {`m${user.memberId}`}
                 </Badge>
               ) : null}
               {user.acceptedToS === 'NOT_ACCEPTED' ? (
-                <Badge variant="warning">{t('users.status.tosPending')}</Badge>
+                <Badge className="tracking-[0.01em]" variant="warning">
+                  {t('users.status.tosPending')}
+                </Badge>
               ) : null}
             </div>
           </div>
