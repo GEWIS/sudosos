@@ -1132,7 +1132,8 @@ export const zUserResponse = zBaseUserResponse.and(z.object({
     memberId: z.int().optional(),
     gewisId: z.int().optional(),
     pos: zBasePointOfSaleInfoResponse.optional(),
-    expiryDate: z.string().nullish()
+    expiryDate: z.string().nullish(),
+    productSelfService: z.boolean().optional()
 }));
 
 export const zSimpleFileResponse = zBaseResponse.and(z.object({
@@ -3019,7 +3020,10 @@ export const zGetAllUsersQuery = z.object({
     search: z.string().optional(),
     active: z.boolean().optional(),
     ofAge: z.boolean().optional(),
+    deleted: z.boolean().optional(),
     id: z.int().optional(),
+    organ: z.int().optional(),
+    assignedRoleIds: z.array(z.int()).optional(),
     type: z.enum([
         'MEMBER',
         'ORGAN',
@@ -3027,7 +3031,8 @@ export const zGetAllUsersQuery = z.object({
         'LOCAL_USER',
         'LOCAL_ADMIN',
         'INVOICE',
-        'AUTOMATIC_INVOICE'
+        'POINT_OF_SALE',
+        'INTEGRATION'
     ]).optional()
 });
 
