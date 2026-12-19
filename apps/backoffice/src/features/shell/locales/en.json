@@ -1,4 +1,46 @@
 {
   "title": "Backoffice",
-  "subtitle": "Manage people, catalog, tills, finance, and operations."
+  "goToWallet": "Go to Wallet",
+  "betaSaveFailed": "Could not save your preference. Please try again.",
+  "domains": {
+    "people": "People & Access",
+    "catalog": "Catalog & Tills",
+    "money-in": "Money In",
+    "money-out": "Money Out",
+    "ledger": "Ledger & Accounting",
+    "operations": "Operations"
+  },
+  "nav": {
+    "label": "Backoffice navigation",
+    "open": "Open navigation",
+    "close": "Close navigation",
+    "drawerTitle": "Navigation",
+    "drawerDescription": "Navigate between backoffice sections.",
+    "overview": "Overview"
+  },
+  "login": {
+    "title": "Sign in to Backoffice",
+    "ldapToggle": "Sign in with GEWIS LDAP"
+  },
+  "tos": {
+    "title": "Terms of Service"
+  },
+  "home": {
+    "organsTitle": "Active organs",
+    "emptyTitle": "Backoffice tools",
+    "emptyBody": "Backoffice tools will appear here as sections are added."
+  },
+  "states": {
+    "loading": "Loading back office",
+    "accessUnknownTitle": "Access unknown",
+    "accessUnknownBody": "We could not check your permissions. Check your connection and try again.",
+    "noAccessTitle": "No backoffice access",
+    "noAccessBody": "Your account does not have permission to open the SudoSOS back office."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The backoffice page you requested does not exist.",
+    "backToOverview": "Back to Overview",
+    "signIn": "Sign in"
+  }
 }
