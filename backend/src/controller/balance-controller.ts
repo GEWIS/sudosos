@@ -207,8 +207,19 @@ export default class BalanceController extends BaseController {
    * @return {string} 500 - Internal server error
    */
   private async calculateTotalBalances(req: RequestWithToken, res: Response): Promise<void> {
+    let date: Date | undefined;
     try {
-      const date = asDate(req.query.date);
+      date = asDate(req.query.date);
+    } catch {
+      res.status(400).json('Invalid date.');
+      return;
+    }
+    if (!date) {
+      res.status(400).json('Date is required.');
+      return;
+    }
+
+    try {
       const allowDeleted = asBoolean(req.query.allowDeleted);
 
       const balances = await new BalanceService().calculateTotalBalances(date, allowDeleted);
