@@ -95,8 +95,9 @@ describe('TransactionController', (): void => {
     const pos = pointOfSaleRevisions.filter((p) => p.pointOfSale.deletedAt == null)[0];
     const conts = pos.containers.filter((c) => c.container.deletedAt == null).slice(0, 2);
     const products = conts.map((c) => c.products.filter((p) => p.product.deletedAt == null).slice(0, 2));
+    // users[6] is the admin who owns this POS's containers, and a buyer cannot be a seller.
     const validTransReq: TransactionRequest = {
-      from: users[6].id,
+      from: users[2].id,
       createdBy: users[6].id,
       subTransactions: conts.map((c, i) => (
         {
