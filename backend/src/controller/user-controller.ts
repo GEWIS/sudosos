@@ -93,6 +93,8 @@ import { OpenDepositsError, PdfError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import Role from '../entity/rbac/role';
+import ServerSettingsStore from '../server-settings/server-settings-store';
+import { ISettings } from '../entity/server-setting';
 import WrappedService from '../service/wrapped-service';
 import UserSettingsStore from '../user-settings/user-settings-store';
 import { PatchUserSettingsRequest } from './request/user-request';
@@ -648,8 +650,10 @@ export default class UserController extends BaseController {
         return;
       }
 
-      await new AuthenticationService().setUserAuthenticationHash(user,
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(user,
         updatePinRequest.pin.toString(), PinAuthenticator);
+      await this.revokeUserSessions(req, res, authService, user.id, true);
       await Notifier.getInstance().notify({
         type: NotificationTypes.ChangedPin,
         userId: user.id,
@@ -762,8 +766,10 @@ export default class UserController extends BaseController {
       }
 
       const generatedKey = randomBytes(128).toString('hex');
-      await new AuthenticationService().setUserAuthenticationHash(user,
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(user,
         generatedKey, KeyAuthenticator);
+      await this.revokeUserSessions(req, res, authService, user.id, false);
       const response = { key: generatedKey } as UpdateKeyResponse;
       res.status(200).json(response);
     } catch (error) {
@@ -798,6 +804,7 @@ export default class UserController extends BaseController {
 
 
       await KeyAuthenticator.delete(parseInt(params.id, 10));
+      await this.revokeUserSessions(req, res, new AuthenticationService(), user.id, false);
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.delete_key.failed', error);
@@ -869,11 +876,56 @@ export default class UserController extends BaseController {
 
       await authService.setUserAuthenticationHash(user,
         updateLocalRequest.password, LocalAuthenticator);
+      await this.revokeUserSessions(req, res, authService, user.id, true);
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.update_local_password.failed', error);
       res.status(500).json('Internal server error.');
     }
+  }
+
+  /**
+   * Revokes all active sessions for `userId` and clears any pre-revocation sliding
+   * refresh header when the caller acted on their own account. When `refreshSelf` is
+   * true, attaches a fresh JWT carrying the new `tokenVersion` in `Set-Authorization`
+   * so self-service credential updates keep the calling session alive while revoking
+   * all other sessions.
+   */
+  private async revokeUserSessions(
+    req: RequestWithToken,
+    res: Response,
+    authService: AuthenticationService,
+    userId: number,
+    refreshSelf: boolean,
+  ): Promise<void> {
+    await authService.revokeSessions(userId);
+    if (req.token.user.id !== userId) {
+      return;
+    }
+
+    res.removeHeader('Set-Authorization');
+    if (!refreshSelf) {
+      return;
+    }
+
+    const refreshedUser = await User.findOne(UserService.getOptions({ id: userId, allowPos: true }));
+    if (!refreshedUser) {
+      return;
+    }
+
+    const expiry = refreshedUser.type === UserType.POINT_OF_SALE
+      ? ServerSettingsStore.getInstance().getSetting('jwtExpiryPointOfSale') as ISettings['jwtExpiryPointOfSale']
+      : undefined;
+    const result = await authService.getSaltedToken({
+      user: refreshedUser,
+      context: {
+        roleManager: this.roleManager,
+        tokenHandler: this.tokenHandler,
+      },
+      expiry,
+      posId: req.token.posId,
+    });
+    res.header('Set-Authorization', result.token);
   }
 
   /**

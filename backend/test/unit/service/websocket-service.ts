@@ -886,6 +886,47 @@ describe('WebSocketService', () => {
 
       authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
     }));
+
+    it('should reject a client with a revoked tokenVersion', asPromise((done) => {
+      const port = getPort();
+      const token = { user: { id: 1 }, roles: [], tokenVersion: 0 } as any;
+      verifyTokenStub.resolves(token);
+
+      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1, tokenVersion: 1 } as any);
+
+      webSocketService.registerRoom({
+        pattern: 'auth_test:{id}:revoked',
+        policy: async () => true,
+      });
+
+      const authClient = io(`http://localhost:${port}`, {
+        auth: { token: tokenString },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+
+      const cleanup = (err?: Error) => {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        done(err);
+      };
+
+      authClient.once('connect', () => {
+        authClient.once('error', (error: any) => {
+          try {
+            expect(error?.message).to.equal('Authentication required for this room.');
+            cleanup();
+          } catch (e: any) {
+            cleanup(e);
+          }
+        });
+
+        authClient.emit('subscribe', 'auth_test:1:revoked');
+      });
+
+      authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
+    }));
   });
 
   describe('unsubscribe handling', () => {

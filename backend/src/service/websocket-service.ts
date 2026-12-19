@@ -29,7 +29,7 @@ import QRService from './qr-service';
 import AuthenticationResponse from '../controller/response/authentication-response';
 import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
@@ -386,8 +386,21 @@ export default class WebSocketService {
     try {
       const token = await this.tokenHandler.verifyToken(tokenString);
       const user = await User.findOne(UserService.getOptions({ id: token.user.id, allowPos: true }));
+      const versionRow = user
+        ? await User.findOne({
+          where: { id: user.id },
+          select: { id: true, tokenVersion: true },
+        })
+        : null;
+      const currentVersion = versionRow?.tokenVersion ?? 0;
+      const tokenVersion = token.tokenVersion ?? 0;
 
-      if (user) {
+      if (
+        user
+        && !(user.type === UserType.LOCAL_ADMIN && !user.active)
+        && versionRow !== null
+        && currentVersion === tokenVersion
+      ) {
         client.data.user = user;
         client.data.token = token;
         this.logger.trace('websocket.client_connected', { clientId: client.id, authenticated: true, userId: user.id });

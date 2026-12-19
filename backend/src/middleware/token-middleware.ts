@@ -52,9 +52,14 @@ export interface MiddlewareOptions {
   /**
    * Checks whether the user with the given id has been soft-deleted. Tokens of deleted users
    * are rejected, so deleting a user also revokes their existing tokens.
-   * Defaults to a database lookup.
+   * Defaults to a database lookup that also checks `tokenVersion`.
    */
   isUserDeleted?: (userId: number) => Promise<boolean>;
+  /**
+   * Returns the current `tokenVersion` for the given user id, or `null` if the user
+   * does not exist. Only needed when overriding `isUserDeleted` in tests.
+   */
+  getTokenVersion?: (userId: number) => Promise<number | null>;
   /**
    * Re-derives JWT claims from the database when issuing a sliding refresh token.
    * Returning `null` rejects the request instead of issuing a refreshed token.
@@ -93,16 +98,33 @@ export default class TokenMiddleware {
    * @param options - the options to be used by this middleware.
    */
   public constructor(options: MiddlewareOptions) {
-    this.options = {
-      ...options,
-      isUserDeleted: options.isUserDeleted ?? ((userId) => User.exists({
-        where: [
-          { id: userId, deleted: true },
-          { id: userId, active: false, type: UserType.LOCAL_ADMIN },
-        ],
-      })),
-    };
+    this.options = options;
     applyConfiguredLogLevel(this.logger);
+  }
+
+  private async isTokenRevoked(token: JsonWebToken): Promise<boolean> {
+    const userId = token.user.id;
+    const tokenVersion = token.tokenVersion ?? 0;
+
+    if (this.options.isUserDeleted) {
+      if (await this.options.isUserDeleted(userId)) {
+        return true;
+      }
+      if (this.options.getTokenVersion) {
+        const currentVersion = await this.options.getTokenVersion(userId);
+        return currentVersion === null || currentVersion !== tokenVersion;
+      }
+      return false;
+    }
+
+    const user = await User.findOne({
+      where: { id: userId },
+      select: { id: true, deleted: true, active: true, type: true, tokenVersion: true },
+    });
+    if (!user || user.deleted || (user.type === UserType.LOCAL_ADMIN && !user.active)) {
+      return true;
+    }
+    return user.tokenVersion !== tokenVersion;
   }
 
   /**
@@ -133,9 +155,9 @@ export default class TokenMiddleware {
       } satisfies TokenErrorResponse);
       return;
     }
-    let deleted: boolean;
+    let revoked: boolean;
     try {
-      deleted = await this.options.isUserDeleted(req.token.user.id);
+      revoked = await this.isTokenRevoked(req.token);
     } catch (error) {
       this.logger.error('token.check_deleted.failed', { userId: req.token.user.id }, error);
       res.status(500).json({
@@ -144,7 +166,7 @@ export default class TokenMiddleware {
       } satisfies ErrorResponse);
       return;
     }
-    if (deleted) {
+    if (revoked) {
       res.status(403).json({
         code: 'INVALID_TOKEN',
         message: 'Invalid token supplied.',
@@ -172,7 +194,11 @@ export default class TokenMiddleware {
           } satisfies ErrorResponse);
           return;
         }
-        if (refreshed === null) {
+        const expectedTokenVersion = req.token.tokenVersion ?? 0;
+        if (
+          refreshed === null
+          || (refreshed.tokenVersion !== undefined && refreshed.tokenVersion !== expectedTokenVersion)
+        ) {
           res.status(403).json({
             code: 'INVALID_TOKEN',
             message: 'Invalid token supplied.',
