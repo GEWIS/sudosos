@@ -1,5 +1,13 @@
 // @vitest-environment happy-dom
-import { SudososApiProvider, type EmailPreferences, type PermissionEntry, type UserResponse } from '@sudosos/api';
+import {
+  can,
+  SudososApiProvider,
+  type EmailPreferences,
+  type OrganBrandingResponse,
+  type PermissionEntry,
+  type SessionOrgan,
+  type UserResponse,
+} from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -11,14 +19,73 @@ import { ProfileView } from './ProfileView';
 
 const hooks = vi.hoisted(() => ({ session: vi.fn(), profile: vi.fn(), tos: vi.fn(), emails: vi.fn() }));
 
-vi.mock('@sudosos/api', async (original) => ({
-  ...(await original<typeof import('@sudosos/api')>()),
-  useSession: hooks.session,
-  useProfile: hooks.profile,
-  useTosStatus: hooks.tos,
-  useEmailPreferences: hooks.emails,
-  useSaveBetaPreference: () => ({ save: vi.fn(), pending: false, failed: false }),
-}));
+vi.mock('@sudosos/api', async (original) => {
+  const actual = await original<typeof import('@sudosos/api')>();
+  return {
+    ...actual,
+    useSession: hooks.session,
+    useProfile: hooks.profile,
+    useTosStatus: hooks.tos,
+    useEmailPreferences: hooks.emails,
+    useSaveBetaPreference: () => ({ save: vi.fn(), pending: false, failed: false }),
+    useSessionTheme: <T extends string>(defaultTheme: T, isKnownTheme: (value: string) => value is T) => {
+      const session = hooks.session() as {
+        user: { id: number } | null;
+        token: string | null;
+        status: string;
+        hydrated: boolean;
+        organs: readonly SessionOrgan[];
+        organBranding: readonly OrganBrandingResponse[];
+        can: (action: string, relation: string | readonly string[], resource: string, attribute?: string) => boolean;
+      };
+      const unlocked = actual.unlockedOrganThemes(session.organBranding, session.organs, isKnownTheme);
+      const options = actual.buildUnlockedThemeOptions(unlocked, defaultTheme);
+      const hasUnlockedThemes = options.length > 1;
+      const canReadSettings = session.can('get', 'own', 'User', 'settings');
+      const canEdit = session.can('update', 'own', 'User', 'settings');
+      const shouldFetchSettings =
+        session.status === 'authenticated' &&
+        session.hydrated &&
+        session.user !== null &&
+        hasUnlockedThemes &&
+        canReadSettings;
+      const settings = actual.useUserSettings(session.user?.id, { enabled: shouldFetchSettings });
+      const resolved = actual.resolveThemeChoice({
+        unlocked,
+        choice: shouldFetchSettings ? settings.data?.themeChoice : undefined,
+        defaultTheme,
+      });
+      const resolvedTheme: T | null = !session.token
+        ? defaultTheme
+        : !session.hydrated
+          ? null
+          : !hasUnlockedThemes
+            ? defaultTheme
+            : shouldFetchSettings && settings.isPending
+              ? null
+              : resolved.theme;
+      const settingsState: 'loading' | 'failed' | 'ready' = !shouldFetchSettings
+        ? 'ready'
+        : settings.data !== undefined
+          ? 'ready'
+          : settings.isError && !settings.isFetching
+            ? 'failed'
+            : 'loading';
+      return {
+        resolvedTheme,
+        theme: resolved.theme,
+        autoTheme: resolved.autoTheme,
+        isAuto: resolved.isAuto,
+        unlocked,
+        options,
+        hasUnlockedThemes,
+        settingsState,
+        canEdit,
+        refetch: () => void settings.refetch(),
+      };
+    },
+  };
+});
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   Link: ({ to, children, className }: { to: string; children?: ReactNode; className?: string }) => (
@@ -30,10 +97,16 @@ const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
 
 const buyer: PermissionEntry[] = [
   { action: 'get', relation: 'own', resource: 'User', attributes: ['*'] },
+  { action: 'update', relation: 'own', resource: 'User', attributes: ['settings'] },
   { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['pin'] },
   { action: 'delete', relation: 'own', resource: 'Authenticator', attributes: ['nfcCode'] },
   { action: 'get', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] },
   { action: 'update', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] },
+];
+
+const twoOrgansBranding: OrganBrandingResponse[] = [
+  { organId: 10, theme: 'grolsch-green', themeTier: 'committee' },
+  { organId: 20, theme: 'gepwnage-yellow', themeTier: 'fraternity' },
 ];
 
 const MEMBER_ID = 4242;
@@ -80,18 +153,32 @@ const api = vi.fn<(request: Request) => Promise<Response>>();
 let wide = true;
 const widthListeners = new Set<() => void>();
 
-function signIn(user: Pick<UserResponse, 'id' | 'type'>, permissions = buyer) {
+function signIn(
+  user: Pick<UserResponse, 'id' | 'type'>,
+  permissions = buyer,
+  organBranding: OrganBrandingResponse[] = [],
+  organs: SessionOrgan[] = [],
+) {
   hooks.session.mockReturnValue({
     user: { id: user.id, type: user.type },
     token: 'e30.e30.sig',
     status: 'authenticated',
     hydrated: true,
     permissions,
+    organs,
+    organBranding,
+    can: (action: string, relation: string | readonly string[], resource: string, attribute?: string) =>
+      can(permissions, action as never, relation as never, resource, attribute),
   });
 }
 
-function loaded(user: UserResponse, permissions = buyer) {
-  signIn(user, permissions);
+function loaded(
+  user: UserResponse,
+  permissions = buyer,
+  organBranding: OrganBrandingResponse[] = [],
+  organs: SessionOrgan[] = [],
+) {
+  signIn(user, permissions, organBranding, organs);
   hooks.profile.mockReturnValue({ data: user, dataUpdatedAt: 1, isError: false, isFetching: false, refetch: vi.fn() });
   hooks.tos.mockReturnValue({ data: accepted, isPending: false, isError: false, refetch: vi.fn() });
 }
@@ -145,7 +232,23 @@ beforeEach(async () => {
   vi.clearAllMocks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   api.mockReset();
-  api.mockImplementation(async () => respond(204));
+  api.mockImplementation(async (request: Request) => {
+    const pathname = new URL(request.url).pathname;
+    if (pathname.endsWith('/settings')) {
+      if (request.method === 'GET') {
+        return respond(200, { betaEnabled: false, dashboardTheme: null, themeChoice: { mode: 'auto' } });
+      }
+      if (request.method === 'PATCH') {
+        const body = (await request.json()) as { themeChoice?: unknown };
+        return respond(200, {
+          betaEnabled: false,
+          dashboardTheme: null,
+          themeChoice: body.themeChoice ?? { mode: 'auto' },
+        });
+      }
+    }
+    return respond(204);
+  });
   vi.stubGlobal('fetch', api);
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: wide,
@@ -323,8 +426,8 @@ it.each([
   expect(text()).toContain('Your details');
 });
 
-it('offers another try when the profile cannot be loaded, and keeps only the rows that do not depend on it', () => {
-  signIn(member);
+it('offers another try when the profile cannot be loaded, and keeps only the rows that do not depend on it', async () => {
+  signIn(member, buyer, twoOrgansBranding);
   const refetch = vi.fn();
   hooks.profile.mockReturnValue({ data: undefined, isError: true, isFetching: false, refetch });
   hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
@@ -335,11 +438,11 @@ it('offers another try when the profile cannot be loaded, and keeps only the row
   expect(text()).not.toContain('Paying at the till');
   expect(rowButton('Email receipts')).toBeUndefined();
   expect(rowValue('Privacy')).toBe('Request your data or close your account');
-  expect(rowButton('Colour theme')).toBeDefined();
+  await vi.waitFor(() => expect(rowValue('Colour theme')).toBe('GEPWNAGE yellow'));
 });
 
 it('S13: keeps titles, row names and the till instruction real while the profile loads, with one loading status', () => {
-  signIn(member, [...buyer, consentGrant]);
+  signIn(member, [...buyer, consentGrant], twoOrgansBranding);
   hooks.profile.mockReturnValue({ data: undefined, isError: false, isFetching: true, isPending: true });
   hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
   render();
@@ -633,9 +736,10 @@ it('moves focus to the open row when a phone sheet becomes an inline panel', asy
   expect(document.activeElement).toBe(rowButton('Email receipts'));
 });
 
-it('keeps one setting open at a time on a laptop', () => {
-  loaded(member);
+it('keeps one setting open at a time on a laptop', async () => {
+  loaded(member, buyer, twoOrgansBranding);
   render();
+  await vi.waitFor(() => expect(rowValue('Colour theme')).toBe('GEPWNAGE yellow'));
   openRow('Email receipts');
   openRow('Colour theme');
   expect(rowButton('Email receipts')?.getAttribute('aria-expanded')).toBe('false');
@@ -645,19 +749,38 @@ it('keeps one setting open at a time on a laptop', () => {
   expect(host.querySelectorAll('[role=radiogroup]')).toHaveLength(1);
 });
 
-it('S15: applies a picked colour theme at once, names it in the row and remembers it on this device', async () => {
+it('hides the Colour theme row when the member has no unlocked organ themes', () => {
   loaded(member);
   render();
-  expect(rowValue('Colour theme')).toBe('SudoSOS red');
+  expect(rowButton('Colour theme')).toBeUndefined();
+  expect(requests('GET', `/users/${MEMBER_ID}/settings`)).toHaveLength(0);
+});
+
+it('S15: lists only unlocked organ themes, persists picks via PATCH /users/:id/settings, and resets to automatic', async () => {
+  loaded(member, buyer, twoOrgansBranding);
+  render();
+  await vi.waitFor(() => expect(rowValue('Colour theme')).toBe('GEPWNAGE yellow'));
   openRow('Colour theme');
-  const mango = host.querySelector<HTMLButtonElement>('[role=radio][aria-label="Boom mango"]');
-  expect(host.querySelectorAll('[role=radio]')).toHaveLength(8);
-  act(() => mango?.click());
-  expect(document.documentElement.dataset.theme).toBe('boom-mango');
-  expect(localStorage.getItem('sudosos_theme')).toBe('boom-mango');
-  await vi.waitFor(() => expect(rowValue('Colour theme')).toBe('Boom mango'));
-  localStorage.removeItem('sudosos_theme');
-  delete document.documentElement.dataset.theme;
+  expect(host.querySelectorAll('[role=radio]')).toHaveLength(3);
+  expect(host.querySelector('[role=radio][aria-label="Beta blue"]')).toBeNull();
+  expect(host.querySelector('[role=radio][aria-label="Boom mango"]')).toBeNull();
+
+  const green = host.querySelector<HTMLButtonElement>('[role=radio][aria-label="Grolsch green"]');
+  await act(async () => {
+    green?.click();
+  });
+  await vi.waitFor(() => expect(rowValue('Colour theme')).toBe('Grolsch green'));
+  const patchRequests = requests('PATCH', `/users/${MEMBER_ID}/settings`);
+  expect(patchRequests).toHaveLength(1);
+  expect(await patchRequests[0]!.clone().json()).toEqual({ themeChoice: { mode: 'organ', organId: 10 } });
+
+  await act(async () => {
+    buttonIn(host, 'Use automatic (GEPWNAGE yellow)')?.click();
+  });
+  await vi.waitFor(() => expect(rowValue('Colour theme')).toBe('GEPWNAGE yellow'));
+  const afterReset = requests('PATCH', `/users/${MEMBER_ID}/settings`);
+  expect(afterReset).toHaveLength(2);
+  expect(await afterReset[1]!.clone().json()).toEqual({ themeChoice: { mode: 'auto' } });
 });
 
 const localGrants: PermissionEntry[] = [

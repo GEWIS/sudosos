@@ -93,6 +93,9 @@
   },
   "theme": {
     "name": "Kleurthema",
+    "failed": "Laden mislukt",
+    "automaticNote": "Automatisch gekozen op basis van je organen.",
+    "useAutomatic": "Gebruik automatisch ({{theme}})",
     "themes": {
       "sudosos-red": "SudoSOS-rood",
       "athena-pink-blue": "Athena-roze-blauw",

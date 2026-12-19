@@ -19,7 +19,10 @@ import { SettingsCard, type SettingsCardProps } from './SettingsCard';
 
 const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
 const onChoose = fn();
+const onChooseTheme = fn();
+const onUseAutomaticTheme = fn();
 const onRetry = fn();
+const onRetryTheme = fn();
 const onRetryTerms = fn();
 
 const switches = (own: boolean, chargedByOther: boolean, extra: Partial<EmailSwitch> = {}): EmailSwitch[] => [
@@ -38,6 +41,19 @@ const consentOn = {
   onStop: fn(),
 };
 
+const unlockedTheme = {
+  state: 'ready' as const,
+  theme: 'gepwnage-yellow' as const,
+  themes: ['sudosos-red', 'gepwnage-yellow', 'grolsch-green'] as const,
+  autoTheme: 'gepwnage-yellow' as const,
+  isAuto: true,
+  editable: true,
+  pending: false,
+  failed: false,
+  onChoose: onChooseTheme,
+  onUseAutomatic: onUseAutomaticTheme,
+};
+
 const memberSettings: SettingsCardProps = {
   receipts: { state: 'ready', setting: receiptsSetting(switches(true, false)), editable: true, onChoose },
   dataUse: {
@@ -46,6 +62,7 @@ const memberSettings: SettingsCardProps = {
     onRetryTerms,
   },
   password: null,
+  theme: unlockedTheme,
   version: null,
 };
 
@@ -89,7 +106,10 @@ const meta: Meta<typeof SettingsCard> = {
   args: memberSettings,
   beforeEach: async () => {
     onChoose.mockClear();
+    onChooseTheme.mockClear();
+    onUseAutomaticTheme.mockClear();
     onRetry.mockClear();
+    onRetryTheme.mockClear();
     await i18n.changeLanguage('en');
   },
 };
@@ -106,7 +126,7 @@ export const Collapsed: Story = {
     const canvas = within(canvasElement);
     await expect(row(canvasElement, 'Email receipts')).toHaveAccessibleName('Email receipts Only for my own purchases');
     await expect(row(canvasElement, 'Data use')).toHaveAccessibleName('Data use Wrapped and statistics on');
-    await expect(row(canvasElement, 'Colour theme')).toHaveAccessibleName('Colour theme SudoSOS red');
+    await expect(row(canvasElement, 'Colour theme')).toHaveAccessibleName('Colour theme GEPWNAGE yellow');
     for (const button of canvas.getAllByRole('button')) await expect(button).toHaveAttribute('aria-expanded', 'false');
     await expect(canvas.queryByRole('button', { name: /^Password/ })).toBeNull();
     await waitFor(() => expect(canvas.queryByRole('radiogroup')).toBeNull());
@@ -286,11 +306,50 @@ export const TermsFailed: Story = {
 };
 
 export const ThemeExpanded: Story = {
-  name: 'Colour theme expanded (laptop)',
+  name: 'Colour theme expanded with unlocked organs (laptop)',
   globals: { viewport: { value: 'desktop' } },
   play: async ({ canvasElement }) => {
     await userEvent.click(row(canvasElement, 'Colour theme'));
-    await expect(within(canvasElement).getAllByRole('radio')).toHaveLength(8);
+    await waitFor(() => expect(within(canvasElement).getByText('Picked automatically from your organs.')).toBeVisible());
+    await expect(within(canvasElement).getAllByRole('radio')).toHaveLength(3);
+  },
+};
+
+export const ThemeManual: Story = {
+  name: 'Colour theme overridden manually with Use automatic button (laptop)',
+  globals: { viewport: { value: 'desktop' } },
+  args: {
+    theme: {
+      ...unlockedTheme,
+      theme: 'grolsch-green',
+      isAuto: false,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(row(canvasElement, 'Colour theme'));
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Use automatic (GEPWNAGE yellow)' }));
+    await expect(onUseAutomaticTheme).toHaveBeenCalledOnce();
+  },
+};
+
+export const ThemeHidden: Story = {
+  name: 'Member without unlocked organ themes hides Colour theme row',
+  globals: { viewport: { value: 'desktop' } },
+  args: { theme: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole('button', { name: /^Colour theme/ })).toBeNull();
+  },
+};
+
+export const ThemeFailed: Story = {
+  name: 'Colour theme settings could not be loaded',
+  globals: { viewport: { value: 'desktop' } },
+  args: { theme: { state: 'failed', onRetry: onRetryTheme } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Could not load')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
+    await expect(onRetryTheme).toHaveBeenCalledOnce();
   },
 };
 

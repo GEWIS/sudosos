@@ -4,17 +4,21 @@ import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { button, host, render } from '../../../../test/activity-harness';
 import { WalletFooter } from '../../../layouts/WalletFooter';
-import { SettingsCard, type SettingsCardProps } from './SettingsCard';
+import { SettingsCard, type SettingsCardProps, type ThemeRow } from './SettingsCard';
 
-const settings = (betaEnabled: boolean | null): SettingsCardProps => ({
+const settings = (betaEnabled: boolean | null, theme: ThemeRow | null = null): SettingsCardProps => ({
   receipts: null,
   dataUse: { consent: null, terms: null, onRetryTerms: vi.fn() },
   password: null,
+  theme,
   version: betaEnabled === null ? null : { userId: 1, betaEnabled },
 });
 
 const versionRow = () =>
   [...host.querySelectorAll('button[aria-expanded]')].find((item) => item.textContent?.startsWith('App version'));
+
+const themeRow = () =>
+  [...host.querySelectorAll('button[aria-expanded]')].find((item) => item.textContent?.startsWith('Colour theme'));
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -44,6 +48,50 @@ it.each([
 it('has no App version row outside the trial build', () => {
   render(<SudososApiProvider><SettingsCard {...settings(null)} /></SudososApiProvider>);
   expect(versionRow()).toBeUndefined();
+  expect(themeRow()).toBeUndefined();
+});
+
+it('renders unlocked colour theme choices, automatic reset, loading, failure, and save-error states', () => {
+  const onChoose = vi.fn();
+  const onUseAutomatic = vi.fn();
+  const onRetry = vi.fn();
+
+  render(
+    <SudososApiProvider>
+      <SettingsCard
+        {...settings(null, {
+          state: 'ready',
+          theme: 'grolsch-green',
+          themes: ['sudosos-red', 'gepwnage-yellow', 'grolsch-green'],
+          autoTheme: 'gepwnage-yellow',
+          isAuto: false,
+          editable: true,
+          pending: false,
+          failed: true,
+          onChoose,
+          onUseAutomatic,
+        })}
+      />
+    </SudososApiProvider>,
+  );
+
+  expect(themeRow()?.textContent).toBe('Colour themeGrolsch green');
+  act(() => (themeRow() as HTMLButtonElement).click());
+  expect(host.querySelectorAll('[role=radio]')).toHaveLength(3);
+  expect(host.querySelector('[role=radio][aria-label="Beta blue"]')).toBeNull();
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('That did not save.');
+  act(() => button('Use automatic (GEPWNAGE yellow)').click());
+  expect(onUseAutomatic).toHaveBeenCalledOnce();
+  act(() => host.querySelector<HTMLButtonElement>('[role=radio][aria-label="SudoSOS red"]')?.click());
+  expect(onChoose).toHaveBeenCalledWith('sudosos-red');
+
+  render(<SudososApiProvider><SettingsCard {...settings(null, { state: 'loading' })} /></SudososApiProvider>);
+  expect((themeRow() as HTMLButtonElement).disabled).toBe(true);
+
+  render(<SudososApiProvider><SettingsCard {...settings(null, { state: 'failed', onRetry })} /></SudososApiProvider>);
+  expect(host.textContent).toContain('Could not load');
+  act(() => button('Try again').click());
+  expect(onRetry).toHaveBeenCalledOnce();
 });
 
 it('blocks both beta controls during a save and completes the account update before navigating', async () => {
