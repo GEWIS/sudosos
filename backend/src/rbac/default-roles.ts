@@ -290,6 +290,9 @@ export default class DefaultRoles {
         Transfer: {
           get: { organ: star },
         },
+        SellerPayout: {
+          get: { organ: star },
+        },
         User: {
           get: { all: star, organ: star },
         },
