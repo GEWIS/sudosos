@@ -163,6 +163,8 @@ describe('StripeWebhookController', async (): Promise<void> => {
         .send({});
 
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_WEBHOOK_SIGNATURE');
+      expect(res.body.message).to.be.a('string');
     });
     it('should return 400 when sending no header', async () => {
       const res = await request(ctx.app)
@@ -170,6 +172,8 @@ describe('StripeWebhookController', async (): Promise<void> => {
         .send(ctx.payload);
 
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_WEBHOOK_SIGNATURE');
+      expect(res.body.message).to.be.a('string');
     });
     it('should return 204 when sending correct request', async () => {
       const handleWebhookEventStub = sinon.stub(StripeWebhookService.prototype, 'handleWebhookEvent').resolves();
@@ -335,7 +339,10 @@ describe('StripeWebhookController', async (): Promise<void> => {
         .set('stripe-signature', getSignatureHeader(payload))
         .send(payload);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('PaymentIntent with ID "Yeeeee" not found.');
+      expect(res.body).to.deep.equal({
+        code: 'PAYMENT_INTENT_NOT_FOUND',
+        message: 'PaymentIntent with ID "Yeeeee" not found.',
+      });
     });
     it('should return 204 if not for SudoSOS service', async () => {
       const handleWebhookEventStub = sinon.stub(StripeWebhookService.prototype, 'handleWebhookEvent').resolves();

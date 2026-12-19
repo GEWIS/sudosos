@@ -73,7 +73,7 @@ flowchart TD
 - Member tops up their balance via Stripe.
 
 **API surface**
-- `POST /stripe/deposit` requires `amount` in safe integer minor units, with the server currency and precision. A 422 includes `error` and `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`). The minimum allows exact debt repayment. The balance cap still applies.
+- `POST /stripe/deposit` requires `amount` in safe integer minor units, with the server currency and precision. A 422 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment. The balance cap still applies.
 - `GET /stripe/deposits/{depositId}` uses the deposit `id` from creation. It requires `get:own:Transfer:*` and returns 404 for unknown or other recipients' deposits, including for admins.
 - Only `POSTED` returns a `transferId`: success must agree with a linked credit from outside SudoSOS to the recipient for the exact amount. Missing or conflicting evidence stays `PENDING`. Explicit processing, failure and cancellation return `PROCESSING`, `FAILED` and `CANCELLED`. A failure only ends one attempt: Stripe can still complete or cancel the same payment intent, for example when the member tries another card, and that outcome replaces `FAILED`. A success after a failure is credited.
 - `POST /stripe/webhook` (Stripe notifies the backend about payment intent updates)
