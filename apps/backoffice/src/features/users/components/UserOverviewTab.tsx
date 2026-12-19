@@ -99,14 +99,10 @@ function SwitchSettingRow({
   onCheckedChange: (checked: boolean) => void;
 }) {
   const alignmentClass = fullWidth ? 'items-start sm:col-span-2' : 'items-center';
-  const interactiveClass = disabled
-    ? 'opacity-75'
-    : 'transition-colors duration-100 hover:border-border hover:bg-muted/35 motion-reduce:transition-none';
+  const interactiveClass = disabled ? 'opacity-70' : '';
 
   return (
-    <div
-      className={`flex justify-between gap-4 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 ${alignmentClass} ${interactiveClass}`}
-    >
+    <div className={`flex justify-between gap-4 py-1.5 ${alignmentClass} ${interactiveClass}`}>
       <div className="space-y-0.5">
         <Label className={disabled ? 'cursor-not-allowed' : 'cursor-pointer'} htmlFor={id}>
           {label}
@@ -361,7 +357,7 @@ function ProfileSettingsForm({
         ) : null}
       </div>
 
-      <div className="grid gap-2.5 border-t border-border pt-3 sm:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-1 border-t border-border pt-3 sm:grid-cols-2">
         <SwitchSettingRow
           checked={values.active}
           disabled={!canUpdateField('active') || updateUser.isPending}
@@ -547,9 +543,15 @@ export function UserOverviewTab({
             <CardTitle>{t('users.overview.actionsTitle')}</CardTitle>
           </CardHeader>
           <CardContent className="pb-4">
-            <div className={showBothActions ? 'grid gap-3 md:grid-cols-2' : 'grid gap-3'}>
+            <div
+              className={
+                showBothActions
+                  ? 'grid gap-4 md:grid-cols-2 md:gap-0 md:divide-x md:divide-border/70'
+                  : 'grid gap-4'
+              }
+            >
               {showConvertAction ? (
-                <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-muted/20 p-3.5">
+                <div className={showBothActions ? 'flex flex-col gap-1.5 md:pr-5' : 'flex flex-col gap-1.5'}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
                       <ArrowLeftRight
@@ -586,7 +588,7 @@ export function UserOverviewTab({
               ) : null}
 
               {canDelete ? (
-                <div className="flex flex-col gap-1.5 rounded-lg border border-destructive/25 bg-destructive-bg/50 p-3.5">
+                <div className={showBothActions ? 'flex flex-col gap-1.5 md:pl-5' : 'flex flex-col gap-1.5'}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="inline-flex items-center gap-2 text-sm font-semibold text-destructive">
                       <Trash2 aria-hidden="true" className="size-4 shrink-0" />

@@ -236,12 +236,12 @@ export function CreateAccountDialog({
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-border/70 pt-4">
+          <div className="divide-y divide-border/60 border-t border-border/70 pt-2">
             <Controller
               control={control}
               name="ofAge"
               render={({ field }) => (
-                <div className="flex items-center justify-between gap-4 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 transition-colors duration-100 hover:border-border motion-reduce:transition-none">
+                <div className="flex items-center justify-between gap-4 py-2.5">
                   <Label className="flex-1 cursor-pointer font-normal" htmlFor={`${id}-of-age`}>
                     {t('users.create.ofAge')}
                   </Label>
@@ -259,7 +259,7 @@ export function CreateAccountDialog({
               control={control}
               name="canGoIntoDebt"
               render={({ field }) => (
-                <div className="flex items-center justify-between gap-4 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 transition-colors duration-100 hover:border-border motion-reduce:transition-none">
+                <div className="flex items-center justify-between gap-4 py-2.5">
                   <Label
                     className="flex-1 cursor-pointer font-normal"
                     htmlFor={`${id}-can-go-into-debt`}
@@ -281,7 +281,7 @@ export function CreateAccountDialog({
                 control={control}
                 name="activateImmediately"
                 render={({ field }) => (
-                  <div className="flex items-center justify-between gap-4 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 transition-colors duration-100 hover:border-border motion-reduce:transition-none">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
                     <Label
                       className="flex-1 cursor-pointer font-normal"
                       htmlFor={`${id}-activate-immediately`}
