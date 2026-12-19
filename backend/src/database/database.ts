@@ -145,6 +145,8 @@ import { MultipleResetTokens1797689082478 } from '../migrations/1797689082478-mu
 import { DropVoucherTables1797700000000 } from '../migrations/1797700000000-drop-voucher-tables';
 import { FineReferenceBalance1797900000000 } from '../migrations/1797900000000-fine-reference-balance';
 import { StripeDepositIdempotencyKey1798000000000 } from '../migrations/1798000000000-stripe-deposit-idempotency-key';
+import Task from '../entity/task';
+import { TaskQueue1778769232000 } from '../migrations/1778769232000-task-queue';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -196,6 +198,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PaymentRequest1777010230727,
       StripePaymentIntentPaymentRequest1777010230751,
       AddExpiryToUser1778681972323,
+      TaskQueue1778769232000,
       TermsOfServiceVersioning1781691836923,
       TerminalPayment1782294145719,
       PaymentRequestAttempt1784877357000,
@@ -289,6 +292,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PaymentRequestAttempt,
       TermsOfServiceAcceptance,
       AuditLogEntry,
+      Task,
     ],
     subscribers: [
       TransactionSubscriber,

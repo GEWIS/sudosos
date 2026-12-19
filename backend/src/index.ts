@@ -87,11 +87,12 @@ import WebSocketService from './service/websocket-service';
 import InactiveAdministrativeCostController from './controller/inactive-administrative-cost-controller';
 import './notifications';
 import UserNotificationController from './controller/user-notification-preference-controller';
-import { startMailWorker } from './workers/mail-worker';
-import { Worker } from 'bullmq';
+import { startTaskRunner, TaskRunner } from './workers/task-runner';
 import Mailer from './mailer';
 import Redis from 'ioredis';
 import TermsOfServiceController from './controller/terms-of-service-controller';
+import TaskService from './service/task-service';
+import { registerAllTasks } from './tasks';
 import Config from './config';
 import { applyConfiguredLogLevel } from './helpers/logging';
 import { initRedisConnection } from './helpers/redis-connection';
@@ -109,8 +110,6 @@ export class Application {
 
   connection: DataSource;
 
-  workers: Worker[];
-
   logger: Logger;
 
   tasks: cron.ScheduledTask[];
@@ -119,6 +118,8 @@ export class Application {
 
   redisConnection: Redis | undefined;
 
+  taskRunner: TaskRunner | undefined;
+
   public async stop(): Promise<void> {
     this.logger.info('application.stopping');
     await util.promisify(this.server.close).bind(this.server)();
@@ -126,7 +127,10 @@ export class Application {
       await this.webSocketService.close();
     }
     this.tasks.forEach((task) => task.stop());
-    this.workers.forEach((worker) => worker.close());
+    if (this.taskRunner) {
+      await this.taskRunner.stop();
+    }
+    TaskService.reset();
     if (this.redisConnection) {
       await this.redisConnection.quit();
     }
@@ -303,7 +307,10 @@ export default async function createApp(): Promise<Application> {
 
   application.redisConnection = await initRedisConnection(logger);
 
-  new Mailer(application.redisConnection);
+  new Mailer();
+
+  registerAllTasks();
+  TaskService.init();
 
   application.tasks = [];
 
@@ -348,9 +355,7 @@ export default async function createApp(): Promise<Application> {
 
   webSocketService.initiateWebSocket(application.redisConnection);
 
-  application.workers = application.redisConnection
-    ? [startMailWorker(application.redisConnection)]
-    : [];
+  application.taskRunner = startTaskRunner();
 
   // Start express application.
   logger.info('application.listening', { port: config.app.httpPort });
