@@ -53,7 +53,6 @@ import UserController from './controller/user-controller';
 import ProductController from './controller/product-controller';
 import ProductCategoryController from './controller/product-category-controller';
 import TransactionController from './controller/transaction-controller';
-import VoucherGroupController from './controller/voucher-group-controller';
 import BalanceController from './controller/balance-controller';
 import RbacController from './controller/rbac-controller';
 import GewisAuthenticationController from './gewis/controller/gewis-authentication-controller';
@@ -324,7 +323,6 @@ export default async function createApp(): Promise<Application> {
   // the specific endpoints all return 405 (somehow).
   application.app.use('/v1/transactions/summary', new TransactionSummaryController(options).getRouter());
   application.app.use('/v1/transactions', new TransactionController(options).getRouter());
-  application.app.use('/v1/vouchergroups', new VoucherGroupController(options).getRouter());
   application.app.use('/v1/transfers', new TransferController(options).getRouter());
   application.app.use('/v1/inactive-administrative-costs', new InactiveAdministrativeCostController(options).getRouter());
   application.app.use('/v1/fines', new DebtorController(options).getRouter());

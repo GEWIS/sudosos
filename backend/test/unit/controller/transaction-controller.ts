@@ -954,23 +954,19 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(400);
     });
     it('should return an HTTP 403 if the user has insufficient balance and cannot go into debt', async () => {
-      // create voucher user
-      await User.save({
-        firstName: 'voucher',
-        lastName: 'voucher',
+      const noDebtUser = await User.save({
+        firstName: 'noDebt',
+        lastName: 'user',
         active: true,
         deleted: false,
-        type: UserType.VOUCHER,
+        type: UserType.LOCAL_USER,
         tosRequired: false,
         canGoIntoDebt: false,
       } as User);
 
-      const voucherUser = await User.findOne({
-        where: { active: true, deleted: false, type: UserType.VOUCHER },
-      });
       const badReq = {
         ...ctx.validTransReq,
-        from: voucherUser.id,
+        from: noDebtUser.id,
       } as TransactionRequest;
 
       const res = await request(ctx.app)

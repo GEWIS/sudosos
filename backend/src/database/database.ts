@@ -36,10 +36,8 @@ import ProductCategory from '../entity/product/product-category';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import Container from '../entity/container/container';
-import VoucherGroup from '../entity/user/voucher-group';
 import LocalUser from '../entity/user/local-user';
 import MemberUser from '../entity/user/member-user';
-import UserVoucherGroup from '../entity/user/user-voucher-group';
 import EanAuthenticator from '../entity/authenticator/ean-authenticator';
 import OrganMembership from '../entity/organ/organ-membership';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
@@ -144,6 +142,7 @@ import { PaymentRequestTransfer1797000000000 } from '../migrations/1797000000000
 import { OrganSetting1797100000000 } from '../migrations/1797100000000-organ-setting';
 import { SeedOrganThemes1797100000001 } from '../migrations/1797100000001-seed-organ-themes';
 import { MultipleResetTokens1797689082478 } from '../migrations/1797689082478-multiple-reset-tokens';
+import { DropVoucherTables1797700000000 } from '../migrations/1797700000000-drop-voucher-tables';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -210,6 +209,7 @@ function getDataSourceOptions(): DataSourceOptions {
       OrganSetting1797100000000,
       SeedOrganThemes1797100000001,
       MultipleResetTokens1797689082478,
+      DropVoucherTables1797700000000,
     ],
     extra: {
       authPlugins: {
@@ -247,11 +247,9 @@ function getDataSourceOptions(): DataSourceOptions {
       Transaction,
       SubTransaction,
       SubTransactionRow,
-      VoucherGroup,
       User,
       LocalUser,
       MemberUser,
-      UserVoucherGroup,
       EanAuthenticator,
       OrganMembership,
       NfcAuthenticator,
