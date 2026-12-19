@@ -147,10 +147,10 @@ describe('Stripe deposit contract', () => {
       [0, 'AMOUNT_TOO_LOW', 'Top-up amount is too low'],
       [999, 'AMOUNT_TOO_LOW', 'Top-up amount is too low'],
       [15001, 'AMOUNT_TOO_HIGH', 'Top-up amount is too high'],
-    ] as const)('returns a typed limit error for %i cents', async (value, code, error) => {
+    ] as const)('returns a typed limit error for %i cents', async (value, code, message) => {
       const res = await post({ amount: money(value).toObject() });
       expect(res.status).to.equal(422);
-      expect(res.body).to.deep.equal({ code, error });
+      expect(res.body).to.deep.equal({ code, message });
       expect(specification.validateModel('StripeDepositLimitResponse', res.body, false, true).valid).to.be.true;
       expect(createIntent).not.to.have.been.called;
     });
@@ -207,7 +207,7 @@ describe('Stripe deposit contract', () => {
       expect((await post(1000)).status).to.equal(200);
       const third = await post(1000);
       expect(third.status).to.equal(422);
-      expect(third.body).to.deep.equal({ code: 'AMOUNT_TOO_HIGH', error: 'Top-up amount is too high' });
+      expect(third.body).to.deep.equal({ code: 'AMOUNT_TOO_HIGH', message: 'Top-up amount is too high' });
 
       // A failed attempt can still be retried on the same intent, so it keeps its room.
       const { stripePaymentIntent } = await StripeDeposit.findOneByOrFail({ id: first.body.id });
@@ -351,14 +351,27 @@ describe('Stripe deposit contract', () => {
       expect((await get(id, sellerToken)).status).to.equal(403);
     });
 
+    it('rejects a non-integer deposit ID with 400 INVALID_DEPOSIT_ID', async () => {
+      const res = await get('not-a-number');
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_DEPOSIT_ID',
+        message: 'Invalid deposit ID.',
+      });
+    });
+
     it('hides foreign deposits even from admins with all Transfer access', async () => {
       const own = await seed([]);
       const other = await seed([], undefined, adminUser);
       const missing = await get(999999);
       expect(missing.status).to.equal(404);
+      expect(missing.body).to.deep.equal({
+        code: 'DEPOSIT_NOT_FOUND',
+        message: 'Deposit not found.',
+      });
       for (const res of [await get(other.id), await get(own.id, adminToken)]) {
         expect(res.status).to.equal(404);
-        expect(res.text).to.equal(missing.text);
+        expect(res.body).to.deep.equal(missing.body);
       }
       expect((await get(other.id, adminToken)).status).to.equal(200);
     });

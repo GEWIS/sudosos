@@ -221,6 +221,40 @@ export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEn
 /**
  * 
  * @export
+ * @interface AuthErrorResponse
+ */
+export interface AuthErrorResponse {
+    /**
+     * Reason the authentication request was rejected
+     * @type {string}
+     * @memberof AuthErrorResponse
+     */
+    'code': AuthErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof AuthErrorResponse
+     */
+    'message': string;
+}
+
+export const AuthErrorResponseCodeEnum = {
+    InvalidCredentials: 'INVALID_CREDENTIALS',
+    InvalidGewiswebToken: 'INVALID_GEWISWEB_TOKEN',
+    LdapDisabled: 'LDAP_DISABLED',
+    InvalidResetToken: 'INVALID_RESET_TOKEN',
+    ResetTokenExpired: 'RESET_TOKEN_EXPIRED',
+    UserNotFound: 'USER_NOT_FOUND',
+    PosNotFound: 'POS_NOT_FOUND',
+    NotPointOfSale: 'NOT_POINT_OF_SALE',
+    PosMismatch: 'POS_MISMATCH'
+} as const;
+
+export type AuthErrorResponseCodeEnum = typeof AuthErrorResponseCodeEnum[keyof typeof AuthErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface AuthProvidersResponse
  */
 export interface AuthProvidersResponse {
@@ -5179,7 +5213,7 @@ export interface StripeDepositLimitResponse {
      * @type {string}
      * @memberof StripeDepositLimitResponse
      */
-    'error': string;
+    'message': string;
 }
 
 export const StripeDepositLimitResponseCodeEnum = {
@@ -5286,6 +5320,33 @@ export interface StripeDepositResponse {
      */
     'to': BaseUserResponse;
 }
+/**
+ * 
+ * @export
+ * @interface StripeErrorResponse
+ */
+export interface StripeErrorResponse {
+    /**
+     * Reason the Stripe request was rejected
+     * @type {string}
+     * @memberof StripeErrorResponse
+     */
+    'code': StripeErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof StripeErrorResponse
+     */
+    'message': string;
+}
+
+export const StripeErrorResponseCodeEnum = {
+    InvalidDepositId: 'INVALID_DEPOSIT_ID',
+    DepositNotFound: 'DEPOSIT_NOT_FOUND'
+} as const;
+
+export type StripeErrorResponseCodeEnum = typeof StripeErrorResponseCodeEnum[keyof typeof StripeErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -5455,6 +5516,33 @@ export interface StripeRequest {
 /**
  * 
  * @export
+ * @interface StripeWebhookErrorResponse
+ */
+export interface StripeWebhookErrorResponse {
+    /**
+     * Reason the Stripe webhook event was rejected
+     * @type {string}
+     * @memberof StripeWebhookErrorResponse
+     */
+    'code': StripeWebhookErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof StripeWebhookErrorResponse
+     */
+    'message': string;
+}
+
+export const StripeWebhookErrorResponseCodeEnum = {
+    InvalidWebhookSignature: 'INVALID_WEBHOOK_SIGNATURE',
+    PaymentIntentNotFound: 'PAYMENT_INTENT_NOT_FOUND'
+} as const;
+
+export type StripeWebhookErrorResponseCodeEnum = typeof StripeWebhookErrorResponseCodeEnum[keyof typeof StripeWebhookErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface SubTransactionRequest
  */
 export interface SubTransactionRequest {
@@ -5615,6 +5703,39 @@ export interface SubTransactionRowResponse {
 /**
  * 
  * @export
+ * @interface TerminalPaymentErrorResponse
+ */
+export interface TerminalPaymentErrorResponse {
+    /**
+     * Reason the terminal payment request was rejected
+     * @type {string}
+     * @memberof TerminalPaymentErrorResponse
+     */
+    'code': TerminalPaymentErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof TerminalPaymentErrorResponse
+     */
+    'message': string;
+}
+
+export const TerminalPaymentErrorResponseCodeEnum = {
+    InvalidTerminalPayment: 'INVALID_TERMINAL_PAYMENT',
+    UnsupportedUserType: 'UNSUPPORTED_USER_TYPE',
+    TerminalPaymentNotFound: 'TERMINAL_PAYMENT_NOT_FOUND',
+    TerminalPaymentAlreadyPaid: 'TERMINAL_PAYMENT_ALREADY_PAID',
+    TerminalPaymentCancelled: 'TERMINAL_PAYMENT_CANCELLED',
+    TerminalNotFound: 'TERMINAL_NOT_FOUND',
+    TerminalUnavailable: 'TERMINAL_UNAVAILABLE',
+    TerminalPaymentNotCancellable: 'TERMINAL_PAYMENT_NOT_CANCELLABLE'
+} as const;
+
+export type TerminalPaymentErrorResponseCodeEnum = typeof TerminalPaymentErrorResponseCodeEnum[keyof typeof TerminalPaymentErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface TerminalPaymentResponse
  */
 export interface TerminalPaymentResponse {
@@ -5673,6 +5794,33 @@ export interface TerminalPaymentResponse {
      */
     'amount': DineroObjectResponse;
 }
+/**
+ * 
+ * @export
+ * @interface TermsOfServiceErrorResponse
+ */
+export interface TermsOfServiceErrorResponse {
+    /**
+     * Reason the terms of service request was rejected
+     * @type {string}
+     * @memberof TermsOfServiceErrorResponse
+     */
+    'code': TermsOfServiceErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof TermsOfServiceErrorResponse
+     */
+    'message': string;
+}
+
+export const TermsOfServiceErrorResponseCodeEnum = {
+    MissingVersion: 'MISSING_VERSION',
+    TosNotFound: 'TOS_NOT_FOUND'
+} as const;
+
+export type TermsOfServiceErrorResponseCodeEnum = typeof TermsOfServiceErrorResponseCodeEnum[keyof typeof TermsOfServiceErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -5799,6 +5947,39 @@ export interface TotalBalanceResponse {
      */
     'userTypeBalances': Array<UserTypeTotalBalanceResponse>;
 }
+/**
+ * 
+ * @export
+ * @interface TransactionErrorResponse
+ */
+export interface TransactionErrorResponse {
+    /**
+     * Reason the transaction request was rejected
+     * @type {string}
+     * @memberof TransactionErrorResponse
+     */
+    'code': TransactionErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof TransactionErrorResponse
+     */
+    'message': string;
+}
+
+export const TransactionErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    InvalidPosToken: 'INVALID_POS_TOKEN',
+    InvalidTransaction: 'INVALID_TRANSACTION',
+    InsufficientBalance: 'INSUFFICIENT_BALANCE',
+    TransactionNotFound: 'TRANSACTION_NOT_FOUND',
+    TransactionUpdateFailed: 'TRANSACTION_UPDATE_FAILED',
+    TerminalPaidTransaction: 'TERMINAL_PAID_TRANSACTION',
+    PdfGenerationFailed: 'PDF_GENERATION_FAILED'
+} as const;
+
+export type TransactionErrorResponseCodeEnum = typeof TransactionErrorResponseCodeEnum[keyof typeof TransactionErrorResponseCodeEnum];
+
 /**
  * 
  * @export

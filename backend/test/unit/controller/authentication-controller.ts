@@ -284,14 +284,20 @@ describe('AuthenticationController', async (): Promise<void> => {
         .post('/authentication/local')
         .send({ accountMail, password: '1' });
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
     it('should return an HTTP 403 if user does not have a password', async () => {
       const res = await request(ctx.app)
         .post('/authentication/local')
         .send({ accountMail: 'Roy41@gewis.nl', password: '1' } as AuthenticationLocalRequest);
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
     it('should match local user types only when a member shares the same email', async () => {
       const sharedMail = 'shared-local-member@gewis.nl';
@@ -371,7 +377,10 @@ describe('AuthenticationController', async (): Promise<void> => {
           .post('/authentication/local')
           .send({ accountMail: '', password: 'empty-pw' } as AuthenticationLocalRequest);
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
       } finally {
         await LocalAuthenticator.delete({ userId: emptyMailLocal.id });
         await User.delete(emptyMailLocal.id);
@@ -393,7 +402,10 @@ describe('AuthenticationController', async (): Promise<void> => {
         .post('/authentication/key')
         .send({ userId, key: '1' } as AuthenticationKeyRequest);
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     it('should return an HTTP 403 if user does not have a key', async () => {
@@ -401,7 +413,10 @@ describe('AuthenticationController', async (): Promise<void> => {
         .post('/authentication/key')
         .send({ userId: 3, key: '1' } as AuthenticationKeyRequest);
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     describe('HashAuthentication posId handling', () => {
@@ -545,7 +560,10 @@ describe('AuthenticationController', async (): Promise<void> => {
         .post('/authentication/LDAP')
         .send(validLDAPRequest);
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     it('should return an HTTP 403 if the bound user is deleted', async () => {
@@ -562,7 +580,10 @@ describe('AuthenticationController', async (): Promise<void> => {
           .post('/authentication/LDAP')
           .send(validLDAPRequest);
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
       } finally {
         await User.update(userId, { deleted: false });
       }
@@ -579,7 +600,10 @@ describe('AuthenticationController', async (): Promise<void> => {
           .post('/authentication/LDAP')
           .send(validLDAPRequest);
         expect(res.status).to.equal(503);
-        expect(res.body.message).to.equal('LDAP authentication is disabled.');
+        expect(res.body).to.deep.equal({
+          code: 'LDAP_DISABLED',
+          message: 'LDAP authentication is disabled.',
+        });
       } finally {
         stub.restore();
       }
@@ -683,7 +707,10 @@ describe('AuthenticationController', async (): Promise<void> => {
           .put('/authentication/local')
           .send(req);
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid request.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_RESET_TOKEN',
+          message: 'Invalid request.',
+        });
       });
     });
     it('should return an HTTP 403 if the user has requested no reset', async () => {
@@ -702,7 +729,10 @@ describe('AuthenticationController', async (): Promise<void> => {
           .put('/authentication/local')
           .send(req);
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid request.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_RESET_TOKEN',
+          message: 'Invalid request.',
+        });
       });
     });
     it('should return an HTTP 403 if the token is expired', async () => {
@@ -726,7 +756,10 @@ describe('AuthenticationController', async (): Promise<void> => {
           .put('/authentication/local')
           .send(req);
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Token expired.');
+        expect(res.body).to.deep.equal({
+          code: 'RESET_TOKEN_EXPIRED',
+          message: 'Token expired.',
+        });
       });
       process.env.RESET_TOKEN_EXPIRES = RESET_TOKEN_EXPIRES;
     });
@@ -747,7 +780,10 @@ describe('AuthenticationController', async (): Promise<void> => {
           .put('/authentication/local')
           .send(req);
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid request.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_RESET_TOKEN',
+          message: 'Invalid request.',
+        });
       });
     });
     it('should keep earlier valid reset tokens working and suppress duplicate emails during cooldown', async () => {

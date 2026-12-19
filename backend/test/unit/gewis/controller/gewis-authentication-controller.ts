@@ -232,7 +232,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
           .post('/authentication/gewisweb')
           .send(req);
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
 
         const user = await User.findOne({ where: { id: userId } });
         expect(user.active).to.be.false;
@@ -276,7 +279,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         .post('/authentication/gewisweb')
         .send(req);
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
     it('should give an HTTP 403 when the subject is not a member number', async () => {
       const req = {
@@ -289,7 +295,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         .post('/authentication/gewisweb')
         .send(req);
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
     it('should create a new member from a token without a middle_name claim', async () => {
       const memberId = ctx.memberUser2.memberId + 1000;
@@ -327,6 +336,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         .post('/authentication/gewisweb')
         .send(req);
       expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_GEWISWEB_TOKEN',
+        message: 'Invalid JWT signature',
+      });
     });
   });
   describe('POST /authentication/GEWIS/LDAP', () => {
@@ -394,7 +407,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         .post('/authentication/GEWIS/LDAP')
         .send(validLDAPRequest);
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     it('should return an HTTP 403 if the bound user is deleted', async () => {
@@ -411,7 +427,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
           .post('/authentication/GEWIS/LDAP')
           .send(validLDAPRequest);
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
       } finally {
         await User.update(userId, { deleted: false });
       }
@@ -435,7 +454,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
           .post('/authentication/GEWIS/LDAP')
           .send({ ...validLDAPRequest, accountName: 'm12' });
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
 
         expect(await LDAPAuthenticator.count({ where: { user: { id: userId } } })).to.equal(0);
       } finally {
@@ -454,7 +476,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
           .post('/authentication/GEWIS/LDAP')
           .send(validLDAPRequest);
         expect(res.status).to.equal(503);
-        expect(res.body.message).to.equal('LDAP authentication is disabled.');
+        expect(res.body).to.deep.equal({
+          code: 'LDAP_DISABLED',
+          message: 'LDAP authentication is disabled.',
+        });
       } finally {
         stub.restore();
       }

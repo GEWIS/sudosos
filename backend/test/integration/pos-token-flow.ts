@@ -322,7 +322,10 @@ describe('POS Token Flow Integration Tests', (): void => {
         });
 
       expect(authRes.status).to.equal(403);
-      expect(authRes.body).to.equal('POS user ID does not match the requested posId.');
+      expect(authRes.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
     it('should allow transaction in non-strict mode with PIN matching posId', async () => {
@@ -378,7 +381,10 @@ describe('POS Token Flow Integration Tests', (): void => {
         });
 
       expect(authRes.status).to.equal(403);
-      expect(authRes.body).to.equal('POS user ID does not match the requested posId.');
+      expect(authRes.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
     it('should bypass POS verification for non-lesser tokens', async () => {

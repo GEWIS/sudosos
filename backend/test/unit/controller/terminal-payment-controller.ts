@@ -337,7 +337,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send(invalidRequest);
 
       expect(res.status).to.equal(400);
-      expect(res.text).to.equal('Could not validate terminalPayment.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TERMINAL_PAYMENT',
+        message: 'Could not validate terminalPayment.',
+      });
       expect(await TerminalPayment.count()).to.equal(countBefore);
     });
 
@@ -370,9 +373,15 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         expect(res.status).to.equal(400);
         // Already blocked by transaction validator.
         if (type === UserType.ORGAN) {
-          expect(res.text).to.equal('Could not validate terminalPayment.');
+          expect(res.body).to.deep.equal({
+            code: 'INVALID_TERMINAL_PAYMENT',
+            message: 'Could not validate terminalPayment.',
+          });
         } else {
-          expect(res.text).to.equal(`Could not create terminalPayment for user "${u.firstName} (SudoSOS ID: ${u.id})", because their account type is "${u.type}"`);
+          expect(res.body).to.deep.equal({
+            code: 'UNSUPPORTED_USER_TYPE',
+            message: `Could not create terminalPayment for user "${u.firstName} (SudoSOS ID: ${u.id})", because their account type is "${u.type}"`,
+          });
         }
         expect(await TerminalPayment.count()).to.equal(countBefore);
 
@@ -405,7 +414,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ transaction: ctx.validTransactionRequest });
 
       expect(res.status).to.equal(500);
-      expect(res.text).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
       // Transaction should have rolled back, leaving no new terminal payment
       expect(await TerminalPayment.count()).to.equal(countBefore);
     });
@@ -449,7 +461,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.text).to.equal(`Terminal Payment with ID "${id}" not found.`);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_FOUND',
+        message: `Terminal Payment with ID "${id}" not found.`,
+      });
     });
 
     it('should return HTTP 403 if the user is not allowed to view the terminal payment', async () => {
@@ -483,7 +498,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.text).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 
@@ -539,7 +557,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ stripeTerminalId: FAKE_READER_ID });
 
       expect(res.status).to.equal(404);
-      expect(res.text).to.equal(`Terminal Payment with ID "${id}" not found.`);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_FOUND',
+        message: `Terminal Payment with ID "${id}" not found.`,
+      });
       expect(readersProcessIntentStub).to.not.be.called;
     });
 
@@ -555,7 +576,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ stripeTerminalId: 'non-existing-terminal' });
 
       expect(res.status).to.equal(404);
-      expect(res.text).to.equal('Stripe terminal with ID "non-existing-terminal" not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_NOT_FOUND',
+        message: 'Stripe terminal with ID "non-existing-terminal" not found.',
+      });
       expect(readersProcessIntentStub).to.not.be.called;
     });
 
@@ -571,7 +595,29 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID });
 
       expect(res.status).to.equal(422);
-      expect(res.text).to.equal('TerminalPayment already paid.');
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_ALREADY_PAID',
+        message: 'TerminalPayment already paid.',
+      });
+      expect(readersProcessIntentStub).to.not.be.called;
+    });
+
+    it('should return HTTP 422 if the TerminalPayment is cancelled', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CANCELLED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ stripeTerminalId: FAKE_READER_ID });
+
+      expect(res.status).to.equal(422);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_CANCELLED',
+        message: 'TerminalPayment is cancelled.',
+      });
       expect(readersProcessIntentStub).to.not.be.called;
     });
 
@@ -587,7 +633,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID });
 
       expect(res.status).to.equal(422);
-      expect(res.text).to.equal('Terminal unavailable (is it in use?)');
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_UNAVAILABLE',
+        message: 'Terminal unavailable (is it in use?)',
+      });
       expect(readersProcessIntentStub).to.not.be.called;
     });
 
@@ -623,7 +672,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ stripeTerminalId: FAKE_READER_ID });
 
       expect(res.status).to.equal(500);
-      expect(res.text).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 
@@ -636,7 +688,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.text).to.equal(`Terminal Payment with ID "${id}" not found.`);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_FOUND',
+        message: `Terminal Payment with ID "${id}" not found.`,
+      });
       expect(paymentIntentsCancelStub).to.not.be.called;
     });
 
@@ -651,9 +706,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(422);
-      expect(res.text).to.equal(
-        `Terminal Payment cannot be cancelled, because it has state "${TerminalPaymentState.PAID}"`,
-      );
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
+        message: `Terminal Payment cannot be cancelled, because it has state "${TerminalPaymentState.PAID}"`,
+      });
       expect(paymentIntentsCancelStub).to.not.be.called;
     });
 
@@ -689,7 +745,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.text).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
 
     // Destructive tests: run last so the cancelled state does not affect the

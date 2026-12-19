@@ -37,6 +37,11 @@ import AuthenticationService from '../../service/authentication-service';
 import AuthenticationController from '../../controller/authentication-controller';
 import Gewis from '../gewis';
 import Config from '../../config';
+import {
+  AuthErrorResponse,
+  InternalServerErrorResponse,
+  sendError,
+} from '../../controller/response/error-response';
 
 /**
   * The GEWIS authentication controller is responsible for:
@@ -125,8 +130,9 @@ export default class GewisAuthenticationController extends BaseController {
     * @tags authenticate - Operations of authentication controller
     * @param {GewiswebAuthenticationRequest} request.body.required - The mock login.
     * @return {AuthenticationResponse} 200 - The created json web token.
-    * @return {MessageResponse} 403 - The created json web token.
-    * @return {string} 400 - Validation error.
+    * @return {ValidationResponse} 400 - Validation error.
+    * @return {AuthErrorResponse} 403 - Authentication error (`INVALID_GEWISWEB_TOKEN`, `INVALID_CREDENTIALS`).
+    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
     */
   public async gewiswebLogin(req: Request, res: Response): Promise<void> {
     const body = req.body as GewiswebAuthenticationRequest;
@@ -141,27 +147,21 @@ export default class GewisAuthenticationController extends BaseController {
           })();
       } catch (error) {
         // Invalid token supplied.
-        res.status(403).json({
-          message: 'Invalid JWT signature',
-        });
+        sendError<AuthErrorResponse>(res, 403, 'INVALID_GEWISWEB_TOKEN', 'Invalid JWT signature');
         return;
       }
       // GEWIS Web echoes the nonce the wallet sent when starting the login. A token issued for
       // another login attempt is a replay.
       const memberId = Number(gewisweb.sub);
       if (gewisweb.nonce !== body.nonce || !Number.isInteger(memberId) || memberId <= 0) {
-        res.status(403).json({
-          message: 'Invalid credentials.',
-        });
+        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
       this.logger.trace('authentication.gewisweb_login', { memberId });
 
       const memberUser = await new Gewis().findOrCreateUserFromWeb(gewisweb);
       if (!memberUser) {
-        res.status(403).json({
-          message: 'Invalid credentials.',
-        });
+        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
@@ -173,7 +173,7 @@ export default class GewisAuthenticationController extends BaseController {
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.gewisweb_login.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -185,9 +185,10 @@ export default class GewisAuthenticationController extends BaseController {
    * @tags authenticate - Operations of authentication controller
    * @param {AuthenticationLDAPRequest} request.body.required - The LDAP login.
    * @return {AuthenticationResponse} 200 - The created json web token.
-   * @return {string} 400 - Validation error.
-   * @return {string} 403 - Authentication error.
-   * @return {MessageResponse} 503 - LDAP authentication is disabled.
+   * @return {ValidationResponse} 400 - Validation error.
+   * @return {AuthErrorResponse} 403 - Authentication error (`INVALID_CREDENTIALS`).
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
+   * @return {AuthErrorResponse} 503 - LDAP authentication is disabled (`LDAP_DISABLED`).
    */
   public async ldapLogin(req: Request, res: Response): Promise<void> {
     this.logger.trace('authentication.gewis_ldap_login');
@@ -197,7 +198,7 @@ export default class GewisAuthenticationController extends BaseController {
       await AuthenticationController.LDAPLoginConstructor(this.roleManager, this.tokenHandler, gewisService.findOrCreateGEWISUserAndBind.bind(gewisService))(req, res);
     } catch (error) {
       this.logger.error('authentication.gewis_ldap_login.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

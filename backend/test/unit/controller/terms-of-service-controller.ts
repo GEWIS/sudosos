@@ -114,7 +114,10 @@ describe('TermsOfServiceController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.have.property('error').that.includes('version');
+      expect(res.body).to.deep.equal({
+        code: 'MISSING_VERSION',
+        message: 'version query parameter is required',
+      });
     });
 
     it('should return 404 when the requested version does not exist', async () => {
@@ -128,7 +131,10 @@ describe('TermsOfServiceController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.have.property('error');
+      expect(res.body).to.deep.equal({
+        code: 'TOS_NOT_FOUND',
+        message: "Terms of service version v'99.9' not found",
+      });
     });
 
     it('should return 403 when a user without permissions requests a TOS version', async () => {
@@ -165,7 +171,10 @@ describe('TermsOfServiceController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
 
     it('should return 200 for a regular user with own TOS permissions', async () => {

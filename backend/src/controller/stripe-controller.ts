@@ -33,7 +33,12 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import StripeService from '../service/stripe-service';
 import { StripeRequest } from './request/stripe-request';
 import { StripeDepositLimitResponse, StripePaymentIntentResponse } from './response/stripe-response';
-import { IdempotencyKeyErrorResponse } from './response/error-response';
+import {
+  IdempotencyKeyErrorResponse,
+  InternalServerErrorResponse,
+  sendError,
+  StripeErrorResponse,
+} from './response/error-response';
 
 /** Visible ASCII, as Stripe accepts for its own idempotency keys. */
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
@@ -85,31 +90,31 @@ export default class StripeController extends BaseController {
    * @tags stripe - Operations of the stripe controller
    * @param {integer} depositId.path.required - Deposit ID returned by deposit
    * @return {StripeDepositReceiptResponse} 200 - Deposit receipt
-   * @return {string} 400 - Invalid deposit ID
-   * @return {string} 401 - Authentication required
-   * @return {string} 403 - Insufficient permissions
-   * @return {string} 404 - Deposit not found for this recipient
-   * @return {string} 500 - Internal server error
-   * @return {string} 503 - Maintenance mode
+   * @return {StripeErrorResponse} 400 - Invalid deposit ID (`INVALID_DEPOSIT_ID`)
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`)
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
+   * @return {StripeErrorResponse} 404 - Deposit not found for this recipient (`DEPOSIT_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`)
    * @security JWT
    */
   public async getStripeDepositReceipt(req: RequestWithToken, res: Response): Promise<void> {
     const id = Number(req.params.depositId);
     if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== req.params.depositId) {
-      res.status(400).send('Invalid deposit ID.');
+      sendError<StripeErrorResponse>(res, 400, 'INVALID_DEPOSIT_ID', 'Invalid deposit ID.');
       return;
     }
 
     try {
       const deposit = await StripeService.getOwnStripeDeposit(id, req.token.user.id);
       if (!deposit) {
-        res.status(404).send('Deposit not found.');
+        sendError<StripeErrorResponse>(res, 404, 'DEPOSIT_NOT_FOUND', 'Deposit not found.');
         return;
       }
       res.json(StripeService.asStripeDepositReceiptResponse(deposit));
     } catch (error) {
       this.logger.error('stripe.get_deposit_receipt.failed', error);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -122,12 +127,12 @@ export default class StripeController extends BaseController {
    * @param {string} Idempotency-Key.header - Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
    * @return {StripePaymentIntentResponse} 200 - Payment Intent information
    * @return {ValidationResponse} 400 - Invalid amount, currency, precision or Idempotency-Key
-   * @return {string} 401 - Authentication required
-   * @return {string} 403 - Insufficient permissions
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`)
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
    * @return {IdempotencyKeyErrorResponse} 409 - The Idempotency-Key was already used with another amount
    * @return {StripeDepositLimitResponse} 422 - Below the minimum without settling debt exactly, or above the balance cap including open deposits
-   * @return {string} 500 - Internal server error
-   * @return {string} 503 - Maintenance mode
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`)
    * @security JWT
    */
   public async createStripeDeposit(req: RequestWithToken, res: Response): Promise<void> {
@@ -151,15 +156,17 @@ export default class StripeController extends BaseController {
 
       if ('error' in result) {
         if (result.error === 'IDEMPOTENCY_KEY_REUSED') {
-          res.status(409).json({
-            code: 'IDEMPOTENCY_KEY_REUSED', message: 'Idempotency-Key was already used with another amount.',
-          } satisfies IdempotencyKeyErrorResponse);
+          sendError<IdempotencyKeyErrorResponse>(
+            res, 409, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency-Key was already used with another amount.',
+          );
           return;
         }
         // Limits follow the ToS. Open deposits count against the maximum.
-        res.status(422).json(result.error === 'AMOUNT_TOO_LOW'
-          ? { code: 'AMOUNT_TOO_LOW', error: 'Top-up amount is too low' } satisfies StripeDepositLimitResponse
-          : { code: 'AMOUNT_TOO_HIGH', error: 'Top-up amount is too high' } satisfies StripeDepositLimitResponse);
+        if (result.error === 'AMOUNT_TOO_LOW') {
+          sendError<StripeDepositLimitResponse>(res, 422, 'AMOUNT_TOO_LOW', 'Top-up amount is too low');
+        } else {
+          sendError<StripeDepositLimitResponse>(res, 422, 'AMOUNT_TOO_HIGH', 'Top-up amount is too high');
+        }
         return;
       }
 
@@ -173,7 +180,7 @@ export default class StripeController extends BaseController {
       } satisfies StripePaymentIntentResponse);
     } catch (error) {
       this.logger.error('stripe.create_deposit.failed', error);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }
