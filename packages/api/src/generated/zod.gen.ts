@@ -455,14 +455,6 @@ export const zVatGroupRequest = zUpdateVatGroupRequest.and(z.object({
     percentage: z.number()
 }));
 
-export const zVoucherGroupRequest = z.object({
-    name: z.string(),
-    activeStartDate: z.string(),
-    activeEndDate: z.string(),
-    balance: zDineroObjectRequest,
-    amount: z.number()
-});
-
 export const zWriteOffRequest = z.object({
     toId: z.int()
 });
@@ -851,7 +843,6 @@ export const zUpdateKeyResponse = z.object({
 export const zUserType = z.enum([
     'MEMBER',
     'ORGAN',
-    'VOUCHER',
     'LOCAL_USER',
     'LOCAL_ADMIN',
     'INVOICE',
@@ -1187,6 +1178,14 @@ export const zUserSettingsResponse = z.object({
     themeChoice: zThemeChoice
 });
 
+export const zAuthenticatorStatusResponse = z.object({
+    pin: z.boolean(),
+    nfc: z.boolean(),
+    local: z.boolean(),
+    key: z.boolean(),
+    ldap: z.boolean()
+});
+
 export const zValidationResponse = z.object({
     valid: z.boolean(),
     errors: z.array(z.string())
@@ -1357,20 +1356,6 @@ export const zVatDeclarationResponse = z.object({
     calendarYear: z.number(),
     period: z.string(),
     rows: z.array(zVatDeclarationRow)
-});
-
-export const zVoucherGroupResponse = zBaseResponse.and(z.object({
-    name: z.string(),
-    activeStartDate: z.string().optional(),
-    activeEndDate: z.string(),
-    users: z.array(zUserResponse),
-    balance: zDineroObjectRequest,
-    amount: z.number()
-}));
-
-export const zPaginatedVoucherGroupResponse = z.object({
-    _pagination: zPaginationResult,
-    records: z.array(zVoucherGroupResponse)
 });
 
 export const zWrappedTransactions = z.object({
@@ -3040,7 +3025,6 @@ export const zGetAllUsersQuery = z.object({
     type: z.enum([
         'MEMBER',
         'ORGAN',
-        'VOUCHER',
         'LOCAL_USER',
         'LOCAL_ADMIN',
         'INVOICE',
@@ -3077,6 +3061,15 @@ export const zGetAllUsersOfUserTypeQuery = z.object({
  * A list of all users
  */
 export const zGetAllUsersOfUserTypeResponse = zPaginatedUserResponse;
+
+export const zGetUserAuthenticatorStatusPath = z.object({
+    id: z.int()
+});
+
+/**
+ * Configured authenticator flags
+ */
+export const zGetUserAuthenticatorStatusResponse = zAuthenticatorStatusResponse;
 
 /**
  *    The PIN code to update to
@@ -3622,50 +3615,6 @@ export const zGetVatDeclarationAmountsQuery = z.object({
  * A list of all VAT groups with declarations
  */
 export const zGetVatDeclarationAmountsResponse = zPaginatedVatGroupResponse;
-
-export const zGetAllVouchergroupsQuery = z.object({
-    take: z.int().optional(),
-    skip: z.int().optional()
-});
-
-/**
- * All existingvoucher
- * groups without users
- */
-export const zGetAllVouchergroupsResponse = zPaginatedVoucherGroupResponse;
-
-/**
- * The voucher group which should be created
- */
-export const zCreateVouchergroupBody = zVoucherGroupRequest;
-
-/**
- * The created voucher group entity
- */
-export const zCreateVouchergroupResponse = zVoucherGroupResponse;
-
-export const zGetVouchergroupIdPath = z.object({
-    id: z.int()
-});
-
-/**
- * The requested voucher group entity
- */
-export const zGetVouchergroupIdResponse = zVoucherGroupResponse;
-
-/**
- * The updated voucher group
- */
-export const zUpdateVoucherGroupBody = zVoucherGroupRequest;
-
-export const zUpdateVoucherGroupPath = z.object({
-    id: z.int()
-});
-
-/**
- * The requested voucher group entity
- */
-export const zUpdateVoucherGroupResponse = zVoucherGroupResponse;
 
 export const zGetWriteOffPdfPath = z.object({
     id: z.int()
