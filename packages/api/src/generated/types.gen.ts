@@ -1049,6 +1049,13 @@ export type QrStatusResponse = {
     pointOfSale: QrPointOfSaleResponse;
 };
 
+export type AuthProvidersResponse = {
+    /**
+     * Whether LDAP authentication is enabled.
+     */
+    ldap: boolean;
+};
+
 export type AuthenticationResponse = {
     user: UserResponse;
     /**
@@ -1094,7 +1101,7 @@ export type BalanceResponse = BaseUserResponse & {
     /**
      * Timestamp of the first fine
      */
-    fineSince?: string;
+    fineSince?: string | null;
     /**
      * The number of fines this user has received. 0 if no unpaid fines.
      */
@@ -1108,7 +1115,7 @@ export type BalanceResponse = BaseUserResponse & {
      * The timestamp of this user's last transaction. NULL if this
      * user has not made any transactions
      */
-    lastTransactionDate?: string;
+    lastTransactionDate?: string | null;
     /**
      * The ID of the last transfer that was
      * present when the balance was cached. -1 if the user has not made any transfers
@@ -1117,7 +1124,7 @@ export type BalanceResponse = BaseUserResponse & {
     /**
      * The external member ID of the user (e.g., GEWIS member ID), if any
      */
-    memberId?: number;
+    memberId?: number | null;
 };
 
 export type UserTypeTotalBalanceResponse = {
@@ -1326,6 +1333,14 @@ export type FineReportResponse = {
 export type FineResponse = BaseResponse & {
     amount: DineroObjectResponse;
     user: BaseUserResponse;
+    /**
+     * ID of the fine handout round that created this fine
+     */
+    fineHandoutEventId?: number;
+    /**
+     * Reference date of the fine handout round
+     */
+    referenceDate?: string;
 };
 
 export type BaseFineHandoutEventResponse = BaseResponse & {
@@ -1394,13 +1409,13 @@ export type Dinero = {
 
 export type FinancialMutationResponse = {
     /**
-     * Type of mutation ('transfer' or 'transaction') (Optional)
+     * Type of mutation ('transfer' or 'transaction')
      */
     type: 'transfer' | 'transaction';
     /**
      * Details of mutation, this can be either of type TransferResponse or BaseTransactionResponse
      */
-    mutation?: TransferResponse | BaseTransactionResponse;
+    mutation: TransferResponse | BaseTransactionResponse;
 };
 
 export type PaginatedFinancialMutationResponse = {
@@ -2062,6 +2077,14 @@ export type StripePublicKeyResponse = {
      * Redirect url after payment
      */
     returnUrl: string;
+    /**
+     * Minimum top-up amount in euro cents
+     */
+    minTopupAmount: number;
+    /**
+     * Maximum balance allowed after a top-up in euro cents
+     */
+    maxBalanceAmount: number;
 };
 
 export type StripePaymentIntentResponse = BaseResponse & {
@@ -2343,7 +2366,7 @@ export type TransferTerminalPaymentResponse = {
     /**
      * ID of the transaction that was paid, if any
      */
-    transactionId?: number;
+    transactionId?: number | null;
 };
 
 export type TransferResponse = BaseResponse & {
@@ -3036,6 +3059,22 @@ export type GetJwtPublicKeyResponses = {
 
 export type GetJwtPublicKeyResponse = GetJwtPublicKeyResponses[keyof GetJwtPublicKeyResponses];
 
+export type GetAuthProvidersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/authentication/providers';
+};
+
+export type GetAuthProvidersResponses = {
+    /**
+     * Enabled authentication providers
+     */
+    200: AuthProvidersResponse;
+};
+
+export type GetAuthProvidersResponse = GetAuthProvidersResponses[keyof GetAuthProvidersResponses];
+
 export type LdapAuthenticationData = {
     /**
      * The LDAP login.
@@ -3055,6 +3094,10 @@ export type LdapAuthenticationErrors = {
      * Authentication error.
      */
     403: string;
+    /**
+     * LDAP authentication is disabled.
+     */
+    503: MessageResponse;
 };
 
 export type LdapAuthenticationError = LdapAuthenticationErrors[keyof LdapAuthenticationErrors];
@@ -5151,7 +5194,7 @@ export type GetSingleInvoiceUserData = {
 
 export type GetSingleInvoiceUserErrors = {
     /**
-     * User is not of type INVOICE
+     * User is not of type INVOICE or ORGAN
      */
     400: string;
     /**
@@ -5192,7 +5235,7 @@ export type PutInvoiceUserData = {
 
 export type PutInvoiceUserErrors = {
     /**
-     * User is not of type INVOICE
+     * User is not of type INVOICE or ORGAN
      */
     400: string;
     /**
@@ -5663,7 +5706,7 @@ export type GetAllPayoutRequestsData = {
         /**
          * Status of the payout requests (OR relation)
          */
-        status?: string;
+        status?: Array<string>;
         /**
          * How many payout requests the endpoint should return
          */
@@ -8505,7 +8548,7 @@ export type CreateUserResponses = {
     /**
      * New user
      */
-    200: UserResponse;
+    201: UserResponse;
 };
 
 export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
@@ -8619,8 +8662,10 @@ export type DeleteUserNfcResponses = {
     /**
      * Delete nfc success
      */
-    200: unknown;
+    204: void;
 };
+
+export type DeleteUserNfcResponse = DeleteUserNfcResponses[keyof DeleteUserNfcResponses];
 
 export type UpdateUserNfcData = {
     /**
@@ -8686,10 +8731,12 @@ export type DeleteUserKeyError = DeleteUserKeyErrors[keyof DeleteUserKeyErrors];
 
 export type DeleteUserKeyResponses = {
     /**
-     * Deletion succesfull
+     * Deletion successful
      */
-    200: unknown;
+    204: void;
 };
+
+export type DeleteUserKeyResponse = DeleteUserKeyResponses[keyof DeleteUserKeyResponses];
 
 export type UpdateUserKeyData = {
     body?: never;
@@ -10039,6 +10086,14 @@ export type GetAllUserNotificationPreferencesData = {
          * Filter on mandatory preferences
          */
         isMandatory?: boolean;
+        /**
+         * How many notification preferences the endpoint should return
+         */
+        take?: number;
+        /**
+         * How many notification preferences should be skipped (for pagination)
+         */
+        skip?: number;
     };
     url: '/user-notification-preferences';
 };
@@ -10681,6 +10736,10 @@ export type GewisLdapAuthenticationErrors = {
      * Authentication error.
      */
     403: string;
+    /**
+     * LDAP authentication is disabled.
+     */
+    503: MessageResponse;
 };
 
 export type GewisLdapAuthenticationError = GewisLdapAuthenticationErrors[keyof GewisLdapAuthenticationErrors];
