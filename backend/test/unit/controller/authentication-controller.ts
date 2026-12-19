@@ -292,6 +292,70 @@ describe('AuthenticationController', async (): Promise<void> => {
       expect(res.status).to.equal(403);
       expect(res.body.message).to.equal('Invalid credentials.');
     });
+    it('should match local user types only when a member shares the same email', async () => {
+      const sharedMail = 'shared-local-member@gewis.nl';
+      const member = await User.save({
+        firstName: 'SharedMember',
+        email: sharedMail,
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const localUser = await User.save({
+        firstName: 'SharedLocal',
+        email: sharedMail,
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(member, 'member-pw', LocalAuthenticator);
+      await authService.setUserAuthenticationHash(localUser, 'local-pw', LocalAuthenticator);
+      try {
+        const memberRes = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: sharedMail, password: 'member-pw' } as AuthenticationLocalRequest);
+        expect(memberRes.status).to.equal(403);
+
+        const localRes = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: sharedMail, password: 'local-pw' } as AuthenticationLocalRequest);
+        expect(localRes.status).to.equal(200);
+        expect((localRes.body as AuthenticationResponse).user.id).to.equal(localUser.id);
+
+        const mixedCaseRes = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: sharedMail.toUpperCase(), password: 'local-pw' } as AuthenticationLocalRequest);
+        expect(mixedCaseRes.status).to.equal(200);
+        expect((mixedCaseRes.body as AuthenticationResponse).user.id).to.equal(localUser.id);
+      } finally {
+        await LocalAuthenticator.delete({ userId: member.id });
+        await LocalAuthenticator.delete({ userId: localUser.id });
+        await User.delete(member.id);
+        await User.delete(localUser.id);
+      }
+    });
+    it('should return an HTTP 403 for an empty accountMail even if a local user has an empty email', async () => {
+      const emptyMailLocal = await User.save({
+        firstName: 'EmptyMailLocal',
+        email: '',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(emptyMailLocal, 'empty-pw', LocalAuthenticator);
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: '', password: 'empty-pw' } as AuthenticationLocalRequest);
+        expect(res.status).to.equal(403);
+        expect(res.body.message).to.equal('Invalid credentials.');
+      } finally {
+        await LocalAuthenticator.delete({ userId: emptyMailLocal.id });
+        await User.delete(emptyMailLocal.id);
+      }
+    });
   });
 
   describe('POST /authentication/key', () => {

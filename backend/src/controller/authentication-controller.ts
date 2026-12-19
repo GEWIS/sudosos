@@ -28,7 +28,7 @@ import { Request, Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
-import User, { UserType } from '../entity/user/user';
+import User, { LocalUserTypes, UserType } from '../entity/user/user';
 import AuthenticationMockRequest from './request/authentication-mock-request';
 import TokenHandler from '../authentication/token-handler';
 import AuthenticationService, { AuthenticationContext } from '../service/authentication-service';
@@ -294,10 +294,20 @@ export default class AuthenticationController extends BaseController {
     this.logger.trace('authentication.local_login');
 
     try {
+      const normalizedMail = body.accountMail?.trim().toLowerCase();
+      if (!normalizedMail) {
+        res.status(403).json({
+          message: 'Invalid credentials.',
+        });
+        return;
+      }
+
       // Email-based lookup is specific to local auth; UserService.getOptions does not support email filter
-      const user = await User.findOne({
-        where: { email: body.accountMail, deleted: false },
-      });
+      const user = await User.createQueryBuilder('user')
+        .where('LOWER(user.email) = :email', { email: normalizedMail })
+        .andWhere('user.deleted = :deleted', { deleted: false })
+        .andWhere('user.type IN (:...types)', { types: LocalUserTypes })
+        .getOne();
 
       if (!user) {
         res.status(403).json({

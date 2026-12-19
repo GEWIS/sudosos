@@ -368,6 +368,26 @@ export default class UserService {
   }
 
   /**
+   * Returns whether another non-deleted local account already uses the given email
+   * (compared case-insensitively).
+   * @param email - Email address to check
+   * @param excludeUserId - Optional user ID to ignore (for self-updates)
+   */
+  public static async isLocalEmailTaken(email: string, excludeUserId?: number): Promise<boolean> {
+    const normalized = email?.trim().toLowerCase();
+    if (!normalized) return false;
+    const qb = User.createQueryBuilder('user')
+      .select('user.id')
+      .where('LOWER(user.email) = :email', { email: normalized })
+      .andWhere('user.deleted = :deleted', { deleted: false })
+      .andWhere('user.type IN (:...types)', { types: LocalUserTypes });
+    if (excludeUserId !== undefined) {
+      qb.andWhere('user.id != :excludeUserId', { excludeUserId });
+    }
+    return (await qb.getOne()) !== null;
+  }
+
+  /**
    * Function for creating a user
    * @param createUserRequest - The user to create
    * @returns The created user
