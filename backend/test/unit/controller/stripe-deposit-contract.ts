@@ -200,7 +200,7 @@ describe('Stripe deposit contract', () => {
       retrieveIntent.callsFake(async (id: string) => ({ id, client_secret: id.replace('pi_', 'secret_') }));
     });
 
-    it('counts open deposits against the balance cap until they fail', async () => {
+    it('counts open deposits against the balance cap until they are cancelled, also after a failure', async () => {
       await fund(13000);
       const first = await post(1000);
       expect(first.status).to.equal(200);
@@ -209,8 +209,12 @@ describe('Stripe deposit contract', () => {
       expect(third.status).to.equal(422);
       expect(third.body).to.deep.equal({ code: 'AMOUNT_TOO_HIGH', error: 'Top-up amount is too high' });
 
+      // A failed attempt can still be retried on the same intent, so it keeps its room.
       const { stripePaymentIntent } = await StripeDeposit.findOneByOrFail({ id: first.body.id });
       await StripePaymentIntentStatus.save({ stripePaymentIntent, state: State.FAILED });
+      expect((await post(1000)).status).to.equal(422);
+
+      await StripePaymentIntentStatus.save({ stripePaymentIntent, state: State.CANCELLED });
       expect((await post(1000)).status).to.equal(200);
       expect(createIntent).to.have.been.calledThrice;
     });
@@ -302,7 +306,7 @@ describe('Stripe deposit contract', () => {
       return StripeDeposit.save({ to: localUser, stripePaymentIntent, transfer });
     }
 
-    it('holds room for open deposits, and only for processing ones after the window', async () => {
+    it('holds room for open deposits, and only for processing ones without a failure after the window', async () => {
       const credit = await Transfer.save({ toId: localUser.id, amountInclVat: money(64) });
       await seed(1, []);
       await seed(2, [State.CREATED]);
@@ -314,7 +318,7 @@ describe('Stripe deposit contract', () => {
       const latest = await seed(64, [State.PROCESSING, State.SUCCEEDED], credit);
 
       const createdAt = latest.createdAt.getTime();
-      expect(await service().getReservedDepositAmount(localUser.id, new Date(createdAt))).to.equal(1 + 2 + 4 + 8);
+      expect(await service().getReservedDepositAmount(localUser.id, new Date(createdAt))).to.equal(1 + 2 + 4 + 8 + 16);
       expect(await service().getReservedDepositAmount(
         localUser.id, new Date(createdAt + DEPOSIT_RESERVATION_WINDOW_MS + 1000),
       )).to.equal(4);

@@ -165,8 +165,9 @@ export default class StripeService extends WithManager {
 
   /**
    * Total amount, in cents, of the user's deposits that still hold room under the balance cap.
-   * A deposit holds room until it is credited, failed or cancelled. A processing deposit holds
-   * it at any age; any other one only for {@link DEPOSIT_RESERVATION_WINDOW_MS} after creation.
+   * A deposit holds room until it is credited or cancelled. A failed attempt does not end it:
+   * Stripe lets the payer retry the same intent. A processing deposit without a failure holds
+   * room at any age; any other one only for {@link DEPOSIT_RESERVATION_WINDOW_MS} after creation.
    * @param userId The recipient of the deposits.
    * @param now The current time.
    */
@@ -178,8 +179,9 @@ export default class StripeService extends WithManager {
     const since = now.getTime() - DEPOSIT_RESERVATION_WINDOW_MS;
     return deposits.filter((d) => {
       const states = new Set(d.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state));
-      if (states.has(StripePaymentIntentState.FAILED) || states.has(StripePaymentIntentState.CANCELLED)) return false;
-      if (states.has(StripePaymentIntentState.PROCESSING) && !states.has(StripePaymentIntentState.SUCCEEDED)) return true;
+      if (states.has(StripePaymentIntentState.CANCELLED)) return false;
+      if (states.has(StripePaymentIntentState.PROCESSING) && !states.has(StripePaymentIntentState.SUCCEEDED)
+        && !states.has(StripePaymentIntentState.FAILED)) return true;
       return d.createdAt.getTime() >= since;
     }).reduce((sum, d) => sum + d.stripePaymentIntent.amount.getAmount(), 0);
   }
