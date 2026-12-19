@@ -53,6 +53,11 @@ import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { PdfUrlResponse } from './response/simple-file-response';
 import InvoicePdfService from '../service/pdf/invoice-pdf-service';
+import {
+  InternalServerErrorResponse,
+  InvoiceErrorResponse,
+  sendError,
+} from './response/error-response';
 
 /**
  * The fields of an invoice that an update can change, as recorded in the audit log.
@@ -181,7 +186,8 @@ export default class InvoiceController extends BaseController {
    * @param {integer} take.query - How many entries the endpoint should return
    * @param {integer} skip.query - How many entries should be skipped (for pagination)
    * @return {PaginatedInvoiceResponse} 200 - All existing invoices
-   * @return {string} 500 - Internal server error
+   * @return {InvoiceErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllInvoices(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -196,7 +202,7 @@ export default class InvoiceController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<InvoiceErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -213,7 +219,7 @@ export default class InvoiceController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('invoice.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -227,8 +233,8 @@ export default class InvoiceController extends BaseController {
    * @param {boolean} returnEntries.query -
    * Boolean if invoice entries should be returned, defaults to true.
    * @return {InvoiceResponse} 200 - All existing invoices
-   * @return {string} 404 - Invoice not found
-   * @return {string} 500 - Internal server error
+   * @return {InvoiceErrorResponse} 404 - Invoice not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getSingleInvoice(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -245,7 +251,7 @@ export default class InvoiceController extends BaseController {
 
       const invoice = invoices[0];
       if (!invoice) {
-        res.status(404).json('Unknown invoice ID.');
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Unknown invoice ID.');
         return;
       }
       const response = returnInvoiceEntries
@@ -255,7 +261,7 @@ export default class InvoiceController extends BaseController {
       res.json(response);
     } catch (error) {
       this.logger.error('invoice.get.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -269,7 +275,8 @@ export default class InvoiceController extends BaseController {
    * The invoice which should be created
    * @return {InvoiceResponse} 200 - The created invoice entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {InvoiceErrorResponse} 501 - Not implemented
    */
   public async createInvoice(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateInvoiceRequest;
@@ -300,11 +307,11 @@ export default class InvoiceController extends BaseController {
       res.json(InvoiceService.asInvoiceResponse(invoice));
     } catch (error) {
       if (error instanceof NotImplementedError) {
-        res.status(501).json(error.message);
+        sendError<InvoiceErrorResponse>(res, 501, 'NOT_IMPLEMENTED', error.message);
         return;
       }
       this.logger.error('invoice.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -319,7 +326,7 @@ export default class InvoiceController extends BaseController {
    * The invoice update to process
    * @return {BaseInvoiceResponse} 200 - The updated invoice entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateInvoice(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateInvoiceRequest;
@@ -367,7 +374,7 @@ export default class InvoiceController extends BaseController {
       res.json(InvoiceService.asBaseInvoiceResponse(invoice));
     } catch (error) {
       this.logger.error('invoice.update.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -378,10 +385,10 @@ export default class InvoiceController extends BaseController {
    * @tags invoices - Operations of the invoices controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice which should be deleted
-   * @return {string} 404 - Invoice not found
+   * @return {InvoiceErrorResponse} 404 - Invoice not found
    * @return {ValidationResponse} 400 - Validation error
    * @return 204 - Deletion success
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteInvoice(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -391,7 +398,7 @@ export default class InvoiceController extends BaseController {
     try {
       const existing = await Invoice.findOne(InvoiceService.getOptions({ invoiceId }));
       if (!existing) {
-        res.status(404).json('Invoice not found.');
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
         return;
       }
       if (InvoiceService.isState(existing, InvoiceState.DELETED)) {
@@ -411,13 +418,13 @@ export default class InvoiceController extends BaseController {
         return deleted;
       });
       if (!invoice) {
-        res.status(404).json('Invoice not found.');
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
         return;
       }
       res.status(204).send();
     } catch (error) {
       this.logger.error('invoice.delete.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -429,9 +436,10 @@ export default class InvoiceController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice to return
    * @param {boolean} force.query - Force creation of pdf
-   * @return {string} 404 - Invoice not found
+   * @return {InvoiceErrorResponse} 404 - Invoice not found
    * @return {PdfUrlResponse} 200 - The pdf location information.
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {InvoiceErrorResponse} 502 - PDF Generator service failed
    */
   public async getInvoicePDF(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -441,7 +449,7 @@ export default class InvoiceController extends BaseController {
     try {
       const invoice = await Invoice.findOne(InvoiceService.getOptions({ invoiceId, returnInvoiceEntries: true }) );
       if (!invoice) {
-        res.status(404).json('Invoice not found.');
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
         return;
       }
 
@@ -451,10 +459,10 @@ export default class InvoiceController extends BaseController {
     } catch (error) {
       this.logger.error('invoice.get_pdf.failed', error);
       if (error instanceof PdfError) {
-        res.status(502).json('PDF Generator service failed.');
+        sendError<InvoiceErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -465,9 +473,9 @@ export default class InvoiceController extends BaseController {
    * @tags invoices - Operations of the invoices controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice user to delete.
-   * @return {string} 404 - Invoice User not found
+   * @return {InvoiceErrorResponse} 404 - Invoice User not found
    * @return 204 - Success
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteInvoiceUser(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -477,7 +485,7 @@ export default class InvoiceController extends BaseController {
     try {
       const invoiceUser = await InvoiceUser.findOne({ where: { userId } });
       if (!invoiceUser) {
-        res.status(404).json('Invoice User not found.');
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_USER_NOT_FOUND', 'Invoice User not found.');
         return;
       }
 
@@ -485,7 +493,7 @@ export default class InvoiceController extends BaseController {
       res.status(204).json();
     } catch (error) {
       this.logger.error('invoice_user.delete.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -496,11 +504,10 @@ export default class InvoiceController extends BaseController {
    * @tags invoices - Operations of the invoices controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice user to return.
-   * @return {string} 404 - Invoice User not found
-   * @return {string} 404 - User not found
-   * @return {string} 400 - User is not of type INVOICE or ORGAN
+   * @return {InvoiceErrorResponse} 404 - Invoice User or User not found
+   * @return {InvoiceErrorResponse} 400 - User is not of type INVOICE or ORGAN
    * @return {InvoiceUserResponse} 200 - The requested Invoice User
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getSingleInvoiceUser(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -510,12 +517,14 @@ export default class InvoiceController extends BaseController {
     try {
       const user = await User.findOne({ where: { id: userId, deleted: false } });
       if (!user) {
-        res.status(404).json('User not found.');
+        sendError<InvoiceErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
       if (!([UserType.INVOICE, UserType.ORGAN].includes(user.type))) {
-        res.status(400).json(`User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`);
+        sendError<InvoiceErrorResponse>(
+          res, 400, 'INVALID_USER_TYPE', `User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`,
+        );
         return;
       }
 
@@ -523,14 +532,14 @@ export default class InvoiceController extends BaseController {
         user: true,
       } });
       if (!invoiceUser) {
-        res.status(404).json('Invoice User not found.');
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_USER_NOT_FOUND', 'Invoice User not found.');
         return;
       }
 
       res.status(200).json(parseInvoiceUserToResponse(invoiceUser));
     } catch (error) {
       this.logger.error('invoice_user.get.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -542,10 +551,10 @@ export default class InvoiceController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the user to update
    * @param {UpdateInvoiceUserRequest} request.body.required - The invoice user which should be updated
-   * @return {string} 404 - User not found
-   * @return {string} 400 - User is not of type INVOICE or ORGAN
+   * @return {InvoiceErrorResponse} 404 - User not found
+   * @return {InvoiceErrorResponse} 400 - User is not of type INVOICE or ORGAN
    * @return {InvoiceUserResponse} 200 - The updated / created Invoice User
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateInvoiceUser(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -556,12 +565,14 @@ export default class InvoiceController extends BaseController {
     try {
       const user = await User.findOne({ where: { id: userId, deleted: false } });
       if (!user) {
-        res.status(404).json('User not found.');
+        sendError<InvoiceErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
       if (!([UserType.INVOICE, UserType.ORGAN].includes(user.type))) {
-        res.status(400).json(`User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`);
+        sendError<InvoiceErrorResponse>(
+          res, 400, 'INVALID_USER_TYPE', `User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`,
+        );
         return;
       }
 
@@ -575,7 +586,7 @@ export default class InvoiceController extends BaseController {
       res.status(200).json(parseInvoiceUserToResponse(invoiceUser));
     } catch (error) {
       this.logger.error('invoice_user.update.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -589,7 +600,8 @@ export default class InvoiceController extends BaseController {
    * @param {string} fromDate.query.required - Start date for selected transactions (inclusive)
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @return {Array.<TransactionResponse>} 200 - The eligible transactions
-   * @return {string} 500 - Internal server error
+   * @return {InvoiceErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getEligibleTransactions(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('invoice.list_eligible_transactions', { query: req.query });
@@ -601,7 +613,7 @@ export default class InvoiceController extends BaseController {
       fromDate = asDate(req.query.fromDate);
       tillDate = req.query.tillDate ? asDate(req.query.tillDate) : undefined;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<InvoiceErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -614,7 +626,7 @@ export default class InvoiceController extends BaseController {
       res.json(transactions);
     } catch (error) {
       this.logger.error('invoice.list_eligible_transactions.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -626,7 +638,7 @@ export default class InvoiceController extends BaseController {
    * @tags invoices - Operations of the invoices controller
    * @security JWT
    * @return {Array<InvoiceDriftResponse>} 200 - All invoices with transfer amount drift
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getDriftedInvoices(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('invoice.list_drifted');
@@ -635,7 +647,7 @@ export default class InvoiceController extends BaseController {
       res.json(results.map(InvoiceService.asInvoiceDriftResponse));
     } catch (error) {
       this.logger.error('invoice.list_drifted.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

@@ -198,7 +198,10 @@ describe('SellerPayoutController', () => {
         .get('/seller-payouts?take=Yeet')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Invalid pagination parameters');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_FILTER',
+        message: 'Invalid pagination parameters',
+      });
     });
     it('should return HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
@@ -235,7 +238,10 @@ describe('SellerPayoutController', () => {
         .get(`/seller-payouts/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Seller Payout not found.');
+      expect(res.body).to.deep.equal({
+        code: 'SELLER_PAYOUT_NOT_FOUND',
+        message: 'Seller Payout not found.',
+      });
     });
     it('should return HTTP 403 if not admin', async () => {
       const sellerPayout = ctx.sellerPayouts[0];
@@ -266,7 +272,10 @@ describe('SellerPayoutController', () => {
         .get(`/seller-payouts/${id}/report`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Seller Payout not found.');
+      expect(res.body).to.deep.equal({
+        code: 'SELLER_PAYOUT_NOT_FOUND',
+        message: 'Seller Payout not found.',
+      });
     });
     it('should return HTTP 403 if not admin', async () => {
       const sellerPayout = ctx.sellerPayouts[0];
@@ -301,7 +310,10 @@ describe('SellerPayoutController', () => {
         .get(`/seller-payouts/${id}/report/pdf`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Seller Payout not found.');
+      expect(res.body).to.deep.equal({
+        code: 'SELLER_PAYOUT_NOT_FOUND',
+        message: 'Seller Payout not found.',
+      });
     });
     it('should return HTTP 403 if not admin', async () => {
       const sellerPayout = ctx.sellerPayouts[0];
@@ -406,7 +418,10 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidReq);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('RequestedBy user not found.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'RequestedBy user not found.',
+      });
     });
     it('should return HTTP 400 if startDate is an invalid date', async () => {
       const invalidReq: CreateSellerPayoutRequest = {
@@ -418,7 +433,10 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidReq);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('StartDate is not a valid date.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_DATE',
+        message: 'StartDate is not a valid date.',
+      });
     });
     it('should return HTTP 400 if endDate is an invalid date', async () => {
       const invalidReq: CreateSellerPayoutRequest = {
@@ -430,7 +448,10 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidReq);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('EndDate is not a valid date.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_DATE',
+        message: 'EndDate is not a valid date.',
+      });
     });
     it('should return an HTTP 400 if startDate is after endDate', async () => {
       const invalidReq: CreateSellerPayoutRequest = {
@@ -443,7 +464,10 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidReq);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('EndDate cannot be before startDate.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_DATE_RANGE',
+        message: 'EndDate cannot be before startDate.',
+      });
     });
     it('should return an HTTP 400 if endDate is in the future', async () => {
       const invalidReq: CreateSellerPayoutRequest = {
@@ -455,7 +479,10 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidReq);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('EndDate cannot be in the future.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_DATE_RANGE',
+        message: 'EndDate cannot be in the future.',
+      });
     });
     it('should return an HTTP 400 if time window overlaps with other seller payout', async () => {
       const previousSellerPayout = ctx.sellerPayouts[0];
@@ -472,7 +499,10 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidReq);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal(`New seller payout time window overlaps with the time windows of SellerPayouts "${previousSellerPayout.id}".`);
+      expect(res.body).to.deep.equal({
+        code: 'OVERLAPPING_WINDOW',
+        message: `New seller payout time window overlaps with the time windows of SellerPayouts "${previousSellerPayout.id}".`,
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
@@ -542,7 +572,10 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(req);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Seller Payout not found.');
+      expect(res.body).to.deep.equal({
+        code: 'SELLER_PAYOUT_NOT_FOUND',
+        message: 'Seller Payout not found.',
+      });
     });
     it('should return HTTP 403 if not admin', async () => {
       const sellerPayout = ctx.sellerPayouts[0];
@@ -574,7 +607,10 @@ describe('SellerPayoutController', () => {
         .delete(`/seller-payouts/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Seller Payout not found.');
+      expect(res.body).to.deep.equal({
+        code: 'SELLER_PAYOUT_NOT_FOUND',
+        message: 'Seller Payout not found.',
+      });
     });
     it('should return HTTP 403 if not admin', async () => {
       const sellerPayout = ctx.sellerPayouts[1];

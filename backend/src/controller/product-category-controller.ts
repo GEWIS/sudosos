@@ -31,6 +31,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import ProductCategoryService from '../service/product-category-service';
 import ProductCategoryRequest from './request/product-category-request';
+import { InternalServerErrorResponse, ProductCategoryErrorResponse, sendError } from './response/error-response';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 
 /**
@@ -89,7 +90,8 @@ export default class ProductCategoryController extends BaseController {
    * @param {integer} take.query - How many product categories the endpoint should return
    * @param {integer} skip.query - How many product categories should be skipped (for pagination)
    * @return {PaginatedProductCategoryResponse} 200 - All existing productcategories
-   * @return {string} 500 - Internal server error
+   * @return {ProductCategoryErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllProductCategories(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -102,7 +104,7 @@ export default class ProductCategoryController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<ProductCategoryErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -120,7 +122,7 @@ export default class ProductCategoryController extends BaseController {
       ));
     } catch (error) {
       this.logger.error('product_category.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -133,8 +135,8 @@ export default class ProductCategoryController extends BaseController {
    * - The productCategory which should be created
    * @security JWT
    * @return {ProductCategoryResponse} 200 - The created productcategory entity
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {ProductCategoryErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async postProductCategory(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as ProductCategoryRequest;
@@ -144,11 +146,11 @@ export default class ProductCategoryController extends BaseController {
         const category = await ProductCategoryService.postProductCategory(body);
         res.json(ProductCategoryService.asProductCategoryResponse(category));
       } else {
-        res.status(400).json('Invalid productcategory.');
+        sendError<ProductCategoryErrorResponse>(res, 400, 'INVALID_PRODUCT_CATEGORY', 'Invalid productcategory.');
       }
     } catch (error) {
       this.logger.error('product_category.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -160,8 +162,8 @@ export default class ProductCategoryController extends BaseController {
    * @param {integer} id.path.required - The id of the productcategory which should be returned
    * @security JWT
    * @return {ProductCategoryResponse} 200 - The requested productcategory entity
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {ProductCategoryErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSingleProductCategory(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -175,11 +177,11 @@ export default class ProductCategoryController extends BaseController {
       if (categories.length > 0) {
         res.json(ProductCategoryService.asProductCategoryResponse(categories[0]));
       } else {
-        res.status(404).json('Productcategory not found.');
+        sendError<ProductCategoryErrorResponse>(res, 404, 'PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.');
       }
     } catch (error) {
       this.logger.error('product_category.get.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -193,9 +195,9 @@ export default class ProductCategoryController extends BaseController {
    * - The productcategory which should be created
    * @security JWT
    * @return {ProductCategoryResponse} 200 - The patched productcategory entity
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {ProductCategoryErrorResponse} 400 - Validation error
+   * @return {ProductCategoryErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateProductCategory(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as ProductCategoryRequest;
@@ -210,14 +212,14 @@ export default class ProductCategoryController extends BaseController {
         if (category) {
           res.json(ProductCategoryService.asProductCategoryResponse(category));
         } else {
-          res.status(404).json('Productcategory not found.');
+          sendError<ProductCategoryErrorResponse>(res, 404, 'PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.');
         }
       } else {
-        res.status(400).json('Invalid productcategory.');
+        sendError<ProductCategoryErrorResponse>(res, 400, 'INVALID_PRODUCT_CATEGORY', 'Invalid productcategory.');
       }
     } catch (error) {
       this.logger.error('product_category.update.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

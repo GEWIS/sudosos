@@ -348,7 +348,10 @@ describe('ContainerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       // check if banner is not returned
-      expect(res.body).to.equal('Container not found.');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
 
       // success code
       expect(res.status).to.equal(404);
@@ -360,7 +363,10 @@ describe('ContainerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       // check if banner is not returned
-      expect(res.body).to.equal('Container not found.');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
 
       // success code
       expect(res.status).to.equal(404);
@@ -558,7 +564,10 @@ describe('ContainerController', async (): Promise<void> => {
       expect(await Container.findOne({ where: { id } })).to.be.null;
 
       // check if banner is not returned
-      expect(res.body).to.equal('Container not found.');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
 
       // success code
       expect(res.status).to.equal(404);
@@ -648,7 +657,10 @@ describe('ContainerController', async (): Promise<void> => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Container not found');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
     });
     it('should return 404 if container is soft deleted', async () => {
       const containerId = ctx.deletedContainers[0].id;
@@ -659,7 +671,10 @@ describe('ContainerController', async (): Promise<void> => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Container not found');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
     });
   });
 

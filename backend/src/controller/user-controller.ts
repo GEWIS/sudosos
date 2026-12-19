@@ -79,7 +79,12 @@ import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import { AuthenticatorStatusResponse } from './response/user-response';
 import UpdateKeyResponse from './response/update-key-response';
 import {
-  AcceptTosErrorResponse, ErrorResponse, OpenDepositsErrorResponse, UpdateLocalErrorResponse,
+  AcceptTosErrorResponse,
+  InternalServerErrorResponse,
+  OpenDepositsErrorResponse,
+  UpdateLocalErrorResponse,
+  UserErrorResponse,
+  sendError,
 } from './response/error-response';
 import { randomBytes } from 'crypto';
 import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
@@ -518,6 +523,8 @@ export default class UserController extends BaseController {
    * @param {Array<integer>} assignedRoleIds.query - Filter based on assigned role IDs
    * @param {string} type.query - enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - Filter based on user type.
    * @return {PaginatedUserResponse} 200 - A list of all users
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllUsers(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.list');
@@ -531,7 +538,7 @@ export default class UserController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -547,7 +554,7 @@ export default class UserController extends BaseController {
       });
     } catch (error) {
       this.logger.error('user.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -561,7 +568,8 @@ export default class UserController extends BaseController {
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
    * @return {PaginatedUserResponse} 200 - A list of all users
-   * @return {string} 404 - Nonexistent usertype
+   * @return {UserErrorResponse} 404 - Nonexistent usertype
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllUsersOfUserType(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -571,7 +579,7 @@ export default class UserController extends BaseController {
     // If it does not exist, return a 404 error
     const type = UserType[userType as keyof typeof UserType];
     if (!type || Number(userType)) {
-      res.status(404).json('Unknown userType.');
+      sendError<UserErrorResponse>(res, 404, 'UNKNOWN_USER_TYPE', 'Unknown userType.');
       return;
     }
 
@@ -580,7 +588,7 @@ export default class UserController extends BaseController {
       await this.getAllUsers(req, res);
     } catch (error) {
       this.logger.error('user.list_by_type.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -592,7 +600,8 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {AuthenticatorStatusResponse} 200 - Configured authenticator flags
-   * @return {string} 404 - Nonexistent user id
+   * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUserAuthenticatorStatus(req: RequestWithToken, res: Response): Promise<void> {
     const id = parseInt(req.params.id, 10);
@@ -602,7 +611,7 @@ export default class UserController extends BaseController {
       // Include deleted users so admins can audit closed accounts and inspect stale authenticators
       const exists = await User.exists({ where: { id } });
       if (!exists) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -617,7 +626,7 @@ export default class UserController extends BaseController {
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.get_authenticator_status.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -631,8 +640,9 @@ export default class UserController extends BaseController {
    *    The PIN code to update to
    * @security JWT
    * @return 204 - Update success
-   * @return {string} 400 - Validation Error
-   * @return {string} 404 - Nonexistent user id
+   * @return {ValidationResponse} 400 - Validation Error
+   * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateUserPin(req: RequestWithToken, res: Response): Promise<void> {
     const { params } = req;
@@ -644,7 +654,7 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id: parseInt(params.id, 10), deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -658,7 +668,7 @@ export default class UserController extends BaseController {
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.update_pin.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -672,8 +682,9 @@ export default class UserController extends BaseController {
    *    The NFC code to update to
    * @security JWT
    * @return 204 - Update success
-   * @return {string} 400 - Validation Error
-   * @return {string} 404 - Nonexistent user id
+   * @return {ValidationResponse} 400 - Validation Error
+   * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateUserNfc(req: RequestWithToken, res: Response): Promise<void> {
     const { params } = req;
@@ -685,7 +696,7 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id: parseInt(params.id, 10), deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -694,7 +705,7 @@ export default class UserController extends BaseController {
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.update_nfc.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -706,9 +717,9 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return 204 - Delete nfc success
-   * @return {string} 400 - Validation Error
-   * @return {string} 403 - Nonexistent user nfc
-   * @return {string} 404 - Nonexistent user id
+   * @return {UserErrorResponse} 403 - Nonexistent user nfc
+   * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteUserNfc(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -719,12 +730,12 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id: parseInt(parameters.id, 10) } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
       if (await NfcAuthenticator.count({ where: { userId: parseInt(parameters.id, 10) } }) == 0) {
-        res.status(403).json('No saved nfc');
+        sendError<UserErrorResponse>(res, 403, 'NO_SAVED_NFC', 'No saved NFC.');
         return;
       }
 
@@ -732,7 +743,7 @@ export default class UserController extends BaseController {
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.delete_nfc.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -744,8 +755,8 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {UpdateKeyResponse} 200 - The new key
-   * @return {string} 400 - Validation Error
-   * @return {string} 404 - Nonexistent user id
+   * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateUserKey(req: RequestWithToken, res: Response): Promise<void> {
     const { params } = req;
@@ -757,7 +768,7 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id: userId, deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -768,7 +779,7 @@ export default class UserController extends BaseController {
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.update_key.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -780,8 +791,8 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return 204 - Deletion successful
-   * @return {string} 400 - Validation Error
-   * @return {string} 404 - Nonexistent user id
+   * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteUserKey(req: RequestWithToken, res: Response): Promise<void> {
     const { params } = req;
@@ -792,7 +803,7 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id: parseInt(params.id, 10), deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -801,7 +812,7 @@ export default class UserController extends BaseController {
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.delete_key.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -815,9 +826,10 @@ export default class UserController extends BaseController {
    *    The password update
    * @security JWT
    * @return 204 - Update success
-   * @return {string} 400 - Validation Error
+   * @return {UserErrorResponse} 400 - Validation Error
    * @return {UpdateLocalErrorResponse} 403 - Own password change without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)
-   * @return {string} 404 - Nonexistent user id
+   * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateUserLocalPassword(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -830,12 +842,12 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id, deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
       if (!LocalUserTypes.includes(user.type)) {
-        res.status(400).json('Local password can only be set for local user accounts.');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', 'Local password can only be set for local user accounts.');
         return;
       }
 
@@ -851,17 +863,21 @@ export default class UserController extends BaseController {
         });
         if (existing) {
           if (!updateLocalRequest.currentPassword) {
-            res.status(403).json({
-              code: 'CURRENT_PASSWORD_REQUIRED',
-              message: 'The current password is required to change your password.',
-            } satisfies UpdateLocalErrorResponse);
+            sendError<UpdateLocalErrorResponse>(
+              res,
+              403,
+              'CURRENT_PASSWORD_REQUIRED',
+              'The current password is required to change your password.',
+            );
             return;
           }
           if (!(await authService.compareHash(updateLocalRequest.currentPassword, existing.hash))) {
-            res.status(403).json({
-              code: 'INVALID_CURRENT_PASSWORD',
-              message: 'The current password is incorrect.',
-            } satisfies UpdateLocalErrorResponse);
+            sendError<UpdateLocalErrorResponse>(
+              res,
+              403,
+              'INVALID_CURRENT_PASSWORD',
+              'The current password is incorrect.',
+            );
             return;
           }
         }
@@ -872,7 +888,7 @@ export default class UserController extends BaseController {
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.update_local_password.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -886,8 +902,9 @@ export default class UserController extends BaseController {
    * @param {integer} skip.query - How many members should be skipped (for pagination)
    * @security JWT
    * @return {PaginatedUserResponse} 200 - All members of the organ
-   * @return {string} 404 - Nonexistent user id
-   * @return {string} 400 - User is not an organ
+   * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {UserErrorResponse} 400 - User is not an organ or invalid filter
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getOrganMembers(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -900,7 +917,7 @@ export default class UserController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -910,12 +927,12 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id: organId } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
       if (user.type !== UserType.ORGAN) {
-        res.status(400).json('User is not of type Organ');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', 'User is not of type ORGAN.');
         return;
       }
 
@@ -930,7 +947,7 @@ export default class UserController extends BaseController {
       });
     } catch (error) {
       this.logger.error('user.get_organ_members.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -942,7 +959,8 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - userID
    * @security JWT
    * @return {UserResponse} 200 - Individual user
-   * @return {string} 404 - Nonexistent user id
+   * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getIndividualUser(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -953,7 +971,7 @@ export default class UserController extends BaseController {
       const user = await UserService.getSingleUser(asNumber(parameters.id), { allowDeleted: true });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -964,7 +982,7 @@ export default class UserController extends BaseController {
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.get.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -977,8 +995,9 @@ export default class UserController extends BaseController {
    * The user which should be created
    * @security JWT
    * @return {UserResponse} 201 - New user
-   * @return {string} 400 - Bad request
-   * @return {string} 409 - Email already in use by another local account
+   * @return {ValidationResponse} 400 - Bad request
+   * @return {UserErrorResponse} 409 - Email already in use by another local account
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createUser(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateUserRequest;
@@ -986,7 +1005,7 @@ export default class UserController extends BaseController {
 
     try {
       if (LocalUserTypes.includes(body.type) && await UserService.isLocalEmailTaken(body.email)) {
-        res.status(409).json('Email address is already in use by another local account.');
+        sendError<UserErrorResponse>(res, 409, 'EMAIL_ALREADY_IN_USE', 'Email address is already in use by another local account.');
         return;
       }
       const user = await UserService.createUser(body);
@@ -997,7 +1016,7 @@ export default class UserController extends BaseController {
       res.status(201).json(response);
     } catch (error) {
       this.logger.error('user.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1010,8 +1029,10 @@ export default class UserController extends BaseController {
    * @param {UpdateUserRequest} request.body.required - The user which should be updated
    * @security JWT
    * @return {UserResponse} 200 - New user
-   * @return {string} 400 - Bad request
-   * @return {string} 409 - Email already in use by another local account
+   * @return {UserErrorResponse} 400 - Bad request
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {UserErrorResponse} 409 - Email already in use by another local account
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateUser(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateUserRequest;
@@ -1019,33 +1040,33 @@ export default class UserController extends BaseController {
     this.logger.trace('user.update', { id: parameters.id });
 
     if (body.deleted === true) {
-      res.status(400).json('Cannot delete a user via PATCH; use DELETE /users/:id.');
+      sendError<UserErrorResponse>(res, 400, 'DELETE_VIA_PATCH_FORBIDDEN', 'Cannot delete a user via PATCH; use DELETE /users/:id.');
       return;
     }
     if (body.firstName !== undefined && body.firstName.length === 0) {
-      res.status(400).json('firstName cannot be empty');
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The firstName field cannot be empty.');
       return;
     }
     if (body.firstName !== undefined && body.firstName.length > 64) {
-      res.status(400).json('firstName too long');
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The firstName field is too long.');
       return;
     }
     if (body.lastName !== undefined && body.lastName.length > 64) {
-      res.status(400).json('lastName too long');
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The lastName field is too long.');
       return;
     }
     if (body.email !== undefined) {
       if (body.email.length > 64) {
-        res.status(400).json('email too long');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The email field is too long.');
         return;
       }
       if (!validator.isEmail(body.email)) {
-        res.status(400).json('invalid e-mail');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'Invalid email.');
         return;
       }
     }
     if (body.nickname !== undefined && body.nickname.length > 64) {
-      res.status(400).json('nickname too long');
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The nickname field is too long.');
       return;
     }
     if (body.nickname === '') body.nickname = null;
@@ -1057,13 +1078,13 @@ export default class UserController extends BaseController {
       } else {
         parsedExpiryDate = new Date(body.expiryDate);
         if (isNaN(parsedExpiryDate.getTime())) {
-          res.status(400).json('expiryDate is not a valid date');
+          sendError<UserErrorResponse>(res, 400, 'INVALID_EXPIRY_DATE', 'The expiryDate field is not a valid date.');
           return;
         }
         const cap = new Date();
         cap.setMonth(cap.getMonth() + 18);
         if (parsedExpiryDate > cap) {
-          res.status(400).json('expiryDate cannot be more than 18 months in the future');
+          sendError<UserErrorResponse>(res, 400, 'INVALID_EXPIRY_DATE', 'The expiryDate field cannot be more than 18 months in the future.');
           return;
         }
       }
@@ -1075,17 +1096,17 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id, deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
       const isLocalUser = LocalUserTypes.includes(user.type);
       if (parsedExpiryDate !== undefined && !isLocalUser) {
-        res.status(400).json('expiryDate can only be set for local user accounts');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', 'The expiryDate field can only be set for local user accounts.');
         return;
       }
       if (body.productSelfService !== undefined && user.type !== UserType.ORGAN) {
-        res.status(400).json('productSelfService can only be set for organ accounts');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', 'The productSelfService field can only be set for organ accounts.');
         return;
       }
       if (
@@ -1093,7 +1114,7 @@ export default class UserController extends BaseController {
         && body.email !== undefined
         && await UserService.isLocalEmailTaken(body.email, id)
       ) {
-        res.status(409).json('Email address is already in use by another local account.');
+        sendError<UserErrorResponse>(res, 409, 'EMAIL_ALREADY_IN_USE', 'Email address is already in use by another local account.');
         return;
       }
 
@@ -1110,7 +1131,7 @@ export default class UserController extends BaseController {
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.update.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1122,15 +1143,17 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return 204 - User successfully deleted
-   * @return {string} 400 - Cannot delete yourself, or user has a non-zero balance
+   * @return {UserErrorResponse} 400 - Cannot delete yourself, or user has a non-zero balance
+   * @return {UserErrorResponse} 404 - User not found
    * @return {OpenDepositsErrorResponse} 409 - A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteUser(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.delete', { id: parameters.id });
 
     if (req.token.user.id === parseInt(parameters.id, 10)) {
-      res.status(400).json('Cannot delete yourself');
+      sendError<UserErrorResponse>(res, 400, 'CANNOT_DELETE_SELF', 'Cannot delete yourself.');
       return;
     }
 
@@ -1140,13 +1163,13 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id, deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
       const balance = await new BalanceService().getBalance(id);
       if (balance.amount.amount !== 0) {
-        res.status(400).json('Cannot delete user with non-zero balance.');
+        sendError<UserErrorResponse>(res, 400, 'NON_ZERO_BALANCE', 'Cannot delete user with non-zero balance.');
         return;
       }
 
@@ -1157,11 +1180,11 @@ export default class UserController extends BaseController {
       res.status(204).json('User deleted');
     } catch (error) {
       if (error instanceof OpenDepositsError) {
-        res.status(409).json({ code: 'DEPOSIT_PENDING', message: error.message } satisfies OpenDepositsErrorResponse);
+        sendError<OpenDepositsErrorResponse>(res, 409, 'DEPOSIT_PENDING', error.message);
         return;
       }
       this.logger.error('user.delete.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1173,7 +1196,8 @@ export default class UserController extends BaseController {
    * @security JWT
    * @param {string} nfcCode.path.required - The nfc code of the user
    * @return {UserResponse} 200 - The requested user
-   * @return {string} 404 - The user with the given nfc code does not exist
+   * @return {UserErrorResponse} 404 - The user with the given nfc code does not exist
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async findUserNfc(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -1184,7 +1208,7 @@ export default class UserController extends BaseController {
       const nfc = await NfcAuthenticator.findOne({ where: { nfcCode, user: { deleted: false } } });
 
       if (nfc === null) {
-        res.status(404).json('Unknown nfc code');
+        sendError<UserErrorResponse>(res, 404, 'NFC_NOT_FOUND', 'Unknown NFC code.');
         return;
       }
 
@@ -1195,7 +1219,7 @@ export default class UserController extends BaseController {
       res.status(200).json(userResponse);
     } catch (error) {
       this.logger.error('user.find_by_nfc.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1208,8 +1232,8 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return 204 - ToS accepted
    * @return {AcceptTosErrorResponse} 400 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
-   * @return {ErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
-   * @return {ErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   * @return {UserErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async acceptToS(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.accept_tos');
@@ -1221,22 +1245,23 @@ export default class UserController extends BaseController {
       const result = await UserService.acceptToS(id, body);
       switch (result) {
         case AcceptTosResult.USER_NOT_FOUND:
-          res.status(404).json({
-            code: 'USER_NOT_FOUND',
-            message: 'User not found.',
-          } satisfies ErrorResponse);
+          sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
           return;
         case AcceptTosResult.NOT_CURRENT_VERSION:
-          res.status(400).json({
-            code: 'NOT_CURRENT_VERSION',
-            message: 'Given version is not the current Terms of Service version.',
-          } satisfies AcceptTosErrorResponse);
+          sendError<AcceptTosErrorResponse>(
+            res,
+            400,
+            'NOT_CURRENT_VERSION',
+            'Given version is not the current Terms of Service version.',
+          );
           return;
         case AcceptTosResult.ALREADY_ACCEPTED:
-          res.status(400).json({
-            code: 'ALREADY_ACCEPTED',
-            message: 'User already accepted this ToS version.',
-          } satisfies AcceptTosErrorResponse);
+          sendError<AcceptTosErrorResponse>(
+            res,
+            400,
+            'ALREADY_ACCEPTED',
+            'User already accepted this ToS version.',
+          );
           return;
         case AcceptTosResult.SUCCESS:
           res.status(204).json();
@@ -1244,10 +1269,7 @@ export default class UserController extends BaseController {
       }
     } catch (error) {
       this.logger.error('user.accept_tos.failed', error);
-      res.status(500).json({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'Internal server error.',
-      } satisfies ErrorResponse);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1259,7 +1281,8 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {UserTosResponse} 200 - The user's TOS status and acceptance history
-   * @return {string} 404 - User not found
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUserTos(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -1270,7 +1293,7 @@ export default class UserController extends BaseController {
       // Include deleted users so admins can open closed accounts
       const user = await User.findOne(UserService.getOptions({ id, allowDeleted: true }));
       if (user == null) {
-        res.status(404).json('User not found.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
@@ -1291,7 +1314,7 @@ export default class UserController extends BaseController {
       res.json(response);
     } catch (error) {
       this.logger.error('user.get_tos.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1305,6 +1328,9 @@ export default class UserController extends BaseController {
    * @param {integer} skip.query - How many products should be skipped (for pagination)
    * @security JWT
    * @return {PaginatedProductResponse} 200 - List of products.
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersProducts(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -1317,7 +1343,7 @@ export default class UserController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -1326,7 +1352,7 @@ export default class UserController extends BaseController {
       const id = parseInt(parameters.id, 10);
       const owner = await User.findOne({ where: { id, deleted: false } });
       if (owner == null) {
-        res.status(404).json({});
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1335,7 +1361,7 @@ export default class UserController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_products.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1349,8 +1375,9 @@ export default class UserController extends BaseController {
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
    * @return {PaginatedContainerResponse} 200 - All users updated containers
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersContainers(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -1363,7 +1390,7 @@ export default class UserController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -1373,7 +1400,7 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id: parseInt(id, 10), deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1383,7 +1410,7 @@ export default class UserController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_containers.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1397,8 +1424,9 @@ export default class UserController extends BaseController {
    * @param {integer} skip.query - How many points of sale should be skipped (for pagination)
    * @security JWT
    * @return {PaginatedPointOfSaleResponse} 200 - All users updated point of sales
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersPointsOfSale(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -1411,7 +1439,7 @@ export default class UserController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -1421,7 +1449,7 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id: parseInt(id, 10), deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1431,7 +1459,7 @@ export default class UserController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_points_of_sale.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1455,6 +1483,9 @@ export default class UserController extends BaseController {
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
    * @security JWT
    * @return {PaginatedBaseTransactionResponse} 200 - List of transactions.
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersTransactions(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -1466,7 +1497,7 @@ export default class UserController extends BaseController {
     try {
       filters = parseGetTransactionsFilters(req);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -1477,14 +1508,14 @@ export default class UserController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
       const user = await User.findOne({ where: { id: parseInt(id, 10) } });
       if (user == null) {
-        res.status(404).json({});
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
       const [records, count] = await new TransactionService().getTransactions(filters, { take, skip }, user);
@@ -1492,7 +1523,7 @@ export default class UserController extends BaseController {
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_transactions.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1506,8 +1537,9 @@ export default class UserController extends BaseController {
    * @param {string} fromDate.query.required - Start date for selected sales (inclusive)
    * @param {string} tillDate.query.required - End date for selected sales (exclusive)
    * @return {ReportResponse} 200 - The sales report of the user
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - User not found error.
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - User not found error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersSalesReport(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -1517,14 +1549,14 @@ export default class UserController extends BaseController {
     try {
       filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
       const user = await User.findOne({ where: { id: parseInt(id, 10) } });
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1532,7 +1564,7 @@ export default class UserController extends BaseController {
       res.status(200).json(ReportService.reportToResponse(report));
     } catch (error) {
       this.logger.error('user.get_sales_report.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1547,11 +1579,11 @@ export default class UserController extends BaseController {
    * @param {string} tillDate.query.required - End date for selected sales (exclusive)
    * @param {string} description.query - Description of the report
    * @param {string} fileType.query - enum:PDF,HTML - The file type of the report (default PDF)
-   * @return {string} 404 - User not found error.
+   * @return {UserErrorResponse} 404 - User not found error.
    * @returns {string} 200 - The requested report - application/pdf
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
-   * @return {string} 502 - PDF generation failed
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {UserErrorResponse} 502 - PDF generation failed
    */
   public async getUsersSalesReportPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -1565,14 +1597,14 @@ export default class UserController extends BaseController {
       description = req.query.description ? String(req.query.description) : undefined;
       fileType = asReturnFileType(req.query.fileType);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
       const user = await User.findOne({ where: { id: parseInt(id, 10) } });
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
       const service = new SalesReportService();
@@ -1580,10 +1612,10 @@ export default class UserController extends BaseController {
     } catch (error) {
       this.logger.error('user.get_sales_report_pdf.failed', error);
       if (error instanceof PdfError) {
-        res.status(502).json('PDF Generator service failed.');
+        sendError<UserErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1597,11 +1629,11 @@ export default class UserController extends BaseController {
    * @param {string} fromDate.query.required - Start date for selected purchases (inclusive)
    * @param {string} tillDate.query.required - End date for selected purchases (exclusive)
    * @param {string} fileType.query - enum:PDF,HTML - The file type of the report (default PDF)
-   * @return {string} 404 - User not found error.
+   * @return {UserErrorResponse} 404 - User not found error.
    * @returns {string} 200 - The requested report - application/pdf
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
-   * @return {string} 502 - PDF generation failed
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {UserErrorResponse} 502 - PDF generation failed
    */
   public async getUsersPurchaseReportPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -1613,14 +1645,14 @@ export default class UserController extends BaseController {
       filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
       fileType = asReturnFileType(req.query.fileType);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
       const user = await User.findOne({ where: { id: parseInt(id, 10) } });
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
       const service = new BuyerReportService();
@@ -1628,10 +1660,10 @@ export default class UserController extends BaseController {
     } catch (error) {
       this.logger.error('user.get_purchase_report_pdf.failed', error);
       if (error instanceof PdfError) {
-        res.status(502).json('PDF Generator service failed.');
+        sendError<UserErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1645,8 +1677,9 @@ export default class UserController extends BaseController {
    * @param {string} fromDate.query.required - Start date for selected purchases (inclusive)
    * @param {string} tillDate.query.required - End date for selected purchases (exclusive)
    * @return {ReportResponse} 200 - The purchases report of the user
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - User not found error.
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - User not found error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersPurchasesReport(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -1656,14 +1689,14 @@ export default class UserController extends BaseController {
     try {
       filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
       const user = await User.findOne({ where: { id: parseInt(id, 10) } });
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1671,7 +1704,7 @@ export default class UserController extends BaseController {
       res.status(200).json(ReportService.reportToResponse(report));
     } catch (error) {
       this.logger.error('user.get_purchase_report.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1689,6 +1722,9 @@ export default class UserController extends BaseController {
    * @param {integer} id.query - ID of selected transfers
    * @security JWT
    * @return {PaginatedTransferResponse} 200 - List of transfers.
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersTransfers(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -1700,7 +1736,7 @@ export default class UserController extends BaseController {
     try {
       filters = parseGetTransferFilters(req);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -1711,7 +1747,7 @@ export default class UserController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -1721,7 +1757,7 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id: parseInt(id, 10), deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1732,7 +1768,7 @@ export default class UserController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_transfers.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1751,8 +1787,9 @@ export default class UserController extends BaseController {
    * @param {integer} skip.query - How many rows to skip (for pagination)
    * @security JWT
    * @return {PaginatedBasePaymentRequestResponse} 200 - Payment requests for the user
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Unknown user id
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - Unknown user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersPaymentRequests(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -1764,14 +1801,14 @@ export default class UserController extends BaseController {
       filters = parseGetPaymentRequestsFilters(req, { ignoreForId: true });
       pagination = parseRequestPagination(req);
     } catch (e) {
-      res.status(400).send(e instanceof Error ? e.message : String(e));
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e instanceof Error ? e.message : String(e));
       return;
     }
 
     try {
       const user = await User.findOne({ where: { id: parseInt(id, 10), deleted: false } });
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1783,7 +1820,7 @@ export default class UserController extends BaseController {
       res.json(toResponse(records, count, pagination));
     } catch (e) {
       this.logger.error('user.get_payment_requests.failed', e);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1795,7 +1832,8 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user to get the roles from
    * @security JWT
    * @return {Array.<RoleWithPermissionsResponse>} 200 - The roles of the user
-   * @return {string} 404 - User not found error.
+   * @return {UserErrorResponse} 404 - User not found error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUserRoles(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -1807,7 +1845,7 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1816,7 +1854,7 @@ export default class UserController extends BaseController {
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.get_roles.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1834,8 +1872,9 @@ export default class UserController extends BaseController {
    * @param {string} cursor.query - The `_pagination.nextCursor` of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
    * @security JWT
    * @return {PaginatedFinancialMutationResponse} 200 - The financial mutations of the user
-   * @return {string} 400 - Validation error, such as an unknown kind or cursor.
-   * @return {string} 404 - User not found error.
+   * @return {UserErrorResponse} 400 - Validation error, such as an unknown kind or cursor.
+   * @return {UserErrorResponse} 404 - User not found error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersFinancialMutations(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -1855,7 +1894,7 @@ export default class UserController extends BaseController {
         cursor = decodeFinancialMutationCursor(req.query.cursor);
       }
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -1865,7 +1904,7 @@ export default class UserController extends BaseController {
       const user = await User.findOne({ where: { id } });
       // If it does not exist, return a 404 error
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1873,11 +1912,11 @@ export default class UserController extends BaseController {
       res.status(200).json(mutations);
     } catch (error) {
       if (error instanceof UnknownFinancialMutationCursorError) {
-        res.status(400).json(error.message);
+        sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', error.message);
         return;
       }
       this.logger.error('user.get_financial_mutations.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1889,7 +1928,8 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user to get the deposits from
    * @security JWT
    * @return {Array.<StripeDepositResponse>} 200 - The processing deposits of a user
-   * @return {string} 404 - User not found error.
+   * @return {UserErrorResponse} 404 - User not found error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersProcessingDeposits(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -1900,7 +1940,7 @@ export default class UserController extends BaseController {
 
       const user = await User.findOne({ where: { id } });
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
@@ -1908,7 +1948,7 @@ export default class UserController extends BaseController {
       res.status(200).json(deposits.map((d) => StripeService.asStripeDepositResponse(d)));
     } catch (error) {
       this.logger.error('user.get_processing_deposits.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -1926,7 +1966,9 @@ export default class UserController extends BaseController {
    * @param {integer} toId.query - To-user for selected transactions
    * @param {boolean} exclusiveToId.query - If all sub-transactions should be to the toId user, default true
    * @deprecated - Use /users/{id}/transactions/sales/report or /users/{id}/transactions/purchases/report instead
-   * @return {string} 404 - User not found error.
+   * @return {UserErrorResponse} 400 - Validation error or missing filter
+   * @return {UserErrorResponse} 404 - User not found error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUsersTransactionsReport(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -1936,13 +1978,13 @@ export default class UserController extends BaseController {
     try {
       filters = parseGetTransactionsFilters(req);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
       if ((filters.toId !== undefined && filters.fromId !== undefined) || (filters.toId === undefined && filters.fromId === undefined)) {
-        res.status(400).json('Need to provide either a toId or a fromId.');
+        sendError<UserErrorResponse>(res, 400, 'MISSING_FILTER', 'Need to provide either a toId or a fromId.');
         return;
       }
 
@@ -1950,14 +1992,14 @@ export default class UserController extends BaseController {
 
       const user = await User.findOne({ where: { id } });
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
       const report = await (new TransactionService()).getTransactionReportResponse(filters);
       res.status(200).json(report);
     } catch (e) {
-      res.status(500).send();
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('user.get_transactions_report.failed', e);
     }
   }
@@ -1972,8 +2014,9 @@ export default class UserController extends BaseController {
    * @operationId waiveUserFines
    * @security JWT
    * @return 204 - Success
-   * @return {string} 400 - User has no fines.
-   * @return {string} 404 - User not found error.
+   * @return {UserErrorResponse} 400 - User has no fines or invalid waive amount.
+   * @return {UserErrorResponse} 404 - User not found error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async waiveUserFines(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawId } = req.params;
@@ -1985,11 +2028,11 @@ export default class UserController extends BaseController {
 
       const user = await User.findOne({ where: { id }, relations: { currentFines: { fines: true } } });
       if (user == null) {
-        res.status(404).json('Unknown user ID.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
       if (user.currentFines == null) {
-        res.status(400).json('User has no fines.');
+        sendError<UserErrorResponse>(res, 400, 'NO_FINES', 'User has no fines.');
         return;
       }
 
@@ -1997,11 +2040,11 @@ export default class UserController extends BaseController {
       // Backwards compatibility with old version, where you could only waive all user's fines
       const amountToWaive = body?.amount ?? totalAmountOfFines.toObject();
       if (amountToWaive.amount <= 0) {
-        res.status(400).json('Amount to waive cannot be zero or negative.');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_WAIVE_AMOUNT', 'Amount to waive cannot be zero or negative.');
         return;
       }
       if (amountToWaive.amount > totalAmountOfFines.getAmount()) {
-        res.status(400).json('Amount to waive cannot be more than the total amount of fines.');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_WAIVE_AMOUNT', 'Amount to waive cannot be more than the total amount of fines.');
         return;
       }
 
@@ -2016,7 +2059,7 @@ export default class UserController extends BaseController {
       });
       res.status(204).send();
     } catch (e) {
-      res.status(500).send();
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('user.waive_fines.failed', e);
     }
   }
@@ -2030,6 +2073,7 @@ export default class UserController extends BaseController {
    * @operationId deleteUserRole
    * @security JWT
    * @return 204 - Success
+   * @return {UserErrorResponse} 404 - User or role not found
    */
   public async deleteUserRole(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId, roleId: rawRoleId } = req.params;
@@ -2039,12 +2083,12 @@ export default class UserController extends BaseController {
 
     const user = await User.findOne({ where: { id: userId } });
     if (!user) {
-      res.status(404).json('user not found');
+      sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
       return;
     }
     const role = await Role.findOne({ where: { id: roleId } });
     if (!role) {
-      res.status(404).json('role not found');
+      sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
       return;
     }
 
@@ -2061,6 +2105,7 @@ export default class UserController extends BaseController {
    * @operationId addUserRole
    * @security JWT
    * @return 204 - Success
+   * @return {UserErrorResponse} 404 - User or role not found
    */
   public async addUserRole(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId } = req.params;
@@ -2069,12 +2114,12 @@ export default class UserController extends BaseController {
 
     const user = await User.findOne({ where: { id: userId } });
     if (!user) {
-      res.status(404).json('user not found');
+      sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
       return;
     }
     const role = await Role.findOne({ where: { id: roleId } });
     if (!role) {
-      res.status(404).json('role not found');
+      sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
       return;
     }
 
@@ -2091,9 +2136,9 @@ export default class UserController extends BaseController {
    * @param {integer} year.query - The year to get the wrapped of, defaults to the most recent one
    * @security JWT
    * @return {WrappedResponse} 200 - The requested user's wrapped
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Wrapped for user not found error
-   * @return {string} 500 - Internal server error
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - Wrapped for user not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async getUserWrapped(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId } = req.params;
@@ -2102,7 +2147,7 @@ export default class UserController extends BaseController {
     try {
       year = asNumber(req.query.year);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -2111,13 +2156,13 @@ export default class UserController extends BaseController {
 
       const wrappedRes = await new WrappedService().getWrappedForUser(userId, year);
       if (wrappedRes == null) {
-        res.status(404).json('Wrapped not found for user');
+        sendError<UserErrorResponse>(res, 404, 'WRAPPED_NOT_FOUND', 'Wrapped not found for user.');
         return;
       }
 
       res.json(WrappedService.asWrappedResponse(wrappedRes));
     } catch (error) {
-      res.status(500).json({ message: 'Internal server error' });
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -2129,8 +2174,8 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {WrappedResponse} 200 - The requested user's wrapped
-   * @return {string} 404 - The user cannot have a wrapped
-   * @return {string} 500 - Internal server error
+   * @return {UserErrorResponse} 404 - The user cannot have a wrapped
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async computedWrapped(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId } = req.params;
@@ -2140,13 +2185,13 @@ export default class UserController extends BaseController {
 
       const wrapped = await new WrappedService().ensureWrappedForUser(userId);
       if (wrapped == null) {
-        res.status(404).json('Wrapped not found for user');
+        sendError<UserErrorResponse>(res, 404, 'WRAPPED_NOT_FOUND', 'Wrapped not found for user.');
         return;
       }
 
       res.json(WrappedService.asWrappedResponse(wrapped));
     } catch (error) {
-      res.status(500).json({ message: 'Internal server error' });
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -2158,8 +2203,8 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {UserSettingsResponse} 200 - The user's settings
-   * @return {string} 404 - User not found
-   * @return {string} 500 - Internal server error
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async getUserSettings(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId } = req.params;
@@ -2169,7 +2214,7 @@ export default class UserController extends BaseController {
       
       const user = await User.findOne({ where: { id: userId } });
       if (!user) {
-        res.status(404).json('User not found.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
@@ -2179,7 +2224,7 @@ export default class UserController extends BaseController {
       res.json(response);
     } catch (error) {
       this.logger.error('user.get_settings.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -2192,21 +2237,22 @@ export default class UserController extends BaseController {
    * @param {PatchUserSettingsRequest} request.body.required - The settings to update
    * @security JWT
    * @return {UserSettingsResponse} 200 - The updated user settings
-   * @return {string} 404 - User not found
-   * @return {string} 500 - Internal server error
+   * @return {UserErrorResponse} 400 - Invalid theme choice
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async patchUserSettings(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId } = req.params;
     const body = req.body as PatchUserSettingsRequest;
 
     if (body.themeChoice === null) {
-      res.status(400).json('themeChoice cannot be null.');
+      sendError<UserErrorResponse>(res, 400, 'INVALID_THEME_CHOICE', 'The themeChoice field cannot be null.');
       return;
     }
     if (body.themeChoice) {
       const { mode, organId } = body.themeChoice;
       if (mode === 'organ' && (!Number.isInteger(organId) || organId <= 0)) {
-        res.status(400).json('themeChoice.organId must be a positive integer when themeChoice.mode is organ.');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_THEME_CHOICE', 'The themeChoice.organId field must be a positive integer when themeChoice.mode is organ.');
         return;
       }
       body.themeChoice = mode === 'organ' ? { mode, organId } : { mode };
@@ -2217,7 +2263,7 @@ export default class UserController extends BaseController {
       
       const user = await User.findOne({ where: { id: userId } });
       if (!user) {
-        res.status(404).json('User not found.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
@@ -2229,7 +2275,7 @@ export default class UserController extends BaseController {
       res.json(UserSettingsStore.toResponse(settings));
     } catch (error) {
       this.logger.error('user.update_settings.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -2242,11 +2288,11 @@ export default class UserController extends BaseController {
   private async findOrganOrRespond(rawId: string, res: Response): Promise<User | undefined> {
     const organ = await User.findOne(UserService.getOptions({ id: parseInt(rawId, 10) }));
     if (!organ) {
-      res.status(404).json('User not found.');
+      sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
       return undefined;
     }
     if (organ.type !== UserType.ORGAN) {
-      res.status(400).json('Organ settings can only be used for organ accounts.');
+      sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', 'Organ settings can only be used for organ accounts.');
       return undefined;
     }
     return organ;
@@ -2260,9 +2306,9 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the organ
    * @security JWT
    * @return {OrganSettingsResponse} 200 - The organ's settings
-   * @return {string} 400 - User is not an organ
-   * @return {string} 404 - User not found
-   * @return {string} 500 - Internal server error
+   * @return {UserErrorResponse} 400 - User is not an organ
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async getOrganSettings(req: RequestWithToken, res: Response): Promise<void> {
     try {
@@ -2273,7 +2319,7 @@ export default class UserController extends BaseController {
       res.json(OrganSettingsStore.toResponse(settings));
     } catch (error) {
       this.logger.error('user.get_organ_settings.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -2286,9 +2332,9 @@ export default class UserController extends BaseController {
    * @param {PatchOrganSettingsRequest} request.body.required - The settings to update
    * @security JWT
    * @return {OrganSettingsResponse} 200 - The updated organ settings
-   * @return {string} 400 - User is not an organ, or the theme key is invalid
-   * @return {string} 404 - User not found
-   * @return {string} 500 - Internal server error
+   * @return {UserErrorResponse} 400 - User is not an organ, or the theme key is invalid
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async patchOrganSettings(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as PatchOrganSettingsRequest;
@@ -2299,7 +2345,12 @@ export default class UserController extends BaseController {
 
       if (body.theme != null
         && (body.theme.length > THEME_KEY_MAX_LENGTH || !THEME_KEY_PATTERN.test(body.theme))) {
-        res.status(400).json(`theme must be a lowercase slug of at most ${THEME_KEY_MAX_LENGTH} characters, like grolsch-green.`);
+        sendError<UserErrorResponse>(
+          res,
+          400,
+          'INVALID_THEME',
+          `The theme field must be a lowercase slug of at most ${THEME_KEY_MAX_LENGTH} characters, like grolsch-green.`,
+        );
         return;
       }
 
@@ -2309,7 +2360,7 @@ export default class UserController extends BaseController {
       res.json(OrganSettingsStore.toResponse(settings));
     } catch (error) {
       this.logger.error('user.update_organ_settings.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -2322,11 +2373,11 @@ export default class UserController extends BaseController {
    * @param {PatchUserTypeRequest} request.body.required - The user type to update to
    * @security JWT
    * @return {UserResponse} 200 - The updated user
-   * @return {string} 404 - User not found
-   * @return {string} 400 - Bad request
-   * @return {string} 409 - Conflict error
-   * @return {string} 422 - Unprocessable entity
-   * @return {string} 500 - Internal server error
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {UserErrorResponse} 400 - Bad request
+   * @return {UserErrorResponse} 409 - Conflict error
+   * @return {UserErrorResponse} 422 - Unprocessable entity
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async patchUserType(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId } = req.params;
@@ -2337,34 +2388,34 @@ export default class UserController extends BaseController {
       const userOptions = UserService.getOptions({ id: userId });
       const user = await User.findOne(userOptions);
       if (!user) {
-        res.status(404).json('User not found.');
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
       const allowedTypes = [UserType.MEMBER, UserType.LOCAL_USER];
 
       if (!allowedTypes.includes(user.type)) {
-        res.status(422).json('It is not possible to change the user type for users of this type.');
+        sendError<UserErrorResponse>(res, 422, 'INVALID_USER_TYPE_CHANGE', 'It is not possible to change the user type for users of this type.');
         return;
       }
 
       if (!allowedTypes.includes(body.userType)) {
-        res.status(422).json(`User type can only be changed to [${allowedTypes}].`);
+        sendError<UserErrorResponse>(res, 422, 'INVALID_USER_TYPE_CHANGE', `User type can only be changed to [${allowedTypes}].`);
         return;
       }
 
       if (body.userType === user.type) {
-        res.status(409).json('User is already of this type.');
+        sendError<UserErrorResponse>(res, 409, 'USER_ALREADY_HAS_TYPE', 'User is already of this type.');
         return;
       }
 
       if (!user.email) {
-        res.status(400).json('Cannot change user type of user without email.');
+        sendError<UserErrorResponse>(res, 400, 'MISSING_EMAIL', 'Cannot change user type of user without email.');
         return;
       }
 
       if (body.userType === UserType.MEMBER && !user.memberUser) {
-        res.status(400).json('Cannot change to MEMBER since no memberId is associated to this user.');
+        sendError<UserErrorResponse>(res, 400, 'MISSING_MEMBER_ID', 'Cannot change to MEMBER since no memberId is associated to this user.');
         return;
       }
 
@@ -2372,7 +2423,7 @@ export default class UserController extends BaseController {
         LocalUserTypes.includes(body.userType)
         && await UserService.isLocalEmailTaken(user.email, userId)
       ) {
-        res.status(409).json('Email address is already in use by another local account.');
+        sendError<UserErrorResponse>(res, 409, 'EMAIL_ALREADY_IN_USE', 'Email address is already in use by another local account.');
         return;
       }
 
@@ -2384,7 +2435,7 @@ export default class UserController extends BaseController {
       }
       res.status(200).json(response);
     } catch (e) {
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('user.update_type.failed', e);
     }
   }
@@ -2399,6 +2450,8 @@ export default class UserController extends BaseController {
    * @param {integer} take.query - Maximum number of users to return (default 50)
    * @security JWT
    * @return {Array.<UserResponse>} 200 - List of recently charged users.
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getRecentlyChargedUsers(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.list_recently_charged');
@@ -2408,7 +2461,7 @@ export default class UserController extends BaseController {
       take = req.query.take !== undefined ? asNumber(req.query.take) : 50;
       take = Math.min(Math.max(1, Math.trunc(take)), maxPagination());
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -2420,7 +2473,7 @@ export default class UserController extends BaseController {
       }
       res.status(200).json(records);
     } catch (e) {
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('user.list_recently_charged.failed', e);
     }
   }

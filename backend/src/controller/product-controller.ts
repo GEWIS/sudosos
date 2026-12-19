@@ -48,6 +48,7 @@ import { asNumber } from '../helpers/validators';
 import userTokenInOrgan from '../helpers/token-helper';
 import { validateImageUpload } from '../helpers/image-validation';
 import { isFail } from '../helpers/specification-validation';
+import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
@@ -154,7 +155,8 @@ export default class ProductController extends BaseController {
    * @param {integer} take.query - How many products the endpoint should return
    * @param {integer} skip.query - How many products should be skipped (for pagination)
    * @return {PaginatedProductResponse} 200 - All existing products
-   * @return {string} 500 - Internal server error
+   * @return {ProductErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllProducts(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -167,7 +169,7 @@ export default class ProductController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<ProductErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -178,7 +180,7 @@ export default class ProductController extends BaseController {
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('product.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -190,8 +192,9 @@ export default class ProductController extends BaseController {
    * @param {CreateProductRequest} request.body.required - The product which should be created
    * @security JWT
    * @return {ProductResponse} 200 - The created product entity
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {ValidationResponse} 400 - Validation error
+   * @return {ProductErrorResponse} 404 - Product owner not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createProduct(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateProductRequest;
@@ -206,7 +209,7 @@ export default class ProductController extends BaseController {
 
       const revision = await ProductService.createProduct(request);
       if (!revision) {
-        res.status(404).json('Product owner not found.');
+        sendError<ProductErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Product owner not found.');
         return;
       }
       // ProductService is static and cannot join a transaction; see AuditService.logCommitted.
@@ -220,7 +223,7 @@ export default class ProductController extends BaseController {
       res.json(ProductService.revisionToResponse(revision));
     } catch (error) {
       this.logger.error('product.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -233,9 +236,9 @@ export default class ProductController extends BaseController {
    * @param {UpdateProductRequest} request.body.required - The product which should be updated
    * @security JWT
    * @return {ProductResponse} 200 - The created product entity
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Product not found error
-   * @return {string} 500 - Internal server error
+   * @return {ValidationResponse} 400 - Validation error
+   * @return {ProductErrorResponse} 404 - Product not found error
+   * @return {InternalServerErrorResponse} 500 - Could not update product or internal server error
    */
   public async updateProduct(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateProductRequest;
@@ -252,7 +255,7 @@ export default class ProductController extends BaseController {
 
       const product = await Product.findOne({ where: { id: productId } });
       if (!product) {
-        res.status(404).json('Product not found.');
+        sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
       }
 
@@ -262,7 +265,7 @@ export default class ProductController extends BaseController {
       });
       const revision = await ProductService.updateProduct(params);
       if (!revision) {
-        res.status(500).json('Could not update product.');
+        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Could not update product.');
         return;
       }
       // ProductService is static and cannot join a transaction; see AuditService.logCommitted.
@@ -276,7 +279,7 @@ export default class ProductController extends BaseController {
       res.json(ProductService.revisionToResponse(revision));
     } catch (error) {
       this.logger.error('product.update.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -288,8 +291,8 @@ export default class ProductController extends BaseController {
    * @param {integer} id.path.required - The id of the product which should be returned
    * @security JWT
    * @return {ProductResponse} 200 - The requested product entity
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {ProductErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getSingleProduct(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -303,11 +306,11 @@ export default class ProductController extends BaseController {
       if (revisions.length > 0) {
         res.json(ProductService.revisionToResponse(revisions[0]));
       } else {
-        res.status(404).json('Product not found.');
+        sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
       }
     } catch (error) {
       this.logger.error('product.get.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -321,8 +324,9 @@ export default class ProductController extends BaseController {
    * @param {FileRequest} request.body.required - product image - multipart/form-data
    * @security JWT
    * @return 204 - Success
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {ProductErrorResponse} 400 - Validation error
+   * @return {ProductErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateProductImage(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -330,20 +334,20 @@ export default class ProductController extends BaseController {
     this.logger.trace('product.update_image', { id });
 
     if (!req.files || Object.keys(files).length !== 1) {
-      res.status(400).send('No file or too many files were uploaded');
+      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', 'No file or too many files were uploaded.');
       return;
     }
     if (files.file === undefined) {
-      res.status(400).send("No file is uploaded in the 'file' field");
+      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', "No file is uploaded in the 'file' field.");
       return;
     }
     const file = files.file as UploadedFile;
     if (file.data === undefined) {
-      res.status(400).send('File body data is missing from request');
+      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File body data is missing from request.');
       return;
     }
     if (file.name === undefined) {
-      res.status(400).send('File name is missing from request');
+      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File name is missing from request.');
       return;
     }
 
@@ -357,7 +361,7 @@ export default class ProductController extends BaseController {
       if (product) {
         const validation = await validateImageUpload(file, 'product');
         if (isFail(validation)) {
-          res.status(400).json(validation.fail.value);
+          sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', validation.fail.value);
           return;
         }
         await this.fileService.uploadEntityImage(
@@ -365,12 +369,12 @@ export default class ProductController extends BaseController {
         );
         res.status(204).send();
       } else {
-        res.status(404).json('Product not found');
+        sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
       }
     } catch (error) {
       this.logger.error('product.update_image.failed', error);
-      res.status(500).json('Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -382,8 +386,8 @@ export default class ProductController extends BaseController {
    * @param {integer} id.path.required - The id of the product which should be deleted
    * @security JWT
    * @return {string} 204 - Success
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {ProductErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteProduct(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -395,7 +399,7 @@ export default class ProductController extends BaseController {
       const product = await Product.findOne({ where: { id: productId } });
 
       if (product == null) {
-        res.status(404).json('Product not found');
+        sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
       }
 
@@ -413,7 +417,7 @@ export default class ProductController extends BaseController {
       return;
     } catch (error) {
       this.logger.error('product.delete.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

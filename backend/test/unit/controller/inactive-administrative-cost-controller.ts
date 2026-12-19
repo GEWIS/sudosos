@@ -693,7 +693,10 @@ describe('InactiveAdministrativeCostController', async () => {
         .query({ fromDate, toDate });
 
       expect(res.status).to.equal(502);
-      expect(res.body).to.equal('PDF Generator service failed.');
+      expect(res.body).to.deep.equal({
+        code: 'PDF_SERVICE_FAILED',
+        message: 'PDF Generator service failed.',
+      });
     });
 
     it('should return 500 if pdf generation fails with other error', async () => {
@@ -708,7 +711,10 @@ describe('InactiveAdministrativeCostController', async () => {
         .query({ fromDate, toDate });
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
 
     it('should return 403 if not admin', async () => {

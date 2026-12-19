@@ -255,7 +255,10 @@ describe('VatGroupController', () => {
         .send(invalidVatGroupReq);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Invalid VAT group.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_VAT_GROUP',
+        message: 'Invalid VAT group.',
+      });
     });
     it('should return an HTTP 400 if VAT group has empty name', async () => {
       const invalidVatGroupReq = {
@@ -269,7 +272,10 @@ describe('VatGroupController', () => {
         .send(invalidVatGroupReq);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Invalid VAT group.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_VAT_GROUP',
+        message: 'Invalid VAT group.',
+      });
     });
     it('should return an HTTP 400 if property missing', async () => {
       const invalidVatGroupReq: VatGroupRequest = {
@@ -296,7 +302,10 @@ describe('VatGroupController', () => {
         .send(invalidVatGroupReq);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Don\'t already soft delete a new VAT group, that\'s stupid.');
+      expect(res.body).to.deep.equal({
+        code: 'CANNOT_CREATE_DELETED',
+        message: 'Don\'t already soft delete a new VAT group, that\'s stupid.',
+      });
     });
   });
 
@@ -321,7 +330,10 @@ describe('VatGroupController', () => {
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('VAT group not found.');
+      expect(res.body).to.deep.equal({
+        code: 'VAT_GROUP_NOT_FOUND',
+        message: 'VAT group not found.',
+      });
     });
   });
 
@@ -377,7 +389,10 @@ describe('VatGroupController', () => {
         .send(invalidVatGroupReq);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Invalid VAT group.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_VAT_GROUP',
+        message: 'Invalid VAT group.',
+      });
     });
     it('should return HTTP 400 if changing percentage', async () => {
       const { id } = ctx.vatGroups[0];
@@ -401,7 +416,10 @@ describe('VatGroupController', () => {
         } as UpdateVatGroupRequest);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot set "deleted" to true, because the VAT group is still used by one or more products.');
+      expect(res.body).to.deep.equal({
+        code: 'VAT_GROUP_IN_USE',
+        message: 'Cannot set "deleted" to true, because the VAT group is still used by one or more products.',
+      });
     });
     it('should return HTTP 404 if VAT group does not exist with given id', async () => {
       const id = ctx.vatGroups[0].id + 1000;
@@ -412,7 +430,10 @@ describe('VatGroupController', () => {
         .send(ctx.validUpdateVatGroupReq);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('VAT group not found.');
+      expect(res.body).to.deep.equal({
+        code: 'VAT_GROUP_NOT_FOUND',
+        message: 'VAT group not found.',
+      });
     });
   });
 
@@ -444,7 +465,10 @@ describe('VatGroupController', () => {
         .query({ period });
 
       expect(res.status).to.equal(400);
-      expect(res.text).to.equal('Missing year or period.');
+      expect(res.body).to.deep.equal({
+        code: 'MISSING_PARAMETER',
+        message: 'Missing year or period.',
+      });
     });
     it('should return HTTP 400 if period is missing', async () => {
       const year = 2021;
@@ -455,7 +479,10 @@ describe('VatGroupController', () => {
         .query({ year });
 
       expect(res.status).to.equal(400);
-      expect(res.text).to.equal('Missing year or period.');
+      expect(res.body).to.deep.equal({
+        code: 'MISSING_PARAMETER',
+        message: 'Missing year or period.',
+      });
     });
     it('should return HTTP 400 is year has an invalid value', async () => {
       const year = 'Yeeeaaahhooo';
@@ -467,7 +494,10 @@ describe('VatGroupController', () => {
         .query({ year, period });
 
       expect(res.status).to.equal(400);
-      expect(res.text).to.equal('"Input \'Yeeeaaahhooo\' is not a number."');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_FILTER',
+        message: 'Input \'Yeeeaaahhooo\' is not a number.',
+      });
     });
     it('should return HTTP 400 is period has an invalid value', async () => {
       const year = 2021;
@@ -479,7 +509,10 @@ describe('VatGroupController', () => {
         .query({ year, period });
 
       expect(res.status).to.equal(400);
-      expect(res.text).to.equal('"Input \'Yeeeaaahhooo\' is not a valid VatDeclarationPeriod."');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_FILTER',
+        message: 'Input \'Yeeeaaahhooo\' is not a valid VatDeclarationPeriod.',
+      });
     });
     it('should return HTTP 403 for a regular user without Transaction.get.all', async () => {
       const regularUser = ctx.users.find((u) => u.type === UserType.MEMBER);
