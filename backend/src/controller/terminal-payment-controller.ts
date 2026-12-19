@@ -193,7 +193,7 @@ export default class TerminalPaymentController extends BaseController {
    * @return {string} 400 - Validation failure
    * @return {string} 404 - Terminal Payment or terminal not found
    * @return {string} 422 - Terminal unavailable
-   * @return {string} 422 - TerminalPayment already paid
+   * @return {string} 422 - TerminalPayment already paid or cancelled
    * @return {string} 500 - Internal server error
    */
   public async startTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
@@ -225,7 +225,7 @@ export default class TerminalPaymentController extends BaseController {
       // Restarting a processing terminal payment is OK, as it can be used to
       // force-restart a terminal payment, for example when you reboot the
       // terminal reader and payment is not yet done. SudoSOS does not get
-      // events like these.
+      // events like these. A declined payment is restarted the same way.
 
       const terminal = await new StripeService().getSingleTerminal(request.stripeTerminalId);
       if (!terminal) {
@@ -251,14 +251,14 @@ export default class TerminalPaymentController extends BaseController {
 
   /**
   * DELETE /terminal-payments/{id}
-  * @summary Cancel a Terminal Payment that is created/processing
+  * @summary Cancel a Terminal Payment that is created/processing/declined
   * @operationId cancelTerminalPayment
   * @tags terminalPayments - Operations of the Terminal Payment Controller
   * @security JWT
   * @param {integer} id.path.required - The ID of the terminal payment
   * @return {TerminalPaymentResponse} 200 - Terminal Payment
   * @return {string} 404 - TerminalPayment not found
-  * @return {string} 422 - TerminalPayment not created/processing
+  * @return {string} 422 - TerminalPayment not created/processing/declined
   * @return {string} 500 - Internal server error
    */
   public async cancelTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
@@ -276,7 +276,7 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      if (terminalPayment.getState() !== TerminalPaymentState.CREATED && terminalPayment.getState() !== TerminalPaymentState.PROCESSING) {
+      if (!terminalPayment.isOpen()) {
         res.status(422).send(`Terminal Payment cannot be cancelled, because it has state "${terminalPayment.getState()}"`);
         return;
       }

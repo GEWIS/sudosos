@@ -8,13 +8,15 @@ import { posApiService } from '@/services/ApiService';
  * Mirror of the backend's TerminalPaymentState. The generated client types
  * `state` as a bare string, so the union lives here.
  */
-export type TerminalPaymentState = 'created' | 'processing' | 'paid' | 'cancelled' | 'failed';
+export type TerminalPaymentState = 'created' | 'processing' | 'declined' | 'paid' | 'cancelled';
 
 /**
  * What the cashier is currently looking at: `preparing` while we resolve the
  * reader and register the payment, `waiting` once the reader is asking for a
  * card and we're polling for the result, then `paid` or `cancelled` once
- * Stripe or the cashier settles it, or `declined` when the card is refused.
+ * Stripe or the cashier settles it. `declined` when the card is refused: the
+ * payment is still open, so the cashier sends it to the reader again or
+ * cancels it.
  */
 export type TerminalPaymentPhase = 'idle' | 'preparing' | 'waiting' | 'paid' | 'cancelled' | 'declined' | 'error';
 
@@ -46,7 +48,6 @@ const roomFor = (id: number): string => `terminal_payment:${id}:updates`;
 const SETTLED_PHASE: Partial<Record<string, TerminalPaymentPhase>> = {
   paid: 'paid',
   cancelled: 'cancelled',
-  failed: 'declined',
 };
 
 const statusOf = (error: unknown): number | undefined =>
@@ -103,6 +104,14 @@ export const useTerminalPaymentStore = defineStore('terminalPayment', {
     /** True while the reader is busy and the cashier can only wait or cancel. */
     isWaiting(): boolean {
       return this.phase === 'waiting';
+    },
+    /**
+     * True while the payment is still open in the backend, so its updates are
+     * followed. A declined payment can still be paid: by a retry, or because
+     * Stripe settles the declined attempt after all.
+     */
+    isFollowing(): boolean {
+      return this.phase === 'waiting' || this.phase === 'declined';
     },
   },
   actions: {
@@ -170,6 +179,7 @@ export const useTerminalPaymentStore = defineStore('terminalPayment', {
         // Nothing is on the reader, so drop the payment rather than leaving it
         // dangling and holding a Stripe payment intent open.
         await this.cancelPayment().catch(() => undefined);
+        this.stopListening();
         this.phase = 'error';
         this.errorMessage = 'The payment terminal did not accept the payment. Please try again.';
         throw error;
@@ -180,15 +190,80 @@ export const useTerminalPaymentStore = defineStore('terminalPayment', {
     },
 
     /**
+     * Send a declined payment to the reader again. The backend keeps the same
+     * payment and Stripe payment intent, so the cart does not have to be
+     * rebuilt. The subscription from the first attempt is still active.
+     *
+     * Keeps the phase at `declined` while the request runs (the button shows a
+     * spinner), so a failed retry never bounces the phase or triggers a false
+     * decline toast, and a concurrent settlement cannot be overwritten.
+     */
+    async retryPayment(): Promise<void> {
+      const payment = this.payment;
+      if (this.phase !== 'declined' || !payment) return;
+      this.errorMessage = null;
+
+      const isStillDeclined = () => this.phase === 'declined' && this.payment?.id === payment.id;
+
+      let terminal: StripePaymentTerminalResponse;
+      try {
+        terminal = await this.resolveTerminal();
+      } catch (error) {
+        if (isStillDeclined()) {
+          this.errorMessage = describeTerminalLookupFailure(error);
+        }
+        throw error;
+      }
+
+      if (!isStillDeclined()) return;
+
+      try {
+        await posApiService.terminalPayments.startTerminalPayment({
+          id: payment.id,
+          processTerminalPaymentRequest: { stripeTerminalId: terminal.id },
+        });
+      } catch (error) {
+        await this.reconcile();
+        if (isStillDeclined()) {
+          this.errorMessage = 'The payment terminal did not accept the payment. Please try again.';
+        }
+        throw error;
+      }
+
+      if (isStillDeclined() && this.payment?.version === payment.version) {
+        this.phase = 'waiting';
+      }
+
+      await this.reconcile();
+    },
+
+    /**
      * Apply a state the backend reported for the active payment.
      *
-     * Ignores updates for any other payment, and anything arriving once we have
-     * stopped waiting, so a late push cannot resurrect a closed dialog.
+     * Ignores updates for any other payment, strictly older versions (e.g. an
+     * in-flight reconcile overtaken by a newer push), and anything arriving
+     * once we have stopped following it, so a late push cannot resurrect a
+     * closed dialog.
      */
     applyUpdate(payment: TerminalPaymentResponse): void {
-      if (this.phase !== 'waiting' || payment.id !== this.payment?.id) return;
+      const current = this.payment;
+      if (!this.isFollowing || !current || payment.id !== current.id) return;
+      if (payment.version !== undefined && current.version !== undefined && payment.version < current.version) {
+        return;
+      }
 
       this.payment = payment;
+      if (payment.state === 'processing') {
+        this.phase = 'waiting';
+        return;
+      }
+
+      // Keep listening: the declined payment can still be paid or cancelled.
+      if (payment.state === 'declined') {
+        this.phase = 'declined';
+        return;
+      }
+
       const settledPhase = SETTLED_PHASE[payment.state];
       if (settledPhase) {
         this.phase = settledPhase;
@@ -249,7 +324,7 @@ export const useTerminalPaymentStore = defineStore('terminalPayment', {
      * subscribing and reconnecting.
      */
     async reconcile(): Promise<void> {
-      if (this.phase !== 'waiting' || !this.payment) return;
+      if (!this.isFollowing || !this.payment) return;
 
       try {
         const payment = await posApiService.terminalPayments
@@ -257,7 +332,7 @@ export const useTerminalPaymentStore = defineStore('terminalPayment', {
           .then((res) => res.data);
         this.applyUpdate(payment);
       } catch (error) {
-        if (this.phase !== 'waiting') return;
+        if (!this.isFollowing) return;
 
         // Once Stripe cancels a payment the backend detaches its temporary
         // transaction, which can drop our POS token out of the `own` relation
@@ -276,15 +351,33 @@ export const useTerminalPaymentStore = defineStore('terminalPayment', {
     /**
      * Cancel the in-flight payment, both on the reader and in SudoSOS. Safe to
      * call when there is nothing to cancel.
+     *
+     * Keeps listening until the cancellation is confirmed, so a failed cancel
+     * never strands the dialog without updates. If the cancel fails because the
+     * payment settled some other way in the meantime (e.g. a late `paid` or
+     * Stripe-side cancellation), reconciles and returns without throwing.
      */
     async cancelPayment(): Promise<void> {
-      this.stopListening();
       const payment = this.payment;
-      if (!payment) return;
+      if (!payment) {
+        this.stopListening();
+        return;
+      }
 
-      const response = await posApiService.terminalPayments.cancelTerminalPayment({ id: payment.id });
-      this.payment = response.data;
-      this.phase = 'cancelled';
+      let response;
+      try {
+        response = await posApiService.terminalPayments.cancelTerminalPayment({ id: payment.id });
+      } catch (error) {
+        await this.reconcile();
+        if (!this.isFollowing || this.payment?.id !== payment.id) return;
+        throw error;
+      }
+
+      if (this.payment?.id === payment.id) {
+        this.payment = response.data;
+        this.phase = 'cancelled';
+        this.stopListening();
+      }
     },
 
     reset(): void {
