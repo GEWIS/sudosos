@@ -23,22 +23,27 @@
  * on their account. Positive means SudoSOS owes them; negative means they owe SudoSOS and
  * need to top up.
  *
- * ### Computed, not authoritative
+ * ### Computed, not stored
  * The source of truth is {@link transactions!Transaction | Transaction} and
- * {@link transfers!Transfer | Transfer} history. The `Balance` table is a cache, so reading
- * one user's balance does not have to re-sum every
- * {@link transactions/sub-transactions!SubTransactionRow | SubTransactionRow} since their
- * first deposit.
+ * {@link transfers!Transfer | Transfer} history. {@link BalanceService.getBalances | getBalances}
+ * computes every balance from it, at any moment in time.
  *
- * ### Cache structure
- * Each row stores the cached `amount` plus a `lastTransactionId` / `lastTransferId` cursor.
- * {@link BalanceService.getBalances | getBalances} returns `cachedAmount + delta`, where the
- * delta sums every sub-transaction row and transfer that happened *after* the cursor. If the
- * cache is out of date the read still returns the correct value; it just costs more SQL.
+ * ### Balance periods
+ * So that a read does not have to sum the whole history, `balance_period` holds each user's net
+ * change per closed day and per closed month. A balance at time T is the sum of
+ * - the months before T's month,
+ * - the days of T's month before T's day,
+ * - the ledger from the start of T's day up to and including T.
  *
- * {@link BalanceService.updateBalances | updateBalances} writes a fresh total back to the
- * cache. {@link BalanceService.clearBalanceCache | clearBalanceCache} drops cache rows --
- * useful after bulk-rewriting history.
+ * {@link BalancePeriodState} records up to when days are closed and which rows have been summed.
+ * Later days, and backdated rows that arrived since, are read from the ledger. A read is
+ * therefore always exact, and it never writes. The nightly
+ * {@link BalanceService.updateBalances | updateBalances} closes days to keep reads fast.
+ *
+ * ### Changing or deleting history
+ * A changed or deleted transaction or transfer cannot be detected on read. The service that does
+ * it must call {@link BalanceService.clearBalanceCache | clearBalanceCache} with the users and
+ * the `createdAt` of the event, which rebuilds that day and month.
  *
  * ### What moves a balance
  * Sub-transaction rows debit the
@@ -73,51 +78,32 @@
  */
 
 import {
-  Column,
-  Entity,
-  JoinColumn,
-  ManyToOne,
-  PrimaryColumn,
+  BaseEntity, Column, Entity, Index, PrimaryColumn,
 } from 'typeorm';
-import { Dinero } from 'dinero.js';
-import User from '../user/user';
-import Transaction from './transaction';
-import Transfer from './transfer';
-import DineroTransformer from '../transformer/dinero-transformer';
-import BaseEntityWithoutId from '../base-entity-without-id';
 
 /**
- * TypeORM entity for the `balance` table. This is a cache row -- the authoritative balance is
- * recomputed from {@link Transaction} and {@link Transfer} history. `lastTransaction` and
- * `lastTransfer` mark the cursor up to which `amount` is accurate; anything newer is summed
- * on read by `BalanceService`.
- * @typedef {BaseEntityWithoutId} Balance
- * @property {User.model} user.required - The account which has this balance
- * @property {Dinero.model} amount.required - The amount of balance a user has.
- * @property {Transaction.model} lastTransaction - The last transaction of this
- * user, used to calculate this balance
- * @property {Transfer.model} lastTransfer - The last transfer of this user,
- * used to calculate this balance
+ * One user's net balance change over one closed day or month, in cents. A transaction row counts
+ * at the `createdAt` of its transaction. The index covers the read of all users.
  */
 @Entity()
-export default class Balance extends BaseEntityWithoutId {
+@Index('IDX_balance_period_grain_periodStart', ['grain', 'periodStart', 'userId', 'net', 'lastTransactionId', 'lastTransferId'])
+export default class BalancePeriod extends BaseEntity {
   @PrimaryColumn({ type: 'integer' })
-  public readonly userId: number;
+  public userId: number;
 
-  @ManyToOne(() => User, { nullable: false })
-  @JoinColumn({ name: 'userId' })
-  public readonly user: User;
+  /** `M` for a month, `D` for a day. */
+  @PrimaryColumn({ type: 'varchar', length: 1 })
+  public grain: string;
 
-  @Column({
-    type: 'integer',
-    transformer: DineroTransformer.Instance,
-  })
-  public readonly amount: Dinero;
+  @PrimaryColumn({ type: 'datetime' })
+  public periodStart: Date;
 
-  @ManyToOne(() => Transaction, { nullable: true, onDelete: 'CASCADE' })
-  @JoinColumn()
-  public readonly lastTransaction?: Transaction;
+  @Column({ type: 'bigint' })
+  public net: string;
 
-  @ManyToOne(() => Transfer, { nullable: true, onDelete: 'CASCADE' })
-  public readonly lastTransfer?: Transfer;
+  @Column({ type: 'integer', nullable: true })
+  public lastTransactionId: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  public lastTransferId: number | null;
 }

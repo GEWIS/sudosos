@@ -60,17 +60,20 @@ In day-to-day language we usually call:
 
 If you need to move money without a product row, you will almost always end up in the transfer model.
 
-## Balance (cached snapshot)
+## Balance (computed from the ledger)
 
-SudoSOS stores a `Balance` record per user in the `balance` table. It is a **cache** derived from:
+A user's balance is not stored. `BalanceService` computes it from:
 - transaction rows (purchases and sales)
 - transfers (topups/payout money movement)
 
-The cache is updated by the backend (see `BalanceService.updateBalances`). The audit trail lives in the event tables (`transaction`, `sub_transaction_row`, `transfer`), and the balance is the fast “current total” view.
+The `balance_period` table keeps this fast. It holds each user's net change per closed day and per closed month. A read adds the open day, and backdated rows that arrived since the last nightly update, from the event tables (`transaction`, `sub_transaction_row`, `transfer`). Reads are always exact and never write.
+
+Changes to existing events cannot be detected on read. The service that makes the change must call `BalanceService.clearBalanceCache(userIds, createdAt)`, which rebuilds that day and month.
 
 Practical implications:
 - do not add a “balance” column to `User`
-- money-changing features must update the event tables correctly; the balance cache follows from that
+- money-changing features must update the event tables correctly; balances follow from that
+- a feature that hard-deletes or edits a transaction or transfer must call `clearBalanceCache` with the event's `createdAt`
 
 ## Revisions (historical truth)
 

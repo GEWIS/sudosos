@@ -28,7 +28,6 @@ import Swagger from '../../../src/start/swagger';
 import BalanceService, { BalanceOrderColumn } from '../../../src/service/balance-service';
 import User, { UserType } from '../../../src/entity/user/user';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
-import Balance from '../../../src/entity/transactions/balance';
 import { UserFactory } from '../../helpers/user-factory';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import SubTransaction from '../../../src/entity/transactions/sub-transaction';
@@ -436,56 +435,31 @@ describe('BalanceService', (): void => {
   });
 
   describe('updateBalances', async () => {
-    it('should be able to get balance without cache being created', async () => {
-      await new BalanceService().clearBalanceCache();
-      await Promise.all(ctx.users.map(
-        async (user) => {
-          const cachedBalance = await Balance.findOne({ where: { userId: user.id } });
-          expect(cachedBalance).to.be.null;
-          const balance = await new BalanceService().getBalance(user.id);
-          expect(balance).to.not.be.NaN;
-        },
-      ));
-    });
-    it('should have equal balances when cache is created', async () => {
-      await new BalanceService().updateBalances({});
+    it('should be able to get balance without balance periods being built', async () => {
+      await ctx.connection.query('DELETE FROM balance_period');
+      await ctx.connection.query('DELETE FROM balance_period_state');
       for (let i = 0; i < ctx.users.length; i += 1) {
         const user = ctx.users[i];
         const actualBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers);
-
-        // eslint-disable-next-line no-await-in-loop
-        const cachedBalance = await Balance.findOne({ where: { userId: user.id }, relations: {
-          user: true,
-          lastTransaction: true,
-          lastTransfer: true,
-        } });
-        expect(cachedBalance).to.not.be.undefined;
         // eslint-disable-next-line no-await-in-loop
         const balance = await new BalanceService().getBalance(user.id);
-
-        if (cachedBalance.lastTransaction) {
-          expect(cachedBalance.lastTransaction.id).to.equal(actualBalance.lastTransaction.id);
-        } else {
-          expect(actualBalance.lastTransaction).to.be.undefined;
-        }
-        if (cachedBalance.lastTransfer) {
-          expect(cachedBalance.lastTransfer.id).to.equal(actualBalance.lastTransfer.id);
-        } else {
-          expect(actualBalance.lastTransfer).to.be.undefined;
-        }
-
-        expect(actualBalance.amount.getAmount()).to.equal(balance.amount.amount);
-        expect(cachedBalance.amount.getAmount()).to.equal(balance.amount.amount);
+        expect(balance.amount.amount).to.equal(actualBalance.amount.getAmount());
+      }
+    });
+    it('should have equal balances when periods are updated', async () => {
+      await new BalanceService().updateBalances({});
+      const [period] = await ctx.connection.query('SELECT COUNT(*) AS c FROM balance_period');
+      expect(Number(period.c)).to.be.greaterThan(0);
+      for (let i = 0; i < ctx.users.length; i += 1) {
+        const user = ctx.users[i];
+        const actualBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers);
+        // eslint-disable-next-line no-await-in-loop
+        const balance = await new BalanceService().getBalance(user.id);
+        expect(balance.amount.amount).to.equal(actualBalance.amount.getAmount());
       }
     });
     it('should be able to clear balance for specific users', async () => {
       await new BalanceService().clearBalanceCache([ctx.users[0].id, ctx.users[1].id]);
-
-      let cachedBalance = await Balance.findOne({ where: { userId: ctx.users[0].id } });
-      expect(cachedBalance).to.be.null;
-
-      cachedBalance = await Balance.findOne({ where: { userId: ctx.users[1].id } });
-      expect(cachedBalance).to.be.null;
 
       const actualBalance = calculateBalance(ctx.users[0], ctx.transactions, ctx.subTransactions, ctx.transfers);
       const balance = await new BalanceService().getBalance(ctx.users[0].id);
@@ -495,14 +469,8 @@ describe('BalanceService', (): void => {
       const balance2 = await new BalanceService().getBalance(ctx.users[1].id);
       expect(balance2.amount.amount).to.equal(actualBalance2.amount.getAmount());
     });
-    it('should be able to cache the balance of certain users', async () => {
+    it('should be able to rebuild the balance of certain users', async () => {
       await new BalanceService().updateBalances({ ids: [ctx.users[0].id, ctx.users[1].id] });
-
-      let cachedBalance = await Balance.findOne({ where: { userId: ctx.users[0].id } });
-      expect(cachedBalance).to.not.be.undefined;
-
-      cachedBalance = await Balance.findOne({ where: { userId: ctx.users[1].id } });
-      expect(cachedBalance).to.not.be.undefined;
 
       const actualBalance = calculateBalance(ctx.users[0], ctx.transactions, ctx.subTransactions, ctx.transfers);
       const balance = await new BalanceService().getBalance(ctx.users[0].id);
@@ -513,21 +481,10 @@ describe('BalanceService', (): void => {
       expect(balance2.amount.amount).to.equal(actualBalance2.amount.getAmount());
     });
     it('should be able to alter balance after adding transaction', async () => {
-      // Sanity action to make sure we always start in a completely cached state
       await new BalanceService().updateBalances({});
 
       const user = ctx.users[0];
       const oldBalance = await new BalanceService().getBalance(user.id);
-      const oldBalanceCache = await Balance.findOne({
-        where: { userId: user.id },
-        relations: {
-          user: true,
-          lastTransaction: true,
-          lastTransfer: true,
-        },
-      });
-      // Sanity check
-      expect(oldBalanceCache).to.not.be.undefined;
 
       const { transaction, amount } = await addTransaction(user, ctx.pointOfSaleRevisions, false);
       // Sanity check
@@ -535,34 +492,14 @@ describe('BalanceService', (): void => {
       expect(dbTransaction).to.not.be.undefined;
 
       const newBalance = await new BalanceService().getBalance(user.id);
-      let newBalanceCache = await Balance.findOne({
-        where: { userId: user.id },
-        relations: {
-          user: true,
-          lastTransaction: true,
-          lastTransfer: true,
-        },
-      });
-
       expect(newBalance.id).to.equal(user.id);
       expect(newBalance.amount.amount).to.equal(oldBalance.amount.amount - amount.amount);
-      expect(newBalance.amount.amount).to
-        .equal(oldBalanceCache!.amount.getAmount() - amount.amount);
-      expect(newBalanceCache!.amount.getAmount()).to.equal(oldBalanceCache!.amount.getAmount());
-      expect(newBalanceCache!.lastTransaction.id).to.equal(oldBalanceCache!.lastTransaction.id);
+      expect(newBalance.lastTransactionId).to.equal(transaction.id);
 
       await new BalanceService().updateBalances({});
-      newBalanceCache = await Balance.findOne({
-        where: { userId: user.id },
-        relations: {
-          user: true,
-          lastTransaction: true,
-          lastTransfer: true,
-        },
-      });
-      expect(newBalanceCache.lastTransaction.id).to.equal(transaction.id);
-      expect(newBalanceCache.amount.getAmount()).to.equal(newBalance.amount.amount);
-      expect(newBalanceCache.amount.getAmount()).to.not.equal(oldBalanceCache.amount.getAmount());
+      const updatedBalance = await new BalanceService().getBalance(user.id);
+      expect(updatedBalance.amount.amount).to.equal(newBalance.amount.amount);
+      expect(updatedBalance.lastTransactionId).to.equal(transaction.id);
     });
   });
 
@@ -637,14 +574,9 @@ describe('BalanceService', (): void => {
     it('should return correct balance for new user with two outgoing transactions and balance cache', async () => {
       const newUser = await (await UserFactory()).get();
       const {
-        transaction, amount,
+        amount,
       } = await addTransaction(newUser, ctx.pointOfSaleRevisions, false, new Date(new Date().getTime() - 5000));
-      await Balance.save([{
-        userId: newUser.id,
-        user: newUser,
-        lastTransaction: transaction,
-        amount: DineroTransformer.Instance.from(-amount.amount),
-      } as any]);
+      await new BalanceService().updateBalances({});
       const transaction2 = await addTransaction(newUser, ctx.pointOfSaleRevisions, false);
 
       const balance = await new BalanceService().getBalance(newUser.id);
@@ -656,15 +588,9 @@ describe('BalanceService', (): void => {
     it('should return correct balance for new user with two incoming transactions and balance cache', async () => {
       const newUser = await (await UserFactory()).get();
       const {
-        transaction, amount,
+        amount,
       } = await addTransaction(newUser, ctx.pointOfSaleRevisions, true, new Date(new Date().getTime() - 5000));
-      await Balance.save([{
-        userId: newUser.id,
-        user: newUser,
-        lastTransaction: transaction,
-        lastTransfer: undefined,
-        amount: DineroTransformer.Instance.from(amount.amount),
-      } as any]);
+      await new BalanceService().updateBalances({});
       const transaction2 = await addTransaction(newUser, ctx.pointOfSaleRevisions, true);
 
       const balance = await new BalanceService().getBalance(newUser.id);
@@ -676,14 +602,9 @@ describe('BalanceService', (): void => {
     it('should correctly return balance for new user with two outgoing transfers with balance cache', async () => {
       const newUser = await (await UserFactory()).get();
       const {
-        transfer, amount,
+        amount,
       } = await addTransfer(newUser, ctx.users, false, new Date(new Date().getTime() - 5000));
-      await Balance.save([{
-        userId: newUser.id,
-        user: newUser,
-        lastTransfer: transfer,
-        amount: DineroTransformer.Instance.from(-amount.amount),
-      } as any]);
+      await new BalanceService().updateBalances({});
       const transfer2 = await addTransfer(newUser, ctx.users, false);
 
       const balance = await new BalanceService().getBalance(newUser.id);
@@ -695,14 +616,9 @@ describe('BalanceService', (): void => {
     it('should correctly return balance for new user with single incoming transfer', async () => {
       const newUser = await (await UserFactory()).get();
       const {
-        transfer, amount,
+        amount,
       } = await addTransfer(newUser, ctx.users, true, new Date(new Date().getTime() - 5000));
-      await Balance.save([{
-        userId: newUser.id,
-        user: newUser,
-        lastTransfer: transfer,
-        amount: DineroTransformer.Instance.from(amount.amount),
-      } as any]);
+      await new BalanceService().updateBalances({});
       const transfer2 = await addTransfer(newUser, ctx.users, true);
 
       const balance = await new BalanceService().getBalance(newUser.id);
@@ -725,24 +641,7 @@ describe('BalanceService', (): void => {
       const newUser = await (await UserFactory()).get();
       const transaction = await addTransaction(newUser, ctx.pointOfSaleRevisions, false);
       const transfer = await addTransfer(newUser, ctx.users, false);
-      await Balance.save([{
-        userId: newUser.id,
-        user: newUser,
-        lastTransaction: transaction.transaction,
-        lastTransfer: transfer.transfer,
-        amount: DineroTransformer.Instance
-          .from(-transaction.amount.amount - transfer.amount.amount),
-      } as any]);
-      const oldBalanceCache = await Balance.findOne({
-        where: { userId: newUser.id },
-        relations: {
-          user: true,
-          lastTransaction: true,
-          lastTransfer: true,
-        },
-      });
-      expect(oldBalanceCache).to.not.be.undefined;
-      expect(oldBalanceCache.lastTransaction).to.not.be.undefined;
+      await new BalanceService().updateBalances({});
 
       // It should not use the transactions already in the database
       await SubTransactionRow.delete(Array.prototype.concat(
@@ -753,15 +652,6 @@ describe('BalanceService', (): void => {
       await SubTransaction.delete(transaction.transaction.subTransactions.map((sub) => sub.id));
       await Transaction.delete(transaction.transaction.id);
 
-      const removedBalanceCache = await Balance.findOne({
-        where: { userId: newUser.id },
-        relations: {
-          user: true,
-          lastTransaction: true,
-          lastTransfer: true,
-        },
-      });
-      expect(removedBalanceCache).to.be.null;
       expect(await Transaction.findOne({ where: { id: transaction.transaction.id } }))
         .to.be.null;
       expect(await Transfer.findOne({ where: { id: transfer.transfer.id } }))
@@ -820,12 +710,7 @@ describe('BalanceService', (): void => {
       const {
         transaction, amount,
       } = await addTransaction(newUser, ctx.pointOfSaleRevisions, false, new Date(new Date().getTime() - 5000));
-      await Balance.save([{
-        userId: newUser.id,
-        user: newUser,
-        lastTransaction: transaction,
-        amount: DineroTransformer.Instance.from(-amount.amount),
-      } as any]);
+      await new BalanceService().updateBalances({});
 
       const balance = await new BalanceService().getBalance(newUser.id);
       expect(balance.amount.amount).to.equal(-amount.amount);
@@ -948,8 +833,8 @@ describe('BalanceService', (): void => {
       const balance = await balanceService.getBalance(user.id);
       expect(balance.amount.amount).to.equal(1500);
     } finally {
-      await balanceService.clearBalanceCache(user.id);
       await Transfer.delete([first.id, second.id]);
+      await balanceService.clearBalanceCache([user.id, other.id], sameTime);
     }
   });
 });

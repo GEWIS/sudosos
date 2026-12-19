@@ -469,23 +469,16 @@ export default class TransferService extends WithManager {
   }
 
   /**
-   * Invalidates the balance cache of both sides of a transfer.
+   * Rebuilds the balances of both sides of a transfer that was changed or deleted.
    * @param transfer - the transfer whose users to invalidate.
    * @param manager - the manager to clear the cache with, so that a caller running in a
    * database transaction does not wait on its own locks from a second connection.
    */
   public static async invalidateBalanceCaches(transfer: Transfer, manager?: EntityManager): Promise<void> {
-    // both the from and to users' balances are affected by a transfer
-    const userIds: number[] = [];
-    if (transfer.from?.id !== undefined) {
-      userIds.push(transfer.from.id);
-    }
-    if (transfer.to?.id !== undefined) {
-      userIds.push(transfer.to.id);
-    }
-
+    const userIds = [transfer.from?.id ?? transfer.fromId, transfer.to?.id ?? transfer.toId]
+      .filter((id) => id != null);
     if (userIds.length > 0) {
-      await new BalanceService(manager).clearBalanceCache(userIds);
+      await new BalanceService(manager).clearBalanceCache(userIds, transfer.createdAt);
     }
   }
 }
