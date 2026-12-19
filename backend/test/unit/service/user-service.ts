@@ -22,8 +22,12 @@ import sinon from 'sinon';
 import { DataSource, QueryFailedError } from 'typeorm';
 import Dinero from 'dinero.js';
 import UserService, {
-  AcceptTosResult, FinancialMutationKind, parseGetUsersFilters, parseGetFinancialMutationsFilters, asUserResponse,
+  AcceptTosResult, FinancialMutationKind, FinancialMutationsFilterParams, parseGetUsersFilters,
+  parseGetFinancialMutationsFilters, asUserResponse,
 } from '../../../src/service/user-service';
+import {
+  decodeFinancialMutationCursor, encodeFinancialMutationCursor, UnknownFinancialMutationCursorError,
+} from '../../../src/helpers/financial-mutation-cursor';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
@@ -1301,6 +1305,169 @@ describe('UserService', async (): Promise<void> => {
         expect(transactionPage._pagination.count).to.equal(allTransactions._pagination.count);
         expect(transactionPage.records.map((r) => r.mutation.id))
           .to.deep.equal(allTransactions.records.slice(2, 5).map((r) => r.mutation.id));
+      });
+    });
+
+    describe('cursor pagination', () => {
+      const key = (r: { type: string, mutation: { id: number } }) => `${r.type}:${r.mutation.id}`;
+
+      const walk = async (user: User, take: number, filters: FinancialMutationsFilterParams = {}) => {
+        const keys: string[] = [];
+        let cursor: string | null = null;
+        do {
+          const after = cursor === null ? undefined : decodeFinancialMutationCursor(cursor);
+          const page = await UserService.getUserFinancialMutations(user, filters, { take, skip: 0 }, after);
+          expect(page.records.length).to.be.at.most(take);
+          keys.push(...page.records.map(key));
+          cursor = page._pagination.nextCursor;
+          expect(keys.length).to.be.at.most(10000);
+        } while (cursor !== null);
+        return keys;
+      };
+
+      const setCreatedAt = async (entity: typeof Transfer | typeof Transaction, id: number, createdAt: string) => {
+        const { manager } = Transfer.getRepository();
+        const { driver } = manager.connection;
+        const table = driver.escape(manager.connection.getMetadata(entity).tableName);
+        await manager.query(
+          `UPDATE ${table} SET ${driver.escape('createdAt')} = ? WHERE ${driver.escape('id')} = ?`,
+          [createdAt, id],
+        );
+      };
+
+      it.each([
+        { filters: {} },
+        { filters: { kind: ['transfer'] } },
+        { filters: { kind: ['transaction', TransferCategory.MANUAL_CREATION] } },
+      ] as { filters: FinancialMutationsFilterParams }[])('should return every mutation once when following cursors ($filters)', async ({ filters }) => {
+        const user = ctx.users[0];
+        const all = await UserService.getUserFinancialMutations(user, filters, { take: 1000, skip: 0 });
+        expect(all.records.length).to.be.greaterThan(1);
+
+        for (let take = 1; take <= 5; take += 1) {
+          expect(await walk(user, take, filters)).to.deep.equal(all.records.map(key));
+        }
+      });
+
+      it('should only return a next cursor when more mutations follow', async () => {
+        const user = ctx.users[0];
+        const { count } = (await UserService.getUserFinancialMutations(user, {}, { take: 0, skip: 0 }))._pagination;
+
+        const lastPage = await UserService.getUserFinancialMutations(user, {}, { take: count, skip: 0 });
+        expect(lastPage._pagination.nextCursor).to.be.null;
+
+        const page = await UserService.getUserFinancialMutations(user, {}, { take: count - 1, skip: 0 });
+        const last = page.records[count - 2];
+        expect(page._pagination.nextCursor)
+          .to.equal(encodeFinancialMutationCursor({ type: last.type, id: last.mutation.id }));
+
+        const rest = await UserService.getUserFinancialMutations(
+          user, {}, { take: 10, skip: 0 }, decodeFinancialMutationCursor(page._pagination.nextCursor),
+        );
+        expect(rest.records).to.have.lengthOf(1);
+        expect(rest._pagination.count).to.equal(count);
+        expect(rest._pagination.nextCursor).to.be.null;
+      });
+
+      it('should not shift the next page when a mutation is inserted', async () => {
+        const user = ctx.users[0];
+        const before = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+        const first = await UserService.getUserFinancialMutations(user, {}, { take: 3, skip: 0 });
+
+        const inserted = await Transfer.save(Object.assign(new Transfer(), {
+          fromId: null, toId: user.id, amountInclVat: DineroTransformer.Instance.from(100), description: 'cursor test',
+        }));
+        try {
+          const next = await UserService.getUserFinancialMutations(
+            user, {}, { take: 3, skip: 0 }, decodeFinancialMutationCursor(first._pagination.nextCursor),
+          );
+          expect(next.records.map(key)).to.deep.equal(before.records.slice(3, 6).map(key));
+          expect(next._pagination.count).to.equal(before._pagination.count + 1);
+        } finally {
+          await Transfer.delete(inserted.id);
+        }
+      });
+
+      it('should order mutations created within the same millisecond by their full precision', async () => {
+        const user = await User.save(Object.assign(new User(), {
+          firstName: 'Cursor', lastName: 'Precision', type: UserType.MEMBER, active: true,
+        } as User));
+        const amount = DineroTransformer.Instance.from(100);
+        const newTransfer = () => Transfer.save(Object.assign(new Transfer(), {
+          fromId: null, toId: user.id, amountInclVat: amount, description: 'precision test',
+        }));
+        const latest = await newTransfer();
+        const oldest = await newTransfer();
+        const middle = await Transaction.save(Object.assign(new Transaction(), {
+          from: user, createdBy: user, pointOfSale: ctx.transactions[0].pointOfSale, subTransactions: [],
+        }));
+        // Same millisecond, so a JavaScript Date cannot tell these apart.
+        await setCreatedAt(Transfer, latest.id, '2020-01-01 00:00:00.123800');
+        await setCreatedAt(Transaction, middle.id, '2020-01-01 00:00:00.123600');
+        await setCreatedAt(Transfer, oldest.id, '2020-01-01 00:00:00.123400');
+        const expected = [`transfer:${latest.id}`, `transaction:${middle.id}`, `transfer:${oldest.id}`];
+
+        const all = await UserService.getUserFinancialMutations(user, {}, { take: 10, skip: 0 });
+        expect(all.records.map(key)).to.deep.equal(expected);
+        expect(await walk(user, 1)).to.deep.equal(expected);
+        expect(await walk(user, 2)).to.deep.equal(expected);
+      });
+
+      it('should break exact equal-timestamp ties across transfers and transactions without skipping or duplicating', async () => {
+        const user = await User.save(Object.assign(new User(), {
+          firstName: 'Cursor', lastName: 'Tie', type: UserType.MEMBER, active: true,
+        } as User));
+        const amount = DineroTransformer.Instance.from(100);
+        const newTransfer = () => Transfer.save(Object.assign(new Transfer(), {
+          fromId: null, toId: user.id, amountInclVat: amount, description: 'tie test',
+        }));
+        const newTx = () => Transaction.save(Object.assign(new Transaction(), {
+          from: user, createdBy: user, pointOfSale: ctx.transactions[0].pointOfSale, subTransactions: [],
+        }));
+        const t1 = await newTransfer();
+        const t2 = await newTransfer();
+        const x1 = await newTx();
+        const x2 = await newTx();
+        const sameTime = '2020-02-02 00:00:00.500000';
+        await setCreatedAt(Transfer, t1.id, sameTime);
+        await setCreatedAt(Transfer, t2.id, sameTime);
+        await setCreatedAt(Transaction, x1.id, sameTime);
+        await setCreatedAt(Transaction, x2.id, sameTime);
+        const expected = [`transfer:${t2.id}`, `transfer:${t1.id}`, `transaction:${x2.id}`, `transaction:${x1.id}`];
+
+        expect(await walk(user, 1)).to.deep.equal(expected);
+        expect(await walk(user, 2)).to.deep.equal(expected);
+      });
+
+      it('should reject oversized or non-canonical cursors', () => {
+        const huge = Buffer.from('transfer:99999999999999999999').toString('base64url');
+        expect(() => decodeFinancialMutationCursor(huge)).to.throw('Invalid cursor.');
+        const padded = `${encodeFinancialMutationCursor({ type: 'transfer', id: 1 })}==`;
+        expect(() => decodeFinancialMutationCursor(padded)).to.throw('Invalid cursor.');
+      });
+
+      it('should throw for a cursor belonging to another user', async () => {
+        const other = await User.save(Object.assign(new User(), {
+          firstName: 'Other', lastName: 'User', type: UserType.MEMBER, active: true,
+        } as User));
+        const otherTransfer = await Transfer.save(Object.assign(new Transfer(), {
+          fromId: null, toId: other.id, amountInclVat: DineroTransformer.Instance.from(100), description: 'other user',
+        }));
+        const otherTx = await Transaction.save(Object.assign(new Transaction(), {
+          from: other, createdBy: other, pointOfSale: ctx.transactions[0].pointOfSale, subTransactions: [],
+        }));
+        await expect(UserService.getUserFinancialMutations(
+          ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transfer', id: otherTransfer.id },
+        )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
+        await expect(UserService.getUserFinancialMutations(
+          ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transaction', id: otherTx.id },
+        )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
+      });
+
+      it('should throw for a cursor of a mutation that does not exist', async () => {
+        await expect(UserService.getUserFinancialMutations(
+          ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transfer', id: 999999 },
+        )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
       });
     });
   });

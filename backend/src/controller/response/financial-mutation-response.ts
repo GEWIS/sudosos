@@ -38,11 +38,22 @@ export interface FinancialMutationResponse {
 }
 
 /**
+ * @typedef {object} FinancialMutationPaginationResult
+ * @property {integer} take.required - Number of records queried
+ * @property {integer} skip.required - Number of skipped records
+ * @property {integer} count.required - Total number of resulting records
+ * @property {string} nextCursor.required - Pass as `cursor` to get the next page; null on the last page - json:{"nullable":true}
+ */
+export interface FinancialMutationPaginationResult extends PaginationResult {
+  nextCursor: string | null,
+}
+
+/**
  * @typedef {object} PaginatedFinancialMutationResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {FinancialMutationPaginationResult} _pagination.required - Pagination metadata
  * @property {Array<FinancialMutationResponse>} records.required - Returned mutations
  */
 export interface PaginatedFinancialMutationResponse {
-  _pagination: PaginationResult,
+  _pagination: FinancialMutationPaginationResult,
   records: FinancialMutationResponse[],
 }

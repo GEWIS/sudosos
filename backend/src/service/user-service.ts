@@ -42,6 +42,14 @@ import {
 import TransferService, { TransferCategory, TransferFilterParameters } from './transfer-service';
 import { BaseTransactionResponse } from '../controller/response/transaction-response';
 import Transfer from '../entity/transactions/transfer';
+import Transaction from '../entity/transactions/transaction';
+import {
+  encodeFinancialMutationCursor,
+  FinancialMutationCursor,
+  financialMutationCursorExists,
+  FinancialMutationType,
+  UnknownFinancialMutationCursorError,
+} from '../helpers/financial-mutation-cursor';
 import { AcceptTosRequest } from '../controller/request/accept-tos-request';
 import AuthenticationService from './authentication-service';
 import BalanceService from './balance-service';
@@ -579,22 +587,30 @@ export default class UserService {
   }
 
   /**
-   * Combined query to return a users transfers and transactions from the database
+   * Combined query to return a users transfers and transactions from the database.
+   * Both queries return rows in the order of the combined history, so a page lies within
+   * the first `skip + take` rows of each.
    * @param user - The user of which to get.
    * @param filters - Filter parameters to adhere to
    * @param paginationParameters - Pagination Parameters to adhere to.
+   * @param after - Only return mutations after this cursor. Unlike `skip`, this keeps deep
+   * pages cheap, and inserted mutations do not shift the next page.
+   * @throws {UnknownFinancialMutationCursorError} if the cursor's mutation does not exist
    */
   public static async getUserFinancialMutations(
     user: User,
     filters: FinancialMutationsFilterParams = {},
     paginationParameters: PaginationParameters = {},
+    after?: FinancialMutationCursor,
   ): Promise<PaginatedFinancialMutationResponse> {
-    // Since we are combining two different queries the pagination works a bit different.
-    const take = (paginationParameters.skip ?? 0) + (paginationParameters.take ?? 0);
-    const pagination: PaginationParameters = {
-      take,
-      skip: 0,
-    };
+    if (after && !(await financialMutationCursorExists(AppDataSource.manager, after, user.id))) {
+      throw new UnknownFinancialMutationCursorError();
+    }
+
+    const skip = paginationParameters.skip ?? 0;
+    const take = paginationParameters.take ?? 0;
+    // The extra row tells whether there is a next page.
+    const pagination: PaginationParameters = { take: skip + take + 1, skip: 0 };
 
     const { kind, ...queryFilters } = filters;
     const includeTransactions = kind === undefined || kind.includes('transaction');
@@ -604,43 +620,73 @@ export default class UserService {
     const includeTransfers = transferCategories === undefined || transferCategories.length > 0;
 
     const [transactionRecords, transactionCount]: [BaseTransactionResponse[], number] = includeTransactions
-      ? await (new TransactionService()).getTransactions(queryFilters, pagination, user)
+      ? await (new TransactionService()).getTransactions(queryFilters, pagination, user, after)
       : [[], 0];
     const transferFilters = transferCategories === undefined
       ? queryFilters
       : { ...queryFilters, category: transferCategories };
     const [transferRecords, transferCount]: [Transfer[], number] = includeTransfers
-      ? await (new TransferService()).getTransfers(transferFilters, pagination, user)
+      ? await (new TransferService()).getTransfers(transferFilters, pagination, user, after)
       : [[], 0];
-    const financialMutations: FinancialMutationResponse[] = [];
 
+    const mutations = new Map<string, FinancialMutationResponse>();
     transactionRecords.forEach((mutation) => {
-      financialMutations.push({ type: 'transaction', mutation });
+      mutations.set(`transaction:${mutation.id}`, { type: 'transaction', mutation });
+    });
+    transferRecords.forEach((transfer) => {
+      mutations.set(`transfer:${transfer.id}`, { type: 'transfer', mutation: TransferService.asTransferResponse(transfer) });
     });
 
-    transferRecords.map((t) => TransferService.asTransferResponse(t)).forEach((mutation) => {
-      financialMutations.push({ type: 'transfer', mutation });
-    });
-
-    // Sort based on descending creation date. Ties must follow the order of both queries,
-    // or a mutation can move between pages when take or skip changes.
-    financialMutations.sort((a, b) => {
-      if (a.mutation.createdAt !== b.mutation.createdAt) return a.mutation.createdAt < b.mutation.createdAt ? 1 : -1;
-      if (a.type !== b.type) return a.type < b.type ? 1 : -1;
-      return b.mutation.id - a.mutation.id;
-    });
-    // Apply pagination
-    const mutationRecords = financialMutations.slice(paginationParameters.skip,
-      paginationParameters.skip + paginationParameters.take);
+    const order = await this.orderFinancialMutations(
+      transactionRecords.map((t) => t.id), transferRecords.map((t) => t.id),
+    );
+    const page = order.slice(skip, skip + take);
+    const last = page[page.length - 1];
 
     return {
       _pagination: {
-        take: paginationParameters.take ?? 0,
-        skip: paginationParameters.skip ?? 0,
+        take,
+        skip,
         count: transactionCount + transferCount,
+        nextCursor: last && order.length > skip + take ? encodeFinancialMutationCursor(last) : null,
       },
-      records: mutationRecords,
+      records: page.map((m) => mutations.get(`${m.type}:${m.id}`)),
     };
+  }
+
+  /**
+   * Sorts mutations in the order of the combined history. This happens in SQL because
+   * `createdAt` keeps microseconds that a JavaScript Date drops: sorting in memory could
+   * disagree with the cursor conditions and skip or repeat mutations.
+   */
+  private static async orderFinancialMutations(
+    transactionIds: number[], transferIds: number[],
+  ): Promise<FinancialMutationCursor[]> {
+    const asCursors = (type: FinancialMutationType, ids: number[]) => ids.map((id) => ({ type, id }));
+    // Each query already returns its rows in history order.
+    if (transferIds.length === 0) return asCursors('transaction', transactionIds);
+    if (transactionIds.length === 0) return asCursors('transfer', transferIds);
+
+    const { manager } = AppDataSource;
+    const { driver } = manager.connection;
+    const select = (entity: typeof Transaction | typeof Transfer, rank: number, ids: number[]) => {
+      const table = driver.escape(manager.connection.getMetadata(entity).tableName);
+      return `SELECT ${rank} AS mutationRank, ${driver.escape('id')} AS id, ${driver.escape('createdAt')} AS createdAt
+        FROM ${table} WHERE ${driver.escape('id')} IN (${ids.map(() => '?').join(', ')})`;
+    };
+    const rows: { mutationRank: number | string, id: number | string }[] = await manager.query(`
+      SELECT mutationRank, id FROM (
+        ${select(Transaction, 0, transactionIds)}
+        UNION ALL
+        ${select(Transfer, 1, transferIds)}
+      ) AS merged
+      ORDER BY merged.createdAt DESC, merged.mutationRank DESC, merged.id DESC
+    `, [...transactionIds, ...transferIds]);
+
+    return rows.map((r) => ({
+      type: Number(r.mutationRank) === 1 ? 'transfer' : 'transaction',
+      id: Number(r.id),
+    }));
   }
 
   /**
