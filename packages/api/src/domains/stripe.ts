@@ -6,6 +6,7 @@ import {
   getStripeDepositReceiptOptions,
   getStripeDepositReceiptQueryKey,
   getStripePublicKeyOptions,
+  getStripePublicKeyQueryKey,
   getUsersFinancialMutationsQueryKey,
   getUsersProcessingDepositsOptions,
   getUsersProcessingDepositsQueryKey,
@@ -39,6 +40,7 @@ export function useRefreshWallet(id: number, depositId?: number) {
 function refreshWallet(client: QueryClient, id: number, depositId?: number) {
   const keys = [
     getBalancesQueryKey(),
+    getStripePublicKeyQueryKey(),
     getUsersProcessingDepositsQueryKey({ path: { id } }),
     getUsersFinancialMutationsQueryKey({ path: { id } }),
   ];

@@ -91,6 +91,7 @@ test('S1: a returning member tops up €20 on a phone without consenting again',
 
 test('S2: a double tap near the cap pays only once', async ({ wallet: w }) => {
   const id = await w.login(14000);
+  await expect(w.amount()).toHaveValue('10.00');
   const a = await w.start(1000, true);
   await deliver(a, 'processing');
   await expect(w.status(/Processing/)).toBeVisible();
@@ -131,21 +132,45 @@ test('S4a: invalid amounts show an error and keep what the user typed', async ({
   }
   await ledger(id, -833);
 });
-for (const [name, amount, error] of [
-  ['S4b: the server refuses an amount that does not clear the debt', '8.32', /too low/],
-  ['S4c: the server refuses an amount that would pass the €150 cap', '158.34', /too high/],
+for (const [name, liveAmount, liveError, staleAmount, shiftedBalance, staleError] of [
+  [
+    'S4b: the server refuses an amount that does not clear the debt',
+    '8.32',
+    /too low.*10\.00.*8\.33/,
+    '8.33',
+    -933,
+    /too low.*9\.33/,
+  ],
+  [
+    'S4c: the server refuses an amount that would pass the €150 cap',
+    '158.34',
+    /too high.*158\.33.*150\.00/,
+    '158.33',
+    -733,
+    /too high.*157\.33/,
+  ],
 ] as const) {
   test(name, async ({ wallet: w }) => {
     const id = await w.login(-833);
-    await w.custom(amount);
+    await w.custom(liveAmount);
+    await expect(w.button('Top up')).toBeDisabled();
+    await expect(w.amount()).toHaveAttribute('aria-invalid', 'true');
+    await expect(w.amount()).toHaveAccessibleDescription(liveError);
+    await expect(w.amount()).toHaveValue(liveAmount);
+    await ledger(id, -833);
+
+    await w.custom(staleAmount);
+    await expect(w.button('Top up')).toBeEnabled();
+    await scenario.arrangeUser({ email, balanceCents: shiftedBalance });
     w.expectedPosts++;
     const refreshed = w.tab.waitForResponse('**/balances');
     expect((await w.submitAndWait('Top up', 'POST', '/stripe/deposit')).status()).toBe(422);
     await refreshed;
+    await w.balance(shiftedBalance);
     await expect(w.amount()).toHaveAttribute('aria-invalid', 'true');
-    await expect(w.amount()).toHaveAccessibleDescription(error);
-    await expect(w.amount()).toHaveValue(amount);
-    await ledger(id, -833);
+    await expect(w.amount()).toHaveAccessibleDescription(staleError);
+    await expect(w.amount()).toHaveValue(staleAmount);
+    await ledger(id, shiftedBalance);
   });
 }
 test('S5a: a payment that never confirms stops being checked after 60 seconds', async ({ wallet: w, page }) => {

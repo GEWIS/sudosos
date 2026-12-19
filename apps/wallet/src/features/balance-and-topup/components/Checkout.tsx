@@ -15,6 +15,7 @@ import {
   DialogDescription,
   DialogTitle,
   FormField,
+  formatMoney,
   formatMoneyParts,
   type ColorMode,
   type InputProps,
@@ -24,7 +25,16 @@ import {
   useColorMode,
 } from '@sudosos/ui';
 import { BalanceRecovery } from './BalanceRecovery';
-import { cents, depositError, validConfig } from '../hooks/wallet.pure';
+import {
+  canTopup,
+  cents,
+  defaultAmount,
+  depositError,
+  limitError,
+  topupRoom,
+  validConfig,
+  type TopupLimits,
+} from '../hooks/wallet.pure';
 
 const schema = z.object({ amount: z.string().refine((raw) => cents(raw) !== undefined) });
 
@@ -155,19 +165,22 @@ export interface TopupVerification {
 interface AmountProps {
   verification?: TopupVerification;
   balance: number;
+  limits?: TopupLimits;
   start?: (amount: number) => Promise<Payment>;
   refresh: () => Promise<void>;
 }
-export function AmountForm({ balance, start, refresh, verification }: AmountProps) {
+export function AmountForm({ balance, limits, start, refresh, verification }: AmountProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
   const [payment, setPayment] = useState<Payment>();
   const [problem, setProblem] = useState<ReturnType<typeof depositError>>();
+  const [failedAmount, setFailedAmount] = useState<string>();
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState(false);
   const submit = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
   const debt = Math.max(0, -balance);
-  const initial = verification ? verification.amount : debt || 2000;
+  const capped = !verification && !!limits && !canTopup(balance, limits);
+  const initial = verification ? verification.amount : defaultAmount(balance, limits);
   const decimal = formatMoneyParts(0, i18n.language).decimal;
   const asInput = (value: number) => (value / 100).toFixed(2).replace('.', decimal);
   const {
@@ -178,20 +191,24 @@ export function AmountForm({ balance, start, refresh, verification }: AmountProp
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(schema),
-    values: { amount: initial === undefined ? '' : asInput(initial) },
+    values: { amount: failedAmount ?? (initial === undefined ? '' : asInput(initial)) },
     resetOptions: { keepDirtyValues: true },
   });
   const raw = useWatch({ control, name: 'amount' });
   const amount = cents(raw);
   const after = amount === undefined ? undefined : balance + amount;
-  const send = async ({ amount }: { amount: string }) => {
-    const value = cents(amount);
-    if (!start || verification || !value || submitting.current || payment || problem) return;
+  const liveLimit = !verification && limits && amount !== undefined ? limitError(balance, amount, limits) : undefined;
+  const send = async ({ amount: submitted }: { amount: string }) => {
+    const value = cents(submitted);
+    if (!start || verification || !value || (limits && limitError(balance, value, limits)) || submitting.current || payment || problem)
+      return;
     submitting.current = true;
     setProblem(undefined);
+    setFailedAmount(undefined);
     try {
       setPayment(await start(value));
     } catch (error) {
+      setFailedAmount(submitted);
       setProblem(depositError(error));
     } finally {
       submitting.current = false;
@@ -213,11 +230,29 @@ export function AmountForm({ balance, start, refresh, verification }: AmountProp
             setChecked(true);
           }
         }}
-        onSeparate={() => { setProblem(undefined); setChecked(false); }}
+        onSeparate={() => { setFailedAmount(undefined); setProblem(undefined); setChecked(false); }}
       />
     );
   }
-  const error = errors.amount || (raw && !amount) ? t('invalid') : problem ? t(problem) : undefined;
+  const money = (value: number) => formatMoney(value, i18n.language);
+  const limitCode = problem === 'low' || problem === 'high' ? problem : liveLimit;
+  const limitMessage = !limitCode
+    ? undefined
+    : !limits
+      ? t(limitCode)
+      : limitCode === 'low'
+        ? debt > 0 && debt < limits.minTopupAmount
+          ? t('lowDebt', { min: money(limits.minTopupAmount), debt: money(debt) })
+          : t('lowMin', { min: money(limits.minTopupAmount) })
+        : (topupRoom(balance, limits) ?? 0) > 0
+          ? t('highRoom', { room: money(topupRoom(balance, limits) ?? 0), max: money(limits.maxBalanceAmount) })
+          : t('highCap', { max: money(limits.maxBalanceAmount) });
+  const error = errors.amount || (raw && !amount) ? t('invalid') : limitMessage ?? (problem ? t(problem) : undefined);
+  const capMessage = capped && limits
+    ? (topupRoom(balance, limits) ?? 0) > 0
+      ? t('nearCap', { min: money(limits.minTopupAmount), max: money(limits.maxBalanceAmount) })
+      : t('atCap', { max: money(limits.maxBalanceAmount) })
+    : undefined;
   return (
     <form onSubmit={(event) => handleSubmit(send)(event)} className="grid min-w-0">
       <fieldset disabled={isSubmitting || !!payment} className="relative flex min-w-0 flex-col gap-2">
@@ -232,35 +267,45 @@ export function AmountForm({ balance, start, refresh, verification }: AmountProp
           className="gap-2"
           error={error}
           description={!error && (
-            <span className="flex flex-wrap justify-between gap-1 pt-1 text-sm" aria-live="polite">
-              <span>{t(verification ? 'confirmed' : 'after')}</span>
-              {after !== undefined && Number.isSafeInteger(after) && !problem ? (
-                <Money
-                  className="font-medium"
-                  data-testid={verification ? 'balance' : undefined}
-                  cents={verification ? balance : after}
-                  locale={i18n.language}
-                />
-              ) : (
-                <span>-</span>
-              )}
-            </span>
+            capMessage ? (
+              <span className="block pt-1 text-sm" aria-live="polite">{capMessage}</span>
+            ) : (
+              <span className="flex flex-wrap justify-between gap-1 pt-1 text-sm" aria-live="polite">
+                <span>{t(verification ? 'confirmed' : 'after')}</span>
+                {after !== undefined && Number.isSafeInteger(after) && !problem ? (
+                  <Money
+                    className="font-medium"
+                    data-testid={verification ? 'balance' : undefined}
+                    cents={verification ? balance : after}
+                    locale={i18n.language}
+                  />
+                ) : (
+                  <span>-</span>
+                )}
+              </span>
+            )
           )}
         >
           <EuroInput
             inputMode="decimal"
-            disabled={!!verification}
+            disabled={!!verification || capped}
             placeholder={verification ? '—' : asInput(0)}
             autoComplete="off"
             onFocus={(event) => event.currentTarget.select()}
-            {...register('amount', { onChange: () => setProblem(undefined) })}
+            {...register('amount', {
+              onChange: () => {
+                setFailedAmount(undefined);
+                setProblem(undefined);
+              },
+            })}
           />
         </FormField>
-        {!verification && debt > 0 && amount !== debt ? (
+        {!verification && !capped && debt > 0 && amount !== debt ? (
           <Button
             variant="link"
             className="absolute -top-3 right-0 min-h-10 text-foreground"
             onClick={() => {
+              setFailedAmount(undefined);
               setProblem(undefined);
               resetField('amount', { defaultValue: asInput(debt) });
             }}
@@ -273,7 +318,7 @@ export function AmountForm({ balance, start, refresh, verification }: AmountProp
             ref={submit}
             type="submit"
             size="lg"
-            disabled={!!verification || !amount || isSubmitting || !!problem}
+            disabled={!!verification || capped || !amount || !!liveLimit || isSubmitting || !!problem}
             className={verification ? 'disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100' : undefined}
             aria-busy={isSubmitting || !!verification}
           >
@@ -351,5 +396,15 @@ export function Checkout({ id, balance, refresh, verification }: Pick<AmountProp
       deposit.reset();
     }
   }
-  return <AmountForm balance={balance} start={(amount) => start(amount, config.data)} refresh={refresh} />;
+  return (
+    <AmountForm
+      balance={balance}
+      limits={{
+        minTopupAmount: config.data.minTopupAmount,
+        maxBalanceAmount: config.data.maxBalanceAmount,
+      }}
+      start={(amount) => start(amount, config.data)}
+      refresh={refresh}
+    />
+  );
 }

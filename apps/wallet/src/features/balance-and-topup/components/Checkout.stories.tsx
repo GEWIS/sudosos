@@ -20,7 +20,12 @@ const meta: Meta<typeof AmountForm> = {
       </I18nextProvider>
     ),
   ],
-  args: { balance: -833, start: fn(), refresh: fn() },
+  args: {
+    balance: -833,
+    limits: { minTopupAmount: 1000, maxBalanceAmount: 15000 },
+    start: fn(),
+    refresh: fn(),
+  },
 };
 export default meta;
 export const CustomDebt: StoryObj<typeof AmountForm> = {
@@ -76,5 +81,59 @@ export const UnconfirmedPayment: StoryObj<typeof AmountForm> = {
     await userEvent.click(canvas.getByRole('button', { name: 'Start a separate top-up' }));
     await expect(canvas.getByRole('textbox', { name: 'Top-up amount' })).toBeEnabled();
     await expect(args.start).toHaveBeenCalledOnce();
+  },
+};
+
+export const LiveLimitValidation: StoryObj<typeof AmountForm> = {
+  args: {
+    balance: -833,
+    limits: { minTopupAmount: 1000, maxBalanceAmount: 15000 },
+    start: fn(),
+    refresh: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByRole('textbox', { name: 'Top-up amount' });
+    const submit = canvas.getByRole('button', { name: 'Top up' });
+    await userEvent.clear(input);
+    await userEvent.type(input, '8.32');
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(input).toHaveAccessibleDescription(/too low.*10\.00.*8\.33/);
+    await expect(submit).toBeDisabled();
+    await userEvent.clear(input);
+    await userEvent.type(input, '158.34');
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(input).toHaveAccessibleDescription(/too high.*158\.33.*150\.00/);
+    await expect(submit).toBeDisabled();
+    await expect(args.start).not.toHaveBeenCalled();
+  },
+};
+
+export const NearCapDefault: StoryObj<typeof AmountForm> = {
+  args: {
+    balance: 14000,
+    limits: { minTopupAmount: 1000, maxBalanceAmount: 15000 },
+    start: fn(),
+    refresh: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('textbox', { name: 'Top-up amount' })).toHaveValue('10.00');
+    await expect(canvas.getByRole('button', { name: 'Top up' })).toBeEnabled();
+  },
+};
+
+export const BalanceAtCap: StoryObj<typeof AmountForm> = {
+  args: {
+    balance: 15000,
+    limits: { minTopupAmount: 1000, maxBalanceAmount: 15000 },
+    start: fn(),
+    refresh: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('textbox', { name: 'Top-up amount' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Top up' })).toBeDisabled();
+    await expect(canvas.getByText(/150\.00/)).toBeVisible();
   },
 };

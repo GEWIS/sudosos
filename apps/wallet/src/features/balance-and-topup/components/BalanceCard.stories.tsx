@@ -12,7 +12,10 @@ const i18n = createSudososI18n({
   nl: { 'balance-and-topup': nl },
 });
 const refresh = fn(async () => undefined);
-const form = (balance: number) => <AmountForm balance={balance} start={fn()} refresh={refresh} />;
+const limits = { minTopupAmount: 1000, maxBalanceAmount: 15000 };
+const form = (balance: number) => (
+  <AmountForm balance={balance} limits={limits} start={fn()} refresh={refresh} />
+);
 
 const meta: Meta<typeof BalanceCard> = {
   title: 'Wallet/BalanceCard',
