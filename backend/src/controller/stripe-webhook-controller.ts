@@ -58,6 +58,7 @@ export default class StripeWebhookController extends BaseController {
       '/public': {
         GET: {
           policy: async () => true,
+          restrictions: { availableDuringMaintenance: true },
           handler: this.getStripePublicKey.bind(this),
         },
       },
