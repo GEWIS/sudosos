@@ -675,8 +675,7 @@ export default class DebtorService extends WithManager {
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
     const waivedAmount = await this.limitWaiver(userFineGroup, sumFines(remainingFines).getAmount());
-    // Clear before the balance check below, which would otherwise still count the fine and
-    // the old waiver. Both belong to the same user, so this covers the waiver too.
+    // Clear before the balance check below, which would otherwise still count the deleted fine.
     await new TransferService(this.manager).invalidateBalanceCaches(transfer);
     if (remainingFines.length === 0) {
       await this.manager.remove(UserFineGroup, userFineGroup);
@@ -690,7 +689,6 @@ export default class DebtorService extends WithManager {
    * Lowers the waiver of a fine group to the total of the fines it has left, or deletes it when
    * nothing is left to waive. Unreported waivers are changed in place or removed, so earlier
    * waivers keep their date and reported waivers are never touched.
-   * The caller must invalidate the balance cache of the user.
    * @param userFineGroup - the group, with its `waivedTransfers` loaded
    * @param remainingAmount - the total of the fines left in the group, in cents
    * @returns the change in the waived amount, or undefined when the waiver stays as it was.
@@ -717,6 +715,7 @@ export default class DebtorService extends WithManager {
     const unreported = waivedTransfers
       .filter((transfer) => !isReported(transfer))
       .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0) || b.id - a.id);
+    const transferService = new TransferService(this.manager);
     for (const transfer of unreported) {
       if (excess === 0) break;
       const amount = transfer.amountInclVat.getAmount();
@@ -728,6 +727,7 @@ export default class DebtorService extends WithManager {
         await this.manager.save(Transfer, transfer);
         excess = 0;
       }
+      await transferService.invalidateBalanceCaches(transfer);
     }
     if (excess !== 0) {
       throw new ReportedWaiverError('Cannot lower waivers below the reported amount.');
