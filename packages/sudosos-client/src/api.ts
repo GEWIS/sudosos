@@ -6433,6 +6433,33 @@ export interface UpdateKeyResponse {
 /**
  * 
  * @export
+ * @interface UpdateLocalErrorResponse
+ */
+export interface UpdateLocalErrorResponse {
+    /**
+     * Reason the local password change was rejected
+     * @type {string}
+     * @memberof UpdateLocalErrorResponse
+     */
+    'code': UpdateLocalErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof UpdateLocalErrorResponse
+     */
+    'message': string;
+}
+
+export const UpdateLocalErrorResponseCodeEnum = {
+    CurrentPasswordRequired: 'CURRENT_PASSWORD_REQUIRED',
+    InvalidCurrentPassword: 'INVALID_CURRENT_PASSWORD'
+} as const;
+
+export type UpdateLocalErrorResponseCodeEnum = typeof UpdateLocalErrorResponseCodeEnum[keyof typeof UpdateLocalErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface UpdateLocalRequest
  */
 export interface UpdateLocalRequest {
@@ -6442,6 +6469,12 @@ export interface UpdateLocalRequest {
      * @memberof UpdateLocalRequest
      */
     'password': string;
+    /**
+     * The current password, required when changing your own existing password
+     * @type {string}
+     * @memberof UpdateLocalRequest
+     */
+    'currentPassword'?: string;
 }
 /**
  * 

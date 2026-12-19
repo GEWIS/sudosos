@@ -62,3 +62,10 @@ export type QRErrorResponse = ErrorResponse<
  * @property {string} message.required - Human-readable error message
  */
 export type TokenErrorResponse = ErrorResponse<'MISSING_TOKEN' | 'INVALID_TOKEN'>;
+
+/**
+ * @typedef {object} UpdateLocalErrorResponse
+ * @property {string} code.required - enum:CURRENT_PASSWORD_REQUIRED,INVALID_CURRENT_PASSWORD - Reason the local password change was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type UpdateLocalErrorResponse = ErrorResponse<'CURRENT_PASSWORD_REQUIRED' | 'INVALID_CURRENT_PASSWORD'>;
