@@ -136,7 +136,7 @@ export function CreateAccountDialog({
         </DialogHeader>
 
         <form
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-5"
           noValidate
           onSubmit={(event) => {
             if (submitting) {
@@ -177,78 +177,80 @@ export function CreateAccountDialog({
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField
-              error={validationText(errors.firstName?.message)}
-              id={`${id}-first-name`}
-              label={t('users.create.firstName')}
-            >
-              <Input
-                autoComplete="given-name"
-                disabled={submitting}
-                maxLength={64}
-                {...register('firstName')}
-              />
-            </FormField>
+          <div className="flex flex-col gap-4 border-t border-border/70 pt-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                error={validationText(errors.firstName?.message)}
+                id={`${id}-first-name`}
+                label={t('users.create.firstName')}
+              >
+                <Input
+                  autoComplete="given-name"
+                  disabled={submitting}
+                  maxLength={64}
+                  {...register('firstName')}
+                />
+              </FormField>
 
-            <FormField
-              error={validationText(errors.lastName?.message)}
-              id={`${id}-last-name`}
-              label={t('users.create.lastName')}
-            >
-              <Input
-                autoComplete="family-name"
-                disabled={submitting}
-                maxLength={64}
-                {...register('lastName')}
-              />
-            </FormField>
+              <FormField
+                error={validationText(errors.lastName?.message)}
+                id={`${id}-last-name`}
+                label={t('users.create.lastName')}
+              >
+                <Input
+                  autoComplete="family-name"
+                  disabled={submitting}
+                  maxLength={64}
+                  {...register('lastName')}
+                />
+              </FormField>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                error={validationText(errors.nickname?.message)}
+                id={`${id}-nickname`}
+                label={t('users.create.nickname')}
+              >
+                <Input
+                  autoComplete="nickname"
+                  disabled={submitting}
+                  maxLength={64}
+                  {...register('nickname')}
+                />
+              </FormField>
+
+              <FormField
+                error={validationText(errors.email?.message)}
+                id={`${id}-email`}
+                label={t('users.create.email')}
+              >
+                <Input
+                  autoComplete="email"
+                  disabled={submitting}
+                  maxLength={64}
+                  type="email"
+                  {...register('email')}
+                />
+              </FormField>
+            </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField
-              error={validationText(errors.nickname?.message)}
-              id={`${id}-nickname`}
-              label={t('users.create.nickname')}
-            >
-              <Input
-                autoComplete="nickname"
-                disabled={submitting}
-                maxLength={64}
-                {...register('nickname')}
-              />
-            </FormField>
-
-            <FormField
-              error={validationText(errors.email?.message)}
-              id={`${id}-email`}
-              label={t('users.create.email')}
-            >
-              <Input
-                autoComplete="email"
-                disabled={submitting}
-                maxLength={64}
-                type="email"
-                {...register('email')}
-              />
-            </FormField>
-          </div>
-
-          <div className="flex flex-col gap-3 pt-1">
+          <div className="divide-y divide-border/60 border-t border-border/70 pt-2">
             <Controller
               control={control}
               name="ofAge"
               render={({ field }) => (
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <Label className="flex-1 cursor-pointer font-normal" htmlFor={`${id}-of-age`}>
+                    {t('users.create.ofAge')}
+                  </Label>
                   <Checkbox
                     checked={field.value}
                     disabled={submitting}
                     id={`${id}-of-age`}
                     onCheckedChange={(checked) => field.onChange(checked === true)}
                   />
-                  <Label className="cursor-pointer font-normal" htmlFor={`${id}-of-age`}>
-                    {t('users.create.ofAge')}
-                  </Label>
                 </div>
               )}
             />
@@ -257,16 +259,19 @@ export function CreateAccountDialog({
               control={control}
               name="canGoIntoDebt"
               render={({ field }) => (
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <Label
+                    className="flex-1 cursor-pointer font-normal"
+                    htmlFor={`${id}-can-go-into-debt`}
+                  >
+                    {t('users.create.canGoIntoDebt')}
+                  </Label>
                   <Checkbox
                     checked={field.value}
                     disabled={submitting}
                     id={`${id}-can-go-into-debt`}
                     onCheckedChange={(checked) => field.onChange(checked === true)}
                   />
-                  <Label className="cursor-pointer font-normal" htmlFor={`${id}-can-go-into-debt`}>
-                    {t('users.create.canGoIntoDebt')}
-                  </Label>
                 </div>
               )}
             />
@@ -276,19 +281,19 @@ export function CreateAccountDialog({
                 control={control}
                 name="activateImmediately"
                 render={({ field }) => (
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
+                    <Label
+                      className="flex-1 cursor-pointer font-normal"
+                      htmlFor={`${id}-activate-immediately`}
+                    >
+                      {t('users.create.activateImmediately')}
+                    </Label>
                     <Checkbox
                       checked={field.value}
                       disabled={submitting}
                       id={`${id}-activate-immediately`}
                       onCheckedChange={(checked) => field.onChange(checked === true)}
                     />
-                    <Label
-                      className="cursor-pointer font-normal"
-                      htmlFor={`${id}-activate-immediately`}
-                    >
-                      {t('users.create.activateImmediately')}
-                    </Label>
                   </div>
                 )}
               />
@@ -297,7 +302,7 @@ export function CreateAccountDialog({
 
           {submitError ? <Alert variant="destructive">{t('users.create.error')}</Alert> : null}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
             <Button
               disabled={submitting}
               onClick={() => handleOpenChange(false)}

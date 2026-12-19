@@ -1285,7 +1285,7 @@ test.describe('backoffice/users', () => {
     await expect(driver.loadingTable()).toBeVisible();
     const loadingDirectoryBox = await driver.directoryCard().boundingBox();
     expect(loadingDirectoryBox).not.toBeNull();
-    expect(loadingDirectoryBox?.height ?? 0).toBeGreaterThanOrEqual(600);
+    expect(loadingDirectoryBox?.height ?? 0).toBeGreaterThanOrEqual(360);
 
     releaseDirectory?.();
     await openDirectoryPromise;
@@ -1296,6 +1296,9 @@ test.describe('backoffice/users', () => {
     expect(Math.abs((loadingDirectoryBox?.x ?? 0) - (loadedDirectoryBox?.x ?? 0))).toBeLessThanOrEqual(2);
     expect(
       Math.abs((loadingDirectoryBox?.width ?? 0) - (loadedDirectoryBox?.width ?? 0)),
+    ).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs((loadingDirectoryBox?.height ?? 0) - (loadedDirectoryBox?.height ?? 0)),
     ).toBeLessThanOrEqual(2);
     await page.unroute(directoryMatcher);
 

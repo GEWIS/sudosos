@@ -9,6 +9,7 @@ import {
   Money,
   Skeleton,
 } from '@sudosos/ui';
+import { AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { computeFineSummary } from '../hooks/users.pure';
 
@@ -61,7 +62,7 @@ export function UserBalanceCard({
         ) : (
           <div aria-busy={showLoading || undefined} className="space-y-3">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-muted-foreground">
+              <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
                 {t('users.balance.currentBalance')}
               </p>
               <div className="flex h-9 items-center">
@@ -70,7 +71,7 @@ export function UserBalanceCard({
                 ) : balance ? (
                   <Money
                     cents={balance.amount.amount}
-                    className="text-3xl font-bold leading-9 tracking-tight"
+                    className="text-3xl font-bold leading-9 tracking-[-0.03em] tabular-nums"
                     data-testid="user-balance-amount"
                     locale={i18n.language}
                   />
@@ -83,7 +84,7 @@ export function UserBalanceCard({
               {showLoading ? (
                 <Skeleton className="h-4 w-28" data-testid="balance-last-tx-skeleton" />
               ) : (
-                <span className="text-right text-foreground">
+                <span className="text-right tabular-nums text-foreground">
                   {balance?.lastTransactionDate
                     ? formatDate(balance.lastTransactionDate, i18n.language)
                     : t('users.balance.noTransactions')}
@@ -96,7 +97,8 @@ export function UserBalanceCard({
         {balance && fineSummary.grossCents > 0 ? (
           <div className="space-y-3 border-t border-border pt-4" data-testid="user-fines-section">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-destructive" />
                 {t('users.balance.finesTitle')}
               </h3>
               {canWaive ? (
@@ -108,10 +110,11 @@ export function UserBalanceCard({
 
             <dl className="space-y-1.5 text-sm">
               <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted-foreground">{t('users.balance.remainingFine')}</dt>
-                <dd className="text-right">
+                <dt className="font-medium text-foreground">{t('users.balance.remainingFine')}</dt>
+                <dd className="text-right tabular-nums">
                   <Money
                     cents={fineSummary.remainingCents}
+                    className="tabular-nums"
                     locale={i18n.language}
                     variant="debt"
                   />
@@ -121,22 +124,30 @@ export function UserBalanceCard({
                 <dt className="text-muted-foreground">
                   {t('users.balance.grossFine', { count: fineSummary.nrFines })}
                 </dt>
-                <dd className="text-right">
-                  <Money cents={fineSummary.grossCents} locale={i18n.language} />
+                <dd className="text-right tabular-nums">
+                  <Money
+                    cents={fineSummary.grossCents}
+                    className="tabular-nums"
+                    locale={i18n.language}
+                  />
                 </dd>
               </div>
               {fineSummary.waivedCents > 0 ? (
                 <div className="flex items-baseline justify-between gap-4">
                   <dt className="text-muted-foreground">{t('users.balance.waivedFine')}</dt>
-                  <dd className="text-right">
-                    <Money cents={fineSummary.waivedCents} locale={i18n.language} />
+                  <dd className="text-right tabular-nums">
+                    <Money
+                      cents={fineSummary.waivedCents}
+                      className="tabular-nums"
+                      locale={i18n.language}
+                    />
                   </dd>
                 </div>
               ) : null}
             </dl>
 
             {fineSummary.fineSince ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="border-t border-border/60 pt-2.5 text-xs tabular-nums text-muted-foreground">
                 {t('users.balance.fineSince', {
                   date: formatDate(fineSummary.fineSince, i18n.language),
                 })}
