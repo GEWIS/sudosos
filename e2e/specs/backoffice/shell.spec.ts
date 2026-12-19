@@ -956,4 +956,39 @@ test.describe('backoffice/shell', () => {
     await expect(backoffice.heading('Access unknown', { level: 1 })).toHaveCount(0);
     await expect(backoffice.accountMenu()).toHaveAccessibleName('Signed in as Rita Retry');
   });
+
+  test('Legacy /admin paths redirect to /backoffice and unknown wallet routes render Page not found', async ({
+    page,
+  }) => {
+    const admin = await scenario.arrangeUser({
+      email: 'bo-admin-redirect@sudosos.test',
+      firstName: 'Ada',
+      lastName: 'Redirect',
+      type: 'LOCAL_ADMIN',
+    });
+
+    const backoffice = new BackofficeDriver(page);
+    const wallet = new WalletSessionDriver(page);
+
+    await wallet.open('/admin');
+    await expect(backoffice.heading('Sign in to Backoffice', { level: 1 })).toBeVisible();
+    expect(backoffice.pathname()).toBe('/backoffice/login');
+
+    const auth = await loginLocalViaApi(admin.credentials.email, admin.credentials.password);
+    await backoffice.storeToken(auth.token);
+
+    await wallet.open('/admin');
+    await expect(backoffice.heading('Backoffice', { level: 1 })).toBeVisible();
+    expect(backoffice.pathname()).toBe('/backoffice');
+
+    await wallet.open('/admin/users');
+    await expect(backoffice.heading('Backoffice', { level: 1 })).toBeVisible();
+    expect(backoffice.pathname()).toBe('/backoffice');
+
+    await wallet.open('/does-not-exist');
+    await expect(wallet.heading('Page not found')).toBeVisible();
+    await page.getByRole('link', { name: 'Back to wallet', exact: true }).click();
+    await expect(wallet.heading('Your balance')).toBeVisible();
+    expect(backoffice.pathname()).toBe('/');
+  });
 });
