@@ -58,7 +58,7 @@ const result = (state: Partial<ActivityProps['activity']>): ActivityProps['activ
   ...state,
 });
 const withRecords = (rows: FinancialMutationResponse[]) =>
-  result({ data: { records: rows, _pagination: { take: 5, skip: 0, count: rows.length } } });
+  result({ data: { records: rows, _pagination: { take: 5, skip: 0, count: rows.length, nextCursor: null } } });
 
 function Routed({ children }: { children: ReactNode }) {
   const [router] = useState(() => {

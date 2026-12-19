@@ -802,8 +802,9 @@ const describedBy = (input: HTMLInputElement) =>
     .filter(Boolean);
 const RULE = 'At least 8 characters, with a lowercase letter, an uppercase letter, a number and a symbol.';
 
-async function submitPassword(password: string, repeat = password) {
-  const [first, second] = dialogInputs();
+async function submitPassword(password: string, repeat = password, currentPassword = 'Old!Pass1') {
+  const [current, first, second] = dialogInputs();
+  typeInto(current, currentPassword);
   typeInto(first, password);
   typeInto(second, repeat);
   await act(async () => dialog()?.querySelector('form')?.requestSubmit());
@@ -814,13 +815,16 @@ function openPasswordDialog() {
   expect(dialog()?.querySelector('h2')?.textContent).toBe('Change password');
 }
 
-it('S5: gives a local account with the grant a Password row that opens a form with two fields and the rule line', () => {
+it('S5: gives a local account with the grant a Password row that opens a form with three fields and the rule line', () => {
   loaded(local, localGrants);
   render();
   expect(rowValue('Password')).toBe('For signing in with your email');
   openPasswordDialog();
-  const [first, second] = dialogInputs();
-  expect(dialogInputs()).toHaveLength(2);
+  const [current, first, second] = dialogInputs();
+  expect(dialogInputs()).toHaveLength(3);
+  expect(current?.labels?.[0]?.textContent).toBe('Current password');
+  expect(current?.type).toBe('password');
+  expect(current?.getAttribute('autocomplete')).toBe('current-password');
   expect(first?.labels?.[0]?.textContent).toBe('New password');
   expect(second?.labels?.[0]?.textContent).toBe('Repeat new password');
   for (const input of [first, second]) {
@@ -828,7 +832,6 @@ it('S5: gives a local account with the grant a Password row that opens a form wi
     expect(input?.getAttribute('autocomplete')).toBe('new-password');
   }
   expect(describedBy(first!)).toEqual([RULE]);
-  expect(dialog()?.textContent).not.toContain('Current password');
 });
 
 it('S5: refuses a weak password and a repeat that differs without sending anything, keeping what was typed', async () => {
@@ -836,7 +839,7 @@ it('S5: refuses a weak password and a repeat that differs without sending anythi
   render();
   openPasswordDialog();
   await submitPassword('password');
-  const [first, second] = dialogInputs();
+  const [, first, second] = dialogInputs();
   expect(first?.getAttribute('aria-invalid')).toBe('true');
   expect(describedBy(first!)).toEqual([RULE]);
   expect(first?.value).toBe('password');
@@ -852,13 +855,26 @@ it('S5: changes the password, closes the dialog, says so and returns focus to th
   openPasswordDialog();
   await submitPassword('Str0ng!Pass');
   const [request] = requests('PUT', '/users/42/authenticator/local');
-  expect(await request?.json()).toEqual({ password: 'Str0ng!Pass' });
+  expect(await request?.json()).toEqual({ currentPassword: 'Old!Pass1', password: 'Str0ng!Pass' });
   await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(rowButton('Password')?.parentElement?.querySelector('[role=status]')?.textContent).toBe('Your password has changed.');
   await vi.waitFor(() => expect(document.activeElement).toBe(rowButton('Password')));
 });
 
-it('S5: keeps both passwords typed when the save fails, and a second try succeeds', async () => {
+it('S5: shows an incorrect-password alert on 403 INVALID_CURRENT_PASSWORD', async () => {
+  loaded(local, localGrants);
+  api.mockImplementationOnce(async () =>
+    respond(403, { code: 'INVALID_CURRENT_PASSWORD', message: 'The current password is incorrect.' }),
+  );
+  render();
+  openPasswordDialog();
+  await submitPassword('Str0ng!Pass', 'Str0ng!Pass', 'Wr0ng!Pass');
+  await vi.waitFor(() =>
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toBe('Your current password is incorrect.'),
+  );
+});
+
+it('S5: keeps all passwords typed when the save fails, and a second try succeeds', async () => {
   loaded(local, localGrants);
   api.mockImplementationOnce(async () => respond(500, { message: 'Internal server error' }));
   render();
@@ -867,7 +883,7 @@ it('S5: keeps both passwords typed when the save fails, and a second try succeed
   await vi.waitFor(() =>
     expect(dialog()?.querySelector('[role=alert]')?.textContent).toBe('That did not save. Check your connection and try again.'),
   );
-  expect(dialogInputs().map((input) => input.value)).toEqual(['Str0ng!Pass', 'Str0ng!Pass']);
+  expect(dialogInputs().map((input) => input.value)).toEqual(['Old!Pass1', 'Str0ng!Pass', 'Str0ng!Pass']);
   await act(async () => dialog()?.querySelector('form')?.requestSubmit());
   await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(requests('PUT', '/users/42/authenticator/local')).toHaveLength(2);

@@ -1,12 +1,23 @@
-import { useChangePassword } from '@sudosos/api';
+import { ApiError, useChangePassword } from '@sudosos/api';
 import { useState } from 'react';
+
+function isWrongCurrentPassword(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 403) return false;
+  return (
+    typeof error.details === 'object' &&
+    error.details !== null &&
+    'code' in error.details &&
+    error.details.code === 'INVALID_CURRENT_PASSWORD'
+  );
+}
 
 export interface PasswordControl {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pending: boolean;
   failed: boolean;
-  onSubmit: (password: string) => void;
+  wrongCurrentPassword?: boolean;
+  onSubmit: (currentPassword: string, password: string) => void;
 }
 
 export interface PasswordChange {
@@ -25,6 +36,7 @@ export function usePasswordChange(id: number): PasswordChange {
       open,
       pending: changePassword.isPending,
       failed: changePassword.isError,
+      wrongCurrentPassword: isWrongCurrentPassword(changePassword.error),
       onOpenChange: (next) => {
         if (changePassword.isPending) return;
         if (next) {
@@ -33,10 +45,10 @@ export function usePasswordChange(id: number): PasswordChange {
         }
         setOpen(next);
       },
-      onSubmit: (password) => {
+      onSubmit: (currentPassword, password) => {
         if (changePassword.isPending) return;
         changePassword.mutate(
-          { path: { id }, body: { password } },
+          { path: { id }, body: { currentPassword, password } },
           {
             onSuccess: () => {
               setOpen(false);

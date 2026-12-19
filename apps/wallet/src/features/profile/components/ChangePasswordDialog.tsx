@@ -18,20 +18,38 @@ import type { PasswordControl } from '../hooks/usePasswordChange';
 
 export type ChangePasswordDialogProps = PasswordControl & { trigger: ReactElement };
 
-export function ChangePasswordDialog({ open, onOpenChange, pending, failed, onSubmit, trigger }: ChangePasswordDialogProps) {
+export function ChangePasswordDialog({
+  open,
+  onOpenChange,
+  pending,
+  failed,
+  wrongCurrentPassword,
+  onSubmit,
+  trigger,
+}: ChangePasswordDialogProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent layout="sheet" aria-describedby={undefined} closeLabel={t('close')}>
         <DialogTitle className="pr-10">{t('password.changePassword')}</DialogTitle>
-        <PasswordForm pending={pending} failed={failed} onSubmit={onSubmit} />
+        <PasswordForm
+          pending={pending}
+          failed={failed}
+          wrongCurrentPassword={wrongCurrentPassword}
+          onSubmit={onSubmit}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
-function PasswordForm({ pending, failed, onSubmit }: Pick<PasswordControl, 'pending' | 'failed' | 'onSubmit'>) {
+function PasswordForm({
+  pending,
+  failed,
+  wrongCurrentPassword,
+  onSubmit,
+}: Pick<PasswordControl, 'pending' | 'failed' | 'wrongCurrentPassword' | 'onSubmit'>) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   const id = useId();
   const {
@@ -40,7 +58,7 @@ function PasswordForm({ pending, failed, onSubmit }: Pick<PasswordControl, 'pend
     formState: { errors },
   } = useForm<PasswordFormInput>({
     resolver: zodResolver(passwordFormSchema),
-    defaultValues: { password: '', repeat: '' },
+    defaultValues: { currentPassword: '', password: '', repeat: '' },
   });
   const field = { type: 'password', autoComplete: 'new-password', className: 'h-11 text-base' } as const;
 
@@ -50,9 +68,22 @@ function PasswordForm({ pending, failed, onSubmit }: Pick<PasswordControl, 'pend
       noValidate
       onSubmit={(event) => {
         if (pending) event.preventDefault();
-        else void handleSubmit(({ password }) => onSubmit(password))(event);
+        else void handleSubmit(({ currentPassword, password }) => onSubmit(currentPassword, password))(event);
       }}
     >
+      <FormField
+        id={`${id}-current-password`}
+        label={t('password.currentPassword')}
+        error={errors.currentPassword?.message && t(errors.currentPassword.message)}
+      >
+        <Input
+          type="password"
+          autoComplete="current-password"
+          className="h-11 text-base"
+          readOnly={pending}
+          {...register('currentPassword')}
+        />
+      </FormField>
       <FormField
         id={`${id}-password`}
         label={t('password.newPassword')}
@@ -68,7 +99,11 @@ function PasswordForm({ pending, failed, onSubmit }: Pick<PasswordControl, 'pend
       >
         <Input {...field} readOnly={pending} {...register('repeat')} />
       </FormField>
-      {failed ? <Alert variant="destructive">{t('saveFailed')}</Alert> : null}
+      {failed ? (
+        <Alert variant="destructive">
+          {wrongCurrentPassword ? t('password.currentPasswordWrong') : t('saveFailed')}
+        </Alert>
+      ) : null}
       <Button
         aria-busy={pending || undefined}
         aria-disabled={pending || undefined}

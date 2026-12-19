@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { passwordFormSchema } from './password-form.pure';
 
-function messages(password: string, repeat = password) {
-  const result = passwordFormSchema.safeParse({ password, repeat });
+function messages(password: string, repeat = password, currentPassword = 'Old!Pass1') {
+  const result = passwordFormSchema.safeParse({ currentPassword, password, repeat });
   return result.success ? [] : result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
 }
 
 describe('passwordFormSchema', () => {
-  it('accepts a strong password typed twice', () => {
+  it('accepts a current password and a strong new password typed twice', () => {
     expect(messages('Str0ng!Pass')).toEqual([]);
     expect(messages('Aa1!aaaa')).toEqual([]);
+  });
+
+  it('requires the current password', () => {
+    expect(messages('Str0ng!Pass', 'Str0ng!Pass', '')).toEqual([
+      'currentPassword: password.currentPasswordRequired',
+    ]);
   });
 
   it.each(['password', 'Aa1!aaa', 'aa1!aaaa', 'AA1!AAAA', 'Aa!aaaaa', 'Aa1aaaaa', ''])(

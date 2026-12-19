@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 export const passwordFormSchema = z
   .object({
+    currentPassword: z.string().min(1, 'password.currentPasswordRequired'),
     password: z.string().refine(isStrongPassword, 'password.passwordRule'),
     repeat: z.string(),
   })
