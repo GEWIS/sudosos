@@ -27,7 +27,9 @@
 /**
  * @typedef {object} UpdateLocalRequest
  * @property {string} password.required - The password to set
+ * @property {string} currentPassword - The current password, required when changing your own existing password
  */
 export default interface UpdateLocalRequest {
   password: string,
+  currentPassword?: string,
 }
