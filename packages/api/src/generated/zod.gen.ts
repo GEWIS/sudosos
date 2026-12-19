@@ -669,7 +669,9 @@ export const zTransactionErrorResponse = z.object({
         'TRANSACTION_NOT_FOUND',
         'TRANSACTION_UPDATE_FAILED',
         'TERMINAL_PAID_TRANSACTION',
-        'PDF_GENERATION_FAILED'
+        'PDF_GENERATION_FAILED',
+        'POS_REQUIRES_AUTHENTICATION',
+        'NOT_POS_CASHIER'
     ]),
     message: z.string()
 });
@@ -2881,7 +2883,19 @@ export const zUpdateProductCategoryResponse = zProductCategoryResponse;
 
 export const zGetAllProductsQuery = z.object({
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    productId: z.int().optional(),
+    productRevision: z.int().optional(),
+    ownerId: z.int().optional(),
+    categoryId: z.int().optional(),
+    categoryName: z.string().optional(),
+    vatGroupId: z.int().optional(),
+    productName: z.string().optional(),
+    priceInclVat: z.int().optional(),
+    alcoholPercentage: z.number().optional(),
+    featured: z.boolean().optional(),
+    preferred: z.boolean().optional(),
+    priceList: z.boolean().optional()
 });
 
 /**
@@ -3258,7 +3272,11 @@ export const zGetAllTransactionsQuery = z.object({
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    transactionId: z.union([
+        z.int(),
+        z.array(z.int())
+    ]).optional()
 });
 
 /**
@@ -3587,7 +3605,18 @@ export const zGetUsersProductsPath = z.object({
 
 export const zGetUsersProductsQuery = z.object({
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    productId: z.int().optional(),
+    productRevision: z.int().optional(),
+    categoryId: z.int().optional(),
+    categoryName: z.string().optional(),
+    vatGroupId: z.int().optional(),
+    productName: z.string().optional(),
+    priceInclVat: z.int().optional(),
+    alcoholPercentage: z.number().optional(),
+    featured: z.boolean().optional(),
+    preferred: z.boolean().optional(),
+    priceList: z.boolean().optional()
 });
 
 /**
@@ -3636,7 +3665,11 @@ export const zGetUsersTransactionsQuery = z.object({
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    transactionId: z.union([
+        z.int(),
+        z.array(z.int())
+    ]).optional()
 });
 
 /**

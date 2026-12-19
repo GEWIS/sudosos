@@ -24,7 +24,7 @@
  * @module transactions
  */
 
-import { Brackets, EntityManager, In, IsNull, SelectQueryBuilder } from 'typeorm';
+import { Brackets, EntityManager, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
 import dinero from 'dinero.js';
 import { RequestWithToken } from '../middleware/token-middleware';
 import {
@@ -56,7 +56,12 @@ import TermsOfServiceService from './terms-of-service-service';
 import ContainerRevision from '../entity/container/container-revision';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import ProductRevision from '../entity/product/product-revision';
+import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
+import OrganMembership from '../entity/organ/organ-membership';
+import AssignedRole from '../entity/rbac/assigned-role';
+import RoleUserType from '../entity/rbac/role-user-type';
+import { SELLER_ROLE } from '../rbac/default-roles';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
 import BalanceService from './balance-service';
@@ -110,6 +115,14 @@ export interface TransactionFilterParameters {
 }
 
 /**
+ * Reason why {@link TransactionService.verifyTransaction} rejected a transaction due to
+ * point-of-sale authorization rules.
+ */
+export type TransactionVerificationFailureReason =
+  | 'POS_REQUIRES_AUTHENTICATION'
+  | 'NOT_POS_CASHIER';
+
+/**
  * Context object to cache loaded entities and calculated values during transaction processing
  */
 export interface TransactionContext {
@@ -129,8 +142,7 @@ export function parseGetTransactionsFilters(req: RequestWithToken): TransactionF
   }
 
   const filters: TransactionFilterParameters = {
-    // TODO Make this work on arrays
-    transactionId: asNumber(req.query.transactionId),
+    transactionId: QueryFilter.extractUndefinedNumberOrArray(req.query.transactionId),
     fromId: asNumber(req.query.fromId),
     createdById: asNumber(req.query.createdById),
     toId: asNumber(req.query.toId),
@@ -357,15 +369,142 @@ export default class TransactionService extends WithManager {
 
 
   /**
+   * Returns whether a user is allowed to ring up purchases for other users on the given POS.
+   * Owners, the POS's dedicated account, members of the owning organ, and users holding any
+   * of the POS's `cashierRoles` are authorized.
+   */
+  private async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
+    if (user.id === pos.owner.id) {
+      return true;
+    }
+
+    if (pos.user && user.id === pos.user.id) {
+      return true;
+    }
+
+    const organMembership = await this.manager.findOne(OrganMembership, {
+      where: { organId: pos.owner.id, userId: user.id },
+    });
+    if (organMembership) {
+      return true;
+    }
+
+    if (!pos.cashierRoles || pos.cashierRoles.length === 0) {
+      return false;
+    }
+
+    const cashierRoleIds = pos.cashierRoles.map((role) => role.id);
+    const assignedRole = await this.manager.findOne(AssignedRole, {
+      where: { userId: user.id, roleId: In(cashierRoleIds) },
+    });
+    if (assignedRole) {
+      return true;
+    }
+
+    const roleUserType = await this.manager.findOne(RoleUserType, {
+      where: { userType: user.type, roleId: In(cashierRoleIds) },
+    });
+    if (roleUserType) {
+      return true;
+    }
+
+    if (pos.cashierRoles.some((role) => role.name === SELLER_ROLE)) {
+      const anyOrganMembership = await this.manager.findOne(OrganMembership, {
+        where: { userId: user.id, organ: { deleted: false, type: UserType.ORGAN } },
+      });
+      if (anyOrganMembership) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Verifies `PointOfSale.useAuthentication` and `PointOfSale.cashierRoles` rules for a
+   * transaction creation or validation request.
+   *
+   * On `useAuthentication: true` POSs, non-self purchases require authentication bound to
+   * that POS (`posTokenPosId === pointOfSale.pointOfSaleId`) with `createdBy === actor.id`
+   * (so authenticated `AuthorizedBuyer`s can still buy on another user's or organ's name),
+   * or the POS's dedicated account / `LOCAL_ADMIN`.
+   *
+   * On `useAuthentication: false` POSs, non-self purchases require `isAuthorizedForPos`.
+   */
+  private async verifyPosAuthorization(
+    pointOfSale: PointOfSaleRevision,
+    fromId: number,
+    createdById: number,
+    context: TransactionContext,
+    actor?: User,
+    posTokenPosId?: number,
+  ): Promise<{ allowed: boolean; reason?: TransactionVerificationFailureReason }> {
+    const dbActor = actor
+      ? (context.users.get(actor.id) ?? await this.manager.findOne(User, { where: { id: actor.id } }))
+      : undefined;
+
+    if (actor && !dbActor) {
+      return {
+        allowed: false,
+        reason: pointOfSale.useAuthentication ? 'POS_REQUIRES_AUTHENTICATION' : 'NOT_POS_CASHIER',
+      };
+    }
+
+    if (dbActor?.type === UserType.LOCAL_ADMIN) {
+      return { allowed: true };
+    }
+
+    const isSelfPurchase = dbActor
+      ? dbActor.id === fromId && fromId === createdById
+      : fromId === createdById;
+
+    if (isSelfPurchase) {
+      return { allowed: true };
+    }
+
+    if (pointOfSale.useAuthentication) {
+      const hasMatchingPosToken = posTokenPosId !== undefined
+        && posTokenPosId === pointOfSale.pointOfSaleId
+        && dbActor !== undefined
+        && dbActor.id === createdById;
+      const isDedicatedPosUser = dbActor !== undefined
+        && pointOfSale.pointOfSale.user !== undefined
+        && pointOfSale.pointOfSale.user !== null
+        && dbActor.id === pointOfSale.pointOfSale.user.id;
+
+      if (!hasMatchingPosToken && !isDedicatedPosUser) {
+        return { allowed: false, reason: 'POS_REQUIRES_AUTHENTICATION' };
+      }
+      return { allowed: true };
+    }
+
+    const createdByUser = context.users.get(createdById);
+    if (!createdByUser || !(await this.isAuthorizedForPos(createdByUser, pointOfSale.pointOfSale))) {
+      return { allowed: false, reason: 'NOT_POS_CASHIER' };
+    }
+
+    if (dbActor && dbActor.id !== createdByUser.id
+      && !(await this.isAuthorizedForPos(dbActor, pointOfSale.pointOfSale))) {
+      return { allowed: false, reason: 'NOT_POS_CASHIER' };
+    }
+
+    return { allowed: true };
+  }
+
+  /**
    * Verifies whether a transaction is valid and returns context with loaded entities
    * @param {TransactionRequest.model} req - the transaction request to verify
-   * @param isUpdate
-   * @returns {Promise<{valid: boolean, context?: TransactionContext}>} - verification result and context (context is always provided if valid)
+   * @param isUpdate - whether this verification is for updating an existing transaction
+   * @param actor - optional authenticated caller initiating the transaction
+   * @param posTokenPosId - optional `posId` claim from a POS-bound lesser JWT
+   * @returns {Promise<{valid: boolean, context?: TransactionContext, reason?: TransactionVerificationFailureReason}>}
    */
   public async verifyTransaction(
     req: TransactionRequest,
     isUpdate?: boolean,
-  ): Promise<{ valid: boolean; context?: TransactionContext }> {
+    actor?: User,
+    posTokenPosId?: number,
+  ): Promise<{ valid: boolean; context?: TransactionContext; reason?: TransactionVerificationFailureReason }> {
     const context: TransactionContext = {
       users: new Map(),
       containers: new Map(),
@@ -399,6 +538,12 @@ export default class TransactionService extends WithManager {
 
     const fromUser = context.users.get(req.from);
     if (!fromUser || fromUser.type === UserType.ORGAN) {
+      return { valid: false };
+    }
+
+    // A buyer can never be one of the sellers. Containers created through the API are owned by
+    // organs, which cannot buy, but legacy containers may still be owned by regular users.
+    if (req.subTransactions.some((sub) => sub.to === req.from)) {
       return { valid: false };
     }
 
@@ -461,7 +606,11 @@ export default class TransactionService extends WithManager {
         pointOfSale: { id: req.pointOfSale.id, deletedAt: IsNull() },
       },
       relations: {
-        pointOfSale: true,
+        pointOfSale: {
+          owner: true,
+          user: true,
+          cashierRoles: true,
+        },
         containers: true,
       },
     });
@@ -510,6 +659,15 @@ export default class TransactionService extends WithManager {
 
     if (verification.includes(false)) {
       return { valid: false };
+    }
+
+    if (!isUpdate) {
+      const posAuth = await this.verifyPosAuthorization(
+        pointOfSale, req.from, req.createdBy, context, actor, posTokenPosId,
+      );
+      if (!posAuth.allowed) {
+        return { valid: false, reason: posAuth.reason };
+      }
     }
 
     return { valid: true, context };
@@ -1078,6 +1236,37 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Standard relation tree for loading a full `Transaction` entity via `find`/`findOne`.
+   * @param options - Optional extra relations to load
+   */
+  public static getRelations(options?: { includeInvoice?: boolean }): FindOptionsRelations<Transaction> {
+    return {
+      from: true,
+      createdBy: true,
+
+      subTransactions: {
+        to: true,
+
+        subTransactionRows: {
+          ...(options?.includeInvoice ? { invoice: true } : {}),
+          product: {
+            product: true,
+            vat: true,
+          },
+        },
+
+        container: {
+          container: true,
+        },
+      },
+
+      pointOfSale: {
+        pointOfSale: true,
+      },
+    };
+  }
+
+  /**
    * Gets a single transaction from the database by id
    * @param {integer} id - the id of the requested transaction
    * @returns {Transaction.model} - the requested transaction transaction
@@ -1085,29 +1274,7 @@ export default class TransactionService extends WithManager {
   public async getSingleTransaction(id: number): Promise<Transaction | undefined> {
     const transaction = await this.manager.findOne(Transaction, {
       where: { id },
-      relations: {
-        from: true,
-        createdBy: true,
-
-        subTransactions: {
-          to: true,
-
-          subTransactionRows: {
-            product: {
-              product: true,
-              vat: true,
-            },
-          },
-
-          container: {
-            container: true,
-          },
-        },
-
-        pointOfSale: {
-          pointOfSale: true,
-        },
-      },
+      relations: TransactionService.getRelations(),
       withDeleted: true,
     });
 

@@ -24,6 +24,7 @@ import Stripe from 'stripe';
 import type { EntityManager } from 'typeorm';
 import Config from '../../src/config';
 import User, { UserType } from '../../src/entity/user/user';
+import OrganMembership from '../../src/entity/organ/organ-membership';
 import Transfer from '../../src/entity/transactions/transfer';
 import Transaction from '../../src/entity/transactions/transaction';
 import PointOfSaleRevision from '../../src/entity/point-of-sale/point-of-sale-revision';
@@ -37,6 +38,7 @@ import { PayoutRequestState } from '../../src/entity/transactions/payout/payout-
 import { TransactionRequest } from '../../src/controller/request/transaction-request';
 import { DineroObjectRequest } from '../../src/controller/request/dinero-request';
 import UserService, { AcceptTosResult } from '../../src/service/user-service';
+import AuthenticationService from '../../src/service/authentication-service';
 import TermsOfServiceService from '../../src/service/terms-of-service-service';
 import TransferService from '../../src/service/transfer-service';
 import TransactionService from '../../src/service/transaction-service';
@@ -113,7 +115,7 @@ async function arrangeCatalogue(manager: EntityManager): Promise<Catalogue> {
     where: { name: POINT_OF_SALE },
     order: { revision: 'DESC' },
     relations: {
-      pointOfSale: { user: true },
+      pointOfSale: { user: true, owner: true },
       containers: { container: { owner: true }, products: { product: true } },
     },
   });
@@ -408,6 +410,16 @@ export function register(program: Command): void {
         const admin = await findUserByEmail(manager, 'admin@sudosos.nl');
         const other = await arrangeUser(manager, 'robin.other@example.test', 'Robin', 'Other', UserType.MEMBER);
         const catalogue = await arrangeCatalogue(manager);
+        const posOwner = catalogue.pos.pointOfSale.owner;
+        const existingMemberships = await manager.find(OrganMembership, {
+          where: { organ: { id: posOwner.id } },
+          relations: { user: true },
+        });
+        const posMembers = existingMemberships.map((membership) => membership.user);
+        if (!posMembers.some((member) => member.id === other.id)) {
+          posMembers.push(other);
+          await new AuthenticationService(manager).setMemberAuthenticator(posMembers, posOwner);
+        }
         const history = new History(manager, account, admin, other, catalogue, now, Boolean(now));
 
         if (opts.count) await history.corrections(parseIntOption(opts.count, '--count'));
