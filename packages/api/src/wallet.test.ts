@@ -11,14 +11,16 @@ import { createSudososQueryClient } from './query-client';
 import { createDepositOptions, outcome, receiptKey } from './domains/stripe';
 import {
   getBalancesQueryKey,
+  getStripePublicKeyQueryKey,
   getUsersFinancialMutationsQueryKey,
   getUsersProcessingDepositsQueryKey,
 } from './generated/@tanstack/react-query.gen';
 
-it('invalidates all own pages, processing, balance and this receipt without replaying a deposit', () => {
+it('invalidates all own pages, processing, balance, limits and this receipt without replaying a deposit', () => {
   const client = createSudososQueryClient();
   const keys = [
     getBalancesQueryKey(),
+    getStripePublicKeyQueryKey(),
     getUsersFinancialMutationsQueryKey({ path: { id: 7 }, query: { take: 5, skip: 5 } }),
     getUsersProcessingDepositsQueryKey({ path: { id: 7 } }),
     receiptKey(7, 42),

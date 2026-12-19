@@ -4,6 +4,11 @@ import {
   type StripePublicKeyResponse,
 } from '@sudosos/api';
 
+export interface TopupLimits {
+  minTopupAmount: number;
+  maxBalanceAmount: number;
+}
+
 export function cents(raw: string) {
   const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(raw);
   if (!match) return;
@@ -17,7 +22,40 @@ export function supported(value: DineroObjectResponse) {
 
 export function validConfig(config: StripePublicKeyResponse, origin: string) {
   return /^pk_(test|live)_\S+$/.test(config.publicKey)
-    && (config.returnUrl === origin || config.returnUrl === `${origin}/`);
+    && (config.returnUrl === origin || config.returnUrl === `${origin}/`)
+    && Number.isSafeInteger(config.minTopupAmount)
+    && config.minTopupAmount > 0
+    && Number.isSafeInteger(config.maxBalanceAmount)
+    && config.maxBalanceAmount > 0;
+}
+
+export function topupRoom(balance: number, limits: TopupLimits) {
+  const room = limits.maxBalanceAmount - balance;
+  return Number.isSafeInteger(room) ? Math.max(0, room) : undefined;
+}
+
+export function canTopup(balance: number, limits: TopupLimits) {
+  const debt = Math.max(0, -balance);
+  const room = topupRoom(balance, limits);
+  if (room === undefined) return false;
+  if (debt > 0) return debt <= room;
+  return room >= limits.minTopupAmount;
+}
+
+export function defaultAmount(balance: number, limits?: TopupLimits) {
+  const debt = Math.max(0, -balance);
+  if (debt > 0) return limits && !canTopup(balance, limits) ? undefined : debt;
+  if (!limits) return 2000;
+  const room = topupRoom(balance, limits);
+  if (room === undefined || room < limits.minTopupAmount) return undefined;
+  return Math.min(Math.max(2000, limits.minTopupAmount), room);
+}
+
+export function limitError(balance: number, amount: number, limits: TopupLimits) {
+  if (amount < limits.minTopupAmount && amount !== -balance) return 'low' as const;
+  const after = balance + amount;
+  if (!Number.isSafeInteger(after) || after > limits.maxBalanceAmount) return 'high' as const;
+  return undefined;
 }
 
 export function depositError(error: unknown) {
