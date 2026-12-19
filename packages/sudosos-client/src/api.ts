@@ -500,7 +500,7 @@ export interface BalanceResponse {
      * @type {string}
      * @memberof BalanceResponse
      */
-    'fineSince'?: string;
+    'fineSince'?: string | null;
     /**
      * The number of fines this user has received. 0 if no unpaid fines.
      * @type {number}
@@ -518,7 +518,7 @@ export interface BalanceResponse {
      * @type {string}
      * @memberof BalanceResponse
      */
-    'lastTransactionDate'?: string;
+    'lastTransactionDate'?: string | null;
     /**
      * The ID of the last transfer that was present when the balance was cached. -1 if the user has not made any transfers
      * @type {number}
@@ -530,7 +530,7 @@ export interface BalanceResponse {
      * @type {number}
      * @memberof BalanceResponse
      */
-    'memberId'?: number;
+    'memberId'?: number | null;
 }
 /**
  * API Request for creating a `banner` entity.
@@ -2253,7 +2253,7 @@ export interface DineroObjectResponse {
  */
 export interface FinancialMutationResponse {
     /**
-     * Type of mutation (\'transfer\' or \'transaction\') (Optional)
+     * Type of mutation (\'transfer\' or \'transaction\')
      * @type {string}
      * @memberof FinancialMutationResponse
      */
@@ -2263,7 +2263,7 @@ export interface FinancialMutationResponse {
      * @type {FinancialMutationResponseMutation}
      * @memberof FinancialMutationResponse
      */
-    'mutation'?: FinancialMutationResponseMutation;
+    'mutation': FinancialMutationResponseMutation;
 }
 
 export const FinancialMutationResponseTypeEnum = {
@@ -6105,7 +6105,7 @@ export interface TransferTerminalPaymentResponse {
      * @type {number}
      * @memberof TransferTerminalPaymentResponse
      */
-    'transactionId'?: number;
+    'transactionId'?: number | null;
 }
 /**
  * API Request for updating a `container` entity.

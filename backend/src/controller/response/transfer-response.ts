@@ -41,7 +41,7 @@ import { BasePaymentRequestResponse } from './payment-request-response';
 /**
  * @typedef {object} TransferTerminalPaymentResponse
  * @property {integer} id.required - ID of the terminal payment
- * @property {integer} transactionId - ID of the transaction that was paid, if any
+ * @property {integer} transactionId - ID of the transaction that was paid, if any - json:{"nullable":true}
  */
 export interface TransferTerminalPaymentResponse {
   id: number;
@@ -55,18 +55,18 @@ export interface TransferTerminalPaymentResponse {
  * @property {Dinero} amount.required - (@deprecated) Amount of money being transferred
  * @property {BaseUserResponse} from - from which user the money is being transferred
  * @property {BaseUserResponse} to - to which user the money is being transferred.
- * @property {BaseInvoiceResponse} invoice - invoice belonging to this transfer
- * @property {StripeDepositResponse} deposit - deposit belonging to this transfer
- * @property {BasePayoutRequestResponse} payoutRequest - payout request belonging to this transfer
- * @property {FineResponse} fine - fine belonging to this transfer
- * @property {VatGroupResponse} vat - vat group belonging to this transfer
- * @property {BaseWriteOffResponse} writeOff - write-off belonging to this transfer
- * @property {UserFineGroupResponse} waivedFines - fines that have been waived by this transfer
- * @property {BaseInactiveAdministrativeCostResponse} inactiveAdministrativeCost - inactive administrative cost that belongs to this transfer
- * @property {SellerPayoutResponse} sellerPayout - seller payout belonging to this transfer
- * @property {BaseInvoiceResponse} creditInvoice - invoice that this transfer reverses (credit note or deletion)
- * @property {TransferTerminalPaymentResponse} terminalPayment - card terminal payment that this transfer credits
- * @property {BasePaymentRequestResponse} paymentRequest - payment request that this transfer settles
+ * @property {BaseInvoiceResponse} invoice - invoice belonging to this transfer - json:{"nullable":true}
+ * @property {StripeDepositResponse} deposit - deposit belonging to this transfer - json:{"nullable":true}
+ * @property {BasePayoutRequestResponse} payoutRequest - payout request belonging to this transfer - json:{"nullable":true}
+ * @property {FineResponse} fine - fine belonging to this transfer - json:{"nullable":true}
+ * @property {VatGroupResponse} vat - vat group belonging to this transfer - json:{"nullable":true}
+ * @property {BaseWriteOffResponse} writeOff - write-off belonging to this transfer - json:{"nullable":true}
+ * @property {UserFineGroupResponse} waivedFines - fines that have been waived by this transfer - json:{"nullable":true}
+ * @property {BaseInactiveAdministrativeCostResponse} inactiveAdministrativeCost - inactive administrative cost that belongs to this transfer - json:{"nullable":true}
+ * @property {SellerPayoutResponse} sellerPayout - seller payout belonging to this transfer - json:{"nullable":true}
+ * @property {BaseInvoiceResponse} creditInvoice - invoice that this transfer reverses (credit note or deletion) - json:{"nullable":true}
+ * @property {TransferTerminalPaymentResponse} terminalPayment - card terminal payment that this transfer credits - json:{"nullable":true}
+ * @property {BasePaymentRequestResponse} paymentRequest - payment request that this transfer settles - json:{"nullable":true}
  */
 export interface TransferResponse extends BaseResponse {
   amountInclVat: DineroObjectResponse;

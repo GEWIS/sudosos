@@ -36,19 +36,19 @@ import { UserType } from '../../entity/user/user';
  * @property {string} date.required - Date at which this user had this balance
  * @property {DineroObjectResponse} amount.required - The amount of balance this user has
  * @property {DineroObjectResponse} fine - The amount of fines this user has at the current point in time,
- * aka "now" (if any). Should be ignored if date is not now.
+ * aka "now" (if any). Should be ignored if date is not now. - json:{"nullable":true}
  * @property {DineroObjectResponse} fineWaived - The amount of fines that have been waived. Should be
  * subtracted from the "fine" property to calculate the actual amount of fines the user has. Only
- * represents the current point in time, aka "now" (if any). Should be ignored if date is not now.
- * @property {string} fineSince - Timestamp of the first fine
+ * represents the current point in time, aka "now" (if any). Should be ignored if date is not now. - json:{"nullable":true}
+ * @property {string} fineSince - Timestamp of the first fine - json:{"nullable":true}
  * @property {integer} nrFines.required - The number of fines this user has received. 0 if no unpaid fines.
  * @property {number} lastTransactionId - The ID of the last transaction that was
  * present when the balance was cached. -1 if the user has not made any transactions
  * @property {string} lastTransactionDate - The timestamp of this user's last transaction. NULL if this
- * user has not made any transactions
+ * user has not made any transactions - json:{"nullable":true}
  * @property {number} lastTransferId - The ID of the last transfer that was
  * present when the balance was cached. -1 if the user has not made any transfers
- * @property {integer} memberId - The external member ID of the user (e.g., GEWIS member ID), if any
+ * @property {integer} memberId - The external member ID of the user (e.g., GEWIS member ID), if any - json:{"nullable":true}
  */
 export default interface BalanceResponse extends BaseUserResponse {
   type: UserType;
