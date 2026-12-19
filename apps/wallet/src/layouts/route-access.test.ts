@@ -104,7 +104,7 @@ describe('isWalletSession', () => {
 
   it('accepts people and refuses tills, integrations and POS tokens', () => {
     const token = jwt({ user: { id: 1 } });
-    for (const type of ['MEMBER', 'VOUCHER', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE'])
+    for (const type of ['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE'])
       expect(isWalletSession({ type }, token)).toBe(true);
     expect(isWalletSession({ type: 'POINT_OF_SALE' }, token)).toBe(false);
     expect(isWalletSession({ type: 'INTEGRATION' }, token)).toBe(false);

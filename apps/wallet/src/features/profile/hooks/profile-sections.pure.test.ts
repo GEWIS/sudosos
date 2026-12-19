@@ -38,7 +38,7 @@ describe('profileSections', () => {
     expect(profileSections({ id: 4242, type: 'MEMBER' }, buyer).number).toBe('');
   });
 
-  it.each(['LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE', 'VOUCHER', 'ORGAN'])('numbers a %s account E{id}', (type) => {
+  it.each(['LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE', 'ORGAN'])('numbers a %s account E{id}', (type) => {
     expect(profileSections({ id: 42, type, memberId: 7001 }, buyer).number).toBe('E42');
   });
 
@@ -53,7 +53,7 @@ describe('profileSections', () => {
     expect(profileSections({ id: 42, type: 'LOCAL_ADMIN' }, superAdmin).showPassword).toBe(true);
   });
 
-  it.each(['MEMBER', 'INVOICE', 'VOUCHER', 'ORGAN'])('gives a %s account no Password row, even with every grant', (type) => {
+  it.each(['MEMBER', 'INVOICE', 'ORGAN'])('gives a %s account no Password row, even with every grant', (type) => {
     expect(profileSections({ id: 42, type }, buyer).showPassword).toBe(false);
     expect(profileSections({ id: 42, type }, superAdmin).showPassword).toBe(false);
     expect(profileSections({ id: 42, type }, localUser).showPassword).toBe(false);
@@ -64,7 +64,7 @@ describe('profileSections', () => {
     expect(profileSections({ id: 42, type }, buyer).showConsent).toBe(false);
   });
 
-  it.each(['INVOICE', 'VOUCHER', 'ORGAN'])('gives a %s account the privacy copy only, even with every grant', (type) => {
+  it.each(['INVOICE', 'ORGAN'])('gives a %s account the privacy copy only, even with every grant', (type) => {
     expect(profileSections({ id: 42, type }, superAdmin).showConsent).toBe(false);
   });
 
@@ -122,7 +122,7 @@ describe('profileSectionsWhileLoading', () => {
     expect(profileSectionsWhileLoading({ id: 42, type }, buyer).showValidUntil).toBe(true);
   });
 
-  it.each(['MEMBER', 'INVOICE', 'VOUCHER', 'ORGAN'])('keeps no validity row for a %s account', (type) => {
+  it.each(['MEMBER', 'INVOICE', 'ORGAN'])('keeps no validity row for a %s account', (type) => {
     expect(profileSectionsWhileLoading({ id: 42, type }, buyer).showValidUntil).toBe(false);
   });
 

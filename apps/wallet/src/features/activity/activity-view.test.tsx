@@ -17,7 +17,7 @@ it.each([
   expect(mock.page).not.toHaveBeenCalled();
 });
 
-it.each(['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE', 'VOUCHER'])(
+it.each(['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE'])(
   'shows %s the ledger and retains its filters on paging',
   (type) => {
     session(type);

@@ -1,6 +1,6 @@
 import { can, type PermissionEntry, type UserResponse } from '@sudosos/api';
 
-export type AccountKind = 'member' | 'local' | 'invoice' | 'voucher' | 'organ';
+export type AccountKind = 'member' | 'local' | 'invoice' | 'organ';
 
 export type ProfileUser = Pick<UserResponse, 'id' | 'type'> &
   Partial<Pick<UserResponse, 'memberId' | 'nickname' | 'expiryDate' | 'tosRequired' | 'acceptedToS' | 'active'>>;
@@ -25,7 +25,6 @@ const ACCOUNT_KINDS: Record<string, AccountKind> = {
   LOCAL_USER: 'local',
   LOCAL_ADMIN: 'local',
   INVOICE: 'invoice',
-  VOUCHER: 'voucher',
   ORGAN: 'organ',
 };
 

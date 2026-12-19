@@ -896,7 +896,7 @@ it('S8: gives a member with the grant the consent switch with the terms wording'
   expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true');
 });
 
-it.each(['INVOICE', 'VOUCHER', 'ORGAN'])('S11: gives a %s account no consent switch, even with the grant', (type) => {
+it.each(['INVOICE', 'ORGAN'])('S11: gives a %s account no consent switch, even with the grant', (type) => {
   loaded({ ...local, type, tosRequired: false, acceptedToS: 'NOT_REQUIRED', expiryDate: null }, [...buyer, consentGrant]);
   render();
   const panel = openRow('Privacy');
