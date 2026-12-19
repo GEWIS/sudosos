@@ -143,10 +143,10 @@ describe('Stripe deposit contract', () => {
     });
 
     it.each([
-      [-1, 'AMOUNT_TOO_LOW', 'Top-up amount is too low'],
-      [0, 'AMOUNT_TOO_LOW', 'Top-up amount is too low'],
-      [999, 'AMOUNT_TOO_LOW', 'Top-up amount is too low'],
-      [15001, 'AMOUNT_TOO_HIGH', 'Top-up amount is too high'],
+      [-1, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.'],
+      [0, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.'],
+      [999, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.'],
+      [15001, 'AMOUNT_TOO_HIGH', 'Top-up amount is too high.'],
     ] as const)('returns a typed limit error for %i cents', async (value, code, message) => {
       const res = await post({ amount: money(value).toObject() });
       expect(res.status).to.equal(422);
@@ -207,7 +207,7 @@ describe('Stripe deposit contract', () => {
       expect((await post(1000)).status).to.equal(200);
       const third = await post(1000);
       expect(third.status).to.equal(422);
-      expect(third.body).to.deep.equal({ code: 'AMOUNT_TOO_HIGH', message: 'Top-up amount is too high' });
+      expect(third.body).to.deep.equal({ code: 'AMOUNT_TOO_HIGH', message: 'Top-up amount is too high.' });
 
       // A failed attempt can still be retried on the same intent, so it keeps its room.
       const { stripePaymentIntent } = await StripeDeposit.findOneByOrFail({ id: first.body.id });
