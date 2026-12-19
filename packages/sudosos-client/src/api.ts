@@ -2345,6 +2345,37 @@ export interface ErrorResponse {
 /**
  * 
  * @export
+ * @interface FinancialMutationPaginationResult
+ */
+export interface FinancialMutationPaginationResult {
+    /**
+     * Number of records queried
+     * @type {number}
+     * @memberof FinancialMutationPaginationResult
+     */
+    'take': number;
+    /**
+     * Number of skipped records
+     * @type {number}
+     * @memberof FinancialMutationPaginationResult
+     */
+    'skip': number;
+    /**
+     * Total number of resulting records
+     * @type {number}
+     * @memberof FinancialMutationPaginationResult
+     */
+    'count': number;
+    /**
+     * Pass as `cursor` to get the next page; null on the last page
+     * @type {string}
+     * @memberof FinancialMutationPaginationResult
+     */
+    'nextCursor': string | null;
+}
+/**
+ * 
+ * @export
  * @interface FinancialMutationResponse
  */
 export interface FinancialMutationResponse {
@@ -3467,10 +3498,10 @@ export interface PaginatedContainerWithProductResponse {
 export interface PaginatedFinancialMutationResponse {
     /**
      * 
-     * @type {PaginationResult}
+     * @type {FinancialMutationPaginationResult}
      * @memberof PaginatedFinancialMutationResponse
      */
-    '_pagination': PaginationResult;
+    '_pagination': FinancialMutationPaginationResult;
     /**
      * Returned mutations
      * @type {Array<FinancialMutationResponse>}
@@ -25008,12 +25039,13 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
-         * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {number} [skip] How many transactions should be skipped (for pagination). Prefer &#x60;cursor&#x60;; cannot be combined with it.
          * @param {Array<GetUsersFinancialMutationsKindEnum>} [kind] Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+         * @param {string} [cursor] The &#x60;_pagination.nextCursor&#x60; of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersFinancialMutations: async (id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, kind?: Array<GetUsersFinancialMutationsKindEnum>, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersFinancialMutations: async (id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, kind?: Array<GetUsersFinancialMutationsKindEnum>, cursor?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersFinancialMutations', 'id', id)
             const localVarPath = `/users/{id}/financialmutations`
@@ -25051,6 +25083,10 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
 
             if (kind) {
                 localVarQueryParameter['kind'] = kind;
+            }
+
+            if (cursor !== undefined) {
+                localVarQueryParameter['cursor'] = cursor;
             }
 
 
@@ -26449,13 +26485,14 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
-         * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {number} [skip] How many transactions should be skipped (for pagination). Prefer &#x60;cursor&#x60;; cannot be combined with it.
          * @param {Array<GetUsersFinancialMutationsKindEnum>} [kind] Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+         * @param {string} [cursor] The &#x60;_pagination.nextCursor&#x60; of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersFinancialMutations(id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, kind?: Array<GetUsersFinancialMutationsKindEnum>, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedFinancialMutationResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersFinancialMutations(id, fromDate, tillDate, take, skip, kind, options);
+        async getUsersFinancialMutations(id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, kind?: Array<GetUsersFinancialMutationsKindEnum>, cursor?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedFinancialMutationResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersFinancialMutations(id, fromDate, tillDate, take, skip, kind, cursor, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersFinancialMutations']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -27004,7 +27041,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @throws {RequiredError}
          */
         getUsersFinancialMutations(requestParameters: UsersApiGetUsersFinancialMutationsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedFinancialMutationResponse> {
-            return localVarFp.getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.kind, options).then((request) => request(axios, basePath));
+            return localVarFp.getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.kind, requestParameters.cursor, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -27650,7 +27687,7 @@ export interface UsersApiGetUsersFinancialMutationsRequest {
     readonly take?: number
 
     /**
-     * How many transactions should be skipped (for pagination)
+     * How many transactions should be skipped (for pagination). Prefer &#x60;cursor&#x60;; cannot be combined with it.
      * @type {number}
      * @memberof UsersApiGetUsersFinancialMutations
      */
@@ -27662,6 +27699,13 @@ export interface UsersApiGetUsersFinancialMutationsRequest {
      * @memberof UsersApiGetUsersFinancialMutations
      */
     readonly kind?: Array<GetUsersFinancialMutationsKindEnum>
+
+    /**
+     * The &#x60;_pagination.nextCursor&#x60; of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
+     * @type {string}
+     * @memberof UsersApiGetUsersFinancialMutations
+     */
+    readonly cursor?: string
 }
 
 /**
@@ -28559,7 +28603,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getUsersFinancialMutations(requestParameters: UsersApiGetUsersFinancialMutationsRequest, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.kind, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getUsersFinancialMutations(requestParameters.id, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.kind, requestParameters.cursor, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
