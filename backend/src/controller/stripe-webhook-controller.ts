@@ -38,6 +38,11 @@ import StripeWebhookService from '../service/stripe-webhook-service';
 import TerminalPaymentService from '../service/terminal-payment-service';
 import WebSocketService from '../service/websocket-service';
 import { withSqliteTransactionLock } from '../helpers/database';
+import {
+  InternalServerErrorResponse,
+  sendError,
+  StripeWebhookErrorResponse,
+} from './response/error-response';
 
 export default class StripeWebhookController extends BaseController {
   private logger: Logger = log4js.getLogger('StripeWebhookController');
@@ -100,8 +105,8 @@ export default class StripeWebhookController extends BaseController {
    * @operationId webhook
    * @tags stripe - Operations of the stripe controller
    * @return 204 - Success
-   * @return 400 - Event invalid error
-   * @return 500 - Deposit processing failed, retry delivery
+   * @return {StripeWebhookErrorResponse} 400 - Event invalid error (`INVALID_WEBHOOK_SIGNATURE`, `PAYMENT_INTENT_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Deposit processing failed, retry delivery (`INTERNAL_SERVER_ERROR`)
    */
   public async handleWebhookEvent(req: RequestWithRawBody, res: Response): Promise<void> {
     this.logger.trace('stripe_webhook.receive', { id: req.body?.id, type: req.body?.type });
@@ -113,7 +118,7 @@ export default class StripeWebhookController extends BaseController {
     try {
       webhookEvent = await new StripeWebhookService().constructWebhookEvent(rawBody, signature);
     } catch (error) {
-      res.status(400).json('Event could not be verified');
+      sendError<StripeWebhookErrorResponse>(res, 400, 'INVALID_WEBHOOK_SIGNATURE', 'Event could not be verified');
       return;
     }
 
@@ -145,7 +150,9 @@ export default class StripeWebhookController extends BaseController {
       }));
       if (!paymentIntent) {
         this.logger.warn('stripe_webhook.payment_intent_not_found', { eventId: webhookEvent.id, stripeId: id });
-        res.status(400).json(`PaymentIntent with ID "${id}" not found.`);
+        sendError<StripeWebhookErrorResponse>(
+          res, 400, 'PAYMENT_INTENT_NOT_FOUND', `PaymentIntent with ID "${id}" not found.`,
+        );
         return;
       }
 
@@ -153,7 +160,9 @@ export default class StripeWebhookController extends BaseController {
       await this.emitTerminalPaymentUpdate(paymentIntent.id);
     } catch (error) {
       this.logger.error('stripe_webhook.handle.failed', { eventId: webhookEvent.id, type: webhookEvent.type }, error);
-      if (!res.headersSent) res.status(500).send();
+      if (!res.headersSent) {
+        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      }
     }
   }
 

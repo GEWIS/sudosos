@@ -38,6 +38,11 @@ import { asNumber } from '../helpers/validators';
 import { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
 import { UserType } from '../entity/user/user';
 import WebSocketService from '../service/websocket-service';
+import {
+  InternalServerErrorResponse,
+  sendError,
+  TerminalPaymentErrorResponse,
+} from './response/error-response';
 
 export default class TerminalPaymentController extends BaseController {
   private logger: Logger = log4js.getLogger('TerminalPaymentController');
@@ -109,8 +114,8 @@ export default class TerminalPaymentController extends BaseController {
    * @param {CreateTerminalPaymentRequest} request.body.required - The terminal
    * payment that should be created.
    * @return {TerminalPaymentResponse} 200 - Terminal Payment
-   * @return {string} 400 - Validation failure
-   * @return {string} 500 - Internal server error
+   * @return {TerminalPaymentErrorResponse} 400 - Validation failure (`INVALID_TERMINAL_PAYMENT`, `UNSUPPORTED_USER_TYPE`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async createTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.create');
@@ -120,14 +125,19 @@ export default class TerminalPaymentController extends BaseController {
       const { valid, context } = await new TerminalPaymentService().verifyTerminalPaymentRequest(request);
 
       if (!valid) {
-        res.status(400).send('Could not validate terminalPayment.');
+        sendError<TerminalPaymentErrorResponse>(
+          res, 400, 'INVALID_TERMINAL_PAYMENT', 'Could not validate terminalPayment.',
+        );
         return;
       }
 
       const allowedUserTypes = [UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.MEMBER, UserType.POINT_OF_SALE];
       const fromUser = context.users.get(request.transaction.from);
       if (!allowedUserTypes.includes(fromUser?.type)) {
-        res.status(400).send(`Could not create terminalPayment for user "${fromUser.toString()}", because their account type is "${fromUser.type}"`);
+        sendError<TerminalPaymentErrorResponse>(
+          res, 400, 'UNSUPPORTED_USER_TYPE',
+          `Could not create terminalPayment for user "${fromUser.toString()}", because their account type is "${fromUser.type}"`,
+        );
         return;
       }
 
@@ -142,7 +152,7 @@ export default class TerminalPaymentController extends BaseController {
       res.status(200).json(result);
     } catch (error) {
       this.logger.error('terminal_payment.create.failed', error);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -154,8 +164,8 @@ export default class TerminalPaymentController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The ID of the terminal payment
    * @return {TerminalPaymentResponse} 200 - Terminal Payment
-   * @return {string} 404 - Not found
-   * @return {string} 500 - Internal server error
+   * @return {TerminalPaymentErrorResponse} 404 - Not found (`TERMINAL_PAYMENT_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async getSingleTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.get', { id: req.params.id });
@@ -168,7 +178,9 @@ export default class TerminalPaymentController extends BaseController {
       const terminalPayment = await service.getTerminalPayment(id);
 
       if (terminalPayment == null) {
-        res.status(404).send(`Terminal Payment with ID "${id}" not found.`);
+        sendError<TerminalPaymentErrorResponse>(
+          res, 404, 'TERMINAL_PAYMENT_NOT_FOUND', `Terminal Payment with ID "${id}" not found.`,
+        );
         return;
       }
 
@@ -176,7 +188,7 @@ export default class TerminalPaymentController extends BaseController {
       res.status(200).json(result);
     } catch (error) {
       this.logger.error('terminal_payment.get.failed', error);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -190,11 +202,10 @@ export default class TerminalPaymentController extends BaseController {
    * @param {integer} id.path.required - The ID of the terminal payment
    * @param {ProcessTerminalPaymentRequest} request.body.required - Payment options
    * @return 204 - Success
-   * @return {string} 400 - Validation failure
-   * @return {string} 404 - Terminal Payment or terminal not found
-   * @return {string} 422 - Terminal unavailable
-   * @return {string} 422 - TerminalPayment already paid
-   * @return {string} 500 - Internal server error
+   * @return {ValidationResponse} 400 - Validation failure
+   * @return {TerminalPaymentErrorResponse} 404 - Terminal Payment or terminal not found (`TERMINAL_PAYMENT_NOT_FOUND`, `TERMINAL_NOT_FOUND`)
+   * @return {TerminalPaymentErrorResponse} 422 - Terminal unavailable or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async startTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.start', { id: req.params.id });
@@ -208,17 +219,23 @@ export default class TerminalPaymentController extends BaseController {
       const terminalPayment = await service.getTerminalPayment(id);
 
       if (!terminalPayment) {
-        res.status(404).send(`Terminal Payment with ID "${id}" not found.`);
+        sendError<TerminalPaymentErrorResponse>(
+          res, 404, 'TERMINAL_PAYMENT_NOT_FOUND', `Terminal Payment with ID "${id}" not found.`,
+        );
         return;
       }
 
       if (terminalPayment.getState() === TerminalPaymentState.PAID) {
-        res.status(422).send('TerminalPayment already paid.');
+        sendError<TerminalPaymentErrorResponse>(
+          res, 422, 'TERMINAL_PAYMENT_ALREADY_PAID', 'TerminalPayment already paid.',
+        );
         return;
       }
 
       if (terminalPayment.getState() === TerminalPaymentState.CANCELLED) {
-        res.status(422).send('TerminalPayment is cancelled.');
+        sendError<TerminalPaymentErrorResponse>(
+          res, 422, 'TERMINAL_PAYMENT_CANCELLED', 'TerminalPayment is cancelled.',
+        );
         return;
       }
 
@@ -229,12 +246,16 @@ export default class TerminalPaymentController extends BaseController {
 
       const terminal = await new StripeService().getSingleTerminal(request.stripeTerminalId);
       if (!terminal) {
-        res.status(404).send(`Stripe terminal with ID "${request.stripeTerminalId}" not found.`);
+        sendError<TerminalPaymentErrorResponse>(
+          res, 404, 'TERMINAL_NOT_FOUND', `Stripe terminal with ID "${request.stripeTerminalId}" not found.`,
+        );
         return;
       }
 
       if (!terminal.available) {
-        res.status(422).send('Terminal unavailable (is it in use?)');
+        sendError<TerminalPaymentErrorResponse>(
+          res, 422, 'TERMINAL_UNAVAILABLE', 'Terminal unavailable (is it in use?)',
+        );
         return;
       }
 
@@ -245,7 +266,7 @@ export default class TerminalPaymentController extends BaseController {
       res.status(204).send();
     } catch (error) {
       this.logger.error('terminal_payment.start.failed', error);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -257,9 +278,9 @@ export default class TerminalPaymentController extends BaseController {
   * @security JWT
   * @param {integer} id.path.required - The ID of the terminal payment
   * @return {TerminalPaymentResponse} 200 - Terminal Payment
-  * @return {string} 404 - TerminalPayment not found
-  * @return {string} 422 - TerminalPayment not created/processing
-  * @return {string} 500 - Internal server error
+  * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
+  * @return {TerminalPaymentErrorResponse} 422 - TerminalPayment not created/processing (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+  * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async cancelTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.cancel', { id: req.params.id });
@@ -272,12 +293,17 @@ export default class TerminalPaymentController extends BaseController {
       let terminalPayment = await service.getTerminalPayment(id);
 
       if (!terminalPayment) {
-        res.status(404).send(`Terminal Payment with ID "${id}" not found.`);
+        sendError<TerminalPaymentErrorResponse>(
+          res, 404, 'TERMINAL_PAYMENT_NOT_FOUND', `Terminal Payment with ID "${id}" not found.`,
+        );
         return;
       }
 
       if (terminalPayment.getState() !== TerminalPaymentState.CREATED && terminalPayment.getState() !== TerminalPaymentState.PROCESSING) {
-        res.status(422).send(`Terminal Payment cannot be cancelled, because it has state "${terminalPayment.getState()}"`);
+        sendError<TerminalPaymentErrorResponse>(
+          res, 422, 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
+          `Terminal Payment cannot be cancelled, because it has state "${terminalPayment.getState()}"`,
+        );
         return;
       }
 
@@ -290,7 +316,7 @@ export default class TerminalPaymentController extends BaseController {
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('terminal_payment.cancel.failed', error);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -301,7 +327,7 @@ export default class TerminalPaymentController extends BaseController {
   * @tags terminalPayments - Operations of the Terminal Payment Controller
   * @security JWT
   * @return {Array.<StripePaymentTerminalResponse[]>} 200 - Stripe Terminals
-  * @return {string} 500 - Internal server error
+  * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
   */
   public async getStripeTerminals(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.list_terminals');
@@ -314,7 +340,7 @@ export default class TerminalPaymentController extends BaseController {
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('terminal_payment.list_terminals.failed', error);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

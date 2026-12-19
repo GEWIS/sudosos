@@ -263,6 +263,8 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ fromId: 'Wie dit leest trekt een bak' });
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+      expect(res.body.message).to.be.a('string');
     });
 
     it('should return return correct transactions when createdById param is set', async () => {
@@ -977,7 +979,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(badReq);
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Insufficient balance.');
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_BALANCE',
+        message: 'Insufficient balance.',
+      });
     });
 
     describe('POS token verification for lesser tokens', () => {
@@ -1030,7 +1035,10 @@ describe('TransactionController', (): void => {
           .send(testReq); // This has posId 1
         
         expect(res.status).to.equal(403);
-        expect(res.text).to.equal('Invalid POS token.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_POS_TOKEN',
+          message: 'Invalid POS token.',
+        });
       });
 
       it('should allow lesser token with matching posId when strictPosToken is true', async () => {
@@ -1226,7 +1234,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validTransReq, from: ctx.users[0].id });
       expect(res.status).to.equal(409);
-      expect(res.body).to.equal('Transaction was paid by card terminal and cannot be modified.');
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAID_TRANSACTION',
+        message: 'Transaction was paid by card terminal and cannot be modified.',
+      });
 
       const after = await request(ctx.app)
         .get(`/transactions/${id}`)
@@ -1239,7 +1250,10 @@ describe('TransactionController', (): void => {
         .patch('/transactions/0')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validTransReq);
-      expect(res.body).to.equal('Transaction not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_NOT_FOUND',
+        message: 'Transaction not found.',
+      });
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin', async () => {
@@ -1288,7 +1302,10 @@ describe('TransactionController', (): void => {
         .delete(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(409);
-      expect(res.body).to.equal('Transaction was paid by card terminal and cannot be modified.');
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAID_TRANSACTION',
+        message: 'Transaction was paid by card terminal and cannot be modified.',
+      });
       expect(await Transaction.findOne({ where: { id } })).to.not.be.null;
     });
     it('should return an HTTP 204 if the transaction exists and user is admin', async () => {
@@ -1332,7 +1349,10 @@ describe('TransactionController', (): void => {
       const res = await request(ctx.app)
         .delete('/transactions/0')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.body).to.equal('Transaction not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_NOT_FOUND',
+        message: 'Transaction not found.',
+      });
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin', async () => {
@@ -1361,7 +1381,10 @@ describe('TransactionController', (): void => {
         .post('/transactions/validate')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(badReq);
-      expect(res.body).to.equal('Transaction is invalid');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TRANSACTION',
+        message: 'Transaction is invalid',
+      });
       expect(res.status).to.equal(400);
     });
 
@@ -1413,7 +1436,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Transaction not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_NOT_FOUND',
+        message: 'Transaction not found.',
+      });
     });
 
     it('should return 403 if user does not have all Invoice permissions', async () => {
@@ -1478,7 +1504,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Transaction not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_NOT_FOUND',
+        message: 'Transaction not found.',
+      });
     });
 
     it('should return HTTP 400 if PDF generation fails with PdfError', async () => {
@@ -1492,7 +1521,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Transaction missing required relations');
+      expect(res.body).to.deep.equal({
+        code: 'PDF_GENERATION_FAILED',
+        message: 'Transaction missing required relations',
+      });
     });
 
     it('should return HTTP 500 if PDF generation fails with other error', async () => {
@@ -1506,7 +1538,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
 
     it('should return HTTP 403 if not authorized', async () => {
