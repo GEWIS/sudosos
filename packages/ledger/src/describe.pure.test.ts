@@ -284,7 +284,7 @@ describe('describeEntry rules', () => {
   });
 
   it('missing mutation is unreadable with reason missingPayload', () => {
-    expect(describeEntry({ type: 'transfer' }, ME)).toEqual({
+    expect(describeEntry({ type: 'transfer', mutation: undefined as never }, ME)).toEqual({
       key: 'unknown-0',
       kind: 'unreadable',
       reason: 'missingPayload',
@@ -367,7 +367,8 @@ describe('describePage', () => {
   });
 
   it('keys unreadable records by their index in the page', () => {
-    const entries = describePage([transaction(), { type: 'transfer' }, { type: 'transfer' }], ME);
+    const missing = { type: 'transfer', mutation: undefined as never } as const;
+    const entries = describePage([transaction(), missing, missing], ME);
     expect(entries.map((entry) => entry.key)).toEqual(['transaction-1', 'unknown-1', 'unknown-2']);
     expect(warn).not.toHaveBeenCalled();
   });

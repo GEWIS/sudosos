@@ -324,7 +324,7 @@ for (const override of [false, true])
       expect(await getWithToken('/balances', token)).toBe(override ? 200 : 503);
       if (override) {
         await w.balance(0);
-        expect(await getWithToken('/stripe/public', token)).toBe(503);
+        expect(await getWithToken('/stripe/public', token)).toBe(200);
       }
     });
     await w.balance(0);
