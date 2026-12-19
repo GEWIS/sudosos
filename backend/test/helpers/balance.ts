@@ -22,11 +22,10 @@ import User from '../../src/entity/user/user';
 import Transaction from '../../src/entity/transactions/transaction';
 import SubTransaction from '../../src/entity/transactions/sub-transaction';
 import Transfer from '../../src/entity/transactions/transfer';
-import Balance from '../../src/entity/transactions/balance';
 import SubTransactionRow from '../../src/entity/transactions/sub-transaction-row';
 import DineroTransformer from '../../src/entity/transformer/dinero-transformer';
 
-export function calculateBalance(user: User, transactions: Transaction[], subTransactions: SubTransaction[], transfers: Transfer[], date?: Date): Balance {
+export function calculateBalance(user: User, transactions: Transaction[], subTransactions: SubTransaction[], transfers: Transfer[], date?: Date) {
   let transactionsOutgoing = transactions.filter((t) => t.from.id === user.id)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   if (date) {
@@ -96,7 +95,7 @@ export function calculateBalance(user: User, transactions: Transaction[], subTra
     lastTransfer,
     amount: DineroTransformer.Instance.from(valueTransactionsOutgoing + valueTransactionsIncoming
       + valueTransfersOutgoing + valueTransfersIncoming),
-  } as Balance;
+  };
 }
 
 export function calculateFine(balance: number): number {
