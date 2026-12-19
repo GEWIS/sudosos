@@ -281,7 +281,7 @@ export default class DefaultRoles {
           get: { own: star, organ: star, all: star },
         },
         ProductCategory: {
-          get: { organ: star },
+          get: { all: star },
         },
         Balance: {
           get: { organ: star },
@@ -290,10 +290,6 @@ export default class DefaultRoles {
           get: { organ: star },
         },
         Transfer: {
-          get: { organ: star },
-        },
-        PayoutRequest: {
-          create: { organ: star },
           get: { organ: star },
         },
         User: {

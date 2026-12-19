@@ -433,6 +433,43 @@ export interface AuthenticationResponse {
 /**
  * 
  * @export
+ * @interface AuthenticatorStatusResponse
+ */
+export interface AuthenticatorStatusResponse {
+    /**
+     * Whether the user has a PIN configured
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'pin': boolean;
+    /**
+     * Whether the user has an NFC card linked
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'nfc': boolean;
+    /**
+     * Whether the user has a local password configured
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'local': boolean;
+    /**
+     * Whether the user has an API key configured
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'key': boolean;
+    /**
+     * Whether the user is bound to an LDAP account
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'ldap': boolean;
+}
+/**
+ * 
+ * @export
  * @interface BalanceResponse
  */
 export interface BalanceResponse {
@@ -24682,6 +24719,44 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Get which authentication methods are configured for a user
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUserAuthenticatorStatus: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getUserAuthenticatorStatus', 'id', id)
+            const localVarPath = `/users/{id}/authenticators`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get all roles assigned to the user.
          * @param {number} id The id of the user to get the roles from
          * @param {*} [options] Override http request option.
@@ -26213,6 +26288,19 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get which authentication methods are configured for a user
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getUserAuthenticatorStatus(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AuthenticatorStatusResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUserAuthenticatorStatus(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.getUserAuthenticatorStatus']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get all roles assigned to the user.
          * @param {number} id The id of the user to get the roles from
          * @param {*} [options] Override http request option.
@@ -26767,6 +26855,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         getRecentlyChargedUsers(requestParameters: UsersApiGetRecentlyChargedUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<Array<UserResponse>> {
             return localVarFp.getRecentlyChargedUsers(requestParameters.take, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get which authentication methods are configured for a user
+         * @param {UsersApiGetUserAuthenticatorStatusRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUserAuthenticatorStatus(requestParameters: UsersApiGetUserAuthenticatorStatusRequest, options?: RawAxiosRequestConfig): AxiosPromise<AuthenticatorStatusResponse> {
+            return localVarFp.getUserAuthenticatorStatus(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -27341,6 +27439,20 @@ export interface UsersApiGetRecentlyChargedUsersRequest {
      * @memberof UsersApiGetRecentlyChargedUsers
      */
     readonly take?: number
+}
+
+/**
+ * Request parameters for getUserAuthenticatorStatus operation in UsersApi.
+ * @export
+ * @interface UsersApiGetUserAuthenticatorStatusRequest
+ */
+export interface UsersApiGetUserAuthenticatorStatusRequest {
+    /**
+     * The id of the user
+     * @type {number}
+     * @memberof UsersApiGetUserAuthenticatorStatus
+     */
+    readonly id: number
 }
 
 /**
@@ -28279,6 +28391,18 @@ export class UsersApi extends BaseAPI {
      */
     public getRecentlyChargedUsers(requestParameters: UsersApiGetRecentlyChargedUsersRequest = {}, options?: RawAxiosRequestConfig) {
         return UsersApiFp(this.configuration).getRecentlyChargedUsers(requestParameters.take, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get which authentication methods are configured for a user
+     * @param {UsersApiGetUserAuthenticatorStatusRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public getUserAuthenticatorStatus(requestParameters: UsersApiGetUserAuthenticatorStatusRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).getUserAuthenticatorStatus(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

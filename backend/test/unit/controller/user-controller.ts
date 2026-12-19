@@ -1971,6 +1971,38 @@ describe('UserController', (): void => {
     });
   });
 
+  describe('GET /users/{id}/authenticators', () => {
+    it('should return configured authenticator flags for own account', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'statusCheckNfcUid' });
+
+        const res = await request(ctx.app)
+          .get(`/users/${user.id}/authenticators`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(200);
+        expect(res.body).to.deep.equal({
+          pin: false,
+          nfc: true,
+          local: false,
+          key: false,
+          ldap: false,
+        });
+      });
+    });
+    it('should return HTTP 403 when querying another user without permission', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[1].id}/authenticators`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 404 for a nonexistent user as admin', async () => {
+      const res = await request(ctx.app)
+        .get('/users/999999999/authenticators')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+    });
+  });
   describe('PUT /users/{id}/authenticator/pin', () => {
     it('should return an HTTP 204 if authorized', async () => {
       const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
