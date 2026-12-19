@@ -1,0 +1,56 @@
+{
+  "label": "c-L",
+  "prepareMs": 296945.763917,
+  "at": "2026-10-20T22:54:51.777Z",
+  "counts": {
+    "tx": "5000000",
+    "str": "18101946",
+    "tf": "400000",
+    "users": "5000"
+  },
+  "results": [
+    {
+      "scenario": "cold: getBalance heavy user",
+      "ms": 22.192708
+    },
+    {
+      "scenario": "cold: getBalance median user",
+      "ms": 4.342542
+    },
+    {
+      "scenario": "cold: getBalance heavy user @mid",
+      "ms": 9.642667
+    },
+    {
+      "scenario": "cold: getBalances all, now",
+      "ms": 154.4945,
+      "rows": 4846
+    },
+    {
+      "scenario": "cold: calculateTotalBalances now",
+      "ms": 31.43425
+    },
+    {
+      "scenario": "updateBalances all",
+      "ms": 1.725791
+    },
+    {
+      "scenario": "warm: getBalance heavy user",
+      "ms": 2.329625
+    },
+    {
+      "scenario": "warm: getBalances all, now",
+      "ms": 22.48525,
+      "rows": 4846
+    },
+    {
+      "scenario": "warm: getBalances all @mid",
+      "ms": 290.272958,
+      "rows": 4846
+    },
+    {
+      "scenario": "warm: calculateTotalBalances now",
+      "ms": 21.195292
+    }
+  ]
+}
