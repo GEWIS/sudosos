@@ -30,6 +30,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import AuditService, { parseAuditLogFilterParameters } from '../service/audit-service';
+import { AuditErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 
 /**
@@ -76,8 +77,8 @@ export default class AuditController extends BaseController {
    * @param {integer} take.query - Number of entries to return
    * @param {integer} skip.query - Number of entries to skip
    * @return {PaginatedAuditLogEntryResponse} 200 - The recorded mutations
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {AuditErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllAuditLogEntries(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('audit_log.list', { query: req.query });
@@ -91,7 +92,7 @@ export default class AuditController extends BaseController {
       skip = pagination.skip;
       filters = parseAuditLogFilterParameters(req);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<AuditErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -102,7 +103,7 @@ export default class AuditController extends BaseController {
       ));
     } catch (error) {
       this.logger.error('Could not return audit log entries:', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

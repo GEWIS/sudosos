@@ -86,7 +86,10 @@ describe('SyncController', () => {
         .get('/sync/user')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('No sync services are available. Check environment configuration.');
+      expect(res.body).to.deep.equal({
+        code: 'NO_SYNC_SERVICES',
+        message: 'No sync services are available. Check environment configuration.',
+      });
     });
 
     it('should handle invalid service parameter', async () => {
@@ -95,7 +98,10 @@ describe('SyncController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ service: 'invalid' });
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Invalid service: invalid.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_SERVICE',
+        message: 'Invalid service: invalid.',
+      });
     });
 
     it('should handle valid service parameters', async () => {
@@ -122,7 +128,10 @@ describe('SyncController', () => {
         .get('/sync/user')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('No sync services are available. Check environment configuration.');
+      expect(res.body).to.deep.equal({
+        code: 'NO_SYNC_SERVICES',
+        message: 'No sync services are available. Check environment configuration.',
+      });
     });
   });
 

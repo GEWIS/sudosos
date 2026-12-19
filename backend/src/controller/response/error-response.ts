@@ -428,6 +428,41 @@ export type UserErrorResponse = ErrorResponse<
 >;
 
 /**
+ * @typedef {object} MethodNotAllowedErrorResponse
+ * @property {string} code.required - enum:METHOD_NOT_ALLOWED - HTTP method is not supported on this route
+ * @property {string} message.required - Human-readable error message
+ */
+export type MethodNotAllowedErrorResponse = ErrorResponse<'METHOD_NOT_ALLOWED'>;
+
+/**
+ * @typedef {object} SimpleFileErrorResponse
+ * @property {string} code.required - enum:INVALID_UPLOAD,FILE_NOT_FOUND - Reason the file operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type SimpleFileErrorResponse = ErrorResponse<'INVALID_UPLOAD' | 'FILE_NOT_FOUND'>;
+
+/**
+ * @typedef {object} RootErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER - Reason the public route request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type RootErrorResponse = ErrorResponse<'INVALID_FILTER'>;
+
+/**
+ * @typedef {object} SyncErrorResponse
+ * @property {string} code.required - enum:INVALID_SERVICE,NO_SYNC_SERVICES - Reason the sync operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVICES'>;
+
+/**
+ * @typedef {object} AuditErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER - Reason the audit log request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type AuditErrorResponse = ErrorResponse<'INVALID_FILTER'>;
+
+/**
  * Send a structured `{ code, message }` JSON error response.
  * Pass a narrower `ErrorResponse` subtype as `T` to type-check `code` against that response's enum.
  */

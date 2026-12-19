@@ -31,6 +31,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import WebSocketService from '../service/websocket-service';
+import { InternalServerErrorResponse, sendError } from './response/error-response';
 import { asBoolean } from '../helpers/validators';
 
 /**
@@ -97,7 +98,7 @@ export default class ServerSettingsController extends BaseController {
    * @security JWT
    * @param {UpdateMaintenanceModeRequest} request.body.required
    * @return {string} 204 - Success.
-   * @return {string} 500 - Internal server error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async setMaintenanceMode(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('server_settings.update_maintenance_mode');
@@ -114,7 +115,7 @@ export default class ServerSettingsController extends BaseController {
       res.status(204).send();
     } catch (error) {
       this.logger.error('server_settings.update_maintenance_mode.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -125,7 +126,7 @@ export default class ServerSettingsController extends BaseController {
    * @tags serverSettings - Operations of the server settings controller
    * @security JWT
    * @return {WrappedEnabledResponse} 200 - Success.
-   * @return {string} 500 - Internal server error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async getWrappedEnabled(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('server_settings.get_wrapped_enabled');
@@ -139,7 +140,7 @@ export default class ServerSettingsController extends BaseController {
       } as WrappedEnabledResponse);
     } catch (error) {
       this.logger.error('server_settings.get_wrapped_enabled.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -151,7 +152,7 @@ export default class ServerSettingsController extends BaseController {
    * @security JWT
    * @param {UpdateWrappedEnabledRequest} request.body.required
    * @return {string} 204 - Success.
-   * @return {string} 500 - Internal server error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async setWrappedEnabled(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('server_settings.update_wrapped_enabled');
@@ -166,7 +167,7 @@ export default class ServerSettingsController extends BaseController {
       res.status(204).send();
     } catch (error) {
       this.logger.error('server_settings.update_wrapped_enabled.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }
