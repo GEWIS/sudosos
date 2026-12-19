@@ -392,10 +392,7 @@ export default class StripeService extends WithManager {
     return { stripePaymentIntent, clientSecret: paymentIntent.client_secret };
   }
 
-  private async requestPaymentIntent(
-    user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
-    idempotencyKey?: string,
-  ) {
+  private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>) {
     const config = Config.get();
 
     let paymentIntent: Stripe.Response<Stripe.PaymentIntent>;
@@ -410,7 +407,7 @@ export default class StripeService extends WithManager {
           'service': config.app.name,
           'userId': user.id,
         },
-      }, idempotencyKey === undefined ? undefined : { idempotencyKey });
+      });
       if (!paymentIntent.client_secret?.trim()) {
         throw new Error('Stripe did not return a usable client secret.');
       }
@@ -450,11 +447,10 @@ export default class StripeService extends WithManager {
   public async createStripeDeposit(
     user: User, amount: Dinero, metadata?: Record<string, any>, idempotencyKey?: string,
   ): Promise<{ deposit: StripeDeposit, clientSecret: string }> {
-    // Scope Stripe's own key to the user, so a retry after a failed commit gets the same intent.
-    const stripeKey = idempotencyKey === undefined ? undefined
-      : `sudosos-deposit-${createHash('sha256').update(`${user.id}:${idempotencyKey}`).digest('hex')}`;
+    // The key is not passed on to Stripe, which replays a saved 500 for the same key for a day.
+    // An intent whose deposit fails to save is never shown to the client, so it cannot be paid.
     const storedKey = idempotencyKey === undefined ? null : StripeService.hashIdempotencyKey(idempotencyKey);
-    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital', metadata, stripeKey);
+    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital', metadata);
     // Webhooks must only see a committed wallet intent together with its recipient.
     const deposit = await this.manager.transaction(async (manager) => {
       const stripePaymentIntent = await manager.save(StripePaymentIntent, {

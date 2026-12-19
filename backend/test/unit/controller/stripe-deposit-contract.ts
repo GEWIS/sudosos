@@ -235,7 +235,8 @@ describe('Stripe deposit contract', () => {
       expect(again.status).to.equal(200);
       expect(again.body).to.deep.equal(first.body);
       expect(createIntent).to.have.been.calledOnce;
-      expect(createIntent.firstCall.args[1].idempotencyKey).to.match(/^sudosos-deposit-[0-9a-f]{64}$/);
+      // Stripe would replay a saved 500 for the same key, so it never sees the client's key.
+      expect(createIntent.firstCall.args[1]).to.be.undefined;
       expect(retrieveIntent).to.have.been.calledOnceWith(first.body.stripeId);
       expect((await post(1000, 'tab-2')).status).to.equal(422);
     });
@@ -265,8 +266,7 @@ describe('Stripe deposit contract', () => {
       expect(mine.status).to.equal(200);
       expect(theirs.status).to.equal(200);
       expect(theirs.body.id).to.not.equal(mine.body.id);
-      expect(createIntent.firstCall.args[1].idempotencyKey)
-        .to.not.equal(createIntent.secondCall.args[1].idempotencyKey);
+      expect(createIntent).to.have.been.calledTwice;
     });
 
     it.each(['', 'has space', 'é', 'x'.repeat(256)])('rejects Idempotency-Key %j before calling Stripe', async (key) => {
