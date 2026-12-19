@@ -167,20 +167,25 @@ export default class StripeService extends WithManager {
           id: userId,
         },
         transfer: IsNull(),
-        stripePaymentIntent: {
-          paymentIntentStatuses: {
-            state: StripePaymentIntentState.PROCESSING,
-          },
-        },
       },
       relations: {
         to: true,
+        stripePaymentIntent: {
+          paymentIntentStatuses: true,
+        },
       },
     });
 
-    return deposits.filter((d) => !d.stripePaymentIntent.paymentIntentStatuses.some(
-      (s) => s.state === StripePaymentIntentState.SUCCEEDED
-        || s.state === StripePaymentIntentState.FAILED));
+    return deposits.filter((d) => {
+      const statuses = d.stripePaymentIntent?.paymentIntentStatuses ?? [];
+      const hasProcessing = statuses.some((s) => s.state === StripePaymentIntentState.PROCESSING);
+      const isTerminal = statuses.some(
+        (s) => s.state === StripePaymentIntentState.SUCCEEDED
+          || s.state === StripePaymentIntentState.FAILED
+          || s.state === StripePaymentIntentState.CANCELLED,
+      );
+      return hasProcessing && !isTerminal;
+    });
   }
 
   public static async getOwnStripeDeposit(id: number, userId: number): Promise<StripeDeposit | null> {
