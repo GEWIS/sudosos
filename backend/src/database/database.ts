@@ -144,6 +144,7 @@ import { SeedOrganThemes1797100000001 } from '../migrations/1797100000001-seed-o
 import { MultipleResetTokens1797689082478 } from '../migrations/1797689082478-multiple-reset-tokens';
 import { DropVoucherTables1797700000000 } from '../migrations/1797700000000-drop-voucher-tables';
 import { FineReferenceBalance1797900000000 } from '../migrations/1797900000000-fine-reference-balance';
+import { StripeDepositIdempotencyKey1798000000000 } from '../migrations/1798000000000-stripe-deposit-idempotency-key';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -212,6 +213,7 @@ function getDataSourceOptions(): DataSourceOptions {
       MultipleResetTokens1797689082478,
       DropVoucherTables1797700000000,
       FineReferenceBalance1797900000000,
+      StripeDepositIdempotencyKey1798000000000,
     ],
     extra: {
       authPlugins: {

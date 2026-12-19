@@ -33,7 +33,10 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import StripeService from '../service/stripe-service';
 import { StripeRequest } from './request/stripe-request';
 import { StripeDepositLimitResponse, StripePaymentIntentResponse } from './response/stripe-response';
-import BalanceService from '../service/balance-service';
+import { IdempotencyKeyErrorResponse } from './response/error-response';
+
+/** Visible ASCII, as Stripe accepts for its own idempotency keys. */
+const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
 
 export default class StripeController extends BaseController {
   private logger: Logger = log4js.getLogger('StripeController');
@@ -116,11 +119,13 @@ export default class StripeController extends BaseController {
    * @operationId deposit
    * @tags stripe - Operations of the stripe controller
    * @param {StripeRequest} request.body.required - The deposit that should be created
+   * @param {string} Idempotency-Key.header - Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
    * @return {StripePaymentIntentResponse} 200 - Payment Intent information
-   * @return {ValidationResponse} 400 - Invalid amount, currency or precision
+   * @return {ValidationResponse} 400 - Invalid amount, currency, precision or Idempotency-Key
    * @return {string} 401 - Authentication required
    * @return {string} 403 - Insufficient permissions
-   * @return {StripeDepositLimitResponse} 422 - Below the minimum without settling debt exactly, or above the balance cap
+   * @return {IdempotencyKeyErrorResponse} 409 - The Idempotency-Key was already used with another amount
+   * @return {StripeDepositLimitResponse} 422 - Below the minimum without settling debt exactly, or above the balance cap including open deposits
    * @return {string} 500 - Internal server error
    * @return {string} 503 - Maintenance mode
    * @security JWT
@@ -134,27 +139,31 @@ export default class StripeController extends BaseController {
       return;
     }
 
+    const idempotencyKey = req.get('Idempotency-Key');
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
+      res.status(400).json({ valid: false, errors: ['Invalid Idempotency-Key header.'] });
+      return;
+    }
+
     try {
       const amount = Dinero(request.amount);
-      const balance = await new BalanceService().getBalance(req.token.user.id);
+      const result = await this.stripeService.startStripeDeposit(req.token.user, amount, idempotencyKey);
 
-      // Check if top-up satisfies minimum in accordance with TOS.
-      if (!StripeService.validateStripeRequestMinimumAmount(balance, request)) {
-        res.status(422).json({
-          code: 'AMOUNT_TOO_LOW', error: 'Top-up amount is too low',
-        } satisfies StripeDepositLimitResponse);
+      if ('error' in result) {
+        if (result.error === 'IDEMPOTENCY_KEY_REUSED') {
+          res.status(409).json({
+            code: 'IDEMPOTENCY_KEY_REUSED', message: 'Idempotency-Key was already used with another amount.',
+          } satisfies IdempotencyKeyErrorResponse);
+          return;
+        }
+        // Limits follow the ToS. Open deposits count against the maximum.
+        res.status(422).json(result.error === 'AMOUNT_TOO_LOW'
+          ? { code: 'AMOUNT_TOO_LOW', error: 'Top-up amount is too low' } satisfies StripeDepositLimitResponse
+          : { code: 'AMOUNT_TOO_HIGH', error: 'Top-up amount is too high' } satisfies StripeDepositLimitResponse);
         return;
       }
 
-      // Check if top-up satisfies maximum in accordance with TOS.
-      if (!StripeService.validateStripeRequestMaximumAmount(balance, request)) {
-        res.status(422).json({
-          code: 'AMOUNT_TOO_HIGH', error: 'Top-up amount is too high',
-        } satisfies StripeDepositLimitResponse);
-        return;
-      }
-
-      const { deposit, clientSecret } = await this.stripeService.createStripeDeposit(req.token.user, amount);
+      const { deposit, clientSecret } = result;
       res.status(200).json({
         id: deposit.id,
         createdAt: deposit.createdAt.toISOString(),

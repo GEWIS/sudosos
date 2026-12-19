@@ -76,3 +76,10 @@ export type UpdateLocalErrorResponse = ErrorResponse<'CURRENT_PASSWORD_REQUIRED'
  * @property {string} message.required - Human-readable error message
  */
 export type OpenDepositsErrorResponse = ErrorResponse<'DEPOSIT_PENDING'>;
+
+/**
+ * @typedef {object} IdempotencyKeyErrorResponse
+ * @property {string} code.required - enum:IDEMPOTENCY_KEY_REUSED - The Idempotency-Key was already used for a request with another body
+ * @property {string} message.required - Human-readable error message
+ */
+export type IdempotencyKeyErrorResponse = ErrorResponse<'IDEMPOTENCY_KEY_REUSED'>;
