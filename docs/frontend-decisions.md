@@ -8,7 +8,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A rotated token replaces the stored one only if it is the same session:** same `user.id`, `posId`, `acceptedToS`, `overrideMaintenance`, sorted `roles` and sorted `organs` (`id` and `deleted` state). A response never replaces the token with another login's, and a cross-tab refresh after a role or organ change triggers session replacement and re-hydration instead of keeping stale permissions (`token.ts`, `domains/auth.ts`).
 - **An explicit refresh ignores sliding rotation.** Otherwise the rotation would store a token with the old claims before the caller stores the fresh response (`client-setup.ts`).
 - **Each tab sends its own token.** The request interceptor attaches the token of the tab's mounted `SessionProvider`, never a token another tab stored. Without a provider (boot restore, tests) it uses the stored token (`auth-events.ts`).
-- **A rejected token.** `403 Invalid token supplied.` rejects the token the request sent: a bad signature, an expired token or a deleted user (`backend/src/middleware/token-middleware.ts`). A `401` means no token was sent, for example because another tab signed out. Either signs this tab out only if the rejected token is still the stored one (`auth-events.ts`).
+- **A rejected token.** `403 { code: "INVALID_TOKEN" }` rejects the token the request sent: a bad signature, an expired token, an inactive `LOCAL_ADMIN` or a deleted user (`backend/src/middleware/token-middleware.ts`). A `401` means no token was sent, for example because another tab signed out. Either signs this tab out only if the rejected token is still the stored one (`auth-events.ts`).
 
 ## Session (`packages/api`)
 

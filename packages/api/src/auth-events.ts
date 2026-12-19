@@ -6,7 +6,21 @@ import {
   type TokenKey,
 } from './token';
 
-export const INVALID_TOKEN_MESSAGE = 'Invalid token supplied.';
+export const INVALID_TOKEN_CODE = 'INVALID_TOKEN';
+
+function isInvalidTokenBody(body: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'code' in parsed &&
+      parsed.code === INVALID_TOKEN_CODE
+    );
+  } catch {
+    return false;
+  }
+}
 
 type Listener = (rejectedToken: string | null) => void;
 const invalidTokenListeners = new Set<Listener>();
@@ -93,7 +107,7 @@ export function rejectedToken(input: {
   nowMs?: number;
 }): string | null {
   if (input.status === 403) {
-    return input.body.trim() === INVALID_TOKEN_MESSAGE ? input.sentToken : null;
+    return isInvalidTokenBody(input.body) ? input.sentToken : null;
   }
   if (
     input.status === 401 &&

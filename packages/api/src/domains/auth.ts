@@ -189,6 +189,14 @@ export async function acceptTermsOfService(
   if (!accepted.response?.ok) {
     const error = toApiError(accepted.error, accepted.response);
     if (error.status !== 400) throw error;
+    const code =
+      typeof error.details === 'object' && error.details && 'code' in error.details
+        ? error.details.code
+        : undefined;
+    if (code === 'ALREADY_ACCEPTED') {
+      const fresh = await unwrap(refreshSessionToken(current));
+      return getValidToken() === current ? setSession(fresh) : null;
+    }
     const tos = await getUserTos({
       path: { id: user.id },
       headers: { Authorization: `Bearer ${current}` },
@@ -196,6 +204,7 @@ export async function acceptTermsOfService(
     });
     current = tokenAfterTermsRequest(current, tos.response);
     if (!current) return null;
+    if (code === 'NOT_CURRENT_VERSION') throw new TermsVersionChangedError(tos.data.currentVersion);
     const action = resolveAcceptTosFailure(tos.data, body.version);
     if (action === 'version-changed') throw new TermsVersionChangedError(tos.data.currentVersion);
     if (action === 'error') throw error;
