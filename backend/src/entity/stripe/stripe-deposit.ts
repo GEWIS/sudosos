@@ -45,7 +45,15 @@
  * ### Limits
  * Both come from the Stripe configuration:
  * - The amount must be at least `minTopupAmount`, unless it brings a negative balance exactly to zero.
- * - The balance after the top-up may not exceed `maxBalanceAmount`.
+ * - The balance after the top-up may not exceed `maxBalanceAmount`. Open deposits count as if they
+ *   were already credited: processing ones at any age, and others created in the last hour
+ *   (`DEPOSIT_RESERVATION_WINDOW_MS`), so an abandoned checkout stops holding room after an hour.
+ *
+ * ### Concurrency and retries
+ * Deposits to one user are created one at a time, so two tabs cannot both pass the cap. A client
+ * may send an `Idempotency-Key` header. A repeat with the same key and amount returns the same
+ * deposit and client secret instead of a new payment; the same key with another amount is
+ * refused with `IDEMPOTENCY_KEY_REUSED`. A new top-up needs a new key.
  *
  * ### Other Stripe payments
  * {@link StripePaymentIntent} is also used by:
@@ -61,7 +69,7 @@
  */
 
 import {
-  Entity, JoinColumn, ManyToOne, OneToOne,
+  Column, Entity, Index, JoinColumn, ManyToOne, OneToOne,
 } from 'typeorm';
 import BaseEntity from '../base-entity';
 import User from '../user/user';
@@ -69,6 +77,7 @@ import Transfer from '../transactions/transfer';
 import StripePaymentIntent from './stripe-payment-intent';
 
 @Entity()
+@Index('IDX_stripe_deposit_to_idempotencyKey', ['idempotencyKey', 'to'], { unique: true })
 export default class StripeDeposit extends BaseEntity {
   @ManyToOne(() => User, { nullable: false, eager: true, onDelete: 'CASCADE' })
   @JoinColumn()
@@ -81,4 +90,11 @@ export default class StripeDeposit extends BaseEntity {
   @OneToOne(() => StripePaymentIntent, { nullable: false, eager: true, onDelete: 'RESTRICT' })
   @JoinColumn()
   public stripePaymentIntent: StripePaymentIntent;
+
+  /**
+   * The `Idempotency-Key` header of the request that created this deposit, unique per recipient.
+   * Null for deposits created without one.
+   */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  public idempotencyKey?: string | null;
 }
