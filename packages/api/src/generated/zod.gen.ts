@@ -492,6 +492,10 @@ export const zQrStatusResponse = z.object({
     pointOfSale: zQrPointOfSaleResponse
 });
 
+export const zAuthProvidersResponse = z.object({
+    ldap: z.boolean()
+});
+
 /**
  * Standard timestamp/version fields every response shares, without an `id`.
  * Responses that key on a UUID (or any non-integer identifier) extend this
@@ -711,7 +715,9 @@ export const zPdfUrlResponse = z.object({
 
 export const zStripePublicKeyResponse = z.object({
     publicKey: z.string(),
-    returnUrl: z.string()
+    returnUrl: z.string(),
+    minTopupAmount: z.int(),
+    maxBalanceAmount: z.int()
 });
 
 export const zStripePaymentIntentResponse = zBaseResponse.and(z.object({
@@ -810,7 +816,7 @@ export const zBaseContainerSummaryResponse = z.object({
 
 export const zTransferTerminalPaymentResponse = z.object({
     id: z.int(),
-    transactionId: z.int().optional()
+    transactionId: z.int().nullish()
 });
 
 export const zTransferAggregateResponse = z.object({
@@ -921,12 +927,12 @@ export const zBalanceResponse = zBaseUserResponse.and(z.object({
     amount: zDineroObjectResponse,
     fine: zDineroObjectResponse.optional(),
     fineWaived: zDineroObjectResponse.optional(),
-    fineSince: z.string().optional(),
+    fineSince: z.string().nullish(),
     nrFines: z.int(),
     lastTransactionId: z.number().optional(),
-    lastTransactionDate: z.string().optional(),
+    lastTransactionDate: z.string().nullish(),
     lastTransferId: z.number().optional(),
-    memberId: z.int().optional()
+    memberId: z.int().nullish()
 }));
 
 export const zPaginatedBalanceResponse = z.object({
@@ -957,7 +963,9 @@ export const zUserToFineResponse = z.object({
 
 export const zFineResponse = zBaseResponse.and(z.object({
     amount: zDineroObjectResponse,
-    user: zBaseUserResponse
+    user: zBaseUserResponse,
+    fineHandoutEventId: z.int().optional(),
+    referenceDate: z.string().optional()
 }));
 
 export const zBaseFineHandoutEventResponse = zBaseResponse.and(z.object({
@@ -1511,7 +1519,7 @@ export const zFinancialMutationResponse = z.object({
     mutation: z.union([
         z.lazy((): any => zTransferResponse),
         zBaseTransactionResponse
-    ]).optional()
+    ])
 });
 
 export const zPaginatedFinancialMutationResponse = z.object({
@@ -1670,6 +1678,11 @@ export const zGetAllAuditLogEntriesResponse = zPaginatedAuditLogEntryResponse;
  * Public key
  */
 export const zGetJwtPublicKeyResponse = z.string();
+
+/**
+ * Enabled authentication providers
+ */
+export const zGetAuthProvidersResponse = zAuthProvidersResponse;
 
 /**
  * The LDAP login.
@@ -2309,7 +2322,7 @@ export const zGetAllPayoutRequestsQuery = z.object({
     ]).optional(),
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
-    status: z.string().optional(),
+    status: z.array(z.string()).optional(),
     take: z.int().optional(),
     skip: z.int().optional()
 });
@@ -3084,6 +3097,11 @@ export const zDeleteUserNfcPath = z.object({
 });
 
 /**
+ * Delete nfc success
+ */
+export const zDeleteUserNfcResponse = z.void();
+
+/**
  *    The NFC code to update to
  */
 export const zUpdateUserNfcBody = zUpdateNfcRequest;
@@ -3100,6 +3118,11 @@ export const zUpdateUserNfcResponse = z.void();
 export const zDeleteUserKeyPath = z.object({
     id: z.int()
 });
+
+/**
+ * Deletion successful
+ */
+export const zDeleteUserKeyResponse = z.void();
 
 export const zUpdateUserKeyPath = z.object({
     id: z.int()
@@ -3510,7 +3533,9 @@ export const zGetAllUserNotificationPreferencesQuery = z.object({
     type: z.string().optional(),
     channel: z.string().optional(),
     enabled: z.boolean().optional(),
-    isMandatory: z.boolean().optional()
+    isMandatory: z.boolean().optional(),
+    take: z.int().optional(),
+    skip: z.int().optional()
 });
 
 /**

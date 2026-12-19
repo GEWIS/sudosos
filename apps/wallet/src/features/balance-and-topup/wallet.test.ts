@@ -18,7 +18,12 @@ it('keeps positive decimal units exact without embedding configured bounds', () 
 });
 it('allows only the configured home and scrubs return hints and repeated IDs', () => {
   const origin = 'https://wallet.test';
-  const config = { returnUrl: `${origin}/`, publicKey: 'pk_test_fixture' };
+  const config = {
+    returnUrl: `${origin}/`,
+    publicKey: 'pk_test_fixture',
+    minTopupAmount: 1000,
+    maxBalanceAmount: 50000,
+  };
   expect(validConfig(config, origin)).toBe(true);
   expect(validConfig({ ...config, returnUrl: origin }, origin)).toBe(true);
   for (const suffix of ['/pay', '/?next=a', '/#fragment', '//', ':8080/', '.invalid/'])

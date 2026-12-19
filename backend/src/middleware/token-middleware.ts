@@ -31,7 +31,7 @@ import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
 import { RequestWithRawBody } from '../helpers/raw-body';
 import { setRequestActor } from '../helpers/request-context';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 
 /**
@@ -54,6 +54,11 @@ export interface MiddlewareOptions {
    * Defaults to a database lookup.
    */
   isUserDeleted?: (userId: number) => Promise<boolean>;
+  /**
+   * Re-derives JWT claims from the database when issuing a sliding refresh token.
+   * Returning `null` rejects the request instead of issuing a refreshed token.
+   */
+  resolveRefreshPayload?: (token: JsonWebToken) => Promise<JsonWebToken | null>;
 }
 
 /**
@@ -89,7 +94,12 @@ export default class TokenMiddleware {
   public constructor(options: MiddlewareOptions) {
     this.options = {
       ...options,
-      isUserDeleted: options.isUserDeleted ?? ((userId) => User.exists({ where: { id: userId, deleted: true } })),
+      isUserDeleted: options.isUserDeleted ?? ((userId) => User.exists({
+        where: [
+          { id: userId, deleted: true },
+          { id: userId, active: false, type: UserType.LOCAL_ADMIN },
+        ],
+      })),
     };
     applyConfiguredLogLevel(this.logger);
   }
@@ -136,7 +146,31 @@ export default class TokenMiddleware {
     const { expiry } = this.options.tokenHandler.getOptions();
     const refreshAfter = req.token.exp - expiry * (1.0 - this.options.refreshFactor);
     if (now >= refreshAfter) {
-      const newToken = await this.options.tokenHandler.refreshToken(tokenString, uuid4());
+      let resolvedPayload: JsonWebToken | undefined;
+      if (this.options.resolveRefreshPayload) {
+        let refreshed: JsonWebToken | null;
+        try {
+          refreshed = await this.options.resolveRefreshPayload(req.token);
+        } catch (error) {
+          this.logger.error('token.refresh_claims.failed', { userId: req.token.user.id }, error);
+          res.status(500).end('Internal server error.');
+          return;
+        }
+        if (refreshed === null) {
+          res.status(403).end('Invalid token supplied.');
+          return;
+        }
+        resolvedPayload = refreshed;
+      }
+      const newToken = await this.options.tokenHandler.refreshToken(tokenString, uuid4(), resolvedPayload);
+      if (resolvedPayload) {
+        req.token = {
+          ...resolvedPayload,
+          iat: req.token.iat,
+          exp: req.token.exp,
+          nbf: req.token.nbf,
+        };
+      }
       res.header('Set-Authorization', newToken);
     }
 

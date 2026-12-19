@@ -91,7 +91,13 @@ export default class VatGroupController extends BaseController {
       },
       '/declaration': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'VatGroup', ['*']),
+          policy: async (req) => {
+            const [canGetVatGroups, canGetTransactions] = await Promise.all([
+              this.roleManager.can(req.token.roles, 'get', 'all', 'VatGroup', ['*']),
+              this.roleManager.can(req.token.roles, 'get', 'all', 'Transaction', ['*']),
+            ]);
+            return canGetVatGroups && canGetTransactions;
+          },
           handler: this.getVatDeclarationAmounts.bind(this),
         },
       },

@@ -85,7 +85,13 @@ export function parseGetPayoutRequestsFilters(req: RequestWithToken): PayoutRequ
 export default class PayoutRequestService {
   public static asBasePayoutRequestResponse(req: PayoutRequest): BasePayoutRequestResponse {
     const status = req.payoutRequestStatus && req.payoutRequestStatus.length > 0
-      ? req.payoutRequestStatus[req.payoutRequestStatus.length - 1].state : undefined;
+      ? req.payoutRequestStatus.reduce((latest, current) => {
+        const timeDiff = current.createdAt.getTime() - latest.createdAt.getTime();
+        if (timeDiff > 0 || (timeDiff === 0 && current.id > latest.id)) {
+          return current;
+        }
+        return latest;
+      }).state : undefined;
     return {
       id: req.id,
       createdAt: req.createdAt.toISOString(),

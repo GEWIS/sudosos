@@ -467,6 +467,7 @@ export default class UserService {
   public static async patchUser(
     userId: number, changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent'>>,
   ): Promise<void> {
+    if (Object.keys(changes).length === 0) return;
     if (changes.extensiveDataProcessing === false) {
       await AppDataSource.transaction(async (manager) => {
         await manager.update(User, userId, changes);
@@ -632,6 +633,10 @@ export default class UserService {
   public static async updateUserType(user: User, toType: UserType) {
     const fromType = user.type;
     user.type = toType;
+    if (toType === UserType.MEMBER) {
+      user.expiryDate = null;
+      user.expiryNotificationSent = false;
+    }
     await user.save();
 
     switch (toType) {

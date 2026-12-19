@@ -363,4 +363,14 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
       expect(res.status).to.equal(404);
     });
   });
+
+  describe('Swagger', () => {
+    it('should document take and skip query params on GET /user-notification-preferences', async () => {
+      const spec = await Swagger.importSpecification();
+      const params = (spec as any).paths['/user-notification-preferences'].get.parameters as Array<{
+        name: string;
+      }>;
+      expect(params.map((p) => p.name)).to.include.members(['take', 'skip']);
+    });
+  });
 });

@@ -194,6 +194,19 @@ export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEn
 /**
  * 
  * @export
+ * @interface AuthProvidersResponse
+ */
+export interface AuthProvidersResponse {
+    /**
+     * Whether LDAP authentication is enabled.
+     * @type {boolean}
+     * @memberof AuthProvidersResponse
+     */
+    'ldap': boolean;
+}
+/**
+ * 
+ * @export
  * @interface AuthenticationEanRequest
  */
 export interface AuthenticationEanRequest {
@@ -500,7 +513,7 @@ export interface BalanceResponse {
      * @type {string}
      * @memberof BalanceResponse
      */
-    'fineSince'?: string;
+    'fineSince'?: string | null;
     /**
      * The number of fines this user has received. 0 if no unpaid fines.
      * @type {number}
@@ -518,7 +531,7 @@ export interface BalanceResponse {
      * @type {string}
      * @memberof BalanceResponse
      */
-    'lastTransactionDate'?: string;
+    'lastTransactionDate'?: string | null;
     /**
      * The ID of the last transfer that was present when the balance was cached. -1 if the user has not made any transfers
      * @type {number}
@@ -530,7 +543,7 @@ export interface BalanceResponse {
      * @type {number}
      * @memberof BalanceResponse
      */
-    'memberId'?: number;
+    'memberId'?: number | null;
 }
 /**
  * API Request for creating a `banner` entity.
@@ -2253,7 +2266,7 @@ export interface DineroObjectResponse {
  */
 export interface FinancialMutationResponse {
     /**
-     * Type of mutation (\'transfer\' or \'transaction\') (Optional)
+     * Type of mutation (\'transfer\' or \'transaction\')
      * @type {string}
      * @memberof FinancialMutationResponse
      */
@@ -2263,7 +2276,7 @@ export interface FinancialMutationResponse {
      * @type {FinancialMutationResponseMutation}
      * @memberof FinancialMutationResponse
      */
-    'mutation'?: FinancialMutationResponseMutation;
+    'mutation': FinancialMutationResponseMutation;
 }
 
 export const FinancialMutationResponseTypeEnum = {
@@ -2420,6 +2433,18 @@ export interface FineResponse {
      * @memberof FineResponse
      */
     'user': BaseUserResponse;
+    /**
+     * ID of the fine handout round that created this fine
+     * @type {number}
+     * @memberof FineResponse
+     */
+    'fineHandoutEventId'?: number;
+    /**
+     * Reference date of the fine handout round
+     * @type {string}
+     * @memberof FineResponse
+     */
+    'referenceDate'?: string;
 }
 /**
  * 
@@ -5136,6 +5161,18 @@ export interface StripePublicKeyResponse {
      * @memberof StripePublicKeyResponse
      */
     'returnUrl': string;
+    /**
+     * Minimum top-up amount in euro cents
+     * @type {number}
+     * @memberof StripePublicKeyResponse
+     */
+    'minTopupAmount': number;
+    /**
+     * Maximum balance allowed after a top-up in euro cents
+     * @type {number}
+     * @memberof StripePublicKeyResponse
+     */
+    'maxBalanceAmount': number;
 }
 /**
  * 
@@ -6105,7 +6142,7 @@ export interface TransferTerminalPaymentResponse {
      * @type {number}
      * @memberof TransferTerminalPaymentResponse
      */
-    'transactionId'?: number;
+    'transactionId'?: number | null;
 }
 /**
  * API Request for updating a `container` entity.
@@ -8130,6 +8167,36 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
+         * @summary Get which optional authentication providers are enabled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAuthProviders: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/authentication/providers`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get the GEWISWeb public token used by SudoSOS
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8744,6 +8811,18 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get which optional authentication providers are enabled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getAuthProviders(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AuthProvidersResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAuthProviders(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['AuthenticateApi.getAuthProviders']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get the GEWISWeb public token used by SudoSOS
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8992,6 +9071,15 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
          */
         generateQRCode(options?: RawAxiosRequestConfig): AxiosPromise<QRCodeResponse> {
             return localVarFp.generateQRCode(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get which optional authentication providers are enabled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAuthProviders(options?: RawAxiosRequestConfig): AxiosPromise<AuthProvidersResponse> {
+            return localVarFp.getAuthProviders(options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -9431,6 +9519,17 @@ export class AuthenticateApi extends BaseAPI {
      */
     public generateQRCode(options?: RawAxiosRequestConfig) {
         return AuthenticateApiFp(this.configuration).generateQRCode(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get which optional authentication providers are enabled
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuthenticateApi
+     */
+    public getAuthProviders(options?: RawAxiosRequestConfig) {
+        return AuthenticateApiFp(this.configuration).getAuthProviders(options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15985,13 +16084,13 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {string} [status] Status of the payout requests (OR relation)
+         * @param {Array<string>} [status] Status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/payoutrequests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -16028,7 +16127,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
                 localVarQueryParameter['tillDate'] = tillDate;
             }
 
-            if (status !== undefined) {
+            if (status) {
                 localVarQueryParameter['status'] = status;
             }
 
@@ -16206,13 +16305,13 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {string} [status] Status of the payout requests (OR relation)
+         * @param {Array<string>} [status] Status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
+        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPayoutRequests(requestedById, approvedById, fromDate, tillDate, status, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.getAllPayoutRequests']?.[index]?.url;
@@ -16372,10 +16471,10 @@ export interface PayoutRequestsApiGetAllPayoutRequestsRequest {
 
     /**
      * Status of the payout requests (OR relation)
-     * @type {string}
+     * @type {Array<string>}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
-    readonly status?: string
+    readonly status?: Array<string>
 
     /**
      * How many payout requests the endpoint should return
@@ -23571,10 +23670,12 @@ export const UserNotificationPreferencesApiAxiosParamCreator = function (configu
          * @param {string} [channel] Filter on the notification channel
          * @param {boolean} [enabled] Filter on enabled preferences
          * @param {boolean} [isMandatory] Filter on mandatory preferences
+         * @param {number} [take] How many notification preferences the endpoint should return
+         * @param {number} [skip] How many notification preferences should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllUserNotificationPreferences: async (userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, isMandatory?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllUserNotificationPreferences: async (userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, isMandatory?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/user-notification-preferences`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -23613,6 +23714,14 @@ export const UserNotificationPreferencesApiAxiosParamCreator = function (configu
 
             if (isMandatory !== undefined) {
                 localVarQueryParameter['isMandatory'] = isMandatory;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
             }
 
 
@@ -23727,11 +23836,13 @@ export const UserNotificationPreferencesApiFp = function(configuration?: Configu
          * @param {string} [channel] Filter on the notification channel
          * @param {boolean} [enabled] Filter on enabled preferences
          * @param {boolean} [isMandatory] Filter on mandatory preferences
+         * @param {number} [take] How many notification preferences the endpoint should return
+         * @param {number} [skip] How many notification preferences should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllUserNotificationPreferences(userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, isMandatory?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserNotificationPreferenceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUserNotificationPreferences(userNotificationPreferenceId, userId, type, channel, enabled, isMandatory, options);
+        async getAllUserNotificationPreferences(userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, isMandatory?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserNotificationPreferenceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUserNotificationPreferences(userNotificationPreferenceId, userId, type, channel, enabled, isMandatory, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UserNotificationPreferencesApi.getAllUserNotificationPreferences']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -23781,7 +23892,7 @@ export const UserNotificationPreferencesApiFactory = function (configuration?: C
          * @throws {RequiredError}
          */
         getAllUserNotificationPreferences(requestParameters: UserNotificationPreferencesApiGetAllUserNotificationPreferencesRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserNotificationPreferenceResponse> {
-            return localVarFp.getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, requestParameters.isMandatory, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, requestParameters.isMandatory, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -23853,6 +23964,20 @@ export interface UserNotificationPreferencesApiGetAllUserNotificationPreferences
      * @memberof UserNotificationPreferencesApiGetAllUserNotificationPreferences
      */
     readonly isMandatory?: boolean
+
+    /**
+     * How many notification preferences the endpoint should return
+     * @type {number}
+     * @memberof UserNotificationPreferencesApiGetAllUserNotificationPreferences
+     */
+    readonly take?: number
+
+    /**
+     * How many notification preferences should be skipped (for pagination)
+     * @type {number}
+     * @memberof UserNotificationPreferencesApiGetAllUserNotificationPreferences
+     */
+    readonly skip?: number
 }
 
 /**
@@ -23906,7 +24031,7 @@ export class UserNotificationPreferencesApi extends BaseAPI {
      * @memberof UserNotificationPreferencesApi
      */
     public getAllUserNotificationPreferences(requestParameters: UserNotificationPreferencesApiGetAllUserNotificationPreferencesRequest = {}, options?: RawAxiosRequestConfig) {
-        return UserNotificationPreferencesApiFp(this.configuration).getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, requestParameters.isMandatory, options).then((request) => request(this.axios, this.basePath));
+        return UserNotificationPreferencesApiFp(this.configuration).getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, requestParameters.isMandatory, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

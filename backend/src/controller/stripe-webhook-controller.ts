@@ -58,6 +58,7 @@ export default class StripeWebhookController extends BaseController {
       '/public': {
         GET: {
           policy: async () => true,
+          restrictions: { availableDuringMaintenance: true },
           handler: this.getStripePublicKey.bind(this),
         },
       },
@@ -84,6 +85,8 @@ export default class StripeWebhookController extends BaseController {
     const response: StripePublicKeyResponse = {
       publicKey: config.stripe.publicKey,
       returnUrl: config.stripe.returnUrl,
+      minTopupAmount: config.stripe.minTopupAmount,
+      maxBalanceAmount: config.stripe.maxBalanceAmount,
     };
 
     res.json(response);

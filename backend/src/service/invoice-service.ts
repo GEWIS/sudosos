@@ -373,15 +373,15 @@ export default class InvoiceService extends WithManager {
   public async getDefaultInvoiceParams(userId: number): Promise<InvoiceUserDefaults> {
     const user = await this.manager.findOne(User, { where: { id: userId } });
 
-    // Only load defaults for invoice users.
-    if (!user || user.type !== UserType.INVOICE) return undefined;
+    // Only load defaults for invoice and organ users.
+    if (!user || ![UserType.INVOICE, UserType.ORGAN].includes(user.type)) return undefined;
 
     const invoiceUser = await this.manager.findOne(InvoiceUser, { where: { userId }, relations: {
       user: true,
     } });
     if (!invoiceUser) return undefined;
 
-    const addressee = `${user.firstName} ${user.lastName}`;
+    const addressee = `${user.firstName} ${user.lastName}`.trim();
 
     const { city, country, postalCode, street } = invoiceUser;
     return {

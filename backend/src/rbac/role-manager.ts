@@ -136,7 +136,7 @@ export default class RoleManager {
     const organs = (await OrganMembership.find({ where: { user: { id: user.id } }, relations: {
       organ: true,
     } })).map((organ) => organ.organ);
-    return organs.filter((organ) => organ.type === UserType.ORGAN);
+    return organs.filter((organ) => organ.type === UserType.ORGAN && !organ.deleted);
   }
 
   /**

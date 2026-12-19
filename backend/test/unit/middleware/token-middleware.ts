@@ -220,4 +220,52 @@ describe('TokenMiddleware', (): void => {
       expect(seen).to.be.undefined;
     });
   });
+
+  describe('sliding refresh claim resolution', () => {
+    it('should re-derive claims via resolveRefreshPayload on refresh', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['refreshFactor'] = 0;
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['resolveRefreshPayload'] = async (token) => ({
+        ...token,
+        roles: ['UpdatedRole'],
+        overrideMaintenance: true,
+      });
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(200);
+        expect(ctx.req.token.roles).to.deep.equal(['UpdatedRole']);
+        expect(ctx.req.token.overrideMaintenance).to.equal(true);
+        const refreshed = await ctx.handler.verifyToken(res.header['set-authorization']);
+        expect(refreshed.roles).to.deep.equal(['UpdatedRole']);
+        expect(refreshed.overrideMaintenance).to.equal(true);
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['refreshFactor'] = 0.5;
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['resolveRefreshPayload'] = undefined;
+      }
+    });
+
+    it('should return 403 and omit Set-Authorization when resolveRefreshPayload returns null', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['refreshFactor'] = 0;
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['resolveRefreshPayload'] = async () => null;
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(403);
+        expect(res.header['set-authorization']).to.not.exist;
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['refreshFactor'] = 0.5;
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['resolveRefreshPayload'] = undefined;
+      }
+    });
+  });
 });

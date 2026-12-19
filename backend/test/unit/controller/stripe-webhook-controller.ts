@@ -41,6 +41,8 @@ import Transfer from '../../../src/entity/transactions/transfer';
 import User from '../../../src/entity/user/user';
 import { DepositSeeder, UserSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
+import Config from '../../../src/config';
+import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 
 const { expect, request } = chai;
 
@@ -142,8 +144,10 @@ describe('StripeWebhookController', async (): Promise<void> => {
       const validation = ctx.specification.validateModel('StripePublicKeyResponse', res.body, false, true);
       expect(validation.valid).to.equal(true);
       expect(res.body).to.deep.equal({
-        publicKey: process.env.STRIPE_PUBLIC_KEY,
-        returnUrl: process.env.STRIPE_RETURN_URL,
+        publicKey: Config.get().stripe.publicKey,
+        returnUrl: Config.get().stripe.returnUrl,
+        minTopupAmount: Config.get().stripe.minTopupAmount,
+        maxBalanceAmount: Config.get().stripe.maxBalanceAmount,
       });
 
       // Cleanup
@@ -340,6 +344,26 @@ describe('StripeWebhookController', async (): Promise<void> => {
       expect(res.status).to.equal(204);
 
       expect(handleWebhookEventStub).to.not.have.been.called;
+    });
+  });
+
+  describe('GET /stripe/public', () => {
+    it('should return 200 while maintenance mode is enabled', async () => {
+      ServerSettingsStore.deleteInstance();
+      const store = ServerSettingsStore.getInstance();
+      await store.initialize();
+      const previous = await store.getSettingFromDatabase('maintenanceMode');
+      try {
+        await store.setSetting('maintenanceMode', true);
+        const res = await request(ctx.app).get('/stripe/public');
+        expect(res.status).to.equal(200);
+        expect(res.body.publicKey).to.equal(Config.get().stripe.publicKey);
+        expect(res.body.minTopupAmount).to.equal(Config.get().stripe.minTopupAmount);
+        expect(res.body.maxBalanceAmount).to.equal(Config.get().stripe.maxBalanceAmount);
+      } finally {
+        await store.setSetting('maintenanceMode', previous);
+        ServerSettingsStore.deleteInstance();
+      }
     });
   });
 });

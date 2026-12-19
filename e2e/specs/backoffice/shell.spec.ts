@@ -217,12 +217,9 @@ test.describe('backoffice/shell', () => {
     const refreshPayload = (await refreshResponse.json()) as {
       organs?: Array<{ firstName?: string; deleted?: boolean }>;
     };
-    expect(refreshPayload.organs).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ firstName: 'BAC', deleted: false }),
-        expect.objectContaining({ firstName: 'OldComm', deleted: true }),
-      ]),
-    );
+    expect(refreshPayload.organs).toEqual([
+      expect.objectContaining({ firstName: 'BAC', deleted: false }),
+    ]);
 
     await expect(backoffice.heading('Backoffice', { level: 1 })).toBeVisible();
     await expect(backoffice.sidebarNav()).toBeVisible();
@@ -316,7 +313,7 @@ test.describe('backoffice/shell', () => {
     await backoffice.saveProofScreenshot('backoffice-shell-s5-login.png');
 
     const ldapResponse = await backoffice.signInWithGewisLdap('invalid-user', 'wrong-password');
-    expect([403, 500]).toContain(ldapResponse.status());
+    expect(ldapResponse.status()).toBe(503);
     await expect(backoffice.alert()).toBeVisible();
     expect(backoffice.pathname()).toBe('/backoffice/login');
     expect(backoffice.search()).toBe('?next=%2Fbackoffice%2F%3Fref%3D1');

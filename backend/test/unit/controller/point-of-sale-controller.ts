@@ -24,7 +24,7 @@ import chai from 'chai';
 
 import PointOfSaleController from '../../../src/controller/point-of-sale-controller';
 import User, { UserType } from '../../../src/entity/user/user';
-import TokenMiddleware from '../../../src/middleware/token-middleware';
+import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import OrganSetting from '../../../src/entity/organ-setting';
 import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
@@ -900,6 +900,17 @@ describe('PointOfSaleController', async () => {
       expect(res.body).to.be.empty;
 
       expect(res.status).to.equal(403);
+    });
+    it('should resolve postRelation to own, organ, or all appropriately', () => {
+      const makeReq = (ownerId?: number, organs: number[] = []): RequestWithToken => ({
+        body: { ownerId },
+        token: { user: { id: 10 }, organs: organs.map((id) => ({ id })) },
+      } as unknown as RequestWithToken);
+
+      expect(PointOfSaleController.postRelation(makeReq(10))).to.equal('own');
+      expect(PointOfSaleController.postRelation(makeReq(20, [20]))).to.equal('organ');
+      expect(PointOfSaleController.postRelation(makeReq(99, [20]))).to.equal('all');
+      expect(PointOfSaleController.postRelation(makeReq(undefined, [20]))).to.equal('all');
     });
   });
   describe('PATCH /pointsofsale/{id}', () => {

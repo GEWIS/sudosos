@@ -481,5 +481,19 @@ describe('VatGroupController', () => {
       expect(res.status).to.equal(400);
       expect(res.text).to.equal('"Input \'Yeeeaaahhooo\' is not a valid VatDeclarationPeriod."');
     });
+    it('should return HTTP 403 for a regular user without Transaction.get.all', async () => {
+      const regularUser = ctx.users.find((u) => u.type === UserType.MEMBER);
+      const tokenHandler = new TokenHandler({
+        algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+      });
+      const userToken = await signTokenFor(regularUser, tokenHandler);
+
+      const res = await request(ctx.app)
+        .get('/vatgroups/declaration')
+        .set('Authorization', `Bearer ${userToken}`)
+        .query({ year: 2021, period: VatDeclarationPeriod.MONTHLY });
+
+      expect(res.status).to.equal(403);
+    });
   });
 });

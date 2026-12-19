@@ -221,6 +221,20 @@ describe('RootController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
     });
 
+    it('should remain accessible while maintenance mode is enabled', async () => {
+      const tosResponse: TermsOfService = { versionNumber: '1.0', date: new Date('2026-06-06'), content: '# TOS' };
+      tosStub = sinon.stub(TermsOfServiceService, 'getLatestTermsOfService').resolves(tosResponse);
+      const store = ServerSettingsStore.getInstance();
+      await store.setSetting('maintenanceMode', true);
+      try {
+        const res = await request(ctx.app)
+          .get('/terms-of-service/latest');
+        expect(res.status).to.equal(200);
+      } finally {
+        await store.setSetting('maintenanceMode', false);
+      }
+    });
+
     it('should return 500 when the service throws an error', async () => {
       tosStub = sinon.stub(TermsOfServiceService, 'getLatestTermsOfService')
         .rejects(new Error('No terms of service versions found'));
