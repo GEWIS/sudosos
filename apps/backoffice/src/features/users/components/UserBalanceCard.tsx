@@ -95,10 +95,7 @@ export function UserBalanceCard({
         )}
 
         {balance && fineSummary.grossCents > 0 ? (
-          <div
-            className="space-y-3 rounded-lg border border-destructive/20 bg-destructive-bg/50 p-3.5"
-            data-testid="user-fines-section"
-          >
+          <div className="space-y-3 border-t border-border pt-4" data-testid="user-fines-section">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
                 <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-destructive" />
@@ -150,7 +147,7 @@ export function UserBalanceCard({
             </dl>
 
             {fineSummary.fineSince ? (
-              <p className="border-t border-destructive/15 pt-2.5 text-xs tabular-nums text-muted-foreground">
+              <p className="border-t border-border/60 pt-2.5 text-xs tabular-nums text-muted-foreground">
                 {t('users.balance.fineSince', {
                   date: formatDate(fineSummary.fineSince, i18n.language),
                 })}
