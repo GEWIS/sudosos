@@ -373,7 +373,8 @@ export const zTransferRequest = z.object({
 });
 
 export const zUpdateLocalRequest = z.object({
-    password: z.string()
+    password: z.string(),
+    currentPassword: z.string().optional()
 });
 
 export const zUpdateNfcRequest = z.object({
@@ -570,6 +571,55 @@ export const zDinero = z.object({
     amount: z.int(),
     precision: z.int(),
     currency: z.string()
+});
+
+export const zErrorResponse = z.object({
+    code: z.string(),
+    message: z.string()
+});
+
+export const zAcceptTosErrorResponse = z.object({
+    code: z.enum(['NOT_CURRENT_VERSION', 'ALREADY_ACCEPTED']),
+    message: z.string()
+});
+
+export const zQrErrorResponse = z.object({
+    code: z.enum([
+        'SESSION_NOT_FOUND',
+        'SESSION_EXPIRED',
+        'SESSION_NOT_PENDING',
+        'USER_NOT_FOUND',
+        'NOT_POINT_OF_SALE',
+        'SESSION_OWNER_MISMATCH'
+    ]),
+    message: z.string()
+});
+
+export const zTokenErrorResponse = z.object({
+    code: z.enum(['MISSING_TOKEN', 'INVALID_TOKEN']),
+    message: z.string()
+});
+
+export const zUpdateLocalErrorResponse = z.object({
+    code: z.enum(['CURRENT_PASSWORD_REQUIRED', 'INVALID_CURRENT_PASSWORD']),
+    message: z.string()
+});
+
+export const zOpenDepositsErrorResponse = z.object({
+    code: z.enum(['DEPOSIT_PENDING']),
+    message: z.string()
+});
+
+export const zIdempotencyKeyErrorResponse = z.object({
+    code: z.enum(['IDEMPOTENCY_KEY_REUSED']),
+    message: z.string()
+});
+
+export const zFinancialMutationPaginationResult = z.object({
+    take: z.int(),
+    skip: z.int(),
+    count: z.int(),
+    nextCursor: z.string().nullable()
 });
 
 export const zInactiveAdministrativeCostReportResponse = z.object({
@@ -956,7 +1006,8 @@ export const zFineResponse = zBaseResponse.and(z.object({
     amount: zDineroObjectResponse,
     user: zBaseUserResponse,
     fineHandoutEventId: z.int().optional(),
-    referenceDate: z.string().optional()
+    referenceDate: z.string().optional(),
+    referenceBalance: zDineroObjectResponse.optional()
 }));
 
 export const zBaseFineHandoutEventResponse = zBaseResponse.and(z.object({
@@ -1508,7 +1559,7 @@ export const zFinancialMutationResponse = z.object({
 });
 
 export const zPaginatedFinancialMutationResponse = z.object({
-    _pagination: zPaginationResult,
+    _pagination: zFinancialMutationPaginationResult,
     records: z.array(zFinancialMutationResponse)
 });
 
@@ -2822,6 +2873,10 @@ export const zGetStripeDepositReceiptResponse = zStripeDepositReceiptResponse;
  */
 export const zDepositBody = zStripeRequest;
 
+export const zDepositHeaders = z.object({
+    'Idempotency-Key': z.string().optional()
+});
+
 /**
  * Payment Intent information
  */
@@ -3854,7 +3909,25 @@ export const zGetUsersFinancialMutationsQuery = z.object({
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    kind: z.array(z.enum([
+        'transaction',
+        'transfer',
+        'deposit',
+        'payoutRequest',
+        'sellerPayout',
+        'invoice',
+        'creditInvoice',
+        'fine',
+        'waivedFines',
+        'writeOff',
+        'inactiveAdministrativeCost',
+        'terminalPayment',
+        'paymentRequest',
+        'manualCreation',
+        'manualDeletion'
+    ])).optional(),
+    cursor: z.string().optional()
 });
 
 /**
