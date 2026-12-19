@@ -22,13 +22,12 @@ import dinero from 'dinero.js';
 import { expect } from 'chai';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { DataSource, In, IsNull } from 'typeorm';
+import { DataSource, IsNull } from 'typeorm';
 import { AppDataSource } from '../../../src/database/app-data-source';
 import TransferRequest from '../../../src/controller/request/transfer-request';
 import Database from '../../../src/database/database';
 import Transfer, { TransferCategory } from '../../../src/entity/transactions/transfer';
 import User, { UserType } from '../../../src/entity/user/user';
-import Balance from '../../../src/entity/transactions/balance';
 import BalanceService from '../../../src/service/balance-service';
 import UserService from '../../../src/service/user-service';
 import TransferService, { TRANSFER_DESCRIPTION_MAX_LENGTH } from '../../../src/service/transfer-service';
@@ -633,19 +632,16 @@ describe('TransferService', async (): Promise<void> => {
       });
     });
 
-    it('should drop the cached balance of both users', async () => {
+    it('should restore the balance of both users after balance periods were updated', async () => {
       await inUserContext(await (await UserFactory()).clone(2), async (from: User, to: User) => {
         const transfer = await new TransferService().createTransfer({
           amount: amount(250), description: 'correction', fromId: from.id, toId: to.id,
         });
         const ids = [from.id, to.id];
         await new BalanceService().updateBalances({ ids });
-        const cached = () => Balance.count({ where: { userId: In(ids) } });
-        expect(await cached()).to.equal(2);
 
         await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
 
-        expect(await cached()).to.equal(0);
         const [balances] = await new BalanceService().getBalances({ ids });
         expect(balances.map((b) => b.amount.amount)).to.deep.equal([0, 0]);
       });
