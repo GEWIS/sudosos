@@ -20,7 +20,7 @@
 
 /**
  * A `payout-request` is a user-initiated withdrawal: a member with a positive
- * {@link balance!Balance | Balance} asks for the money to be sent to a real bank account.
+ * {@link balance | Balance} asks for the money to be sent to a real bank account.
  * In practice this is mostly the exit hatch for members leaving the association who want
  * their leftover credit back; active members tend to just keep spending it.
  *
