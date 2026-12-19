@@ -160,6 +160,7 @@
     "productSelfServiceHint": "Allows organ members to manage this organ's products and containers.",
     "saved": "Changes saved.",
     "saveError": "Could not save changes. Check the fields and try again.",
+    "emailInUseError": "This email address is already in use by another local account.",
     "actionsTitle": "Account actions",
     "convertToLocal": "Convert to Local user",
     "convertToMember": "Convert to Member",
@@ -174,6 +175,7 @@
     "deleteBalanceUnknown": "Check that balance is EUR 0.00 before deleting.",
     "deleteConfirmTitle": "Delete {{name}}?",
     "deleteConfirmBody": "This permanently archives the account. If an NFC card is linked, unlink it first so the card can be reused. This cannot be undone.",
+    "deleteDepositPendingError": "This account has an open Stripe deposit. Wait for it to settle or cancel it before deleting.",
     "deleteError": "Could not delete this account. Ensure the balance is EUR 0.00 and try again."
   },
   "ledger": {

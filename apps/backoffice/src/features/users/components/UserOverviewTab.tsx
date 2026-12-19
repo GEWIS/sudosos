@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next';
 import {
   buildUpdateUserDiff,
   formatUserFullName,
+  getApiErrorCode,
   isExpiryDateWithinLimit,
   isLocalUserType,
   isValidEmailFormat,
@@ -404,7 +405,11 @@ function ProfileSettingsForm({
       ) : null}
 
       {updateUser.isError ? (
-        <Alert variant="destructive">{t('users.overview.saveError')}</Alert>
+        <Alert variant="destructive">
+          {getApiErrorCode(updateUser.error) === 'EMAIL_ALREADY_IN_USE'
+            ? t('users.overview.emailInUseError')
+            : t('users.overview.saveError')}
+        </Alert>
       ) : null}
 
       {hasAnyEditableField ? (
@@ -621,7 +626,11 @@ export function UserOverviewTab({
               <DialogDescription>{convertConfirmBody}</DialogDescription>
             </DialogHeader>
             {patchUserType.isError ? (
-              <Alert variant="destructive">{t('users.overview.convertError')}</Alert>
+              <Alert variant="destructive">
+                {getApiErrorCode(patchUserType.error) === 'EMAIL_ALREADY_IN_USE'
+                  ? t('users.overview.emailInUseError')
+                  : t('users.overview.convertError')}
+              </Alert>
             ) : null}
             <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
               <Button
@@ -652,7 +661,11 @@ export function UserOverviewTab({
               <DialogDescription>{t('users.overview.deleteConfirmBody')}</DialogDescription>
             </DialogHeader>
             {deleteUser.isError ? (
-              <Alert variant="destructive">{t('users.overview.deleteError')}</Alert>
+              <Alert variant="destructive">
+                {getApiErrorCode(deleteUser.error) === 'DEPOSIT_PENDING'
+                  ? t('users.overview.deleteDepositPendingError')
+                  : t('users.overview.deleteError')}
+              </Alert>
             ) : null}
             <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
               <Button

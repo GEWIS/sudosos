@@ -39,6 +39,7 @@ import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
+  getApiErrorCode,
   isLocalUserType,
   localPasswordFormSchema,
   nfcFormSchema,
@@ -573,7 +574,7 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
       await unlinkNfcMutation.mutateAsync({ path: { id: user.id } });
       setNfcFeedback({ tone: 'success', message: t('users.access.nfcUnlinked') });
     } catch (error) {
-      if (isApiErrorWithStatus(error, 403)) {
+      if (getApiErrorCode(error) === 'NO_SAVED_NFC') {
         setNfcFeedback({ tone: 'info', message: t('users.access.nfcNoneLinked') });
       } else {
         setNfcFeedback({ tone: 'destructive', message: t('users.access.nfcError') });

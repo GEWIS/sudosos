@@ -160,6 +160,7 @@
     "productSelfServiceHint": "Staat orgaanleden toe zelf producten en containers van dit orgaan te beheren.",
     "saved": "Wijzigingen opgeslagen.",
     "saveError": "Kan wijzigingen niet opslaan. Controleer de velden en probeer opnieuw.",
+    "emailInUseError": "Dit e-mailadres is al in gebruik bij een ander lokaal account.",
     "actionsTitle": "Accountacties",
     "convertToLocal": "Omzetten naar Lokale gebruiker",
     "convertToMember": "Omzetten naar Lid",
@@ -174,6 +175,7 @@
     "deleteBalanceUnknown": "Controleer of het saldo EUR 0,00 is voordat je verwijdert.",
     "deleteConfirmTitle": "{{name}} verwijderen?",
     "deleteConfirmBody": "Dit archiveert het account definitief. Ontkoppel eerst een eventuele NFC-kaart zodat de kaart hergebruikt kan worden. Dit kan niet ongedaan worden gemaakt.",
+    "deleteDepositPendingError": "Dit account heeft een openstaande Stripe-storting. Wacht tot deze is verwerkt of geannuleerd voordat je verwijdert.",
     "deleteError": "Kan dit account niet verwijderen. Controleer of het saldo EUR 0,00 is en probeer opnieuw."
   },
   "ledger": {

@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import {
   CREATE_ACCOUNT_TYPES,
   createAccountSchema,
+  getApiErrorCode,
   type CreateAccountFormValues,
 } from '../hooks/users.pure';
 
@@ -62,7 +63,7 @@ export function CreateAccountDialog({
   const id = useId();
   const createUser = useCreateUser();
   const updateUser = useUpdateUser(0);
-  const [submitError, setSubmitError] = useState(false);
+  const [submitErrorKey, setSubmitErrorKey] = useState<'error' | 'emailInUse' | null>(null);
 
   const {
     control,
@@ -81,13 +82,13 @@ export function CreateAccountDialog({
     if (submitting) return;
     if (!nextOpen) {
       reset(defaultCreateValues(canActivate));
-      setSubmitError(false);
+      setSubmitErrorKey(null);
     }
     onOpenChange(nextOpen);
   }
 
   async function onSubmit(values: CreateAccountFormValues) {
-    setSubmitError(false);
+    setSubmitErrorKey(null);
     let created: UserResponse;
     try {
       created = await createUser.mutateAsync({
@@ -101,8 +102,10 @@ export function CreateAccountDialog({
           canGoIntoDebt: values.canGoIntoDebt,
         },
       });
-    } catch {
-      setSubmitError(true);
+    } catch (error) {
+      setSubmitErrorKey(
+        getApiErrorCode(error) === 'EMAIL_ALREADY_IN_USE' ? 'emailInUse' : 'error',
+      );
       return;
     }
 
@@ -300,7 +303,13 @@ export function CreateAccountDialog({
             ) : null}
           </div>
 
-          {submitError ? <Alert variant="destructive">{t('users.create.error')}</Alert> : null}
+          {submitErrorKey ? (
+            <Alert variant="destructive">
+              {submitErrorKey === 'emailInUse'
+                ? t('users.overview.emailInUseError')
+                : t('users.create.error')}
+            </Alert>
+          ) : null}
 
           <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
             <Button

@@ -1,4 +1,4 @@
-import type { BalanceResponse, SessionOrgan, UserResponse } from '@sudosos/api';
+import { ApiError, type BalanceResponse, type SessionOrgan, type UserResponse } from '@sudosos/api';
 import { describe, expect, it } from 'vitest';
 import {
   buildPaginationItems,
@@ -9,6 +9,7 @@ import {
   formatCentsForInput,
   formatUserFullName,
   formatUserIdentifier,
+  getApiErrorCode,
   hasActiveDirectoryFilters,
   isDirectoryType,
   isExpiryDateWithinLimit,
@@ -546,5 +547,18 @@ describe('fine calculations, currency parsing, and validation schemas', () => {
     expect(nfcFormSchema.safeParse({ nfcCode: '   ' }).success).toBe(false);
     expect(localPasswordFormSchema.safeParse({ password: 'Str0ng!Password' }).success).toBe(true);
     expect(localPasswordFormSchema.safeParse({ password: 'weak' }).success).toBe(false);
+  });
+
+  it('extracts structured API error codes safely', () => {
+    expect(
+      getApiErrorCode(new ApiError(403, 'No saved NFC.', { code: 'NO_SAVED_NFC' })),
+    ).toBe('NO_SAVED_NFC');
+    expect(
+      getApiErrorCode(new ApiError(409, 'Pending deposit', { code: 'DEPOSIT_PENDING' })),
+    ).toBe('DEPOSIT_PENDING');
+    expect(getApiErrorCode(new ApiError(400, 'Plain error', null))).toBeNull();
+    expect(getApiErrorCode(new ApiError(400, 'No code', { message: 'x' }))).toBeNull();
+    expect(getApiErrorCode(new ApiError(400, 'Bad code', { code: 123 }))).toBeNull();
+    expect(getApiErrorCode(new Error('non-api'))).toBeNull();
   });
 });
