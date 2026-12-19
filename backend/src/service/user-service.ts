@@ -391,12 +391,18 @@ export default class UserService {
   /**
    * Function for getting a single user based on ID
    * @param id - ID of the user to return
+   * @param options - Lookup options
+   * @param options.allowDeleted - Whether to include soft-deleted users (default: false)
    * @returns User if exists
-   * @returns undefined if user does not exits
+   * @returns undefined if user does not exist
    */
-  public static async getSingleUser(id: number): Promise<User | undefined> {
-    const options = this.getOptions({ id });
-    const user = await User.findOne(options);
+  public static async getSingleUser(
+    id: number,
+    options: { allowDeleted?: boolean } = {},
+  ): Promise<User | undefined> {
+    const { allowDeleted = false } = options;
+    const queryOptions = this.getOptions({ id, allowDeleted });
+    const user = await User.findOne(queryOptions);
     if (!user) {
       return undefined;
     }

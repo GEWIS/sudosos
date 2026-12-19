@@ -150,6 +150,31 @@ describe('BalanceController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
+
+    it('should return 200 when admin requests balance of a soft-deleted user', async () => {
+      const targetUser = ctx.users[1];
+      targetUser.deleted = true;
+      await targetUser.save();
+      try {
+        const res = await request(ctx.app)
+          .get(`/balances/${targetUser.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+
+        const validation = ctx.specification
+          .validateModel('BalanceResponse', res.body, false, true);
+        expect(validation.valid).to.be.true;
+        expect(res.body.id).to.equal(targetUser.id);
+
+        const nonAdminRes = await request(ctx.app)
+          .get(`/balances/${targetUser.id}`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
+        expect(nonAdminRes.status).to.equal(403);
+      } finally {
+        targetUser.deleted = false;
+        await targetUser.save();
+      }
+    });
   });
 
   describe('GET /balance/all', () => {
