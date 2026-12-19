@@ -123,11 +123,12 @@ describe('profile writes', () => {
 });
 
 describe('isNoCardLinked', () => {
-  it('matches only the no-saved-card 403', () => {
-    expect(isNoCardLinked(new ApiError(403, 'No saved nfc'))).toBe(true);
-    expect(isNoCardLinked(new ApiError(403, 'Forbidden'))).toBe(false);
-    expect(isNoCardLinked(new ApiError(500, 'No saved nfc'))).toBe(false);
-    expect(isNoCardLinked(new Error('No saved nfc'))).toBe(false);
+  it('matches only the NO_SAVED_NFC 403 error code', () => {
+    expect(isNoCardLinked(new ApiError(403, 'No saved NFC.', { code: 'NO_SAVED_NFC' }))).toBe(true);
+    expect(isNoCardLinked(new ApiError(403, 'Forbidden', { code: 'FORBIDDEN' }))).toBe(false);
+    expect(isNoCardLinked(new ApiError(403, 'No saved NFC.'))).toBe(false);
+    expect(isNoCardLinked(new ApiError(500, 'No saved NFC.', { code: 'NO_SAVED_NFC' }))).toBe(false);
+    expect(isNoCardLinked(new Error('No saved NFC.'))).toBe(false);
   });
 });
 

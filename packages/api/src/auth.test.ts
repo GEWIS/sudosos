@@ -820,14 +820,21 @@ describe('GEWIS Web public token and callback sign-in', () => {
   });
 
   it('invalidates /ping when POST /authentication/gewisweb returns 503', async () => {
+    configureApiClient({ baseUrl: 'http://localhost/api/v1' });
     const queryClient = createSudososQueryClient();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
-    vi.spyOn(sdk, 'gewisWebAuthentication').mockResolvedValue({
-      data: undefined,
-      error: 'SudoSOS is in maintenance mode.',
-      request: new Request('http://localhost/api/v1/authentication/gewisweb', { method: 'POST' }),
-      response: new Response(null, { status: 503 }),
-    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            code: 'MAINTENANCE_MODE',
+            message: 'Service is in maintenance mode. Please try again later.',
+          },
+          { status: 503 },
+        ),
+      ),
+    );
     const enterSession = vi.fn();
 
     await expect(
@@ -842,7 +849,7 @@ describe('GEWIS Web public token and callback sign-in', () => {
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
     vi.spyOn(sdk, 'gewisWebAuthentication').mockResolvedValue({
       data: undefined,
-      error: { message: 'Invalid credentials.' },
+      error: { code: 'INVALID_CREDENTIALS', message: 'Invalid credentials.' },
       request: new Request('http://localhost/api/v1/authentication/gewisweb', { method: 'POST' }),
       response: new Response(null, { status: 403 }),
     });
