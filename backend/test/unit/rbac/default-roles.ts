@@ -81,6 +81,14 @@ describe('DefaultRoles', () => {
         });
       });
     });
+
+    it('should grant Seller get:all:ProductCategory and not dead organ grants', () => {
+      const seller = DefaultRoles.definitions.find((d) => d.name === 'Seller');
+      expect(seller).to.not.be.undefined;
+      expect(seller.permissions.ProductCategory?.get).to.have.property('all');
+      expect(seller.permissions.ProductCategory?.get).to.not.have.property('organ');
+      expect(seller.permissions).to.not.have.property('PayoutRequest');
+    });
   });
 
   describe('#synchronize', () => {

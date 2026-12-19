@@ -133,3 +133,19 @@ export interface UserSettingsResponse {
  * default is the plain SudoSOS theme, organ is the theme of the organ in organId
  * @property {integer} organId - The organ whose theme the user picked. Required when mode is organ.
  */
+
+/**
+ * @typedef {object} AuthenticatorStatusResponse
+ * @property {boolean} pin.required - Whether the user has a PIN configured
+ * @property {boolean} nfc.required - Whether the user has an NFC card linked
+ * @property {boolean} local.required - Whether the user has a local password configured
+ * @property {boolean} key.required - Whether the user has an API key configured
+ * @property {boolean} ldap.required - Whether the user is bound to an LDAP account
+ */
+export interface AuthenticatorStatusResponse {
+  pin: boolean;
+  nfc: boolean;
+  local: boolean;
+  key: boolean;
+  ldap: boolean;
+}
