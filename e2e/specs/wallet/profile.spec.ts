@@ -17,6 +17,7 @@ import {
   SAVE_FAILED,
   SECRETARY,
 } from '../../drivers/profile-driver';
+import { PROOF_TIME } from '../../fixtures/proof';
 import { scenario } from '../../fixtures/scenario';
 
 const test = base.extend<{ profile: ProfileDriver }>({
@@ -84,9 +85,10 @@ test('S1: A GEWIS member sees their details and learns where to change them', as
 });
 
 test('S2: A local account holder sees which details only the administration can change', async ({ profile: p, page }) => {
+  await page.clock.setFixedTime(new Date(PROOF_TIME));
   const email = 'local@example.test';
   const user = await p.arrange(email, { type: 'LOCAL_USER', firstName: 'Lotte', lastName: 'Lokaal' });
-  const { expiryDate } = await p.expiresIn(email, 40);
+  const { expiryDate } = await p.expiresIn(email, 40, PROOF_TIME);
   await p.signIn(user);
   await p.openProfile();
   await p.loaded();

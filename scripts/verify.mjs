@@ -142,6 +142,8 @@ async function main() {
 
   const backendEnv = {
     ...process.env,
+    TZ: 'Europe/Amsterdam',
+    LC_ALL: 'en_US.UTF-8',
     // NODE_ENV=test enforces real production RBAC (RoleManager.can() bypasses RBAC in development).
     NODE_ENV: 'test',
     NODE_NO_WARNINGS: '1',

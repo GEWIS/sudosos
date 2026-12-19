@@ -51,7 +51,7 @@ import InvoiceService from '../../src/service/invoice-service';
 import PayoutRequestService from '../../src/service/payout-request-service';
 import DebtorService from '../../src/service/debtor-service';
 import InactiveAdministrativeCostService from '../../src/service/inactive-administrative-cost-service';
-import { emitJson, findUserByEmail, getUserBalanceCents, parseIntOption, withBackend } from './core';
+import { emitJson, findUserByEmail, getUserBalanceCents, parseIntOption, setCreatedAt, withBackend } from './core';
 
 const READER_ID = 'tmr_scenario';
 const POINT_OF_SALE = 'Scenario Bar';
@@ -174,6 +174,7 @@ function purchaseRequest(
 /** Collects entries and creates them through the services that make each kind in production. */
 class History {
   readonly entries: Entry[] = [];
+  private readonly records: { entity: Transfer | Transaction; entry: Entry; explicit: boolean }[] = [];
 
   constructor(
     private readonly manager: EntityManager,
@@ -181,13 +182,29 @@ class History {
     private readonly admin: User,
     private readonly other: User,
     private readonly catalogue: Catalogue,
+    private readonly now: Date = new Date(),
+    private readonly pinned = false,
   ) {}
 
-  private add(kind: Kind, entity: Transfer | Transaction, cents: number): Entry {
+  private add(kind: Kind, entity: Transfer | Transaction, cents: number, explicit = false): Entry {
     const prefix = entity instanceof Transaction ? 'transaction' : 'transfer';
     const entry = { key: `${prefix}-${entity.id}`, kind, cents, createdAt: entity.createdAt.toISOString() };
     this.entries.push(entry);
+    this.records.push({ entity, entry, explicit });
     return entry;
+  }
+
+  async pinUnpinned(endAt: Date = this.now): Promise<void> {
+    if (!this.pinned) return;
+    const unpinned = this.records.filter((record) => !record.explicit);
+    const total = unpinned.length;
+    for (let i = 0; i < total; i++) {
+      const { entity, entry } = unpinned[i];
+      const stamped = new Date(endAt.getTime() - (total - 1 - i) * MINUTE);
+      const target = entity instanceof Transaction ? Transaction : Transfer;
+      await setCreatedAt(this.manager, target, entity.id, stamped);
+      entry.createdAt = stamped.toISOString();
+    }
   }
 
   private transfers() {
@@ -222,7 +239,7 @@ class History {
       fromId: credit ? undefined : this.account.id, toId: credit ? this.account.id : undefined,
       amount: dinero({ amount: Math.abs(cents) }).toObject(), description, createdAt: at?.toISOString(),
     });
-    this.add(credit ? 'manualCredit' : 'manualDebit', transfer, cents);
+    this.add(credit ? 'manualCredit' : 'manualDebit', transfer, cents, Boolean(at));
   }
 
   /** A purchase at the till paid by card: the purchase and the card credit (`TerminalPaymentService` settle path). */
@@ -260,7 +277,7 @@ class History {
       forId: this.account.id, byId: this.admin.id, transactionIDs: [transaction.id],
       amount: dinero({ amount: cents }).toObject(), reference, description: 'Scenario invoice',
       addressee: User.fullName(this.account), street: 'Scenario street 1', postalCode: '5600 MB',
-      city: 'Eindhoven', country: 'NL', date: new Date(),
+      city: 'Eindhoven', country: 'NL', date: this.now,
     });
     await service.deleteInvoice(created.id, this.admin.id);
     const invoice = await this.manager.findOneOrFail(Invoice, {
@@ -293,8 +310,9 @@ class History {
   async fineAndWaiver(): Promise<void> {
     const balance = await getUserBalanceCents(this.manager, this.account.id);
     await this.manual(-(balance + 2000), 'Scenario debt');
+    await this.pinUnpinned(new Date(this.now.getTime() - 2 * MINUTE));
     const debtors = new DebtorService(this.manager);
-    const { fines } = await debtors.handOutFines({ referenceDate: new Date(), userIds: [this.account.id] }, this.admin);
+    const { fines } = await debtors.handOutFines({ referenceDate: this.now, userIds: [this.account.id] }, this.admin);
     const [fine] = fines;
     if (!fine || fine.amount.getAmount() <= 0) throw new Error('Expected a fine');
     this.add('fine', fine.transfer, -fine.amount.getAmount());
@@ -330,17 +348,19 @@ class History {
   /** `count` corrections of 1.00, 2.00, ... one minute apart, oldest first, the newest a minute ago. */
   async corrections(count: number): Promise<void> {
     for (let i = 0; i < count; i++) {
-      await this.manual((i + 1) * 100, `Correction ${i + 1}`, new Date(Date.now() - (count - i) * MINUTE));
+      await this.manual((i + 1) * 100, `Correction ${i + 1}`, new Date(this.now.getTime() - (count - i) * MINUTE));
     }
   }
 
   /**
    * `count` purchases and top-ups, alternating from a purchase, oldest first. Their services stamp
-   * `createdAt` (one-second precision) themselves, so each waits for the next second.
+   * `createdAt` (one-second precision) themselves, so each waits for the next second unless pinned.
    */
   async mixed(count: number): Promise<void> {
     for (let i = 0; i < count; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 1000 - (Date.now() % 1000) + 5));
+      if (!this.pinned) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 - (Date.now() % 1000) + 5));
+      }
       if (i % 2 === 0) await this.purchase([['Cola', i / 2 + 1]]);
       else await this.topUp(1000 + i * 100);
     }
@@ -348,10 +368,10 @@ class History {
 
   /** One correction in each of the last `months` months, oldest first. */
   async months(months: number): Promise<void> {
-    const now = new Date();
+    const now = this.now;
     for (let back = months - 1; back >= 0; back--) {
       const at = back === 0
-        ? new Date(Math.max(Date.now() - MINUTE, new Date(now.getFullYear(), now.getMonth(), 1).getTime()))
+        ? new Date(Math.max(now.getTime() - MINUTE, new Date(now.getFullYear(), now.getMonth(), 1).getTime()))
         : new Date(now.getFullYear(), now.getMonth() - back, 15, 12);
       await this.manual((months - back) * 100, `Month ${months - back}`, at);
     }
@@ -364,6 +384,7 @@ export function register(program: Command): void {
     .command('ledger-history')
     .description('Give an account history through the services that create each kind of entry')
     .requiredOption('--id <id>', 'The account')
+    .option('--now <iso>', 'Pin all fixture timestamps relative to this ISO instant')
     .option('--count <n>', 'Corrections of 1.00, 2.00, ... one minute apart')
     .option('--mixed <n>', 'Purchases and top-ups, alternating, one second apart')
     .option('--kinds', 'One entry of every kind a member can reach')
@@ -374,10 +395,12 @@ export function register(program: Command): void {
     .option('--deleted', 'Also credit the account and delete it, and print that transfer id')
     .option('--deactivate', 'Leave the account inactive afterwards (purchases need an active buyer)')
     .action(async (opts: {
-      id: string; count?: string; mixed?: string; kinds?: boolean; twoSellers?: boolean; forYou?: boolean;
+      id: string; now?: string; count?: string; mixed?: string; kinds?: boolean; twoSellers?: boolean; forYou?: boolean;
       months?: string; foreign?: boolean; deleted?: boolean; deactivate?: boolean;
     }) => {
       const id = parseIntOption(opts.id, '--id');
+      const now = opts.now ? new Date(opts.now) : undefined;
+      if (now && Number.isNaN(now.getTime())) throw new Error(`Invalid --now timestamp: ${opts.now}`);
       emitJson(await withBackend(async ({ manager }) => {
         if (!Config.get().app.isTest) throw new Error('Ledger history requires NODE_ENV=test');
         stubStripeHardwareAndIntents();
@@ -385,7 +408,7 @@ export function register(program: Command): void {
         const admin = await findUserByEmail(manager, 'admin@sudosos.nl');
         const other = await arrangeUser(manager, 'robin.other@example.test', 'Robin', 'Other', UserType.MEMBER);
         const catalogue = await arrangeCatalogue(manager);
-        const history = new History(manager, account, admin, other, catalogue);
+        const history = new History(manager, account, admin, other, catalogue, now, Boolean(now));
 
         if (opts.count) await history.corrections(parseIntOption(opts.count, '--count'));
         if (opts.mixed) await history.mixed(parseIntOption(opts.mixed, '--mixed'));
@@ -393,6 +416,7 @@ export function register(program: Command): void {
         if (opts.twoSellers) await history.purchase([['Cola', 2], ['Crisps', 1]]);
         if (opts.forYou) await history.purchase([['Crisps', 1]], other.id);
         if (opts.months) await history.months(parseIntOption(opts.months, '--months'));
+        await history.pinUnpinned();
 
         const transfers = new TransferService(manager);
         const foreignTransfer = opts.foreign ? (await transfers.createTransfer({

@@ -12,11 +12,13 @@ import {
   type FixtureEntry,
   type LedgerKind,
 } from '../../drivers/activity-drivers';
+import { PROOF_TIME } from '../../fixtures/proof';
 import { scenario } from '../../fixtures/scenario';
 
 const test = base.extend<{ activity: ActivityDriver }>({
   activity: async ({ page }, run) => {
     await scenario.reset();
+    await page.clock.setFixedTime(new Date(PROOF_TIME));
     await run(new ActivityDriver(page));
   },
 });
@@ -168,7 +170,6 @@ test('S1: history is newest first, grouped by day', async ({ activity: a, page }
   const { entries } = await a.history(user.id, '--mixed', '5');
   expect(entries.map((e) => e.kind)).toEqual(['purchase', 'topUp', 'purchase', 'topUp', 'purchase']);
   await a.signIn(user);
-  await page.clock.setFixedTime(new Date());
   await page.setViewportSize({ width: 1280, height: 720 });
   await a.openActivity();
   const pageHeading = page.getByRole('main').getByRole('heading', { level: 1 });

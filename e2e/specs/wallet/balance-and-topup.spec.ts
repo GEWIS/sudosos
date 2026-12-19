@@ -12,6 +12,7 @@ import {
   type Attempt,
 } from '../../drivers/balance-driver';
 import { getWithToken } from '../../drivers/session-drivers';
+import { PROOF_TIME } from '../../fixtures/proof';
 import { loginLocalViaApi, runScenario, scenario } from '../../fixtures/scenario';
 import { test } from '../../fixtures/wallet';
 
@@ -41,6 +42,7 @@ test('S1: a returning member tops up €20 on a phone without consenting again',
     balanceCents: 1000,
   });
   expect((await scenario.inspectUser(member)).user.tosStatus).toBe('ACCEPTED');
+  await runScenario(['pin-activity-time', '--id', String(user.id), '--at', PROOF_TIME]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('https://gewis.nl/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: 'GEWIS' }),
@@ -81,6 +83,9 @@ test('S1: a returning member tops up €20 on a phone without consenting again',
     'data-transfer',
     String(result.deposits[0]?.transfer),
   );
+  await runScenario(['pin-activity-time', '--id', String(user.id), '--at', PROOF_TIME]);
+  await page.reload();
+  await w.balance(3000);
   await new AppShellDriver(page).saveProofScreenshot('wallet-posted.png');
 });
 
@@ -365,6 +370,8 @@ test('S12b: the preview shows the newest entries first', async ({ wallet: w, pag
     '--id',
     String(id),
     '--purchase',
+    '--at',
+    PROOF_TIME,
   ]);
   expect(sale.seller).not.toBe(id);
   expect(sale.subtotal).toBe(125);
