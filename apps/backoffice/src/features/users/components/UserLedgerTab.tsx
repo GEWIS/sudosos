@@ -54,25 +54,25 @@ export function UserLedgerTab({
 
   return (
     <>
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="overflow-hidden">
+        <CardHeader className="flex flex-col gap-3 border-b border-border/60 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>{t('users.ledger.title')}</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <Input
               aria-label={t('users.ledger.monthLabel')}
-              className="w-auto"
+              className="h-9 w-auto tabular-nums"
               onChange={(event) => onChangeMonth(event.target.value)}
               type="month"
               value={month}
             />
             {month !== '' ? (
-              <Button onClick={() => onChangeMonth('')} size="sm" variant="outline">
+              <Button className="h-9" onClick={() => onChangeMonth('')} size="sm" variant="outline">
                 {t('users.ledger.monthAll')}
               </Button>
             ) : null}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="pt-6">
           {isPending ? (
             <LedgerListSkeleton alignToCard rows={5} />
           ) : isError ? (
@@ -99,8 +99,8 @@ export function UserLedgerTab({
           )}
         </CardContent>
         {data && (entries.length > 0 || page > 1) ? (
-          <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-            <p className="text-sm text-muted-foreground">
+          <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 py-4">
+            <p className="text-sm tabular-nums text-muted-foreground">
               {t('users.ledger.pageSummary', { page, totalPages })}
             </p>
             <div className="flex items-center gap-2">

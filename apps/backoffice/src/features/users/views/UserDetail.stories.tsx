@@ -116,14 +116,20 @@ function SampleBalanceCard({ cents }: { cents: number }) {
       <CardContent className="space-y-4">
         <div className="space-y-3">
           <div className="space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">Current balance</p>
+            <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
+              Current balance
+            </p>
             <div className="flex h-9 items-center">
-              <Money cents={cents} className="text-3xl font-bold leading-9 tracking-tight" locale="en" />
+              <Money
+                cents={cents}
+                className="text-3xl font-bold leading-9 tracking-[-0.03em] tabular-nums"
+                locale="en"
+              />
             </div>
           </div>
           <div className="flex min-h-5 items-center justify-between gap-4 text-sm leading-5">
             <span className="text-muted-foreground">Last purchase</span>
-            <span className="text-right text-foreground">12 Nov 2026</span>
+            <span className="text-right tabular-nums text-foreground">12 Nov 2026</span>
           </div>
         </div>
       </CardContent>

@@ -21,7 +21,7 @@ import {
   type ColumnDef,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { Plus } from 'lucide-react';
+import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -108,7 +108,7 @@ export function UsersDirectoryContent({
         }
         return (
           <Link
-            className="font-medium text-foreground underline-offset-4 hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="font-medium text-foreground underline-offset-4 transition-colors duration-100 group-hover:text-accent-text hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
             onClick={(event) => {
               if (!onSelectUser) return;
               if (
@@ -186,13 +186,26 @@ export function UsersDirectoryContent({
       header: t('users.table.expiry'),
       cell: ({ row }) => {
         const user = row.original;
-        if (!isLocalUserType(user.type) || !user.expiryDate) {
+        const expiryLabel =
+          isLocalUserType(user.type) && user.expiryDate
+            ? formatExpiryDate(user.expiryDate, i18n.language)
+            : '';
+        const clickable = Boolean(onSelectUser) && !user.deleted;
+        if (!expiryLabel && !clickable) {
           return null;
         }
         return (
-          <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-            {formatExpiryDate(user.expiryDate, i18n.language)}
-          </span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="whitespace-nowrap tabular-nums text-muted-foreground">
+              {expiryLabel}
+            </span>
+            {clickable ? (
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground/50 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none motion-reduce:transform-none"
+              />
+            ) : null}
+          </div>
         );
       },
     },
@@ -245,13 +258,20 @@ export function UsersDirectoryContent({
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
                 <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
                   <Label htmlFor={`${id}-search`}>{t('users.filters.searchLabel')}</Label>
-                  <Input
-                    id={`${id}-search`}
-                    onChange={(event) => onSearchChange({ q: event.target.value, page: 1 })}
-                    placeholder={t('users.filters.searchPlaceholder')}
-                    type="search"
-                    value={search.q}
-                  />
+                  <div className="relative">
+                    <Search
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                    />
+                    <Input
+                      className="pl-9"
+                      id={`${id}-search`}
+                      onChange={(event) => onSearchChange({ q: event.target.value, page: 1 })}
+                      placeholder={t('users.filters.searchPlaceholder')}
+                      type="search"
+                      value={search.q}
+                    />
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -323,7 +343,7 @@ export function UsersDirectoryContent({
                   </Select>
                 </div>
 
-                <div className="flex h-10 items-center justify-between gap-3 sm:col-span-2 lg:col-span-1 lg:justify-end">
+                <div className="flex h-10 items-center justify-between gap-3 sm:col-span-2 lg:col-span-1 lg:justify-end lg:border-l lg:border-border/70 lg:pl-4">
                   <div className="flex shrink-0 items-center gap-2.5">
                     <Switch
                       checked={search.deleted}
@@ -338,12 +358,16 @@ export function UsersDirectoryContent({
                     </Label>
                   </div>
                   <Button
-                    className="shrink-0 whitespace-nowrap"
+                    className={
+                      showClear
+                        ? 'shrink-0 whitespace-nowrap'
+                        : 'shrink-0 whitespace-nowrap border border-transparent'
+                    }
                     disabled={!showClear}
                     onClick={onClearFilters}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant={showClear ? 'outline' : 'ghost'}
                   >
                     {t('users.actions.clearFilters')}
                   </Button>
@@ -370,7 +394,7 @@ export function UsersDirectoryContent({
                         {skeletonColumns.map((column) => (
                           <th
                             key={column.key}
-                            className="h-10 whitespace-nowrap px-4 text-left align-middle font-medium text-muted-foreground"
+                            className="h-10 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground"
                           >
                             {column.label}
                           </th>
@@ -414,7 +438,7 @@ export function UsersDirectoryContent({
               )}
 
               <div
-                className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4"
+                className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-4"
                 data-testid="users-pagination"
               >
                 <div className="flex flex-wrap items-center gap-4">
@@ -448,7 +472,7 @@ export function UsersDirectoryContent({
                     >
                       <SelectTrigger
                         aria-labelledby={`${id}-page-size-label`}
-                        className="h-8 w-[4.5rem]"
+                        className="h-8 w-[4.5rem] tabular-nums"
                         id={`${id}-page-size`}
                       >
                         <SelectValue />
@@ -468,6 +492,7 @@ export function UsersDirectoryContent({
                   className="flex flex-wrap items-center gap-1.5"
                 >
                   <Button
+                    className="tabular-nums hover:shadow-xs"
                     disabled={state !== 'loaded' || search.page <= 1}
                     onClick={() => onSearchChange({ page: search.page - 1 })}
                     size="sm"
@@ -490,7 +515,7 @@ export function UsersDirectoryContent({
                           <Button
                             aria-current={item === search.page ? 'page' : undefined}
                             aria-label={t('users.table.goToPage', { page: item })}
-                            className="min-w-8 px-2 tabular-nums"
+                            className="min-w-8 px-2 tabular-nums hover:shadow-xs"
                             key={item}
                             onClick={() => {
                               if (item !== search.page) {
@@ -507,6 +532,7 @@ export function UsersDirectoryContent({
                       )
                     : null}
                   <Button
+                    className="tabular-nums hover:shadow-xs"
                     disabled={state !== 'loaded' || search.page >= totalPages}
                     onClick={() => onSearchChange({ page: search.page + 1 })}
                     size="sm"
