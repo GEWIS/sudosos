@@ -117,7 +117,31 @@ export {
   type StoredToken,
   type TokenKey,
 } from './token';
-export { useSaveBetaPreference } from './domains/settings';
+export {
+  useOrganSettings,
+  useSaveBetaPreference,
+  useSaveOrganSettings,
+  useSaveThemeChoice,
+  useSessionTheme,
+  useUserSettings,
+  type SessionThemeState,
+} from './domains/settings';
+export {
+  buildUnlockedThemeOptions,
+  resolveThemeChoice,
+  unlockedOrganThemes,
+  type OrganThemeTier,
+  type ResolvedThemeResult,
+  type ThemeSwatchOption,
+  type UnlockedOrganTheme,
+} from './theme-resolution';
+export type {
+  OrganBrandingResponse,
+  OrganSettingsResponse,
+  PatchOrganSettingsRequest,
+  ThemeChoice,
+  UserSettingsResponse,
+} from './generated/types.gen';
 export { useBalance } from './domains/balance';
 export {
   LEDGER_PAGE_SIZE,

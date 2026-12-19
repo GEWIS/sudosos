@@ -202,6 +202,11 @@ export const zMemberAuthenticationPinRequest = z.object({
     posId: z.number()
 });
 
+export const zPatchOrganSettingsRequest = z.object({
+    theme: z.string().nullish(),
+    themeTier: z.enum(['fraternity', 'committee']).optional()
+});
+
 export const zCreatePaymentRequestRequest = z.object({
     forId: z.int(),
     amount: zDineroObjectRequest,
@@ -428,12 +433,6 @@ export const zAddRoleRequest = z.object({
     roleId: z.number()
 });
 
-export const zPatchUserSettingsRequest = z.object({
-    betaEnabled: z.boolean().optional(),
-    dashboardTheme: z.record(z.string(), z.unknown()).optional(),
-    language: z.enum(['nl-NL', 'en-US']).optional()
-});
-
 export const zPatchUserTypeRequest = z.object({
     userType: z.string()
 });
@@ -597,6 +596,17 @@ export const zInvoiceEntryResponse = z.object({
 
 export const zMessageResponse = z.object({
     message: z.string()
+});
+
+export const zOrganSettingsResponse = z.object({
+    theme: z.string().nullable(),
+    themeTier: z.enum(['fraternity', 'committee'])
+});
+
+export const zOrganBrandingResponse = z.object({
+    organId: z.int(),
+    theme: z.string(),
+    themeTier: z.enum(['fraternity', 'committee'])
 });
 
 /**
@@ -1145,10 +1155,27 @@ export const zPaginatedUserResponse = z.object({
     records: z.array(zUserResponse)
 });
 
+export const zThemeChoice = z.object({
+    mode: z.enum([
+        'auto',
+        'default',
+        'organ'
+    ]),
+    organId: z.int().optional()
+});
+
+export const zPatchUserSettingsRequest = z.object({
+    betaEnabled: z.boolean().optional(),
+    dashboardTheme: z.record(z.string(), z.unknown()).optional(),
+    language: z.enum(['nl-NL', 'en-US']).optional(),
+    themeChoice: zThemeChoice.optional()
+});
+
 export const zUserSettingsResponse = z.object({
     betaEnabled: z.boolean(),
     dashboardTheme: z.record(z.string(), z.unknown()),
-    language: z.enum(['nl-NL', 'en-US']).optional()
+    language: z.enum(['nl-NL', 'en-US']).optional(),
+    themeChoice: zThemeChoice
 });
 
 export const zValidationResponse = z.object({
@@ -1440,7 +1467,8 @@ export const zPointOfSaleResponse = zBasePointOfSaleResponse.and(z.object({
     owner: zBaseUserResponse.optional(),
     revision: z.number(),
     useAuthentication: z.boolean(),
-    cashierRoles: z.array(zRoleResponse)
+    cashierRoles: z.array(zRoleResponse),
+    theme: z.string().nullable()
 }));
 
 /**
@@ -1466,6 +1494,7 @@ export const zAuthenticationResponse = z.object({
     user: zUserResponse,
     roles: z.array(z.string()),
     organs: z.array(zUserResponse),
+    organBranding: z.array(zOrganBrandingResponse),
     token: z.string(),
     acceptedToS: z.string(),
     rolesWithPermissions: z.array(zRoleWithPermissionsResponse)
@@ -3423,6 +3452,29 @@ export const zPatchUserSettingsPath = z.object({
  * The updated user settings
  */
 export const zPatchUserSettingsResponse = zUserSettingsResponse;
+
+export const zGetOrganSettingsPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The organ's settings
+ */
+export const zGetOrganSettingsResponse = zOrganSettingsResponse;
+
+/**
+ * The settings to update
+ */
+export const zPatchOrganSettingsBody = zPatchOrganSettingsRequest;
+
+export const zPatchOrganSettingsPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The updated organ settings
+ */
+export const zPatchOrganSettingsResponse = zOrganSettingsResponse;
 
 /**
  * The user type to update to

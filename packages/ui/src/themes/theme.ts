@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 export const GEWIS_THEMES = [
   'sudosos-red',
@@ -105,4 +105,10 @@ function readTheme(): GewisTheme {
 
 export function useTheme(): GewisTheme {
   return useSyncExternalStore(subscribeToTheme, readTheme, () => 'sudosos-red');
+}
+
+export function useApplyTheme(theme: GewisTheme | null): void {
+  useEffect(() => {
+    if (theme !== null) setTheme(theme);
+  }, [theme]);
 }

@@ -158,6 +158,7 @@ describe('refreshSessionClaims', () => {
     user: { id: 7, firstName: 'Ada', lastName: 'Lovelace', active: true, type: 'MEMBER', extensiveDataProcessing: false },
     roles: [],
     organs: [],
+    organBranding: [],
     acceptedToS: 'ACCEPTED',
     rolesWithPermissions: [],
   } as unknown as AuthenticationResponse;

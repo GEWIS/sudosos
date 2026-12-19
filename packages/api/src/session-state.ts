@@ -1,4 +1,8 @@
-import type { AuthenticationResponse, RoleWithPermissionsResponse } from './generated/types.gen';
+import type {
+  AuthenticationResponse,
+  OrganBrandingResponse,
+  RoleWithPermissionsResponse,
+} from './generated/types.gen';
 import type { PermissionEntry } from './rbac';
 import {
   clearTokenInStorage,
@@ -28,6 +32,7 @@ export interface SessionState {
   token: string | null;
   user: SessionUser | null;
   organs: readonly SessionOrgan[];
+  organBranding: readonly OrganBrandingResponse[];
   permissions: readonly PermissionEntry[];
   acceptedToS: TermsOfServiceStatus | null;
   overrideMaintenance: boolean;
@@ -42,6 +47,7 @@ export const ANONYMOUS_SESSION: SessionState = {
   token: null,
   user: null,
   organs: [],
+  organBranding: [],
   permissions: [],
   acceptedToS: null,
   overrideMaintenance: false,
@@ -93,12 +99,24 @@ function organsFromList(organs: readonly SessionOrgan[] | undefined): SessionOrg
   return Array.isArray(organs) ? organs.map(toSessionOrgan) : [];
 }
 
+function toOrganBranding(entry: OrganBrandingResponse): OrganBrandingResponse {
+  const { organId, theme, themeTier } = entry;
+  return { organId, theme, themeTier };
+}
+
+function organBrandingFromList(
+  branding: readonly OrganBrandingResponse[] | undefined,
+): OrganBrandingResponse[] {
+  return Array.isArray(branding) ? branding.map(toOrganBranding) : [];
+}
+
 export function sessionFromToken(token: string): SessionState {
   const decoded = decodeSudososToken(token);
   return {
     token,
     user: userFromClaims(decoded),
     organs: organsFromList(decoded.organs),
+    organBranding: [],
     permissions: [],
     acceptedToS: toTermsOfServiceStatus(decoded.acceptedToS),
     overrideMaintenance: decoded.overrideMaintenance === true,
@@ -114,6 +132,7 @@ export function sessionFromAuthResponse(response: AuthenticationResponse): Sessi
     token: response.token,
     user: { id, firstName, lastName, nickname, email, type, active, extensiveDataProcessing },
     organs: organsFromList(response.organs),
+    organBranding: organBrandingFromList(response.organBranding),
     permissions: flattenPermissions(response.rolesWithPermissions),
     acceptedToS: toTermsOfServiceStatus(response.acceptedToS),
     overrideMaintenance: decoded.overrideMaintenance === true,

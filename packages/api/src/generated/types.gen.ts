@@ -417,6 +417,17 @@ export type MemberAuthenticationPinRequest = {
     posId: number;
 };
 
+export type PatchOrganSettingsRequest = {
+    /**
+     * Key of the organ's theme, like grolsch-green. Null removes the theme.
+     */
+    theme?: string | null;
+    /**
+     * How strongly the theme is preferred. Null resets it to committee.
+     */
+    themeTier?: 'fraternity' | 'committee';
+};
+
 export type CreatePaymentRequestRequest = {
     /**
      * The ID of the user whose balance will be credited on payment.
@@ -894,6 +905,7 @@ export type PatchUserSettingsRequest = {
      * ISO language code or undefined
      */
     language?: 'nl-NL' | 'en-US';
+    themeChoice?: ThemeChoice;
 };
 
 export type PatchUserTypeRequest = {
@@ -1047,6 +1059,11 @@ export type AuthenticationResponse = {
      * The organs that the user is a member of.
      */
     organs: Array<UserResponse>;
+    /**
+     * The theme of each of the user's organs
+     * that has one. Organs without a theme are left out.
+     */
+    organBranding: Array<OrganBrandingResponse>;
     /**
      * The JWT token that can be used as Bearer token for authentication.
      */
@@ -1547,6 +1564,32 @@ export type MessageResponse = {
     message: string;
 };
 
+export type OrganSettingsResponse = {
+    /**
+     * Key of the organ's theme, like grolsch-green, or null for none
+     */
+    theme: string | null;
+    /**
+     * How strongly the theme is preferred
+     */
+    themeTier: 'fraternity' | 'committee';
+};
+
+export type OrganBrandingResponse = {
+    /**
+     * The ID of the organ
+     */
+    organId: number;
+    /**
+     * Key of the organ's theme, like grolsch-green
+     */
+    theme: string;
+    /**
+     * A fraternity theme wins over a committee theme
+     */
+    themeTier: 'fraternity' | 'committee';
+};
+
 /**
  * PaymentRequest is UUID-keyed. To avoid overloading the `id` slot (which on
  * other responses is the numeric DB id), the UUID is exposed under a
@@ -1748,6 +1791,11 @@ export type PointOfSaleResponse = BasePointOfSaleResponse & {
      * cashiers of this POS
      */
     cashierRoles: Array<RoleResponse>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. A POS without
+     * authentication shows the theme of its owner organ. Null means the default theme.
+     */
+    theme: string | null;
 };
 
 /**
@@ -2506,6 +2554,19 @@ export type UserSettingsResponse = {
      * ISO language code (e.g., "nl-NL", "en-US") or undefined
      */
     language?: 'nl-NL' | 'en-US';
+    themeChoice: ThemeChoice;
+};
+
+export type ThemeChoice = {
+    /**
+     * auto picks the theme of the user's organs,
+     * default is the plain SudoSOS theme, organ is the theme of the organ in organId
+     */
+    mode: 'auto' | 'default' | 'organ';
+    /**
+     * The organ whose theme the user picked. Required when mode is organ.
+     */
+    organId?: number;
 };
 
 export type ValidationResponse = {
@@ -9772,6 +9833,85 @@ export type PatchUserSettingsResponses = {
 };
 
 export type PatchUserSettingsResponse = PatchUserSettingsResponses[keyof PatchUserSettingsResponses];
+
+export type GetOrganSettingsData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the organ
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/users/{id}/organ-settings';
+};
+
+export type GetOrganSettingsErrors = {
+    /**
+     * User is not an organ
+     */
+    400: string;
+    /**
+     * User not found
+     */
+    404: string;
+    /**
+     * Internal server error
+     */
+    500: string;
+};
+
+export type GetOrganSettingsError = GetOrganSettingsErrors[keyof GetOrganSettingsErrors];
+
+export type GetOrganSettingsResponses = {
+    /**
+     * The organ's settings
+     */
+    200: OrganSettingsResponse;
+};
+
+export type GetOrganSettingsResponse = GetOrganSettingsResponses[keyof GetOrganSettingsResponses];
+
+export type PatchOrganSettingsData = {
+    /**
+     * The settings to update
+     */
+    body: PatchOrganSettingsRequest;
+    path: {
+        /**
+         * The id of the organ
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/users/{id}/organ-settings';
+};
+
+export type PatchOrganSettingsErrors = {
+    /**
+     * User is not an organ, or the theme key is invalid
+     */
+    400: string;
+    /**
+     * User not found
+     */
+    404: string;
+    /**
+     * Internal server error
+     */
+    500: string;
+};
+
+export type PatchOrganSettingsError = PatchOrganSettingsErrors[keyof PatchOrganSettingsErrors];
+
+export type PatchOrganSettingsResponses = {
+    /**
+     * The updated organ settings
+     */
+    200: OrganSettingsResponse;
+};
+
+export type PatchOrganSettingsResponse = PatchOrganSettingsResponses[keyof PatchOrganSettingsResponses];
 
 export type PatchUserTypeData = {
     /**
