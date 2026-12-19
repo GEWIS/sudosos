@@ -397,6 +397,9 @@ importers:
 
   apps/backoffice:
     dependencies:
+      '@hookform/resolvers':
+        specifier: 'catalog:'
+        version: 7.0.12(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(yup@1.7.1)(zod@4.6.7)
       '@sudosos/api':
         specifier: workspace:*
         version: link:../../packages/api
@@ -406,6 +409,9 @@ importers:
       '@sudosos/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@sudosos/ledger':
+        specifier: workspace:*
+        version: link:../../packages/ledger
       '@sudosos/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -421,9 +427,15 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      react-hook-form:
+        specifier: 'catalog:'
+        version: 7.93.0(@types/react@19.3.3)(react@19.3.1)
       react-i18next:
         specifier: 'catalog:'
         version: 18.0.3(@types/react@19.3.3)(i18next@27.2.11(typescript@5.9.3))(react@19.3.1)(typescript@5.9.3)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@storybook/react-vite':
         specifier: 'catalog:'
@@ -6726,10 +6738,6 @@ packages:
     resolution: {integrity: sha512-ki1/VuRIHFCzxWNrsshHYPs6L7TvLu3DL+TyIGEsRcvVERmxokbf5Gdk7mFxZnTdiGtnA4cfSmjZJMviqSuZrQ==}
     peerDependencies:
       cytoscape: ^3.2.0
-
-  cytoscape@3.35.0:
-    resolution: {integrity: sha512-sMvBIXiGMnhkCaWz2R06FwF/27MNlS+Tqvi17foO9UhnUg3XGZccKjxsvEqQFAQYMSSZmN5SxYzUYlQ0DOJJ3g==}
-    engines: {node: '>=0.10'}
 
   cytoscape@3.35.1:
     resolution: {integrity: sha512-Eq7vF+RzjDVmUrfm/FpgVHHhnHKEjHLhbLlvbLfsUnDYgQHZ3WoQzMUWPz5F5OCDSBmoobMmL5xGqvrPOmzcAg==}
@@ -16818,28 +16826,15 @@ snapshots:
 
   csstype@3.2.4: {}
 
-  cytoscape-cose-bilkent@4.1.0(cytoscape@3.35.0):
-    dependencies:
-      cose-base: 1.0.3
-      cytoscape: 3.35.0
-
   cytoscape-cose-bilkent@4.1.0(cytoscape@3.35.1):
     dependencies:
       cose-base: 1.0.3
       cytoscape: 3.35.1
 
-  cytoscape-fcose@2.2.0(cytoscape@3.35.0):
-    dependencies:
-      cose-base: 2.2.0
-      cytoscape: 3.35.0
-
   cytoscape-fcose@2.2.0(cytoscape@3.35.1):
     dependencies:
       cose-base: 2.2.0
       cytoscape: 3.35.1
-    optional: true
-
-  cytoscape@3.35.0: {}
 
   cytoscape@3.35.1: {}
 
@@ -19386,9 +19381,9 @@ snapshots:
       '@mermaid-js/parser': 1.2.1
       '@types/d3': 7.4.3
       '@upsetjs/venn.js': 2.0.0
-      cytoscape: 3.35.0
-      cytoscape-cose-bilkent: 4.1.0(cytoscape@3.35.0)
-      cytoscape-fcose: 2.2.0(cytoscape@3.35.0)
+      cytoscape: 3.35.1
+      cytoscape-cose-bilkent: 4.1.0(cytoscape@3.35.1)
+      cytoscape-fcose: 2.2.0(cytoscape@3.35.1)
       d3: 7.9.0
       d3-sankey: 0.12.3
       dagre-d3-es: 7.0.14
