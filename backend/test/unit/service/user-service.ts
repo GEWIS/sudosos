@@ -50,6 +50,12 @@ import UserTypeUpdated from '../../../src/mailer/messages/user-type-updated';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
 import Wrapped from '../../../src/entity/wrapped';
 import WrappedService from '../../../src/service/wrapped-service';
+import { StripeFactory } from '../../../src/service/stripe-service';
+import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import { OpenDepositsError } from '../../../src/errors';
 
 describe('UserService', async (): Promise<void> => {
   let ctx: {
@@ -758,6 +764,163 @@ describe('UserService', async (): Promise<void> => {
     it('should return undefined for non-existent user', async () => {
       const result = await UserService.closeUser(999999);
       expect(result).to.be.undefined;
+    });
+
+    describe('with Stripe deposits', () => {
+      let depositCount = 0;
+      let stripe: { paymentIntents: { retrieve: sinon.SinonStub, cancel: sinon.SinonStub } };
+
+      const createUserWithoutBalance = () => User.save({
+        firstName: 'Deposit', lastName: 'Closure', type: UserType.MEMBER, active: true,
+      } as User);
+
+      const createDeposit = async (to: User, states: StripePaymentIntentState[] = [], credited = false) => {
+        depositCount += 1;
+        const stripePaymentIntent = await StripePaymentIntent.save({
+          stripeId: `pi_closure_${depositCount}`, amount: DineroTransformer.Instance.from(1000),
+        });
+        for (const state of states) {
+          // eslint-disable-next-line no-await-in-loop
+          await StripePaymentIntentStatus.save({ stripePaymentIntent, state });
+        }
+        const transfer = credited ? await Transfer.save({
+          toId: to.id, amountInclVat: DineroTransformer.Instance.from(1000), description: stripePaymentIntent.stripeId,
+        } as Transfer) : undefined;
+        return StripeDeposit.save({ stripePaymentIntent, to, transfer });
+      };
+
+      beforeEach(() => {
+        stripe = { paymentIntents: { retrieve: sinon.stub(), cancel: sinon.stub().resolves({ status: 'canceled' }) } };
+        sinon.stub(StripeFactory, 'create').returns(stripe as any);
+        sinon.stub(BalanceService.prototype, 'getBalance')
+          .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
+      });
+
+      it('should cancel an unpaid deposit at Stripe and delete the user', async () => {
+        const user = await createUserWithoutBalance();
+        const deposit = await createDeposit(user, [StripePaymentIntentState.CREATED]);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_payment_method' });
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+        expect(stripe.paymentIntents.cancel).to.have.been.calledOnceWith(deposit.stripePaymentIntent.stripeId);
+        const intent = await StripePaymentIntent.findOne({ where: { id: deposit.stripePaymentIntent.id } });
+        expect(intent.cancelledWithAPI).to.be.true;
+      });
+
+      it('should delete the user when Stripe already cancelled the deposit', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user);
+        stripe.paymentIntents.retrieve.resolves({ status: 'canceled' });
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+        expect(stripe.paymentIntents.cancel).to.not.have.been.called;
+      });
+
+      it.each(['processing', 'succeeded', 'requires_capture'])(
+        'should refuse to delete the user while a deposit is %s', async (status) => {
+          const user = await createUserWithoutBalance();
+          const deposit = await createDeposit(user, [StripePaymentIntentState.PROCESSING]);
+          stripe.paymentIntents.retrieve.resolves({ status });
+
+          const error = await UserService.closeUser(user.id, true).catch((e) => e);
+
+          expect(error).to.be.instanceOf(OpenDepositsError);
+          expect(error.depositIds).to.deep.equal([deposit.id]);
+          expect(stripe.paymentIntents.cancel).to.not.have.been.called;
+          expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+        },
+      );
+
+      it('should refuse to delete the user when the payer starts paying before the cancel', async () => {
+        const user = await createUserWithoutBalance();
+        const deposit = await createDeposit(user);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_action' });
+        stripe.paymentIntents.cancel.rejects(Object.assign(new Error('unexpected state'), { code: 'payment_intent_unexpected_state' }));
+
+        const error = await UserService.closeUser(user.id, true).catch((e) => e);
+
+        expect(error).to.be.instanceOf(OpenDepositsError);
+        expect(error.depositIds).to.deep.equal([deposit.id]);
+        expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+      });
+
+      it('should rethrow other Stripe errors without deleting the user', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_payment_method' });
+        stripe.paymentIntents.cancel.rejects(new Error('Stripe is down'));
+
+        await expect(UserService.closeUser(user.id, true)).to.be.rejectedWith('Stripe is down');
+        expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+      });
+
+      it('should also cancel a locally failed deposit because Stripe leaves it payable', async () => {
+        const user = await createUserWithoutBalance();
+        const deposit = await createDeposit(user, [StripePaymentIntentState.PROCESSING, StripePaymentIntentState.FAILED]);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_payment_method' });
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+        expect(stripe.paymentIntents.cancel).to.have.been.calledOnceWith(deposit.stripePaymentIntent.stripeId);
+      });
+
+      it('should not cancel earlier deposits when another open deposit is already payable', async () => {
+        const user = await createUserWithoutBalance();
+        const unpaid = await createDeposit(user, [StripePaymentIntentState.CREATED]);
+        const paid = await createDeposit(user, [StripePaymentIntentState.SUCCEEDED], false);
+        stripe.paymentIntents.retrieve.withArgs(unpaid.stripePaymentIntent.stripeId)
+          .resolves({ status: 'requires_payment_method' });
+        stripe.paymentIntents.retrieve.withArgs(paid.stripePaymentIntent.stripeId)
+          .resolves({ status: 'succeeded' });
+
+        const error = await UserService.closeUser(user.id, true).catch((e) => e);
+
+        expect(error).to.be.instanceOf(OpenDepositsError);
+        expect(error.depositIds).to.deep.equal([paid.id]);
+        expect(stripe.paymentIntents.cancel).to.not.have.been.called;
+        expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+      });
+
+      it('should succeed when cancel reports the intent was already canceled concurrently', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user);
+        stripe.paymentIntents.retrieve.resolves({ status: 'requires_action' });
+        stripe.paymentIntents.cancel.rejects(Object.assign(new Error('already canceled'), {
+          code: 'payment_intent_unexpected_state',
+          payment_intent: { status: 'canceled' },
+        }));
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+      });
+
+      it('should ignore cancelled and credited deposits without calling Stripe', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user, [StripePaymentIntentState.CANCELLED]);
+        await createDeposit(user, [StripePaymentIntentState.SUCCEEDED], true);
+
+        const result = await UserService.closeUser(user.id, true);
+
+        expect(result.deleted).to.be.true;
+        expect(StripeFactory.create).to.not.have.been.called;
+      });
+
+      it('should leave deposits alone when only deactivating the user', async () => {
+        const user = await createUserWithoutBalance();
+        await createDeposit(user, [StripePaymentIntentState.PROCESSING]);
+
+        const result = await UserService.closeUser(user.id, false);
+
+        expect(result.active).to.be.false;
+        expect(result.deleted).to.be.false;
+        expect(StripeFactory.create).to.not.have.been.called;
+      });
     });
   });
 

@@ -38,6 +38,10 @@
  * status without a linked transfer. Redelivery credits the deposit unless an existing transfer
  * references that Stripe intent, in which case the discrepancy is logged for reconciliation.
  *
+ * Deleting the recipient first resolves their open deposits: unpaid intents are cancelled at
+ * Stripe, and a processing or paid one blocks the deletion with `DEPOSIT_PENDING`. A payment that
+ * still races the deletion is credited and logged as `stripe_deposit.deleted_recipient`.
+ *
  * ### Limits
  * Both come from the Stripe configuration:
  * - The amount must be at least `minTopupAmount`, unless it brings a negative balance exactly to zero.
