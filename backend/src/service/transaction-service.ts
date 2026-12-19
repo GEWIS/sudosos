@@ -811,11 +811,15 @@ export default class TransactionService extends WithManager {
 
 
   /**
-   * Invalidates the cached balance of the buyer and every seller in the transaction.
+   * Rebuilds the balance periods of the buyer and every seller in a changed or deleted transaction.
+   * Only the day and month containing the transaction's `createdAt` are rebuilt.
    * @param transaction - transaction holding users to invalidate
    */
   public async invalidateBalanceCache(transaction: Transaction): Promise<void> {
-    await new BalanceService(this.manager).clearBalanceCache(TransactionService.involvedUserIds(transaction));
+    await new BalanceService(this.manager).clearBalanceCache(
+      TransactionService.involvedUserIds(transaction),
+      transaction.createdAt,
+    );
   }
 
   private static involvedUserIds(transaction: Transaction): number[] {
