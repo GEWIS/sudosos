@@ -26,7 +26,7 @@ Every slice MUST fill this table before writing stories (prevents gating public/
 |---|---|---|
 | **Auth surface** | `Public (no JWT)` / `Pre-ToS JWT` / `Authenticated (own)` / `Authenticated (organ/all)` / `POS Till` | `backend/src/index.ts:...` |
 | **RBAC permissions** | `<action>:<relation>:<Resource>:<attributes>` (and dynamic role/flag checks like `productSelfService`) | `backend/src/rbac/default-roles.ts:...` |
-| **Allowed `UserType`s** | Explicit allow list (for example `MEMBER`, `LOCAL_USER`, `LOCAL_ADMIN`, `INVOICE`, `ORGAN`, `VOUCHER`, `POINT_OF_SALE`) | `...` |
+| **Allowed `UserType`s** | Explicit allow list (for example `MEMBER`, `LOCAL_USER`, `LOCAL_ADMIN`, `INVOICE`, `ORGAN`, `POINT_OF_SALE`) | `...` |
 | **`active: false` behavior** | Allowed / blocked / partial (for example alumni can top up and pay links, cannot buy) | `...` |
 | **`acceptedToS: NOT_ACCEPTED`** | Allowed / blocked / requires `/refreshToken` after accept | `...` |
 | **`deleted: true` behavior** | Rejected (403/404) / visible in historical read only | `...` |

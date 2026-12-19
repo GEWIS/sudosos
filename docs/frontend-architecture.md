@@ -175,7 +175,7 @@ Later, outside these waves: putting all admin access behind Keycloak, see [admin
 
 | Domain | Slice | User jobs | Backend controllers |
 |---|---|---|---|
-| People & Access | `backoffice/users` | User & organ directory, create/edit/deactivate accounts, inspect balance/ledger, waive fines. (Vouchers / `voucher-group` are deprecated and marked to be deleted, `BE-delete-vouchers`.) | `user`, `balance`, `debtor` (waive) |
+| People & Access | `backoffice/users` | User & organ directory, create/edit/deactivate accounts, inspect balance/ledger, waive fines. | `user`, `balance`, `debtor` (waive) |
 | People & Access | `backoffice/access-control` | Manage roles, permission matrix (`action:relation:resource:attr`; `attributes` is a field allowlist, actions include non-CRUD verbs, and `SudoSOS - *` roles are DB-only — see [backend-nuance-audit §4](./backend-nuance-audit.md#4-production-role--permission-shape)), and role assignments. | `rbac` |
 | Catalog & Tills | `backoffice/catalog` | Products & immutable revisions, product categories, VAT groups, product images, containers & container owners (sellers). | `product`, `product-category`, `container`, `simple-file`, `vat-group` (read) |
 | Catalog & Tills | `backoffice/points-of-sale` | POS CRUD, immutable revisions, container assignment, auth mode, container sales summaries. | `point-of-sale`, `transaction-summary` |
