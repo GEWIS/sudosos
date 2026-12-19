@@ -1139,6 +1139,33 @@ describe('UserService', async (): Promise<void> => {
         } });
         expect(localAuth).to.be.null;
       });
+
+      it('should clear expiryDate and expiryNotificationSent when converting to MEMBER', async () => {
+        const user = await User.save(Object.assign(new User(), {
+          firstName: 'Expiring',
+          lastName: 'Local',
+          email: 'expiring-to-member@gewis.nl',
+          type: UserType.LOCAL_USER,
+          active: true,
+          tosRequired: true,
+          expiryDate: new Date('2027-01-01T00:00:00Z'),
+          expiryNotificationSent: true,
+        } as User));
+
+        await UserService.updateUserType(user, UserType.MEMBER);
+
+        await user.reload();
+        expect(user.type).to.equal(UserType.MEMBER);
+        expect(user.expiryDate).to.be.null;
+        expect(user.expiryNotificationSent).to.be.false;
+      });
+    });
+  });
+
+  describe('patchUser', () => {
+    it('should be a no-op when called with an empty changes object', async () => {
+      const user = ctx.users[0];
+      await expect(UserService.patchUser(user.id, {})).to.be.fulfilled;
     });
   });
 });
