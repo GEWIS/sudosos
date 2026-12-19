@@ -51,6 +51,15 @@ import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-inten
 import TerminalPayment from '../../../src/entity/transactions/terminal/terminal-payment';
 import TransactionPdfService from '../../../src/service/pdf/transaction-pdf-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
+import ProductService from '../../../src/service/product-service';
+import ContainerService from '../../../src/service/container-service';
+import PointOfSaleService from '../../../src/service/point-of-sale-service';
+import Role from '../../../src/entity/rbac/role';
+import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import { SELLER_ROLE } from '../../../src/rbac/default-roles';
+import { createValidTransactionRequestPOS, getPOSOwnedBy } from '../../helpers/transaction-factory';
+import { PointOfSaleWithContainersResponse } from '../../../src/controller/response/point-of-sale-response';
 
 const { expect, request } = chai;
 
@@ -86,8 +95,9 @@ describe('TransactionController', (): void => {
     const pos = pointOfSaleRevisions.filter((p) => p.pointOfSale.deletedAt == null)[0];
     const conts = pos.containers.filter((c) => c.container.deletedAt == null).slice(0, 2);
     const products = conts.map((c) => c.products.filter((p) => p.product.deletedAt == null).slice(0, 2));
+    // users[6] is the admin who owns this POS's containers, and a buyer cannot be a seller.
     const validTransReq: TransactionRequest = {
-      from: users[6].id,
+      from: users[2].id,
       createdBy: users[6].id,
       subTransactions: conts.map((c, i) => (
         {
@@ -265,6 +275,32 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(400);
       expect(res.body.code).to.equal('INVALID_FILTER');
       expect(res.body.message).to.be.a('string');
+    });
+
+    it('should filter by single and array transactionId query params', async () => {
+      const firstId = ctx.transactions[0].id;
+      const twoIds = [ctx.transactions[0].id, ctx.transactions[1].id];
+
+      const singleRes = await request(ctx.app)
+        .get('/transactions')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .query({ transactionId: firstId });
+      expect(singleRes.status).to.equal(200);
+      expect((singleRes.body.records as BaseTransactionResponse[]).map((t) => t.id)).to.deep.equal([firstId]);
+
+      const multiRes = await request(ctx.app)
+        .get('/transactions')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .query({ transactionId: twoIds });
+      expect(multiRes.status).to.equal(200);
+      expect((multiRes.body.records as BaseTransactionResponse[]).map((t) => t.id)).to.deep.equalInAnyOrder(twoIds);
+
+      const badRes = await request(ctx.app)
+        .get('/transactions')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .query({ transactionId: [firstId, 'not-a-number'] });
+      expect(badRes.status).to.equal(400);
+      expect(badRes.body.code).to.equal('INVALID_FILTER');
     });
 
     it('should return return correct transactions when createdById param is set', async () => {
@@ -913,24 +949,31 @@ describe('TransactionController', (): void => {
     it('should return an HTTP 200 and the saved transaction when user is connected to createdBy via organ', async () => {
       await inUserContext(await (await UserFactory()).clone(2),
         async (user: User, otherUser: User) => {
+          const organ = await User.save({
+            firstName: 'POS',
+            lastName: 'Organ',
+            type: UserType.ORGAN,
+            active: true,
+            deleted: false,
+            tosRequired: false,
+          } as User);
           await (Object.assign(new OrganMembership(), {
             user,
-            organ: ctx.users[0],
+            organ,
             index: 0,
           })).save();
           await (Object.assign(new OrganMembership(), {
             user: otherUser,
-            organ: ctx.users[0],
+            organ,
             index: 1,
           })).save();
 
+          const pos = await getPOSOwnedBy(organ.id);
+          const req = await createValidTransactionRequestPOS(user.id, organ.id, 1, pos);
+          req.createdBy = otherUser.id;
+
           // Use signTokenFor which gives LOCAL_USER full production roles including AuthorizedBuyer (create.all)
           const userToken = await signTokenFor(user, ctx.tokenHandler, 'organ-test');
-          const req : TransactionRequest = {
-            ...ctx.validTransReq,
-            createdBy: otherUser.id,
-            from: user.id,
-          };
           const res = await request(ctx.app)
             .post('/transactions')
             .set('Authorization', `Bearer ${userToken}`)
@@ -938,14 +981,12 @@ describe('TransactionController', (): void => {
           expect(res.status).to.equal(200);
         });
     });
-    it('should return an HTTP 200 when authorized buyer creates transaction for other user', async () => {
-      // LOCAL_USER has AuthorizedBuyer role with Transaction.create.all,
-      // so they can create transactions for other users in production
+    it('should return an HTTP 403 when an unauthorized buyer creates a transaction for another user', async () => {
       const res = await request(ctx.app)
         .post('/transactions')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.validTransReq);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(403);
     });
     it('should return an HTTP 400 if the request is invalid', async () => {
       const badReq = {
@@ -1105,7 +1146,7 @@ describe('TransactionController', (): void => {
         
         // Create a token without posId
         const adminToken = await ctx.tokenHandler.signToken({
-          user: ctx.users[0],
+          user: ctx.users[6],
           roles: ['Super admin', 'User'],
         }, '39');
 
@@ -1115,6 +1156,191 @@ describe('TransactionController', (): void => {
           .send(ctx.validTransReq);
         
         expect(res.status).to.equal(200);
+      });
+    });
+
+    describe('POS authorization (BE-10)', () => {
+      async function createPos(
+        ownerId: number,
+        useAuthentication: boolean,
+      ): Promise<PointOfSaleWithContainersResponse> {
+        const product = await ProductService.createProduct({
+          ownerId,
+          name: 'Test Product',
+          priceInclVat: { amount: 150, currency: 'EUR', precision: 2 },
+          vat: 1,
+          category: 1,
+          alcoholPercentage: 0,
+        });
+        const container = await ContainerService.createContainer({
+          ownerId,
+          name: 'Test Bar Container',
+          public: true,
+          products: [product.productId],
+        });
+        const pos = await PointOfSaleService.createPointOfSale({
+          ownerId,
+          name: `Test POS ${useAuthentication ? 'auth' : 'no-auth'}`,
+          containers: [container.containerId],
+          useAuthentication,
+        });
+        const [created] = await PointOfSaleService.getPointsOfSale({
+          pointOfSaleId: pos.pointOfSaleId,
+          returnContainers: true,
+          returnProducts: true,
+        });
+        return PointOfSaleService.revisionToResponse(created[0]) as PointOfSaleWithContainersResponse;
+      }
+
+      it('should reject non-self purchase without a POS-bound token on a POS with useAuthentication enabled', async () => {
+        await inUserContext(await (await UserFactory()).clone(2), async (cashier: User, buyer: User) => {
+          const pos = await createPos(cashier.id, true);
+          const req = await createValidTransactionRequestPOS(buyer.id, cashier.id, 1, pos);
+          req.createdBy = cashier.id;
+          const token = await signTokenFor(cashier, ctx.tokenHandler, 'pos-auth-req');
+
+          const res = await request(ctx.app)
+            .post('/transactions')
+            .set('Authorization', `Bearer ${token}`)
+            .send(req);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'POS_REQUIRES_AUTHENTICATION',
+            message: 'This point of sale requires authentication at the point of sale.',
+          });
+
+          const validateRes = await request(ctx.app)
+            .post('/transactions/validate')
+            .set('Authorization', `Bearer ${token}`)
+            .send(req);
+          expect(validateRes.status).to.equal(403);
+          expect(validateRes.body).to.deep.equal({
+            code: 'POS_REQUIRES_AUTHENTICATION',
+            message: 'This point of sale requires authentication at the point of sale.',
+          });
+        });
+      });
+
+      it('should allow an AuthorizedBuyer with a POS-bound token to buy for another user on a POS with useAuthentication enabled', async () => {
+        await inUserContext(await (await UserFactory()).clone(3), async (owner: User, actor: User, buyer: User) => {
+          buyer.canGoIntoDebt = true;
+          await buyer.save();
+          const pos = await createPos(owner.id, true);
+          const req = await createValidTransactionRequestPOS(buyer.id, owner.id, 1, pos);
+          req.createdBy = actor.id;
+          const posToken = await ctx.tokenHandler.signToken({
+            user: actor,
+            roles: ['AuthorizedBuyer', 'Buyer', 'User'],
+            posId: pos.id,
+          }, 'pos-auth-other-buyer');
+
+          const res = await request(ctx.app)
+            .post('/transactions')
+            .set('Authorization', `Bearer ${posToken}`)
+            .send(req);
+          expect(res.status).to.equal(200);
+          expect(res.body.from.id).to.equal(buyer.id);
+          expect(res.body.createdBy.id).to.equal(actor.id);
+        });
+      });
+
+      it('should reject spoofing createdBy even with a POS-bound token on a POS with useAuthentication enabled', async () => {
+        await inUserContext(await (await UserFactory()).clone(3), async (owner: User, actor: User, buyer: User) => {
+          buyer.canGoIntoDebt = true;
+          await buyer.save();
+          const pos = await createPos(owner.id, true);
+          const req = await createValidTransactionRequestPOS(buyer.id, owner.id, 1, pos);
+          req.createdBy = owner.id;
+          const posToken = await ctx.tokenHandler.signToken({
+            user: actor,
+            roles: ['AuthorizedBuyer', 'Buyer', 'User'],
+            posId: pos.id,
+          }, 'pos-auth-spoof-creator');
+
+          const res = await request(ctx.app)
+            .post('/transactions')
+            .set('Authorization', `Bearer ${posToken}`)
+            .send(req);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'POS_REQUIRES_AUTHENTICATION',
+            message: 'This point of sale requires authentication at the point of sale.',
+          });
+        });
+      });
+
+      it('should reject unauthorized cashier on a POS without useAuthentication', async () => {
+        await inUserContext(await (await UserFactory()).clone(3), async (owner: User, stranger: User, buyer: User) => {
+          const pos = await getPOSOwnedBy(owner.id);
+          const req = await createValidTransactionRequestPOS(buyer.id, owner.id, 1, pos);
+          req.createdBy = stranger.id;
+          const token = await signTokenFor(stranger, ctx.tokenHandler, 'not-cashier');
+
+          const res = await request(ctx.app)
+            .post('/transactions')
+            .set('Authorization', `Bearer ${token}`)
+            .send(req);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'NOT_POS_CASHIER',
+            message: 'Not authorized to create transactions for other users on this point of sale.',
+          });
+        });
+      });
+
+      it('should allow a user holding a configured cashierRole on a POS without useAuthentication', async () => {
+        await inUserContext(await (await UserFactory()).clone(3), async (owner: User, cashier: User, buyer: User) => {
+          const pos = await getPOSOwnedBy(owner.id);
+          const cashierRole = await Role.save({ name: `CashierRole-${Date.now()}` } as Role);
+          const posEntity = await PointOfSale.findOne({ where: { id: pos.id }, relations: { cashierRoles: true } });
+          posEntity.cashierRoles = [cashierRole];
+          await posEntity.save();
+          await AssignedRole.save({ userId: cashier.id, roleId: cashierRole.id } as AssignedRole);
+
+          const req = await createValidTransactionRequestPOS(buyer.id, owner.id, 1, pos);
+          req.createdBy = cashier.id;
+          const token = await signTokenFor(cashier, ctx.tokenHandler, 'cashier-role');
+
+          const res = await request(ctx.app)
+            .post('/transactions')
+            .set('Authorization', `Bearer ${token}`)
+            .send(req);
+          expect(res.status).to.equal(200);
+        });
+      });
+
+      it('should ignore soft-deleted organ membership for SELLER_ROLE cashier authorization', async () => {
+        await inUserContext(await (await UserFactory()).clone(3), async (owner: User, member: User, buyer: User) => {
+          const deletedOrgan = await User.save({
+            firstName: 'Deleted',
+            lastName: 'Organ',
+            type: UserType.ORGAN,
+            active: false,
+            deleted: true,
+            tosRequired: false,
+          } as User);
+          await OrganMembership.save({ user: member, organ: deletedOrgan, index: 0 } as OrganMembership);
+
+          const pos = await getPOSOwnedBy(owner.id);
+          const sellerRole = await Role.findOne({ where: { name: SELLER_ROLE } });
+          const posEntity = await PointOfSale.findOne({ where: { id: pos.id }, relations: { cashierRoles: true } });
+          posEntity.cashierRoles = [sellerRole];
+          await posEntity.save();
+
+          const req = await createValidTransactionRequestPOS(buyer.id, owner.id, 1, pos);
+          req.createdBy = member.id;
+          const token = await signTokenFor(member, ctx.tokenHandler, 'deleted-organ-seller');
+
+          const res = await request(ctx.app)
+            .post('/transactions')
+            .set('Authorization', `Bearer ${token}`)
+            .send(req);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'NOT_POS_CASHIER',
+            message: 'Not authorized to create transactions for other users on this point of sale.',
+          });
+        });
       });
     });
   });

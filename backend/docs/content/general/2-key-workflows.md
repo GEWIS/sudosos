@@ -23,6 +23,7 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - product revisions exist and match the request
 - container/POS configuration matches (what is available where)
 - debt rules (`canGoIntoDebt` for the buyer)
+- the buyer is not an organ and is never one of the sellers (`TransactionService.verifyTransaction`)
 - POS token restrictions for “lesser” POS tokens
 
 **Who receives the money**

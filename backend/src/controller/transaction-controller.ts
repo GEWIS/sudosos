@@ -32,6 +32,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import TransactionService, {
   parseGetTransactionsFilters,
   TerminalPaidTransactionError,
+  TransactionVerificationFailureReason,
 } from '../service/transaction-service';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { TransactionRequest } from './request/transaction-request';
@@ -51,6 +52,18 @@ import {
   sendError,
   TransactionErrorResponse,
 } from './response/error-response';
+
+/**
+ * Maps a {@link TransactionVerificationFailureReason} to the error message returned with HTTP 403.
+ */
+function verificationFailureMessage(reason: TransactionVerificationFailureReason): string {
+  switch (reason) {
+    case 'POS_REQUIRES_AUTHENTICATION':
+      return 'This point of sale requires authentication at the point of sale.';
+    case 'NOT_POS_CASHIER':
+      return 'Not authorized to create transactions for other users on this point of sale.';
+  }
+}
 
 /**
  * The fields of a transaction recorded in the audit log when it is changed or deleted.
@@ -169,6 +182,7 @@ export default class TransactionController extends BaseController {
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {integer | Array<integer>} transactionId.query - Transaction ID(s) for selected transactions
    * @return {PaginatedBaseTransactionResponse} 200 - A list of all transactions
    * @return {TransactionErrorResponse} 400 - Invalid filter or pagination parameter (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
@@ -210,7 +224,7 @@ export default class TransactionController extends BaseController {
    * @security JWT
    * @return {TransactionResponse} 200 - The created transaction entity
    * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
-   * @return {TransactionErrorResponse} 403 - Insufficient balance error or invalid POS token (`INVALID_POS_TOKEN`, `INSUFFICIENT_BALANCE`)
+   * @return {TransactionErrorResponse} 403 - Insufficient balance, invalid POS token, or POS authorization error (`INVALID_POS_TOKEN`, `INSUFFICIENT_BALANCE`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async createTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -230,9 +244,17 @@ export default class TransactionController extends BaseController {
       const transactionService = new TransactionService();
       
       // Verify transaction and get context with loaded entities
-      const verification = await transactionService.verifyTransaction(body);
+      const verification = await transactionService.verifyTransaction(
+        body, false, req.token.user, req.token.posId,
+      );
       
       if (!verification.valid || !verification.context) {
+        if (verification.reason) {
+          sendError<TransactionErrorResponse>(
+            res, 403, verification.reason, verificationFailureMessage(verification.reason),
+          );
+          return;
+        }
         sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Invalid transaction.');
         return;
       }
@@ -450,7 +472,7 @@ export default class TransactionController extends BaseController {
    * @return {boolean} 200 - Transaction validated
    * @security JWT
    * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
-   * @return {RestrictionErrorResponse} 403 - Requires a full token with permission to create the transaction
+   * @return {TransactionErrorResponse} 403 - Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async validateTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -466,8 +488,16 @@ export default class TransactionController extends BaseController {
         }
       }
 
-      const verification = await new TransactionService().verifyTransaction(body);
+      const verification = await new TransactionService().verifyTransaction(
+        body, false, req.token.user, req.token.posId,
+      );
       if (!verification.valid) {
+        if (verification.reason) {
+          sendError<TransactionErrorResponse>(
+            res, 403, verification.reason, verificationFailureMessage(verification.reason),
+          );
+          return;
+        }
         sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Transaction is invalid.');
         return;
       }

@@ -492,7 +492,8 @@ describe('TransactionSubscriber', () => {
       };
 
       const transactionService = new TransactionService();
-      const verification = await transactionService.verifyTransaction(transactionRequest);
+      const persistedAdmin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+      const verification = await transactionService.verifyTransaction(transactionRequest, false, persistedAdmin);
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in test');
       }
@@ -615,7 +616,8 @@ describe('TransactionSubscriber', () => {
       };
 
       const transactionService = new TransactionService();
-      const verification = await transactionService.verifyTransaction(transactionRequest);
+      const persistedAdmin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+      const verification = await transactionService.verifyTransaction(transactionRequest, false, persistedAdmin);
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in test');
       }
@@ -686,7 +688,8 @@ describe('TransactionSubscriber', () => {
       };
 
       const transactionService = new TransactionService();
-      const verification = await transactionService.verifyTransaction(transactionRequest);
+      const persistedAdmin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+      const verification = await transactionService.verifyTransaction(transactionRequest, false, persistedAdmin);
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in test');
       }

@@ -27,7 +27,8 @@ import dinero from 'dinero.js';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database, { AppDataSource } from '../../../src/database/database';
-import TransactionService, { TransactionFilterParameters } from '../../../src/service/transaction-service';
+import TransactionService, { parseGetTransactionsFilters, TransactionFilterParameters } from '../../../src/service/transaction-service';
+import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import { verifyBaseTransactionEntity } from '../validators';
 import Swagger from '../../../src/start/swagger';
 import {
@@ -89,9 +90,10 @@ describe('TransactionService', (): void => {
     const pos = pointOfSaleRevisions.filter((p) => p.pointOfSale.deletedAt == null)[0];
     const conts = pos.containers.filter((c) => c.container.deletedAt == null).slice(0, 2);
     const products = conts.map((c) => c.products.filter((p) => p.product.deletedAt == null).slice(0, 2));
+    // users[6] is a local admin who owns this POS's containers, and a buyer cannot be a seller.
     const validTransReq: TransactionRequest = {
-      from: users[6].id,
-      createdBy: users[6].id,
+      from: users[2].id,
+      createdBy: users[2].id,
       subTransactions: conts.map((c, i) => (
         {
           to: c.container.owner.id,
@@ -255,6 +257,17 @@ describe('TransactionService', (): void => {
         from: organ.id,
       };
       expect((await new TransactionService().verifyTransaction(badFromReq)).valid, 'organ accepted as from-user').to.be.false;
+    });
+    it('should return false if the buyer is also a seller', async () => {
+      // The factory creates the container through the service, so the seller is a regular
+      // user, like a legacy container that predates the organ-owner rule.
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, otherBuyer: User) => {
+        const otherBuyerReq = await createValidTransactionRequest(otherBuyer.id, seller.id);
+        expect((await new TransactionService().verifyTransaction(otherBuyerReq)).valid, 'sale to another buyer rejected').to.be.true;
+
+        const selfSaleReq = await createValidTransactionRequest(seller.id, seller.id);
+        expect((await new TransactionService().verifyTransaction(selfSaleReq)).valid, 'buyer accepted as seller').to.be.false;
+      });
     });
     it('should return false if an involved user has not accepted TOS', async () => {
       const user = Object.assign(new User(), {
@@ -645,6 +658,50 @@ describe('TransactionService', (): void => {
       records.map((t) => expect(transactionIds).to.include(t.id));
     });
 
+    it('should filter on an array of transactionIds (including user-scoped UNION queries)', async () => {
+      const targetUser = ctx.transactions[0].from;
+      const userTransactions = ctx.transactions.filter(
+        (t) => t.from.id === targetUser.id || t.subTransactions.some((s) => s.to.id === targetUser.id),
+      );
+      const selectedIds = userTransactions.slice(0, 2).map((t) => t.id);
+      expect(selectedIds.length).to.be.greaterThan(0);
+
+      const [records, count] = await new TransactionService().getTransactions({
+        transactionId: selectedIds,
+      });
+      expect(count).to.equal(selectedIds.length);
+      expect(records.map((t) => t.id)).to.deep.equalInAnyOrder(selectedIds);
+
+      const [userRecords, userCount] = await new TransactionService().getTransactions(
+        { transactionId: selectedIds },
+        {},
+        targetUser,
+      );
+      expect(userCount).to.equal(selectedIds.length);
+      expect(userRecords.map((t) => t.id)).to.deep.equalInAnyOrder(selectedIds);
+    });
+
+    it('should parse single and array transactionId query parameters in parseGetTransactionsFilters', () => {
+      const single = parseGetTransactionsFilters({
+        query: { transactionId: '42' },
+      } as unknown as RequestWithToken);
+      expect(single.transactionId).to.equal(42);
+
+      const multi = parseGetTransactionsFilters({
+        query: { transactionId: ['1', '2', '3'] },
+      } as unknown as RequestWithToken);
+      expect(multi.transactionId).to.deep.equal([1, 2, 3]);
+
+      const omitted = parseGetTransactionsFilters({
+        query: {},
+      } as unknown as RequestWithToken);
+      expect(omitted.transactionId).to.be.undefined;
+
+      expect(() => parseGetTransactionsFilters({
+        query: { transactionId: ['1', 'abc'] },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
+    });
+
     it('should filter on point of sale', async () => {
       const pointOfSale = { id: 14 };
       const [records] = await new TransactionService().getTransactions({
@@ -825,7 +882,9 @@ describe('TransactionService', (): void => {
       );
     });
 
-    it('should return a transaction only once when the user is both buyer and seller with different totals', async () => {
+    // verifyTransaction rejects a buyer who is also a seller, so only data saved before that
+    // rule can look like this. The fixture is saved directly to cover such legacy rows.
+    it('should return a legacy transaction only once when the user is both buyer and seller with different totals', async () => {
       const buyerAndSeller = ctx.users[0];
       const otherSeller = ctx.users[1];
       const pos = ctx.transactions[0].pointOfSale;
@@ -1104,7 +1163,9 @@ describe('TransactionService', (): void => {
         req1.createdBy = cashier.id;
         const req2 = await createValidTransactionRequestPOS(buyer2.id, containerOwner, 1, posResponse);
         req2.createdBy = cashier.id;
-        await requestToTransaction([req1, req2]);
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
+        await requestToTransaction([req1, req2], admin);
 
         const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         const ids = users.map((u) => u.id);
@@ -1130,7 +1191,9 @@ describe('TransactionService', (): void => {
 
         const req = await createValidTransactionRequestPOS(buyer.id, containerOwner, 1, posResponse);
         req.createdBy = cashier.id;
-        await requestToTransaction([req]);
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
+        await requestToTransaction([req], admin);
 
         const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         const ids = users.map((u) => u.id);
@@ -1156,7 +1219,9 @@ describe('TransactionService', (): void => {
 
         const req1 = await createValidTransactionRequestPOS(buyer1.id, containerOwner, 1, posResponse);
         req1.createdBy = cashier.id;
-        const { transactions: [{ tId }] } = await requestToTransaction([req1]);
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
+        const { transactions: [{ tId }] } = await requestToTransaction([req1], admin);
 
         // Backdate buyer1's transaction so buyer2 is more recent
         const past = new Date('2020-01-01T00:00:00.000Z');
@@ -1164,7 +1229,7 @@ describe('TransactionService', (): void => {
 
         const req2 = await createValidTransactionRequestPOS(buyer2.id, containerOwner, 1, posResponse);
         req2.createdBy = cashier.id;
-        await requestToTransaction([req2]);
+        await requestToTransaction([req2], admin);
 
         const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         const ids = users.map((u) => u.id);
@@ -1189,10 +1254,12 @@ describe('TransactionService', (): void => {
         const posResponse = await getPOSResponse(authPos);
         const containerOwner = posResponse.containers[0].owner.id;
 
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
         for (const buyer of [b1, b2, b3]) {
           const req = await createValidTransactionRequestPOS(buyer.id, containerOwner, 1, posResponse);
           req.createdBy = cashier.id;
-          await requestToTransaction([req]);
+          await requestToTransaction([req], admin);
         }
 
         const users = await new TransactionService().getRecentlyChargedUsers(cashier.id, 2);

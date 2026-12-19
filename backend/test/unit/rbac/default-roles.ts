@@ -90,6 +90,12 @@ describe('DefaultRoles', () => {
       expect(seller.permissions).to.not.have.property('PayoutRequest');
     });
 
+    it('should grant Seller only get:organ:SellerPayout', () => {
+      const seller = DefaultRoles.definitions.find((d) => d.name === 'Seller');
+      expect(seller.permissions.SellerPayout).to.have.all.keys('get');
+      expect(seller.permissions.SellerPayout.get).to.have.all.keys('organ');
+    });
+
     it('should not grant the FinancialOverview permission that no endpoint checks', () => {
       DefaultRoles.definitions.forEach((definition) => {
         expect(definition.permissions, `Role "${definition.name}"`).to.not.have.property('FinancialOverview');
