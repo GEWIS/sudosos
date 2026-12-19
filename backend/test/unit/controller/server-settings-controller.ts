@@ -120,7 +120,10 @@ describe('ServerSettingsController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ enabled: true });
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return 500 if database error', async () => {
       const store = ServerSettingsStore.getInstance();
@@ -240,7 +243,10 @@ describe('ServerSettingsController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ enabled: true });
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return 500 if database error', async () => {
       const store = ServerSettingsStore.getInstance();

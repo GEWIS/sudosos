@@ -249,8 +249,11 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .get('/productcategories')
         .set('Authorization', `Bearer ${ctx.token}`);
 
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // forbidden code
       expect(res.status).to.equal(403);
@@ -311,8 +314,11 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .get('/productcategories/1')
         .set('Authorization', `Bearer ${ctx.token}`);
 
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // forbidden code
       expect(res.status).to.equal(403);
@@ -452,7 +458,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .send(ctx.validRequest);
 
       expect(await ProductCategory.count()).to.equal(productCategoryCount);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       expect(res.status).to.equal(403);
     });
@@ -517,7 +526,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .send(ctx.validRequest);
 
       // check if productcategory is not returned
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // success code
       expect(res.status).to.equal(403);

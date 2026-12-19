@@ -233,7 +233,10 @@ describe('InactiveAdministrativeCostController', async () => {
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return all inactive administrative costs for a user', async () => {
       const userId = ctx.users[0].id;

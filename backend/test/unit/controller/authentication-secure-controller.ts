@@ -301,7 +301,10 @@ describe('AuthenticationSecureController', () => {
         .get(`/authentication/pointofsale/${unrelated.id}`)
         .set('Authorization', `Bearer ${token}`);
       expect(res.status, res.text).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 

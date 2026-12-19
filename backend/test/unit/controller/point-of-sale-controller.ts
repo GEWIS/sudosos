@@ -252,7 +252,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should adhere to pagination', async () => {
       const take = 5;
@@ -389,7 +392,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return an HTTP 200 if the point of sale has no containers', async () => {
       const create = await request(ctx.app)
@@ -662,7 +668,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
   describe('GET /pointsofsale/:id/containers', async () => {
@@ -897,7 +906,10 @@ describe('PointOfSaleController', async () => {
         .send(ctx.validPOSRequest);
 
       expect(await PointOfSale.count()).to.equal(count);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       expect(res.status).to.equal(403);
     });
@@ -1067,7 +1079,10 @@ describe('PointOfSaleController', async () => {
         .send();
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return 404 if point of sale does not exist', async () => {
       const pointOfSaleId = (await PointOfSale.count({ withDeleted: true })) + 100;

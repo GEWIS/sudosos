@@ -239,7 +239,10 @@ describe('InvoiceController', async () => {
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should adhere to pagination', async () => {
       const take = 5;
@@ -897,7 +900,10 @@ describe('InvoiceController', async () => {
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -914,7 +920,10 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.token}`);
 
         expect(res.status).to.equal(403);
-        expect(res.body).to.be.empty;
+        expect(res.body).to.deep.equal({
+          code: 'INSUFFICIENT_PERMISSIONS',
+          message: 'You have insufficient permissions for the requested action.',
+        });
       });
       it('should return an HTTP 200 and the InvoiceUser if admin', async () => {
         const invoiceUser = await InvoiceUser.findOne({ where: { user: { deleted: false, type: UserType.INVOICE } }, relations: {
@@ -1007,7 +1016,10 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.token}`);
 
         expect(res.status).to.equal(403);
-        expect(res.body).to.be.empty;
+        expect(res.body).to.deep.equal({
+          code: 'INSUFFICIENT_PERMISSIONS',
+          message: 'You have insufficient permissions for the requested action.',
+        });
       });
       it('should return an HTTP 204 and delete the InvoiceUser', async () => {
         await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
