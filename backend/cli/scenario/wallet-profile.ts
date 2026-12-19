@@ -29,6 +29,8 @@ import UserNotificationPreference, { NotificationChannels } from '../../src/enti
 import AuthenticationService from '../../src/service/authentication-service';
 import UserService from '../../src/service/user-service';
 import UserNotificationPreferenceService from '../../src/service/user-notification-preference-service';
+import OrganSettingsStore from '../../src/organ-settings/organ-settings-store';
+import { THEME_TIERS, type ThemeTier } from '../../src/entity/organ-setting';
 import { NotificationTypes } from '../../src/notifications/notification-types';
 import { emitJson, parseIntOption, withBackend, findUserByEmail } from './core';
 
@@ -140,6 +142,37 @@ export function register(program: Command): void {
           ok: true,
           user: { id: user.id, email: user.email },
           preferences: rows.map((r) => ({ type: r.type, channel: r.channel, enabled: r.enabled })),
+        };
+      });
+      emitJson(result);
+    });
+
+  program
+    .command('profile-organ-theme')
+    .description('Set an organ theme and tier through OrganSettingsStore')
+    .requiredOption('--organ-name <name>', 'Organ firstName')
+    .requiredOption('--theme <theme>', 'Theme key (e.g. grolsch-green) or none to clear')
+    .option('--tier <tier>', 'Theme tier: committee or fraternity', 'committee')
+    .action(async (opts: { organName: string; theme: string; tier: string }) => {
+      requireTest();
+      if (!(THEME_TIERS as readonly string[]).includes(opts.tier)) {
+        throw new Error(`Invalid --tier "${opts.tier}". Expected one of: ${THEME_TIERS.join(', ')}.`);
+      }
+      const themeTier = opts.tier as ThemeTier;
+      const theme = opts.theme === 'none' ? null : opts.theme;
+      const result = await withBackend(async (connection) => {
+        const { manager } = connection;
+        const organ = await manager.findOne(User, {
+          where: { firstName: opts.organName, type: UserType.ORGAN },
+        });
+        if (!organ) throw new Error(`Organ not found (${opts.organName}).`);
+        const store = new OrganSettingsStore(manager);
+        await store.setSettings(organ.id, { theme, themeTier });
+        const settings = await store.getAllSettings(organ.id);
+        return {
+          ok: true,
+          organ: { id: organ.id, firstName: organ.firstName },
+          settings: OrganSettingsStore.toResponse(settings),
         };
       });
       emitJson(result);

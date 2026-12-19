@@ -31,6 +31,7 @@
  */
 
 import 'reflect-metadata';
+import '../src/database/database';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { program, type Command } from 'commander';
