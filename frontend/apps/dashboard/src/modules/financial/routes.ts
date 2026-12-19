@@ -16,6 +16,14 @@ import FinancialOverviewView from '@/modules/financial/views/overview/FinancialO
 import TransferView from '@/modules/financial/views/transfer/TransferView.vue';
 import { isTransferCategory } from '@/modules/financial/utils/transferCategories';
 
+export function canViewFinancialOverview(): boolean {
+  return (
+    isAllowed('get', ['all'], 'Transfer', ['any']) &&
+    isAllowed('get', ['all'], 'Balance', ['any']) &&
+    isAllowed('get', ['all'], 'User', ['any'])
+  );
+}
+
 export function financialRoutes(): RouteRecordRaw[] {
   return [
     {
@@ -149,7 +157,7 @@ export function financialRoutes(): RouteRecordRaw[] {
           name: 'financialOverview',
           meta: {
             requiresAuth: true,
-            isAllowed: () => isAllowed('get', ['all'], 'FinancialOverview', ['any']),
+            isAllowed: () => canViewFinancialOverview(),
             title: 'common.titles.financialOverview',
           },
         },
