@@ -182,6 +182,7 @@ export default class TransactionController extends BaseController {
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {integer | Array<integer>} transactionId.query - Transaction ID(s) for selected transactions
    * @return {PaginatedBaseTransactionResponse} 200 - A list of all transactions
    * @return {TransactionErrorResponse} 400 - Invalid filter or pagination parameter (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
