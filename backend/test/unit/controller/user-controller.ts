@@ -2005,6 +2005,39 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
+    it('should return TOS status and acceptance history of a deleted user if admin', async () => {
+      const currentVersion = await TermsOfServiceService.getCurrentVersion();
+      await TermsOfServiceAcceptance.save({
+        userId: ctx.deletedUser.id,
+        versionNumber: currentVersion,
+      });
+      try {
+        const res = await request(ctx.app)
+          .get(`/users/${ctx.deletedUser.id}/tos`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        const body = res.body as UserTosResponse;
+        expect(body.status).to.equal(TermsOfServiceStatus.ACCEPTED);
+        expect(body.currentVersion).to.equal(currentVersion);
+        expect(body.acceptances.map((a) => a.versionNumber)).to.include(currentVersion);
+      } finally {
+        await TermsOfServiceAcceptance.delete({ userId: ctx.deletedUser.id, versionNumber: currentVersion });
+      }
+    });
+    it('should return 403 when getting TOS status of a deleted user if not admin', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/tos`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return 404 for a point of sale user', async () => {
+      const posUser = await User.findOne({ where: { type: UserType.POINT_OF_SALE } });
+      expect(posUser).to.not.be.null;
+      const res = await request(ctx.app)
+        .get(`/users/${posUser.id}/tos`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+    });
     it('should return 404 for a non-existent user', async () => {
       const res = await request(ctx.app)
         .get('/users/9999999/tos')
