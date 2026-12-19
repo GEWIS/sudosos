@@ -99,6 +99,8 @@ import WrappedService from '../../../src/service/wrapped-service';
 import WrappedOrganMember from '../../../src/entity/wrapped/wrapped-organ-member';
 import Redis from 'ioredis';
 import Mailer from '../../../src/mailer';
+import Notifier from '../../../src/notifications';
+import { NotificationTypes } from '../../../src/notifications/notification-types';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 const { expect, request } = chai;
@@ -1200,6 +1202,21 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(400);
       expect(res.body.valid).to.be.false;
     });
+    it('should return HTTP 400 for an invalid or overly long email on PATCH', async () => {
+      const invalidRes = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: 'not-an-email' });
+      expect(invalidRes.status).to.equal(400);
+      expect(invalidRes.body).to.equal('invalid e-mail');
+
+      const longRes = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: `${'a'.repeat(60)}@gewis.nl` });
+      expect(longRes.status).to.equal(400);
+      expect(longRes.body).to.equal('email too long');
+    });
   });
 
   describe('DELETE /users/:id', () => {
@@ -1956,18 +1973,26 @@ describe('UserController', (): void => {
 
   describe('PUT /users/{id}/authenticator/pin', () => {
     it('should return an HTTP 204 if authorized', async () => {
-      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        const userToken = await signTokenFor(user, ctx.tokenHandler);
+      const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
+      try {
+        await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+          const userToken = await signTokenFor(user, ctx.tokenHandler);
 
-        const updatePinRequest: UpdatePinRequest = {
-          pin: '1000',
-        };
-        const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/pin`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updatePinRequest);
-        expect(res.status).to.equal(204);
-      });
+          const updatePinRequest: UpdatePinRequest = {
+            pin: '1000',
+          };
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/pin`)
+            .set('Authorization', `Bearer ${userToken}`)
+            .send(updatePinRequest);
+          expect(res.status).to.equal(204);
+          expect(notifyStub.calledOnce).to.be.true;
+          expect(notifyStub.firstCall.args[0].type).to.equal(NotificationTypes.ChangedPin);
+          expect(notifyStub.firstCall.args[0].userId).to.equal(user.id);
+        });
+      } finally {
+        notifyStub.restore();
+      }
     });
     it('should return an 403 if unauthorized', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
