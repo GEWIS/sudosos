@@ -2433,6 +2433,18 @@ export interface FineResponse {
      * @memberof FineResponse
      */
     'user': BaseUserResponse;
+    /**
+     * ID of the fine handout round that created this fine
+     * @type {number}
+     * @memberof FineResponse
+     */
+    'fineHandoutEventId'?: number;
+    /**
+     * Reference date of the fine handout round
+     * @type {string}
+     * @memberof FineResponse
+     */
+    'referenceDate'?: string;
 }
 /**
  * 
