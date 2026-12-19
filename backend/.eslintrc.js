@@ -34,6 +34,15 @@ module.exports = {
         '@typescript-eslint/await-thenable': 'warn',
         'header/header': [2, 'NOTICE'],
         'class-methods-use-this': 'off',
+        'import/no-restricted-paths': ['error', {
+          basePath: __dirname,
+          zones: [{
+            target: './src',
+            from: './test',
+            message: 'src/ must not import from test/. Test seeders, fixtures and helpers do not ship in the '
+              + 'production build. Move the shared code into src/, or put the script that needs test code in cli/.',
+          }],
+        }],
       },
       plugins: [
         'chai-friendly',
