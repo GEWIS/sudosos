@@ -19,7 +19,7 @@
  */
 
 /**
- * A `write-off` zeroes an unrecoverable negative {@link balance!Balance | Balance} and
+ * A `write-off` zeroes an unrecoverable negative {@link balance | Balance} and
  * closes the account it belongs to. Treasurers use it for users who have left the
  * association without settling up: rather than letting a stale debt sit on the books, the
  * write-off cancels it out in one credit transfer and the account is closed.
