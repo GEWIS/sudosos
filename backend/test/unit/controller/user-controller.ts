@@ -417,6 +417,34 @@ describe('UserController', (): void => {
       expect(filteredUsers).length.to.be.gt(0);
       expect(searchRes.body.records.length).to.equal(filteredUsers.length);
     });
+    it('should filter by ofAge without requiring active', async () => {
+      const resTrue = await request(ctx.app)
+        .get('/users')
+        .query({ ofAge: 'true', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(resTrue.status).to.equal(200);
+      const ofAgeUsers = resTrue.body.records as UserResponse[];
+      expect(ofAgeUsers.length).to.be.gt(0);
+      expect(ofAgeUsers.every((u) => u.ofAge === true)).to.be.true;
+
+      const resFalse = await request(ctx.app)
+        .get('/users')
+        .query({ ofAge: 'false', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(resFalse.status).to.equal(200);
+      const underageUsers = resFalse.body.records as UserResponse[];
+      expect(underageUsers.every((u) => u.ofAge === false)).to.be.true;
+    });
+    it('should filter by deleted without requiring active', async () => {
+      const res = await request(ctx.app)
+        .get('/users')
+        .query({ deleted: 'true', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      const deletedUsers = res.body.records as UserResponse[];
+      expect(deletedUsers.some((u) => u.id === ctx.deletedUser.id)).to.be.true;
+      expect(deletedUsers.every((u) => u.deleted === true)).to.be.true;
+    });
   });
 
   describe('GET /users/nfc/:id', () => {
