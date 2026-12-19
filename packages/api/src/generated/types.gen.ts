@@ -947,26 +947,6 @@ export type VatGroupRequest = UpdateVatGroupRequest & {
     percentage: number;
 };
 
-export type VoucherGroupRequest = {
-    /**
-     * Name of the group
-     */
-    name: string;
-    /**
-     * Date from which the included cards are active
-     */
-    activeStartDate: string;
-    /**
-     * Date from which cards are no longer active
-     */
-    activeEndDate: string;
-    balance: DineroObjectRequest;
-    /**
-     * Amount of users to be assigned to the voucher group
-     */
-    amount: number;
-};
-
 export type WriteOffRequest = {
     /**
      * The user who is the receiver of the write-off
@@ -2463,7 +2443,7 @@ export type PaginatedUserNotificationPreferenceResponse = {
 /**
  * The type of a user
  */
-export type UserType = 'MEMBER' | 'ORGAN' | 'VOUCHER' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION';
+export type UserType = 'MEMBER' | 'ORGAN' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION';
 
 export type BaseUserResponse = BaseResponse & {
     /**
@@ -2596,6 +2576,29 @@ export type ThemeChoice = {
     organId?: number;
 };
 
+export type AuthenticatorStatusResponse = {
+    /**
+     * Whether the user has a PIN configured
+     */
+    pin: boolean;
+    /**
+     * Whether the user has an NFC card linked
+     */
+    nfc: boolean;
+    /**
+     * Whether the user has a local password configured
+     */
+    local: boolean;
+    /**
+     * Whether the user has an API key configured
+     */
+    key: boolean;
+    /**
+     * Whether the user is bound to an LDAP account
+     */
+    ldap: boolean;
+};
+
 export type ValidationResponse = {
     /**
      * Whether the request passed validation.
@@ -2686,38 +2689,6 @@ export type VatDeclarationResponse = {
      * The rows of the result table
      */
     rows: Array<VatDeclarationRow>;
-};
-
-export type VoucherGroupResponse = BaseResponse & {
-    /**
-     * Name of the voucher group
-     */
-    name: string;
-    /**
-     * Start date of the voucher group
-     */
-    activeStartDate?: string;
-    /**
-     * End date of the voucher group
-     */
-    activeEndDate: string;
-    /**
-     * Users in the voucher group
-     */
-    users: Array<UserResponse>;
-    balance: DineroObjectRequest;
-    /**
-     * Amount of users to be assigned to the voucher group
-     */
-    amount: number;
-};
-
-export type PaginatedVoucherGroupResponse = {
-    _pagination: PaginationResult;
-    /**
-     * Returned voucher groups
-     */
-    records: Array<VoucherGroupResponse>;
 };
 
 export type WrappedResponse = {
@@ -8507,7 +8478,7 @@ export type GetAllUsersData = {
         /**
          * Filter based on user type.
          */
-        type?: 'MEMBER' | 'ORGAN' | 'VOUCHER' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION';
+        type?: 'MEMBER' | 'ORGAN' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION';
     };
     url: '/users';
 };
@@ -8591,6 +8562,36 @@ export type GetAllUsersOfUserTypeResponses = {
 };
 
 export type GetAllUsersOfUserTypeResponse = GetAllUsersOfUserTypeResponses[keyof GetAllUsersOfUserTypeResponses];
+
+export type GetUserAuthenticatorStatusData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the user
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/users/{id}/authenticators';
+};
+
+export type GetUserAuthenticatorStatusErrors = {
+    /**
+     * Nonexistent user id
+     */
+    404: string;
+};
+
+export type GetUserAuthenticatorStatusError = GetUserAuthenticatorStatusErrors[keyof GetUserAuthenticatorStatusErrors];
+
+export type GetUserAuthenticatorStatusResponses = {
+    /**
+     * Configured authenticator flags
+     */
+    200: AuthenticatorStatusResponse;
+};
+
+export type GetUserAuthenticatorStatusResponse = GetUserAuthenticatorStatusResponses[keyof GetUserAuthenticatorStatusResponses];
 
 export type UpdateUserPinData = {
     /**
@@ -10367,148 +10368,6 @@ export type GetVatDeclarationAmountsResponses = {
 };
 
 export type GetVatDeclarationAmountsResponse = GetVatDeclarationAmountsResponses[keyof GetVatDeclarationAmountsResponses];
-
-export type GetAllVouchergroupsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * How many voucher groups the endpoint should return
-         */
-        take?: number;
-        /**
-         * How many voucher groups should be skipped (for pagination)
-         */
-        skip?: number;
-    };
-    url: '/vouchergroups';
-};
-
-export type GetAllVouchergroupsErrors = {
-    /**
-     * Internal server error
-     */
-    500: string;
-};
-
-export type GetAllVouchergroupsError = GetAllVouchergroupsErrors[keyof GetAllVouchergroupsErrors];
-
-export type GetAllVouchergroupsResponses = {
-    /**
-     * All existingvoucher
-     * groups without users
-     */
-    200: PaginatedVoucherGroupResponse;
-};
-
-export type GetAllVouchergroupsResponse = GetAllVouchergroupsResponses[keyof GetAllVouchergroupsResponses];
-
-export type CreateVouchergroupData = {
-    /**
-     * The voucher group which should be created
-     */
-    body: VoucherGroupRequest;
-    path?: never;
-    query?: never;
-    url: '/vouchergroups';
-};
-
-export type CreateVouchergroupErrors = {
-    /**
-     * Validation error
-     */
-    400: string;
-    /**
-     * Internal server error
-     */
-    500: string;
-};
-
-export type CreateVouchergroupError = CreateVouchergroupErrors[keyof CreateVouchergroupErrors];
-
-export type CreateVouchergroupResponses = {
-    /**
-     * The created voucher group entity
-     */
-    200: VoucherGroupResponse;
-};
-
-export type CreateVouchergroupResponse = CreateVouchergroupResponses[keyof CreateVouchergroupResponses];
-
-export type GetVouchergroupIdData = {
-    body?: never;
-    path: {
-        /**
-         * The id of the voucher group which should be returned
-         */
-        id: number;
-    };
-    query?: never;
-    url: '/vouchergroups/{id}';
-};
-
-export type GetVouchergroupIdErrors = {
-    /**
-     * Not found error
-     */
-    404: string;
-    /**
-     * Internal server error
-     */
-    500: string;
-};
-
-export type GetVouchergroupIdError = GetVouchergroupIdErrors[keyof GetVouchergroupIdErrors];
-
-export type GetVouchergroupIdResponses = {
-    /**
-     * The requested voucher group entity
-     */
-    200: VoucherGroupResponse;
-};
-
-export type GetVouchergroupIdResponse = GetVouchergroupIdResponses[keyof GetVouchergroupIdResponses];
-
-export type UpdateVoucherGroupData = {
-    /**
-     * The updated voucher group
-     */
-    body: VoucherGroupRequest;
-    path: {
-        /**
-         * The id of the voucher group which should be updated
-         */
-        id: number;
-    };
-    query?: never;
-    url: '/vouchergroups/{id}';
-};
-
-export type UpdateVoucherGroupErrors = {
-    /**
-     * Validation error
-     */
-    400: string;
-    /**
-     * Not found error
-     */
-    404: string;
-    /**
-     * Internal server error
-     */
-    500: string;
-};
-
-export type UpdateVoucherGroupError = UpdateVoucherGroupErrors[keyof UpdateVoucherGroupErrors];
-
-export type UpdateVoucherGroupResponses = {
-    /**
-     * The requested voucher group entity
-     */
-    200: VoucherGroupResponse;
-};
-
-export type UpdateVoucherGroupResponse = UpdateVoucherGroupResponses[keyof UpdateVoucherGroupResponses];
 
 export type GetAllWriteOffsData = {
     body?: never;

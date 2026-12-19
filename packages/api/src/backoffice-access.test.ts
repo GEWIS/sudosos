@@ -152,7 +152,6 @@ const SUPER_ADMIN_ROLE: PermissionEntry[] = [
   { action: 'acceptToS', relation: 'own', resource: 'User', attributes: ['*'] },
   { action: 'authenticate', relation: 'all', resource: 'User', attributes: ['*'] },
   ...adminGrants('VatGroup'),
-  ...adminGrants('VoucherGroup'),
   ...adminGrants('WriteOff'),
   ...adminGrants('InactiveAdministrativeCost'),
   { action: 'notify', relation: 'all', resource: 'InactiveAdministrativeCost', attributes: ['*'] },
@@ -180,12 +179,10 @@ const SELLER_ROLE: PermissionEntry[] = [
   { action: 'get', relation: 'own', resource: 'PointOfSale', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'PointOfSale', attributes: ['*'] },
   { action: 'get', relation: 'all', resource: 'PointOfSale', attributes: ['*'] },
-  { action: 'get', relation: 'organ', resource: 'ProductCategory', attributes: ['*'] },
+  { action: 'get', relation: 'all', resource: 'ProductCategory', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Balance', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Transaction', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Transfer', attributes: ['*'] },
-  { action: 'create', relation: 'organ', resource: 'PayoutRequest', attributes: ['*'] },
-  { action: 'get', relation: 'organ', resource: 'PayoutRequest', attributes: ['*'] },
   { action: 'get', relation: 'all', resource: 'User', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'User', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'FinancialOverview', attributes: ['*'] },
@@ -194,8 +191,8 @@ const SELLER_ROLE: PermissionEntry[] = [
 const fullToken = makeFakeJwt({ exp: Math.floor(Date.now() / 1000) + 3600, user: { id: 1 } });
 
 describe('isBackofficeSession', () => {
-  it('allows full tokens for regular, admin, organ, invoice, and voucher user types', () => {
-    for (const type of ['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN', 'ORGAN', 'INVOICE', 'VOUCHER']) {
+  it('allows full tokens for regular, admin, organ, and invoice user types', () => {
+    for (const type of ['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN', 'ORGAN', 'INVOICE']) {
       expect(isBackofficeSession({ type }, fullToken)).toBe(true);
     }
   });
@@ -229,7 +226,7 @@ describe('isBackofficeSession', () => {
 });
 
 describe('DefaultRoles backoffice access matrix', () => {
-  it('denies regular MEMBER, LOCAL_USER, INVOICE, VOUCHER, and ORGAN accounts despite organ/all default grants', () => {
+  it('denies regular MEMBER, LOCAL_USER, INVOICE, and ORGAN accounts despite organ/all default grants', () => {
     const deniedProfiles: Array<{ type: string; permissions: PermissionEntry[] }> = [
       { type: 'MEMBER', permissions: [...USER_ROLE, ...BUYER_ROLE, ...AUTHORIZED_BUYER_ROLE] },
       {
@@ -237,7 +234,6 @@ describe('DefaultRoles backoffice access matrix', () => {
         permissions: [...USER_ROLE, ...LOCAL_USER_ROLE, ...BUYER_ROLE, ...AUTHORIZED_BUYER_ROLE],
       },
       { type: 'INVOICE', permissions: [...USER_ROLE, ...BUYER_ROLE, ...INVOICE_ROLE] },
-      { type: 'VOUCHER', permissions: [...USER_ROLE, ...BUYER_ROLE] },
       { type: 'ORGAN', permissions: [...USER_ROLE] },
     ];
 
@@ -336,7 +332,7 @@ describe('DefaultRoles backoffice access matrix', () => {
 });
 
 describe('per-slice narrow capability predicates', () => {
-  it('gates Users on field-restricted get:all:User or create:all:User (ignores deprecated VoucherGroup)', () => {
+  it('gates Users on field-restricted get:all:User or create:all:User', () => {
     const fieldRestricted = checkerFor([
       { action: 'get', relation: 'all', resource: 'User', attributes: ['id', 'firstName', 'lastName'] },
     ]);
@@ -355,11 +351,6 @@ describe('per-slice narrow capability predicates', () => {
     expect(
       canOpenUsers(checkerFor([{ action: 'create', relation: 'all', resource: 'User', attributes: ['*'] }])),
     ).toBe(true);
-    expect(
-      canOpenUsers(
-        checkerFor([{ action: 'get', relation: 'all', resource: 'VoucherGroup', attributes: ['*'] }]),
-      ),
-    ).toBe(false);
     expect(
       canOpenUsers(
         checkerFor([

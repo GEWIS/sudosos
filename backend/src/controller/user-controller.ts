@@ -74,6 +74,8 @@ import { updateNfcRequestSpecFactory } from './request/validators/update-nfc-req
 import UpdateNfcRequest from './request/update-nfc-request';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
+import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
+import { AuthenticatorStatusResponse } from './response/user-response';
 import UpdateKeyResponse from './response/update-key-response';
 import { randomBytes } from 'crypto';
 import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
@@ -178,6 +180,14 @@ export default class UserController extends BaseController {
           // The POS shows recently charged users, fetched with the buyer's
           // lesser (posId) token.
           restrictions: { lesser: true },
+        },
+      },
+      '/:id(\\d+)/authenticators': {
+        GET: {
+          policy: async (req) => this.roleManager.can(
+            req.token.roles, 'get', UserController.getRelation(req), 'Authenticator', ['*'],
+          ),
+          handler: this.getUserAuthenticatorStatus.bind(this),
         },
       },
       '/:id(\\d+)/authenticator/pin': {
@@ -502,7 +512,7 @@ export default class UserController extends BaseController {
    * @param {integer} id.query - Filter based on user ID
    * @param {integer} organ.query - Filter based on organ membership ID
    * @param {Array<integer>} assignedRoleIds.query - Filter based on assigned role IDs
-   * @param {string} type.query - enum:MEMBER,ORGAN,VOUCHER,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - Filter based on user type.
+   * @param {string} type.query - enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - Filter based on user type.
    * @return {PaginatedUserResponse} 200 - A list of all users
    */
   public async getAllUsers(req: RequestWithToken, res: Response): Promise<void> {
@@ -566,6 +576,42 @@ export default class UserController extends BaseController {
       await this.getAllUsers(req, res);
     } catch (error) {
       this.logger.error('user.list_by_type.failed', error);
+      res.status(500).json('Internal server error.');
+    }
+  }
+
+  /**
+   * GET /users/{id}/authenticators
+   * @summary Get which authentication methods are configured for a user
+   * @operationId getUserAuthenticatorStatus
+   * @tags users - Operations of user controller
+   * @param {integer} id.path.required - The id of the user
+   * @security JWT
+   * @return {AuthenticatorStatusResponse} 200 - Configured authenticator flags
+   * @return {string} 404 - Nonexistent user id
+   */
+  public async getUserAuthenticatorStatus(req: RequestWithToken, res: Response): Promise<void> {
+    const id = parseInt(req.params.id, 10);
+    this.logger.trace('user.get_authenticator_status', { id });
+
+    try {
+      const exists = await User.exists({ where: { id, deleted: false } });
+      if (!exists) {
+        res.status(404).json('Unknown user ID.');
+        return;
+      }
+
+      const [pin, nfc, local, key, ldap] = await Promise.all([
+        PinAuthenticator.exists({ where: { userId: id } }),
+        NfcAuthenticator.exists({ where: { userId: id } }),
+        LocalAuthenticator.exists({ where: { userId: id } }),
+        KeyAuthenticator.exists({ where: { userId: id } }),
+        LDAPAuthenticator.exists({ where: { userId: id } }),
+      ]);
+      const response: AuthenticatorStatusResponse = { pin, nfc, local, key, ldap };
+      res.status(200).json(response);
+    } catch (error) {
+      this.logger.error('user.get_authenticator_status.failed', error);
       res.status(500).json('Internal server error.');
     }
   }

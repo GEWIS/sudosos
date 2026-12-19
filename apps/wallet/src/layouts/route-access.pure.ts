@@ -100,7 +100,7 @@ export function isWalletSession(user: { type?: string }, token: string): boolean
   );
 }
 
-const activityTypes = new Set(['MEMBER', 'VOUCHER', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE']);
+const activityTypes = new Set(['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE']);
 
 export function canOpenActivity({ user, token, can }: Pick<SessionContextValue, 'can' | 'user' | 'token'>): boolean {
   return (

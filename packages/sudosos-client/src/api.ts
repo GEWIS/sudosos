@@ -433,6 +433,43 @@ export interface AuthenticationResponse {
 /**
  * 
  * @export
+ * @interface AuthenticatorStatusResponse
+ */
+export interface AuthenticatorStatusResponse {
+    /**
+     * Whether the user has a PIN configured
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'pin': boolean;
+    /**
+     * Whether the user has an NFC card linked
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'nfc': boolean;
+    /**
+     * Whether the user has a local password configured
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'local': boolean;
+    /**
+     * Whether the user has an API key configured
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'key': boolean;
+    /**
+     * Whether the user is bound to an LDAP account
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'ldap': boolean;
+}
+/**
+ * 
+ * @export
  * @interface BalanceResponse
  */
 export interface BalanceResponse {
@@ -3545,25 +3582,6 @@ export interface PaginatedVatGroupResponse {
      * @memberof PaginatedVatGroupResponse
      */
     'records': Array<VatGroupResponse>;
-}
-/**
- * 
- * @export
- * @interface PaginatedVoucherGroupResponse
- */
-export interface PaginatedVoucherGroupResponse {
-    /**
-     * 
-     * @type {PaginationResult}
-     * @memberof PaginatedVoucherGroupResponse
-     */
-    '_pagination': PaginationResult;
-    /**
-     * Returned voucher groups
-     * @type {Array<VoucherGroupResponse>}
-     * @memberof PaginatedVoucherGroupResponse
-     */
-    'records': Array<VoucherGroupResponse>;
 }
 /**
  * 
@@ -6961,7 +6979,6 @@ export interface UserTosResponse {
 export const UserType = {
     Member: 'MEMBER',
     Organ: 'ORGAN',
-    Voucher: 'VOUCHER',
     LocalUser: 'LOCAL_USER',
     LocalAdmin: 'LOCAL_ADMIN',
     Invoice: 'INVOICE',
@@ -7170,110 +7187,6 @@ export interface VatGroupResponse {
      * @memberof VatGroupResponse
      */
     'deleted': boolean;
-}
-/**
- * 
- * @export
- * @interface VoucherGroupRequest
- */
-export interface VoucherGroupRequest {
-    /**
-     * Name of the group
-     * @type {string}
-     * @memberof VoucherGroupRequest
-     */
-    'name': string;
-    /**
-     * Date from which the included cards are active
-     * @type {string}
-     * @memberof VoucherGroupRequest
-     */
-    'activeStartDate': string;
-    /**
-     * Date from which cards are no longer active
-     * @type {string}
-     * @memberof VoucherGroupRequest
-     */
-    'activeEndDate': string;
-    /**
-     * 
-     * @type {DineroObjectRequest}
-     * @memberof VoucherGroupRequest
-     */
-    'balance': DineroObjectRequest;
-    /**
-     * Amount of users to be assigned to the voucher group
-     * @type {number}
-     * @memberof VoucherGroupRequest
-     */
-    'amount': number;
-}
-/**
- * 
- * @export
- * @interface VoucherGroupResponse
- */
-export interface VoucherGroupResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof VoucherGroupResponse
-     */
-    'id': number;
-    /**
-     * The creation Date of the entity.
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'createdAt'?: string;
-    /**
-     * The last update Date of the entity.
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'updatedAt'?: string;
-    /**
-     * The version of the entity.
-     * @type {number}
-     * @memberof VoucherGroupResponse
-     */
-    'version'?: number;
-    /**
-     * Name of the voucher group
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'name': string;
-    /**
-     * Start date of the voucher group
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'activeStartDate'?: string;
-    /**
-     * End date of the voucher group
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'activeEndDate': string;
-    /**
-     * Users in the voucher group
-     * @type {Array<UserResponse>}
-     * @memberof VoucherGroupResponse
-     */
-    'users': Array<UserResponse>;
-    /**
-     * 
-     * @type {DineroObjectRequest}
-     * @memberof VoucherGroupResponse
-     */
-    'balance': DineroObjectRequest;
-    /**
-     * Amount of users to be assigned to the voucher group
-     * @type {number}
-     * @memberof VoucherGroupResponse
-     */
-    'amount': number;
 }
 /**
  * The total request and all its fields are optional for backwards compatibility\'s sake. If this request object is extended, it is probably best to make everything required and remove the backwards compatibility, as the frontend will (and should) already use this new object. See https://github.com/GEWIS/sudosos-backend/pull/344
@@ -24682,6 +24595,44 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Get which authentication methods are configured for a user
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUserAuthenticatorStatus: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getUserAuthenticatorStatus', 'id', id)
+            const localVarPath = `/users/{id}/authenticators`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get all roles assigned to the user.
          * @param {number} id The id of the user to get the roles from
          * @param {*} [options] Override http request option.
@@ -26213,6 +26164,19 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get which authentication methods are configured for a user
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getUserAuthenticatorStatus(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AuthenticatorStatusResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUserAuthenticatorStatus(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.getUserAuthenticatorStatus']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get all roles assigned to the user.
          * @param {number} id The id of the user to get the roles from
          * @param {*} [options] Override http request option.
@@ -26770,6 +26734,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
+         * @summary Get which authentication methods are configured for a user
+         * @param {UsersApiGetUserAuthenticatorStatusRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUserAuthenticatorStatus(requestParameters: UsersApiGetUserAuthenticatorStatusRequest, options?: RawAxiosRequestConfig): AxiosPromise<AuthenticatorStatusResponse> {
+            return localVarFp.getUserAuthenticatorStatus(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get all roles assigned to the user.
          * @param {UsersApiGetUserRolesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -27239,7 +27213,7 @@ export interface UsersApiGetAllUsersRequest {
 
     /**
      * Filter based on user type.
-     * @type {'MEMBER' | 'ORGAN' | 'VOUCHER' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION'}
+     * @type {'MEMBER' | 'ORGAN' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION'}
      * @memberof UsersApiGetAllUsers
      */
     readonly type?: GetAllUsersTypeEnum
@@ -27341,6 +27315,20 @@ export interface UsersApiGetRecentlyChargedUsersRequest {
      * @memberof UsersApiGetRecentlyChargedUsers
      */
     readonly take?: number
+}
+
+/**
+ * Request parameters for getUserAuthenticatorStatus operation in UsersApi.
+ * @export
+ * @interface UsersApiGetUserAuthenticatorStatusRequest
+ */
+export interface UsersApiGetUserAuthenticatorStatusRequest {
+    /**
+     * The id of the user
+     * @type {number}
+     * @memberof UsersApiGetUserAuthenticatorStatus
+     */
+    readonly id: number
 }
 
 /**
@@ -28283,6 +28271,18 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
+     * @summary Get which authentication methods are configured for a user
+     * @param {UsersApiGetUserAuthenticatorStatusRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public getUserAuthenticatorStatus(requestParameters: UsersApiGetUserAuthenticatorStatusRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).getUserAuthenticatorStatus(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Get all roles assigned to the user.
      * @param {UsersApiGetUserRolesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -28613,7 +28613,6 @@ export class UsersApi extends BaseAPI {
 export const GetAllUsersTypeEnum = {
     Member: 'MEMBER',
     Organ: 'ORGAN',
-    Voucher: 'VOUCHER',
     LocalUser: 'LOCAL_USER',
     LocalAdmin: 'LOCAL_ADMIN',
     Invoice: 'INVOICE',
@@ -29218,423 +29217,6 @@ export class VatGroupsApi extends BaseAPI {
      */
     public updateVatGroup(requestParameters: VatGroupsApiUpdateVatGroupRequest, options?: RawAxiosRequestConfig) {
         return VatGroupsApiFp(this.configuration).updateVatGroup(requestParameters.id, requestParameters.updateVatGroupRequest, options).then((request) => request(this.axios, this.basePath));
-    }
-}
-
-
-
-/**
- * VouchergroupsApi - axios parameter creator
- * @export
- */
-export const VouchergroupsApiAxiosParamCreator = function (configuration?: Configuration) {
-    return {
-        /**
-         * 
-         * @summary Creates a new voucher group
-         * @param {VoucherGroupRequest} voucherGroupRequest The voucher group which should be created
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        createVouchergroup: async (voucherGroupRequest: VoucherGroupRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'voucherGroupRequest' is not null or undefined
-            assertParamExists('createVouchergroup', 'voucherGroupRequest', voucherGroupRequest)
-            const localVarPath = `/vouchergroups`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(voucherGroupRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Returns all existing voucher groups
-         * @param {number} [take] How many voucher groups the endpoint should return
-         * @param {number} [skip] How many voucher groups should be skipped (for pagination)
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getAllVouchergroups: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/vouchergroups`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (take !== undefined) {
-                localVarQueryParameter['take'] = take;
-            }
-
-            if (skip !== undefined) {
-                localVarQueryParameter['skip'] = skip;
-            }
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Returns the requested voucher group
-         * @param {number} id The id of the voucher group which should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getVouchergroupId: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('getVouchergroupId', 'id', id)
-            const localVarPath = `/vouchergroups/{id}`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Updates the requested voucher group
-         * @param {number} id The id of the voucher group which should be updated
-         * @param {VoucherGroupRequest} voucherGroupRequest The updated voucher group
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        updateVoucherGroup: async (id: number, voucherGroupRequest: VoucherGroupRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('updateVoucherGroup', 'id', id)
-            // verify required parameter 'voucherGroupRequest' is not null or undefined
-            assertParamExists('updateVoucherGroup', 'voucherGroupRequest', voucherGroupRequest)
-            const localVarPath = `/vouchergroups/{id}`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(voucherGroupRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-    }
-};
-
-/**
- * VouchergroupsApi - functional programming interface
- * @export
- */
-export const VouchergroupsApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = VouchergroupsApiAxiosParamCreator(configuration)
-    return {
-        /**
-         * 
-         * @summary Creates a new voucher group
-         * @param {VoucherGroupRequest} voucherGroupRequest The voucher group which should be created
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async createVouchergroup(voucherGroupRequest: VoucherGroupRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VoucherGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.createVouchergroup(voucherGroupRequest, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['VouchergroupsApi.createVouchergroup']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Returns all existing voucher groups
-         * @param {number} [take] How many voucher groups the endpoint should return
-         * @param {number} [skip] How many voucher groups should be skipped (for pagination)
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getAllVouchergroups(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedVoucherGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllVouchergroups(take, skip, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['VouchergroupsApi.getAllVouchergroups']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Returns the requested voucher group
-         * @param {number} id The id of the voucher group which should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getVouchergroupId(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VoucherGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getVouchergroupId(id, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['VouchergroupsApi.getVouchergroupId']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Updates the requested voucher group
-         * @param {number} id The id of the voucher group which should be updated
-         * @param {VoucherGroupRequest} voucherGroupRequest The updated voucher group
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async updateVoucherGroup(id: number, voucherGroupRequest: VoucherGroupRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VoucherGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.updateVoucherGroup(id, voucherGroupRequest, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['VouchergroupsApi.updateVoucherGroup']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-    }
-};
-
-/**
- * VouchergroupsApi - factory interface
- * @export
- */
-export const VouchergroupsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = VouchergroupsApiFp(configuration)
-    return {
-        /**
-         * 
-         * @summary Creates a new voucher group
-         * @param {VouchergroupsApiCreateVouchergroupRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        createVouchergroup(requestParameters: VouchergroupsApiCreateVouchergroupRequest, options?: RawAxiosRequestConfig): AxiosPromise<VoucherGroupResponse> {
-            return localVarFp.createVouchergroup(requestParameters.voucherGroupRequest, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Returns all existing voucher groups
-         * @param {VouchergroupsApiGetAllVouchergroupsRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getAllVouchergroups(requestParameters: VouchergroupsApiGetAllVouchergroupsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedVoucherGroupResponse> {
-            return localVarFp.getAllVouchergroups(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Returns the requested voucher group
-         * @param {VouchergroupsApiGetVouchergroupIdRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getVouchergroupId(requestParameters: VouchergroupsApiGetVouchergroupIdRequest, options?: RawAxiosRequestConfig): AxiosPromise<VoucherGroupResponse> {
-            return localVarFp.getVouchergroupId(requestParameters.id, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Updates the requested voucher group
-         * @param {VouchergroupsApiUpdateVoucherGroupRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        updateVoucherGroup(requestParameters: VouchergroupsApiUpdateVoucherGroupRequest, options?: RawAxiosRequestConfig): AxiosPromise<VoucherGroupResponse> {
-            return localVarFp.updateVoucherGroup(requestParameters.id, requestParameters.voucherGroupRequest, options).then((request) => request(axios, basePath));
-        },
-    };
-};
-
-/**
- * Request parameters for createVouchergroup operation in VouchergroupsApi.
- * @export
- * @interface VouchergroupsApiCreateVouchergroupRequest
- */
-export interface VouchergroupsApiCreateVouchergroupRequest {
-    /**
-     * The voucher group which should be created
-     * @type {VoucherGroupRequest}
-     * @memberof VouchergroupsApiCreateVouchergroup
-     */
-    readonly voucherGroupRequest: VoucherGroupRequest
-}
-
-/**
- * Request parameters for getAllVouchergroups operation in VouchergroupsApi.
- * @export
- * @interface VouchergroupsApiGetAllVouchergroupsRequest
- */
-export interface VouchergroupsApiGetAllVouchergroupsRequest {
-    /**
-     * How many voucher groups the endpoint should return
-     * @type {number}
-     * @memberof VouchergroupsApiGetAllVouchergroups
-     */
-    readonly take?: number
-
-    /**
-     * How many voucher groups should be skipped (for pagination)
-     * @type {number}
-     * @memberof VouchergroupsApiGetAllVouchergroups
-     */
-    readonly skip?: number
-}
-
-/**
- * Request parameters for getVouchergroupId operation in VouchergroupsApi.
- * @export
- * @interface VouchergroupsApiGetVouchergroupIdRequest
- */
-export interface VouchergroupsApiGetVouchergroupIdRequest {
-    /**
-     * The id of the voucher group which should be returned
-     * @type {number}
-     * @memberof VouchergroupsApiGetVouchergroupId
-     */
-    readonly id: number
-}
-
-/**
- * Request parameters for updateVoucherGroup operation in VouchergroupsApi.
- * @export
- * @interface VouchergroupsApiUpdateVoucherGroupRequest
- */
-export interface VouchergroupsApiUpdateVoucherGroupRequest {
-    /**
-     * The id of the voucher group which should be updated
-     * @type {number}
-     * @memberof VouchergroupsApiUpdateVoucherGroup
-     */
-    readonly id: number
-
-    /**
-     * The updated voucher group
-     * @type {VoucherGroupRequest}
-     * @memberof VouchergroupsApiUpdateVoucherGroup
-     */
-    readonly voucherGroupRequest: VoucherGroupRequest
-}
-
-/**
- * VouchergroupsApi - object-oriented interface
- * @export
- * @class VouchergroupsApi
- * @extends {BaseAPI}
- */
-export class VouchergroupsApi extends BaseAPI {
-    /**
-     * 
-     * @summary Creates a new voucher group
-     * @param {VouchergroupsApiCreateVouchergroupRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof VouchergroupsApi
-     */
-    public createVouchergroup(requestParameters: VouchergroupsApiCreateVouchergroupRequest, options?: RawAxiosRequestConfig) {
-        return VouchergroupsApiFp(this.configuration).createVouchergroup(requestParameters.voucherGroupRequest, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Returns all existing voucher groups
-     * @param {VouchergroupsApiGetAllVouchergroupsRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof VouchergroupsApi
-     */
-    public getAllVouchergroups(requestParameters: VouchergroupsApiGetAllVouchergroupsRequest = {}, options?: RawAxiosRequestConfig) {
-        return VouchergroupsApiFp(this.configuration).getAllVouchergroups(requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Returns the requested voucher group
-     * @param {VouchergroupsApiGetVouchergroupIdRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof VouchergroupsApi
-     */
-    public getVouchergroupId(requestParameters: VouchergroupsApiGetVouchergroupIdRequest, options?: RawAxiosRequestConfig) {
-        return VouchergroupsApiFp(this.configuration).getVouchergroupId(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Updates the requested voucher group
-     * @param {VouchergroupsApiUpdateVoucherGroupRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof VouchergroupsApi
-     */
-    public updateVoucherGroup(requestParameters: VouchergroupsApiUpdateVoucherGroupRequest, options?: RawAxiosRequestConfig) {
-        return VouchergroupsApiFp(this.configuration).updateVoucherGroup(requestParameters.id, requestParameters.voucherGroupRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
