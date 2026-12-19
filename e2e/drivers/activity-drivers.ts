@@ -89,7 +89,6 @@ export class ActivityDriver extends WalletSessionDriver {
       'Lena',
       '--last-name',
       'Ledger',
-      '--test-login',
     ]);
     return { id: result.user.id, email, password: result.credentials.password };
   }
@@ -102,9 +101,8 @@ export class ActivityDriver extends WalletSessionDriver {
     return runScenario<{ ok: true }>(['ledger-delete', '--transaction', String(idOf(key))]);
   }
 
-  async signIn(user: { email: string; password: string }) {
-    await this.open('/login');
-    expect((await this.loginLocally(user.email, user.password)).ok()).toBeTruthy();
+  async signIn(user: { id: number; email: string; password: string }) {
+    await this.signInMock(user.id);
     await expect(this.tab.getByTestId('balance')).toBeVisible();
   }
 

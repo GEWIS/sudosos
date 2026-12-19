@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { backendUrl, body, deliver, ledger } from '../../drivers/balance-driver';
 import { getWithToken } from '../../drivers/session-drivers';
 import {
-  loginLocalViaApi,
+  loginMockViaApi,
   runScenario,
   scenario,
   type ArrangedUserResult,
@@ -27,11 +27,10 @@ test('own deposit and individual activity grants do not authorize wallet operati
       type,
       '--email',
       email,
-      '--test-login',
       ...(grant ? ['--test-grant', grant] : []),
       ...(type === 'MEMBER' ? ['--inactive'] : []),
     ]);
-    const { token, user } = await loginLocalViaApi(email, arranged.credentials.password);
+    const { token, user } = await loginMockViaApi(arranged.user.id);
     const path = `/users/${user.id}`;
     expect(await getWithToken(`${path}/financialmutations?take=5&skip=0`, token)).toBe(
       grant ? 403 : 200,

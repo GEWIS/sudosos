@@ -95,6 +95,7 @@ import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import Wrapped from '../../../src/entity/wrapped';
+import WrappedService from '../../../src/service/wrapped-service';
 import WrappedOrganMember from '../../../src/entity/wrapped/wrapped-organ-member';
 import Redis from 'ioredis';
 import Mailer from '../../../src/mailer';
@@ -447,6 +448,18 @@ describe('UserController', (): void => {
       const deletedUsers = res.body.records as UserResponse[];
       expect(deletedUsers.some((u) => u.id === ctx.deletedUser.id)).to.be.true;
       expect(deletedUsers.every((u) => u.deleted === true)).to.be.true;
+    });
+    it('should document deleted, organ, assignedRoleIds, and valid UserType values in Swagger', async () => {
+      const spec = await Swagger.importSpecification();
+      const params = (spec as any).paths['/users'].get.parameters as Array<{
+        name: string;
+        schema?: { enum?: string[] };
+      }>;
+      const names = params.map((p) => p.name);
+      expect(names).to.include.members(['deleted', 'organ', 'assignedRoleIds', 'type']);
+      const typeParam = params.find((p) => p.name === 'type');
+      expect(typeParam?.schema?.enum).to.include(UserType.INTEGRATION);
+      expect(typeParam?.schema?.enum).to.not.include('AUTOMATIC_INVOICE');
     });
   });
 
@@ -887,6 +900,51 @@ describe('UserController', (): void => {
         .send(userObj);
       expect(res.status).to.equal(400);
     });
+
+    it('should give HTTP 409 when creating a local user with an email already used by another local account', async () => {
+      const email = 'duplicate-local@gewis.nl';
+      const firstRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
+      expect(firstRes.status).to.equal(201);
+
+      const secondRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_ADMIN, email });
+      expect(secondRes.status).to.equal(409);
+
+      const caseConflictRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email: 'Duplicate-Local@GEWIS.nl' });
+      expect(caseConflictRes.status).to.equal(409);
+
+      const memberRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.MEMBER, email });
+      expect(memberRes.status).to.equal(201);
+    });
+
+    it('should allow creating a local user with an email only used by a soft-deleted local account', async () => {
+      const email = 'deleted-local-reuse@gewis.nl';
+      await User.save({
+        firstName: 'DeletedLocal',
+        email,
+        type: UserType.LOCAL_USER,
+        deleted: true,
+        active: false,
+        tosRequired: true,
+      } as User);
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
+      expect(res.status).to.equal(201);
+    });
   });
 
   describe('PATCH /users/:id', () => {
@@ -1029,6 +1087,39 @@ describe('UserController', (): void => {
         .send({ active: undefined });
       expect(res.status).to.equal(400);
     });
+    it('should give HTTP 409 when updating a local user email to one already in use by another local user', async () => {
+      const first = await User.save({
+        firstName: 'LocalOne',
+        email: 'local-one@gewis.nl',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const second = await User.save({
+        firstName: 'LocalTwo',
+        email: 'local-two@gewis.nl',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const conflict = await request(ctx.app)
+        .patch(`/users/${second.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email });
+      expect(conflict.status).to.equal(409);
+
+      const caseConflict = await request(ctx.app)
+        .patch(`/users/${second.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email.toUpperCase() });
+      expect(caseConflict.status).to.equal(409);
+
+      const unchanged = await request(ctx.app)
+        .patch(`/users/${first.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email.toUpperCase() });
+      expect(unchanged.status).to.equal(200);
+    });
     it('should return 403 when user tries to update own firstName (only admins can)', async () => {
       const res = await request(ctx.app)
         .patch(`/users/${ctx.users[0].id}`)
@@ -1049,6 +1140,29 @@ describe('UserController', (): void => {
       const spec = await Swagger.importSpecification();
       expect(user.extensiveDataProcessing).to.deep.equal(!processing);
       verifyUserResponse(spec, user);
+    });
+    it('should expose productSelfService on GET and PATCH /users/:id for organ accounts', async () => {
+      const initial = ctx.organ.productSelfService;
+      try {
+        const patchRes = await request(ctx.app)
+          .patch(`/users/${ctx.organ.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ productSelfService: !initial });
+        expect(patchRes.status).to.equal(200);
+        expect(patchRes.body.productSelfService).to.equal(!initial);
+        const spec = await Swagger.importSpecification();
+        verifyUserResponse(spec, patchRes.body as UserResponse);
+
+        const getRes = await request(ctx.app)
+          .get(`/users/${ctx.organ.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(getRes.status).to.equal(200);
+        expect(getRes.body.productSelfService).to.equal(!initial);
+        verifyUserResponse(spec, getRes.body as UserResponse);
+      } finally {
+        ctx.organ.productSelfService = initial;
+        await ctx.organ.save();
+      }
     });
   });
 
@@ -3058,6 +3172,36 @@ describe('UserController', (): void => {
     await Wrapped.createQueryBuilder().delete().execute();
   };
 
+  describe('PATCH /users/:id when withdrawing consent', () => {
+    it('rolls back consent and Wrapped on cleanup failure, then withdraws both on retry', async () => {
+      const { id } = ctx.users[0];
+      await User.update(id, { extensiveDataProcessing: true });
+      await saveWrapped(id, 2021);
+      const withdraw = () => request(ctx.app)
+        .patch(`/users/${id}`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ extensiveDataProcessing: false });
+
+      const cleanup = WrappedService.prototype.deleteWrappedForUser;
+      const failingCleanup = sinon.stub(WrappedService.prototype, 'deleteWrappedForUser')
+        .callsFake(async function (this: WrappedService, userId: number) {
+          await cleanup.call(this, userId);
+          throw new Error('Simulated cleanup failure');
+        });
+      try {
+        expect((await withdraw()).status).to.equal(500);
+        expect((await User.findOneByOrFail({ id })).extensiveDataProcessing).to.be.true;
+        expect(await Wrapped.countBy({ userId: id, year: 2021 })).to.equal(1);
+      } finally {
+        failingCleanup.restore();
+      }
+
+      expect((await withdraw()).status).to.equal(200);
+      expect((await User.findOneByOrFail({ id })).extensiveDataProcessing).to.be.false;
+      expect(await Wrapped.countBy({ userId: id, year: 2021 })).to.equal(0);
+    });
+  });
+
   describe('GET /users/:id/wrapped', () => {
     beforeEach(deleteWrapped);
 
@@ -3781,6 +3925,29 @@ describe('UserController', (): void => {
 
       expect(res.status).to.equal(400);
       expect(res.body).to.equal('Cannot change to MEMBER since no memberId is associated to this user.');
+    });
+
+    it('should return HTTP 409 when converting a member to LOCAL_USER if email is already used by a local account', async () => {
+      await User.save({
+        firstName: 'ExistingLocal',
+        email: 'convert-conflict@gewis.nl',
+        type: UserType.LOCAL_ADMIN,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const member = await User.save({
+        firstName: 'ConvertMember',
+        email: 'Convert-Conflict@GEWIS.nl',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User);
+
+      const res = await request(ctx.app)
+        .patch(`/users/${member.id}/usertype`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userType: UserType.LOCAL_USER });
+      expect(res.status).to.equal(409);
     });
   });
 

@@ -2505,6 +2505,10 @@ export type UserResponse = BaseUserResponse & {
      * ISO date at which the account expires (null for accounts without expiry)
      */
     expiryDate?: string | null;
+    /**
+     * Whether organ members can manage this organ's products and containers
+     */
+    productSelfService?: boolean;
 };
 
 export type InvoiceUserResponse = {
@@ -3107,6 +3111,10 @@ export type ResetLocalWithTokenData = {
 };
 
 export type ResetLocalWithTokenErrors = {
+    /**
+     * Validation error.
+     */
+    400: string;
     /**
      * Authentication error.
      */
@@ -8438,13 +8446,25 @@ export type GetAllUsersData = {
          */
         ofAge?: boolean;
         /**
+         * Filter based on whether the user is soft-deleted (defaults to false)
+         */
+        deleted?: boolean;
+        /**
          * Filter based on user ID
          */
         id?: number;
         /**
+         * Filter based on organ membership ID
+         */
+        organ?: number;
+        /**
+         * Filter based on assigned role IDs
+         */
+        assignedRoleIds?: Array<number>;
+        /**
          * Filter based on user type.
          */
-        type?: 'MEMBER' | 'ORGAN' | 'VOUCHER' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'AUTOMATIC_INVOICE';
+        type?: 'MEMBER' | 'ORGAN' | 'VOUCHER' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION';
     };
     url: '/users';
 };
@@ -8473,6 +8493,10 @@ export type CreateUserErrors = {
      * Bad request
      */
     400: string;
+    /**
+     * Email already in use by another local account
+     */
+    409: string;
 };
 
 export type CreateUserError = CreateUserErrors[keyof CreateUserErrors];
@@ -8861,6 +8885,10 @@ export type UpdateUserErrors = {
      * Bad request
      */
     400: string;
+    /**
+     * Email already in use by another local account
+     */
+    409: string;
 };
 
 export type UpdateUserError = UpdateUserErrors[keyof UpdateUserErrors];

@@ -145,6 +145,7 @@ export function asUserResponse(
     gewisId: user.memberUser?.memberId, // Deprecated: kept for backward compatibility
     pos: user.pointOfSale ? PointOfSaleService.toBaseInfoResponse(user.pointOfSale) : undefined,
     expiryDate: user.expiryDate ? user.expiryDate.toISOString() : null,
+    productSelfService: user.productSelfService,
   };
 }
 
@@ -367,6 +368,26 @@ export default class UserService {
   }
 
   /**
+   * Returns whether another non-deleted local account already uses the given email
+   * (compared case-insensitively).
+   * @param email - Email address to check
+   * @param excludeUserId - Optional user ID to ignore (for self-updates)
+   */
+  public static async isLocalEmailTaken(email: string, excludeUserId?: number): Promise<boolean> {
+    const normalized = email?.trim().toLowerCase();
+    if (!normalized) return false;
+    const qb = User.createQueryBuilder('user')
+      .select('user.id')
+      .where('LOWER(user.email) = :email', { email: normalized })
+      .andWhere('user.deleted = :deleted', { deleted: false })
+      .andWhere('user.type IN (:...types)', { types: LocalUserTypes });
+    if (excludeUserId !== undefined) {
+      qb.andWhere('user.id != :excludeUserId', { excludeUserId });
+    }
+    return (await qb.getOne()) !== null;
+  }
+
+  /**
    * Function for creating a user
    * @param createUserRequest - The user to create
    * @returns The created user
@@ -441,21 +462,31 @@ export default class UserService {
   }
 
   /**
-   * Updates the user object with the new properties. A user that withdraws their consent for
-   * extensive data processing loses their Wrapped.
-   * @param userId - ID of the user to update.
-   * @param updateUserRequest - The update object.
+   * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal.
    */
+  public static async patchUser(
+    userId: number, changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent'>>,
+  ): Promise<void> {
+    if (changes.extensiveDataProcessing === false) {
+      await AppDataSource.transaction(async (manager) => {
+        await manager.update(User, userId, changes);
+        await new WrappedService(manager).deleteWrappedForUser(userId);
+      });
+    } else {
+      await User.update(userId, changes);
+    }
+  }
+
   public static async updateUser(userId: number, updateUserRequest: UpdateUserRequest):
   Promise<User | undefined> {
     const options = this.getOptions({ id: userId, allowDeleted: true });
     const user = await User.findOne(options);
     if (!user) return undefined;
-    const withdrawsConsent = user.extensiveDataProcessing && updateUserRequest.extensiveDataProcessing === false;
-    Object.assign(user, updateUserRequest);
-    await user.save();
-    if (withdrawsConsent) await new WrappedService().deleteWrappedForUser(user.id);
-    return user;
+    const { expiryDate, ...fields } = updateUserRequest;
+    await this.patchUser(userId, {
+      ...fields, expiryDate: typeof expiryDate === 'string' ? new Date(expiryDate) : expiryDate,
+    });
+    return (await User.findOne(options)) ?? undefined;
   }
 
   /**
@@ -465,31 +496,44 @@ export default class UserService {
    * @returns The result of processing the request
    */
   public static async acceptToS(userId: number, params: AcceptTosRequest): Promise<AcceptTosResult> {
-    const user = await User.findOne(this.getOptions({ id: userId }));
-    if (!user) return AcceptTosResult.USER_NOT_FOUND;
-
     const currentVersion = await TermsOfServiceService.getCurrentVersion();
     if (params.version !== currentVersion) return AcceptTosResult.NOT_CURRENT_VERSION;
 
-    const existing = await TermsOfServiceAcceptance.findOne({
-      where: { userId, versionNumber: params.version },
-    });
-    if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
+    class AlreadyAcceptedError extends Error {}
 
     try {
-      await TermsOfServiceAcceptance.save({
-        userId,
-        versionNumber: params.version,
-      } as TermsOfServiceAcceptance);
+      return await AppDataSource.transaction(async (manager) => {
+        const user = await manager.findOne(User, this.getOptions({ id: userId }));
+        if (!user) return AcceptTosResult.USER_NOT_FOUND;
+
+        const existing = await manager.findOne(TermsOfServiceAcceptance, {
+          where: { userId, versionNumber: params.version },
+        });
+        if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
+
+        try {
+          await manager.save(TermsOfServiceAcceptance, {
+            userId,
+            versionNumber: params.version,
+          } as TermsOfServiceAcceptance);
+        } catch (error) {
+          if (error instanceof QueryFailedError) throw new AlreadyAcceptedError();
+          throw error;
+        }
+
+        const withdrawsConsent = user.extensiveDataProcessing && !params.extensiveDataProcessing;
+        await manager.update(User, userId, {
+          extensiveDataProcessing: params.extensiveDataProcessing,
+        });
+        if (withdrawsConsent) {
+          await new WrappedService(manager).deleteWrappedForUser(userId);
+        }
+        return AcceptTosResult.SUCCESS;
+      });
     } catch (error) {
-      if (error instanceof QueryFailedError) return AcceptTosResult.ALREADY_ACCEPTED;
+      if (error instanceof AlreadyAcceptedError) return AcceptTosResult.ALREADY_ACCEPTED;
       throw error;
     }
-    const withdrawsConsent = user.extensiveDataProcessing && !params.extensiveDataProcessing;
-    user.extensiveDataProcessing = params.extensiveDataProcessing;
-    await user.save();
-    if (withdrawsConsent) await new WrappedService().deleteWrappedForUser(user.id);
-    return AcceptTosResult.SUCCESS;
   }
 
   /**

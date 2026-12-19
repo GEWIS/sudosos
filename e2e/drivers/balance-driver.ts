@@ -92,8 +92,12 @@ export class BalanceDriver extends WalletSessionDriver {
       String(balance),
       ...options,
     ]);
-    await this.open('/login');
-    expect((await this.loginLocally(email, result.credentials.password)).ok()).toBeTruthy();
+    if (type === 'LOCAL_USER' || type === 'LOCAL_ADMIN') {
+      await this.open('/login');
+      expect((await this.loginLocally(email, result.credentials.password)).ok()).toBeTruthy();
+    } else {
+      await this.signInMock(result.user.id);
+    }
     await this.balance(balance);
     return result.user.id;
   }

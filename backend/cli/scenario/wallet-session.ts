@@ -78,13 +78,18 @@ export function register(program: Command): void {
       const result = await withBackend(async (connection) => {
         const { manager } = connection;
         const user = await findUserByEmail(manager, opts.email);
-        const row = user
-          ? await manager.findOne(ResetToken, { where: { user: { id: user.id } } })
-          : null;
+        const rows = user
+          ? await manager.find(ResetToken, {
+            where: { userId: user.id },
+            order: { createdAt: 'DESC', id: 'DESC' },
+          })
+          : [];
+        const newest = rows[0] ?? null;
         return {
           ok: true,
           userExists: user !== null,
-          resetToken: row ? { hash: row.hash, expires: row.expires.toISOString() } : null,
+          resetToken: newest ? { hash: newest.hash, expires: newest.expires.toISOString() } : null,
+          resetTokens: rows.map((row) => ({ hash: row.hash, expires: row.expires.toISOString() })),
         };
       });
       emitJson(result);
