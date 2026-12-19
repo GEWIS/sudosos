@@ -21,9 +21,11 @@ export function AuthenticatedLayout() {
         }
         utilities={<WalletMenu user={user} />}
       />
+      {maintenance.active && !maintenance.blocksSession ? (
+        <MaintenanceNotice className="sticky top-14 z-30" layout="banner" />
+      ) : null}
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-12">
-        {maintenance.active ? <MaintenanceNotice /> : null}
-        {maintenance.blocksSession ? null : <Outlet />}
+        {maintenance.blocksSession ? <MaintenanceNotice /> : <Outlet />}
       </main>
       <WalletFooter />
     </div>

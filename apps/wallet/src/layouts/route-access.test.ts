@@ -61,6 +61,8 @@ describe('session route trees', () => {
 describe('next', () => {
   it('keeps same-origin paths with their query', () => {
     expect(readNextParam('?next=%2Fauth%2Fqr%2Fconfirm%3FsessionId%3Dx')).toBe('/auth/qr/confirm?sessionId=x');
+    expect(safeNext('/backoffice')).toBe('/backoffice');
+    expect(safeNext('/backoffice/?ref=1')).toBe('/backoffice/?ref=1');
   });
 
   it('rejects external targets, control chars and loops into the sign-in flow', () => {
@@ -70,6 +72,11 @@ describe('next', () => {
     expect(safeNext('/tos')).toBe('/');
     expect(safeNext('/login/')).toBe('/');
     expect(safeNext('/auth/gewisweb/callback')).toBe('/');
+    expect(safeNext('/backoffice/login')).toBe('/');
+    expect(safeNext('/backoffice/login/')).toBe('/');
+    expect(safeNext('/backoffice/login?next=%2Fbackoffice')).toBe('/');
+    expect(safeNext('/backoffice/tos')).toBe('/');
+    expect(safeNext('/backoffice/tos?next=%2Fbackoffice')).toBe('/');
     expect(safeNext('/\\evil.example')).toBe('/');
     expect(safeNext('/\t/evil.example')).toBe('/');
     expect(safeNext('/\n/evil.example')).toBe('/');

@@ -5,6 +5,7 @@ import { purchaseReportRecipient } from './src/components/activity/purchase-repo
 
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:3000';
 const staticTarget = process.env.VITE_STATIC_TARGET ?? apiTarget;
+const backofficeTarget = process.env.VITE_BACKOFFICE_TARGET ?? 'http://127.0.0.1:5275';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), [
@@ -17,6 +18,23 @@ export default defineConfig(({ mode }) => {
   const email = purchaseReportRecipient(configuredEmail);
   const secretaryEmail = purchaseReportRecipient(env.VITE_APP_SECRETARY_EMAIL);
   const privacyEmail = purchaseReportRecipient(env.VITE_APP_PRIVACY_EMAIL);
+  const proxy = {
+    '/api': {
+      target: apiTarget,
+      changeOrigin: true,
+      rewrite: (path: string) => path.replace(/^\/api/, ''),
+    },
+    '/static': {
+      target: staticTarget,
+      changeOrigin: true,
+    },
+    '^/backoffice(?:/|\\?|$)': {
+      target: backofficeTarget,
+      changeOrigin: true,
+      ws: true,
+      rewrite: (path: string) => path.replace(/^\/backoffice(?=$|\?)/, '/backoffice/'),
+    },
+  };
 
   return {
     plugins: [react(), tailwindcss()],
@@ -28,17 +46,10 @@ export default defineConfig(({ mode }) => {
     server: {
       host: true,
       port: 5273,
-      proxy: {
-        '/api': {
-          target: apiTarget,
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api/, ''),
-        },
-        '/static': {
-          target: staticTarget,
-          changeOrigin: true,
-        },
-      },
+      proxy,
+    },
+    preview: {
+      proxy,
     },
   };
 });

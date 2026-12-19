@@ -7,6 +7,8 @@ const SESSION_ENTRY_PATHS: ReadonlySet<string> = new Set([
   '/login',
   '/tos',
   '/auth/gewisweb/callback',
+  '/backoffice/login',
+  '/backoffice/tos',
 ]);
 
 const OTHER_APP_PATHS = ['/backoffice'];

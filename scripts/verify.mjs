@@ -138,7 +138,9 @@ async function main() {
   const backendUrl = `${backendOrigin}/v1`;
   const walletUrl = `http://127.0.0.1:${walletPort}`;
   const posUrl = `http://127.0.0.1:${posPort}`;
-  const backofficeUrl = `http://127.0.0.1:${backofficePort}/backoffice/`;
+  const backofficeOrigin = `http://127.0.0.1:${backofficePort}`;
+  const backofficeDirectUrl = `${backofficeOrigin}/backoffice/`;
+  const backofficeUrl = `${walletUrl}/backoffice/`;
 
   const backendEnv = {
     ...process.env,
@@ -223,14 +225,31 @@ async function main() {
         const link = path.join(backendDir, 'out', 'verify', 'static');
         if (!fs.existsSync(link)) fs.symlinkSync(path.join('..', '..', 'static'), link);
       }),
-      ...apps.map(({ name, dir, outDir }) =>
-        execFileAsync(path.join(dir, 'node_modules', '.bin', 'vite'), ['build', '--outDir', outDir, '--logLevel', 'error'], {
-          cwd: dir,
-          env: name === 'wallet'
-            ? { ...process.env, VITE_WALLET_TRIAL: 'true', FINANCIAL_RESPONSIBLE: '', VITE_APP_TREASURER_EMAIL: 'treasurer+wallet@example.test', VITE_APP_SECRETARY_EMAIL: 'secretary+wallet@example.test', VITE_APP_PRIVACY_EMAIL: 'privacy+wallet@example.test' }
-            : process.env,
-        }),
-      ),
+      ...apps.map(({ name, dir, outDir }) => {
+        const buildEnv =
+          name === 'wallet'
+            ? {
+                ...process.env,
+                VITE_WALLET_TRIAL: 'true',
+                FINANCIAL_RESPONSIBLE: '',
+                VITE_APP_TREASURER_EMAIL: 'treasurer+wallet@example.test',
+                VITE_APP_SECRETARY_EMAIL: 'secretary+wallet@example.test',
+                VITE_APP_PRIVACY_EMAIL: 'privacy+wallet@example.test',
+              }
+            : name === 'backoffice'
+              ? {
+                  ...process.env,
+                  VITE_WALLET_TRIAL: 'true',
+                  FINANCIAL_RESPONSIBLE: '',
+                  VITE_APP_TREASURER_EMAIL: 'treasurer+wallet@example.test',
+                }
+              : process.env;
+        return execFileAsync(
+          path.join(dir, 'node_modules', '.bin', 'vite'),
+          ['build', '--outDir', outDir, '--logLevel', 'error'],
+          { cwd: dir, env: buildEnv },
+        );
+      }),
     ]);
     const failedBuild = builds.find((build) => build.status === 'rejected');
     if (failedBuild) throw failedBuild.reason;
@@ -271,6 +290,7 @@ async function main() {
           ...process.env,
           VITE_API_TARGET: backendOrigin,
           VITE_STATIC_TARGET: staticFileServer.url,
+          ...(name === 'wallet' ? { VITE_BACKOFFICE_TARGET: backofficeOrigin } : {}),
         },
       });
     }
@@ -279,7 +299,8 @@ async function main() {
       waitForHttp(`${backendUrl}/ping`, 'backend'),
       waitForHttp(walletUrl, 'wallet'),
       waitForHttp(posUrl, 'pos'),
-      waitForHttp(backofficeUrl, 'backoffice'),
+      waitForHttp(backofficeDirectUrl, 'backoffice'),
+      waitForHttp(backofficeUrl, 'backoffice (proxied via wallet)'),
     ]);
 
     process.stdout.write('[verify] running doctor checks (ping, admin login, app readiness)...\n');

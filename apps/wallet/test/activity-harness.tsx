@@ -4,6 +4,8 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { createSudososI18n, collectFeatureLocales, type LocaleTree } from '@sudosos/i18n';
 import { ledgerLocales } from '@sudosos/ledger';
+import walletEn from '../src/locales/en.json';
+import walletNl from '../src/locales/nl.json';
 
 const hooks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -33,11 +35,16 @@ vi.mock('@tanstack/react-router', async (original) => ({
   useNavigate: () => hooks.navigate,
   useRouter: () => ({ history: {} }),
   useLocation: () => '',
-  Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>,
+  Link: ({ to, children }: { to: string; children?: ReactNode }) => (
+    <a data-router-link="true" href={to}>
+      {children}
+    </a>
+  ),
 }));
 
 const i18n = createSudososI18n(
   ledgerLocales,
+  { en: walletEn, nl: walletNl },
   collectFeatureLocales(import.meta.glob<{ default: LocaleTree }>('../src/features/*/locales/*.json', { eager: true })),
 );
 const records = [

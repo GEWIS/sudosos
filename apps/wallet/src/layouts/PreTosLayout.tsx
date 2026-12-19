@@ -22,8 +22,15 @@ export function PreTosLayout() {
         utilities={<WalletMenu showProfile={false} user={user} />}
       />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 p-6">
-        {maintenance.active ? <MaintenanceNotice /> : null}
-        <Outlet />
+        {maintenance.isPending ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            {t('app.loading')}
+          </p>
+        ) : maintenance.active ? (
+          <MaintenanceNotice />
+        ) : (
+          <Outlet />
+        )}
       </main>
       <WalletFooter showTerms={false} />
     </div>

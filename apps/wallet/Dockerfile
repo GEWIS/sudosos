@@ -17,7 +17,7 @@ ARG VITE_APP_SECRETARY_EMAIL
 ARG VITE_APP_PRIVACY_EMAIL
 RUN test -n "$VITE_APP_TREASURER_EMAIL" && test -n "$VITE_APP_SECRETARY_EMAIL" && test -n "$VITE_APP_PRIVACY_EMAIL" && VITE_WALLET_TRIAL=true pnpm --filter @sudosos/wallet exec vite build --base=/wallet-trial-assets/
 
-RUN pnpm --filter @sudosos/backoffice exec vite build --base=/wallet-trial-assets/backoffice/
+RUN VITE_WALLET_TRIAL=true VITE_APP_TREASURER_EMAIL="$VITE_APP_TREASURER_EMAIL" pnpm --filter @sudosos/backoffice exec vite build --base=/wallet-trial-assets/backoffice/
 
 FROM caddy:2-alpine
 COPY apps/wallet/Caddyfile /etc/caddy/Caddyfile
