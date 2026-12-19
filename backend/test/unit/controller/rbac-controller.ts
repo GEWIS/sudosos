@@ -32,7 +32,7 @@ import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
 import DefaultRoles from '../../../src/rbac/default-roles';
 import Role from '../../../src/entity/rbac/role';
-import User, { UserType } from '../../../src/entity/user/user';
+import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TokenHandler from '../../../src/authentication/token-handler';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import PermissionRule from '../../../src/rbac/permission-rule';
@@ -247,6 +247,60 @@ describe('RbacController', async (): Promise<void> => {
 
       expect(res.status).to.equal(404);
       expect(res.body).to.equal('Role not found.');
+    });
+
+    it('should return an HTTP 403 for a Seller role token with only User.get.all', async () => {
+      const tokenHandler = new TokenHandler({
+        algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+      });
+      const sellerToken = await tokenHandler.signToken(
+        { user: ctx.localUser, roles: ['Seller'], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED },
+        'nonce',
+      );
+
+      const res = await request(ctx.app)
+        .get(`/rbac/roles/${ctx.roles[0].id}/users`)
+        .set('Authorization', `Bearer ${sellerToken}`);
+
+      expect(res.status).to.equal(403);
+    });
+
+    it('should allow Roles.get.all and omit user emails without User.get.all.email', async () => {
+      const customRole = await Role.save(Object.assign(new Role(), {
+        name: 'Roles Reader Only',
+        systemDefault: false,
+      }));
+      await Permission.save(Object.assign(new Permission(), {
+        roleId: customRole.id,
+        action: 'get',
+        relation: 'all',
+        entity: 'Roles',
+        attributes: ['*'],
+      }));
+      const assigned = await AssignedRole.save(Object.assign(new AssignedRole(), {
+        userId: ctx.localUser.id,
+        roleId: customRole.id,
+      }));
+      const tokenHandler = new TokenHandler({
+        algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+      });
+      const rolesReaderToken = await tokenHandler.signToken(
+        { user: ctx.localUser, roles: [customRole.name], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED },
+        'nonce-roles-reader',
+      );
+      try {
+        const res = await request(ctx.app)
+          .get(`/rbac/roles/${customRole.id}/users`)
+          .set('Authorization', `Bearer ${rolesReaderToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body.records).to.have.lengthOf(1);
+        expect(res.body.records[0].id).to.equal(ctx.localUser.id);
+        expect(res.body.records[0].email).to.be.undefined;
+      } finally {
+        await AssignedRole.remove(assigned);
+        await Role.remove(customRole);
+      }
     });
   });
 
