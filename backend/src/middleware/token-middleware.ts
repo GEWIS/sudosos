@@ -33,7 +33,11 @@ import { RequestWithRawBody } from '../helpers/raw-body';
 import { setRequestActor } from '../helpers/request-context';
 import User, { UserType } from '../entity/user/user';
 import { applyConfiguredLogLevel } from '../helpers/logging';
-import { ErrorResponse, TokenErrorResponse } from '../controller/response/error-response';
+import {
+  InternalServerErrorResponse,
+  sendError,
+  TokenErrorResponse,
+} from '../controller/response/error-response';
 
 /**
  * The configuration options for the token middleware.
@@ -115,10 +119,7 @@ export default class TokenMiddleware {
     // Check that a token exist in the request headers.
     let tokenString = req.headers.authorization;
     if (!tokenString || !tokenString.startsWith('Bearer ')) {
-      res.status(401).json({
-        code: 'MISSING_TOKEN',
-        message: 'No token in Authorization header.',
-      } satisfies TokenErrorResponse);
+      sendError<TokenErrorResponse>(res, 401, 'MISSING_TOKEN', 'No token in Authorization header.');
       return;
     }
 
@@ -127,10 +128,7 @@ export default class TokenMiddleware {
       tokenString = tokenString.substr('Bearer '.length);
       req.token = await this.options.tokenHandler.verifyToken(tokenString);
     } catch {
-      res.status(403).json({
-        code: 'INVALID_TOKEN',
-        message: 'Invalid token supplied.',
-      } satisfies TokenErrorResponse);
+      sendError<TokenErrorResponse>(res, 403, 'INVALID_TOKEN', 'Invalid token supplied.');
       return;
     }
     let deleted: boolean;
@@ -138,17 +136,11 @@ export default class TokenMiddleware {
       deleted = await this.options.isUserDeleted(req.token.user.id);
     } catch (error) {
       this.logger.error('token.check_deleted.failed', { userId: req.token.user.id }, error);
-      res.status(500).json({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'Internal server error.',
-      } satisfies ErrorResponse);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       return;
     }
     if (deleted) {
-      res.status(403).json({
-        code: 'INVALID_TOKEN',
-        message: 'Invalid token supplied.',
-      } satisfies TokenErrorResponse);
+      sendError<TokenErrorResponse>(res, 403, 'INVALID_TOKEN', 'Invalid token supplied.');
       return;
     }
     setRequestActor(req.token.user.id);
@@ -166,17 +158,11 @@ export default class TokenMiddleware {
           refreshed = await this.options.resolveRefreshPayload(req.token);
         } catch (error) {
           this.logger.error('token.refresh_claims.failed', { userId: req.token.user.id }, error);
-          res.status(500).json({
-            code: 'INTERNAL_SERVER_ERROR',
-            message: 'Internal server error.',
-          } satisfies ErrorResponse);
+          sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
           return;
         }
         if (refreshed === null) {
-          res.status(403).json({
-            code: 'INVALID_TOKEN',
-            message: 'Invalid token supplied.',
-          } satisfies TokenErrorResponse);
+          sendError<TokenErrorResponse>(res, 403, 'INVALID_TOKEN', 'Invalid token supplied.');
           return;
         }
         resolvedPayload = refreshed;

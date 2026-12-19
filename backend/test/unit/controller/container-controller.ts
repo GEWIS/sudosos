@@ -634,7 +634,10 @@ describe('ContainerController', async (): Promise<void> => {
         .send();
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return 404 if container does not exist', async () => {
       const containerId = ctx.containers.length + ctx.deletedContainers.length + 2;

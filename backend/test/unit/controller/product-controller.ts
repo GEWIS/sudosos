@@ -273,8 +273,11 @@ describe('ProductController', async (): Promise<void> => {
       // forbidden code
       expect(res.status).to.equal(403);
 
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
     });
     it('should adhere to pagination', async () => {
@@ -428,7 +431,10 @@ describe('ProductController', async (): Promise<void> => {
       expect(res.status).to.equal(403);
 
       expect(await Product.count()).to.equal(productCount);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return HTTP 400 if VAT group is deleted', async () => {
       const vatGroup = ctx.vatGroups.find((v) => v.deleted === true);
@@ -523,7 +529,10 @@ describe('ProductController', async (): Promise<void> => {
         .get('/products/1')
         .set('Authorization', `Bearer ${ctx.tokenNoRoles}`);
 
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       expect(res.status).to.equal(403);
     });
@@ -624,7 +633,10 @@ describe('ProductController', async (): Promise<void> => {
         .send(ctx.validProductReq);
 
       // check if banner is not returned
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // success code
       expect(res.status).to.equal(403);
@@ -880,7 +892,10 @@ describe('ProductController', async (): Promise<void> => {
         .send();
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return 404 if product does not exist', async () => {
       const productId = ctx.products.length + ctx.deletedProducts.length + 2;
