@@ -21,7 +21,7 @@ import { getValidToken } from '../token';
 export const SELF_NOTIFICATION_TYPE = 'TransactionNotificationSelf';
 export const CHARGED_BY_OTHER_NOTIFICATION_TYPE = 'TransactionNotificationChargedByOther';
 export const EMAIL_CHANNEL = 'EMAIL';
-const NO_CARD_MESSAGE = 'No saved nfc';
+const NO_SAVED_NFC_CODE = 'NO_SAVED_NFC';
 
 export interface EmailPreferences {
   own?: BaseUserNotificationPreferenceResponse;
@@ -59,7 +59,14 @@ export function useEmailPreferences(id: number, { enabled = true }: { enabled?: 
 }
 
 export function isNoCardLinked(error: unknown) {
-  return error instanceof ApiError && error.status === 403 && error.message === NO_CARD_MESSAGE;
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    typeof error.details === 'object' &&
+    error.details !== null &&
+    'code' in error.details &&
+    error.details.code === NO_SAVED_NFC_CODE
+  );
 }
 
 export const changePinOptions = (client: QueryClient, id: number) => ({

@@ -324,7 +324,7 @@ test('S9: A member unlinks a lost card', async ({ profile: p }) => {
 
   const second = await p.unlink();
   expect(second.status()).toBe(403);
-  expect(await second.text()).toContain('No saved nfc');
+  expect(await second.json()).toMatchObject({ code: 'NO_SAVED_NFC' });
   await expect(p.dialog('Unlink card')).toHaveCount(0);
   await expect(p.tillStatus()).toHaveText('No card is linked to your account.');
 

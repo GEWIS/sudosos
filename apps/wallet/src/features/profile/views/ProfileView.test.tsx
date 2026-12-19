@@ -540,7 +540,9 @@ it('S14: keeps both PINs typed when the save fails, and a second try succeeds', 
 it('S9: unlinks a card after confirming, then says no card is linked on a second try', async () => {
   loaded(member);
   api.mockImplementationOnce(async () => respond(204));
-  api.mockImplementationOnce(async () => respond(403, 'No saved nfc'));
+  api.mockImplementationOnce(async () =>
+    respond(403, { code: 'NO_SAVED_NFC', message: 'No saved NFC.' }),
+  );
   render();
   act(() => buttonIn(host, 'Unlink card')?.click());
   expect(dialog()?.textContent).toContain(
