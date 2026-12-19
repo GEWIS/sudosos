@@ -165,8 +165,9 @@ export default class StripeService extends WithManager {
 
   /**
    * Total amount, in cents, of the user's deposits that still hold room under the balance cap.
-   * A deposit holds room until it is credited, failed or cancelled. A processing deposit holds
-   * it at any age; any other one only for {@link DEPOSIT_RESERVATION_WINDOW_MS} after creation.
+   * A deposit holds room until it is credited or cancelled. A failed attempt does not end it:
+   * Stripe lets the payer retry the same intent. A processing deposit without a failure holds
+   * room at any age; any other one only for {@link DEPOSIT_RESERVATION_WINDOW_MS} after creation.
    * @param userId The recipient of the deposits.
    * @param now The current time.
    */
@@ -178,8 +179,9 @@ export default class StripeService extends WithManager {
     const since = now.getTime() - DEPOSIT_RESERVATION_WINDOW_MS;
     return deposits.filter((d) => {
       const states = new Set(d.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state));
-      if (states.has(StripePaymentIntentState.FAILED) || states.has(StripePaymentIntentState.CANCELLED)) return false;
-      if (states.has(StripePaymentIntentState.PROCESSING) && !states.has(StripePaymentIntentState.SUCCEEDED)) return true;
+      if (states.has(StripePaymentIntentState.CANCELLED)) return false;
+      if (states.has(StripePaymentIntentState.PROCESSING) && !states.has(StripePaymentIntentState.SUCCEEDED)
+        && !states.has(StripePaymentIntentState.FAILED)) return true;
       return d.createdAt.getTime() >= since;
     }).reduce((sum, d) => sum + d.stripePaymentIntent.amount.getAmount(), 0);
   }
@@ -324,23 +326,26 @@ export default class StripeService extends WithManager {
       id, amount: amount.toObject(), status: 'PENDING', transferId: null,
     };
 
-    // Events are unordered. Conflicting terminal states cannot confirm an outcome.
+    // Events are unordered. Success and cancellation are final and exclude each other, so both
+    // together cannot confirm an outcome. A failure only ends one attempt: the same intent can
+    // still succeed or be cancelled, and that outcome wins.
     const states = new Set(paymentIntentStatuses.map((event) => event.state));
-    const terminal = [...states].filter((state) => state !== StripePaymentIntentState.CREATED
-      && state !== StripePaymentIntentState.PROCESSING);
-    if (terminal.length > 1) return receipt;
+    const succeeded = states.has(StripePaymentIntentState.SUCCEEDED);
+    const cancelled = states.has(StripePaymentIntentState.CANCELLED);
+    if (succeeded && cancelled) return receipt;
 
     if (transfer) {
-      if (terminal[0] === StripePaymentIntentState.SUCCEEDED && transfer.fromId === null
+      if (succeeded && transfer.fromId === null
         && transfer.toId === deposit.to.id && amount.getAmount() > 0 && amount.equalsTo(transfer.amountInclVat)) {
         return { ...receipt, status: 'POSTED', transferId: transfer.id };
       }
       return receipt;
     }
 
-    if (terminal[0] === StripePaymentIntentState.FAILED) receipt.status = 'FAILED';
-    else if (terminal[0] === StripePaymentIntentState.CANCELLED) receipt.status = 'CANCELLED';
-    else if (!terminal.length && states.has(StripePaymentIntentState.PROCESSING)) receipt.status = 'PROCESSING';
+    if (succeeded) return receipt;
+    if (cancelled) receipt.status = 'CANCELLED';
+    else if (states.has(StripePaymentIntentState.FAILED)) receipt.status = 'FAILED';
+    else if (states.has(StripePaymentIntentState.PROCESSING)) receipt.status = 'PROCESSING';
     return receipt;
   }
 
@@ -387,10 +392,7 @@ export default class StripeService extends WithManager {
     return { stripePaymentIntent, clientSecret: paymentIntent.client_secret };
   }
 
-  private async requestPaymentIntent(
-    user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
-    idempotencyKey?: string,
-  ) {
+  private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>) {
     const config = Config.get();
 
     let paymentIntent: Stripe.Response<Stripe.PaymentIntent>;
@@ -405,7 +407,7 @@ export default class StripeService extends WithManager {
           'service': config.app.name,
           'userId': user.id,
         },
-      }, idempotencyKey === undefined ? undefined : { idempotencyKey });
+      });
       if (!paymentIntent.client_secret?.trim()) {
         throw new Error('Stripe did not return a usable client secret.');
       }
@@ -445,11 +447,10 @@ export default class StripeService extends WithManager {
   public async createStripeDeposit(
     user: User, amount: Dinero, metadata?: Record<string, any>, idempotencyKey?: string,
   ): Promise<{ deposit: StripeDeposit, clientSecret: string }> {
-    // Scope Stripe's own key to the user, so a retry after a failed commit gets the same intent.
-    const stripeKey = idempotencyKey === undefined ? undefined
-      : `sudosos-deposit-${createHash('sha256').update(`${user.id}:${idempotencyKey}`).digest('hex')}`;
+    // The key is not passed on to Stripe, which replays a saved 500 for the same key for a day.
+    // An intent whose deposit fails to save is never shown to the client, so it cannot be paid.
     const storedKey = idempotencyKey === undefined ? null : StripeService.hashIdempotencyKey(idempotencyKey);
-    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital', metadata, stripeKey);
+    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital', metadata);
     // Webhooks must only see a committed wallet intent together with its recipient.
     const deposit = await this.manager.transaction(async (manager) => {
       const stripePaymentIntent = await manager.save(StripePaymentIntent, {

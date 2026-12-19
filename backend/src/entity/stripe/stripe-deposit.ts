@@ -38,6 +38,9 @@
  * status without a linked transfer. Redelivery credits the deposit unless an existing transfer
  * references that Stripe intent, in which case the discrepancy is logged for reconciliation.
  *
+ * A `FAILED` status ends one attempt, not the deposit: the payer can retry the same intent, for
+ * example with another card, and a later success is credited as usual.
+ *
  * Deleting the recipient first resolves their open deposits: unpaid intents are cancelled at
  * Stripe, and a processing or paid one blocks the deletion with `DEPOSIT_PENDING`. A payment that
  * still races the deletion is credited and logged as `stripe_deposit.deleted_recipient`.
@@ -45,8 +48,9 @@
  * ### Limits
  * Both come from the Stripe configuration:
  * - The amount must be at least `minTopupAmount`, unless it brings a negative balance exactly to zero.
- * - The balance after the top-up may not exceed `maxBalanceAmount`. Open deposits count as if they
- *   were already credited: processing ones at any age, and others created in the last hour
+ * - The balance after the top-up may not exceed `maxBalanceAmount`. Deposits that are not yet
+ *   credited or cancelled count as if they were credited: processing ones at any age, and others,
+ *   including failed attempts the payer may still retry, for an hour after creation
  *   (`DEPOSIT_RESERVATION_WINDOW_MS`), so an abandoned checkout stops holding room after an hour.
  *
  * ### Concurrency and retries
