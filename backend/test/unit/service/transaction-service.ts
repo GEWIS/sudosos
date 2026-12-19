@@ -1104,7 +1104,9 @@ describe('TransactionService', (): void => {
         req1.createdBy = cashier.id;
         const req2 = await createValidTransactionRequestPOS(buyer2.id, containerOwner, 1, posResponse);
         req2.createdBy = cashier.id;
-        await requestToTransaction([req1, req2]);
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
+        await requestToTransaction([req1, req2], admin);
 
         const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         const ids = users.map((u) => u.id);
@@ -1130,7 +1132,9 @@ describe('TransactionService', (): void => {
 
         const req = await createValidTransactionRequestPOS(buyer.id, containerOwner, 1, posResponse);
         req.createdBy = cashier.id;
-        await requestToTransaction([req]);
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
+        await requestToTransaction([req], admin);
 
         const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         const ids = users.map((u) => u.id);
@@ -1156,7 +1160,9 @@ describe('TransactionService', (): void => {
 
         const req1 = await createValidTransactionRequestPOS(buyer1.id, containerOwner, 1, posResponse);
         req1.createdBy = cashier.id;
-        const { transactions: [{ tId }] } = await requestToTransaction([req1]);
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
+        const { transactions: [{ tId }] } = await requestToTransaction([req1], admin);
 
         // Backdate buyer1's transaction so buyer2 is more recent
         const past = new Date('2020-01-01T00:00:00.000Z');
@@ -1164,7 +1170,7 @@ describe('TransactionService', (): void => {
 
         const req2 = await createValidTransactionRequestPOS(buyer2.id, containerOwner, 1, posResponse);
         req2.createdBy = cashier.id;
-        await requestToTransaction([req2]);
+        await requestToTransaction([req2], admin);
 
         const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         const ids = users.map((u) => u.id);
@@ -1189,10 +1195,12 @@ describe('TransactionService', (): void => {
         const posResponse = await getPOSResponse(authPos);
         const containerOwner = posResponse.containers[0].owner.id;
 
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
         for (const buyer of [b1, b2, b3]) {
           const req = await createValidTransactionRequestPOS(buyer.id, containerOwner, 1, posResponse);
           req.createdBy = cashier.id;
-          await requestToTransaction([req]);
+          await requestToTransaction([req], admin);
         }
 
         const users = await new TransactionService().getRecentlyChargedUsers(cashier.id, 2);
