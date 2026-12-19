@@ -265,6 +265,31 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(400);
     });
 
+    it('should filter by single and array transactionId query params', async () => {
+      const firstId = ctx.transactions[0].id;
+      const twoIds = [ctx.transactions[0].id, ctx.transactions[1].id];
+
+      const singleRes = await request(ctx.app)
+        .get('/transactions')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .query({ transactionId: firstId });
+      expect(singleRes.status).to.equal(200);
+      expect((singleRes.body.records as BaseTransactionResponse[]).map((t) => t.id)).to.deep.equal([firstId]);
+
+      const multiRes = await request(ctx.app)
+        .get('/transactions')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .query({ transactionId: twoIds });
+      expect(multiRes.status).to.equal(200);
+      expect((multiRes.body.records as BaseTransactionResponse[]).map((t) => t.id)).to.deep.equalInAnyOrder(twoIds);
+
+      const badRes = await request(ctx.app)
+        .get('/transactions')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .query({ transactionId: [firstId, 'not-a-number'] });
+      expect(badRes.status).to.equal(400);
+    });
+
     it('should return return correct transactions when createdById param is set', async () => {
       const createdById = 1;
 

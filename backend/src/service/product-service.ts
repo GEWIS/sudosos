@@ -31,7 +31,7 @@ import {
   Raw,
 
 } from 'typeorm';
-import { DineroObject } from 'dinero.js';
+import { Dinero, DineroObject } from 'dinero.js';
 import {
   BaseProductResponse,
   ProductResponse,
@@ -44,7 +44,7 @@ import User from '../entity/user/user';
 import CreateProductParams, { UpdateProductParams } from '../controller/request/product-request';
 import { PaginationParameters } from '../helpers/pagination';
 import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate, asNumber } from '../helpers/validators';
+import { asBoolean, asDinero, asNumber, asString } from '../helpers/validators';
 // eslint-disable-next-line import/no-cycle
 import ContainerService from './container-service';
 import { UpdateContainerParams } from '../controller/request/container-request';
@@ -72,31 +72,22 @@ export interface ProductFilterParameters {
    * Filter based on the product category id.
    */
   categoryId?: number;
-  // /**
-  //  * Filter based on the product category name.
-  //  */
-  // categoryName?: string;
+  /**
+   * Filter based on the product category name.
+   */
+  categoryName?: string;
   /**
    * Filter based on the VAT group id.
    */
   vatGroupId?: number;
   /**
-   * Filter based on created at attribute.
+   * Filter based on a partial match of the product name.
    */
-  createdAt?: Date;
-  /**
-   * Filter based on updated at attribute.
-   */
-  updatedAt?: Date;
-  // /**
-  //  * Filter based on product name.
-  //  * TODO Maybe make this fuzzy? i.e, products like:
-  //  */
-  // productName?: string;
+  productName?: string;
   /**
    * Filter based on product price.
    */
-  priceInclVat?: number;
+  priceInclVat?: Dinero;
   /**
    * Filter based on alcohol percentage.
    */
@@ -115,38 +106,46 @@ export interface ProductFilterParameters {
   priceList?: boolean;
 
   returnContainers?: boolean;
-  
+
   /**
    * Whether to allow deleted products
    */
   allowDeleted?: boolean;
 }
 
-// TODO Add filtering to get products query
 /**
  * Parse product filter parameters from the query string of an HTTP GET request. Throws when
  * `productRevision` is provided without a `productId`, since filtering by revision requires
  * knowing which product's revision history to look in.
  */
-export function parseGetProductFilters(req: RequestWithToken): ProductFilterParameters {
-  if (req.query.productRevision && !req.query.productId) {
+export function parseGetProductFilters(
+  req: RequestWithToken,
+  options: { includeOwnerId?: boolean } = {},
+): ProductFilterParameters {
+  const { includeOwnerId = true } = options;
+
+  if (req.query.productRevision !== undefined && req.query.productId === undefined) {
     throw new Error('Cannot filter on a revision, when there is no id given');
+  }
+
+  const productRevision = asNumber(req.query.productRevision);
+  if (productRevision !== undefined && !Number.isInteger(productRevision)) {
+    throw new TypeError(`Input '${req.query.productRevision}' is not an integer.`);
   }
 
   const filters: ProductFilterParameters = {
     productId: asNumber(req.query.productId),
-    productRevision: asNumber(req.query.productRevision),
-    ownerId: asNumber(req.query.fromId),
+    productRevision,
+    ownerId: includeOwnerId ? asNumber(req.query.ownerId) : undefined,
     categoryId: asNumber(req.query.categoryId),
-    // categoryName: asString(req.query.categoryName),
-    createdAt: asDate(req.query.createdAt),
-    updatedAt: asDate(req.query.updatedAt),
-    // productName: asString(req.query.productName),
-    priceInclVat: asNumber(req.query.priceInclVat),
+    categoryName: asString(req.query.categoryName),
+    vatGroupId: asNumber(req.query.vatGroupId),
+    productName: asString(req.query.productName),
+    priceInclVat: asDinero(req.query.priceInclVat),
     alcoholPercentage: asNumber(req.query.alcoholPercentage),
-    featured: Boolean(req.query.featured),
-    preferred: Boolean(req.query.preferred),
-    priceList: Boolean(req.query.priceList),
+    featured: asBoolean(req.query.featured),
+    preferred: asBoolean(req.query.preferred),
+    priceList: asBoolean(req.query.priceList),
   };
 
   return filters;
@@ -210,8 +209,7 @@ export default class ProductService {
     };
   }
 
-  private static revisionSubQuery(revision?: number): string {
-    if (revision) return `${revision}`;
+  private static revisionSubQuery(): string {
     return Product
       .getRepository()
       .createQueryBuilder('product')
@@ -378,11 +376,9 @@ export default class ProductService {
       categoryId: 'category.id',
       categoryName: 'category.name',
       vatGroupId: 'vat.id',
-      createdAt: 'product.createdAt',
-      updatedAt: 'productrevision.updatedAt',
-      productName: 'productrevision.name',
-      priceInclVat: 'productrevision.priceInclVat',
-      alcoholPercentage: 'productrevision.alcoholpercentage',
+      productName: '%name%',
+      priceInclVat: 'priceInclVat',
+      alcoholPercentage: 'alcoholPercentage',
       featured: 'featured',
       preferred: 'preferred',
       priceList: 'priceList',
@@ -410,14 +406,17 @@ export default class ProductService {
       owner = { id: params.ownerId };
     }
 
-    let revisionFilter: any = {};
-    // Do not filter on revision if we are getting a specific POS
-    revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery(params.productRevision)})`);
+    let revisionFilter: FindOptionsWhere<ProductRevision> = {};
+    if (params.productRevision !== undefined) {
+      revisionFilter.revision = params.productRevision;
+    } else {
+      revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery()})`);
+    }
 
     let productDeleted: any = { deletedAt: IsNull() };
     if (params.allowDeleted === true) productDeleted = {};
-    
-    let where: FindOptionsWhere<ProductRevision> = {
+
+    const where: FindOptionsWhere<ProductRevision> = {
       ...QueryFilter.createFilterWhereClause(filterMapping, params),
       ...revisionFilter,
       product: {
