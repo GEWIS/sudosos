@@ -91,6 +91,28 @@ export class ProfileDriver extends WalletSessionDriver {
     return runScenario<{ ok: true; preferences: PreferenceRow[] }>(['profile-preferences', '--email', email]);
   }
 
+  arrangeOrganMember(email: string, organName: string) {
+    return runScenario<{ ok: true; organ: { id: number; firstName: string } }>([
+      'arrange-organ-member',
+      '--email',
+      email,
+      '--organ-name',
+      organName,
+    ]);
+  }
+
+  setOrganTheme(organName: string, theme: string, tier: 'committee' | 'fraternity' = 'committee') {
+    return runScenario<{ ok: true; organ: { id: number; firstName: string } }>([
+      'profile-organ-theme',
+      '--organ-name',
+      organName,
+      '--theme',
+      theme,
+      '--tier',
+      tier,
+    ]);
+  }
+
   credentials(email: string, { pin, password }: { pin?: string; password?: string } = {}) {
     const args = ['inspect-credentials', '--email', email];
     if (pin !== undefined) args.push('--pin', pin);
@@ -307,6 +329,17 @@ export class ProfileDriver extends WalletSessionDriver {
 
   swatch(name: string) {
     return this.tab.getByRole('radio', { name, exact: true });
+  }
+
+  async saveThemeAction(action: () => Promise<void>): Promise<Response> {
+    const [response] = await Promise.all([
+      this.tab.waitForResponse(
+        (res) => res.request().method() === 'PATCH' && /\/api\/v1\/users\/\d+\/settings$/.test(new URL(res.url()).pathname),
+      ),
+      action(),
+    ]);
+    await expect(this.tab.getByRole('radiogroup', { name: 'Colour theme' })).not.toHaveAttribute('aria-busy');
+    return response;
   }
 
   async settle() {

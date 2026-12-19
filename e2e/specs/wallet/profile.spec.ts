@@ -396,7 +396,7 @@ test('S13: The profile shows placeholders while it loads and does not move', asy
   await expect(p.card('Paying at the till')).not.toContainText(String(MEMBER_NUMBER));
   await expect(p.card('Paying at the till')).toContainText('Type this number and your PIN.');
   await expect(p.settingsRow('Data use')).toBeDisabled();
-  await expect(p.settingsRow('Colour theme')).toBeVisible();
+  await expect(p.settingsRow('Colour theme')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
 
   const boxes = async () =>
@@ -445,37 +445,79 @@ test('S14: A failed save keeps what the member typed', async ({ profile: p, page
   expect((await p.credentials(anna, { pin: '1357' })).pinMatches).toBe(true);
 });
 
-test('S15: A chosen colour theme applies at once and survives a reload', async ({ profile: p, page }) => {
+test('S15: Unlocked organ themes auto-apply by tier, persist via user settings, and sync across Wallet and Backoffice', async ({ profile: p, page }) => {
   const user = await member(p);
+  const plainRequests = p.recordApiRequests();
   await p.signIn(user);
   await p.openProfile();
   await p.loaded();
 
   const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'sudosos-red');
+  await expect(p.settingsRow('Colour theme')).toHaveCount(0);
+  plainRequests.stop();
+  expect(plainRequests.requests.filter((entry) => entry.endsWith('/settings'))).toEqual([]);
+
+  const bac = await p.arrangeOrganMember(anna, 'BAC');
+  await p.setOrganTheme('BAC', 'grolsch-green', 'committee');
+  await p.arrangeOrganMember(anna, 'GEPWNAGE');
+  await p.setOrganTheme('GEPWNAGE', 'gepwnage-yellow', 'fraternity');
+
+  await p.signOut();
+  await p.signIn(user);
+  await expect(html).toHaveAttribute('data-theme', 'gepwnage-yellow');
+
+  await p.openProfile();
+  await p.loaded();
   const changePin = p.card('Paying at the till').getByRole('button', { name: 'Change PIN', exact: true });
   const colour = () => changePin.evaluate((element) => getComputedStyle(element).backgroundColor);
-  const before = await colour();
-  await p.expectSetting('Colour theme', 'SudoSOS red');
+  const yellowColour = await colour();
+
+  await p.expectSetting('Colour theme', 'GEPWNAGE yellow');
   await p.openSetting('Colour theme');
-  await expect(p.swatch('Boom mango')).not.toBeChecked();
+  await expect(page.getByRole('radiogroup', { name: 'Colour theme' }).getByRole('radio')).toHaveCount(3);
+  await expect(p.swatch('GEPWNAGE yellow')).toBeChecked();
+  await expect(p.swatch('Boom mango')).toHaveCount(0);
+  await expect(p.swatch('Beta blue')).toHaveCount(0);
+  await expect(page.getByText('Picked automatically from your organs.')).toBeVisible();
 
-  const recorded = p.recordApiRequests();
-  await p.swatch('Boom mango').click();
-  await expect(p.swatch('Boom mango')).toBeChecked();
-  await expect(html).toHaveAttribute('data-theme', 'boom-mango');
-  await expect.poll(colour).not.toBe(before);
-  await p.expectSetting('Colour theme', 'Boom mango');
-  expect(await page.evaluate(() => localStorage.getItem('sudosos_theme'))).toBe('boom-mango');
-  recorded.stop();
-  expect(recorded.requests).toEqual([]);
+  const organPatch = await p.saveThemeAction(() => p.swatch('Grolsch green').click());
+  expect(organPatch.status()).toBe(200);
+  expect(organPatch.request().postDataJSON()).toEqual({ themeChoice: { mode: 'organ', organId: bac.organ.id } });
+  await expect(p.swatch('Grolsch green')).toBeChecked();
+  await expect(html).toHaveAttribute('data-theme', 'grolsch-green');
+  await expect.poll(colour).not.toBe(yellowColour);
+  await p.expectSetting('Colour theme', 'Grolsch green');
+  await expect(page.getByRole('button', { name: 'Use automatic (GEPWNAGE yellow)' })).toBeVisible();
 
+  await page.evaluate(() => localStorage.removeItem('sudosos_theme'));
   await page.reload();
   await p.loaded();
-  await expect(html).toHaveAttribute('data-theme', 'boom-mango');
-  await p.expectSetting('Colour theme', 'Boom mango');
+  await expect(html).toHaveAttribute('data-theme', 'grolsch-green');
+  await p.expectSetting('Colour theme', 'Grolsch green');
+
+  await p.open('/backoffice');
+  await expect(page.getByRole('heading', { name: 'Backoffice', level: 1 })).toBeVisible();
+  await expect(html).toHaveAttribute('data-theme', 'grolsch-green');
+
+  await p.openProfile();
+  await p.loaded();
   await p.openSetting('Colour theme');
-  await expect(p.swatch('Boom mango')).toBeChecked();
-  expect(await colour()).not.toBe(before);
+  const defaultPatch = await p.saveThemeAction(() => p.swatch('SudoSOS red').click());
+  expect(defaultPatch.status()).toBe(200);
+  expect(defaultPatch.request().postDataJSON()).toEqual({ themeChoice: { mode: 'default' } });
+  await expect(html).toHaveAttribute('data-theme', 'sudosos-red');
+
+  const autoPatch = await p.saveThemeAction(() =>
+    page.getByRole('button', { name: 'Use automatic (GEPWNAGE yellow)' }).click(),
+  );
+  expect(autoPatch.status()).toBe(200);
+  expect(autoPatch.request().postDataJSON()).toEqual({ themeChoice: { mode: 'auto' } });
+  await expect(html).toHaveAttribute('data-theme', 'gepwnage-yellow');
+
+  await p.signOut();
+  await expect(html).toHaveAttribute('data-theme', 'sudosos-red');
+  expect(await page.evaluate(() => localStorage.getItem('sudosos_theme'))).toBe('sudosos-red');
 });
 
 test('S16: A member reads when they get a receipt before opening anything', async ({ profile: p, page }) => {
