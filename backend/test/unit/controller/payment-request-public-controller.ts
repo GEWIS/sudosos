@@ -128,6 +128,8 @@ describe('PaymentRequestPublicController', (): void => {
         '/payment-requests-public/00000000-0000-0000-0000-000000000000',
       );
       expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PAYMENT_REQUEST_NOT_FOUND');
+      expect(res.body.message).to.be.a('string');
     });
 
     it('should NOT require a bearer token', async () => {
@@ -144,6 +146,8 @@ describe('PaymentRequestPublicController', (): void => {
         '/payment-requests-public/00000000-0000-0000-0000-000000000000/start',
       );
       expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PAYMENT_REQUEST_NOT_FOUND');
+      expect(res.body.message).to.be.a('string');
     });
 
     // The service rejects non-PENDING requests before any Stripe call, so these

@@ -1383,7 +1383,7 @@ describe('TransactionController', (): void => {
         .send(badReq);
       expect(res.body).to.deep.equal({
         code: 'INVALID_TRANSACTION',
-        message: 'Transaction is invalid',
+        message: 'Transaction is invalid.',
       });
       expect(res.status).to.equal(400);
     });

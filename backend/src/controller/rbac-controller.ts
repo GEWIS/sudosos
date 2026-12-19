@@ -35,6 +35,7 @@ import { createPermissionsRequestSpecFactory, updateRoleRequestSpecFactory } fro
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import Permission from '../entity/rbac/permission';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
+import { InternalServerErrorResponse, RbacErrorResponse, sendError } from './response/error-response';
 import { asUserResponse } from '../service/user-service';
 
 /**
@@ -124,7 +125,7 @@ export default class RbacController extends BaseController {
    * @tags rbac - Operations of rbac controller
    * @security JWT
    * @return {Array.<RoleResponse>} 200 - All existing roles
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllRoles(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('rbac.list_roles');
@@ -138,7 +139,7 @@ export default class RbacController extends BaseController {
       res.json(responses);
     } catch (error) {
       this.logger.error('rbac.list_roles.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -150,7 +151,8 @@ export default class RbacController extends BaseController {
    * @param {integer} id.path.required - The ID of the role that should be returned
    * @security JWT
    * @return {RoleWithPermissionsResponse} 200 - Role with its permissions
-   * @return {string} 404 - Role not found error
+   * @return {RbacErrorResponse} 404 - Role not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getSingleRole(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -160,14 +162,14 @@ export default class RbacController extends BaseController {
       const roleId = Number(id);
       const [[role]] = await RBACService.getRoles({ roleId, returnPermissions: true });
       if (!role) {
-        res.status(404).json('Role not found.');
+        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
         return;
       }
 
       res.json(RBACService.asRoleResponse(role));
     } catch (error) {
       this.logger.error('rbac.get_role.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -179,7 +181,8 @@ export default class RbacController extends BaseController {
    * @param {integer} id.path.required - The ID of the role that the users are linked to
    * @security JWT
    * @return {PaginatedUserResponse} 200 - A list of all users linked to this role
-   * @return {string} 404 - Role not found error
+   * @return {RbacErrorResponse} 404 - Role not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getRoleUsers(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -190,7 +193,7 @@ export default class RbacController extends BaseController {
 
       const [[role]] = await RBACService.getRoles({ roleId });
       if (!role) {
-        res.status(404).json('Role not found.');
+        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
         return;
       }
 
@@ -203,7 +206,7 @@ export default class RbacController extends BaseController {
       res.json(toResponse(records, count, pagination));
     } catch (error) {
       this.logger.error('rbac.get_role_users.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -215,8 +218,8 @@ export default class RbacController extends BaseController {
    * @param {UpdateRoleRequest} request.body.required - The role which should be created
    * @security JWT
    * @return {RoleResponse} 200 - The created role
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {ValidationResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createRole(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -230,7 +233,7 @@ export default class RbacController extends BaseController {
       res.json(response);
     } catch (error) {
       this.logger.error('rbac.create_role.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -243,9 +246,9 @@ export default class RbacController extends BaseController {
    * @param {UpdateRoleRequest} request.body.required - The role which should be updated
    * @security JWT
    * @return {RoleResponse} 200 - The created role
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Role not found error
-   * @return {string} 500 - Internal server error
+   * @return {RbacErrorResponse} 400 - Validation error
+   * @return {RbacErrorResponse} 404 - Role not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateRole(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -258,11 +261,11 @@ export default class RbacController extends BaseController {
 
       let [[role]] = await RBACService.getRoles({ roleId }, { take: 1 });
       if (!role) {
-        res.status(404).json('Role not found.');
+        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
         return;
       }
       if (role.systemDefault) {
-        res.status(400).json('Cannot update system default role.');
+        sendError<RbacErrorResponse>(res, 400, 'SYSTEM_DEFAULT_ROLE', 'Cannot update system default role.');
         return;
       }
 
@@ -271,7 +274,7 @@ export default class RbacController extends BaseController {
       res.json(response);
     } catch (error) {
       this.logger.error('rbac.update_role.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -283,8 +286,9 @@ export default class RbacController extends BaseController {
    * @param {integer} id.path.required - The ID of the role which should be deleted
    * @security JWT
    * @return {string} 204 - Success
-   * @return {string} 404 - Role not found error
-   * @return {string} 500 - Internal server error
+   * @return {RbacErrorResponse} 400 - Validation error
+   * @return {RbacErrorResponse} 404 - Role not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteRole(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -295,11 +299,11 @@ export default class RbacController extends BaseController {
 
       let [[role]] = await RBACService.getRoles({ roleId }, { take: 1 });
       if (!role) {
-        res.status(404).json('Role not found.');
+        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
         return;
       }
       if (role.systemDefault) {
-        res.status(400).json('Cannot delete system default role.');
+        sendError<RbacErrorResponse>(res, 400, 'SYSTEM_DEFAULT_ROLE', 'Cannot delete system default role.');
         return;
       }
 
@@ -307,7 +311,7 @@ export default class RbacController extends BaseController {
       res.status(204).json();
     } catch (error) {
       this.logger.error('rbac.delete_role.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -320,9 +324,9 @@ export default class RbacController extends BaseController {
    * @param {integer} id.path.required - The ID of the role which should get the new permissions
    * @param {Array.<CreatePermissionParams>} request.body.required - The permissions that need to be added
    * @return {Array.<PermissionResponse>} 200 - The created permissions
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Role not found error
-   * @return {string} 500 - Internal server error
+   * @return {RbacErrorResponse} 400 - Validation error
+   * @return {RbacErrorResponse} 404 - Role not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async addPermissions(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -334,11 +338,11 @@ export default class RbacController extends BaseController {
 
       let [[role]] = await RBACService.getRoles({ roleId, returnPermissions: true }, { take: 1 });
       if (!role) {
-        res.status(404).json('Role not found.');
+        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
         return;
       }
       if (role.systemDefault) {
-        res.status(400).json('Cannot add permission to system default role.');
+        sendError<RbacErrorResponse>(res, 400, 'SYSTEM_DEFAULT_ROLE', 'Cannot add permission to system default role.');
         return;
       }
 
@@ -354,7 +358,7 @@ export default class RbacController extends BaseController {
         return !!bodyMatch;
       });
       if (invalidPermissions.length > 0) {
-        res.status(400).json(`Follow permissions are duplicates. They either already exist as permissions, or are duplicate in the request body: ${JSON.stringify(invalidPermissions)}`);
+        sendError<RbacErrorResponse>(res, 400, 'DUPLICATE_PERMISSIONS', `Follow permissions are duplicates. They either already exist as permissions, or are duplicate in the request body: ${JSON.stringify(invalidPermissions)}`);
         return;
       }
 
@@ -364,7 +368,7 @@ export default class RbacController extends BaseController {
       return;
     } catch (error) {
       this.logger.error('rbac.add_permissions.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -379,9 +383,9 @@ export default class RbacController extends BaseController {
    * @param {string} action.path.required - The action of the permission
    * @param {string} relation.path.required - The relation of the permission
    * @return {string} 204 - Success
-   * @return {string} 404 - Role not found error
-   * @return {string} 404 - Permission not found error
-   * @return {string} 500 - Internal server error
+   * @return {RbacErrorResponse} 400 - Cannot delete permission from system default role
+   * @return {RbacErrorResponse} 404 - Role or permission not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deletePermission(req: RequestWithToken, res: Response): Promise<void> {
     const { id, action, entity, relation } = req.params;
@@ -392,17 +396,17 @@ export default class RbacController extends BaseController {
 
       let [[role]] = await RBACService.getRoles({ roleId }, { take: 1 });
       if (!role) {
-        res.status(404).json('Role not found.');
+        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
         return;
       }
       if (role.systemDefault) {
-        res.status(400).json('Cannot delete permission from system default role.');
+        sendError<RbacErrorResponse>(res, 400, 'SYSTEM_DEFAULT_ROLE', 'Cannot delete permission from system default role.');
         return;
       }
 
       const permission = await Permission.findOne({ where: { roleId, entity, action, relation } });
       if (!permission) {
-        res.status(404).json('Permission not found.');
+        sendError<RbacErrorResponse>(res, 404, 'PERMISSION_NOT_FOUND', 'Permission not found.');
         return;
       }
 
@@ -410,7 +414,7 @@ export default class RbacController extends BaseController {
       res.status(204).json();
     } catch (error) {
       this.logger.error('rbac.delete_permission.failed', { id, action, relation, entity }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

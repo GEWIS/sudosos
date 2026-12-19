@@ -468,13 +468,13 @@ export default class TransactionController extends BaseController {
 
       const verification = await new TransactionService().verifyTransaction(body);
       if (!verification.valid) {
-        sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Transaction is invalid');
+        sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Transaction is invalid.');
         return;
       }
       res.status(200).json(true);
     } catch (error) {
       this.logger.error('transaction.validate.failed', error);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

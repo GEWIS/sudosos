@@ -485,6 +485,8 @@ describe('BalanceController', (): void => {
         .get('/balances/summary')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('MISSING_DATE');
+      expect(res.body.message).to.be.a('string');
     });
     it('should return 400 when date is malformed', async () => {
       const res = await request(ctx.app)
@@ -492,6 +494,8 @@ describe('BalanceController', (): void => {
         .query({ date: 'not-a-date' })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_DATE');
+      expect(res.body.message).to.be.a('string');
     });
   });
 });
