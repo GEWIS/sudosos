@@ -39,10 +39,14 @@ import LocalAuthenticator from '../../../src/entity/authenticator/local-authenti
 import AuthenticationResetTokenRequest from '../../../src/controller/request/authentication-reset-token-request';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
+import OrganSetting from '../../../src/entity/organ-setting';
+import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenHandler from '../../../src/authentication/token-handler';
 import DefaultRoles from '../../../src/rbac/default-roles';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
+import Config from '../../../src/config';
+import { toMySQLString } from '../../../src/helpers/timestamps';
 import bcrypt from 'bcrypt';
 
 describe('AuthenticationService', (): void => {
@@ -560,6 +564,89 @@ describe('AuthenticationService', (): void => {
         expect(tokenInfo.resetToken.expires).to.be.greaterThan(new Date());
       });
     });
+
+    it('should keep earlier unexpired reset tokens valid and delete all on reset', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        // eslint-disable-next-line no-param-reassign
+        user.type = UserType.LOCAL_USER;
+        await User.save(user);
+
+        const service = new AuthenticationService();
+        const first = await service.createResetToken(user);
+        const second = await service.createResetToken(user);
+
+        expect(await service.isResetTokenRequestValid({
+          accountMail: user.email,
+          token: first.password,
+          password: 'Password2!',
+        })).to.not.be.undefined;
+        expect(await service.isResetTokenRequestValid({
+          accountMail: user.email,
+          token: second.password,
+          password: 'Password2!',
+        })).to.not.be.undefined;
+
+        await service.resetLocalUsingToken(first.resetToken, first.password, 'Password2!');
+        expect(await service.isResetTokenRequestValid({
+          accountMail: user.email,
+          token: first.password,
+          password: 'Password2!',
+        })).to.be.undefined;
+        expect(await service.isResetTokenRequestValid({
+          accountMail: user.email,
+          token: second.password,
+          password: 'Password2!',
+        })).to.be.undefined;
+      });
+    });
+
+    it('should suppress new tokens during cooldown and above active token cap', async () => {
+      const authConfig = Config.get().auth;
+      const originalMax = authConfig.maxActiveResetTokens;
+      authConfig.maxActiveResetTokens = 2;
+      try {
+        await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+          const service = new AuthenticationService();
+          const first = await service.requestResetToken(user);
+          expect(first).to.not.be.null;
+
+          // Immediately requesting again falls inside the default cooldown window.
+          expect(await service.requestResetToken(user)).to.be.null;
+
+          // Backdate the token so cooldown has elapsed; a second token is now allowed.
+          const past = toMySQLString(new Date(Date.now() - 120 * 1000));
+          await ctx.connection.query(
+            'UPDATE reset_token SET createdAt = ? WHERE id = ?',
+            [past, first!.resetToken.id],
+          );
+          const second = await service.requestResetToken(user);
+          expect(second).to.not.be.null;
+
+          // Even after cooldown elapses again, the active-token cap blocks a third token.
+          await ctx.connection.query(
+            'UPDATE reset_token SET createdAt = ? WHERE id = ?',
+            [past, second!.resetToken.id],
+          );
+          expect(await service.requestResetToken(user)).to.be.null;
+        });
+      } finally {
+        authConfig.maxActiveResetTokens = originalMax;
+      }
+    });
+
+    it('should only issue one token when concurrent reset requests race', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const service = new AuthenticationService();
+        const results = await Promise.all([
+          service.requestResetToken(user),
+          service.requestResetToken(user),
+          service.requestResetToken(user),
+        ]);
+
+        const issued = results.filter((result) => result !== null);
+        expect(issued).to.have.lengthOf(1);
+      });
+    });
   });
 
   describe('setMemberAuthenticator function', () => {
@@ -787,6 +874,36 @@ describe('AuthenticationService', (): void => {
           context: { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler },
         })).to.eventually.be.rejectedWith(DeletedUserError);
         expect(user.lastSeen).to.be.null;
+      });
+    });
+
+    it('should return the theme of each organ of the user that has one', async () => {
+      await inUserContext(await (await UserFactory()).clone(3), async (member: User, themed: User, plain: User) => {
+        for (const organ of [themed, plain]) {
+          organ.type = UserType.ORGAN;
+          await organ.save();
+        }
+        await ctx.connection.transaction(async (manager) => {
+          const service = new AuthenticationService(manager);
+          await service.setMemberAuthenticator([member], themed);
+          await service.setMemberAuthenticator([member], plain);
+        });
+        await new OrganSettingsStore().setSettings(themed.id, { theme: 'ivv-navy', themeTier: 'fraternity' });
+
+        const result = await new AuthenticationService().getSaltedToken({
+          user: member,
+          context: { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler },
+        });
+        const response = AuthenticationService.asAuthenticationResponse(result);
+
+        expect(response.organs.map((o) => o.id)).to.have.members([themed.id, plain.id]);
+        expect(response.organBranding).to.deep.equal([
+          { organId: themed.id, theme: 'ivv-navy', themeTier: 'fraternity' },
+        ]);
+        expect(ctx.spec.validateModel('AuthenticationResponse', response, false, true).valid).to.be.true;
+
+        await OrganMembership.delete({ userId: member.id });
+        await OrganSetting.clear();
       });
     });
   });

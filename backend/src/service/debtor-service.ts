@@ -155,13 +155,19 @@ function calculateFine(balance: DineroObject | DineroObjectResponse | DineroObje
 }
 
 export default class DebtorService extends WithManager {
-  static asFineResponse(fine: Fine): FineResponse {
+  static asFineResponse(fine: Fine, handoutEvent?: FineHandoutEvent): FineResponse {
+    const event = fine.fineHandoutEvent ?? handoutEvent;
     return {
       id: fine.id,
       createdAt: fine.createdAt.toISOString(),
       updatedAt: fine.updatedAt.toISOString(),
       user: parseUserToBaseResponse(fine.userFineGroup.user, false),
       amount: fine.amount.toObject(),
+      ...(event ? {
+        fineHandoutEventId: event.id,
+        referenceDate: event.referenceDate.toISOString(),
+      } : {}),
+      ...(fine.referenceBalance ? { referenceBalance: fine.referenceBalance.toObject() } : {}),
     };
   }
 
@@ -179,7 +185,7 @@ export default class DebtorService extends WithManager {
   static asFineHandoutEventResponse(e: FineHandoutEvent): FineHandoutEventResponse {
     return {
       ...this.asBaseFineHandoutEventResponse(e),
-      fines: e.fines.map((fine) => this.asFineResponse(fine)),
+      fines: e.fines.map((fine) => this.asFineResponse(fine, e)),
     };
   }
 
@@ -325,6 +331,7 @@ export default class DebtorService extends WithManager {
           fineHandoutEvent,
           userFineGroup,
           amount: calculateFine(b.amount),
+          referenceBalance: DineroTransformer.Instance.from(b.amount.amount),
           previousFine,
           transfer,
         });

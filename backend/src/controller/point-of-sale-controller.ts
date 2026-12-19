@@ -49,6 +49,7 @@ import TransactionService from '../service/transaction-service';
 import { PointOfSaleWithContainersResponse } from './response/point-of-sale-response';
 import UserService, { asUserResponse } from '../service/user-service';
 import OrganMembership from '../entity/organ/organ-membership';
+import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { parseUserToResponse } from '../helpers/revision-to-response';
 
 /**
@@ -87,6 +88,8 @@ export default class PointOfSaleController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'PointOfSale', ['*']),
           handler: this.returnAllPointsOfSale.bind(this),
+          // The till switcher lists all tills with the signed-in operator's token when authorized.
+          restrictions: { lesser: true },
         },
         POST: {
           body: { modelName: 'CreatePointOfSaleRequest' },
@@ -152,7 +155,7 @@ export default class PointOfSaleController extends BaseController {
    * @security JWT
    * @return {PointOfSaleWithContainersResponse} 200 - The created point of sale entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPointOfSale(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreatePointOfSaleRequest;
@@ -161,10 +164,10 @@ export default class PointOfSaleController extends BaseController {
     // handle request
     try {
       const revision = await PointOfSaleService.createPointOfSale(body);
-      res.json(PointOfSaleService.revisionToResponse(revision));
+      res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -177,7 +180,8 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} take.query - How many points of sale the endpoint should return
    * @param {integer} skip.query - How many points of sale should be skipped (for pagination)
    * @return {PaginatedPointOfSaleResponse} 200 - All existing point of sales
-   * @return {string} 500 - Internal server error
+   * @return {PointOfSaleErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPointsOfSale(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -190,18 +194,18 @@ export default class PointOfSaleController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<PointOfSaleErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     // Handle request
     try {
       const [revisions, count] = await PointOfSaleService.getPointsOfSale({}, { take, skip });
-      const records = revisions.map((r) => PointOfSaleService.revisionToResponse(r));
+      const records = await PointOfSaleService.revisionsToResponses(revisions);
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -213,8 +217,8 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} id.path.required - The id of the Point of Sale which should be returned
    * @security JWT
    * @return {PointOfSaleWithContainersResponse} 200 - The requested point of sale entity
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {PointOfSaleErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSinglePointOfSale(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -225,18 +229,18 @@ export default class PointOfSaleController extends BaseController {
       const pointOfSaleId = parseInt(id, 10);
       // Check if point of sale exists.
       if (!(await PointOfSale.findOne({ where: { id: pointOfSaleId } }))) {
-        res.status(404).json('Point of Sale not found.');
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
       const [revisions] = await PointOfSaleService
         .getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
       if (revisions[0]) {
-        res.json(PointOfSaleService.revisionToResponse(revisions[0]));
+        res.json((await PointOfSaleService.revisionsToResponses([revisions[0]]))[0]);
       }
     } catch (error) {
       this.logger.error('point_of_sale.get.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -249,8 +253,8 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} revision.path.required - The revision number of the Point of Sale
    * @security JWT
    * @return {PointOfSaleWithContainersResponse} 200 - The requested point of sale revision
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {PointOfSaleErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSinglePointOfSaleRevision(req: RequestWithToken, res: Response): Promise<void> {
     const { id, revision } = req.params;
@@ -262,7 +266,7 @@ export default class PointOfSaleController extends BaseController {
 
       // Check if point of sale exists.
       if (!(await PointOfSale.findOne({ where: { id: pointOfSaleId } }))) {
-        res.status(404).json('Point of Sale not found.');
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
@@ -274,14 +278,14 @@ export default class PointOfSaleController extends BaseController {
       });
 
       if (!revisions[0]) {
-        res.status(404).json('Point of Sale revision not found.');
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_REVISION_NOT_FOUND', 'Point of sale revision not found.');
         return;
       }
 
-      res.json(PointOfSaleService.revisionToResponse(revisions[0]));
+      res.json((await PointOfSaleService.revisionsToResponses([revisions[0]]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.get_revision.failed', { id, revision }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -296,8 +300,8 @@ export default class PointOfSaleController extends BaseController {
    * @security JWT
    * @return {PointOfSaleWithContainersResponse} 200 - The updated Point of Sale entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 404 - Product not found error
-   * @return {string} 500 - Internal server error
+   * @return {PointOfSaleErrorResponse} 404 - Point of Sale not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updatePointOfSale(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdatePointOfSaleRequest;
@@ -314,15 +318,15 @@ export default class PointOfSaleController extends BaseController {
 
       const pointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId } });
       if (!pointOfSale) {
-        res.status(404).json('Point of Sale not found.');
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
       const revision = await PointOfSaleService.updatePointOfSale(params);
-      res.json(PointOfSaleService.revisionToResponse(revision));
+      res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.update.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -336,7 +340,7 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
    * @return {PaginatedContainerResponse} 200 - All containers of the requested Point of Sale
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPointOfSaleContainers(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -353,7 +357,7 @@ export default class PointOfSaleController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.get_containers.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -365,7 +369,7 @@ export default class PointOfSaleController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the point of sale
    * @return {Array.<ProductResponse>} 200 - All products of the requested Point of Sale
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPointOfSaleProducts(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -382,7 +386,7 @@ export default class PointOfSaleController extends BaseController {
       res.json(products);
     } catch (error) {
       this.logger.error('point_of_sale.get_products.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -396,8 +400,9 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
    * @security JWT
    * @return {PaginatedBaseTransactionResponse} 200 - The requested Point of Sale transactions
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {PointOfSaleErrorResponse} 400 - Validation error
+   * @return {PointOfSaleErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnPointOfSaleTransactions(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -411,7 +416,7 @@ export default class PointOfSaleController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<PointOfSaleErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -419,7 +424,7 @@ export default class PointOfSaleController extends BaseController {
     try {
       // Point of sale does not exist.
       if (!(await PointOfSale.findOne({ where: { id: pointOfSaleId } }))) {
-        res.status(404).json('Point of Sale not found.');
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
@@ -429,7 +434,7 @@ export default class PointOfSaleController extends BaseController {
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.get_transactions.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -441,8 +446,8 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} id.path.required - The id of the Point of Sale of which to get the associate users.
    * @security JWT
    * @return {PointOfSaleAssociateUsersResponse} 200 - The requested Point of Sale transactions
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {PointOfSaleErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnPointOfSaleAssociates(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -456,7 +461,7 @@ export default class PointOfSaleController extends BaseController {
         relations: { cashierRoles: true, owner: true },
       });
       if (!pos) {
-        res.status(404).json('Point of Sale not found.');
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
@@ -498,7 +503,7 @@ export default class PointOfSaleController extends BaseController {
       res.json(response);
     } catch (error) {
       this.logger.error('point_of_sale.get_associates.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -510,8 +515,8 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} id.path.required - The id of the point of sale which should be deleted
    * @security JWT
    * @return {string} 204 - Success
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {PointOfSaleErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deletePointOfSale(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -523,7 +528,7 @@ export default class PointOfSaleController extends BaseController {
       const pointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId } });
 
       if (pointOfSale == null) {
-        res.status(404).json('Point of sale not found');
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
@@ -532,7 +537,7 @@ export default class PointOfSaleController extends BaseController {
       return;
     } catch (error) {
       this.logger.error('point_of_sale.delete.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -548,7 +553,7 @@ export default class PointOfSaleController extends BaseController {
     const request = req.body as CreatePointOfSaleRequest;
     if (request.ownerId && request.ownerId === req.token.user.id) return 'own';
     if (request.ownerId && userTokenInOrgan(req, request.ownerId)) return 'organ';
-    return 'own';
+    return 'all';
   }
 
   /**

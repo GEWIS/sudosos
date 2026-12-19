@@ -57,8 +57,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
     controller: ProductCategoryController,
     adminUser: User,
     localUser: User,
+    organ: User,
     adminToken: String,
     token: String,
+    sellerToken: String,
     validRequest: ProductCategoryRequest,
     validRequest2: ProductCategoryRequest,
     invalidRequest: ProductCategoryRequest,
@@ -88,8 +90,17 @@ describe('ProductCategoryController', async (): Promise<void> => {
       tosRequired: true,
     } as User;
 
+    const organ = {
+      id: 3,
+      firstName: 'Organ',
+      type: UserType.ORGAN,
+      active: true,
+      tosRequired: false,
+    } as User;
+
     await User.save(adminUser);
     await User.save(localUser);
+    await User.save(organ);
 
     const categories = await new ProductCategorySeeder().seed();
 
@@ -118,6 +129,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, tokenHandler);
+    const sellerToken = await signTokenFor(localUser, tokenHandler, 'nonce seller', [organ]);
 
     const controller = new ProductCategoryController({ specification, roleManager });
     app.use(json());
@@ -132,8 +144,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       controller,
       adminUser,
       localUser,
+      organ,
       adminToken,
       token,
+      sellerToken,
       validRequest,
       validRequest2,
       invalidRequest,
@@ -222,13 +236,24 @@ describe('ProductCategoryController', async (): Promise<void> => {
         expect(children).to.be.lengthOf(0);
       });
     });
+    it('should return an HTTP 200 if seller', async () => {
+      const res = await request(ctx.app)
+        .get('/productcategories/')
+        .set('Authorization', `Bearer ${ctx.sellerToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body.records as ProductCategoryResponse[]).length)
+        .to.equal(Math.min(ctx.categories.length, defaultPagination()));
+    });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
         .get('/productcategories')
         .set('Authorization', `Bearer ${ctx.token}`);
 
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // forbidden code
       expect(res.status).to.equal(403);
@@ -277,13 +302,23 @@ describe('ProductCategoryController', async (): Promise<void> => {
       // success code
       expect(res.status).to.equal(200);
     });
+    it('should return an HTTP 200 and the productcategory with given id if seller', async () => {
+      const res = await request(ctx.app)
+        .get('/productcategories/1')
+        .set('Authorization', `Bearer ${ctx.sellerToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body as ProductCategoryResponse).id).to.equal(1);
+    });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
         .get('/productcategories/1')
         .set('Authorization', `Bearer ${ctx.token}`);
 
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // forbidden code
       expect(res.status).to.equal(403);
@@ -299,7 +334,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       })).to.be.null;
 
       // check if productcategory is not returned
-      expect(res.body).to.equal('Productcategory not found.');
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_CATEGORY_NOT_FOUND',
+        message: 'Productcategory not found.',
+      });
 
       // expected code
       expect(res.status).to.equal(404);
@@ -382,7 +420,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .send(ctx.invalidRequest);
 
       expect(await ProductCategory.count()).to.equal(productCategoryCount);
-      expect(res.body).to.equal('Invalid productcategory.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_PRODUCT_CATEGORY',
+        message: 'Invalid productcategory.',
+      });
 
       expect(res.status).to.equal(400);
     });
@@ -399,7 +440,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(res.status).to.equal(400);
 
       expect(await ProductCategory.count()).to.equal(productCategoryCount);
-      expect(res.body).to.equal('Invalid productcategory.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_PRODUCT_CATEGORY',
+        message: 'Invalid productcategory.',
+      });
     });
     it('should return an HTTP 400 if the given parentCategory does not exist', async () => {
       const productCategoryCount = await ProductCategory.count();
@@ -413,7 +457,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(res.status).to.equal(400);
 
       expect(await ProductCategory.count()).to.equal(productCategoryCount);
-      expect(res.body).to.equal('Invalid productcategory.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_PRODUCT_CATEGORY',
+        message: 'Invalid productcategory.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const productCategoryCount = await ProductCategory.count();
@@ -423,7 +470,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .send(ctx.validRequest);
 
       expect(await ProductCategory.count()).to.equal(productCategoryCount);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       expect(res.status).to.equal(403);
     });
@@ -457,7 +507,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.invalidRequest);
 
-      expect(res.body).to.equal('Invalid productcategory.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_PRODUCT_CATEGORY',
+        message: 'Invalid productcategory.',
+      });
       expect(res.status).to.equal(400);
     });
     it('should return an HTTP 404 if the productcategory with the given id does not exist', async () => {
@@ -479,7 +532,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       })).to.be.null;
 
       // check if productcategory is not returned
-      expect(res.body).to.equal('Productcategory not found.');
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_CATEGORY_NOT_FOUND',
+        message: 'Productcategory not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
@@ -488,7 +544,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .send(ctx.validRequest);
 
       // check if productcategory is not returned
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // success code
       expect(res.status).to.equal(403);

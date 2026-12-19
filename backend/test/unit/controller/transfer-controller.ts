@@ -218,7 +218,10 @@ describe('TransferController', async (): Promise<void> => {
         .get('/transfers')
         .set('Authorization', `Bearer ${token}`);
 
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
 
@@ -414,7 +417,10 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${adminAccountWithdraw.id}`)
         .set('Authorization', `Bearer ${token}`);
 
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
     it('should return an HTTP 200 and the deposit transfer with given id if admin', async () => {
@@ -430,7 +436,10 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${adminAccountDeposit.id}`)
         .set('Authorization', `Bearer ${token}`);
 
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
     it('should return an HTTP 404 if the transfer with the given id does not exist for admin', async () => {
@@ -440,7 +449,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(await Transfer.findOne({ where: { id: transferCount + 1 } })).to.be.null;
-      expect(res.body).to.equal('Transfer not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSFER_NOT_FOUND',
+        message: 'Transfer not found.',
+      });
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if the transfer with the given id does not exist and user is not admin', async () => {
@@ -450,7 +462,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${token}`);
 
       expect(await Transfer.findOne({ where: { id: transferCount + 1 } })).to.be.null;
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
   });
@@ -533,7 +548,10 @@ describe('TransferController', async (): Promise<void> => {
         .send(invalidRequest);
 
       expect(await Transfer.count()).to.equal(transferCount);
-      expect(res.body).to.equal('Invalid transfer.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TRANSFER',
+        message: 'Invalid transfer.',
+      });
       expect(res.status).to.equal(400);
     });
     it('should return an HTTP 403 if not admin', async () => {
@@ -544,7 +562,10 @@ describe('TransferController', async (): Promise<void> => {
         .send(validRequest);
 
       expect(await Transfer.count()).to.equal(transferCount);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
       expect(res.status).to.equal(403);
     });
   });
@@ -617,7 +638,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot delete transfer because it is referenced by another entity.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSFER_REFERENCED',
+        message: 'Cannot delete transfer because it is referenced by another entity.',
+      });
       expect(await Transfer.count()).to.equal(transferCount);
       expect(await Transfer.findOne({ where: { id: transfer.id } })).to.not.be.null;
     });
@@ -631,7 +655,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Transfer not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSFER_NOT_FOUND',
+        message: 'Transfer not found.',
+      });
     });
 
     it('should return HTTP 403 if not authorized to delete', async () => {
@@ -687,7 +714,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Transfer not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSFER_NOT_FOUND',
+        message: 'Transfer not found.',
+      });
     });
 
     it('should return HTTP 400 if transfer has invoice', async () => {
@@ -724,7 +754,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Transfer is not a base transfer and cannot be used to generate a PDF directly.');
+      expect(res.body).to.deep.equal({
+        code: 'PDF_GENERATION_FAILED',
+        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+      });
       
       // Restore the compile stub
       if (compileStub) compileStub.restore();
@@ -758,7 +791,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Transfer is not a base transfer and cannot be used to generate a PDF directly.');
+      expect(res.body).to.deep.equal({
+        code: 'PDF_GENERATION_FAILED',
+        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+      });
       
       if (compileStub) compileStub.restore();
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));
@@ -797,7 +833,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Transfer is not a base transfer and cannot be used to generate a PDF directly.');
+      expect(res.body).to.deep.equal({
+        code: 'PDF_GENERATION_FAILED',
+        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+      });
       
       if (compileStub) compileStub.restore();
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));
@@ -831,7 +870,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Transfer is not a base transfer and cannot be used to generate a PDF directly.');
+      expect(res.body).to.deep.equal({
+        code: 'PDF_GENERATION_FAILED',
+        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+      });
       
       if (compileStub) compileStub.restore();
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));
@@ -876,7 +918,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Transfer is not a base transfer and cannot be used to generate a PDF directly.');
+      expect(res.body).to.deep.equal({
+        code: 'PDF_GENERATION_FAILED',
+        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+      });
       
       if (compileStub) compileStub.restore();
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));
@@ -917,7 +962,10 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 

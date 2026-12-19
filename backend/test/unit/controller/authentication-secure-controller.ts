@@ -196,6 +196,20 @@ describe('AuthenticationSecureController', () => {
   });
 
   describe( 'GET /authentication/pointofsale/{id}', () => {
+    it('issues a device token for the destination when a signed-in operator switches tills', async () => {
+      const [current, destination] = ctx.pointsOfSale.filter((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
+      const token = await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [], current.id);
+      const res = await request(ctx.app)
+        .get(`/authentication/pointofsale/${destination.id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).to.equal(200);
+      const deviceToken = await ctx.tokenHandler.verifyToken(res.body.token);
+      expect(deviceToken.user.id).to.equal(destination.user.id);
+      expect(deviceToken.user.type).to.equal(UserType.POINT_OF_SALE);
+      expect(deviceToken.posId).to.be.undefined;
+    });
+
     it('should return a token for a point of sale if admin', async () => {
       // Admin does not own the POS
       const pos = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.adminUser.id);
@@ -268,7 +282,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 404 if POS does not exist', async () => {
       const res = await request(ctx.app)
@@ -276,19 +293,24 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
-    it('should return an HTTP 403 if user cannot access POS', async () => {
-      // User part of the organ of POS
-      const pos = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.organUser.id);
-      expect(pos).to.not.be.undefined;
-
+    it.each(['wallet', 'till'])('denies a %s session access to an unrelated till', async (session) => {
+      const current = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
+      const unrelated = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.id === ctx.adminUser.id);
+      const token = session === 'wallet' ? ctx.userToken
+        : await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [ctx.organUser], current.id);
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${pos.id}`)
-        .set('Authorization', `Bearer ${ctx.userToken}`);
-
-      expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+        .get(`/authentication/pointofsale/${unrelated.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status, res.text).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -391,7 +413,32 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Session not found.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_NOT_FOUND',
+        message: 'Session not found.',
+      });
+
+      // Verify no WebSocket emission
+      expect(mockToMethod.called).to.be.false;
+      expect(mockEmitMethod.called).to.be.false;
+    });
+
+    it('should return 404 when the confirming user is not found', async () => {
+      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
+      expect(pendingQr).to.not.be.undefined;
+
+      qrServiceStub.get.resolves(pendingQr);
+      const posToken = await signTokenFor(ctx.pointOfSaleUsers[0], ctx.tokenHandler);
+
+      const res = await request(ctx.app)
+        .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
+        .set('Authorization', `Bearer ${posToken}`);
+
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -409,7 +456,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(410);
-      expect(res.body).to.equal('Session has expired.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_EXPIRED',
+        message: 'Session has expired.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -427,7 +477,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Session is no longer pending.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_NOT_PENDING',
+        message: 'Session is no longer pending.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -445,7 +498,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Session is no longer pending.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_NOT_PENDING',
+        message: 'Session is no longer pending.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -461,7 +517,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -479,7 +538,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -506,7 +568,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -569,7 +634,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
 
     it('should verify correct token parameters passed to authentication service', async () => {
@@ -614,7 +682,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Session is no longer pending.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_NOT_PENDING',
+        message: 'Session is no longer pending.',
+      });
       expect(authenticationServiceStub.getSaltedToken.called).to.be.false;
       expect(mockToMethod.called).to.be.false;
     });
@@ -720,7 +791,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Only POS users can use PIN authentication.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_POINT_OF_SALE',
+        message: 'Only POS users can use PIN authentication.',
+      });
     });
 
     it('should return HTTP 403 when POS user ID does not match requested posId', async () => {
@@ -737,7 +811,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('POS user ID does not match the requested posId.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
     it('should return HTTP 403 when user does not exist', async () => {
@@ -754,7 +831,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     it('should return HTTP 403 when PIN is incorrect', async () => {
@@ -772,7 +852,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     it('should return HTTP 403 when user does not have a PIN authenticator', async () => {
@@ -795,7 +878,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
   });
 
@@ -863,7 +949,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Only POS users can use NFC authentication.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_POINT_OF_SALE',
+        message: 'Only POS users can use NFC authentication.',
+      });
     });
 
     it('should return HTTP 403 when POS user ID does not match requested posId', async () => {
@@ -879,7 +968,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('POS user ID does not match the requested posId.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
     it('should return HTTP 403 when NFC code does not exist', async () => {
@@ -895,7 +987,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     it('should return HTTP 403 when the NFC user is soft-deleted', async () => {
@@ -909,7 +1004,10 @@ describe('AuthenticationSecureController', () => {
           .send({ ...validNfcRequest, posId: pos.id });
 
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
       } finally {
         await User.update(memberUserWithNfc.id, { deleted: false });
       }
@@ -980,7 +1078,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Only POS users can use EAN authentication.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_POINT_OF_SALE',
+        message: 'Only POS users can use EAN authentication.',
+      });
     });
 
     it('should return HTTP 403 when POS user ID does not match requested posId', async () => {
@@ -996,7 +1097,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('POS user ID does not match the requested posId.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
     it('should return HTTP 403 when EAN code does not exist', async () => {
@@ -1012,7 +1116,10 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     it('should return HTTP 403 when the EAN user is soft-deleted', async () => {
@@ -1026,7 +1133,10 @@ describe('AuthenticationSecureController', () => {
           .send({ ...validEanRequest, posId: pos.id });
 
         expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
       } finally {
         await User.update(memberUserWithEan.id, { deleted: false });
       }

@@ -24,7 +24,9 @@ import chai from 'chai';
 
 import PointOfSaleController from '../../../src/controller/point-of-sale-controller';
 import User, { UserType } from '../../../src/entity/user/user';
-import TokenMiddleware from '../../../src/middleware/token-middleware';
+import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
+import OrganSetting from '../../../src/entity/organ-setting';
+import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import {
   PointOfSaleAssociateUsersResponse,
@@ -199,6 +201,18 @@ describe('PointOfSaleController', async () => {
   });
 
   describe('GET /pointsofsale', () => {
+    it('allows the global till picker only with the list-all grant', async () => {
+      const tillId = ctx.pointsOfSale[0].id;
+      const admin = await signTokenFor(ctx.adminUser, ctx.tokenHandler, 'operator', [], tillId);
+      const res = await request(ctx.app).get('/pointsofsale').set('Authorization', `Bearer ${admin}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.be.an('array').that.is.not.empty;
+
+      const member = await signTokenFor(ctx.localUser, ctx.tokenHandler, 'operator', [], tillId);
+      const denied = await request(ctx.app).get('/pointsofsale').set('Authorization', `Bearer ${member}`);
+      expect(denied.status).to.equal(403);
+    });
+
     it('should return correct model', async () => {
       const res = await request(ctx.app)
         .get('/pointsofsale')
@@ -238,7 +252,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should adhere to pagination', async () => {
       const take = 5;
@@ -292,6 +309,60 @@ describe('PointOfSaleController', async () => {
       expect(res.status).to.equal(200);
       expect((res.body as PointOfSaleResponse).id).to.equal(pos.id);
     });
+    describe('theme', () => {
+      const setUseAuthentication = async (pos: PointOfSale, useAuthentication: boolean) => {
+        await PointOfSaleRevision.update(
+          { pointOfSale: { id: pos.id }, revision: pos.currentRevision },
+          { useAuthentication },
+        );
+      };
+      let pos: PointOfSale;
+      let originalUseAuthentication: boolean;
+
+      beforeAll(async () => {
+        pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
+        originalUseAuthentication = (await PointOfSaleRevision.findOne({
+          where: { pointOfSale: { id: pos.id }, revision: pos.currentRevision },
+        })).useAuthentication;
+        await new OrganSettingsStore().setSettings(ctx.organUser.id, { theme: 'grolsch-green' });
+      });
+
+      afterAll(async () => {
+        await setUseAuthentication(pos, originalUseAuthentication);
+        await OrganSetting.clear();
+      });
+
+      it('should show the owner theme on a POS without authentication', async () => {
+        await setUseAuthentication(pos, false);
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect((res.body as PointOfSaleResponse).theme).to.equal('grolsch-green');
+      });
+
+      it('should show the default theme on a POS with authentication', async () => {
+        await setUseAuthentication(pos, true);
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect((res.body as PointOfSaleResponse).theme).to.be.null;
+      });
+
+      it('should include the theme in the list of points of sale', async () => {
+        await setUseAuthentication(pos, false);
+        const res = await request(ctx.app)
+          .get('/pointsofsale')
+          .query({ take: 1000 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        const records = res.body.records as PointOfSaleResponse[];
+        expect(records.find((r) => r.id === pos.id).theme).to.equal('grolsch-green');
+        records.filter((r) => r.owner.id !== ctx.organUser.id)
+          .forEach((r) => expect(r.theme).to.be.null);
+      });
+    });
     it('should return an HTTP 403 if not admin and not connected via organ', async () => {
       const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
       const res = await request(ctx.app)
@@ -305,7 +376,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 404 if the point of sale with given id does not exist', async () => {
       const res = await request(ctx.app)
@@ -313,7 +387,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
@@ -321,7 +398,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return an HTTP 200 if the point of sale has no containers', async () => {
       const create = await request(ctx.app)
@@ -431,7 +511,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 404 if the point of sale does not exist', async () => {
       const nonExistentId = (await PointOfSale.count({ withDeleted: true })) + 1;
@@ -440,7 +523,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 404 if the revision does not exist', async () => {
       const pos = ctx.pointsOfSale[0];
@@ -450,7 +536,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale revision not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_REVISION_NOT_FOUND',
+        message: 'Point of sale revision not found.',
+      });
     });
   });
   describe('GET /pointsofsale/:id/associates', () => {
@@ -520,7 +609,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 404 if the point of sale with given id does not exist', async () => {
       const res = await request(ctx.app)
@@ -528,7 +620,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
   });
   describe('GET /pointsofsale/:id/transactions', () => {
@@ -586,7 +681,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of Sale not found.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
@@ -594,7 +692,10 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
   describe('GET /pointsofsale/:id/containers', async () => {
@@ -829,9 +930,23 @@ describe('PointOfSaleController', async () => {
         .send(ctx.validPOSRequest);
 
       expect(await PointOfSale.count()).to.equal(count);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       expect(res.status).to.equal(403);
+    });
+    it('should resolve postRelation to own, organ, or all appropriately', () => {
+      const makeReq = (ownerId?: number, organs: number[] = []): RequestWithToken => ({
+        body: { ownerId },
+        token: { user: { id: 10 }, organs: organs.map((id) => ({ id })) },
+      } as unknown as RequestWithToken);
+
+      expect(PointOfSaleController.postRelation(makeReq(10))).to.equal('own');
+      expect(PointOfSaleController.postRelation(makeReq(20, [20]))).to.equal('organ');
+      expect(PointOfSaleController.postRelation(makeReq(99, [20]))).to.equal('all');
+      expect(PointOfSaleController.postRelation(makeReq(undefined, [20]))).to.equal('all');
     });
   });
   describe('PATCH /pointsofsale/{id}', () => {
@@ -988,7 +1103,10 @@ describe('PointOfSaleController', async () => {
         .send();
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return 404 if point of sale does not exist', async () => {
       const pointOfSaleId = (await PointOfSale.count({ withDeleted: true })) + 100;
@@ -999,7 +1117,10 @@ describe('PointOfSaleController', async () => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of sale not found');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
     it('should return 404 if point of sale is soft deleted', async () => {
       const pointOfSaleId = ctx.deletedPointsOfSale[0].id;
@@ -1010,7 +1131,10 @@ describe('PointOfSaleController', async () => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Point of sale not found');
+      expect(res.body).to.deep.equal({
+        code: 'POS_NOT_FOUND',
+        message: 'Point of sale not found.',
+      });
     });
   });
 });

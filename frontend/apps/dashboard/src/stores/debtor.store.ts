@@ -12,7 +12,7 @@ import Dinero from 'dinero.js';
 import { fetchAllPages } from '@sudosos/sudosos-frontend-common';
 import ApiService from '@/services/ApiService';
 
-// Only these user types can be fined; ORGAN, VOUCHER, LOCAL_ADMIN, INVOICE and AUTOMATIC_INVOICE cannot
+// Only these user types can be fined; ORGAN, LOCAL_ADMIN, INVOICE and AUTOMATIC_INVOICE cannot
 export const FINEABLE_USER_TYPES: UserType[] = [UserType.Member, UserType.LocalUser];
 
 export enum SortField {

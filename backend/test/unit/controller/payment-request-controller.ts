@@ -243,6 +243,8 @@ describe('PaymentRequestController', (): void => {
         .get('/users/999999/payment-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
+      expect(res.body.message).to.be.a('string');
     });
   });
 

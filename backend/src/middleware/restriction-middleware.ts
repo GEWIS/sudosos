@@ -30,13 +30,27 @@ import { TermsOfServiceStatus } from '../entity/user/user';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
 import log4js from 'log4js';
+import {
+  InternalServerErrorResponse,
+  RestrictionErrorResponse,
+  sendError,
+} from '../controller/response/error-response';
 
 export interface TokenRestrictions {
   /**
-   * Whether the token has "less" rights compared to a full access token. True by default.
-   * A token is considered "lesser" if it has a posId property set.
+   * Whether lesser tokens are accepted on this endpoint. A token is considered
+   * "lesser" if it has a posId property set (PIN/NFC/EAN login at a point of
+   * sale). Endpoints must explicitly opt in with `lesser: true`; the default
+   * is to reject lesser tokens.
    */
   lesser: boolean;
+
+  /**
+   * Whether lesser tokens are restricted to the user identified by the `id`
+   * path parameter (their own account). Only meaningful together with
+   * `lesser: true`; full tokens are unaffected.
+   */
+  own: boolean;
 
   /**
    * Whether the TOS should be accepted to access this endpoint. True by default.
@@ -66,17 +80,19 @@ export default class RestrictionMiddleware {
    * @param next - the express next function to continue processing of the request.
    */
   public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
-    const { lesser, acceptedTOS, availableDuringMaintenance } = this.restrictionsImpl();
+    const { lesser, own, acceptedTOS, availableDuringMaintenance } = this.restrictionsImpl();
 
     try {
       const maintenance = await ServerSettingsStore.getSettingFromDatabase('maintenanceMode') as ISettings['maintenanceMode'];
       if (maintenance && !availableDuringMaintenance && !req.token?.overrideMaintenance) {
-        res.status(503).end('Service is in maintenance mode. Please try again later.');
+        sendError<RestrictionErrorResponse>(
+          res, 503, 'MAINTENANCE_MODE', 'Service is in maintenance mode. Please try again later.',
+        );
         return;
       }
     } catch (e) {
       log4js.getLogger('RestrictionMiddleware').error(e);
-      res.status(500).end('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       return;
     }
 
@@ -86,15 +102,35 @@ export default class RestrictionMiddleware {
       return;
     }
 
-    if ((lesser !== undefined && !lesser) && req.token.posId) {
-      res.status(403).end('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+    // Default-deny: a token that carries a posId ("lesser" token, minted by PIN/NFC/EAN
+    // login at a point of sale) is only accepted on endpoints that explicitly opt in via
+    // `restrictions: { lesser: true }`. Endpoints without a lesser opt-in reject such
+    // tokens so a PIN-derived token can never be used as a full member identity.
+    if (!lesser && req.token.posId) {
+      sendError<RestrictionErrorResponse>(
+        res, 403, 'LESSER_TOKEN_FORBIDDEN',
+        'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      );
+      return;
+    }
+
+    // Lesser tokens may only act on their own account: the `id` path parameter
+    // must reference the user the token was minted for. Full tokens are unaffected.
+    if (own && req.token.posId && Number(req.params.id) !== req.token.user.id) {
+      sendError<RestrictionErrorResponse>(
+        res, 403, 'LESSER_TOKEN_OWN_ONLY',
+        'You have a lesser token, but this endpoint only accepts requests for your own account.',
+      );
       return;
     }
 
     if ((acceptedTOS === undefined || acceptedTOS)
       && req.token.acceptedToS === TermsOfServiceStatus.NOT_ACCEPTED
     ) {
-      res.status(403).end('You have not yet accepted the Terms of Service. Please do this first.');
+      sendError<RestrictionErrorResponse>(
+        res, 403, 'TOS_NOT_ACCEPTED',
+        'You have not yet accepted the Terms of Service. Please do this first.',
+      );
       return;
     }
 

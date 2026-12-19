@@ -263,6 +263,8 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ fromId: 'Wie dit leest trekt een bak' });
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+      expect(res.body.message).to.be.a('string');
     });
 
     it('should return return correct transactions when createdById param is set', async () => {
@@ -655,6 +657,18 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(403);
     });
 
+    it('should return organ from filterRelation when filtering by an organ in the token', async () => {
+      const req = (query: Record<string, string>) => ({
+        query,
+        token: { user: { id: 1 }, organs: [{ id: 50 }] },
+      } as any);
+
+      expect(await TransactionController.filterRelation(req({ toId: '50' }))).to.equal('organ');
+      expect(await TransactionController.filterRelation(req({ fromId: '50' }))).to.equal('organ');
+      expect(await TransactionController.filterRelation(req({ createdById: '50' }))).to.equal('organ');
+      expect(await TransactionController.filterRelation(req({ toId: '99' }))).to.equal('all');
+    });
+
     it('should return transactions where user is directly connected by createdBy', async () => {
       const createdById = ctx.users[0].id;
       const res = await request(ctx.app)
@@ -683,6 +697,28 @@ describe('TransactionController', (): void => {
 
 
   describe('GET /transactions/{id}', () => {
+    it('lets the signed-in cashier open a receipt they created for another buyer', async () => {
+      const sale = ctx.transactions.find((t) => t.createdBy.type === UserType.MEMBER
+        && t.createdBy.id !== t.from.id && t.createdBy.id !== t.id);
+      const tillId = sale.pointOfSale.pointOfSale.id;
+      const cashierToken = await signTokenFor(sale.createdBy, ctx.tokenHandler, 'cashier', [], tillId);
+      const res = await request(ctx.app)
+        .get(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${cashierToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.id).to.equal(sale.id);
+      expect(res.body.from.id).to.equal(sale.from.id);
+      expect(res.body.subTransactions).to.be.an('array').that.is.not.empty;
+
+      const other = ctx.users.find((u) => u.type === UserType.MEMBER && u.id !== sale.from.id && u.id !== sale.createdBy.id);
+      const otherToken = await signTokenFor(other, ctx.tokenHandler, 'other', [], tillId);
+      const denied = await request(ctx.app)
+        .get(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${otherToken}`);
+      expect(denied.status).to.equal(403);
+    });
+
     it('should return HTTP 200 and transaction if connected via organ', async () => {
       const trans = await Transaction.findOne({ relations: {
         from: true,
@@ -720,16 +756,113 @@ describe('TransactionController', (): void => {
       expect(records.find((t) => t.id === id).paidByTerminal).to.be.true;
       expect(records.filter((t) => t.id !== id).some((t) => t.paidByTerminal === false)).to.be.true;
     });
-    it('should return HTTP 200 for own transaction', async () => {
-      const trans = await Transaction.findOne({ relations: {
-        from: true,
-      }, where: { from: { id: ctx.users[0].id } } });
-      expect(trans).to.not.be.undefined;
+    it.each(['wallet', 'till'])('lets buyers open their own receipt with a %s session', async (session) => {
+      const buyer = ctx.users[0];
+      const sale = ctx.transactions.find((t) => t.from.id === buyer.id);
+      const token = session === 'wallet' ? ctx.userToken
+        : await signTokenFor(buyer, ctx.tokenHandler, 'buyer', [], sale.pointOfSale.pointOfSale.id);
       const res = await request(ctx.app)
-        .get(`/transactions/${trans.id}`)
-        .set('Authorization', `Bearer ${ctx.userToken}`);
+        .get(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(200);
-      expect(res.body.id).to.equal(trans.id);
+      expect(res.body.id).to.equal(sale.id);
+    });
+    it('should allow a seller organ member to view a receipt when their organ is a subTransaction seller on another organ POS', async () => {
+      const baseTx = await Transaction.findOne({
+        relations: {
+          from: true,
+          createdBy: true,
+          subTransactions: { to: true, container: true },
+          pointOfSale: { pointOfSale: { owner: true } },
+        },
+        where: { id: ctx.transactions[0].id },
+      });
+      expect(baseTx).to.not.be.null;
+      const sellerOrgan = await User.save(
+        Object.assign(new User(), {
+          firstName: 'SharedTillSellerOrgan',
+          lastName: '',
+          email: '',
+          type: UserType.ORGAN,
+          active: true,
+        }),
+      );
+      const sharedSale = await Transaction.save(
+        Object.assign(new Transaction(), {
+          from: baseTx.from,
+          createdBy: baseTx.createdBy,
+          pointOfSale: baseTx.pointOfSale,
+          subTransactions: [
+            {
+              to: sellerOrgan,
+              container: baseTx.subTransactions[0].container,
+              subTransactionRows: [],
+            },
+          ],
+        }),
+      );
+
+      try {
+        const sellerMember = await User.save(
+          Object.assign(new User(), {
+            firstName: 'SharedTill',
+            lastName: 'Seller',
+            email: 'shared-till-seller@sudosos.nl',
+            type: UserType.MEMBER,
+            active: true,
+            ofAge: true,
+          }),
+        );
+        await OrganMembership.save(
+          Object.assign(new OrganMembership(), {
+            user: sellerMember,
+            organ: sellerOrgan,
+            index: 0,
+          }),
+        );
+        const sellerToken = await signTokenFor(sellerMember, ctx.tokenHandler, 'seller-subtx', [sellerOrgan]);
+
+        const allowed = await request(ctx.app)
+          .get(`/transactions/${sharedSale.id}`)
+          .set('Authorization', `Bearer ${sellerToken}`);
+        expect(allowed.status).to.equal(200);
+        expect(allowed.body.id).to.equal(sharedSale.id);
+
+        const unrelatedOrgan = await User.save(
+          Object.assign(new User(), {
+            firstName: 'UnrelatedOrgan',
+            lastName: '',
+            email: '',
+            type: UserType.ORGAN,
+            active: true,
+          }),
+        );
+        const unrelatedMember = await User.save(
+          Object.assign(new User(), {
+            firstName: 'Unrelated',
+            lastName: 'Seller',
+            email: 'unrelated-seller@sudosos.nl',
+            type: UserType.MEMBER,
+            active: true,
+            ofAge: true,
+          }),
+        );
+        await OrganMembership.save(
+          Object.assign(new OrganMembership(), {
+            user: unrelatedMember,
+            organ: unrelatedOrgan,
+            index: 0,
+          }),
+        );
+        const unrelatedToken = await signTokenFor(unrelatedMember, ctx.tokenHandler, 'unrelated-subtx', [unrelatedOrgan]);
+
+        const denied = await request(ctx.app)
+          .get(`/transactions/${sharedSale.id}`)
+          .set('Authorization', `Bearer ${unrelatedToken}`);
+        expect(denied.status).to.equal(403);
+      } finally {
+        await Transaction.remove(sharedSale);
+      }
     });
     it('should return HTTP 403 if not admin and not connected via organ', async () => {
       const trans = await Transaction.findOne({ relations: {
@@ -740,7 +873,10 @@ describe('TransactionController', (): void => {
         .get(`/transactions/${trans.id}`)
         .set('Authorization', `Bearer ${ctx.organMemberToken}`);
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -823,23 +959,19 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(400);
     });
     it('should return an HTTP 403 if the user has insufficient balance and cannot go into debt', async () => {
-      // create voucher user
-      await User.save({
-        firstName: 'voucher',
-        lastName: 'voucher',
+      const noDebtUser = await User.save({
+        firstName: 'noDebt',
+        lastName: 'user',
         active: true,
         deleted: false,
-        type: UserType.VOUCHER,
+        type: UserType.LOCAL_USER,
         tosRequired: false,
         canGoIntoDebt: false,
       } as User);
 
-      const voucherUser = await User.findOne({
-        where: { active: true, deleted: false, type: UserType.VOUCHER },
-      });
       const badReq = {
         ...ctx.validTransReq,
-        from: voucherUser.id,
+        from: noDebtUser.id,
       } as TransactionRequest;
 
       const res = await request(ctx.app)
@@ -847,7 +979,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(badReq);
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Insufficient balance.');
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_BALANCE',
+        message: 'Insufficient balance.',
+      });
     });
 
     describe('POS token verification for lesser tokens', () => {
@@ -900,7 +1035,10 @@ describe('TransactionController', (): void => {
           .send(testReq); // This has posId 1
         
         expect(res.status).to.equal(403);
-        expect(res.text).to.equal('Invalid POS token.');
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_POS_TOKEN',
+          message: 'Invalid POS token.',
+        });
       });
 
       it('should allow lesser token with matching posId when strictPosToken is true', async () => {
@@ -1096,7 +1234,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validTransReq, from: ctx.users[0].id });
       expect(res.status).to.equal(409);
-      expect(res.body).to.equal('Transaction was paid by card terminal and cannot be modified.');
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAID_TRANSACTION',
+        message: 'Transaction was paid by card terminal and cannot be modified.',
+      });
 
       const after = await request(ctx.app)
         .get(`/transactions/${id}`)
@@ -1109,7 +1250,10 @@ describe('TransactionController', (): void => {
         .patch('/transactions/0')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validTransReq);
-      expect(res.body).to.equal('Transaction not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_NOT_FOUND',
+        message: 'Transaction not found.',
+      });
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin', async () => {
@@ -1143,7 +1287,10 @@ describe('TransactionController', (): void => {
           .send(ctx.validTransReq);
         
         expect(res.status).to.equal(403);
-        expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+        expect(res.body).to.deep.equal({
+          code: 'LESSER_TOKEN_FORBIDDEN',
+          message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+        });
       });
     });
   });
@@ -1155,7 +1302,10 @@ describe('TransactionController', (): void => {
         .delete(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(409);
-      expect(res.body).to.equal('Transaction was paid by card terminal and cannot be modified.');
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAID_TRANSACTION',
+        message: 'Transaction was paid by card terminal and cannot be modified.',
+      });
       expect(await Transaction.findOne({ where: { id } })).to.not.be.null;
     });
     it('should return an HTTP 204 if the transaction exists and user is admin', async () => {
@@ -1199,7 +1349,10 @@ describe('TransactionController', (): void => {
       const res = await request(ctx.app)
         .delete('/transactions/0')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.body).to.equal('Transaction not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_NOT_FOUND',
+        message: 'Transaction not found.',
+      });
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin', async () => {
@@ -1228,58 +1381,36 @@ describe('TransactionController', (): void => {
         .post('/transactions/validate')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(badReq);
-      expect(res.body).to.equal('Transaction is invalid');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TRANSACTION',
+        message: 'Transaction is invalid.',
+      });
       expect(res.status).to.equal(400);
     });
 
-    describe('POS token verification for lesser tokens', () => {
-      it('should return HTTP 403 when lesser token posId does not match transaction posId', async () => {
-        // Create a lesser token with posId 999
-        const lesserToken = await ctx.tokenHandler.signToken({
-          user: ctx.users[0],
-          roles: ['Buyer'],
-          posId: 999,
-        }, '39');
+    it('requires a full token even when the buyer is signed in at the matching till', async () => {
+      const buyer = ctx.users[0];
+      const token = await signTokenFor(buyer, ctx.tokenHandler, 'buyer', [], ctx.validTransReq.pointOfSale.id);
+      const res = await request(ctx.app)
+        .post('/transactions/validate')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ ...ctx.validTransReq, from: buyer.id, createdBy: buyer.id });
 
-        // Update request to use the token user so policy passes
-        const testReq = {
-          ...ctx.validTransReq,
-          from: ctx.users[0].id,
-          createdBy: ctx.users[0].id,
-        };
-
-        const res = await request(ctx.app)
-          .post('/transactions/validate')
-          .set('Authorization', `Bearer ${lesserToken}`)
-          .send(testReq); // This has posId from ctx.validTransReq.pointOfSale.id
-        
-        expect(res.status).to.equal(403);
-        expect(res.text).to.equal('Invalid POS token.');
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
       });
+    });
 
-      it('should allow lesser token with matching posId', async () => {
-        // Create a token with matching posId
-        const lesserToken = await ctx.tokenHandler.signToken({
-          user: ctx.users[0],
-          roles: ['Buyer'],
-          posId: ctx.validTransReq.pointOfSale.id,
-        }, '39');
+    it('should not match arbitrary path segments as a parameter route', async () => {
+      const res = await request(ctx.app)
+        .post('/transactions/not-validate')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validTransReq);
 
-        // Update request to use the token user so policy passes
-        const testReq = {
-          ...ctx.validTransReq,
-          from: ctx.users[0].id,
-          createdBy: ctx.users[0].id,
-        };
-
-        const res = await request(ctx.app)
-          .post('/transactions/validate')
-          .set('Authorization', `Bearer ${lesserToken}`)
-          .send(testReq);
-        
-        expect(res.status).to.equal(200);
-        expect(res.body).to.equal(true);
-      });
+      // BaseController registers router.use('/', ... => 405), so unmatched subpaths return 405.
+      expect(res.status).to.equal(405);
     });
   });
 
@@ -1305,7 +1436,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Transaction not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_NOT_FOUND',
+        message: 'Transaction not found.',
+      });
     });
 
     it('should return 403 if user does not have all Invoice permissions', async () => {
@@ -1370,7 +1504,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Transaction not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_NOT_FOUND',
+        message: 'Transaction not found.',
+      });
     });
 
     it('should return HTTP 400 if PDF generation fails with PdfError', async () => {
@@ -1384,7 +1521,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Transaction missing required relations');
+      expect(res.body).to.deep.equal({
+        code: 'PDF_GENERATION_FAILED',
+        message: 'Transaction missing required relations',
+      });
     });
 
     it('should return HTTP 500 if PDF generation fails with other error', async () => {
@@ -1398,7 +1538,10 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
 
     it('should return HTTP 403 if not authorized', async () => {

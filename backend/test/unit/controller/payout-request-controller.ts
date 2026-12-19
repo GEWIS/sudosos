@@ -569,7 +569,10 @@ describe('PayoutRequestController', () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ state: 'APPROVED' });
         expect(res.status).to.equal(400);
-        expect(res.body).to.equal('Insufficient balance.');
+        expect(res.body).to.deep.equal({
+          code: 'INSUFFICIENT_BALANCE',
+          message: 'Insufficient balance.',
+        });
       });
     });
 
@@ -592,6 +595,27 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(403);
     });
 
+    it('lets an owner with update:own cancel their request but reserves denial for update:all', async () => {
+      const payout = await new PayoutRequestSeeder().init(ctx.localUser);
+      const can = sinon.stub(RoleManager.prototype, 'can').callThrough();
+      can.withArgs(sinon.match.any, 'update', 'own', 'PayoutRequest', ['*']).resolves(true);
+
+      try {
+        const changeState = (state: PayoutRequestState) => request(ctx.app)
+          .post(`/payoutrequests/${payout.id}/status`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ state });
+
+        expect((await changeState(PayoutRequestState.DENIED)).status).to.equal(403);
+        const cancelled = await changeState(PayoutRequestState.CANCELLED);
+        expect(cancelled.status).to.equal(200);
+        const states = (cancelled.body as PayoutRequestResponse).statuses.map((status) => status.state);
+        expect(states).to.have.members([PayoutRequestState.CREATED, PayoutRequestState.CANCELLED]);
+      } finally {
+        can.restore();
+      }
+    });
+
     it('should return 403 if user without PayoutRequest permission tries to cancel own', async () => {
       const userRequests = ctx.payoutRequests
         .filter((req) => req.requestedBy.id === ctx.localUser.id
@@ -611,6 +635,8 @@ describe('PayoutRequestController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ state: PayoutRequestState.APPROVED });
       expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
+      expect(res.body.message).to.be.a('string');
     });
 
     it('should return 400 if sending invalid state', async () => {
@@ -620,6 +646,21 @@ describe('PayoutRequestController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ state: 'Yeeee' });
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_STATE_TRANSITION');
+      expect(res.body.message).to.be.a('string');
+    });
+  });
+
+  describe('Swagger', () => {
+    it('should document status query param as an array of strings on GET /payoutrequests', async () => {
+      const spec = await Swagger.importSpecification();
+      const params = (spec as any).paths['/payoutrequests'].get.parameters as Array<{
+        name: string;
+        schema?: { type?: string; items?: { type?: string } };
+      }>;
+      const statusParam = params.find((p) => p.name === 'status');
+      expect(statusParam?.schema?.type).to.equal('array');
+      expect(statusParam?.schema?.items?.type).to.equal('string');
     });
   });
 });

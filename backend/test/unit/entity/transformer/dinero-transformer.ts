@@ -20,7 +20,7 @@
 
 import { expect } from 'chai';
 import dinero from 'dinero.js';
-import DineroTransformer from '../../../../src/entity/transformer/dinero-transformer';
+import DineroTransformer, { NullableDineroTransformer } from '../../../../src/entity/transformer/dinero-transformer';
 
 describe('DineroTransformer', (): void => {
   describe('#from', () => {
@@ -51,6 +51,31 @@ describe('DineroTransformer', (): void => {
     it('should fail to convert wrong currency value', () => {
       const func = DineroTransformer.Instance.to.bind(null, dinero({ amount: 123, currency: 'HRK' }));
       expect(func).to.throw('Unsupported currency supplied.');
+    });
+  });
+});
+
+describe('NullableDineroTransformer', (): void => {
+  describe('#from', () => {
+    it('keeps null as null', () => {
+      expect(NullableDineroTransformer.Instance.from(null)).to.be.null;
+    });
+
+    it('preserves zero and negative amounts', () => {
+      expect(NullableDineroTransformer.Instance.from(0).getAmount()).to.equal(0);
+      expect(NullableDineroTransformer.Instance.from(-2750).getAmount()).to.equal(-2750);
+    });
+  });
+
+  describe('#to', () => {
+    it('keeps null and undefined as null', () => {
+      expect(NullableDineroTransformer.Instance.to(null)).to.be.null;
+      expect(NullableDineroTransformer.Instance.to(undefined)).to.be.null;
+    });
+
+    it('preserves zero and negative Dinero values', () => {
+      expect(NullableDineroTransformer.Instance.to(dinero({ amount: 0 }))).to.equal(0);
+      expect(NullableDineroTransformer.Instance.to(dinero({ amount: -2750 }))).to.equal(-2750);
     });
   });
 });

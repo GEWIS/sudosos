@@ -45,6 +45,7 @@ import AuthenticationService from './authentication-service';
 import { ContainerWithProductsResponse } from '../controller/response/container-response';
 import Role from '../entity/rbac/role';
 import RBACService from './rbac-service';
+import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import UserService from './user-service';
 
 /**
@@ -101,9 +102,12 @@ export default class PointOfSaleService {
   /**
    * Transforms a point of sale revision into a response.
    * @param revision
+   * @param ownerTheme - The theme of the POS owner, if known. See {@link revisionsToResponses}.
    * @private
    */
-  public static revisionToResponse(revision: PointOfSaleRevision): PointOfSaleResponse | PointOfSaleWithContainersResponse {
+  public static revisionToResponse(
+    revision: PointOfSaleRevision, ownerTheme: string | null = null,
+  ): PointOfSaleResponse | PointOfSaleWithContainersResponse {
     const response: PointOfSaleResponse = {
       ...PointOfSaleService.revisionToBaseResponse(revision),
       createdAt: revision.pointOfSale.createdAt.toISOString(),
@@ -116,6 +120,7 @@ export default class PointOfSaleService {
         lastName: revision.pointOfSale.owner.lastName,
       },
       cashierRoles: revision.pointOfSale.cashierRoles.map((r) => RBACService.asRoleResponse(r)),
+      theme: PointOfSaleService.themeFor(revision, ownerTheme),
     };
     if (revision.containers) {
       return {
@@ -124,6 +129,33 @@ export default class PointOfSaleService {
       };
     }
     return response;
+  }
+
+  /**
+   * The theme a POS shows. A POS without authentication is the organ's own till, so it shows the
+   * owner's theme. A POS with authentication always shows the default theme.
+   * @param revision - The POS revision
+   * @param ownerTheme - The theme of the POS owner, or null if it has none
+   * @returns The theme key, or null for the default theme
+   */
+  public static themeFor(revision: PointOfSaleRevision, ownerTheme: string | null): string | null {
+    return revision.useAuthentication ? null : ownerTheme;
+  }
+
+  /**
+   * Transforms point of sale revisions into responses, including the theme of each POS.
+   * Loads the themes of all owners in one query.
+   * @param revisions - The revisions to transform
+   */
+  public static async revisionsToResponses(
+    revisions: PointOfSaleRevision[],
+  ): Promise<(PointOfSaleResponse | PointOfSaleWithContainersResponse)[]> {
+    const ownerIds = Array.from(new Set(revisions
+      .filter((r) => !r.useAuthentication)
+      .map((r) => r.pointOfSale.owner.id)));
+    const branding = await new OrganSettingsStore().getBranding(ownerIds);
+    const themes = new Map(branding.map((b) => [b.organId, b.theme]));
+    return revisions.map((r) => PointOfSaleService.revisionToResponse(r, themes.get(r.pointOfSale.owner.id) ?? null));
   }
 
   /**

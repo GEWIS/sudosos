@@ -824,6 +824,46 @@ describe('TransactionService', (): void => {
         actualTransactions.map((t) => t.transaction_id),
       );
     });
+
+    it('should return a transaction only once when the user is both buyer and seller with different totals', async () => {
+      const buyerAndSeller = ctx.users[0];
+      const otherSeller = ctx.users[1];
+      const pos = ctx.transactions[0].pointOfSale;
+      const sampleSub = ctx.transactions[0].subTransactions[0];
+      const { container } = sampleSub;
+      const { product } = sampleSub.subTransactionRows[0];
+
+      const tx = await AppDataSource.getRepository(Transaction).save({
+        from: buyerAndSeller,
+        createdBy: buyerAndSeller,
+        pointOfSale: pos,
+        subTransactions: [
+          {
+            to: buyerAndSeller,
+            container,
+            subTransactionRows: [{ product, amount: 1 }],
+          },
+          {
+            to: otherSeller,
+            container,
+            subTransactionRows: [{ product, amount: 2 }],
+          },
+        ],
+      } as any);
+
+      try {
+        const [records, total] = await new TransactionService().getTransactions(
+          { transactionId: tx.id },
+          { take: 10, skip: 0 },
+          buyerAndSeller,
+        );
+        expect(records).to.have.lengthOf(1);
+        expect(records[0].id).to.equal(tx.id);
+        expect(total).to.equal(1);
+      } finally {
+        await AppDataSource.getRepository(Transaction).delete(tx.id);
+      }
+    });
   });
 
   describe('Create a transaction', () => {

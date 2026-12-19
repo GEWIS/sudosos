@@ -61,12 +61,15 @@ export interface BasePointOfSaleResponse extends BaseResponse {
  * authenticate themselves before making a transaction
  * @property {Array.<RoleResponse>} cashierRoles.required - The roles that are
  * cashiers of this POS
+ * @property {string} theme.required - Key of the theme this POS shows, like grolsch-green. A POS without
+ * authentication shows the theme of its owner organ. Null means the default theme. - json:{"nullable":true}
  */
 export interface PointOfSaleResponse extends BasePointOfSaleResponse {
   owner: BaseUserResponse,
   revision: number,
   useAuthentication: boolean;
   cashierRoles: RoleResponse[]
+  theme: string | null;
 }
 
 /**

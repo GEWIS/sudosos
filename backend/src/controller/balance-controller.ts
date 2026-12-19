@@ -33,6 +33,11 @@ import UserController from './user-controller';
 import { asArrayOfUserTypes, asBoolean, asDate, asDinero } from '../helpers/validators';
 import { asOrderingDirection } from '../helpers/ordering';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
+import {
+  BalanceErrorResponse,
+  InternalServerErrorResponse,
+  sendError,
+} from './response/error-response';
 
 /**
  * Controller for the `balance` module. All endpoints are reads -- you cannot mutate a balance
@@ -72,6 +77,9 @@ export default class BalanceController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', UserController.getRelation(req), 'Balance', ['*']),
           handler: this.getBalance.bind(this),
+          // The POS shows the logged-in buyer's balance, fetched with that
+          // buyer's lesser (posId) token for their own account.
+          restrictions: { lesser: true, own: true },
         },
       },
       '/summary': {
@@ -90,9 +98,7 @@ export default class BalanceController extends BaseController {
    * @tags balance - Operations of balance controller
    * @security JWT
    * @return {BalanceResponse} 200 - The requested user's balance
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   // eslint-disable-next-line class-methods-use-this
   private async getOwnBalance(req: RequestWithToken, res: Response): Promise<void> {
@@ -100,7 +106,7 @@ export default class BalanceController extends BaseController {
       res.json(await new BalanceService().getBalance(req.token.user.id));
     } catch (error) {
       this.logger.error('balance.get_own.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -124,8 +130,8 @@ export default class BalanceController extends BaseController {
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
    * @return {PaginatedBalanceResponse} 200 - The requested user's balance
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {BalanceErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async getAllBalances(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('balance.list');
@@ -151,7 +157,7 @@ export default class BalanceController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (error) {
-      res.status(400).json(error.message);
+      sendError<BalanceErrorResponse>(res, 400, 'INVALID_FILTER', error.message);
       return;
     }
 
@@ -160,7 +166,7 @@ export default class BalanceController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('balance.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -172,22 +178,26 @@ export default class BalanceController extends BaseController {
    * @param {integer} id.path.required - The id of the user for which the saldo is requested
    * @security JWT
    * @return {BalanceResponse} 200 - The requested user's balance
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {BalanceErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async getBalance(req: RequestWithToken, res: Response): Promise<void> {
     try {
       const userId = Number.parseInt(req.params.id, 10);
-      if (await User.findOne({ where: { id: userId, deleted: false } })) {
-        res.json(await new BalanceService().getBalance(userId));
-      } else {
-        res.status(404).json('User does not exist');
+      // Include deleted users so admins can audit closed accounts
+      const user = await User.findOne({ where: { id: userId } });
+      if (user) {
+        const balance = await new BalanceService().getBalance(userId);
+        if (balance) {
+          res.json(balance);
+          return;
+        }
       }
+      sendError<BalanceErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
     } catch (error) {
       const id = req?.params?.id ?? req.token.user.id;
       this.logger.error('balance.get.failed', { userId: id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -200,19 +210,30 @@ export default class BalanceController extends BaseController {
    * @param {string} date.query.required - The date for which to calculate the balance.
    * @param {boolean} allowDeleted.query - Whether to include deleted users
    * @return {TotalBalanceResponse} 200 - The requested user's balance
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {BalanceErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async calculateTotalBalances(req: RequestWithToken, res: Response): Promise<void> {
+    let date: Date | undefined;
     try {
-      const date = asDate(req.query.date);
+      date = asDate(req.query.date);
+    } catch {
+      sendError<BalanceErrorResponse>(res, 400, 'INVALID_DATE', 'Invalid date.');
+      return;
+    }
+    if (!date) {
+      sendError<BalanceErrorResponse>(res, 400, 'MISSING_DATE', 'Date is required.');
+      return;
+    }
+
+    try {
       const allowDeleted = asBoolean(req.query.allowDeleted);
 
       const balances = await new BalanceService().calculateTotalBalances(date, allowDeleted);
       res.json(balances);
     } catch (error) {
       this.logger.error('balance.calculate_total.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

@@ -36,10 +36,8 @@ import ProductCategory from '../entity/product/product-category';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import Container from '../entity/container/container';
-import VoucherGroup from '../entity/user/voucher-group';
 import LocalUser from '../entity/user/local-user';
 import MemberUser from '../entity/user/member-user';
-import UserVoucherGroup from '../entity/user/user-voucher-group';
 import EanAuthenticator from '../entity/authenticator/ean-authenticator';
 import OrganMembership from '../entity/organ/organ-membership';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
@@ -101,6 +99,7 @@ import WrappedOrganMember from '../entity/wrapped/wrapped-organ-member';
 import { AddWrappedTable1764842063654 } from '../migrations/1764842063654-add-wrapped-table';
 import { AddWrappedOrganMember1765826596888 } from '../migrations/1765826596888-add-wrapped-organ-member';
 import UserSetting from '../entity/user-setting';
+import OrganSetting from '../entity/organ-setting';
 import { UserSetting1768697568707 } from '../migrations/1768697568707-user-setting';
 import {
   RemoveCreditTransferFromInactiveAdministrativeCost1769005123365,
@@ -139,6 +138,13 @@ import {
   RemovePolishLanguageSetting1796824946966,
 } from '../migrations/1796824946966-remove-polish-language-setting';
 import { QrAuthenticatorPointOfSale1796883099000 } from '../migrations/1796883099000-qr-authenticator-point-of-sale';
+import { PaymentRequestTransfer1797000000000 } from '../migrations/1797000000000-payment-request-transfer';
+import { OrganSetting1797100000000 } from '../migrations/1797100000000-organ-setting';
+import { SeedOrganThemes1797100000001 } from '../migrations/1797100000001-seed-organ-themes';
+import { MultipleResetTokens1797689082478 } from '../migrations/1797689082478-multiple-reset-tokens';
+import { DropVoucherTables1797700000000 } from '../migrations/1797700000000-drop-voucher-tables';
+import { FineReferenceBalance1797900000000 } from '../migrations/1797900000000-fine-reference-balance';
+import { StripeDepositIdempotencyKey1798000000000 } from '../migrations/1798000000000-stripe-deposit-idempotency-key';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -201,6 +207,13 @@ function getDataSourceOptions(): DataSourceOptions {
       AuditLog1796569110701,
       RemovePolishLanguageSetting1796824946966,
       QrAuthenticatorPointOfSale1796883099000,
+      PaymentRequestTransfer1797000000000,
+      OrganSetting1797100000000,
+      SeedOrganThemes1797100000001,
+      MultipleResetTokens1797689082478,
+      DropVoucherTables1797700000000,
+      FineReferenceBalance1797900000000,
+      StripeDepositIdempotencyKey1798000000000,
     ],
     extra: {
       authPlugins: {
@@ -238,11 +251,9 @@ function getDataSourceOptions(): DataSourceOptions {
       Transaction,
       SubTransaction,
       SubTransactionRow,
-      VoucherGroup,
       User,
       LocalUser,
       MemberUser,
-      UserVoucherGroup,
       EanAuthenticator,
       OrganMembership,
       NfcAuthenticator,
@@ -273,6 +284,7 @@ function getDataSourceOptions(): DataSourceOptions {
       NotificationLog,
       UserNotificationPreference,
       UserSetting,
+      OrganSetting,
       PaymentRequest,
       PaymentRequestAttempt,
       TermsOfServiceAcceptance,

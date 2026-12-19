@@ -21,6 +21,7 @@
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, UserFactory, ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { TermsOfServiceStatus } from '../../../src/entity/user/user';
 import chai from 'chai';
 
 import SyncController from '../../../src/controller/sync-controller';
@@ -68,12 +69,27 @@ describe('SyncController', () => {
       expect(res.status).to.equal(403);
     });
 
+    it('should return HTTP 403 for a Seller role token with only User.get.all', async () => {
+      const sellerUser = await (await UserFactory()).get();
+      const sellerToken = await ctx.tokenHandler.signToken(
+        { user: sellerUser, roles: ['Seller'], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED },
+        'nonce seller',
+      );
+      const res = await request(ctx.app)
+        .get('/sync/user')
+        .set('Authorization', `Bearer ${sellerToken}`);
+      expect(res.status).to.equal(403);
+    });
+
     it('should return HTTP 400 when no sync services are available', async () => {
       const res = await request(ctx.app)
         .get('/sync/user')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('No sync services are available. Check environment configuration.');
+      expect(res.body).to.deep.equal({
+        code: 'NO_SYNC_SERVICES',
+        message: 'No sync services are available. Check environment configuration.',
+      });
     });
 
     it('should handle invalid service parameter', async () => {
@@ -82,7 +98,10 @@ describe('SyncController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ service: 'invalid' });
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Invalid service: invalid.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_SERVICE',
+        message: 'Invalid service: invalid.',
+      });
     });
 
     it('should handle valid service parameters', async () => {
@@ -109,7 +128,10 @@ describe('SyncController', () => {
         .get('/sync/user')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('No sync services are available. Check environment configuration.');
+      expect(res.body).to.deep.equal({
+        code: 'NO_SYNC_SERVICES',
+        message: 'No sync services are available. Check environment configuration.',
+      });
     });
   });
 

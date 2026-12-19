@@ -39,7 +39,17 @@ import {
   FinancialMutationResponse,
   PaginatedFinancialMutationResponse,
 } from '../controller/response/financial-mutation-response';
-import TransferService, { TransferFilterParameters } from './transfer-service';
+import TransferService, { TransferCategory, TransferFilterParameters } from './transfer-service';
+import { BaseTransactionResponse } from '../controller/response/transaction-response';
+import Transfer from '../entity/transactions/transfer';
+import Transaction from '../entity/transactions/transaction';
+import {
+  encodeFinancialMutationCursor,
+  FinancialMutationCursor,
+  financialMutationCursorExists,
+  FinancialMutationType,
+  UnknownFinancialMutationCursorError,
+} from '../helpers/financial-mutation-cursor';
 import { AcceptTosRequest } from '../controller/request/accept-tos-request';
 import AuthenticationService from './authentication-service';
 import BalanceService from './balance-service';
@@ -55,6 +65,8 @@ import { UserTypeUpdatedOptions, UserTypeUpdatedWithResetOptions } from '../noti
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
 import { AppDataSource } from '../database/database';
 import WrappedService from './wrapped-service';
+import StripeService from './stripe-service';
+import { OpenDepositsError } from '../errors';
 
 /**
  * Parameters used to filter on Get Users functions.
@@ -73,7 +85,20 @@ export interface UserFilterParameters {
   allowPos?: boolean,
 }
 
-export type FinancialMutationsFilterParams = TransactionFilterParameters & TransferFilterParameters;
+/**
+ * Kind of financial mutation to filter the combined history on:
+ * `transaction` for purchases, `transfer` for every transfer,
+ * or a single {@link TransferCategory}.
+ */
+export type FinancialMutationKind = 'transaction' | 'transfer' | TransferCategory;
+
+export const FINANCIAL_MUTATION_KINDS: readonly FinancialMutationKind[] = [
+  'transaction', 'transfer', ...Object.values(TransferCategory),
+];
+
+export type FinancialMutationsFilterParams = TransactionFilterParameters & TransferFilterParameters & {
+  kind?: FinancialMutationKind[],
+};
 
 export enum AcceptTosResult {
   SUCCESS = 'SUCCESS',
@@ -96,20 +121,31 @@ export function parseGetUsersFilters(req: RequestWithToken): UserFilterParameter
 
   return {
     search: req.query.search as string,
-    active: req.query.active ? asBoolean(req.query.active) : undefined,
-    ofAge: req.query.active ? asBoolean(req.query.ofAge) : undefined,
+    active: req.query.active !== undefined && req.query.active !== '' ? asBoolean(req.query.active) : undefined,
+    ofAge: req.query.ofAge !== undefined && req.query.ofAge !== '' ? asBoolean(req.query.ofAge) : undefined,
     id: asNumber(req.query.id),
     assignedRoleIds,
     organId: asNumber(req.query.organ),
-    deleted: req.query.active ? asBoolean(req.query.deleted) : false,
+    deleted: req.query.deleted !== undefined && req.query.deleted !== '' ? asBoolean(req.query.deleted) : false,
     type: asUserType(req.query.type),
   };
+}
+
+function asFinancialMutationKinds(input: unknown): FinancialMutationKind[] | undefined {
+  if (input === undefined) return undefined;
+  const values = Array.isArray(input) ? input : [input];
+  const invalid = values.filter((v) => !FINANCIAL_MUTATION_KINDS.includes(v as FinancialMutationKind));
+  if (invalid.length > 0) {
+    throw new Error(`Invalid kind '${invalid.join(', ')}'. Must be one of: ${FINANCIAL_MUTATION_KINDS.join(', ')}`);
+  }
+  return Array.from(new Set(values as FinancialMutationKind[]));
 }
 
 export function parseGetFinancialMutationsFilters(req: RequestWithToken): FinancialMutationsFilterParams {
   return {
     fromDate: asDate(req.query.fromDate),
     tillDate: asDate(req.query.tillDate),
+    kind: asFinancialMutationKinds(req.query.kind),
   };
 }
 
@@ -145,6 +181,7 @@ export function asUserResponse(
     gewisId: user.memberUser?.memberId, // Deprecated: kept for backward compatibility
     pos: user.pointOfSale ? PointOfSaleService.toBaseInfoResponse(user.pointOfSale) : undefined,
     expiryDate: user.expiryDate ? user.expiryDate.toISOString() : null,
+    productSelfService: user.productSelfService,
   };
 }
 
@@ -299,14 +336,17 @@ export default class UserService {
       const escapeLikeWildcard = (value: string) => value.replace(/[%_]/g, '\\$&');
       const searchTerms = processedFilters.search.split(' ').slice(0, 2).map(term => `%${escapeLikeWildcard(term)}%`);
       const fullNameSearch = `%${escapeLikeWildcard(processedFilters.search)}%`;
+      const memberIdMatch = processedFilters.search.trim().match(/^m?(\d+)$/i);
+      const memberIdTerm = memberIdMatch ? `${memberIdMatch[1]}%` : undefined;
 
       const searchBuilder = User.createQueryBuilder('user')
+        .leftJoin('user.memberUser', 'memberUser')
         .select('user.id', 'id')
         .where('user.type != :posType', { posType: UserType.POINT_OF_SALE });
 
       // Only filter by deleted if allowDeleted is not true
       if (!processedFilters.allowDeleted) {
-        searchBuilder.andWhere('user.deleted = :deleted', { deleted: false });
+        searchBuilder.andWhere('user.deleted = :deleted', { deleted: processedFilters.deleted ?? false });
       }
 
       searchBuilder.andWhere(new Brackets(qb => {
@@ -319,9 +359,14 @@ export default class UserService {
             .orWhere(`user.lastName LIKE :term${index}`)
             .orWhere(`user.email LIKE :term${index}`);
         });
+
+        if (memberIdTerm) {
+          qb.orWhere('CAST(memberUser.memberId AS CHAR) LIKE :memberIdTerm');
+        }
       }), {
         name: fullNameSearch,
         ...Object.fromEntries(searchTerms.map((term, index) => [`term${index}`, term])),
+        ...(memberIdTerm ? { memberIdTerm } : {}),
       });
 
       const searchResults = await searchBuilder.getRawMany();
@@ -354,16 +399,42 @@ export default class UserService {
   /**
    * Function for getting a single user based on ID
    * @param id - ID of the user to return
+   * @param options - Lookup options
+   * @param options.allowDeleted - Whether to include soft-deleted users (default: false)
    * @returns User if exists
-   * @returns undefined if user does not exits
+   * @returns undefined if user does not exist
    */
-  public static async getSingleUser(id: number): Promise<User | undefined> {
-    const options = this.getOptions({ id });
-    const user = await User.findOne(options);
+  public static async getSingleUser(
+    id: number,
+    options: { allowDeleted?: boolean } = {},
+  ): Promise<User | undefined> {
+    const { allowDeleted = false } = options;
+    const queryOptions = this.getOptions({ id, allowDeleted });
+    const user = await User.findOne(queryOptions);
     if (!user) {
       return undefined;
     }
     return user;
+  }
+
+  /**
+   * Returns whether another non-deleted local account already uses the given email
+   * (compared case-insensitively).
+   * @param email - Email address to check
+   * @param excludeUserId - Optional user ID to ignore (for self-updates)
+   */
+  public static async isLocalEmailTaken(email: string, excludeUserId?: number): Promise<boolean> {
+    const normalized = email?.trim().toLowerCase();
+    if (!normalized) return false;
+    const qb = User.createQueryBuilder('user')
+      .select('user.id')
+      .where('LOWER(user.email) = :email', { email: normalized })
+      .andWhere('user.deleted = :deleted', { deleted: false })
+      .andWhere('user.type IN (:...types)', { types: LocalUserTypes });
+    if (excludeUserId !== undefined) {
+      qb.andWhere('user.id != :excludeUserId', { excludeUserId });
+    }
+    return (await qb.getOne()) !== null;
   }
 
   /**
@@ -413,10 +484,14 @@ export default class UserService {
    * Closes a user account by setting the user's status to deleted and inactive.
    * Also, it sets canGoIntoDebt to false.
    *
+   * Before deleting, open Stripe deposits to the user are resolved: unpaid ones are cancelled
+   * at Stripe, so they cannot credit the deleted account later.
+   *
    * @param {number} userId - The ID of the user to close the account for.
    * @param deleted - Whether the user is being deleted or not.
    * @param manager - Entity manager to use, e.g. the manager of a running transaction.
    * @throws Error if the user has a non-zero balance and is being deleted.
+   * @throws OpenDepositsError if the user is being deleted while a deposit to them is processing or paid.
    * @returns {Promise<void>} - A promise that resolves when the user account has been closed.
    */
   public static async closeUser(
@@ -432,6 +507,15 @@ export default class UserService {
       throw new Error('Cannot delete user with non-zero balance.');
     }
 
+    if (deleted) {
+      const openDeposits = await StripeService.getOpenStripeDeposits(userId, manager);
+      // Only reach Stripe when needed: servers without Stripe settings can still delete users.
+      const payable = openDeposits.length > 0
+        ? await new StripeService(manager).cancelOpenStripeDeposits(openDeposits)
+        : [];
+      if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
+    }
+
     user.deleted = deleted;
     user.active = false;
     user.canGoIntoDebt = false;
@@ -441,21 +525,32 @@ export default class UserService {
   }
 
   /**
-   * Updates the user object with the new properties. A user that withdraws their consent for
-   * extensive data processing loses their Wrapped.
-   * @param userId - ID of the user to update.
-   * @param updateUserRequest - The update object.
+   * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal.
    */
+  public static async patchUser(
+    userId: number, changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent'>>,
+  ): Promise<void> {
+    if (Object.keys(changes).length === 0) return;
+    if (changes.extensiveDataProcessing === false) {
+      await AppDataSource.transaction(async (manager) => {
+        await manager.update(User, userId, changes);
+        await new WrappedService(manager).deleteWrappedForUser(userId);
+      });
+    } else {
+      await User.update(userId, changes);
+    }
+  }
+
   public static async updateUser(userId: number, updateUserRequest: UpdateUserRequest):
   Promise<User | undefined> {
     const options = this.getOptions({ id: userId, allowDeleted: true });
     const user = await User.findOne(options);
     if (!user) return undefined;
-    const withdrawsConsent = user.extensiveDataProcessing && updateUserRequest.extensiveDataProcessing === false;
-    Object.assign(user, updateUserRequest);
-    await user.save();
-    if (withdrawsConsent) await new WrappedService().deleteWrappedForUser(user.id);
-    return user;
+    const { expiryDate, ...fields } = updateUserRequest;
+    await this.patchUser(userId, {
+      ...fields, expiryDate: typeof expiryDate === 'string' ? new Date(expiryDate) : expiryDate,
+    });
+    return (await User.findOne(options)) ?? undefined;
   }
 
   /**
@@ -465,77 +560,147 @@ export default class UserService {
    * @returns The result of processing the request
    */
   public static async acceptToS(userId: number, params: AcceptTosRequest): Promise<AcceptTosResult> {
-    const user = await User.findOne(this.getOptions({ id: userId }));
-    if (!user) return AcceptTosResult.USER_NOT_FOUND;
-
     const currentVersion = await TermsOfServiceService.getCurrentVersion();
     if (params.version !== currentVersion) return AcceptTosResult.NOT_CURRENT_VERSION;
 
-    const existing = await TermsOfServiceAcceptance.findOne({
-      where: { userId, versionNumber: params.version },
-    });
-    if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
+    class AlreadyAcceptedError extends Error {}
 
     try {
-      await TermsOfServiceAcceptance.save({
-        userId,
-        versionNumber: params.version,
-      } as TermsOfServiceAcceptance);
+      return await AppDataSource.transaction(async (manager) => {
+        const user = await manager.findOne(User, this.getOptions({ id: userId }));
+        if (!user) return AcceptTosResult.USER_NOT_FOUND;
+
+        const existing = await manager.findOne(TermsOfServiceAcceptance, {
+          where: { userId, versionNumber: params.version },
+        });
+        if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
+
+        try {
+          await manager.save(TermsOfServiceAcceptance, {
+            userId,
+            versionNumber: params.version,
+          } as TermsOfServiceAcceptance);
+        } catch (error) {
+          if (error instanceof QueryFailedError) throw new AlreadyAcceptedError();
+          throw error;
+        }
+
+        const withdrawsConsent = user.extensiveDataProcessing && !params.extensiveDataProcessing;
+        await manager.update(User, userId, {
+          extensiveDataProcessing: params.extensiveDataProcessing,
+        });
+        if (withdrawsConsent) {
+          await new WrappedService(manager).deleteWrappedForUser(userId);
+        }
+        return AcceptTosResult.SUCCESS;
+      });
     } catch (error) {
-      if (error instanceof QueryFailedError) return AcceptTosResult.ALREADY_ACCEPTED;
+      if (error instanceof AlreadyAcceptedError) return AcceptTosResult.ALREADY_ACCEPTED;
       throw error;
     }
-    const withdrawsConsent = user.extensiveDataProcessing && !params.extensiveDataProcessing;
-    user.extensiveDataProcessing = params.extensiveDataProcessing;
-    await user.save();
-    if (withdrawsConsent) await new WrappedService().deleteWrappedForUser(user.id);
-    return AcceptTosResult.SUCCESS;
   }
 
   /**
-   * Combined query to return a users transfers and transactions from the database
+   * Combined query to return a users transfers and transactions from the database.
+   * Both queries return rows in the order of the combined history, so a page lies within
+   * the first `skip + take` rows of each.
    * @param user - The user of which to get.
    * @param filters - Filter parameters to adhere to
    * @param paginationParameters - Pagination Parameters to adhere to.
+   * @param after - Only return mutations after this cursor. Unlike `skip`, this keeps deep
+   * pages cheap, and inserted mutations do not shift the next page.
+   * @throws {UnknownFinancialMutationCursorError} if the cursor's mutation does not exist
    */
   public static async getUserFinancialMutations(
     user: User,
     filters: FinancialMutationsFilterParams = {},
     paginationParameters: PaginationParameters = {},
+    after?: FinancialMutationCursor,
   ): Promise<PaginatedFinancialMutationResponse> {
-    // Since we are combining two different queries the pagination works a bit different.
-    const take = (paginationParameters.skip ?? 0) + (paginationParameters.take ?? 0);
-    const pagination: PaginationParameters = {
-      take,
-      skip: 0,
-    };
+    if (after && !(await financialMutationCursorExists(AppDataSource.manager, after, user.id))) {
+      throw new UnknownFinancialMutationCursorError();
+    }
 
-    const [transactionRecords, transactionCount] = await (new TransactionService()).getTransactions(filters, pagination, user);
-    const [transferRecords, transferCount] = await (new TransferService()).getTransfers(filters, pagination, user);
-    const financialMutations: FinancialMutationResponse[] = [];
+    const skip = paginationParameters.skip ?? 0;
+    const take = paginationParameters.take ?? 0;
+    // The extra row tells whether there is a next page.
+    const pagination: PaginationParameters = { take: skip + take + 1, skip: 0 };
 
+    const { kind, ...queryFilters } = filters;
+    const includeTransactions = kind === undefined || kind.includes('transaction');
+    const transferCategories = kind === undefined || kind.includes('transfer')
+      ? undefined
+      : kind.filter((k): k is TransferCategory => k !== 'transaction');
+    const includeTransfers = transferCategories === undefined || transferCategories.length > 0;
+
+    const [transactionRecords, transactionCount]: [BaseTransactionResponse[], number] = includeTransactions
+      ? await (new TransactionService()).getTransactions(queryFilters, pagination, user, after)
+      : [[], 0];
+    const transferFilters = transferCategories === undefined
+      ? queryFilters
+      : { ...queryFilters, category: transferCategories };
+    const [transferRecords, transferCount]: [Transfer[], number] = includeTransfers
+      ? await (new TransferService()).getTransfers(transferFilters, pagination, user, after)
+      : [[], 0];
+
+    const mutations = new Map<string, FinancialMutationResponse>();
     transactionRecords.forEach((mutation) => {
-      financialMutations.push({ type: 'transaction', mutation });
+      mutations.set(`transaction:${mutation.id}`, { type: 'transaction', mutation });
+    });
+    transferRecords.forEach((transfer) => {
+      mutations.set(`transfer:${transfer.id}`, { type: 'transfer', mutation: TransferService.asTransferResponse(transfer) });
     });
 
-    transferRecords.map((t) => TransferService.asTransferResponse(t)).forEach((mutation) => {
-      financialMutations.push({ type: 'transfer', mutation });
-    });
-
-    // Sort based on descending creation date.
-    financialMutations.sort((a, b) => (a.mutation.createdAt < b.mutation.createdAt ? 1 : -1));
-    // Apply pagination
-    const mutationRecords = financialMutations.slice(paginationParameters.skip,
-      paginationParameters.skip + paginationParameters.take);
+    const order = await this.orderFinancialMutations(
+      transactionRecords.map((t) => t.id), transferRecords.map((t) => t.id),
+    );
+    const page = order.slice(skip, skip + take);
+    const last = page[page.length - 1];
 
     return {
       _pagination: {
-        take: paginationParameters.take ?? 0,
-        skip: paginationParameters.skip ?? 0,
+        take,
+        skip,
         count: transactionCount + transferCount,
+        nextCursor: last && order.length > skip + take ? encodeFinancialMutationCursor(last) : null,
       },
-      records: mutationRecords,
+      records: page.map((m) => mutations.get(`${m.type}:${m.id}`)),
     };
+  }
+
+  /**
+   * Sorts mutations in the order of the combined history. This happens in SQL because
+   * `createdAt` keeps microseconds that a JavaScript Date drops: sorting in memory could
+   * disagree with the cursor conditions and skip or repeat mutations.
+   */
+  private static async orderFinancialMutations(
+    transactionIds: number[], transferIds: number[],
+  ): Promise<FinancialMutationCursor[]> {
+    const asCursors = (type: FinancialMutationType, ids: number[]) => ids.map((id) => ({ type, id }));
+    // Each query already returns its rows in history order.
+    if (transferIds.length === 0) return asCursors('transaction', transactionIds);
+    if (transactionIds.length === 0) return asCursors('transfer', transferIds);
+
+    const { manager } = AppDataSource;
+    const { driver } = manager.connection;
+    const select = (entity: typeof Transaction | typeof Transfer, rank: number, ids: number[]) => {
+      const table = driver.escape(manager.connection.getMetadata(entity).tableName);
+      return `SELECT ${rank} AS mutationRank, ${driver.escape('id')} AS id, ${driver.escape('createdAt')} AS createdAt
+        FROM ${table} WHERE ${driver.escape('id')} IN (${ids.map(() => '?').join(', ')})`;
+    };
+    const rows: { mutationRank: number | string, id: number | string }[] = await manager.query(`
+      SELECT mutationRank, id FROM (
+        ${select(Transaction, 0, transactionIds)}
+        UNION ALL
+        ${select(Transfer, 1, transferIds)}
+      ) AS merged
+      ORDER BY merged.createdAt DESC, merged.mutationRank DESC, merged.id DESC
+    `, [...transactionIds, ...transferIds]);
+
+    return rows.map((r) => ({
+      type: Number(r.mutationRank) === 1 ? 'transfer' : 'transaction',
+      id: Number(r.id),
+    }));
   }
 
   /**
@@ -588,6 +753,10 @@ export default class UserService {
   public static async updateUserType(user: User, toType: UserType) {
     const fromType = user.type;
     user.type = toType;
+    if (toType === UserType.MEMBER) {
+      user.expiryDate = null;
+      user.expiryNotificationSent = false;
+    }
     await user.save();
 
     switch (toType) {

@@ -359,7 +359,10 @@ describe('BannerController', async (): Promise<void> => {
         .query({ order: 'INVALID' })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.text).to.equal('Invalid order parameter. Must be ASC or DESC.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_ORDER',
+        message: 'Invalid order parameter. Must be ASC or DESC.',
+      });
     });
     it('should combine active and expired filters', async () => {
       // Create an active, non-expired banner
@@ -517,8 +520,11 @@ describe('BannerController', async (): Promise<void> => {
       // check if number of banners in the database hasn't increased
       expect(count).to.equal(await Banner.count());
 
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // forbidden code
       expect(res.status).to.equal(403);
@@ -558,7 +564,10 @@ describe('BannerController', async (): Promise<void> => {
       // not found code
       expect(res.status).to.equal(404);
       // check if banner is not returned
-      expect(res.body).to.equal('Banner not found.');
+      expect(res.body).to.deep.equal({
+        code: 'BANNER_NOT_FOUND',
+        message: 'Banner not found.',
+      });
       expect(databaseBanner).to.be.null;
     });
     it('should return an HTTP 403 if not admin', async () => {
@@ -567,7 +576,10 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.token}`);
 
       // check if banner is not returned
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // forbidden code
       expect(res.status).to.equal(403);
@@ -649,7 +661,10 @@ describe('BannerController', async (): Promise<void> => {
       // not found code
       expect(res.status).to.equal(404);
       // check response body
-      expect(res.body).to.equal('Banner not found.');
+      expect(res.body).to.deep.equal({
+        code: 'BANNER_NOT_FOUND',
+        message: 'Banner not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       // patching banner request
@@ -667,8 +682,11 @@ describe('BannerController', async (): Promise<void> => {
 
       // forbidden code
       expect(res.status).to.equal(403);
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -703,7 +721,10 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       // check response body
-      expect(res.body).to.equal('Banner not found.');
+      expect(res.body).to.deep.equal({
+        code: 'BANNER_NOT_FOUND',
+        message: 'Banner not found.',
+      });
 
       // not found code
       expect(res.status).to.equal(404);
@@ -717,8 +738,11 @@ describe('BannerController', async (): Promise<void> => {
       // forbidden code
       expect(res.status).to.equal(403);
 
-      // check no response body
-      expect(res.body).to.be.empty;
+      // check structured error response
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       // check if banner with id 1 is not deleted
       expect(await Banner.findOne({ where: { id: 1 } })).to.not.be.undefined;
@@ -846,7 +870,10 @@ describe('BannerController', async (): Promise<void> => {
         .attach('file', fs.readFileSync(path.join(__dirname, '../../static/image.png')), 'product-image.png');
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal(`Image file is not valid: Image resolution must be at least ${IMAGE_REQUIREMENTS.banner.minWidth}x${IMAGE_REQUIREMENTS.banner.minHeight}px (received 32x32px).`);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: `Image file is not valid: Image resolution must be at least ${IMAGE_REQUIREMENTS.banner.minWidth}x${IMAGE_REQUIREMENTS.banner.minHeight}px (received 32x32px).`,
+      });
     });
     it('should return 400 if banner image has invalid aspect ratio', async () => {
       const { id } = ctx.banners.filter((banner) => banner.image === undefined)[0];
@@ -857,7 +884,10 @@ describe('BannerController', async (): Promise<void> => {
         .attach('file', fs.readFileSync(path.join(__dirname, '../../static/product.png')), 'product-image.png');
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal(`Image file is not valid: Image aspect ratio must be ${IMAGE_REQUIREMENTS.banner.aspectRatioLabel} (+/- ${Math.round(IMAGE_REQUIREMENTS.banner.aspectRatioTolerance * 100)}%).`);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: `Image file is not valid: Image aspect ratio must be ${IMAGE_REQUIREMENTS.banner.aspectRatioLabel} (+/- ${Math.round(IMAGE_REQUIREMENTS.banner.aspectRatioTolerance * 100)}%).`,
+      });
     });
     it('should return 400 if banner image is not a valid image file', async () => {
       const { id } = ctx.banners.filter((banner) => banner.image === undefined)[0];
@@ -868,7 +898,10 @@ describe('BannerController', async (): Promise<void> => {
         .attach('file', fs.readFileSync(path.join(__dirname, '../../static/not-image.txt')), 'not-image.txt');
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Image file is not valid: File is not a valid or supported image.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: 'Image file is not valid: File is not a valid or supported image.',
+      });
     });
     it('should return 400 if banner image is not in a valid format', async () => {
       const { id } = ctx.banners.filter((banner) => banner.image === undefined)[0];
@@ -879,7 +912,10 @@ describe('BannerController', async (): Promise<void> => {
         .attach('file', fs.readFileSync(path.join(__dirname, '../../static/product.avif')), 'product-image.avif');
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal(`Image file is not valid: Unsupported image format (heif). Allowed formats: ${ALLOWED_IMAGE_FORMATS.join(', ')}.`);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: `Image file is not valid: Unsupported image format (heif). Allowed formats: ${ALLOWED_IMAGE_FORMATS.join(', ')}.`,
+      });
     });
     it('should return 404 if banner does not exist', async () => {
       const id = ctx.banners[ctx.banners.length - 1].id + 100;

@@ -46,6 +46,12 @@ import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import EanAuthenticator from '../entity/authenticator/ean-authenticator';
 import { AuthenticationContext } from '../service/authentication-service';
 import UserService from '../service/user-service';
+import {
+  AuthErrorResponse,
+  InternalServerErrorResponse,
+  QRErrorResponse,
+  sendError,
+} from './response/error-response';
 
 /**
  * Handles authenticated-only authentication endpoints for token management and specialized flows.
@@ -95,34 +101,32 @@ export default class AuthenticationSecureController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'authenticate', await PointOfSaleController.getRelation(req), 'User', ['pointOfSale']),
           handler: this.authenticatePointOfSale.bind(this),
+          // Switching tills exchanges the authorized operator's token for the selected till's device token.
+          restrictions: { lesser: true },
         },
       },
       '/qr/:sessionId/confirm': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.confirmQRCode.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/pin': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.pinLogin.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/nfc': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.nfcLogin.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/ean': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.eanLogin.bind(this),
-          restrictions: { lesser: false },
         },
       },
     };
@@ -135,6 +139,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @return {AuthenticationResponse} 200 - The created json web token.
+   * @return {AuthErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async refreshToken(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('authentication.refresh_token');
@@ -143,7 +149,7 @@ export default class AuthenticationSecureController extends BaseController {
       const userOptions = UserService.getOptions({ id: req.token.user.id, allowPos: true });
       const user = await User.findOne(userOptions);
       if (!user) {
-        res.status(404).json('User not found.');
+        sendError<AuthErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
@@ -165,7 +171,7 @@ export default class AuthenticationSecureController extends BaseController {
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.refresh_token.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -177,8 +183,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the user
    * @return {AuthenticationResponse} 200 - The created json web token.
-   * @return {string} 404 - Point of sale not found
-   * @return {string} 500 - Internal server error
+   * @return {AuthErrorResponse} 404 - Point of sale not found (`POS_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async authenticatePointOfSale(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('authentication.point_of_sale', { pointOfSaleId: req.params.id });
@@ -188,7 +194,7 @@ export default class AuthenticationSecureController extends BaseController {
       const options = UserService.getOptions({ pointOfSaleId });
       const user = await User.findOne(options);
       if (!user || !user.pointOfSale) {
-        res.status(404).json('Point of sale not found.');
+        sendError<AuthErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
@@ -204,7 +210,7 @@ export default class AuthenticationSecureController extends BaseController {
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.point_of_sale.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -217,10 +223,10 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
    * @return 200 - Successfully confirmed
-   * @return {string} 400 - Session is no longer pending
-   * @return {string} 404 - Session not found
-   * @return {string} 410 - Session expired
-   * @return {string} 500 - Internal server error
+   * @return {QRErrorResponse} 400 - Session is no longer pending (`SESSION_NOT_PENDING`)
+   * @return {QRErrorResponse} 404 - Session or user not found (`SESSION_NOT_FOUND`, `USER_NOT_FOUND`)
+   * @return {QRErrorResponse} 410 - Session expired (`SESSION_EXPIRED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async confirmQRCode(req: RequestWithToken, res: Response): Promise<void> {
     const { sessionId } = req.params;
@@ -230,29 +236,29 @@ export default class AuthenticationSecureController extends BaseController {
       const service = new QRService();
       const qrAuthenticator = await service.get(sessionId);
       if (!qrAuthenticator) {
-        res.status(404).json('Session not found.');
+        sendError<QRErrorResponse>(res, 404, 'SESSION_NOT_FOUND', 'Session not found.');
         return;
       }
 
       if (qrAuthenticator.status === QRAuthenticatorStatus.EXPIRED) {
-        res.status(410).json('Session has expired.');
+        sendError<QRErrorResponse>(res, 410, 'SESSION_EXPIRED', 'Session has expired.');
         return;
       }
 
       if (qrAuthenticator.status !== QRAuthenticatorStatus.PENDING) {
-        res.status(400).json('Session is no longer pending.');
+        sendError<QRErrorResponse>(res, 400, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
         return;
       }
 
       const user = await User.findOne(UserService.getOptions({ id: req.token.user.id }));
       if (!user) {
-        res.status(404).json('User not found.');
+        sendError<QRErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
       // Claim the session before signing, so a concurrent confirm cannot also succeed.
       if (!await service.confirm(qrAuthenticator, user)) {
-        res.status(400).json('Session is no longer pending.');
+        sendError<QRErrorResponse>(res, 400, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
         return;
       }
 
@@ -270,7 +276,7 @@ export default class AuthenticationSecureController extends BaseController {
       res.status(200).json({ message: 'QR code confirmed successfully.' });
     } catch (error) {
       this.logger.error('authentication.qr_confirm.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -282,8 +288,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @security JWT
    * @param {AuthenticationPinRequest} request.body.required - The PIN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
-   * @return {string} 403 - Authentication error (invalid POS user or credentials)
-   * @return {string} 500 - Internal server error
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async pinLogin(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as AuthenticationPinRequest;
@@ -293,14 +299,14 @@ export default class AuthenticationSecureController extends BaseController {
       // Verify the caller is a POS user
       const tokenUser = await User.findOne(UserService.getOptions({ id: req.token.user.id, allowPos: true }));
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
-        res.status(403).json('Only POS users can use PIN authentication.');
+        sendError<AuthErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only POS users can use PIN authentication.');
         return;
       }
 
       // Verify the POS user's ID matches the posId in the request
       const pointOfSale = await PointOfSale.findOne({ where: { user: { id: tokenUser.id } } });
       if (!pointOfSale || pointOfSale.id !== body.posId) {
-        res.status(403).json('POS user ID does not match the requested posId.');
+        sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
       }
 
@@ -309,7 +315,7 @@ export default class AuthenticationSecureController extends BaseController {
         this.tokenHandler, body.pin, body.userId, body.posId))(req, res);
     } catch (error) {
       this.logger.error('authentication.pin_login.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -321,8 +327,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @security JWT
    * @param {AuthenticationNfcRequest} request.body.required - The NFC login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
-   * @return {string} 403 - Authentication error (invalid POS user or credentials)
-   * @return {string} 500 - Internal server error
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async nfcLogin(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as AuthenticationNfcRequest;
@@ -332,14 +338,14 @@ export default class AuthenticationSecureController extends BaseController {
       // Verify the caller is a POS user
       const tokenUser = await User.findOne(UserService.getOptions({ id: req.token.user.id, allowPos: true }));
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
-        res.status(403).json('Only POS users can use NFC authentication.');
+        sendError<AuthErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only POS users can use NFC authentication.');
         return;
       }
 
       // Verify the POS user's ID matches the posId in the request
       const pointOfSale = await PointOfSale.findOne({ where: { user: { id: tokenUser.id } } });
       if (!pointOfSale || pointOfSale.id !== body.posId) {
-        res.status(403).json('POS user ID does not match the requested posId.');
+        sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
       }
 
@@ -349,9 +355,7 @@ export default class AuthenticationSecureController extends BaseController {
         relations: UserService.getRelations<NfcAuthenticator>(),
       });
       if (authenticator == null || authenticator.user == null) {
-        res.status(403).json({
-          message: 'Invalid credentials.',
-        });
+        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
@@ -370,7 +374,7 @@ export default class AuthenticationSecureController extends BaseController {
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.nfc_login.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -382,8 +386,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @security JWT
    * @param {AuthenticationEanRequest} request.body.required - The EAN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
-   * @return {string} 403 - Authentication error (invalid POS user or credentials)
-   * @return {string} 500 - Internal server error
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async eanLogin(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as AuthenticationEanRequest;
@@ -393,14 +397,14 @@ export default class AuthenticationSecureController extends BaseController {
       // Verify the caller is a POS user
       const tokenUser = await User.findOne(UserService.getOptions({ id: req.token.user.id, allowPos: true }));
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
-        res.status(403).json('Only POS users can use EAN authentication.');
+        sendError<AuthErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only POS users can use EAN authentication.');
         return;
       }
 
       // Verify the POS user's ID matches the posId in the request
       const pointOfSale = await PointOfSale.findOne({ where: { user: { id: tokenUser.id } } });
       if (!pointOfSale || pointOfSale.id !== body.posId) {
-        res.status(403).json('POS user ID does not match the requested posId.');
+        sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
       }
 
@@ -410,9 +414,7 @@ export default class AuthenticationSecureController extends BaseController {
         relations: UserService.getRelations<EanAuthenticator>(),
       });
       if (authenticator == null || authenticator.user == null) {
-        res.status(403).json({
-          message: 'Invalid credentials.',
-        });
+        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
@@ -431,7 +433,7 @@ export default class AuthenticationSecureController extends BaseController {
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.ean_login.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

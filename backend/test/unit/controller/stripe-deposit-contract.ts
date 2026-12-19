@@ -1,0 +1,449 @@
+/**
+ *  SudoSOS back-end API service.
+ *  Copyright (C) 2026 Study association GEWIS
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU Affero General Public License as published
+ *  by the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU Affero General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Affero General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ *  @license
+ */
+
+import { DataSource, EntitySubscriberInterface } from 'typeorm';
+import express, { Application } from 'express';
+import { SwaggerSpecification } from 'swagger-model-validator';
+import { json } from 'body-parser';
+import chai from 'chai';
+import sinon from 'sinon';
+import Stripe from 'stripe';
+
+import StripeController from '../../../src/controller/stripe-controller';
+import User, { UserType } from '../../../src/entity/user/user';
+import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import Database from '../../../src/database/database';
+import TokenHandler from '../../../src/authentication/token-handler';
+import Swagger from '../../../src/start/swagger';
+import RoleManager from '../../../src/rbac/role-manager';
+import TokenMiddleware from '../../../src/middleware/token-middleware';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import StripePaymentIntentStatus, { StripePaymentIntentState as State } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import Transfer from '../../../src/entity/transactions/transfer';
+import { SELLER_ROLE } from '../../../src/rbac/default-roles';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import { StripePaymentIntentResponse } from '../../../src/controller/response/stripe-response';
+import { truncateAllTables } from '../../helpers/database-helpers';
+import { finishTestDB } from '../../helpers/test-helpers';
+import StripeService, { DEPOSIT_RESERVATION_WINDOW_MS, StripeFactory } from '../../../src/service/stripe-service';
+import { ensureProductionRoles, signTokenFor, tokenFor } from '../../helpers/user-factory';
+
+const { expect, request } = chai;
+const money = (amount: number) => DineroTransformer.Instance.from(amount);
+
+describe('Stripe deposit contract', () => {
+  let connection: DataSource;
+  let specification: SwaggerSpecification;
+  let localUser: User;
+  let adminUser: User;
+  let userToken: string;
+  let adminToken: string;
+  const app: Application = express();
+  const createIntent = sinon.stub();
+  const retrieveIntent = sinon.stub();
+  const amount = money(1950).toObject();
+  const tokenHandler = new TokenHandler({
+    algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+  });
+
+  beforeAll(async () => {
+    connection = await Database.initialize();
+    await truncateAllTables(connection);
+    adminUser = await User.save({ firstName: 'Admin', type: UserType.LOCAL_ADMIN, active: true });
+    specification = await Swagger.initialize(app);
+    await ensureProductionRoles();
+    const roleManager = await new RoleManager().initialize();
+    adminToken = await signTokenFor(adminUser, tokenHandler);
+
+    sinon.stub(StripeFactory, 'create').returns({
+      paymentIntents: { create: createIntent, retrieve: retrieveIntent },
+    } as unknown as Stripe);
+    const controller = new StripeController({ specification, roleManager });
+    app.use(json());
+    app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
+    app.use('/stripe', controller.getRouter());
+  });
+
+  beforeEach(async () => {
+    localUser = await User.save({ firstName: 'User', type: UserType.LOCAL_USER, active: true });
+    userToken = await signTokenFor(localUser, tokenHandler);
+  });
+
+  afterAll(async () => {
+    await finishTestDB(connection);
+  });
+
+  describe('POST /deposit', () => {
+    const post = (body: object) => request(app).post('/stripe/deposit')
+      .set('Authorization', `Bearer ${userToken}`).send(body);
+
+    beforeEach(() => {
+      createIntent.reset();
+      createIntent.resolves({ id: 'pi_test', client_secret: 'secret_test' });
+    });
+
+    it('creates an intent for the JWT user and returns its secret and deposit ID', async () => {
+      const res = await post({ amount });
+      expect(res.status).to.equal(200);
+      expect(specification.validateModel('StripePaymentIntentResponse', res.body, false, true).valid).to.be.true;
+      const paymentIntent: StripePaymentIntentResponse = res.body;
+      expect(paymentIntent.clientSecret).to.equal('secret_test');
+      expect(paymentIntent.stripeId).to.equal('pi_test');
+      const deposit = await StripeDeposit.findOneByOrFail({ id: paymentIntent.id });
+      expect(deposit.to.id).to.equal(localUser.id);
+      expect(deposit.stripePaymentIntent.stripeId).to.equal(paymentIntent.stripeId);
+      expect(createIntent).to.have.been.calledWithMatch({ amount: amount.amount, currency: amount.currency });
+      const receipt = await request(app).get(`/stripe/deposits/${paymentIntent.id}`)
+        .set('Authorization', `Bearer ${userToken}`);
+      expect(receipt.body).to.deep.equal({ id: paymentIntent.id, amount, status: 'PENDING', transferId: null });
+    });
+
+    it('rolls back the local intent when its deposit cannot be saved', async () => {
+      createIntent.resolves({ id: 'pi_prelink', client_secret: 'secret_test' });
+      const subscriber: EntitySubscriberInterface = {
+        listenTo: () => StripeDeposit,
+        beforeInsert: () => { throw new Error('Deposit insert failed'); },
+      };
+      connection.subscribers.push(subscriber);
+      try {
+        expect((await post({ amount })).status).to.equal(500);
+        expect(await StripePaymentIntent.countBy({ stripeId: 'pi_prelink' })).to.equal(0);
+      } finally {
+        connection.subscribers.splice(connection.subscribers.indexOf(subscriber), 1);
+      }
+    });
+
+    it.each([
+      {}, { amount: null }, { amount: {} }, { amount: { amount: 1000 } },
+      { amount: { ...amount, amount: 1000.5 } }, { amount: { ...amount, amount: '1000' } },
+      { amount: { ...amount, amount: Number.MAX_SAFE_INTEGER + 1 } },
+      { amount: { ...amount, currency: 'USD' } }, { amount: { ...amount, precision: 3 } },
+      { amount, toId: 1 },
+    ])('rejects invalid requests before calling Stripe: %j', async (body) => {
+      const res = await post(body);
+      expect(res.status).to.equal(400);
+      expect(createIntent).not.to.have.been.called;
+    });
+
+    it.each([
+      [-1, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.'],
+      [0, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.'],
+      [999, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.'],
+      [15001, 'AMOUNT_TOO_HIGH', 'Top-up amount is too high.'],
+    ] as const)('returns a typed limit error for %i cents', async (value, code, message) => {
+      const res = await post({ amount: money(value).toObject() });
+      expect(res.status).to.equal(422);
+      expect(res.body).to.deep.equal({ code, message });
+      expect(specification.validateModel('StripeDepositLimitResponse', res.body, false, true).valid).to.be.true;
+      expect(createIntent).not.to.have.been.called;
+    });
+
+    it('requires authentication and deposit creation permission', async () => {
+      expect((await request(app).post('/stripe/deposit').send({ amount })).status).to.equal(401);
+      const res = await request(app).post('/stripe/deposit').set('Authorization', `Bearer ${adminToken}`).send({ amount });
+      expect(res.status).to.equal(403);
+      expect(createIntent).not.to.have.been.called;
+    });
+
+    it('accepts exact debt below the minimum', async () => {
+      await Transfer.save({ fromId: localUser.id, amountInclVat: money(833) });
+      createIntent.resolves({ id: 'pi_debt', client_secret: 'secret_test' });
+      expect((await post({ amount: money(832).toObject() })).status).to.equal(422);
+      expect((await post({ amount: money(833).toObject() })).status).to.equal(200);
+      expect(createIntent).to.have.been.calledOnce;
+    });
+
+    it.each([null, '', '   '])('fails without persisting an unusable intent for secret %j', async (secret) => {
+      createIntent.resolves({ id: 'pi_missing', client_secret: secret });
+      const res = await post({ amount });
+      expect(res.status).to.equal(500);
+      expect(await StripePaymentIntent.existsBy({ stripeId: 'pi_missing' })).to.be.false;
+    });
+  });
+
+  describe('POST /deposit with open deposits and retries', () => {
+    let sequence = 0;
+    const post = (value: number, key?: string, token = userToken) => {
+      const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+      if (key !== undefined) headers['Idempotency-Key'] = key;
+      return request(app).post('/stripe/deposit').set(headers).send({ amount: money(value).toObject() });
+    };
+    const fund = (value: number) => Transfer.save({ toId: localUser.id, amountInclVat: money(value) });
+
+    beforeEach(() => {
+      createIntent.reset();
+      retrieveIntent.reset();
+      createIntent.callsFake(async () => {
+        sequence += 1;
+        const id = sequence;
+        // Slow enough that a concurrent request checks the cap before this one saves.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { id: `pi_open_${id}`, client_secret: `secret_open_${id}` };
+      });
+      retrieveIntent.callsFake(async (id: string) => ({ id, client_secret: id.replace('pi_', 'secret_') }));
+    });
+
+    it('counts open deposits against the balance cap until they are cancelled, also after a failure', async () => {
+      await fund(13000);
+      const first = await post(1000);
+      expect(first.status).to.equal(200);
+      expect((await post(1000)).status).to.equal(200);
+      const third = await post(1000);
+      expect(third.status).to.equal(422);
+      expect(third.body).to.deep.equal({ code: 'AMOUNT_TOO_HIGH', message: 'Top-up amount is too high.' });
+
+      // A failed attempt can still be retried on the same intent, so it keeps its room.
+      const { stripePaymentIntent } = await StripeDeposit.findOneByOrFail({ id: first.body.id });
+      await StripePaymentIntentStatus.save({ stripePaymentIntent, state: State.FAILED });
+      expect((await post(1000)).status).to.equal(422);
+
+      await StripePaymentIntentStatus.save({ stripePaymentIntent, state: State.CANCELLED });
+      expect((await post(1000)).status).to.equal(200);
+      expect(createIntent).to.have.been.calledThrice;
+    });
+
+    it('lets only one of two concurrent starts pass the cap', async () => {
+      await fund(13500);
+      const statuses = (await Promise.all([post(1000), post(1000)])).map((res) => res.status);
+      expect(statuses.sort()).to.deep.equal([200, 422]);
+      expect(createIntent).to.have.been.calledOnce;
+      expect(await StripeDeposit.countBy({ to: { id: localUser.id } })).to.equal(1);
+    });
+
+    it('returns the same deposit for a repeated key, even when the cap is now reached', async () => {
+      await fund(14000);
+      const first = await post(1000, 'tab-1');
+      const again = await post(1000, 'tab-1');
+      expect(first.status).to.equal(200);
+      expect(again.status).to.equal(200);
+      expect(again.body).to.deep.equal(first.body);
+      expect(createIntent).to.have.been.calledOnce;
+      // Stripe would replay a saved 500 for the same key, so it never sees the client's key.
+      expect(createIntent.firstCall.args[1]).to.be.undefined;
+      expect(retrieveIntent).to.have.been.calledOnceWith(first.body.stripeId);
+      expect((await post(1000, 'tab-2')).status).to.equal(422);
+    });
+
+    it('creates one deposit for concurrent requests with the same key', async () => {
+      const responses = await Promise.all([post(1000, 'double-tap'), post(1000, 'double-tap')]);
+      expect(responses.map((res) => res.status)).to.deep.equal([200, 200]);
+      expect(responses[0].body.id).to.equal(responses[1].body.id);
+      expect(responses[0].body.clientSecret).to.equal(responses[1].body.clientSecret);
+      expect(createIntent).to.have.been.calledOnce;
+    });
+
+    it('refuses a key reused with another amount', async () => {
+      expect((await post(1000, 'reused')).status).to.equal(200);
+      const res = await post(2000, 'reused');
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('IDEMPOTENCY_KEY_REUSED');
+      expect(specification.validateModel('IdempotencyKeyErrorResponse', res.body, false, true).valid).to.be.true;
+      expect(createIntent).to.have.been.calledOnce;
+    });
+
+    it('scopes keys to the user', async () => {
+      const other = await User.save({ firstName: 'Other', type: UserType.LOCAL_USER, active: true });
+      const otherToken = await signTokenFor(other, tokenHandler);
+      const mine = await post(1000, 'shared');
+      const theirs = await post(1000, 'shared', otherToken);
+      expect(mine.status).to.equal(200);
+      expect(theirs.status).to.equal(200);
+      expect(theirs.body.id).to.not.equal(mine.body.id);
+      expect(createIntent).to.have.been.calledTwice;
+    });
+
+    it.each(['', 'has space', 'é', 'x'.repeat(256)])('rejects Idempotency-Key %j before calling Stripe', async (key) => {
+      const res = await post(1000, key);
+      expect(res.status).to.equal(400);
+      expect(createIntent).not.to.have.been.called;
+    });
+
+    it('treats idempotency keys as case-sensitive', async () => {
+      const upper = await post(1000, 'Key-Case');
+      const lower = await post(1000, 'key-case');
+      expect(upper.status).to.equal(200);
+      expect(lower.status).to.equal(200);
+      expect(lower.body.id).to.not.equal(upper.body.id);
+    });
+
+    it('releases the per-user deposit lock after a Stripe error', async () => {
+      createIntent.onFirstCall().rejects(new Error('Stripe transient error'));
+      expect((await post(1000, 'retry-after-fail')).status).to.equal(500);
+      expect((await post(1000, 'retry-after-fail')).status).to.equal(200);
+    });
+
+    it('accepts a 255 character key', async () => {
+      expect((await post(1000, 'k'.repeat(255))).status).to.equal(200);
+    });
+  });
+
+  describe('getReservedDepositAmount', () => {
+    const service = () => new StripeService(undefined, {} as Stripe);
+    let sequence = 0;
+    async function seed(value: number, states: State[], transfer?: Transfer) {
+      const stripePaymentIntent = await StripePaymentIntent.save({
+        stripeId: `pi_reserved_${sequence++}`,
+        amount: money(value),
+        paymentIntentStatuses: states.map((state) => ({ state })),
+      });
+      return StripeDeposit.save({ to: localUser, stripePaymentIntent, transfer });
+    }
+
+    it('holds room for open deposits, and only for processing ones without a failure after the window', async () => {
+      const credit = await Transfer.save({ toId: localUser.id, amountInclVat: money(64) });
+      await seed(1, []);
+      await seed(2, [State.CREATED]);
+      await seed(4, [State.CREATED, State.PROCESSING]);
+      await seed(8, [State.PROCESSING, State.SUCCEEDED]);
+      await seed(16, [State.PROCESSING, State.FAILED]);
+      await seed(32, [State.CANCELLED]);
+      await seed(128, [State.CREATED, State.PROCESSING, State.CANCELLED]);
+      const latest = await seed(64, [State.PROCESSING, State.SUCCEEDED], credit);
+
+      const createdAt = latest.createdAt.getTime();
+      expect(await service().getReservedDepositAmount(localUser.id, new Date(createdAt))).to.equal(1 + 2 + 4 + 8 + 16);
+      expect(await service().getReservedDepositAmount(
+        localUser.id, new Date(createdAt + DEPOSIT_RESERVATION_WINDOW_MS + 1000),
+      )).to.equal(4);
+    });
+
+    it('ignores deposits to other users', async () => {
+      await seed(1000, [State.PROCESSING]);
+      expect(await service().getReservedDepositAmount(adminUser.id)).to.equal(0);
+    });
+  });
+
+  describe('GET /deposits/:depositId', () => {
+    const get = (id: number | string, token = userToken) => request(app)
+      .get(`/stripe/deposits/${id}`).set('Authorization', `Bearer ${token}`);
+
+    let sequence = 0;
+    async function seed(states: State[], transfer?: Transfer, to = localUser) {
+      const stripePaymentIntent = await StripePaymentIntent.save({
+        stripeId: `pi_receipt_${sequence++}`,
+        amount: money(amount.amount),
+        paymentIntentStatuses: states.map((state) => ({ state })),
+      });
+      return StripeDeposit.save({ to, stripePaymentIntent, transfer });
+    }
+
+    it('requires a JWT and own Transfer read, not just organ read', async () => {
+      const { id } = await seed([]);
+      const sellerToken = await tokenHandler.signToken({ ...await tokenFor(localUser), roles: [SELLER_ROLE] }, 'seller');
+      expect((await request(app).get(`/stripe/deposits/${id}`)).status).to.equal(401);
+      expect((await get(id, sellerToken)).status).to.equal(403);
+    });
+
+    it('rejects a non-integer deposit ID with 400 INVALID_DEPOSIT_ID', async () => {
+      const res = await get('not-a-number');
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_DEPOSIT_ID',
+        message: 'Invalid deposit ID.',
+      });
+    });
+
+    it('hides foreign deposits even from admins with all Transfer access', async () => {
+      const own = await seed([]);
+      const other = await seed([], undefined, adminUser);
+      const missing = await get(999999);
+      expect(missing.status).to.equal(404);
+      expect(missing.body).to.deep.equal({
+        code: 'DEPOSIT_NOT_FOUND',
+        message: 'Deposit not found.',
+      });
+      for (const res of [await get(other.id), await get(own.id, adminToken)]) {
+        expect(res.status).to.equal(404);
+        expect(res.body).to.deep.equal(missing.body);
+      }
+      expect((await get(other.id, adminToken)).status).to.equal(200);
+    });
+
+    it.each(['1x', '1.5', '1e2', '0', '-1', '9007199254740992'])('rejects malformed ID %s', async (id) => {
+      expect((await get(id)).status).to.equal(400);
+    });
+
+    it.each([
+      [[], 'PENDING'],
+      [[State.CREATED], 'PENDING'],
+      [[State.PROCESSING, State.CREATED], 'PROCESSING'],
+      [[State.FAILED, State.PROCESSING], 'FAILED'],
+      [[State.PROCESSING, State.CANCELLED], 'CANCELLED'],
+      [[State.CANCELLED, State.FAILED], 'CANCELLED'],
+      [[State.FAILED, State.SUCCEEDED], 'PENDING'],
+      [[State.SUCCEEDED, State.CANCELLED], 'PENDING'],
+      [[State.SUCCEEDED, State.PROCESSING], 'PENDING'],
+    ] satisfies [State[], string][])('resolves unordered history %j as %s without exposing intent data', async (states, status) => {
+      const { id } = await seed(states);
+      const res = await get(id);
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ id, amount, status, transferId: null });
+    });
+
+    it('only confirms a linked credit, even after newer transfers', async () => {
+      const { id } = await seed([State.SUCCEEDED, State.CREATED]);
+      const credit = () => Transfer.save({ toId: localUser.id, amountInclVat: money(amount.amount) });
+      const transfer = await credit();
+      expect((await get(id)).body).to.deep.equal({ id, amount, status: 'PENDING', transferId: null });
+      await StripeDeposit.update(id, { transfer });
+      for (let i = 0; i < 5; i++) await credit();
+      const res = await get(id);
+      expect(res.body).to.deep.equal({ id, amount, status: 'POSTED', transferId: transfer.id });
+      expect(specification.validateModel('StripeDepositReceiptResponse', res.body, false, true).valid).to.be.true;
+    });
+
+    it('counts repeated success as one outcome when the credit matches', async () => {
+      const transfer = await Transfer.save({ toId: localUser.id, amountInclVat: money(amount.amount) });
+      const { id } = await seed([State.SUCCEEDED], transfer);
+      const deposit = await StripeService.getOwnStripeDeposit(id, localUser.id);
+      // Synchronized test schemas enforce uniqueness, but migrated databases may contain duplicates.
+      const events = deposit.stripePaymentIntent.paymentIntentStatuses;
+      events.push(events[0]);
+      expect(StripeService.asStripeDepositReceiptResponse(deposit)).to.deep.equal({
+        id, amount, status: 'POSTED', transferId: transfer.id,
+      });
+    });
+
+    it('does not expose or confirm a mismatched transfer', async () => {
+      for (const fields of [
+        { toId: adminUser.id }, { amountInclVat: money(amount.amount - 1) }, { fromId: localUser.id },
+      ]) {
+        const transfer = await Transfer.save({ toId: localUser.id, amountInclVat: money(amount.amount), ...fields });
+        const { id } = await seed([State.SUCCEEDED], transfer);
+        expect((await get(id)).body).to.deep.equal({ id, amount, status: 'PENDING', transferId: null });
+      }
+    });
+
+    it('confirms a success after a failed attempt on the same intent', async () => {
+      const transfer = await Transfer.save({ toId: localUser.id, amountInclVat: money(amount.amount) });
+      const { id } = await seed([State.SUCCEEDED, State.FAILED], transfer);
+      expect((await get(id)).body).to.deep.equal({ id, amount, status: 'POSTED', transferId: transfer.id });
+    });
+
+    it.each([
+      { states: [] }, { states: [State.PROCESSING] }, { states: [State.FAILED] },
+      { states: [State.CANCELLED, State.FAILED] }, { states: [State.CANCELLED, State.SUCCEEDED] },
+    ])('requires unambiguous success even with a matching credit: %j', async ({ states }) => {
+      const transfer = await Transfer.save({ toId: localUser.id, amountInclVat: money(amount.amount) });
+      const { id } = await seed(states, transfer);
+      expect((await get(id)).body).to.deep.equal({ id, amount, status: 'PENDING', transferId: null });
+    });
+  });
+});

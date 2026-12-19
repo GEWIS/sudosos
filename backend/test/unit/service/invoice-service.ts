@@ -185,6 +185,36 @@ describe('InvoiceService', () => {
       expect(defaults.city).to.eq('Eindhoven');
       expect(defaults.country).to.eq('Netherlands');
     });
+
+    it('should return the default invoice parameters for an organ user', async () => {
+      const organ = User.create({
+        firstName: 'BAC',
+        lastName: '',
+        type: UserType.ORGAN,
+      });
+      await organ.save();
+
+      const invoiceUser = InvoiceUser.create({
+        userId: organ.id,
+        street: 'Groene Loper 5',
+        postalCode: '5612 AE',
+        city: 'Eindhoven',
+        country: 'Netherlands',
+        automatic: false,
+      });
+      await invoiceUser.save();
+
+      const defaults = await AppDataSource.manager.transaction(async (manager) => {
+        return new InvoiceService(manager).getDefaultInvoiceParams(organ.id);
+      });
+
+      expect(defaults).to.not.be.undefined;
+      expect(defaults.addressee).to.eq('BAC');
+      expect(defaults.street).to.eq('Groene Loper 5');
+      expect(defaults.postalCode).to.eq('5612 AE');
+      expect(defaults.city).to.eq('Eindhoven');
+      expect(defaults.country).to.eq('Netherlands');
+    });
   });
   describe('createTransfer function', () => {
     it('should return a correct Transfer', async () => {

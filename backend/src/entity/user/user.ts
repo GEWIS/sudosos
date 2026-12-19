@@ -31,7 +31,6 @@
  *   `expiryDate`. See {@link LocalUserTypes}.
  * - `ORGAN`: a shared account for a committee, fraternity or board, created by the LDAP sync. See
  *   {@link organ!OrganMembership | OrganMembership}.
- * - `VOUCHER`: a pre-paid account from a {@link vouchers!VoucherGroup | VoucherGroup}.
  * - `INVOICE`: an account that pays by invoice. See {@link invoicing!InvoiceUser | InvoiceUser}.
  * - `POINT_OF_SALE`: the account a {@link catalogue/point-of-sale!PointOfSale | PointOfSale} logs
  *   in as. Hidden from user lists.
@@ -49,9 +48,9 @@
  *
  * ### Closing an account
  * Users are never removed, so past transactions keep their buyer.
- * - `DELETE /users/{id}` soft-deletes the user.
  * - `UserService.closeUser` clears `active` and `canGoIntoDebt`, and soft-deletes the user if the
- *   balance is zero. The GEWISDB sync and write-offs use it.
+ *   balance is zero and no Stripe deposit to them can still be paid. Unpaid deposits are
+ *   cancelled first. `DELETE /users/{id}`, the GEWISDB sync and write-offs use it.
  * - The LDAP sync deactivates and soft-deletes organs and other AD-only accounts, such as
  *   integration accounts, once they are removed from AD.
  *
@@ -83,7 +82,6 @@ export enum TermsOfServiceStatus {
 export enum UserType {
   MEMBER = 'MEMBER',
   ORGAN = 'ORGAN',
-  VOUCHER = 'VOUCHER',
   LOCAL_USER = 'LOCAL_USER',
   LOCAL_ADMIN = 'LOCAL_ADMIN',
   INVOICE = 'INVOICE',

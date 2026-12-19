@@ -168,6 +168,10 @@ describe('BaseController', (): void => {
         .post('/get/1')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(405);
+      expect(res.body).to.deep.equal({
+        code: 'METHOD_NOT_ALLOWED',
+        message: 'Method not allowed.',
+      });
     });
     it('should not give an HTTP 405 when requested method for child route with method support', async () => {
       const res = await request(ctx.app)

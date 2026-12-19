@@ -45,6 +45,11 @@ import PaymentRequestService, {
 } from '../service/payment-request-service';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
 import { PaymentRequestStartResponse } from './response/payment-request-response';
+import {
+  InternalServerErrorResponse,
+  PaymentRequestErrorResponse,
+  sendError,
+} from './response/error-response';
 
 export default class PaymentRequestPublicController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestPublicController');
@@ -85,8 +90,8 @@ export default class PaymentRequestPublicController extends BaseController {
    * @tags paymentRequestsPublic - Unauthenticated share-link surface
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @return {PublicPaymentRequestResponse} 200 - Single payment request (trimmed shape)
-   * @return {string} 404 - Unknown id
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 404 - Unknown id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSinglePaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('payment_request.public_get', { id: req.params.id, ip: req.ip });
@@ -95,13 +100,13 @@ export default class PaymentRequestPublicController extends BaseController {
       const service = new PaymentRequestService();
       const request = await service.getPublicPaymentRequest(req.params.id);
       if (!request) {
-        res.status(404).send();
+        sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
       res.status(200).json(PaymentRequestService.asPublicPaymentRequestResponse(request));
     } catch (e) {
       this.logger.error('payment_request.public_get.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -113,10 +118,10 @@ export default class PaymentRequestPublicController extends BaseController {
    * @tags paymentRequestsPublic - Unauthenticated share-link surface
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
-   * @return {string} 400 - Invalid beneficiary
-   * @return {string} 404 - Unknown id
-   * @return {string} 409 - Request is not in PENDING state
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary
+   * @return {PaymentRequestErrorResponse} 404 - Unknown id
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentPublic(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('payment_request.public_start_payment', { id: req.params.id, ip: req.ip });
@@ -125,7 +130,7 @@ export default class PaymentRequestPublicController extends BaseController {
       const service = new PaymentRequestService();
       const request = await service.getPublicPaymentRequest(req.params.id);
       if (!request) {
-        res.status(404).send();
+        sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
       const checkout = new PaymentRequestCheckoutService();
@@ -138,15 +143,15 @@ export default class PaymentRequestPublicController extends BaseController {
       res.status(200).json(response);
     } catch (e) {
       if (e instanceof IllegalPaymentRequestTransitionError) {
-        res.status(409).send(e.message);
+        sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;
       }
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
-        res.status(400).send(e.message);
+        sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);
         return;
       }
       this.logger.error('payment_request.public_start_payment.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

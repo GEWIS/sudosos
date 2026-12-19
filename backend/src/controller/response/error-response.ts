@@ -1,0 +1,476 @@
+/**
+ *  SudoSOS back-end API service.
+ *  Copyright (C) 2026 Study association GEWIS
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU Affero General Public License as published
+ *  by the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU Affero General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Affero General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ *  @license
+ */
+
+/**
+ * Shared structured error response types and response helper.
+ *
+ * @module
+ * @hidden
+ */
+
+import { Response } from 'express';
+
+/**
+ * @typedef {object} ErrorResponse
+ * @property {string} code.required - Machine-readable error code
+ * @property {string} message.required - Human-readable error message
+ */
+export interface ErrorResponse<C extends string = string> {
+  code: C;
+  message: string;
+}
+
+/**
+ * @typedef {object} InternalServerErrorResponse
+ * @property {string} code.required - enum:INTERNAL_SERVER_ERROR - Unexpected internal server error
+ * @property {string} message.required - Human-readable error message
+ */
+export type InternalServerErrorResponse = ErrorResponse<'INTERNAL_SERVER_ERROR'>;
+
+/**
+ * @typedef {object} RestrictionErrorResponse
+ * @property {string} code.required - enum:MAINTENANCE_MODE,LESSER_TOKEN_FORBIDDEN,LESSER_TOKEN_OWN_ONLY,TOS_NOT_ACCEPTED - Reason the request was rejected by server or token restrictions
+ * @property {string} message.required - Human-readable error message
+ */
+export type RestrictionErrorResponse = ErrorResponse<
+| 'MAINTENANCE_MODE'
+| 'LESSER_TOKEN_FORBIDDEN'
+| 'LESSER_TOKEN_OWN_ONLY'
+| 'TOS_NOT_ACCEPTED'
+>;
+
+/**
+ * @typedef {object} PolicyErrorResponse
+ * @property {string} code.required - enum:INSUFFICIENT_PERMISSIONS - Reason the RBAC policy rejected the request
+ * @property {string} message.required - Human-readable error message
+ */
+export type PolicyErrorResponse = ErrorResponse<'INSUFFICIENT_PERMISSIONS'>;
+
+/**
+ * @typedef {object} AcceptTosErrorResponse
+ * @property {string} code.required - enum:NOT_CURRENT_VERSION,ALREADY_ACCEPTED - Reason the ToS acceptance was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type AcceptTosErrorResponse = ErrorResponse<'NOT_CURRENT_VERSION' | 'ALREADY_ACCEPTED'>;
+
+/**
+ * @typedef {object} QRErrorResponse
+ * @property {string} code.required - enum:SESSION_NOT_FOUND,SESSION_EXPIRED,SESSION_NOT_PENDING,USER_NOT_FOUND,NOT_POINT_OF_SALE,SESSION_OWNER_MISMATCH - Reason the QR authentication request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type QRErrorResponse = ErrorResponse<
+| 'SESSION_NOT_FOUND'
+| 'SESSION_EXPIRED'
+| 'SESSION_NOT_PENDING'
+| 'USER_NOT_FOUND'
+| 'NOT_POINT_OF_SALE'
+| 'SESSION_OWNER_MISMATCH'
+>;
+
+/**
+ * @typedef {object} TokenErrorResponse
+ * @property {string} code.required - enum:MISSING_TOKEN,INVALID_TOKEN - Reason the JWT authorization header was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TokenErrorResponse = ErrorResponse<'MISSING_TOKEN' | 'INVALID_TOKEN'>;
+
+/**
+ * @typedef {object} UpdateLocalErrorResponse
+ * @property {string} code.required - enum:CURRENT_PASSWORD_REQUIRED,INVALID_CURRENT_PASSWORD - Reason the local password change was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type UpdateLocalErrorResponse = ErrorResponse<'CURRENT_PASSWORD_REQUIRED' | 'INVALID_CURRENT_PASSWORD'>;
+
+/**
+ * @typedef {object} OpenDepositsErrorResponse
+ * @property {string} code.required - enum:DEPOSIT_PENDING - A Stripe deposit to the account is processing or paid but not yet credited
+ * @property {string} message.required - Human-readable error message
+ */
+export type OpenDepositsErrorResponse = ErrorResponse<'DEPOSIT_PENDING'>;
+
+/**
+ * @typedef {object} IdempotencyKeyErrorResponse
+ * @property {string} code.required - enum:IDEMPOTENCY_KEY_REUSED - The Idempotency-Key was already used for a request with another body
+ * @property {string} message.required - Human-readable error message
+ */
+export type IdempotencyKeyErrorResponse = ErrorResponse<'IDEMPOTENCY_KEY_REUSED'>;
+
+/**
+ * @typedef {object} AuthErrorResponse
+ * @property {string} code.required - enum:INVALID_CREDENTIALS,INVALID_GEWISWEB_TOKEN,LDAP_DISABLED,INVALID_RESET_TOKEN,RESET_TOKEN_EXPIRED,USER_NOT_FOUND,POS_NOT_FOUND,NOT_POINT_OF_SALE,POS_MISMATCH - Reason the authentication request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type AuthErrorResponse = ErrorResponse<
+| 'INVALID_CREDENTIALS'
+| 'INVALID_GEWISWEB_TOKEN'
+| 'LDAP_DISABLED'
+| 'INVALID_RESET_TOKEN'
+| 'RESET_TOKEN_EXPIRED'
+| 'USER_NOT_FOUND'
+| 'POS_NOT_FOUND'
+| 'NOT_POINT_OF_SALE'
+| 'POS_MISMATCH'
+>;
+
+/**
+ * @typedef {object} StripeErrorResponse
+ * @property {string} code.required - enum:INVALID_DEPOSIT_ID,DEPOSIT_NOT_FOUND - Reason the Stripe request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type StripeErrorResponse = ErrorResponse<'INVALID_DEPOSIT_ID' | 'DEPOSIT_NOT_FOUND'>;
+
+/**
+ * @typedef {object} StripeWebhookErrorResponse
+ * @property {string} code.required - enum:INVALID_WEBHOOK_SIGNATURE,PAYMENT_INTENT_NOT_FOUND - Reason the Stripe webhook event was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type StripeWebhookErrorResponse = ErrorResponse<'INVALID_WEBHOOK_SIGNATURE' | 'PAYMENT_INTENT_NOT_FOUND'>;
+
+/**
+ * @typedef {object} TransactionErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_POS_TOKEN,INVALID_TRANSACTION,INSUFFICIENT_BALANCE,TRANSACTION_NOT_FOUND,TRANSACTION_UPDATE_FAILED,TERMINAL_PAID_TRANSACTION,PDF_GENERATION_FAILED - Reason the transaction request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TransactionErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'INVALID_POS_TOKEN'
+| 'INVALID_TRANSACTION'
+| 'INSUFFICIENT_BALANCE'
+| 'TRANSACTION_NOT_FOUND'
+| 'TRANSACTION_UPDATE_FAILED'
+| 'TERMINAL_PAID_TRANSACTION'
+| 'PDF_GENERATION_FAILED'
+>;
+
+/**
+ * @typedef {object} TerminalPaymentErrorResponse
+ * @property {string} code.required - enum:INVALID_TERMINAL_PAYMENT,UNSUPPORTED_USER_TYPE,TERMINAL_PAYMENT_NOT_FOUND,TERMINAL_PAYMENT_ALREADY_PAID,TERMINAL_PAYMENT_CANCELLED,TERMINAL_NOT_FOUND,TERMINAL_UNAVAILABLE,TERMINAL_PAYMENT_NOT_CANCELLABLE - Reason the terminal payment request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TerminalPaymentErrorResponse = ErrorResponse<
+| 'INVALID_TERMINAL_PAYMENT'
+| 'UNSUPPORTED_USER_TYPE'
+| 'TERMINAL_PAYMENT_NOT_FOUND'
+| 'TERMINAL_PAYMENT_ALREADY_PAID'
+| 'TERMINAL_PAYMENT_CANCELLED'
+| 'TERMINAL_NOT_FOUND'
+| 'TERMINAL_UNAVAILABLE'
+| 'TERMINAL_PAYMENT_NOT_CANCELLABLE'
+>;
+
+/**
+ * @typedef {object} TermsOfServiceErrorResponse
+ * @property {string} code.required - enum:MISSING_VERSION,TOS_NOT_FOUND - Reason the terms of service request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TermsOfServiceErrorResponse = ErrorResponse<'MISSING_VERSION' | 'TOS_NOT_FOUND'>;
+
+/**
+ * @typedef {object} BalanceErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_DATE,MISSING_DATE,USER_NOT_FOUND - Reason the balance request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type BalanceErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'INVALID_DATE'
+| 'MISSING_DATE'
+| 'USER_NOT_FOUND'
+>;
+
+/**
+ * @typedef {object} DebtorErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,FINE_HANDOUT_EVENT_NOT_FOUND,FINE_NOT_FOUND,PDF_SERVICE_FAILED - Reason the debtor request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type DebtorErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'FINE_HANDOUT_EVENT_NOT_FOUND'
+| 'FINE_NOT_FOUND'
+| 'PDF_SERVICE_FAILED'
+>;
+
+/**
+ * @typedef {object} InactiveAdministrativeCostErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,COST_NOT_FOUND,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the inactive administrative cost request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'COST_NOT_FOUND'
+| 'NOT_IMPLEMENTED'
+| 'PDF_SERVICE_FAILED'
+>;
+
+/**
+ * @typedef {object} InvoiceErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,INVOICE_NOT_FOUND,USER_NOT_FOUND,INVOICE_USER_NOT_FOUND,INVALID_USER_TYPE,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the invoice request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type InvoiceErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'INVOICE_NOT_FOUND'
+| 'USER_NOT_FOUND'
+| 'INVOICE_USER_NOT_FOUND'
+| 'INVALID_USER_TYPE'
+| 'NOT_IMPLEMENTED'
+| 'PDF_SERVICE_FAILED'
+>;
+
+/**
+ * @typedef {object} PaymentRequestErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_BENEFICIARY,INVALID_STATE_TRANSITION,REASON_REQUIRED - Reason the payment request operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type PaymentRequestErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'PAYMENT_REQUEST_NOT_FOUND'
+| 'BENEFICIARY_NOT_FOUND'
+| 'INVALID_EXPIRES_AT'
+| 'INVALID_BENEFICIARY'
+| 'INVALID_STATE_TRANSITION'
+| 'REASON_REQUIRED'
+>;
+
+/**
+ * @typedef {object} PayoutRequestErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,PAYOUT_REQUEST_NOT_FOUND,USER_NOT_FOUND,INSUFFICIENT_BALANCE,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type PayoutRequestErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'PAYOUT_REQUEST_NOT_FOUND'
+| 'USER_NOT_FOUND'
+| 'INSUFFICIENT_BALANCE'
+| 'FORBIDDEN_STATE_CHANGE'
+| 'INVALID_STATE_TRANSITION'
+| 'PDF_SERVICE_FAILED'
+>;
+
+/**
+ * @typedef {object} SellerPayoutErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,SELLER_PAYOUT_NOT_FOUND,USER_NOT_FOUND,INVALID_DATE,INVALID_DATE_RANGE,OVERLAPPING_WINDOW,PDF_SERVICE_FAILED - Reason the seller payout operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type SellerPayoutErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'SELLER_PAYOUT_NOT_FOUND'
+| 'USER_NOT_FOUND'
+| 'INVALID_DATE'
+| 'INVALID_DATE_RANGE'
+| 'OVERLAPPING_WINDOW'
+| 'PDF_SERVICE_FAILED'
+>;
+
+/**
+ * @typedef {object} TransferErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_TRANSFER,TRANSFER_NOT_FOUND,TRANSFER_REFERENCED,PDF_GENERATION_FAILED - Reason the transfer operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TransferErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'INVALID_TRANSFER'
+| 'TRANSFER_NOT_FOUND'
+| 'TRANSFER_REFERENCED'
+| 'PDF_GENERATION_FAILED'
+>;
+
+/**
+ * @typedef {object} VatGroupErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,VAT_GROUP_NOT_FOUND,INVALID_VAT_GROUP,CANNOT_CREATE_DELETED,VAT_GROUP_IN_USE,MISSING_PARAMETER - Reason the VAT group operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type VatGroupErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'VAT_GROUP_NOT_FOUND'
+| 'INVALID_VAT_GROUP'
+| 'CANNOT_CREATE_DELETED'
+| 'VAT_GROUP_IN_USE'
+| 'MISSING_PARAMETER'
+>;
+
+/**
+ * @typedef {object} WriteOffErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,WRITE_OFF_NOT_FOUND,USER_NOT_FOUND,USER_HAS_BALANCE,PDF_SERVICE_FAILED - Reason the write-off operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type WriteOffErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'WRITE_OFF_NOT_FOUND'
+| 'USER_NOT_FOUND'
+| 'USER_HAS_BALANCE'
+| 'PDF_SERVICE_FAILED'
+>;
+
+/**
+ * @typedef {object} BannerErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_ORDER,INVALID_UPLOAD,BANNER_NOT_FOUND - Reason the banner operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type BannerErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'INVALID_ORDER'
+| 'INVALID_UPLOAD'
+| 'BANNER_NOT_FOUND'
+>;
+
+/**
+ * @typedef {object} ContainerErrorResponse
+ * @property {string} code.required - enum:CONTAINER_NOT_FOUND - Reason the container operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type ContainerErrorResponse = ErrorResponse<'CONTAINER_NOT_FOUND'>;
+
+/**
+ * @typedef {object} PointOfSaleErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,POS_NOT_FOUND,POS_REVISION_NOT_FOUND - Reason the point of sale operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type PointOfSaleErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'POS_NOT_FOUND'
+| 'POS_REVISION_NOT_FOUND'
+>;
+
+/**
+ * @typedef {object} ProductCategoryErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_PRODUCT_CATEGORY,PRODUCT_CATEGORY_NOT_FOUND - Reason the product category operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type ProductCategoryErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'INVALID_PRODUCT_CATEGORY'
+| 'PRODUCT_CATEGORY_NOT_FOUND'
+>;
+
+/**
+ * @typedef {object} ProductErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,OWNER_NOT_FOUND,PRODUCT_NOT_FOUND,INVALID_UPLOAD - Reason the product operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type ProductErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'OWNER_NOT_FOUND'
+| 'PRODUCT_NOT_FOUND'
+| 'INVALID_UPLOAD'
+>;
+
+/**
+ * @typedef {object} RbacErrorResponse
+ * @property {string} code.required - enum:ROLE_NOT_FOUND,PERMISSION_NOT_FOUND,SYSTEM_DEFAULT_ROLE,DUPLICATE_PERMISSIONS - Reason the RBAC operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type RbacErrorResponse = ErrorResponse<
+| 'ROLE_NOT_FOUND'
+| 'PERMISSION_NOT_FOUND'
+| 'SYSTEM_DEFAULT_ROLE'
+| 'DUPLICATE_PERMISSIONS'
+>;
+
+/**
+ * @typedef {object} UserNotificationPreferenceErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,PREFERENCE_NOT_FOUND,PREFERENCE_ID_MISMATCH,MANDATORY_PREFERENCE - Reason the notification preference operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type UserNotificationPreferenceErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'PREFERENCE_NOT_FOUND'
+| 'PREFERENCE_ID_MISMATCH'
+| 'MANDATORY_PREFERENCE'
+>;
+
+/**
+ * @typedef {object} UserErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,UNKNOWN_USER_TYPE,USER_NOT_FOUND,ROLE_NOT_FOUND,NO_SAVED_NFC,NFC_NOT_FOUND,INVALID_USER_TYPE,EMAIL_ALREADY_IN_USE,DELETE_VIA_PATCH_FORBIDDEN,INVALID_FIELD,INVALID_EXPIRY_DATE,CANNOT_DELETE_SELF,NON_ZERO_BALANCE,MISSING_FILTER,NO_FINES,INVALID_WAIVE_AMOUNT,WRAPPED_NOT_FOUND,INVALID_THEME_CHOICE,INVALID_THEME,INVALID_USER_TYPE_CHANGE,USER_ALREADY_HAS_TYPE,MISSING_EMAIL,MISSING_MEMBER_ID,PDF_SERVICE_FAILED - Reason the user operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type UserErrorResponse = ErrorResponse<
+| 'INVALID_FILTER'
+| 'UNKNOWN_USER_TYPE'
+| 'USER_NOT_FOUND'
+| 'ROLE_NOT_FOUND'
+| 'NO_SAVED_NFC'
+| 'NFC_NOT_FOUND'
+| 'INVALID_USER_TYPE'
+| 'EMAIL_ALREADY_IN_USE'
+| 'DELETE_VIA_PATCH_FORBIDDEN'
+| 'INVALID_FIELD'
+| 'INVALID_EXPIRY_DATE'
+| 'CANNOT_DELETE_SELF'
+| 'NON_ZERO_BALANCE'
+| 'MISSING_FILTER'
+| 'NO_FINES'
+| 'INVALID_WAIVE_AMOUNT'
+| 'WRAPPED_NOT_FOUND'
+| 'INVALID_THEME_CHOICE'
+| 'INVALID_THEME'
+| 'INVALID_USER_TYPE_CHANGE'
+| 'USER_ALREADY_HAS_TYPE'
+| 'MISSING_EMAIL'
+| 'MISSING_MEMBER_ID'
+| 'PDF_SERVICE_FAILED'
+>;
+
+/**
+ * @typedef {object} MethodNotAllowedErrorResponse
+ * @property {string} code.required - enum:METHOD_NOT_ALLOWED - HTTP method is not supported on this route
+ * @property {string} message.required - Human-readable error message
+ */
+export type MethodNotAllowedErrorResponse = ErrorResponse<'METHOD_NOT_ALLOWED'>;
+
+/**
+ * @typedef {object} SimpleFileErrorResponse
+ * @property {string} code.required - enum:INVALID_UPLOAD,FILE_NOT_FOUND - Reason the file operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type SimpleFileErrorResponse = ErrorResponse<'INVALID_UPLOAD' | 'FILE_NOT_FOUND'>;
+
+/**
+ * @typedef {object} RootErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER - Reason the public route request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type RootErrorResponse = ErrorResponse<'INVALID_FILTER'>;
+
+/**
+ * @typedef {object} SyncErrorResponse
+ * @property {string} code.required - enum:INVALID_SERVICE,NO_SYNC_SERVICES - Reason the sync operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVICES'>;
+
+/**
+ * @typedef {object} AuditErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER - Reason the audit log request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type AuditErrorResponse = ErrorResponse<'INVALID_FILTER'>;
+
+/**
+ * Send a structured `{ code, message }` JSON error response.
+ * Pass a narrower `ErrorResponse` subtype as `T` to type-check `code` against that response's enum.
+ */
+export function sendError<T extends ErrorResponse = ErrorResponse>(
+  res: Response,
+  status: number,
+  code: T['code'],
+  message: string,
+): void {
+  res.status(status).json({ code, message } satisfies ErrorResponse<T['code']>);
+}

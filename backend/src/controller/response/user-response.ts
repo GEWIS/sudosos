@@ -27,11 +27,11 @@
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
 import { BasePointOfSaleInfoResponse } from './point-of-sale-response';
-import { SupportedLanguage } from '../../entity/user-setting';
+import { SupportedLanguage, ThemeChoice } from '../../entity/user-setting';
 import { TermsOfServiceStatus } from '../../entity/user/user';
 
 /**
- * enum:MEMBER,ORGAN,VOUCHER,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - The type of a user
+ * enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - The type of a user
  * @typedef {string} UserType
  */
 
@@ -63,6 +63,7 @@ export interface BaseUserResponse extends BaseResponse {
  * @property {integer} gewisId - The m-Number of the user (deprecated, use externalId instead. Will be removed after 01/06/2026)
  * @property {BasePointOfSaleInfoResponse} pos - The related Point of Sale, in case user is a POS type
  * @property {string|null} expiryDate - ISO date at which the account expires (null for accounts without expiry)
+ * @property {boolean} productSelfService - Whether organ members can manage this organ's products and containers
  */
 export interface UserResponse extends BaseUserResponse {
   active: boolean;
@@ -80,6 +81,7 @@ export interface UserResponse extends BaseUserResponse {
   gewisId?: number;
   pos?: BasePointOfSaleInfoResponse;
   expiryDate?: string | null;
+  productSelfService?: boolean;
 }
 
 
@@ -116,9 +118,34 @@ export interface PaginatedUserResponse {
  * @property {boolean} betaEnabled.required - Whether beta features are enabled
  * @property {object} dashboardTheme.required - Dashboard theme configuration with organId and organName, or null
  * @property {string} language - enum:nl-NL,en-US - ISO language code (e.g., "nl-NL", "en-US") or undefined
+ * @property {ThemeChoice} themeChoice.required - The theme the user picked in the wallet
  */
 export interface UserSettingsResponse {
   betaEnabled: boolean;
   dashboardTheme: { organId: number; organName: string } | null;
   language: SupportedLanguage | undefined;
+  themeChoice: ThemeChoice;
+}
+
+/**
+ * @typedef {object} ThemeChoice
+ * @property {string} mode.required - enum:auto,default,organ - auto picks the theme of the user's organs,
+ * default is the plain SudoSOS theme, organ is the theme of the organ in organId
+ * @property {integer} organId - The organ whose theme the user picked. Required when mode is organ.
+ */
+
+/**
+ * @typedef {object} AuthenticatorStatusResponse
+ * @property {boolean} pin.required - Whether the user has a PIN configured
+ * @property {boolean} nfc.required - Whether the user has an NFC card linked
+ * @property {boolean} local.required - Whether the user has a local password configured
+ * @property {boolean} key.required - Whether the user has an API key configured
+ * @property {boolean} ldap.required - Whether the user is bound to an LDAP account
+ */
+export interface AuthenticatorStatusResponse {
+  pin: boolean;
+  nfc: boolean;
+  local: boolean;
+  key: boolean;
+  ldap: boolean;
 }

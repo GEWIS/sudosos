@@ -30,6 +30,8 @@ import Permission from '../../../src/entity/rbac/permission';
 import PermissionRule from '../../../src/rbac/permission-rule';
 import RoleUserType from '../../../src/entity/rbac/role-user-type';
 import { UserType } from '../../../src/entity/user/user';
+import RoleManager from '../../../src/rbac/role-manager';
+import { ensureProductionRoles } from '../../helpers/user-factory';
 
 describe('DefaultRoles', () => {
   let ctx: {
@@ -77,6 +79,20 @@ describe('DefaultRoles', () => {
             ).to.be.undefined;
           });
         });
+      });
+    });
+
+    it('should grant Seller get:all:ProductCategory and not dead organ grants', () => {
+      const seller = DefaultRoles.definitions.find((d) => d.name === 'Seller');
+      expect(seller).to.not.be.undefined;
+      expect(seller.permissions.ProductCategory?.get).to.have.property('all');
+      expect(seller.permissions.ProductCategory?.get).to.not.have.property('organ');
+      expect(seller.permissions).to.not.have.property('PayoutRequest');
+    });
+
+    it('should not grant the FinancialOverview permission that no endpoint checks', () => {
+      DefaultRoles.definitions.forEach((definition) => {
+        expect(definition.permissions, `Role "${definition.name}"`).to.not.have.property('FinancialOverview');
       });
     });
   });
@@ -167,6 +183,32 @@ describe('DefaultRoles', () => {
 
       dbRole = await Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
       expect(dbRole.userTypes).to.not.include(userType);
+    });
+  });
+
+  describe('Authenticator delete grants', () => {
+    let manager: RoleManager;
+
+    beforeAll(async () => {
+      await ensureProductionRoles();
+      manager = await new RoleManager().initialize();
+    });
+
+    afterAll(async () => {
+      await truncateAllTables(ctx.connection);
+    });
+
+    it('should deny a check without attributes when no permission matches', async () => {
+      await expect(manager.can(['Point of Sale'], 'delete', 'all', 'Authenticator', [])).to.eventually.be.false;
+      await expect(manager.can(['User'], 'delete', 'own', 'Authenticator', [])).to.eventually.be.false;
+    });
+    it('should let a buyer unlink only their own nfc', async () => {
+      await expect(manager.can(['User', 'Buyer'], 'delete', 'own', 'Authenticator', ['nfcCode'])).to.eventually.be.true;
+      await expect(manager.can(['User', 'Buyer'], 'delete', 'all', 'Authenticator', ['nfcCode'])).to.eventually.be.false;
+      await expect(manager.can(['User', 'Buyer'], 'delete', 'own', 'Authenticator', ['key'])).to.eventually.be.false;
+    });
+    it('should let a super admin unlink any nfc', async () => {
+      await expect(manager.can(['Super admin'], 'delete', 'all', 'Authenticator', ['nfcCode'])).to.eventually.be.true;
     });
   });
 });

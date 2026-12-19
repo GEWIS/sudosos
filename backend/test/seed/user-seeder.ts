@@ -26,6 +26,7 @@ import MemberUser from '../../src/entity/user/member-user';
 import InvoiceUser from '../../src/entity/user/invoice-user';
 import bcrypt from 'bcrypt';
 import HashBasedAuthenticationMethod from '../../src/entity/authenticator/hash-based-authentication-method';
+import OrganSettingsStore from '../../src/organ-settings/organ-settings-store';
 import OrganMembership from '../../src/entity/organ/organ-membership';
 import LocalAuthenticator from '../../src/entity/authenticator/local-authenticator';
 import PinAuthenticator from '../../src/entity/authenticator/pin-authenticator';
@@ -201,12 +202,11 @@ export default class UserSeeder extends WithManager {
         firstName: 'Admin',
         lastName: 'SudoSOS',
         email: 'admin@sudosos.nl',
-        type: UserType.LOCAL_ADMIN,
+        type: UserType.MEMBER,
         active: true,
         ofAge: true,
         tosRequired: true,
         extensiveDataProcessing: true,
-        expiryDate: defaultExpiry(),
       }),
       Object.assign(new User(), {
         firstName: 'Local',
@@ -292,6 +292,9 @@ export default class UserSeeder extends WithManager {
       Object.assign(new OrganMembership(), { userId: alice.id, organId: organ.id, index: 0 }),
       Object.assign(new OrganMembership(), { userId: bob.id, organId: organ.id, index: 1 }),
     ]);
+
+    // Give the organ a theme, so alice and bob see an organ theme in the frontends
+    await new OrganSettingsStore(this.manager).setSettings(organ.id, { theme: 'grolsch-green', themeTier: 'committee' });
 
     // Invoice billing address for invoice user
     await this.manager.save(InvoiceUser, Object.assign(new InvoiceUser(), {

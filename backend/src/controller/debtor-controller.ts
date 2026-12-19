@@ -41,6 +41,11 @@ import FineReportPdfService from '../service/pdf/fine-report-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
+import {
+  DebtorErrorResponse,
+  InternalServerErrorResponse,
+  sendError,
+} from './response/error-response';
 
 /**
  * Controller for the `/fines` endpoints in the {@link debtors | debtors} module. Covers
@@ -135,8 +140,8 @@ export default class DebtorController extends BaseController {
    * @param {integer} take.query - How many entries the endpoint should return
    * @param {integer} skip.query - How many entries should be skipped (for pagination)
    * @return {PaginatedFineHandoutEventResponse} 200 - All existing fine handout events
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {DebtorErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllFineHandoutEvents(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('fine.list_handout_events');
@@ -148,7 +153,7 @@ export default class DebtorController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -158,7 +163,7 @@ export default class DebtorController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('fine.list_handout_events.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -170,8 +175,8 @@ export default class DebtorController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the fine handout event which should be returned
    * @return {FineHandoutEventResponse} 200 - Requested fine handout event with corresponding fines
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {DebtorErrorResponse} 404 - Fine handout event not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSingleFineHandoutEvent(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -180,13 +185,13 @@ export default class DebtorController extends BaseController {
     try {
       const event = await new DebtorService().getSingleFineHandoutEvent(Number.parseInt(id, 10));
       if (!event) {
-        res.status(404).json('Fine handout event not found.');
+        sendError<DebtorErrorResponse>(res, 404, 'FINE_HANDOUT_EVENT_NOT_FOUND', 'Fine handout event not found.');
         return;
       }
       res.json(DebtorService.asFineHandoutEventResponse(event));
     } catch (error) {
       this.logger.error('fine.get_handout_event.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -198,9 +203,8 @@ export default class DebtorController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the fine which should be deleted
    * @return 204 - Success
-   * @return {string} 400 - Validation error
-   * @return 404 - Fine not found
-   * @return {string} 500 - Internal server error
+   * @return {DebtorErrorResponse} 404 - Fine not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteFine(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -220,14 +224,14 @@ export default class DebtorController extends BaseController {
         return deleted;
       });
       if (!fine) {
-        res.status(404).send();
+        sendError<DebtorErrorResponse>(res, 404, 'FINE_NOT_FOUND', 'Fine not found.');
         return;
       }
 
       res.status(204).send();
     } catch (error) {
       this.logger.error('fine.delete.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -242,8 +246,8 @@ export default class DebtorController extends BaseController {
    * @param {Array<string>} referenceDates.query.required - Dates to base the fines on. Every returned user has at
    *    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
    * @return {Array<UserToFineResponse>} 200 - List of eligible fines
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {DebtorErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async calculateFines(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('fine.calculate');
@@ -259,7 +263,7 @@ export default class DebtorController extends BaseController {
       };
       if (params.userTypes === undefined && req.query.userTypes !== undefined) throw new Error('userTypes is not a valid array of UserTypes');
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -267,7 +271,7 @@ export default class DebtorController extends BaseController {
       res.json(await new DebtorService().calculateFinesOnDate(params));
     } catch (error) {
       this.logger.error('fine.calculate.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -280,7 +284,7 @@ export default class DebtorController extends BaseController {
    * @param {HandoutFinesRequest} request.body.required
    * @return {FineHandoutEventResponse} 200 - Created fine handout event with corresponding fines
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async handoutFines(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as HandoutFinesRequest;
@@ -293,7 +297,7 @@ export default class DebtorController extends BaseController {
       event = await new DebtorService().handOutFines({ referenceDate, userIds: body.userIds }, req.token.user);
     } catch (error) {
       this.logger.error('fine.handout.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       return;
     }
 
@@ -311,7 +315,7 @@ export default class DebtorController extends BaseController {
       res.json(DebtorService.asFineHandoutEventResponse(event));
     } catch (error) {
       this.logger.error('Could not return fine handout event:', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -323,9 +327,8 @@ export default class DebtorController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the fine handout event which should be deleted
    * @return 204 - Success
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {DebtorErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteFineHandout(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -337,7 +340,7 @@ export default class DebtorController extends BaseController {
         fines: true,
       } });
       if (event == null) {
-        res.status(404).send();
+        sendError<DebtorErrorResponse>(res, 404, 'FINE_HANDOUT_EVENT_NOT_FOUND', 'Fine handout event not found.');
         return;
       }
 
@@ -358,7 +361,7 @@ export default class DebtorController extends BaseController {
       res.status(204).send();
     } catch (error) {
       this.logger.error('fine.delete_handout.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -371,7 +374,7 @@ export default class DebtorController extends BaseController {
    * @param {HandoutFinesRequest} request.body.required
    * @return 204 - Success
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async notifyAboutFutureFines(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as HandoutFinesRequest;
@@ -384,7 +387,7 @@ export default class DebtorController extends BaseController {
       res.status(204).send();
     } catch (error) {
       this.logger.error('fine.notify_future.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -397,7 +400,7 @@ export default class DebtorController extends BaseController {
    * @param {NotifyDebtRequest} request.body.required
    * @return 204 - Success
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async notifyAboutDebt(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as NotifyDebtRequest;
@@ -408,7 +411,7 @@ export default class DebtorController extends BaseController {
       res.status(204).send();
     } catch (error) {
       this.logger.error('Could not send debt notification emails:', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -421,8 +424,8 @@ export default class DebtorController extends BaseController {
    * @param {string} fromDate.query - The start date of the report, inclusive
    * @param {string} toDate.query - The end date of the report, exclusive
    * @return {FineReportResponse} 200 - The requested report
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {DebtorErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getFineReport(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('fine.get_report');
@@ -433,7 +436,7 @@ export default class DebtorController extends BaseController {
       fromDate = filters.fromDate;
       toDate = filters.tillDate;
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -442,7 +445,7 @@ export default class DebtorController extends BaseController {
       res.json(report.toResponse());
     } catch (error) {
       this.logger.error('fine.get_report.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -456,8 +459,9 @@ export default class DebtorController extends BaseController {
    * @param {string} toDate.query.required - The end date of the report, exclusive
    * @param {string} fileType.query - enum:PDF,HTML - The file type of the report (default PDF)
    * @returns {string} 200 - The requested report - application/pdf
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {DebtorErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {DebtorErrorResponse} 502 - PDF Generator service failed
    */
   public async getFineReportPdf(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('fine.get_report_pdf');
@@ -470,7 +474,7 @@ export default class DebtorController extends BaseController {
       toDate = filters.tillDate;
       fileType = asReturnFileType(req.query.fileType);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -484,10 +488,10 @@ export default class DebtorController extends BaseController {
     } catch (error) {
       this.logger.error('fine.get_report_pdf.failed', error);
       if (error instanceof PdfError) {
-        res.status(502).json('PDF Generator service failed.');
+        sendError<DebtorErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

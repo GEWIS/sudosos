@@ -46,6 +46,11 @@ import TransactionPdfService from '../service/pdf/transaction-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
+import {
+  InternalServerErrorResponse,
+  sendError,
+  TransactionErrorResponse,
+} from './response/error-response';
 
 /**
  * The fields of a transaction recorded in the audit log when it is changed or deleted.
@@ -104,18 +109,21 @@ export default class TransactionController extends BaseController {
           body: { modelName: 'TransactionRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.createTransaction.bind(this),
+          // Kiosk purchases are made with the buyer's lesser (posId) token, which
+          // must additionally pass the POSTokenVerifier check in the handler.
+          restrictions: { lesser: true },
         },
       },
       '/:id(\\d+)': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', await TransactionController.getRelation(req), 'Transaction', ['*']),
           handler: this.getTransaction.bind(this),
+          restrictions: { lesser: true },
         },
         PATCH: {
           body: { modelName: 'TransactionRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.updateTransaction.bind(this),
-          restrictions: { lesser: false },
         },
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await TransactionController.getRelation(req), 'Transaction', ['*']),
@@ -134,7 +142,7 @@ export default class TransactionController extends BaseController {
           handler: this.getTransactionInvoices.bind(this),
         },
       },
-      '/:validate': {
+      '/validate': {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.validateTransaction.bind(this),
@@ -162,6 +170,8 @@ export default class TransactionController extends BaseController {
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
    * @return {PaginatedBaseTransactionResponse} 200 - A list of all transactions
+   * @return {TransactionErrorResponse} 400 - Invalid filter or pagination parameter (`INVALID_FILTER`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async getAllTransactions(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('transaction.list');
@@ -177,7 +187,7 @@ export default class TransactionController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<TransactionErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -185,7 +195,7 @@ export default class TransactionController extends BaseController {
       const [records, count] = await new TransactionService().getTransactions(filters, { take, skip });
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (e) {
-      res.status(500).send();
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('transaction.list.failed', e);
     }
   }
@@ -199,9 +209,9 @@ export default class TransactionController extends BaseController {
    * The transaction which should be created
    * @security JWT
    * @return {TransactionResponse} 200 - The created transaction entity
-   * @return {string} 400 - Validation error
-   * @return {string} 403 - Insufficient balance error or invalid POS token
-   * @return {string} 500 - Internal server error
+   * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
+   * @return {TransactionErrorResponse} 403 - Insufficient balance error or invalid POS token (`INVALID_POS_TOKEN`, `INSUFFICIENT_BALANCE`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async createTransaction(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as TransactionRequest;
@@ -212,7 +222,7 @@ export default class TransactionController extends BaseController {
       // Verify POS token for lesser tokens
       if (req.token.posId) {
         if (!(await POSTokenVerifier.verify(req, body.pointOfSale.id))) {
-          res.status(403).end('Invalid POS token.');
+          sendError<TransactionErrorResponse>(res, 403, 'INVALID_POS_TOKEN', 'Invalid POS token.');
           return;
         }
       }
@@ -223,7 +233,7 @@ export default class TransactionController extends BaseController {
       const verification = await transactionService.verifyTransaction(body);
       
       if (!verification.valid || !verification.context) {
-        res.status(400).json('Invalid transaction.');
+        sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Invalid transaction.');
         return;
       }
 
@@ -232,7 +242,7 @@ export default class TransactionController extends BaseController {
 
       // verify balance if user cannot have negative balance, using cached total cost
       if (!fromUser.canGoIntoDebt && !(await transactionService.verifyBalance(body, context.totalCost))) {
-        res.status(403).json('Insufficient balance.');
+        sendError<TransactionErrorResponse>(res, 403, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
 
@@ -242,7 +252,7 @@ export default class TransactionController extends BaseController {
       res.json(await transactionService.asTransactionResponse(transaction, undefined, undefined, false));
     } catch (error) {
       this.logger.error('transaction.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -254,7 +264,8 @@ export default class TransactionController extends BaseController {
    * @param {integer} id.path.required - The id of the transaction which should be returned
    * @security JWT
    * @return {TransactionResponse} 200 - Single transaction with given id
-   * @return {string} 404 - Nonexistent transaction id
+   * @return {TransactionErrorResponse} 404 - Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async getTransaction(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -267,13 +278,13 @@ export default class TransactionController extends BaseController {
 
       // If the transaction is undefined, there does not exist a transaction with the given ID
       if (transaction === undefined) {
-        res.status(404).json('Unknown transaction ID.');
+        sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Unknown transaction ID.');
         return;
       }
 
       res.status(200).json(await transactionService.asTransactionResponse(transaction));
     } catch (e) {
-      res.status(500).send();
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('transaction.get.failed', e);
     }
   }
@@ -288,11 +299,11 @@ export default class TransactionController extends BaseController {
    * The updated transaction
    * @security JWT
    * @return {TransactionResponse} 200 - The requested transaction entity
-   * @return {string} 400 - Validation error
-   * @return {string} 403 - Lesser tokens cannot update transactions
-   * @return {string} 404 - Not found error
-   * @return {string} 409 - Transaction was paid by card terminal
-   * @return {string} 500 - Internal server error
+   * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`, `TRANSACTION_UPDATE_FAILED`)
+   * @return {RestrictionErrorResponse} 403 - Lesser tokens cannot update transactions (`LESSER_TOKEN_FORBIDDEN`)
+   * @return {TransactionErrorResponse} 404 - Not found error (`TRANSACTION_NOT_FOUND`)
+   * @return {TransactionErrorResponse} 409 - Transaction was paid by card terminal (`TERMINAL_PAID_TRANSACTION`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async updateTransaction(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as TransactionRequest;
@@ -305,7 +316,7 @@ export default class TransactionController extends BaseController {
         const transactionService = new TransactionService();
         const verification = await transactionService.verifyTransaction(body, true);
         if (!verification.valid || !verification.context) {
-          res.status(400).json('Invalid transaction.');
+          sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Invalid transaction.');
           return;
         }
         const transaction = await AppDataSource.manager.transaction(async (manager) => {
@@ -326,21 +337,24 @@ export default class TransactionController extends BaseController {
           return updated;
         });
         if (!transaction) {
-          res.status(400).json('Could not update transaction.');
+          sendError<TransactionErrorResponse>(res, 400, 'TRANSACTION_UPDATE_FAILED', 'Could not update transaction.');
           return;
         }
 
         res.status(200).json(await transactionService.asTransactionResponse(transaction, undefined, undefined, false));
       } else {
-        res.status(404).json('Transaction not found.');
+        sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
       }
     } catch (error) {
       if (error instanceof TerminalPaidTransactionError) {
-        res.status(409).json('Transaction was paid by card terminal and cannot be modified.');
+        sendError<TransactionErrorResponse>(
+          res, 409, 'TERMINAL_PAID_TRANSACTION',
+          'Transaction was paid by card terminal and cannot be modified.',
+        );
         return;
       }
       this.logger.error('transaction.update.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -352,8 +366,9 @@ export default class TransactionController extends BaseController {
    * @param {integer} id.path.required - The id of the transaction which should be deleted
    * @security JWT
    * @return 204 - No content
-   * @return {string} 404 - Nonexistent transaction id
-   * @return {string} 409 - Transaction was paid by card terminal
+   * @return {TransactionErrorResponse} 404 - Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
+   * @return {TransactionErrorResponse} 409 - Transaction was paid by card terminal (`TERMINAL_PAID_TRANSACTION`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   // eslint-disable-next-line class-methods-use-this
   public async deleteTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -379,15 +394,18 @@ export default class TransactionController extends BaseController {
 
         res.status(204).json();
       } else {
-        res.status(404).json('Transaction not found.');
+        sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
       }
     } catch (error) {
       if (error instanceof TerminalPaidTransactionError) {
-        res.status(409).json('Transaction was paid by card terminal and cannot be modified.');
+        sendError<TransactionErrorResponse>(
+          res, 409, 'TERMINAL_PAID_TRANSACTION',
+          'Transaction was paid by card terminal and cannot be modified.',
+        );
         return;
       }
       this.logger.error('transaction.delete.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -399,8 +417,8 @@ export default class TransactionController extends BaseController {
    * @param {integer} id.path.required - The transaction ID
    * @security JWT
    * @return {Array<BaseInvoiceResponse>} 200 - List of invoices
-   * @return {string} 404 - Transaction not found
-   * @return {string} 500 - Internal server error
+   * @return {TransactionErrorResponse} 404 - Transaction not found (`TRANSACTION_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async getTransactionInvoices(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -410,7 +428,7 @@ export default class TransactionController extends BaseController {
     try {
       const transaction = await Transaction.findOne({ where: { id: transactionId } });
       if (!transaction) {
-        res.status(404).json('Transaction not found.');
+        sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
         return;
       }
 
@@ -418,7 +436,7 @@ export default class TransactionController extends BaseController {
       res.status(200).json(InvoiceService.toArrayWithoutEntriesResponse(invoices));
     } catch (error) {
       this.logger.error('transaction.list_invoices.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -431,9 +449,9 @@ export default class TransactionController extends BaseController {
    * The transaction which should be validated
    * @return {boolean} 200 - Transaction validated
    * @security JWT
-   * @return {string} 400 - Validation error
-   * @return {string} 403 - Invalid POS token
-   * @return {string} 500 - Internal server error
+   * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
+   * @return {RestrictionErrorResponse} 403 - Requires a full token with permission to create the transaction
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async validateTransaction(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as TransactionRequest;
@@ -443,20 +461,20 @@ export default class TransactionController extends BaseController {
       // Verify POS token for lesser tokens
       if (req.token.posId) {
         if (!(await POSTokenVerifier.verify(req, body.pointOfSale.id))) {
-          res.status(403).end('Invalid POS token.');
+          sendError<TransactionErrorResponse>(res, 403, 'INVALID_POS_TOKEN', 'Invalid POS token.');
           return;
         }
       }
 
       const verification = await new TransactionService().verifyTransaction(body);
       if (!verification.valid) {
-        res.status(400).json('Transaction is invalid');
+        sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Transaction is invalid.');
         return;
       }
       res.status(200).json(true);
     } catch (error) {
       this.logger.error('transaction.validate.failed', error);
-      res.status(500).json('Internal server error');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -468,9 +486,9 @@ export default class TransactionController extends BaseController {
    * @param {integer} id.path.required - The transaction ID
    * @security JWT
    * @returns {string} 200 - The requested pdf of the transaction - application/pdf
-   * @return {string} 404 - Transaction not found
-   * @return {string} 400 - PDF generation failed
-   * @return {string} 500 - Internal server error
+   * @return {TransactionErrorResponse} 404 - Transaction not found (`TRANSACTION_NOT_FOUND`)
+   * @return {TransactionErrorResponse} 400 - PDF generation failed (`PDF_GENERATION_FAILED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async getTransactionPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -483,7 +501,7 @@ export default class TransactionController extends BaseController {
         createdBy: true,
       }  });
       if (!transaction) {
-        res.status(404).json('Transaction not found.');
+        sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
         return;
       }
 
@@ -494,11 +512,11 @@ export default class TransactionController extends BaseController {
       res.status(200).send(pdf);
     } catch (error: any) {
       if (error instanceof PdfError) {
-        res.status(400).json(error.message);
+        sendError<TransactionErrorResponse>(res, 400, 'PDF_GENERATION_FAILED', error.message);
         return;
       }
       this.logger.error('transaction.get_pdf.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -525,9 +543,9 @@ export default class TransactionController extends BaseController {
 
       // Check organ relation
       if (
-        (fromId && (await UserService.areInSameOrgan(userId, fromId))) ||
-          (toId && (await UserService.areInSameOrgan(userId, toId))) ||
-          (createdById && (await UserService.areInSameOrgan(userId, createdById)))
+        (fromId && (userTokenInOrgan(req, fromId) || (await UserService.areInSameOrgan(userId, fromId)))) ||
+          (toId && (userTokenInOrgan(req, toId) || (await UserService.areInSameOrgan(userId, toId)))) ||
+          (createdById && (userTokenInOrgan(req, createdById) || (await UserService.areInSameOrgan(userId, createdById))))
       ) {
         return 'organ';
       }
@@ -572,7 +590,9 @@ export default class TransactionController extends BaseController {
       relations: {
         from: true,
         createdBy: true,
-
+        subTransactions: {
+          to: true,
+        },
         pointOfSale: {
           pointOfSale: {
             owner: true,
@@ -581,10 +601,15 @@ export default class TransactionController extends BaseController {
       },
     });
     if (!transaction) return 'all';
+    const subTransactions = transaction.subTransactions ?? [];
+    const posOwnerId = transaction.pointOfSale?.pointOfSale?.owner?.id;
     if (userTokenInOrgan(req, transaction.from.id)
         || userTokenInOrgan(req, transaction.createdBy.id)
-        || userTokenInOrgan(req, transaction.pointOfSale.pointOfSale.owner.id)) return 'organ';
-    if (transaction.from.id === req.token.user.id || transaction.createdBy.id === req.token.user.id) return 'own';
+        || (posOwnerId !== undefined && userTokenInOrgan(req, posOwnerId))
+        || subTransactions.some((st) => st.to && userTokenInOrgan(req, st.to.id))) return 'organ';
+    if (transaction.from.id === req.token.user.id
+        || transaction.createdBy.id === req.token.user.id
+        || subTransactions.some((st) => st.to?.id === req.token.user.id)) return 'own';
     return 'all';
   }
 }

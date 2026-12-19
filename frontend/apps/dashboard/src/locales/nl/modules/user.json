@@ -8,6 +8,7 @@
       },
       "profile": {
         "title": "Profiel",
+        "passwordCurrent": "Huidig wachtwoord",
         "passwordNew": "Nieuw wachtwoord",
         "passwordConfirm": "Bevestig wachtwoord",
         "nfcNew": "Nieuwe NFC Code",
