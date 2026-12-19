@@ -14,7 +14,7 @@
 	@legacyAdmin path /admin /admin/*
 	handle @legacyAdmin {
 		header Cache-Control "no-store"
-		redir /backoffice 302
+		redir * /backoffice 302
 	}
 
 	@backoffice path /backoffice /backoffice/*
