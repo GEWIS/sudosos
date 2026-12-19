@@ -20,7 +20,7 @@
 
 /**
  * The `debtors` module is the orchestrator over the {@link fines | fines} entities. A
- * "debtor" in SudoSOS is any user with a negative {@link balance!Balance | Balance},
+ * "debtor" in SudoSOS is any user with a negative {@link balance | Balance},
  * just below zero, not specifically below the -5 EUR fine threshold. Whether a user can
  * become one in the first place is gated by
  * {@link users!User.canGoIntoDebt | User.canGoIntoDebt}, off by default, so most accounts

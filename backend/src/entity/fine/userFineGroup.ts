@@ -20,7 +20,7 @@
 
 /**
  * A `fine` is a small penalty (capped at 5 EUR per round) applied to a user with a
- * persistently negative {@link balance!Balance | Balance}. Fines are handed out in batches
+ * persistently negative {@link balance | Balance}. Fines are handed out in batches
  * as a debtor-recovery step, not as a per-transaction fee. The amount is
  * `min(5 EUR, floor(-balance / 5 EUR) * 1 EUR)`, never negative, so a user at -3.40 EUR
  * gets nothing and a user at -42 EUR still gets only 5 EUR.
@@ -84,7 +84,7 @@
  * of removing history.
  *
  * ### Reflection on the balance
- * {@link balance!Balance | Balance} treats fine and waiver transfers like any other
+ * {@link balance | Balance} treats fine and waiver transfers like any other
  * transfer. On top of that, {@link balance!BalanceResponse | BalanceResponse} surfaces
  * the fine state as four "now" fields: `fine` (outstanding), `fineSince` (timestamp of
  * the first fine), `nrFines` (count), and `fineWaived` (amount already waived). Those
