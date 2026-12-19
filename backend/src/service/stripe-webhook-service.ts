@@ -73,9 +73,14 @@ export default class StripeWebhookService extends WithManager {
    * PaymentRequest as paid) or finalises the terminal payment; on `CANCELLED`
    * it propagates a Stripe-initiated cancellation to a linked terminal payment.
    *
+   * `FAILED` only records a declined attempt. It is not final at Stripe: the
+   * same intent can still succeed (for example with another card) or be
+   * cancelled, so a later success is still credited. Stripe does not deliver
+   * events in order, so a failure may also arrive after the success.
+   *
    * Rejects when the intent does not exist, when the status already exists, or
-   * when it would conflict with a mutually exclusive terminal state already
-   * present (SUCCEEDED/FAILED/CANCELLED).
+   * when it would conflict with a final state already present
+   * (SUCCEEDED/CANCELLED).
    * @param paymentIntentId The local (database) ID of the payment intent.
    * @param state The new state to record.
    * @returns The persisted {@link StripePaymentIntentStatus}.
@@ -94,7 +99,6 @@ export default class StripeWebhookService extends WithManager {
     const states = paymentIntent.paymentIntentStatuses?.map((status) => status.state) ?? [];
     const mutuallyExclusiveStates = [
       StripePaymentIntentState.SUCCEEDED,
-      StripePaymentIntentState.FAILED,
       StripePaymentIntentState.CANCELLED,
     ];
     if (states.includes(state)) throw new Error(`Status ${state} already exists.`);

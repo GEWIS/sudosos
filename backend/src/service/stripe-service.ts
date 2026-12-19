@@ -324,23 +324,26 @@ export default class StripeService extends WithManager {
       id, amount: amount.toObject(), status: 'PENDING', transferId: null,
     };
 
-    // Events are unordered. Conflicting terminal states cannot confirm an outcome.
+    // Events are unordered. Success and cancellation are final and exclude each other, so both
+    // together cannot confirm an outcome. A failure only ends one attempt: the same intent can
+    // still succeed or be cancelled, and that outcome wins.
     const states = new Set(paymentIntentStatuses.map((event) => event.state));
-    const terminal = [...states].filter((state) => state !== StripePaymentIntentState.CREATED
-      && state !== StripePaymentIntentState.PROCESSING);
-    if (terminal.length > 1) return receipt;
+    const succeeded = states.has(StripePaymentIntentState.SUCCEEDED);
+    const cancelled = states.has(StripePaymentIntentState.CANCELLED);
+    if (succeeded && cancelled) return receipt;
 
     if (transfer) {
-      if (terminal[0] === StripePaymentIntentState.SUCCEEDED && transfer.fromId === null
+      if (succeeded && transfer.fromId === null
         && transfer.toId === deposit.to.id && amount.getAmount() > 0 && amount.equalsTo(transfer.amountInclVat)) {
         return { ...receipt, status: 'POSTED', transferId: transfer.id };
       }
       return receipt;
     }
 
-    if (terminal[0] === StripePaymentIntentState.FAILED) receipt.status = 'FAILED';
-    else if (terminal[0] === StripePaymentIntentState.CANCELLED) receipt.status = 'CANCELLED';
-    else if (!terminal.length && states.has(StripePaymentIntentState.PROCESSING)) receipt.status = 'PROCESSING';
+    if (succeeded) return receipt;
+    if (cancelled) receipt.status = 'CANCELLED';
+    else if (states.has(StripePaymentIntentState.FAILED)) receipt.status = 'FAILED';
+    else if (states.has(StripePaymentIntentState.PROCESSING)) receipt.status = 'PROCESSING';
     return receipt;
   }
 

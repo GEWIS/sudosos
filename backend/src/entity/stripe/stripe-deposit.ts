@@ -38,6 +38,9 @@
  * status without a linked transfer. Redelivery credits the deposit unless an existing transfer
  * references that Stripe intent, in which case the discrepancy is logged for reconciliation.
  *
+ * A `FAILED` status ends one attempt, not the deposit: the payer can retry the same intent, for
+ * example with another card, and a later success is credited as usual.
+ *
  * Deleting the recipient first resolves their open deposits: unpaid intents are cancelled at
  * Stripe, and a processing or paid one blocks the deletion with `DEPOSIT_PENDING`. A payment that
  * still races the deletion is credited and logged as `stripe_deposit.deleted_recipient`.

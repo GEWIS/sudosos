@@ -369,7 +369,9 @@ describe('Stripe deposit contract', () => {
       [[State.PROCESSING, State.CREATED], 'PROCESSING'],
       [[State.FAILED, State.PROCESSING], 'FAILED'],
       [[State.PROCESSING, State.CANCELLED], 'CANCELLED'],
-      [[State.FAILED, State.CANCELLED], 'PENDING'],
+      [[State.CANCELLED, State.FAILED], 'CANCELLED'],
+      [[State.FAILED, State.SUCCEEDED], 'PENDING'],
+      [[State.SUCCEEDED, State.CANCELLED], 'PENDING'],
       [[State.SUCCEEDED, State.PROCESSING], 'PENDING'],
     ] satisfies [State[], string][])('resolves unordered history %j as %s without exposing intent data', async (states, status) => {
       const { id } = await seed(states);
@@ -412,9 +414,15 @@ describe('Stripe deposit contract', () => {
       }
     });
 
+    it('confirms a success after a failed attempt on the same intent', async () => {
+      const transfer = await Transfer.save({ toId: localUser.id, amountInclVat: money(amount.amount) });
+      const { id } = await seed([State.SUCCEEDED, State.FAILED], transfer);
+      expect((await get(id)).body).to.deep.equal({ id, amount, status: 'POSTED', transferId: transfer.id });
+    });
+
     it.each([
       { states: [] }, { states: [State.PROCESSING] }, { states: [State.FAILED] },
-      { states: [State.SUCCEEDED, State.FAILED] }, { states: [State.CANCELLED, State.SUCCEEDED] },
+      { states: [State.CANCELLED, State.FAILED] }, { states: [State.CANCELLED, State.SUCCEEDED] },
     ])('requires unambiguous success even with a matching credit: %j', async ({ states }) => {
       const transfer = await Transfer.save({ toId: localUser.id, amountInclVat: money(amount.amount) });
       const { id } = await seed(states, transfer);

@@ -197,9 +197,21 @@ describe('StripeWebhookController', async (): Promise<void> => {
         .set('stripe-signature', getSignatureHeader(payload)).send(payload);
     }
 
-    it('acknowledges a success after FAILED without crediting the deposit', async () => {
-      const deposit = ctx.stripeDeposits.find((d) => d.stripePaymentIntent.paymentIntentStatuses
+    it('credits a success after FAILED on the same intent exactly once', async () => {
+      const deposit = ctx.stripeDeposits.find((d) => !d.transfer && d.stripePaymentIntent.paymentIntentStatuses
         .some((s) => s.state === StripePaymentIntentState.FAILED));
+      const before = await Transfer.count();
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      const settled = await StripeDeposit.findOneOrFail({ where: { id: deposit.id }, relations: { transfer: true } });
+      expect(settled.transfer.toId).to.equal(deposit.to.id);
+      expect(settled.transfer.amountInclVat.getAmount()).to.equal(deposit.stripePaymentIntent.amount.getAmount());
+      expect(settled.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state)).to.include(StripePaymentIntentState.SUCCEEDED);
+      expect(await Transfer.count()).to.equal(before + 1);
+    });
+    it('acknowledges a success after CANCELLED without crediting the deposit', async () => {
+      const deposit = ctx.stripeDeposits.find((d) => !d.transfer && d.stripePaymentIntent.paymentIntentStatuses
+        .some((s) => s.state === StripePaymentIntentState.CANCELLED));
       expect((await deliverSuccess(deposit)).status).to.equal(204);
       const unchanged = await StripeDeposit.findOneOrFail({ where: { id: deposit.id }, relations: { transfer: true } });
       expect(unchanged.transfer).to.be.null;
