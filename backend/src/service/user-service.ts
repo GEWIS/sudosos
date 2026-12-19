@@ -607,8 +607,13 @@ export default class UserService {
       financialMutations.push({ type: 'transfer', mutation });
     });
 
-    // Sort based on descending creation date.
-    financialMutations.sort((a, b) => (a.mutation.createdAt < b.mutation.createdAt ? 1 : -1));
+    // Sort based on descending creation date. Ties must follow the order of both queries,
+    // or a mutation can move between pages when take or skip changes.
+    financialMutations.sort((a, b) => {
+      if (a.mutation.createdAt !== b.mutation.createdAt) return a.mutation.createdAt < b.mutation.createdAt ? 1 : -1;
+      if (a.type !== b.type) return a.type < b.type ? 1 : -1;
+      return b.mutation.id - a.mutation.id;
+    });
     // Apply pagination
     const mutationRecords = financialMutations.slice(paginationParameters.skip,
       paginationParameters.skip + paginationParameters.take);

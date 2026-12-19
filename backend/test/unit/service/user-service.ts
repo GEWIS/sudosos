@@ -1001,6 +1001,22 @@ describe('UserService', async (): Promise<void> => {
       }
     });
 
+    it('should return stable pages when mutations share a creation date', async () => {
+      const user = ctx.users[0];
+      const key = (r: { type: string, mutation: { id: number } }) => `${r.type}:${r.mutation.id}`;
+
+      const all = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+      const createdAts = all.records.map((r) => r.mutation.createdAt);
+      expect(new Set(createdAts).size).to.be.lessThan(createdAts.length);
+
+      for (let take = 1; take <= 5; take += 1) {
+        for (let skip = 0; skip < all.records.length; skip += take) {
+          const page = await UserService.getUserFinancialMutations(user, {}, { take, skip });
+          expect(page.records.map(key)).to.deep.equal(all.records.slice(skip, skip + take).map(key));
+        }
+      }
+    });
+
     it('should filter by date range', async () => {
       const user = ctx.users[0];
       const fromDate = new Date('2022-01-01');
@@ -1115,16 +1131,14 @@ describe('UserService', async (): Promise<void> => {
         expect(page._pagination.count).to.equal(3);
         expect(page._pagination.take).to.equal(2);
         expect(page._pagination.skip).to.equal(1);
-        expect(page.records).to.have.lengthOf(2);
-        // Mutations with equal createdAt have no fixed order, so only check membership.
-        expect(all.records.map((r) => r.mutation.id)).to.include.members(page.records.map((r) => r.mutation.id));
+        expect(page.records.map((r) => r.mutation.id)).to.deep.equal(all.records.slice(1, 3).map((r) => r.mutation.id));
 
         const user = ctx.users[0];
         const allTransactions = await get(user, ['transaction'], 1000);
         const transactionPage = await get(user, ['transaction'], 3, 2);
         expect(transactionPage._pagination.count).to.equal(allTransactions._pagination.count);
-        expect(transactionPage.records).to.have.lengthOf(3);
-        transactionPage.records.forEach((r) => expect(r.type).to.equal('transaction'));
+        expect(transactionPage.records.map((r) => r.mutation.id))
+          .to.deep.equal(allTransactions.records.slice(2, 5).map((r) => r.mutation.id));
       });
     });
   });

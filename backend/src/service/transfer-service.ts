@@ -299,7 +299,7 @@ export default class TransferService extends WithManager {
       },
       take,
       skip,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
     };
 
     return Promise.all([

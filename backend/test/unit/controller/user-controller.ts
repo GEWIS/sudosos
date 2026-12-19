@@ -1874,11 +1874,8 @@ describe('UserController', (): void => {
         expect(page.status).to.equal(200);
         expect(page.body._pagination.count).to.equal(all.body._pagination.count);
         expect(all.body._pagination.count).to.be.greaterThan(3);
-        expect(page.body.records).to.have.lengthOf(2);
-        // Mutations with equal createdAt have no fixed order, so only check membership.
-        expect(all.body.records.map((r: FinancialMutationResponse) => r.mutation.id))
-          .to.include.members(page.body.records.map((r: FinancialMutationResponse) => r.mutation.id));
-        page.body.records.forEach((r: FinancialMutationResponse) => expect(r.type).to.equal('transfer'));
+        expect(page.body.records.map((r: FinancialMutationResponse) => r.mutation.id))
+          .to.deep.equal(all.body.records.slice(1, 3).map((r: FinancialMutationResponse) => r.mutation.id));
       });
 
       it.each([
