@@ -58,7 +58,7 @@ export default class DefaultRoles {
   public static get definitions(): DefaultRole[] {
     return [{
       name: 'User',
-      userTypes: [UserType.MEMBER, UserType.ORGAN, UserType.VOUCHER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE],
+      userTypes: [UserType.MEMBER, UserType.ORGAN, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE],
       permissions: {
         Balance: {
           get: { own: star },
@@ -120,7 +120,7 @@ export default class DefaultRoles {
        * is allowed to create transactions for itself.
        */
       name: 'Buyer',
-      userTypes: [UserType.MEMBER, UserType.VOUCHER, UserType.LOCAL_USER, UserType.INVOICE],
+      userTypes: [UserType.MEMBER, UserType.LOCAL_USER, UserType.INVOICE],
       permissions: {
         Transaction: {
           create: { own: star },
@@ -246,7 +246,6 @@ export default class DefaultRoles {
           authenticate: { all: star },
         },
         VatGroup: admin,
-        VoucherGroup: admin,
         WriteOff: admin,
         InactiveAdministrativeCost: {
           ...admin,
