@@ -48,7 +48,8 @@ import ProductRevision from '../entity/product/product-revision';
 import ContainerRevision from '../entity/container/container-revision';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import ProductOrdering from '../entity/point-of-sale/product-ordering';
-import Balance from '../entity/transactions/balance';
+import BalancePeriod from '../entity/transactions/balance-period';
+import BalancePeriodState from '../entity/transactions/balance-period-state';
 import InvoiceUser from '../entity/user/invoice-user';
 import Invoice from '../entity/invoices/invoice';
 import InvoiceStatus from '../entity/invoices/invoice-status';
@@ -210,6 +211,7 @@ import {
 import Task from '../entity/task';
 import { TaskQueue1798900000020 } from '../migrations/1798900000020-task-queue';
 import { PointOfSaleThemeOverride1798900000019 } from '../migrations/1798900000019-point-of-sale-theme-override';
+import { BalancePeriods1798900000021 } from '../migrations/1798900000021-balance-periods';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -312,6 +314,7 @@ function getDataSourceOptions(): DataSourceOptions {
       FineHandoutCreatedByNotNull1798900000018,
       PointOfSaleThemeOverride1798900000019,
       TaskQueue1798900000020,
+      BalancePeriods1798900000021,
     ],
     extra: {
       authPlugins: {
@@ -366,7 +369,8 @@ function getDataSourceOptions(): DataSourceOptions {
       LDAPAuthenticator,
       Banner,
       ProductOrdering,
-      Balance,
+      BalancePeriod,
+      BalancePeriodState,
       InvoiceUser,
       Invoice,
       InvoiceStatus,
