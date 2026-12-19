@@ -37,6 +37,7 @@ import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
 import { PdfUrlResponse } from './response/simple-file-response';
+import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';
 import { InternalServerErrorResponse, SellerPayoutErrorResponse, sendError } from './response/error-response';
 import { asBoolean } from '../helpers/validators';
@@ -47,6 +48,9 @@ import { asBoolean } from '../helpers/validators';
  * {@link internal/reports!SalesReportService | SalesReportService} at creation time, so
  * `GET /seller-payouts/<id>/report` re-runs the report live for drift detection and
  * `PATCH /seller-payouts/<id>` is the lever for reconciling once drift is found.
+ *
+ * Members of the requesting organ (Seller role) may read that organ's payouts, reports and
+ * PDFs; creating, updating, deleting and forcing a PDF re-render require the `all` relation.
  */
 export default class SellerPayoutController extends BaseController {
   private logger: Logger = log4js.getLogger('SellerPayoutController');
@@ -60,7 +64,7 @@ export default class SellerPayoutController extends BaseController {
     return {
       '/': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'SellerPayout', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
           handler: this.returnAllSellerPayouts.bind(this),
         },
         POST: {
@@ -71,7 +75,7 @@ export default class SellerPayoutController extends BaseController {
       },
       '/:id(\\d+)': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'SellerPayout', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
           handler: this.returnSingleSellerPayout.bind(this),
         },
         PATCH: {
@@ -86,13 +90,15 @@ export default class SellerPayoutController extends BaseController {
       },
       '/:id(\\d+)/report': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'SellerPayout', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
           handler: this.getSellerPayoutReport.bind(this),
         },
       },
       '/:id(\\d+)/report/pdf': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'SellerPayout', ['*']),
+          // Forcing re-renders a stored PDF, so only those who can see all seller payouts may do it.
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get',
+            asBoolean(req.query.force) ? 'all' : await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
           handler: this.getSellerPayoutReportPdf.bind(this),
         },
       },
@@ -409,5 +415,24 @@ export default class SellerPayoutController extends BaseController {
       this.logger.error('seller_payout.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
+  }
+
+  /**
+   * Determine the caller's relation to the requested seller payout(s).
+   * - `/:id` routes: 'organ' if the caller is a member of the payout's `requestedBy` organ.
+   * - `GET /`: 'organ' if the list is filtered on `requestedById` and the caller is a member
+   *   of that organ. An unfiltered list stays 'all'.
+   * @return 'organ' or 'all'
+   */
+  static async getRelation(req: RequestWithToken): Promise<string> {
+    if (req.params.id !== undefined) {
+      const [[payout]] = await new SellerPayoutService().getSellerPayouts({ sellerPayoutId: Number(req.params.id) });
+      if (payout && userTokenInOrgan(req, payout.requestedBy.id)) return 'organ';
+      return 'all';
+    }
+
+    const requestedById = Number(req.query.requestedById);
+    if (Number.isInteger(requestedById) && userTokenInOrgan(req, requestedById)) return 'organ';
+    return 'all';
   }
 }
