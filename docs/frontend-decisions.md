@@ -5,7 +5,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 ## Tokens (`packages/api`)
 
 - **Claims are a snapshot.** SudoSOS signs user, ToS status, `overrideMaintenance` and `posId` into the JWT. The sliding `Set-Authorization` refresh re-signs those claims unchanged. Only a login or `GET /authentication/refreshToken` changes them, so the app calls refresh explicitly after accepting the terms (`token.ts`, `domains/auth.ts`).
-- **A rotated token replaces the stored one only if it is the same session:** same `user.id`, `posId`, `acceptedToS` and `overrideMaintenance`. A response never replaces the token with another login's (`token.ts`, `domains/auth.ts`).
+- **A rotated token replaces the stored one only if it is the same session:** same `user.id`, `posId`, `acceptedToS`, `overrideMaintenance`, sorted `roles` and sorted `organs` (`id` and `deleted` state). A response never replaces the token with another login's, and a cross-tab refresh after a role or organ change triggers session replacement and re-hydration instead of keeping stale permissions (`token.ts`, `domains/auth.ts`).
 - **An explicit refresh ignores sliding rotation.** Otherwise the rotation would store a token with the old claims before the caller stores the fresh response (`client-setup.ts`).
 - **Each tab sends its own token.** The request interceptor attaches the token of the tab's mounted `SessionProvider`, never a token another tab stored. Without a provider (boot restore, tests) it uses the stored token (`auth-events.ts`).
 - **A rejected token.** `403 Invalid token supplied.` rejects the token the request sent: a bad signature, an expired token or a deleted user (`backend/src/middleware/token-middleware.ts`). A `401` means no token was sent, for example because another tab signed out. Either signs this tab out only if the rejected token is still the stored one (`auth-events.ts`).
@@ -25,6 +25,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Attributes are a field allowlist.** `can()` answers one field at a time: an entry whose `attributes` list is explicit authorizes only those fields, `["*"]` authorizes any field, and an entry without attributes only answers field-agnostic checks (`rbac.ts`). Production data relies on this: `Point of Sale` reads `User` without `email` because its `get all User` row simply does not list it.
 - **No implicit `all` on the request side.** The backend's `RoleManager.can()` adds `all` to the requested relations before querying; the client does not. A caller names every relation it accepts, while a granted `all` (or `*`) satisfies any of them (`rbac.ts`).
 - **Role names carry no semantics.** `flattenPermissions` discards role identity and flattens `rolesWithPermissions` into `(action, relation, resource, attributes)` entries, so UI code must never branch on a role name such as `SudoSOS - Admin`; roles without permissions flatten to nothing (`session-state.ts`).
+- **Backoffice entry is the exact union of slice predicates, not an `organ`/`all` scan.** Every regular `User` holds `get:all:VatGroup:*` and `authenticate:organ:User:pointOfSale`, and every `AuthorizedBuyer` holds `create:all:Transaction:*` and `create:all:StripeDeposit:*` (`backend/src/rbac/default-roles.ts`). Scanning for any `organ` or `all` grant would expose the back office to all members, so `canOpenBackoffice` evaluates the exact union of the twelve slice predicates (`backoffice-access.ts`).
 
 ## Terms of Service (`packages/api`, `packages/auth`)
 
@@ -33,13 +34,14 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **After a `400`,** `GET /users/:id/tos` decides: already accepted (a retry) refreshes, and a newer version asks again (`domains/auth.ts`).
 - **The version** comes from the loaded terms, never from input (`schemas.ts`).
 - **The consent box** starts at the user's stored choice, so accepting a new version never silently withdraws earlier consent (`TermsOfServiceGate.tsx`).
-- **The pre-ToS layout** renders only `/tos` and nothing that reads data a pre-ToS token may not read (`PreTosLayout.tsx`).
+- **The pre-ToS layout** renders only `/tos` and nothing that reads data a pre-ToS token may not read. Both wallet and backoffice wait for the first `GET /ping` (`!maintenance.isPending`) and omit `<Outlet />` (`TermsOfServiceGate`) while `maintenance.active`, because `GET /terms-of-service/latest` is pre-auth without `availableDuringMaintenance: true` and returns 503 for every session during maintenance (`apps/wallet/src/layouts/PreTosLayout.tsx`, `apps/backoffice/src/layouts/PreTosLayout.tsx`).
 
 ## Maintenance (`packages/api`, `apps/wallet`)
 
 - **Logins work during maintenance,** but only tokens with `overrideMaintenance` can use them. Other tokens are refused with `MaintenanceModeError` (`session.tsx`).
 - **Probing and retries.** A `503` from any endpoint other than `GET /ping` rechecks maintenance. Queries do not retry a 4xx or a 503 (`query-client.ts`).
 - **The public layout** waits for the first `GET /ping` on a cold visit, so no login form flashes and no request is sent that is sure to get a 503. If `/ping` itself fails, it fails open, so sign-in shows the real error (`PublicLayout.tsx`, `features/session/routes.tsx`).
+- **Override-admin sessions show maintenance as a full-width strip below `Topbar`,** not as an alert inside `<main>` (`Alert` `layout="banner"`, `MaintenanceNotice`). That keeps `PageHeader` level with the sidebar and avoids pushing content down inside `<main>`, while blocked views and `/backoffice/login` keep the rounded `layout="card"` notice (`packages/ui/src/components/Alert.tsx`, `packages/auth/src/components/MaintenanceNotice.tsx`, `apps/backoffice/src/layouts/BackofficeLayout.tsx`, `apps/wallet/src/layouts/AuthenticatedLayout.tsx`).
 
 ## Routing (`apps/wallet`)
 
@@ -52,6 +54,12 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
   - Paths of another app on the origin need a document navigation.
   - Pre-ToS sessions always go to `/tos` first, keeping `next` (`route-access.pure.ts`).
 - **Sign-in views load with their route,** so the forms stay out of the signed-in bundle. Stripe and the checkout load with the top-up route (`features/*/routes.tsx`).
+
+## Backoffice shell (`apps/backoffice`, `apps/wallet`)
+
+- **`isBackofficeSession` runs before the pre-ToS redirect.** `POST /users/acceptTos` rejects lesser (`posId`) tokens (`backend/src/middleware/restriction-middleware.ts`), so redirecting a pre-ToS lesser token to `/backoffice/tos` would trap it on a form that can only fail. `routeRedirect` and `resolveBackofficeShellView` reject `POINT_OF_SALE`, `INTEGRATION`, and `posId` tokens first so they land directly on "No backoffice access" (`apps/backoffice/src/layouts/route-access.pure.ts`, `BackofficeLayout.tsx`).
+- **The wallet proxy rewrites bare `/backoffice` to `/backoffice/`.** `apps/backoffice` builds with `base: '/backoffice/'`, and Vite 8's `baseMiddleware` rejects a bare `/backoffice` without a trailing slash. Matching `^/backoffice(?:/|\?|$)` and rewriting bare `/backoffice` (and `/backoffice?...`) to `/backoffice/` serves the SPA cleanly over the shared origin while leaving unrelated paths like `/backofficer` untouched (`apps/wallet/vite.config.ts`).
+- **Backoffice login uses `BackofficeBeerMugMark` and a headerless `GewisLdapLoginForm`.** The mug keeps the SudoSOS silhouette with three rising amber ledger bars and a spaced GEWIS-red upward growth curve, and `GewisLdapLoginForm` mirrors `LocalLoginForm` (fields + `submitVariant` submit button, no internal heading or explainer line) so `/backoffice/login` stays calm across normal, unconfigured SSO, and maintenance modes (`packages/ui/src/components/BrandMarks.tsx`, `packages/auth/src/components/GewisLdapLoginForm.tsx`, `apps/backoffice/src/features/shell/views/LoginView.tsx`).
 
 ## Sign-in (`packages/auth`)
 
@@ -146,6 +154,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Menu icon swaps** are transitions, not keyframes, so a quick reopen reverses them from where they are. A closing menu keeps the page `aria-hidden` until it has animated out (`AppMenu.tsx`).
 - **Markdown** from admins shows raw HTML as text and keeps only `http(s)` and `mailto` links (`MarkdownContent.tsx`).
 - **The sheet layout of `DialogContent`** scrolls its children in an inner body, not the dialog itself. The close button sits outside that body, so it stays in place while a long receipt scrolls under it, and it has the card background so text does not show through it. It comes first in the DOM, so Radix focuses it on open. Focusing the first control instead would land on a link below the fold, such as the purchase report link, where one Enter acts on something the member has not seen. There is no grab handle, because the sheet cannot be dragged; a handle would promise a gesture that does nothing (`Dialog.tsx`).
+- **The drawer layout of `DialogContent`** (`layout="drawer"`) reuses the pinned close-button-first DOM order and inner `[data-dialog-body]` scroll container of `sheet` so Radix focuses the close button on open and long navigation lists scroll without moving the close control, while sliding in from the left edge at `w-72` with `sudosos-drawer` spring and exit motion (`Dialog.tsx`, `themes/tokens.css`).
 
 - **`Collapse`** mounts its content only while open, like the conditional it replaces, so closed panels are absent from the page and from tests. A panel already open on first render appears without motion. Opening starts from `@starting-style` and grows `grid-template-rows` from `0fr` to `1fr`, which animates to the content's real height without measuring it. Closing keeps the content, inert, until its own `transitionend` (or `transitioncancel`), then unmounts. Reduced motion uses a 1ms duration rather than none, so that event still fires. The curve is iOS's `cubic-bezier(0.32, 0.72, 0, 1)` (`Collapse.tsx`).
 - **`RadioGroup`** follows `Switch`: `pending` sets `aria-busy` and `aria-disabled` and ignores changes, so focus stays on the chosen option while it saves. Each option is a full-width label of at least 44px. The checked dot uses the foreground colour, not the brand colour, because the brand colour marks actions, not state (`RadioGroup.tsx`).
