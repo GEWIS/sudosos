@@ -1403,6 +1403,39 @@ export type ErrorResponse = {
     message: string;
 };
 
+export type InternalServerErrorResponse = {
+    /**
+     * Unexpected internal server error
+     */
+    code: 'INTERNAL_SERVER_ERROR';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type RestrictionErrorResponse = {
+    /**
+     * Reason the request was rejected by server or token restrictions
+     */
+    code: 'MAINTENANCE_MODE' | 'LESSER_TOKEN_FORBIDDEN' | 'LESSER_TOKEN_OWN_ONLY' | 'TOS_NOT_ACCEPTED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type PolicyErrorResponse = {
+    /**
+     * Reason the RBAC policy rejected the request
+     */
+    code: 'INSUFFICIENT_PERMISSIONS';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
 export type AcceptTosErrorResponse = {
     /**
      * Reason the ToS acceptance was rejected
@@ -1463,6 +1496,325 @@ export type IdempotencyKeyErrorResponse = {
      * The Idempotency-Key was already used for a request with another body
      */
     code: 'IDEMPOTENCY_KEY_REUSED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type AuthErrorResponse = {
+    /**
+     * Reason the authentication request was rejected
+     */
+    code: 'INVALID_CREDENTIALS' | 'INVALID_GEWISWEB_TOKEN' | 'LDAP_DISABLED' | 'INVALID_RESET_TOKEN' | 'RESET_TOKEN_EXPIRED' | 'USER_NOT_FOUND' | 'POS_NOT_FOUND' | 'NOT_POINT_OF_SALE' | 'POS_MISMATCH';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type StripeErrorResponse = {
+    /**
+     * Reason the Stripe request was rejected
+     */
+    code: 'INVALID_DEPOSIT_ID' | 'DEPOSIT_NOT_FOUND';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type StripeWebhookErrorResponse = {
+    /**
+     * Reason the Stripe webhook event was rejected
+     */
+    code: 'INVALID_WEBHOOK_SIGNATURE' | 'PAYMENT_INTENT_NOT_FOUND';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type TransactionErrorResponse = {
+    /**
+     * Reason the transaction request was rejected
+     */
+    code: 'INVALID_FILTER' | 'INVALID_POS_TOKEN' | 'INVALID_TRANSACTION' | 'INSUFFICIENT_BALANCE' | 'TRANSACTION_NOT_FOUND' | 'TRANSACTION_UPDATE_FAILED' | 'TERMINAL_PAID_TRANSACTION' | 'PDF_GENERATION_FAILED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type TerminalPaymentErrorResponse = {
+    /**
+     * Reason the terminal payment request was rejected
+     */
+    code: 'INVALID_TERMINAL_PAYMENT' | 'UNSUPPORTED_USER_TYPE' | 'TERMINAL_PAYMENT_NOT_FOUND' | 'TERMINAL_PAYMENT_ALREADY_PAID' | 'TERMINAL_PAYMENT_CANCELLED' | 'TERMINAL_NOT_FOUND' | 'TERMINAL_UNAVAILABLE' | 'TERMINAL_PAYMENT_NOT_CANCELLABLE';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type TermsOfServiceErrorResponse = {
+    /**
+     * Reason the terms of service request was rejected
+     */
+    code: 'MISSING_VERSION' | 'TOS_NOT_FOUND';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type BalanceErrorResponse = {
+    /**
+     * Reason the balance request was rejected
+     */
+    code: 'INVALID_FILTER' | 'INVALID_DATE' | 'MISSING_DATE' | 'USER_NOT_FOUND';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type DebtorErrorResponse = {
+    /**
+     * Reason the debtor request was rejected
+     */
+    code: 'INVALID_FILTER' | 'FINE_HANDOUT_EVENT_NOT_FOUND' | 'FINE_NOT_FOUND' | 'PDF_SERVICE_FAILED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type InactiveAdministrativeCostErrorResponse = {
+    /**
+     * Reason the inactive administrative cost request was rejected
+     */
+    code: 'INVALID_FILTER' | 'COST_NOT_FOUND' | 'NOT_IMPLEMENTED' | 'PDF_SERVICE_FAILED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type InvoiceErrorResponse = {
+    /**
+     * Reason the invoice request was rejected
+     */
+    code: 'INVALID_FILTER' | 'INVOICE_NOT_FOUND' | 'USER_NOT_FOUND' | 'INVOICE_USER_NOT_FOUND' | 'INVALID_USER_TYPE' | 'NOT_IMPLEMENTED' | 'PDF_SERVICE_FAILED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type PaymentRequestErrorResponse = {
+    /**
+     * Reason the payment request operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'PAYMENT_REQUEST_NOT_FOUND' | 'BENEFICIARY_NOT_FOUND' | 'INVALID_EXPIRES_AT' | 'INVALID_BENEFICIARY' | 'INVALID_STATE_TRANSITION' | 'REASON_REQUIRED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type PayoutRequestErrorResponse = {
+    /**
+     * Reason the payout request operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'PAYOUT_REQUEST_NOT_FOUND' | 'USER_NOT_FOUND' | 'INSUFFICIENT_BALANCE' | 'FORBIDDEN_STATE_CHANGE' | 'INVALID_STATE_TRANSITION' | 'PDF_SERVICE_FAILED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type SellerPayoutErrorResponse = {
+    /**
+     * Reason the seller payout operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'SELLER_PAYOUT_NOT_FOUND' | 'USER_NOT_FOUND' | 'INVALID_DATE' | 'INVALID_DATE_RANGE' | 'OVERLAPPING_WINDOW' | 'PDF_SERVICE_FAILED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type TransferErrorResponse = {
+    /**
+     * Reason the transfer operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'INVALID_TRANSFER' | 'TRANSFER_NOT_FOUND' | 'TRANSFER_REFERENCED' | 'PDF_GENERATION_FAILED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type VatGroupErrorResponse = {
+    /**
+     * Reason the VAT group operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'VAT_GROUP_NOT_FOUND' | 'INVALID_VAT_GROUP' | 'CANNOT_CREATE_DELETED' | 'VAT_GROUP_IN_USE' | 'MISSING_PARAMETER';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type WriteOffErrorResponse = {
+    /**
+     * Reason the write-off operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'WRITE_OFF_NOT_FOUND' | 'USER_NOT_FOUND' | 'USER_HAS_BALANCE' | 'PDF_SERVICE_FAILED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type BannerErrorResponse = {
+    /**
+     * Reason the banner operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'INVALID_ORDER' | 'INVALID_UPLOAD' | 'BANNER_NOT_FOUND';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type ContainerErrorResponse = {
+    /**
+     * Reason the container operation was rejected
+     */
+    code: 'CONTAINER_NOT_FOUND';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type PointOfSaleErrorResponse = {
+    /**
+     * Reason the point of sale operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'POS_NOT_FOUND' | 'POS_REVISION_NOT_FOUND';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type ProductCategoryErrorResponse = {
+    /**
+     * Reason the product category operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'INVALID_PRODUCT_CATEGORY' | 'PRODUCT_CATEGORY_NOT_FOUND';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type ProductErrorResponse = {
+    /**
+     * Reason the product operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'OWNER_NOT_FOUND' | 'PRODUCT_NOT_FOUND' | 'INVALID_UPLOAD';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type RbacErrorResponse = {
+    /**
+     * Reason the RBAC operation was rejected
+     */
+    code: 'ROLE_NOT_FOUND' | 'PERMISSION_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'DUPLICATE_PERMISSIONS';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type UserNotificationPreferenceErrorResponse = {
+    /**
+     * Reason the notification preference operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'PREFERENCE_NOT_FOUND' | 'PREFERENCE_ID_MISMATCH' | 'MANDATORY_PREFERENCE';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type UserErrorResponse = {
+    /**
+     * Reason the user operation was rejected
+     */
+    code: 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'MISSING_FILTER' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type MethodNotAllowedErrorResponse = {
+    /**
+     * HTTP method is not supported on this route
+     */
+    code: 'METHOD_NOT_ALLOWED';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type SimpleFileErrorResponse = {
+    /**
+     * Reason the file operation was rejected
+     */
+    code: 'INVALID_UPLOAD' | 'FILE_NOT_FOUND';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type RootErrorResponse = {
+    /**
+     * Reason the public route request was rejected
+     */
+    code: 'INVALID_FILTER';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type SyncErrorResponse = {
+    /**
+     * Reason the sync operation was rejected
+     */
+    code: 'INVALID_SERVICE' | 'NO_SYNC_SERVICES';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type AuditErrorResponse = {
+    /**
+     * Reason the audit log request was rejected
+     */
+    code: 'INVALID_FILTER';
     /**
      * Human-readable error message
      */
@@ -2187,7 +2539,7 @@ export type StripeDepositLimitResponse = {
     /**
      * Description of the limit violation
      */
-    error: string;
+    message: string;
 };
 
 export type StripeDepositReceiptResponse = {
@@ -3097,11 +3449,11 @@ export type GetAllAuditLogEntriesErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: AuditErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllAuditLogEntriesError = GetAllAuditLogEntriesErrors[keyof GetAllAuditLogEntriesErrors];
@@ -3121,6 +3473,15 @@ export type GetJwtPublicKeyData = {
     query?: never;
     url: '/authentication/public';
 };
+
+export type GetJwtPublicKeyErrors = {
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetJwtPublicKeyError = GetJwtPublicKeyErrors[keyof GetJwtPublicKeyErrors];
 
 export type GetJwtPublicKeyResponses = {
     /**
@@ -3161,15 +3522,19 @@ export type LdapAuthenticationErrors = {
     /**
      * Validation error.
      */
-    400: string;
+    400: ValidationResponse;
     /**
-     * Authentication error.
+     * Authentication error (`INVALID_CREDENTIALS`).
      */
-    403: string;
+    403: AuthErrorResponse;
     /**
-     * LDAP authentication is disabled.
+     * Internal server error (`INTERNAL_SERVER_ERROR`).
      */
-    503: MessageResponse;
+    500: InternalServerErrorResponse;
+    /**
+     * LDAP authentication is disabled (`LDAP_DISABLED`).
+     */
+    503: AuthErrorResponse;
 };
 
 export type LdapAuthenticationError = LdapAuthenticationErrors[keyof LdapAuthenticationErrors];
@@ -3197,11 +3562,15 @@ export type LocalAuthenticationErrors = {
     /**
      * Validation error.
      */
-    400: string;
+    400: ValidationResponse;
     /**
-     * Authentication error.
+     * Authentication error (`INVALID_CREDENTIALS`).
      */
-    403: string;
+    403: AuthErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`).
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type LocalAuthenticationError = LocalAuthenticationErrors[keyof LocalAuthenticationErrors];
@@ -3229,11 +3598,15 @@ export type ResetLocalWithTokenErrors = {
     /**
      * Validation error.
      */
-    400: string;
+    400: ValidationResponse;
     /**
-     * Authentication error.
+     * Authentication error (`INVALID_RESET_TOKEN`, `RESET_TOKEN_EXPIRED`).
      */
-    403: string;
+    403: AuthErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`).
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type ResetLocalWithTokenError = ResetLocalWithTokenErrors[keyof ResetLocalWithTokenErrors];
@@ -3256,6 +3629,19 @@ export type ResetLocalData = {
     query?: never;
     url: '/authentication/local/reset';
 };
+
+export type ResetLocalErrors = {
+    /**
+     * Validation error
+     */
+    400: ValidationResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type ResetLocalError = ResetLocalErrors[keyof ResetLocalErrors];
 
 export type ResetLocalResponses = {
     /**
@@ -3280,11 +3666,15 @@ export type KeyAuthenticationErrors = {
     /**
      * Validation error.
      */
-    400: string;
+    400: ValidationResponse;
     /**
-     * Authentication error.
+     * Authentication error (`INVALID_CREDENTIALS`).
      */
-    403: string;
+    403: AuthErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`).
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type KeyAuthenticationError = KeyAuthenticationErrors[keyof KeyAuthenticationErrors];
@@ -3312,7 +3702,15 @@ export type MockAuthenticationErrors = {
     /**
      * Validation error.
      */
-    400: string;
+    400: ValidationResponse;
+    /**
+     * User not found (`USER_NOT_FOUND`).
+     */
+    404: AuthErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`).
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type MockAuthenticationError = MockAuthenticationErrors[keyof MockAuthenticationErrors];
@@ -3341,7 +3739,7 @@ export type GenerateQrCodeErrors = {
     /**
      * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: ErrorResponse;
+    500: InternalServerErrorResponse;
 };
 
 export type GenerateQrCodeError = GenerateQrCodeErrors[keyof GenerateQrCodeErrors];
@@ -3375,7 +3773,7 @@ export type GetQrStatusErrors = {
     /**
      * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: ErrorResponse;
+    500: InternalServerErrorResponse;
 };
 
 export type GetQrStatusError = GetQrStatusErrors[keyof GetQrStatusErrors];
@@ -3409,7 +3807,7 @@ export type CancelQrCodeErrors = {
     /**
      * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: ErrorResponse;
+    500: InternalServerErrorResponse;
 };
 
 export type CancelQrCodeError = CancelQrCodeErrors[keyof CancelQrCodeErrors];
@@ -3429,6 +3827,19 @@ export type RefreshTokenData = {
     query?: never;
     url: '/authentication/refreshToken';
 };
+
+export type RefreshTokenErrors = {
+    /**
+     * User not found (`USER_NOT_FOUND`)
+     */
+    404: AuthErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type RefreshTokenError = RefreshTokenErrors[keyof RefreshTokenErrors];
 
 export type RefreshTokenResponses = {
     /**
@@ -3453,13 +3864,13 @@ export type AuthenticatePointOfSaleData = {
 
 export type AuthenticatePointOfSaleErrors = {
     /**
-     * Point of sale not found
+     * Point of sale not found (`POS_NOT_FOUND`)
      */
-    404: string;
+    404: AuthErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type AuthenticatePointOfSaleError = AuthenticatePointOfSaleErrors[keyof AuthenticatePointOfSaleErrors];
@@ -3501,7 +3912,7 @@ export type ConfirmQrCodeErrors = {
     /**
      * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: ErrorResponse;
+    500: InternalServerErrorResponse;
 };
 
 export type ConfirmQrCodeError = ConfirmQrCodeErrors[keyof ConfirmQrCodeErrors];
@@ -3525,13 +3936,13 @@ export type PinAuthenticationData = {
 
 export type PinAuthenticationErrors = {
     /**
-     * Authentication error (invalid POS user or credentials)
+     * Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
      */
-    403: string;
+    403: AuthErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type PinAuthenticationError = PinAuthenticationErrors[keyof PinAuthenticationErrors];
@@ -3557,13 +3968,13 @@ export type NfcAuthenticationData = {
 
 export type NfcAuthenticationErrors = {
     /**
-     * Authentication error (invalid POS user or credentials)
+     * Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
      */
-    403: string;
+    403: AuthErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type NfcAuthenticationError = NfcAuthenticationErrors[keyof NfcAuthenticationErrors];
@@ -3589,13 +4000,13 @@ export type EanAuthenticationData = {
 
 export type EanAuthenticationErrors = {
     /**
-     * Authentication error (invalid POS user or credentials)
+     * Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
      */
-    403: string;
+    403: AuthErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type EanAuthenticationError = EanAuthenticationErrors[keyof EanAuthenticationErrors];
@@ -3618,17 +4029,9 @@ export type GetBalancesData = {
 
 export type GetBalancesErrors = {
     /**
-     * Validation error
-     */
-    400: string;
-    /**
-     * Not found error
-     */
-    404: string;
-    /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetBalancesError = GetBalancesErrors[keyof GetBalancesErrors];
@@ -3706,11 +4109,11 @@ export type GetAllBalanceErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: BalanceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllBalanceError = GetAllBalanceErrors[keyof GetAllBalanceErrors];
@@ -3738,17 +4141,13 @@ export type GetBalanceIdData = {
 
 export type GetBalanceIdErrors = {
     /**
-     * Validation error
-     */
-    400: string;
-    /**
      * Not found error
      */
-    404: string;
+    404: BalanceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetBalanceIdError = GetBalanceIdErrors[keyof GetBalanceIdErrors];
@@ -3782,11 +4181,11 @@ export type CalculateTotalBalancesErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: BalanceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CalculateTotalBalancesError = CalculateTotalBalancesErrors[keyof CalculateTotalBalancesErrors];
@@ -3832,11 +4231,11 @@ export type GetAllBannersErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: BannerErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllBannersError = GetAllBannersErrors[keyof GetAllBannersErrors];
@@ -3868,7 +4267,7 @@ export type CreateErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateError = CreateErrors[keyof CreateErrors];
@@ -3901,11 +4300,15 @@ export type UpdateImageErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: BannerErrorResponse;
+    /**
+     * Not found error
+     */
+    404: BannerErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateImageError = UpdateImageErrors[keyof UpdateImageErrors];
@@ -3935,7 +4338,11 @@ export type DeleteErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: BannerErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteError = DeleteErrors[keyof DeleteErrors];
@@ -3965,11 +4372,11 @@ export type GetBannerErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: BannerErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetBannerError = GetBannerErrors[keyof GetBannerErrors];
@@ -4006,11 +4413,11 @@ export type UpdateErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: BannerErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateError = UpdateErrors[keyof UpdateErrors];
@@ -4042,9 +4449,9 @@ export type GetActiveData = {
 
 export type GetActiveErrors = {
     /**
-     * Validation error
+     * Internal server error
      */
-    400: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetActiveError = GetActiveErrors[keyof GetActiveErrors];
@@ -4078,7 +4485,7 @@ export type GetAllContainersErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllContainersError = GetAllContainersErrors[keyof GetAllContainersErrors];
@@ -4110,7 +4517,7 @@ export type CreateContainerErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateContainerError = CreateContainerErrors[keyof CreateContainerErrors];
@@ -4140,11 +4547,11 @@ export type DeleteContainerErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: ContainerErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteContainerError = DeleteContainerErrors[keyof DeleteContainerErrors];
@@ -4174,15 +4581,15 @@ export type GetSingleContainerErrors = {
     /**
      * Incorrect permissions
      */
-    403: string;
+    403: PolicyErrorResponse;
     /**
      * Not found error
      */
-    404: string;
+    404: ContainerErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleContainerError = GetSingleContainerErrors[keyof GetSingleContainerErrors];
@@ -4217,13 +4624,13 @@ export type UpdateContainerErrors = {
      */
     400: ValidationResponse;
     /**
-     * Product not found error
+     * Container not found error
      */
-    404: string;
+    404: ContainerErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateContainerError = UpdateContainerErrors[keyof UpdateContainerErrors];
@@ -4253,11 +4660,11 @@ export type GetProductsContainerErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: ContainerErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetProductsContainerError = GetProductsContainerErrors[keyof GetProductsContainerErrors];
@@ -4291,7 +4698,7 @@ export type GetPublicContainersErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetPublicContainersError = GetPublicContainersErrors[keyof GetPublicContainersErrors];
@@ -4325,11 +4732,11 @@ export type ReturnAllFineHandoutEventsErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: DebtorErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type ReturnAllFineHandoutEventsError = ReturnAllFineHandoutEventsErrors[keyof ReturnAllFineHandoutEventsErrors];
@@ -4357,13 +4764,13 @@ export type ReturnSingleFineHandoutEventData = {
 
 export type ReturnSingleFineHandoutEventErrors = {
     /**
-     * Validation error
+     * Fine handout event not found
      */
-    400: string;
+    404: DebtorErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type ReturnSingleFineHandoutEventError = ReturnSingleFineHandoutEventErrors[keyof ReturnSingleFineHandoutEventErrors];
@@ -4391,17 +4798,13 @@ export type DeleteFineData = {
 
 export type DeleteFineErrors = {
     /**
-     * Validation error
-     */
-    400: string;
-    /**
      * Fine not found
      */
-    404: unknown;
+    404: DebtorErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteFineError = DeleteFineErrors[keyof DeleteFineErrors];
@@ -4436,11 +4839,11 @@ export type CalculateFinesErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: DebtorErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CalculateFinesError = CalculateFinesErrors[keyof CalculateFinesErrors];
@@ -4469,7 +4872,7 @@ export type HandoutFinesErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type HandoutFinesError = HandoutFinesErrors[keyof HandoutFinesErrors];
@@ -4497,17 +4900,13 @@ export type DeleteFineHandoutData = {
 
 export type DeleteFineHandoutErrors = {
     /**
-     * Validation error
-     */
-    400: string;
-    /**
      * Not found error
      */
-    404: string;
+    404: DebtorErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteFineHandoutError = DeleteFineHandoutErrors[keyof DeleteFineHandoutErrors];
@@ -4536,7 +4935,7 @@ export type NotifyAboutFutureFinesErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type NotifyAboutFutureFinesError = NotifyAboutFutureFinesErrors[keyof NotifyAboutFutureFinesErrors];
@@ -4565,7 +4964,7 @@ export type NotifyAboutDebtErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type NotifyAboutDebtError = NotifyAboutDebtErrors[keyof NotifyAboutDebtErrors];
@@ -4599,11 +4998,11 @@ export type GetFineReportErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: DebtorErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetFineReportError = GetFineReportErrors[keyof GetFineReportErrors];
@@ -4641,11 +5040,15 @@ export type GetFineReportPdfErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: DebtorErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
+    /**
+     * PDF Generator service failed
+     */
+    502: DebtorErrorResponse;
 };
 
 export type GetFineReportPdfError = GetFineReportPdfErrors[keyof GetFineReportPdfErrors];
@@ -4679,11 +5082,11 @@ export type GetAllInactiveAdministrativeCostsErrors = {
     /**
      * Validation Error
      */
-    400: string;
+    400: InactiveAdministrativeCostErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllInactiveAdministrativeCostsError = GetAllInactiveAdministrativeCostsErrors[keyof GetAllInactiveAdministrativeCostsErrors];
@@ -4715,7 +5118,11 @@ export type CreateInactiveAdministrativeCostsErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
+    /**
+     * Not implemented
+     */
+    501: InactiveAdministrativeCostErrorResponse;
 };
 
 export type CreateInactiveAdministrativeCostsError = CreateInactiveAdministrativeCostsErrors[keyof CreateInactiveAdministrativeCostsErrors];
@@ -4743,13 +5150,13 @@ export type DeleteInactiveAdministrativeCostData = {
 
 export type DeleteInactiveAdministrativeCostErrors = {
     /**
-     * Invoice not found
+     * InactiveAdministrativeCost not found
      */
-    404: string;
+    404: InactiveAdministrativeCostErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteInactiveAdministrativeCostError = DeleteInactiveAdministrativeCostErrors[keyof DeleteInactiveAdministrativeCostErrors];
@@ -4779,11 +5186,11 @@ export type GetInactiveAdministrativeCostsErrors = {
     /**
      * InactiveAdministrativeCost not found
      */
-    404: string;
+    404: InactiveAdministrativeCostErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetInactiveAdministrativeCostsError = GetInactiveAdministrativeCostsErrors[keyof GetInactiveAdministrativeCostsErrors];
@@ -4813,7 +5220,7 @@ export type GetInactiveAdministrativeCostsEligibleUsersErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetInactiveAdministrativeCostsEligibleUsersError = GetInactiveAdministrativeCostsEligibleUsersErrors[keyof GetInactiveAdministrativeCostsEligibleUsersErrors];
@@ -4845,7 +5252,7 @@ export type NotifyInactiveAdministrativeCostsUsersErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type NotifyInactiveAdministrativeCostsUsersError = NotifyInactiveAdministrativeCostsUsersErrors[keyof NotifyInactiveAdministrativeCostsUsersErrors];
@@ -4877,7 +5284,7 @@ export type HandoutInactiveAdministrativeCostsUsersErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type HandoutInactiveAdministrativeCostsUsersError = HandoutInactiveAdministrativeCostsUsersErrors[keyof HandoutInactiveAdministrativeCostsUsersErrors];
@@ -4911,11 +5318,11 @@ export type GetInactiveAdministrativeCostReportErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: InactiveAdministrativeCostErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetInactiveAdministrativeCostReportError = GetInactiveAdministrativeCostReportErrors[keyof GetInactiveAdministrativeCostReportErrors];
@@ -4949,15 +5356,15 @@ export type GetInactiveAdministrativeCostReportPdfErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: InactiveAdministrativeCostErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
     /**
      * PDF Generator service failed
      */
-    502: string;
+    502: InactiveAdministrativeCostErrorResponse;
 };
 
 export type GetInactiveAdministrativeCostReportPdfError = GetInactiveAdministrativeCostReportPdfErrors[keyof GetInactiveAdministrativeCostReportPdfErrors];
@@ -5017,9 +5424,13 @@ export type GetAllInvoicesData = {
 
 export type GetAllInvoicesErrors = {
     /**
+     * Validation error
+     */
+    400: InvoiceErrorResponse;
+    /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllInvoicesError = GetAllInvoicesErrors[keyof GetAllInvoicesErrors];
@@ -5051,7 +5462,11 @@ export type CreateInvoiceErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
+    /**
+     * Not implemented
+     */
+    501: InvoiceErrorResponse;
 };
 
 export type CreateInvoiceError = CreateInvoiceErrors[keyof CreateInvoiceErrors];
@@ -5085,11 +5500,11 @@ export type DeleteInvoiceErrors = {
     /**
      * Invoice not found
      */
-    404: string;
+    404: InvoiceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteInvoiceError = DeleteInvoiceErrors[keyof DeleteInvoiceErrors];
@@ -5124,11 +5539,11 @@ export type GetSingleInvoiceErrors = {
     /**
      * Invoice not found
      */
-    404: string;
+    404: InvoiceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleInvoiceError = GetSingleInvoiceErrors[keyof GetSingleInvoiceErrors];
@@ -5165,7 +5580,7 @@ export type UpdateInvoiceErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateInvoiceError = UpdateInvoiceErrors[keyof UpdateInvoiceErrors];
@@ -5200,11 +5615,15 @@ export type GetInvoicePdfErrors = {
     /**
      * Invoice not found
      */
-    404: string;
+    404: InvoiceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
+    /**
+     * PDF Generator service failed
+     */
+    502: InvoiceErrorResponse;
 };
 
 export type GetInvoicePdfError = GetInvoicePdfErrors[keyof GetInvoicePdfErrors];
@@ -5234,11 +5653,11 @@ export type DeleteInvoiceUserErrors = {
     /**
      * Invoice User not found
      */
-    404: string;
+    404: InvoiceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteInvoiceUserError = DeleteInvoiceUserErrors[keyof DeleteInvoiceUserErrors];
@@ -5268,15 +5687,15 @@ export type GetSingleInvoiceUserErrors = {
     /**
      * User is not of type INVOICE or ORGAN
      */
-    400: string;
+    400: InvoiceErrorResponse;
     /**
-     * User not found
+     * Invoice User or User not found
      */
-    404: string;
+    404: InvoiceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleInvoiceUserError = GetSingleInvoiceUserErrors[keyof GetSingleInvoiceUserErrors];
@@ -5309,15 +5728,15 @@ export type PutInvoiceUserErrors = {
     /**
      * User is not of type INVOICE or ORGAN
      */
-    400: string;
+    400: InvoiceErrorResponse;
     /**
      * User not found
      */
-    404: string;
+    404: InvoiceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type PutInvoiceUserError = PutInvoiceUserErrors[keyof PutInvoiceUserErrors];
@@ -5353,9 +5772,13 @@ export type GetEligibleTransactionsData = {
 
 export type GetEligibleTransactionsErrors = {
     /**
+     * Validation error
+     */
+    400: InvoiceErrorResponse;
+    /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetEligibleTransactionsError = GetEligibleTransactionsErrors[keyof GetEligibleTransactionsErrors];
@@ -5380,7 +5803,7 @@ export type GetInvoiceDriftErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetInvoiceDriftError = GetInvoiceDriftErrors[keyof GetInvoiceDriftErrors];
@@ -5406,13 +5829,13 @@ export type MemberPinAuthenticationData = {
 
 export type MemberPinAuthenticationErrors = {
     /**
-     * Authentication error (invalid POS user or credentials)
+     * Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `USER_NOT_FOUND`, `INVALID_CREDENTIALS`)
      */
-    403: string;
+    403: AuthErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type MemberPinAuthenticationError = MemberPinAuthenticationErrors[keyof MemberPinAuthenticationErrors];
@@ -5466,11 +5889,11 @@ export type GetAllPaymentRequestsErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: PaymentRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllPaymentRequestsError = GetAllPaymentRequestsErrors[keyof GetAllPaymentRequestsErrors];
@@ -5498,15 +5921,15 @@ export type CreatePaymentRequestErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: PaymentRequestErrorResponse;
     /**
      * Beneficiary user not found
      */
-    404: string;
+    404: PaymentRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreatePaymentRequestError = CreatePaymentRequestErrors[keyof CreatePaymentRequestErrors];
@@ -5536,11 +5959,11 @@ export type GetSinglePaymentRequestErrors = {
     /**
      * Unknown id
      */
-    404: string;
+    404: PaymentRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSinglePaymentRequestError = GetSinglePaymentRequestErrors[keyof GetSinglePaymentRequestErrors];
@@ -5570,15 +5993,15 @@ export type CancelPaymentRequestErrors = {
     /**
      * Unknown id
      */
-    404: string;
+    404: PaymentRequestErrorResponse;
     /**
      * Request is not in PENDING state
      */
-    409: string;
+    409: PaymentRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CancelPaymentRequestError = CancelPaymentRequestErrors[keyof CancelPaymentRequestErrors];
@@ -5608,19 +6031,19 @@ export type StartPaymentRequestAuthenticatedErrors = {
     /**
      * Invalid beneficiary
      */
-    400: string;
+    400: PaymentRequestErrorResponse;
     /**
      * Unknown id
      */
-    404: string;
+    404: PaymentRequestErrorResponse;
     /**
      * Request is not in PENDING state
      */
-    409: string;
+    409: PaymentRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type StartPaymentRequestAuthenticatedError = StartPaymentRequestAuthenticatedErrors[keyof StartPaymentRequestAuthenticatedErrors];
@@ -5653,19 +6076,19 @@ export type MarkPaymentRequestFulfilledExternallyErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: PaymentRequestErrorResponse;
     /**
      * Unknown id
      */
-    404: string;
+    404: PaymentRequestErrorResponse;
     /**
      * Request is not in PENDING state
      */
-    409: string;
+    409: PaymentRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type MarkPaymentRequestFulfilledExternallyError = MarkPaymentRequestFulfilledExternallyErrors[keyof MarkPaymentRequestFulfilledExternallyErrors];
@@ -5695,11 +6118,11 @@ export type GetPublicPaymentRequestErrors = {
     /**
      * Unknown id
      */
-    404: string;
+    404: PaymentRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetPublicPaymentRequestError = GetPublicPaymentRequestErrors[keyof GetPublicPaymentRequestErrors];
@@ -5729,19 +6152,19 @@ export type StartPaymentRequestPublicErrors = {
     /**
      * Invalid beneficiary
      */
-    400: string;
+    400: PaymentRequestErrorResponse;
     /**
      * Unknown id
      */
-    404: string;
+    404: PaymentRequestErrorResponse;
     /**
      * Request is not in PENDING state
      */
-    409: string;
+    409: PaymentRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type StartPaymentRequestPublicError = StartPaymentRequestPublicErrors[keyof StartPaymentRequestPublicErrors];
@@ -5795,11 +6218,11 @@ export type GetAllPayoutRequestsErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: PayoutRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllPayoutRequestsError = GetAllPayoutRequestsErrors[keyof GetAllPayoutRequestsErrors];
@@ -5825,9 +6248,13 @@ export type CreatePayoutRequestData = {
 
 export type CreatePayoutRequestErrors = {
     /**
-     * User does not exist
+     * Validation error or user does not exist
      */
-    400: string;
+    400: PayoutRequestErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type CreatePayoutRequestError = CreatePayoutRequestErrors[keyof CreatePayoutRequestErrors];
@@ -5857,7 +6284,11 @@ export type GetSinglePayoutRequestErrors = {
     /**
      * Nonexistent payout request id
      */
-    404: string;
+    404: PayoutRequestErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetSinglePayoutRequestError = GetSinglePayoutRequestErrors[keyof GetSinglePayoutRequestErrors];
@@ -5890,11 +6321,19 @@ export type SetPayoutRequestStatusErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: PayoutRequestErrorResponse;
+    /**
+     * Forbidden state change
+     */
+    403: PayoutRequestErrorResponse;
     /**
      * Nonexistent payout request id
      */
-    404: string;
+    404: PayoutRequestErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type SetPayoutRequestStatusError = SetPayoutRequestStatusErrors[keyof SetPayoutRequestStatusErrors];
@@ -5929,15 +6368,15 @@ export type GetPayoutRequestPdfErrors = {
     /**
      * Nonexistent payout request id
      */
-    404: string;
+    404: PayoutRequestErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
     /**
      * PDF generation failed
      */
-    502: string;
+    502: PayoutRequestErrorResponse;
 };
 
 export type GetPayoutRequestPdfError = GetPayoutRequestPdfErrors[keyof GetPayoutRequestPdfErrors];
@@ -5969,9 +6408,13 @@ export type GetAllPointsOfSaleData = {
 
 export type GetAllPointsOfSaleErrors = {
     /**
+     * Validation error
+     */
+    400: PointOfSaleErrorResponse;
+    /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllPointsOfSaleError = GetAllPointsOfSaleErrors[keyof GetAllPointsOfSaleErrors];
@@ -6003,7 +6446,7 @@ export type CreatePointOfSaleErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreatePointOfSaleError = CreatePointOfSaleErrors[keyof CreatePointOfSaleErrors];
@@ -6033,11 +6476,11 @@ export type DeletePointOfSaleErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: PointOfSaleErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeletePointOfSaleError = DeletePointOfSaleErrors[keyof DeletePointOfSaleErrors];
@@ -6067,11 +6510,11 @@ export type GetSinglePointOfSaleErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: PointOfSaleErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSinglePointOfSaleError = GetSinglePointOfSaleErrors[keyof GetSinglePointOfSaleErrors];
@@ -6106,13 +6549,13 @@ export type UpdatePointOfSaleErrors = {
      */
     400: ValidationResponse;
     /**
-     * Product not found error
+     * Point of Sale not found error
      */
-    404: string;
+    404: PointOfSaleErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdatePointOfSaleError = UpdatePointOfSaleErrors[keyof UpdatePointOfSaleErrors];
@@ -6146,11 +6589,11 @@ export type GetSinglePointOfSaleRevisionErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: PointOfSaleErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSinglePointOfSaleRevisionError = GetSinglePointOfSaleRevisionErrors[keyof GetSinglePointOfSaleRevisionErrors];
@@ -6189,7 +6632,7 @@ export type GetAllPointOfSaleContainersErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllPointOfSaleContainersError = GetAllPointOfSaleContainersErrors[keyof GetAllPointOfSaleContainersErrors];
@@ -6219,7 +6662,7 @@ export type GetAllPointOfSaleProductsErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllPointOfSaleProductsError = GetAllPointOfSaleProductsErrors[keyof GetAllPointOfSaleProductsErrors];
@@ -6256,13 +6699,17 @@ export type GetTransactionsData = {
 
 export type GetTransactionsErrors = {
     /**
+     * Validation error
+     */
+    400: PointOfSaleErrorResponse;
+    /**
      * Not found error
      */
-    404: string;
+    404: PointOfSaleErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetTransactionsError = GetTransactionsErrors[keyof GetTransactionsErrors];
@@ -6292,11 +6739,11 @@ export type GetPointOfSaleAssociatesErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: PointOfSaleErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetPointOfSaleAssociatesError = GetPointOfSaleAssociatesErrors[keyof GetPointOfSaleAssociatesErrors];
@@ -6336,9 +6783,13 @@ export type GetAllProductCategoriesData = {
 
 export type GetAllProductCategoriesErrors = {
     /**
+     * Validation error
+     */
+    400: ProductCategoryErrorResponse;
+    /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllProductCategoriesError = GetAllProductCategoriesErrors[keyof GetAllProductCategoriesErrors];
@@ -6366,11 +6817,11 @@ export type CreateProductCategoryErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: ProductCategoryErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateProductCategoryError = CreateProductCategoryErrors[keyof CreateProductCategoryErrors];
@@ -6400,11 +6851,11 @@ export type GetSingleProductCategoryErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: ProductCategoryErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleProductCategoryError = GetSingleProductCategoryErrors[keyof GetSingleProductCategoryErrors];
@@ -6437,15 +6888,15 @@ export type UpdateProductCategoryErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: ProductCategoryErrorResponse;
     /**
      * Not found error
      */
-    404: string;
+    404: ProductCategoryErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateProductCategoryError = UpdateProductCategoryErrors[keyof UpdateProductCategoryErrors];
@@ -6477,9 +6928,13 @@ export type GetAllProductsData = {
 
 export type GetAllProductsErrors = {
     /**
+     * Validation error
+     */
+    400: ProductErrorResponse;
+    /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllProductsError = GetAllProductsErrors[keyof GetAllProductsErrors];
@@ -6507,11 +6962,15 @@ export type CreateProductErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: ValidationResponse;
+    /**
+     * Product owner not found
+     */
+    404: ProductErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateProductError = CreateProductErrors[keyof CreateProductErrors];
@@ -6541,11 +7000,11 @@ export type DeleteProductErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: ProductErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteProductError = DeleteProductErrors[keyof DeleteProductErrors];
@@ -6575,11 +7034,11 @@ export type GetSingleProductErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: ProductErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleProductError = GetSingleProductErrors[keyof GetSingleProductErrors];
@@ -6612,15 +7071,15 @@ export type UpdateProductErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: ValidationResponse;
     /**
      * Product not found error
      */
-    404: string;
+    404: ProductErrorResponse;
     /**
-     * Internal server error
+     * Could not update product or internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateProductError = UpdateProductErrors[keyof UpdateProductErrors];
@@ -6653,11 +7112,15 @@ export type UpdateProductImageErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: ProductErrorResponse;
+    /**
+     * Not found error
+     */
+    404: ProductErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateProductImageError = UpdateProductImageErrors[keyof UpdateProductImageErrors];
@@ -6682,7 +7145,7 @@ export type GetAllRolesErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllRolesError = GetAllRolesErrors[keyof GetAllRolesErrors];
@@ -6710,11 +7173,11 @@ export type CreateRoleErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: ValidationResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateRoleError = CreateRoleErrors[keyof CreateRoleErrors];
@@ -6742,13 +7205,17 @@ export type DeleteRoleData = {
 
 export type DeleteRoleErrors = {
     /**
+     * Validation error
+     */
+    400: RbacErrorResponse;
+    /**
      * Role not found error
      */
-    404: string;
+    404: RbacErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteRoleError = DeleteRoleErrors[keyof DeleteRoleErrors];
@@ -6778,7 +7245,11 @@ export type GetSingleRoleErrors = {
     /**
      * Role not found error
      */
-    404: string;
+    404: RbacErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleRoleError = GetSingleRoleErrors[keyof GetSingleRoleErrors];
@@ -6811,15 +7282,15 @@ export type UpdateRoleErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: RbacErrorResponse;
     /**
      * Role not found error
      */
-    404: string;
+    404: RbacErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateRoleError = UpdateRoleErrors[keyof UpdateRoleErrors];
@@ -6849,7 +7320,11 @@ export type GetRoleUsersErrors = {
     /**
      * Role not found error
      */
-    404: string;
+    404: RbacErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetRoleUsersError = GetRoleUsersErrors[keyof GetRoleUsersErrors];
@@ -6882,15 +7357,15 @@ export type AddPermissionsErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: RbacErrorResponse;
     /**
      * Role not found error
      */
-    404: string;
+    404: RbacErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type AddPermissionsError = AddPermissionsErrors[keyof AddPermissionsErrors];
@@ -6930,13 +7405,17 @@ export type DeletePermissionData = {
 
 export type DeletePermissionErrors = {
     /**
-     * Permission not found error
+     * Cannot delete permission from system default role
      */
-    404: string;
+    400: RbacErrorResponse;
+    /**
+     * Role or permission not found error
+     */
+    404: RbacErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeletePermissionError = DeletePermissionErrors[keyof DeletePermissionErrors];
@@ -6970,11 +7449,11 @@ export type GetAllOpenBannersErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: RootErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllOpenBannersError = GetAllOpenBannersErrors[keyof GetAllOpenBannersErrors];
@@ -6999,7 +7478,7 @@ export type PingErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type PingError = PingErrors[keyof PingErrors];
@@ -7024,7 +7503,7 @@ export type GetLatestTermsOfServiceErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetLatestTermsOfServiceError = GetLatestTermsOfServiceErrors[keyof GetLatestTermsOfServiceErrors];
@@ -7068,9 +7547,13 @@ export type GetAllSellerPayoutsData = {
 
 export type GetAllSellerPayoutsErrors = {
     /**
+     * Validation error
+     */
+    400: SellerPayoutErrorResponse;
+    /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllSellerPayoutsError = GetAllSellerPayoutsErrors[keyof GetAllSellerPayoutsErrors];
@@ -7098,11 +7581,11 @@ export type CreateSellerPayoutErrors = {
     /**
      * Validation error.
      */
-    400: string;
+    400: SellerPayoutErrorResponse;
     /**
      * Internal server error.
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateSellerPayoutError = CreateSellerPayoutErrors[keyof CreateSellerPayoutErrors];
@@ -7132,11 +7615,11 @@ export type DeleteSellerPayoutErrors = {
     /**
      * Seller payout not found.
      */
-    404: string;
+    404: SellerPayoutErrorResponse;
     /**
      * Internal server error.
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteSellerPayoutError = DeleteSellerPayoutErrors[keyof DeleteSellerPayoutErrors];
@@ -7166,11 +7649,11 @@ export type GetSingleSellerPayoutErrors = {
     /**
      * Seller payout not found
      */
-    404: string;
+    404: SellerPayoutErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleSellerPayoutError = GetSingleSellerPayoutErrors[keyof GetSingleSellerPayoutErrors];
@@ -7203,15 +7686,15 @@ export type UpdateSellerPayoutErrors = {
     /**
      * Validation error.
      */
-    400: string;
+    400: ValidationResponse;
     /**
      * Seller payout not found.
      */
-    404: string;
+    404: SellerPayoutErrorResponse;
     /**
      * Internal server error.
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateSellerPayoutError = UpdateSellerPayoutErrors[keyof UpdateSellerPayoutErrors];
@@ -7241,11 +7724,11 @@ export type GetSellerPayoutReportErrors = {
     /**
      * SellerPayout not found.
      */
-    404: string;
+    404: SellerPayoutErrorResponse;
     /**
      * Internal server error.
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSellerPayoutReportError = GetSellerPayoutReportErrors[keyof GetSellerPayoutReportErrors];
@@ -7280,11 +7763,15 @@ export type GetSellerPayoutReportPdfErrors = {
     /**
      * SellerPayout not found.
      */
-    404: string;
+    404: SellerPayoutErrorResponse;
     /**
      * Internal server error.
      */
-    500: string;
+    500: InternalServerErrorResponse;
+    /**
+     * PDF generation failed.
+     */
+    502: SellerPayoutErrorResponse;
 };
 
 export type GetSellerPayoutReportPdfError = GetSellerPayoutReportPdfErrors[keyof GetSellerPayoutReportPdfErrors];
@@ -7309,7 +7796,7 @@ export type SetMaintenanceModeErrors = {
     /**
      * Internal server error.
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type SetMaintenanceModeError = SetMaintenanceModeErrors[keyof SetMaintenanceModeErrors];
@@ -7334,7 +7821,7 @@ export type GetWrappedEnabledErrors = {
     /**
      * Internal server error.
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetWrappedEnabledError = GetWrappedEnabledErrors[keyof GetWrappedEnabledErrors];
@@ -7359,7 +7846,7 @@ export type SetWrappedEnabledErrors = {
     /**
      * Internal server error.
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type SetWrappedEnabledError = SetWrappedEnabledErrors[keyof SetWrappedEnabledErrors];
@@ -7387,11 +7874,11 @@ export type CreateFileErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: SimpleFileErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateFileError = CreateFileErrors[keyof CreateFileErrors];
@@ -7419,13 +7906,9 @@ export type DeleteFileData = {
 
 export type DeleteFileErrors = {
     /**
-     * File not found
-     */
-    404: string;
-    /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteFileError = DeleteFileErrors[keyof DeleteFileErrors];
@@ -7455,11 +7938,11 @@ export type GetFileErrors = {
     /**
      * File not found
      */
-    404: string;
+    404: SimpleFileErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetFileError = GetFileErrors[keyof GetFileErrors];
@@ -7487,29 +7970,29 @@ export type GetStripeDepositReceiptData = {
 
 export type GetStripeDepositReceiptErrors = {
     /**
-     * Invalid deposit ID
+     * Invalid deposit ID (`INVALID_DEPOSIT_ID`)
      */
-    400: string;
+    400: StripeErrorResponse;
     /**
-     * Authentication required
+     * Authentication required (`MISSING_TOKEN`)
      */
-    401: string;
+    401: TokenErrorResponse;
     /**
-     * Insufficient permissions
+     * Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
      */
-    403: string;
+    403: PolicyErrorResponse;
     /**
-     * Deposit not found for this recipient
+     * Deposit not found for this recipient (`DEPOSIT_NOT_FOUND`)
      */
-    404: string;
+    404: StripeErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
     /**
-     * Maintenance mode
+     * Maintenance mode (`MAINTENANCE_MODE`)
      */
-    503: string;
+    503: RestrictionErrorResponse;
 };
 
 export type GetStripeDepositReceiptError = GetStripeDepositReceiptErrors[keyof GetStripeDepositReceiptErrors];
@@ -7545,13 +8028,13 @@ export type DepositErrors = {
      */
     400: ValidationResponse;
     /**
-     * Authentication required
+     * Authentication required (`MISSING_TOKEN`)
      */
-    401: string;
+    401: TokenErrorResponse;
     /**
-     * Insufficient permissions
+     * Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
      */
-    403: string;
+    403: PolicyErrorResponse;
     /**
      * The Idempotency-Key was already used with another amount
      */
@@ -7561,13 +8044,13 @@ export type DepositErrors = {
      */
     422: StripeDepositLimitResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
     /**
-     * Maintenance mode
+     * Maintenance mode (`MAINTENANCE_MODE`)
      */
-    503: string;
+    503: RestrictionErrorResponse;
 };
 
 export type DepositError = DepositErrors[keyof DepositErrors];
@@ -7606,14 +8089,16 @@ export type WebhookData = {
 
 export type WebhookErrors = {
     /**
-     * Event invalid error
+     * Event invalid error (`INVALID_WEBHOOK_SIGNATURE`, `PAYMENT_INTENT_NOT_FOUND`)
      */
-    400: unknown;
+    400: StripeWebhookErrorResponse;
     /**
-     * Deposit processing failed, retry delivery
+     * Deposit processing failed, retry delivery (`INTERNAL_SERVER_ERROR`)
      */
-    500: unknown;
+    500: InternalServerErrorResponse;
 };
+
+export type WebhookError = WebhookErrors[keyof WebhookErrors];
 
 export type WebhookResponses = {
     /**
@@ -7640,11 +8125,11 @@ export type GetUserSyncResultsErrors = {
     /**
      * Bad request (invalid service parameters)
      */
-    400: string;
+    400: SyncErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetUserSyncResultsError = GetUserSyncResultsErrors[keyof GetUserSyncResultsErrors];
@@ -7673,13 +8158,13 @@ export type CreateTerminalPaymentData = {
 
 export type CreateTerminalPaymentErrors = {
     /**
-     * Validation failure
+     * Validation failure (`INVALID_TERMINAL_PAYMENT`, `UNSUPPORTED_USER_TYPE`)
      */
-    400: string;
+    400: TerminalPaymentErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateTerminalPaymentError = CreateTerminalPaymentErrors[keyof CreateTerminalPaymentErrors];
@@ -7707,17 +8192,17 @@ export type CancelTerminalPaymentData = {
 
 export type CancelTerminalPaymentErrors = {
     /**
-     * TerminalPayment not found
+     * TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
      */
-    404: string;
+    404: TerminalPaymentErrorResponse;
     /**
-     * TerminalPayment not created/processing
+     * TerminalPayment not created/processing (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
      */
-    422: string;
+    422: TerminalPaymentErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CancelTerminalPaymentError = CancelTerminalPaymentErrors[keyof CancelTerminalPaymentErrors];
@@ -7745,13 +8230,13 @@ export type GetSingleTerminalPaymentData = {
 
 export type GetSingleTerminalPaymentErrors = {
     /**
-     * Not found
+     * Not found (`TERMINAL_PAYMENT_NOT_FOUND`)
      */
-    404: string;
+    404: TerminalPaymentErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleTerminalPaymentError = GetSingleTerminalPaymentErrors[keyof GetSingleTerminalPaymentErrors];
@@ -7784,19 +8269,19 @@ export type StartTerminalPaymentErrors = {
     /**
      * Validation failure
      */
-    400: string;
+    400: ValidationResponse;
     /**
-     * Terminal Payment or terminal not found
+     * Terminal Payment or terminal not found (`TERMINAL_PAYMENT_NOT_FOUND`, `TERMINAL_NOT_FOUND`)
      */
-    404: string;
+    404: TerminalPaymentErrorResponse;
     /**
-     * TerminalPayment already paid
+     * Terminal unavailable or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
      */
-    422: string;
+    422: TerminalPaymentErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type StartTerminalPaymentError = StartTerminalPaymentErrors[keyof StartTerminalPaymentErrors];
@@ -7819,9 +8304,9 @@ export type GetStripeTerminalsData = {
 
 export type GetStripeTerminalsErrors = {
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetStripeTerminalsError = GetStripeTerminalsErrors[keyof GetStripeTerminalsErrors];
@@ -7849,17 +8334,17 @@ export type GetTermsOfServiceData = {
 
 export type GetTermsOfServiceErrors = {
     /**
-     * Version query parameter is required
+     * Version query parameter is required (`MISSING_VERSION`)
      */
-    400: string;
+    400: TermsOfServiceErrorResponse;
     /**
-     * Terms of service version not found
+     * Terms of service version not found (`TOS_NOT_FOUND`)
      */
-    404: string;
+    404: TermsOfServiceErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetTermsOfServiceError = GetTermsOfServiceErrors[keyof GetTermsOfServiceErrors];
@@ -7884,7 +8369,7 @@ export type HelloworldErrors = {
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type HelloworldError = HelloworldErrors[keyof HelloworldErrors];
@@ -7954,6 +8439,19 @@ export type GetAllTransactionsData = {
     url: '/transactions';
 };
 
+export type GetAllTransactionsErrors = {
+    /**
+     * Invalid filter or pagination parameter (`INVALID_FILTER`)
+     */
+    400: TransactionErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetAllTransactionsError = GetAllTransactionsErrors[keyof GetAllTransactionsErrors];
+
 export type GetAllTransactionsResponses = {
     /**
      * A list of all transactions
@@ -7975,17 +8473,17 @@ export type CreateTransactionData = {
 
 export type CreateTransactionErrors = {
     /**
-     * Validation error
+     * Validation error (`INVALID_TRANSACTION`)
      */
-    400: string;
+    400: TransactionErrorResponse;
     /**
-     * Insufficient balance error or invalid POS token
+     * Insufficient balance error or invalid POS token (`INVALID_POS_TOKEN`, `INSUFFICIENT_BALANCE`)
      */
-    403: string;
+    403: TransactionErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateTransactionError = CreateTransactionErrors[keyof CreateTransactionErrors];
@@ -8013,13 +8511,17 @@ export type DeleteTransactionData = {
 
 export type DeleteTransactionErrors = {
     /**
-     * Nonexistent transaction id
+     * Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
      */
-    404: string;
+    404: TransactionErrorResponse;
     /**
-     * Transaction was paid by card terminal
+     * Transaction was paid by card terminal (`TERMINAL_PAID_TRANSACTION`)
      */
-    409: string;
+    409: TransactionErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteTransactionError = DeleteTransactionErrors[keyof DeleteTransactionErrors];
@@ -8047,9 +8549,13 @@ export type GetSingleTransactionData = {
 
 export type GetSingleTransactionErrors = {
     /**
-     * Nonexistent transaction id
+     * Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
      */
-    404: string;
+    404: TransactionErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleTransactionError = GetSingleTransactionErrors[keyof GetSingleTransactionErrors];
@@ -8080,25 +8586,25 @@ export type UpdateTransactionData = {
 
 export type UpdateTransactionErrors = {
     /**
-     * Validation error
+     * Validation error (`INVALID_TRANSACTION`, `TRANSACTION_UPDATE_FAILED`)
      */
-    400: string;
+    400: TransactionErrorResponse;
     /**
-     * Lesser tokens cannot update transactions
+     * Lesser tokens cannot update transactions (`LESSER_TOKEN_FORBIDDEN`)
      */
-    403: string;
+    403: RestrictionErrorResponse;
     /**
-     * Not found error
+     * Not found error (`TRANSACTION_NOT_FOUND`)
      */
-    404: string;
+    404: TransactionErrorResponse;
     /**
-     * Transaction was paid by card terminal
+     * Transaction was paid by card terminal (`TERMINAL_PAID_TRANSACTION`)
      */
-    409: string;
+    409: TransactionErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateTransactionError = UpdateTransactionErrors[keyof UpdateTransactionErrors];
@@ -8126,13 +8632,13 @@ export type GetTransactionInvoicesData = {
 
 export type GetTransactionInvoicesErrors = {
     /**
-     * Transaction not found
+     * Transaction not found (`TRANSACTION_NOT_FOUND`)
      */
-    404: string;
+    404: TransactionErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetTransactionInvoicesError = GetTransactionInvoicesErrors[keyof GetTransactionInvoicesErrors];
@@ -8158,17 +8664,17 @@ export type ValidateTransactionData = {
 
 export type ValidateTransactionErrors = {
     /**
-     * Validation error
+     * Validation error (`INVALID_TRANSACTION`)
      */
-    400: string;
+    400: TransactionErrorResponse;
     /**
      * Requires a full token with permission to create the transaction
      */
-    403: string;
+    403: RestrictionErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type ValidateTransactionError = ValidateTransactionErrors[keyof ValidateTransactionErrors];
@@ -8196,17 +8702,17 @@ export type GetTransactionPdfData = {
 
 export type GetTransactionPdfErrors = {
     /**
-     * PDF generation failed
+     * PDF generation failed (`PDF_GENERATION_FAILED`)
      */
-    400: string;
+    400: TransactionErrorResponse;
     /**
-     * Transaction not found
+     * Transaction not found (`TRANSACTION_NOT_FOUND`)
      */
-    404: string;
+    404: TransactionErrorResponse;
     /**
-     * Internal server error
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetTransactionPdfError = GetTransactionPdfErrors[keyof GetTransactionPdfErrors];
@@ -8236,11 +8742,11 @@ export type GetSingleContainerSummaryErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: ContainerErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleContainerSummaryError = GetSingleContainerSummaryErrors[keyof GetSingleContainerSummaryErrors];
@@ -8286,11 +8792,11 @@ export type GetTransferAggregateErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: TransferErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetTransferAggregateError = GetTransferAggregateErrors[keyof GetTransferAggregateErrors];
@@ -8332,11 +8838,11 @@ export type GetTransferSummaryErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: TransferErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetTransferSummaryError = GetTransferSummaryErrors[keyof GetTransferSummaryErrors];
@@ -8390,11 +8896,11 @@ export type GetAllTransfersErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: TransferErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllTransfersError = GetAllTransfersErrors[keyof GetAllTransfersErrors];
@@ -8422,11 +8928,11 @@ export type CreateTransferErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: TransferErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateTransferError = CreateTransferErrors[keyof CreateTransferErrors];
@@ -8454,13 +8960,17 @@ export type DeleteTransferData = {
 
 export type DeleteTransferErrors = {
     /**
-     * Cannot delete transfer because it is referenced by another entityreturn
+     * Cannot delete transfer because it is referenced by another entity
      */
-    400: string;
+    400: TransferErrorResponse;
     /**
      * Not found error
      */
-    404: string;
+    404: TransferErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteTransferError = DeleteTransferErrors[keyof DeleteTransferErrors];
@@ -8490,11 +9000,11 @@ export type GetSingleTransferErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: TransferErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleTransferError = GetSingleTransferErrors[keyof GetSingleTransferErrors];
@@ -8524,15 +9034,15 @@ export type GetTransferPdfErrors = {
     /**
      * Transfer is decorated and has its own PDF service
      */
-    400: string;
+    400: TransferErrorResponse;
     /**
      * Transfer not found
      */
-    404: string;
+    404: TransferErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetTransferPdfError = GetTransferPdfErrors[keyof GetTransferPdfErrors];
@@ -8594,6 +9104,19 @@ export type GetAllUsersData = {
     url: '/users';
 };
 
+export type GetAllUsersErrors = {
+    /**
+     * Validation error
+     */
+    400: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetAllUsersError = GetAllUsersErrors[keyof GetAllUsersErrors];
+
 export type GetAllUsersResponses = {
     /**
      * A list of all users
@@ -8617,11 +9140,15 @@ export type CreateUserErrors = {
     /**
      * Bad request
      */
-    400: string;
+    400: ValidationResponse;
     /**
      * Email already in use by another local account
      */
-    409: string;
+    409: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type CreateUserError = CreateUserErrors[keyof CreateUserErrors];
@@ -8660,7 +9187,11 @@ export type GetAllUsersOfUserTypeErrors = {
     /**
      * Nonexistent usertype
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllUsersOfUserTypeError = GetAllUsersOfUserTypeErrors[keyof GetAllUsersOfUserTypeErrors];
@@ -8690,7 +9221,11 @@ export type GetUserAuthenticatorStatusErrors = {
     /**
      * Nonexistent user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetUserAuthenticatorStatusError = GetUserAuthenticatorStatusErrors[keyof GetUserAuthenticatorStatusErrors];
@@ -8723,11 +9258,15 @@ export type UpdateUserPinErrors = {
     /**
      * Validation Error
      */
-    400: string;
+    400: ValidationResponse;
     /**
      * Nonexistent user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateUserPinError = UpdateUserPinErrors[keyof UpdateUserPinErrors];
@@ -8755,17 +9294,17 @@ export type DeleteUserNfcData = {
 
 export type DeleteUserNfcErrors = {
     /**
-     * Validation Error
-     */
-    400: string;
-    /**
      * Nonexistent user nfc
      */
-    403: string;
+    403: UserErrorResponse;
     /**
      * Nonexistent user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteUserNfcError = DeleteUserNfcErrors[keyof DeleteUserNfcErrors];
@@ -8798,11 +9337,15 @@ export type UpdateUserNfcErrors = {
     /**
      * Validation Error
      */
-    400: string;
+    400: ValidationResponse;
     /**
      * Nonexistent user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateUserNfcError = UpdateUserNfcErrors[keyof UpdateUserNfcErrors];
@@ -8830,13 +9373,13 @@ export type DeleteUserKeyData = {
 
 export type DeleteUserKeyErrors = {
     /**
-     * Validation Error
-     */
-    400: string;
-    /**
      * Nonexistent user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteUserKeyError = DeleteUserKeyErrors[keyof DeleteUserKeyErrors];
@@ -8864,13 +9407,13 @@ export type UpdateUserKeyData = {
 
 export type UpdateUserKeyErrors = {
     /**
-     * Validation Error
-     */
-    400: string;
-    /**
      * Nonexistent user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateUserKeyError = UpdateUserKeyErrors[keyof UpdateUserKeyErrors];
@@ -8903,7 +9446,7 @@ export type UpdateUserLocalPasswordErrors = {
     /**
      * Validation Error
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * Own password change without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)
      */
@@ -8911,7 +9454,11 @@ export type UpdateUserLocalPasswordErrors = {
     /**
      * Nonexistent user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateUserLocalPasswordError = UpdateUserLocalPasswordErrors[keyof UpdateUserLocalPasswordErrors];
@@ -8948,13 +9495,17 @@ export type GetOrganMembersData = {
 
 export type GetOrganMembersErrors = {
     /**
-     * User is not an organ
+     * User is not an organ or invalid filter
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * Nonexistent user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetOrganMembersError = GetOrganMembersErrors[keyof GetOrganMembersErrors];
@@ -8984,11 +9535,19 @@ export type DeleteUserErrors = {
     /**
      * Cannot delete yourself, or user has a non-zero balance
      */
-    400: string;
+    400: UserErrorResponse;
+    /**
+     * User not found
+     */
+    404: UserErrorResponse;
     /**
      * A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
      */
     409: OpenDepositsErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
@@ -9018,7 +9577,11 @@ export type GetIndividualUserErrors = {
     /**
      * Nonexistent user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetIndividualUserError = GetIndividualUserErrors[keyof GetIndividualUserErrors];
@@ -9051,11 +9614,19 @@ export type UpdateUserErrors = {
     /**
      * Bad request
      */
-    400: string;
+    400: UserErrorResponse;
+    /**
+     * User not found
+     */
+    404: UserErrorResponse;
     /**
      * Email already in use by another local account
      */
-    409: string;
+    409: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateUserError = UpdateUserErrors[keyof UpdateUserErrors];
@@ -9085,7 +9656,11 @@ export type FindUserNfcErrors = {
     /**
      * The user with the given nfc code does not exist
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type FindUserNfcError = FindUserNfcErrors[keyof FindUserNfcErrors];
@@ -9117,11 +9692,11 @@ export type AcceptTosErrors = {
     /**
      * User not found (`USER_NOT_FOUND`)
      */
-    404: ErrorResponse;
+    404: UserErrorResponse;
     /**
      * Internal server error (`INTERNAL_SERVER_ERROR`)
      */
-    500: ErrorResponse;
+    500: InternalServerErrorResponse;
 };
 
 export type AcceptTosError = AcceptTosErrors[keyof AcceptTosErrors];
@@ -9151,7 +9726,11 @@ export type GetUserTosErrors = {
     /**
      * User not found
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetUserTosError = GetUserTosErrors[keyof GetUserTosErrors];
@@ -9186,6 +9765,23 @@ export type GetUsersProductsData = {
     url: '/users/{id}/products';
 };
 
+export type GetUsersProductsErrors = {
+    /**
+     * Validation error
+     */
+    400: UserErrorResponse;
+    /**
+     * User not found
+     */
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetUsersProductsError = GetUsersProductsErrors[keyof GetUsersProductsErrors];
+
 export type GetUsersProductsResponses = {
     /**
      * List of products.
@@ -9218,13 +9814,17 @@ export type GetUsersContainersData = {
 
 export type GetUsersContainersErrors = {
     /**
+     * Validation error
+     */
+    400: UserErrorResponse;
+    /**
      * Not found error
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetUsersContainersError = GetUsersContainersErrors[keyof GetUsersContainersErrors];
@@ -9261,13 +9861,17 @@ export type GetUsersPointsOfSaleData = {
 
 export type GetUsersPointsOfSaleErrors = {
     /**
+     * Validation error
+     */
+    400: UserErrorResponse;
+    /**
      * Not found error
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetUsersPointsOfSaleError = GetUsersPointsOfSaleErrors[keyof GetUsersPointsOfSaleErrors];
@@ -9333,6 +9937,23 @@ export type GetUsersTransactionsData = {
     url: '/users/{id}/transactions';
 };
 
+export type GetUsersTransactionsErrors = {
+    /**
+     * Validation error
+     */
+    400: UserErrorResponse;
+    /**
+     * User not found
+     */
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetUsersTransactionsError = GetUsersTransactionsErrors[keyof GetUsersTransactionsErrors];
+
 export type GetUsersTransactionsResponses = {
     /**
      * List of transactions.
@@ -9367,11 +9988,15 @@ export type GetUsersSalesReportErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * User not found error.
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetUsersSalesReportError = GetUsersSalesReportErrors[keyof GetUsersSalesReportErrors];
@@ -9418,19 +10043,19 @@ export type GetUsersSalesReportPdfErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * User not found error.
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
     /**
      * PDF generation failed
      */
-    502: string;
+    502: UserErrorResponse;
 };
 
 export type GetUsersSalesReportPdfError = GetUsersSalesReportPdfErrors[keyof GetUsersSalesReportPdfErrors];
@@ -9473,19 +10098,19 @@ export type GetUsersPurchaseReportPdfErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * User not found error.
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
     /**
      * PDF generation failed
      */
-    502: string;
+    502: UserErrorResponse;
 };
 
 export type GetUsersPurchaseReportPdfError = GetUsersPurchaseReportPdfErrors[keyof GetUsersPurchaseReportPdfErrors];
@@ -9524,11 +10149,15 @@ export type GetUsersPurchasesReportErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * User not found error.
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetUsersPurchasesReportError = GetUsersPurchasesReportErrors[keyof GetUsersPurchasesReportErrors];
@@ -9575,6 +10204,23 @@ export type GetUsersTransfersData = {
     };
     url: '/users/{id}/transfers';
 };
+
+export type GetUsersTransfersErrors = {
+    /**
+     * Validation error
+     */
+    400: UserErrorResponse;
+    /**
+     * User not found
+     */
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetUsersTransfersError = GetUsersTransfersErrors[keyof GetUsersTransfersErrors];
 
 export type GetUsersTransfersResponses = {
     /**
@@ -9626,11 +10272,15 @@ export type GetUsersPaymentRequestsErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * Unknown user id
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetUsersPaymentRequestsError = GetUsersPaymentRequestsErrors[keyof GetUsersPaymentRequestsErrors];
@@ -9660,7 +10310,11 @@ export type GetUserRolesErrors = {
     /**
      * User not found error.
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetUserRolesError = GetUserRolesErrors[keyof GetUserRolesErrors];
@@ -9685,6 +10339,15 @@ export type AddUserRoleData = {
     query?: never;
     url: '/users/{id}/roles';
 };
+
+export type AddUserRoleErrors = {
+    /**
+     * User or role not found
+     */
+    404: UserErrorResponse;
+};
+
+export type AddUserRoleError = AddUserRoleErrors[keyof AddUserRoleErrors];
 
 export type AddUserRoleResponses = {
     /**
@@ -9736,11 +10399,15 @@ export type GetUsersFinancialMutationsErrors = {
     /**
      * Validation error, such as an unknown kind or cursor.
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * User not found error.
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetUsersFinancialMutationsError = GetUsersFinancialMutationsErrors[keyof GetUsersFinancialMutationsErrors];
@@ -9770,7 +10437,11 @@ export type GetUsersProcessingDepositsErrors = {
     /**
      * User not found error.
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetUsersProcessingDepositsError = GetUsersProcessingDepositsErrors[keyof GetUsersProcessingDepositsErrors];
@@ -9819,9 +10490,17 @@ export type GetUsersTransactionsReportData = {
 
 export type GetUsersTransactionsReportErrors = {
     /**
+     * Validation error or missing filter
+     */
+    400: UserErrorResponse;
+    /**
      * User not found error.
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetUsersTransactionsReportError = GetUsersTransactionsReportErrors[keyof GetUsersTransactionsReportErrors];
@@ -9852,13 +10531,17 @@ export type WaiveUserFinesData = {
 
 export type WaiveUserFinesErrors = {
     /**
-     * User has no fines.
+     * User has no fines or invalid waive amount.
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * User not found error.
      */
-    404: string;
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type WaiveUserFinesError = WaiveUserFinesErrors[keyof WaiveUserFinesErrors];
@@ -9887,6 +10570,15 @@ export type DeleteUserRoleData = {
     query?: never;
     url: '/users/{id}/roles/{roleId}';
 };
+
+export type DeleteUserRoleErrors = {
+    /**
+     * User or role not found
+     */
+    404: UserErrorResponse;
+};
+
+export type DeleteUserRoleError = DeleteUserRoleErrors[keyof DeleteUserRoleErrors];
 
 export type DeleteUserRoleResponses = {
     /**
@@ -9918,15 +10610,15 @@ export type GetWrappedErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * Wrapped for user not found error
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetWrappedError = GetWrappedErrors[keyof GetWrappedErrors];
@@ -9956,11 +10648,11 @@ export type UpdateWrappedErrors = {
     /**
      * The user cannot have a wrapped
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateWrappedError = UpdateWrappedErrors[keyof UpdateWrappedErrors];
@@ -9990,11 +10682,11 @@ export type GetUserSettingsErrors = {
     /**
      * User not found
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetUserSettingsError = GetUserSettingsErrors[keyof GetUserSettingsErrors];
@@ -10025,13 +10717,17 @@ export type PatchUserSettingsData = {
 
 export type PatchUserSettingsErrors = {
     /**
+     * Invalid theme choice
+     */
+    400: UserErrorResponse;
+    /**
      * User not found
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type PatchUserSettingsError = PatchUserSettingsErrors[keyof PatchUserSettingsErrors];
@@ -10061,15 +10757,15 @@ export type GetOrganSettingsErrors = {
     /**
      * User is not an organ
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * User not found
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetOrganSettingsError = GetOrganSettingsErrors[keyof GetOrganSettingsErrors];
@@ -10102,15 +10798,15 @@ export type PatchOrganSettingsErrors = {
     /**
      * User is not an organ, or the theme key is invalid
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * User not found
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type PatchOrganSettingsError = PatchOrganSettingsErrors[keyof PatchOrganSettingsErrors];
@@ -10143,23 +10839,23 @@ export type PatchUserTypeErrors = {
     /**
      * Bad request
      */
-    400: string;
+    400: UserErrorResponse;
     /**
      * User not found
      */
-    404: string;
+    404: UserErrorResponse;
     /**
      * Conflict error
      */
-    409: string;
+    409: UserErrorResponse;
     /**
      * Unprocessable entity
      */
-    422: string;
+    422: UserErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type PatchUserTypeError = PatchUserTypeErrors[keyof PatchUserTypeErrors];
@@ -10184,6 +10880,19 @@ export type GetRecentlyChargedUsersData = {
     };
     url: '/users/recently-charged';
 };
+
+export type GetRecentlyChargedUsersErrors = {
+    /**
+     * Validation error
+     */
+    400: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetRecentlyChargedUsersError = GetRecentlyChargedUsersErrors[keyof GetRecentlyChargedUsersErrors];
 
 export type GetRecentlyChargedUsersResponses = {
     /**
@@ -10238,11 +10947,11 @@ export type GetAllUserNotificationPreferencesErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: UserNotificationPreferenceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllUserNotificationPreferencesError = GetAllUserNotificationPreferencesErrors[keyof GetAllUserNotificationPreferencesErrors];
@@ -10272,11 +10981,11 @@ export type GetSingleUserNotificationPreferenceErrors = {
     /**
      * User notification preference not found
      */
-    404: string;
+    404: UserNotificationPreferenceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleUserNotificationPreferenceError = GetSingleUserNotificationPreferenceErrors[keyof GetSingleUserNotificationPreferenceErrors];
@@ -10309,15 +11018,15 @@ export type UpdateUserNotificationPreferenceErrors = {
     /**
      * Invalid request or mandatory preference
      */
-    400: string;
+    400: UserNotificationPreferenceErrorResponse;
     /**
      * User notification preference not found
      */
-    404: string;
+    404: UserNotificationPreferenceErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateUserNotificationPreferenceError = UpdateUserNotificationPreferenceErrors[keyof UpdateUserNotificationPreferenceErrors];
@@ -10363,6 +11072,19 @@ export type GetAllVatGroupsData = {
     url: '/vatgroups';
 };
 
+export type GetAllVatGroupsErrors = {
+    /**
+     * Validation error
+     */
+    400: VatGroupErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetAllVatGroupsError = GetAllVatGroupsErrors[keyof GetAllVatGroupsErrors];
+
 export type GetAllVatGroupsResponses = {
     /**
      * A list of all VAT groups
@@ -10386,11 +11108,11 @@ export type CreateVatGroupErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: VatGroupErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateVatGroupError = CreateVatGroupErrors[keyof CreateVatGroupErrors];
@@ -10420,11 +11142,11 @@ export type GetSingleVatGroupErrors = {
     /**
      * Not found error
      */
-    404: string;
+    404: VatGroupErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleVatGroupError = GetSingleVatGroupErrors[keyof GetSingleVatGroupErrors];
@@ -10457,15 +11179,15 @@ export type UpdateVatGroupErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: VatGroupErrorResponse;
     /**
      * Not found error
      */
-    404: string;
+    404: VatGroupErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type UpdateVatGroupError = UpdateVatGroupErrors[keyof UpdateVatGroupErrors];
@@ -10494,6 +11216,19 @@ export type GetVatDeclarationAmountsData = {
     };
     url: '/vatgroups/declaration';
 };
+
+export type GetVatDeclarationAmountsErrors = {
+    /**
+     * Validation error
+     */
+    400: VatGroupErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetVatDeclarationAmountsError = GetVatDeclarationAmountsErrors[keyof GetVatDeclarationAmountsErrors];
 
 export type GetVatDeclarationAmountsResponses = {
     /**
@@ -10540,11 +11275,11 @@ export type GetAllWriteOffsErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: WriteOffErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type GetAllWriteOffsError = GetAllWriteOffsErrors[keyof GetAllWriteOffsErrors];
@@ -10572,7 +11307,11 @@ export type CreateWriteOffErrors = {
     /**
      * Validation error
      */
-    400: string;
+    400: WriteOffErrorResponse;
+    /**
+     * User not found
+     */
+    404: WriteOffErrorResponse;
     /**
      * A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
      */
@@ -10580,7 +11319,7 @@ export type CreateWriteOffErrors = {
     /**
      * Internal server error.
      */
-    500: string;
+    500: InternalServerErrorResponse;
 };
 
 export type CreateWriteOffError = CreateWriteOffErrors[keyof CreateWriteOffErrors];
@@ -10610,7 +11349,11 @@ export type GetSingleWriteOffErrors = {
     /**
      * Nonexistent write off id
      */
-    404: string;
+    404: WriteOffErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GetSingleWriteOffError = GetSingleWriteOffErrors[keyof GetSingleWriteOffErrors];
@@ -10645,15 +11388,15 @@ export type GetWriteOffPdfErrors = {
     /**
      * Nonexistent write off id
      */
-    404: string;
+    404: WriteOffErrorResponse;
     /**
      * Internal server error
      */
-    500: string;
+    500: InternalServerErrorResponse;
     /**
      * PDF generation failed
      */
-    502: string;
+    502: WriteOffErrorResponse;
 };
 
 export type GetWriteOffPdfError = GetWriteOffPdfErrors[keyof GetWriteOffPdfErrors];
@@ -10697,11 +11440,15 @@ export type GewisWebAuthenticationErrors = {
     /**
      * Validation error.
      */
-    400: string;
+    400: ValidationResponse;
     /**
-     * The created json web token.
+     * Authentication error (`INVALID_GEWISWEB_TOKEN`, `INVALID_CREDENTIALS`).
      */
-    403: MessageResponse;
+    403: AuthErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`).
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type GewisWebAuthenticationError = GewisWebAuthenticationErrors[keyof GewisWebAuthenticationErrors];
@@ -10729,15 +11476,19 @@ export type GewisLdapAuthenticationErrors = {
     /**
      * Validation error.
      */
-    400: string;
+    400: ValidationResponse;
     /**
-     * Authentication error.
+     * Authentication error (`INVALID_CREDENTIALS`).
      */
-    403: string;
+    403: AuthErrorResponse;
     /**
-     * LDAP authentication is disabled.
+     * Internal server error (`INTERNAL_SERVER_ERROR`).
      */
-    503: MessageResponse;
+    500: InternalServerErrorResponse;
+    /**
+     * LDAP authentication is disabled (`LDAP_DISABLED`).
+     */
+    503: AuthErrorResponse;
 };
 
 export type GewisLdapAuthenticationError = GewisLdapAuthenticationErrors[keyof GewisLdapAuthenticationErrors];
