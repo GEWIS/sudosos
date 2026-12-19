@@ -30,6 +30,11 @@ import { TermsOfServiceStatus } from '../entity/user/user';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
 import log4js from 'log4js';
+import {
+  InternalServerErrorResponse,
+  RestrictionErrorResponse,
+  sendError,
+} from '../controller/response/error-response';
 
 export interface TokenRestrictions {
   /**
@@ -80,12 +85,14 @@ export default class RestrictionMiddleware {
     try {
       const maintenance = await ServerSettingsStore.getSettingFromDatabase('maintenanceMode') as ISettings['maintenanceMode'];
       if (maintenance && !availableDuringMaintenance && !req.token?.overrideMaintenance) {
-        res.status(503).end('Service is in maintenance mode. Please try again later.');
+        sendError<RestrictionErrorResponse>(
+          res, 503, 'MAINTENANCE_MODE', 'Service is in maintenance mode. Please try again later.',
+        );
         return;
       }
     } catch (e) {
       log4js.getLogger('RestrictionMiddleware').error(e);
-      res.status(500).end('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       return;
     }
 
@@ -100,21 +107,30 @@ export default class RestrictionMiddleware {
     // `restrictions: { lesser: true }`. Endpoints without a lesser opt-in reject such
     // tokens so a PIN-derived token can never be used as a full member identity.
     if (!lesser && req.token.posId) {
-      res.status(403).end('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+      sendError<RestrictionErrorResponse>(
+        res, 403, 'LESSER_TOKEN_FORBIDDEN',
+        'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      );
       return;
     }
 
     // Lesser tokens may only act on their own account: the `id` path parameter
     // must reference the user the token was minted for. Full tokens are unaffected.
     if (own && req.token.posId && Number(req.params.id) !== req.token.user.id) {
-      res.status(403).end('You have a lesser token, but this endpoint only accepts requests for your own account.');
+      sendError<RestrictionErrorResponse>(
+        res, 403, 'LESSER_TOKEN_OWN_ONLY',
+        'You have a lesser token, but this endpoint only accepts requests for your own account.',
+      );
       return;
     }
 
     if ((acceptedTOS === undefined || acceptedTOS)
       && req.token.acceptedToS === TermsOfServiceStatus.NOT_ACCEPTED
     ) {
-      res.status(403).end('You have not yet accepted the Terms of Service. Please do this first.');
+      sendError<RestrictionErrorResponse>(
+        res, 403, 'TOS_NOT_ACCEPTED',
+        'You have not yet accepted the Terms of Service. Please do this first.',
+      );
       return;
     }
 

@@ -871,7 +871,10 @@ describe('TransactionController', (): void => {
         .get(`/transactions/${trans.id}`)
         .set('Authorization', `Bearer ${ctx.organMemberToken}`);
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -1270,7 +1273,10 @@ describe('TransactionController', (): void => {
           .send(ctx.validTransReq);
         
         expect(res.status).to.equal(403);
-        expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+        expect(res.body).to.deep.equal({
+          code: 'LESSER_TOKEN_FORBIDDEN',
+          message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+        });
       });
     });
   });
@@ -1368,7 +1374,10 @@ describe('TransactionController', (): void => {
         .send({ ...ctx.validTransReq, from: buyer.id, createdBy: buyer.id });
 
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      });
     });
 
     it('should not match arbitrary path segments as a parameter route', async () => {

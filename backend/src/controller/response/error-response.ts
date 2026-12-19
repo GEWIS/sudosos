@@ -19,11 +19,13 @@
  */
 
 /**
- * Shared structured error response types.
+ * Shared structured error response types and response helper.
  *
  * @module
  * @hidden
  */
+
+import { Response } from 'express';
 
 /**
  * @typedef {object} ErrorResponse
@@ -34,6 +36,32 @@ export interface ErrorResponse<C extends string = string> {
   code: C;
   message: string;
 }
+
+/**
+ * @typedef {object} InternalServerErrorResponse
+ * @property {string} code.required - enum:INTERNAL_SERVER_ERROR - Unexpected internal server error
+ * @property {string} message.required - Human-readable error message
+ */
+export type InternalServerErrorResponse = ErrorResponse<'INTERNAL_SERVER_ERROR'>;
+
+/**
+ * @typedef {object} RestrictionErrorResponse
+ * @property {string} code.required - enum:MAINTENANCE_MODE,LESSER_TOKEN_FORBIDDEN,LESSER_TOKEN_OWN_ONLY,TOS_NOT_ACCEPTED - Reason the request was rejected by server or token restrictions
+ * @property {string} message.required - Human-readable error message
+ */
+export type RestrictionErrorResponse = ErrorResponse<
+| 'MAINTENANCE_MODE'
+| 'LESSER_TOKEN_FORBIDDEN'
+| 'LESSER_TOKEN_OWN_ONLY'
+| 'TOS_NOT_ACCEPTED'
+>;
+
+/**
+ * @typedef {object} PolicyErrorResponse
+ * @property {string} code.required - enum:INSUFFICIENT_PERMISSIONS - Reason the RBAC policy rejected the request
+ * @property {string} message.required - Human-readable error message
+ */
+export type PolicyErrorResponse = ErrorResponse<'INSUFFICIENT_PERMISSIONS'>;
 
 /**
  * @typedef {object} AcceptTosErrorResponse
@@ -83,3 +111,16 @@ export type OpenDepositsErrorResponse = ErrorResponse<'DEPOSIT_PENDING'>;
  * @property {string} message.required - Human-readable error message
  */
 export type IdempotencyKeyErrorResponse = ErrorResponse<'IDEMPOTENCY_KEY_REUSED'>;
+
+/**
+ * Send a structured `{ code, message }` JSON error response.
+ * Pass a narrower `ErrorResponse` subtype as `T` to type-check `code` against that response's enum.
+ */
+export function sendError<T extends ErrorResponse = ErrorResponse>(
+  res: Response,
+  status: number,
+  code: T['code'],
+  message: string,
+): void {
+  res.status(status).json({ code, message } satisfies ErrorResponse<T['code']>);
+}

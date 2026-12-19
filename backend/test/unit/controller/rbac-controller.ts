@@ -367,7 +367,10 @@ describe('RbacController', async (): Promise<void> => {
         .send(params);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -470,7 +473,10 @@ describe('RbacController', async (): Promise<void> => {
         .send(params);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -526,7 +532,10 @@ describe('RbacController', async (): Promise<void> => {
         .delete(`/rbac/roles/${newRole.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
 
       const dbRole = await Role.findOne({ where: { id: newRole.id } });
       expect(dbRole).to.not.be.null;
@@ -674,7 +683,10 @@ describe('RbacController', async (): Promise<void> => {
         .send(newPermissions);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 

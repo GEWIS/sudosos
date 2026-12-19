@@ -54,6 +54,7 @@ describe('PolicyMiddleware', (): void => {
 
   afterEach(() => {
     ctx.value = false;
+    ctx.error = false;
   });
 
   describe('#handle', () => {
@@ -62,6 +63,10 @@ describe('PolicyMiddleware', (): void => {
         .get('/');
 
       expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should give an HTTP 200 when policy implementation returns true', async () => {
       ctx.value = true;
@@ -79,6 +84,10 @@ describe('PolicyMiddleware', (): void => {
         .get('/');
 
       expect(res.status).to.equal(500);
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       // Cleanup
       stub.restore();

@@ -4570,7 +4570,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${token}`)
         .send({ pin: '1000' } as UpdatePinRequest);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      });
     });
 
     it('should reject lesser tokens on the key reset endpoint', async () => {
@@ -4579,7 +4582,10 @@ describe('UserController', (): void => {
         .post(`/users/${ctx.users[1].id}/authenticator/key`)
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      });
     });
 
     it('should reject lesser tokens on the local password endpoint', async () => {
@@ -4589,7 +4595,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${token}`)
         .send({ password: 'P4ssword1!@' } as UpdateLocalRequest);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      });
     });
 
     it('should allow lesser tokens for their own account on GET /users/{id}/transactions', async () => {
@@ -4606,7 +4615,10 @@ describe('UserController', (): void => {
         .get(`/users/${ctx.users[1].id}/transactions`)
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts requests for your own account.');
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_OWN_ONLY',
+        message: 'You have a lesser token, but this endpoint only accepts requests for your own account.',
+      });
     });
 
     it('should allow full tokens for another account on GET /users/{id}/transactions', async () => {
