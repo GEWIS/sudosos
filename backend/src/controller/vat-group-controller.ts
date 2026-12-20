@@ -186,7 +186,7 @@ export default class VatGroupController extends BaseController {
    * @tags vatGroups - Operations of the VAT group controller
    * @param {VatGroupRequest} request.body.required - The VAT group which should be created
    * @security JWT
-   * @return {VatGroupResponse} 200 - The created VAT group entity
+   * @return {VatGroupResponse} 201 - The created VAT group entity
    * @return {VatGroupErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -207,7 +207,7 @@ export default class VatGroupController extends BaseController {
 
     try {
       const vatGroup = await VatGroupService.createVatGroup(body);
-      res.json(VatGroupService.toResponse(vatGroup));
+      res.status(201).json(VatGroupService.toResponse(vatGroup));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('vat_group.create.failed', e);
@@ -269,7 +269,7 @@ export default class VatGroupController extends BaseController {
    * @security JWT
    * @param {number} year.query.required - Calendar year for VAT declarations
    * @param {string} period.query.required - Period for VAT declarations
-   * @return {PaginatedVatGroupResponse} 200 - A list of all VAT groups with declarations
+   * @return {VatDeclarationResponse} 200 - The VAT collected per VAT group in each period
    * @return {VatGroupErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */

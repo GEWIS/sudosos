@@ -134,7 +134,7 @@ export default class ProductCategoryController extends BaseController {
    * @param {ProductCategoryRequest} request.body.required
    * - The productCategory which should be created
    * @security JWT
-   * @return {ProductCategoryResponse} 200 - The created productcategory entity
+   * @return {ProductCategoryResponse} 201 - The created productcategory entity
    * @return {ProductCategoryErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -144,7 +144,7 @@ export default class ProductCategoryController extends BaseController {
     try {
       if (await ProductCategoryService.verifyProductCategory(body)) {
         const category = await ProductCategoryService.postProductCategory(body);
-        res.json(ProductCategoryService.asProductCategoryResponse(category));
+        res.status(201).json(ProductCategoryService.asProductCategoryResponse(category));
       } else {
         sendError<ProductCategoryErrorResponse>(res, 400, 'INVALID_PRODUCT_CATEGORY', 'Invalid productcategory.');
       }
