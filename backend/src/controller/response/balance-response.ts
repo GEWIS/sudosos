@@ -27,7 +27,6 @@
 import { DineroObjectResponse } from './dinero-response';
 import { PaginationResult } from '../../helpers/pagination';
 import { BaseUserResponse } from './user-response';
-import { DineroObjectRequest } from '../request/dinero-request';
 import { UserType } from '../../entity/user/user';
 
 /**
@@ -55,7 +54,7 @@ export default interface BalanceResponse extends BaseUserResponse {
   date: string;
   amount: DineroObjectResponse;
   fine?: DineroObjectResponse | null;
-  fineWaived?: DineroObjectRequest | null;
+  fineWaived?: DineroObjectResponse | null;
   fineSince?: string | null;
   nrFines: number;
   lastTransactionId: number;

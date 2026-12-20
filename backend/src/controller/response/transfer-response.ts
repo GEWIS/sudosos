@@ -51,8 +51,8 @@ export interface TransferTerminalPaymentResponse {
 /**
  * @typedef {allOf|BaseResponse} TransferResponse
  * @property {string} description.required - Description of the transfer
- * @property {Dinero} amountInclVat.required - Amount of money being transferred
- * @property {Dinero} amount.required - (@deprecated) Amount of money being transferred
+ * @property {DineroObjectResponse} amountInclVat.required - Amount of money being transferred
+ * @property {DineroObjectResponse} amount.required - (@deprecated) Amount of money being transferred
  * @property {BaseUserResponse} from - from which user the money is being transferred
  * @property {BaseUserResponse} to - to which user the money is being transferred.
  * @property {BaseInvoiceResponse} invoice - invoice belonging to this transfer - json:{"nullable":true}
@@ -77,18 +77,18 @@ export interface TransferResponse extends BaseResponse {
   description: string;
   from: BaseUserResponse;
   to: BaseUserResponse;
-  invoice?: BaseInvoiceResponse;
-  deposit?: StripeDepositResponse;
-  payoutRequest?: BasePayoutRequestResponse;
-  fine?: FineResponse;
-  vat?: BaseVatGroupResponse;
-  writeOff?: BaseWriteOffResponse;
-  waivedFines?: UserFineGroupResponse;
-  inactiveAdministrativeCost?: BaseInactiveAdministrativeCostResponse;
-  sellerPayout?: SellerPayoutResponse;
-  creditInvoice?: BaseInvoiceResponse;
-  terminalPayment?: TransferTerminalPaymentResponse;
-  paymentRequest?: BasePaymentRequestResponse;
+  invoice?: BaseInvoiceResponse | null;
+  deposit?: StripeDepositResponse | null;
+  payoutRequest?: BasePayoutRequestResponse | null;
+  fine?: FineResponse | null;
+  vat?: BaseVatGroupResponse | null;
+  writeOff?: BaseWriteOffResponse | null;
+  waivedFines?: UserFineGroupResponse | null;
+  inactiveAdministrativeCost?: BaseInactiveAdministrativeCostResponse | null;
+  sellerPayout?: SellerPayoutResponse | null;
+  creditInvoice?: BaseInvoiceResponse | null;
+  terminalPayment?: TransferTerminalPaymentResponse | null;
+  paymentRequest?: BasePaymentRequestResponse | null;
 }
 
 /**

@@ -62,7 +62,7 @@ export interface CreateUserRequest extends BaseUserRequest {
  * @property {boolean} active
  * @property {boolean} extensiveDataProcessing
  * @property {boolean} inactiveNotificationSend
- * @property {string|null} expiryDate - ISO date at which the account expires; pass null to clear
+ * @property {string} expiryDate - ISO date at which the account expires; pass null to clear - json:{"nullable":true}
  * @property {boolean} productSelfService - Whether organ members can manage this organ's
  *    products and containers without BAC/GEWIS PM. Only meaningful for organ users.
  */
@@ -104,7 +104,7 @@ export interface AddRoleRequest {
 /**
  * @typedef {object} PatchUserSettingsRequest
  * @property {boolean} betaEnabled - Whether beta features are enabled
- * @property {object} dashboardTheme - Dashboard theme configuration with organId and organName, or null
+ * @property {object} dashboardTheme - Dashboard theme configuration with organId and organName, or null - json:{"nullable":true}
  * @property {string} language - enum:nl-NL,en-US - ISO language code or undefined
  * @property {ThemeChoice} themeChoice - The theme the user picked in the wallet
  */

@@ -69,7 +69,7 @@ export interface ExportedAuditLogEntryResponse {
  * @property {string} createdAt.required - When the payment request was created (ISO 8601)
  * @property {DineroObjectResponse} amount.required - Fixed amount of the request
  * @property {string} status.required - enum:PENDING,PAID,EXPIRED,CANCELLED - Derived lifecycle status
- * @property {string} description - Description entered by the creator (may mention the recipient)
+ * @property {string} description - Description entered by the creator (may mention the recipient) - json:{"nullable":true}
  * @property {BaseUserResponse} for.required - Account credited on payment (redacted if a natural person)
  */
 export interface ExportedPaymentRequestResponse {
