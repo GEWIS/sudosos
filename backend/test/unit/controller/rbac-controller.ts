@@ -591,26 +591,31 @@ describe('RbacController', async (): Promise<void> => {
     let newRole: Role;
 
     const newPermissions: CreatePermissionParams[] = [{
-      entity: 'Product',
+      entity: 'Invoice',
       action: 'get',
       relation: 'all',
       attributes: ['*'],
     }, {
-      entity: 'Product',
+      entity: 'Invoice',
       action: 'get',
       relation: 'own',
-      attributes: ['name', 'price'],
+      attributes: ['*'],
     }, {
-      entity: 'Container',
+      entity: 'User',
       action: 'get',
       relation: 'all',
-      attributes: ['*'],
+      attributes: ['email'],
     }];
 
     beforeEach(async () => {
       newRole = await Role.save({ name: '39th board' });
       expect(newRole.systemDefault).to.be.false;
     });
+
+    async function expectNoPermissionsStored() {
+      const dbPermissions = await Permission.find({ where: { roleId: newRole.id } });
+      expect(dbPermissions).to.be.length(0);
+    }
 
     afterEach(async () => {
       if (!newRole) return;
@@ -653,6 +658,51 @@ describe('RbacController', async (): Promise<void> => {
           }
         }
       }
+    });
+    it('should return an HTTP 200 when adding a single vocabulary permission', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${newRole.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'Invoice', action: 'get', relation: 'all', attributes: ['*'] }]);
+
+      expect(res.status).to.equal(200);
+      const dbPermissions = await Permission.find({ where: { roleId: newRole.id } });
+      expect(dbPermissions).to.be.length(1);
+      expect(dbPermissions[0]).to.include({ entity: 'Invoice', action: 'get', relation: 'all' });
+    });
+    it('should return an HTTP 400 when the entity and action pair is not in the vocabulary', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${newRole.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([newPermissions[0], { entity: 'Bier', action: 'drink', relation: 'all', attributes: ['*'] }]);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('UNKNOWN_PERMISSION');
+      expect(res.body.message).to.contain('Bier/drink/all');
+      await expectNoPermissionsStored();
+    });
+    it('should return an HTTP 400 when the relation is not listed for the pair', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${newRole.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'Invoice', action: 'get', relation: 'everyone', attributes: ['*'] }]);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('UNKNOWN_PERMISSION');
+      expect(res.body.message).to.contain('Invoice/get/everyone');
+      await expectNoPermissionsStored();
+    });
+    it('should return an HTTP 400 when a named attribute is not listed for the pair', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${newRole.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'Invoice', action: 'get', relation: 'all', attributes: ['Vaasje'] }]);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('UNKNOWN_PERMISSION');
+      expect(res.body.message).to.contain('Invoice/get/all');
+      expect(res.body.message).to.contain('Vaasje');
+      await expectNoPermissionsStored();
     });
     it('should return an HTTP 400 when permission already exists', async () => {
       let res = await request(ctx.app)
@@ -745,7 +795,7 @@ describe('RbacController', async (): Promise<void> => {
       const editorRole = await Role.save({ name: 'Limited permission editors', systemDefault: false });
       await Permission.save([
         { roleId: editorRole.id, entity: 'Permission', action: 'create', relation: 'all', attributes: ['*'] },
-        { roleId: editorRole.id, entity: 'Product', action: 'get', relation: 'all', attributes: ['*'] },
+        { roleId: editorRole.id, entity: 'User', action: 'get', relation: 'all', attributes: ['*'] },
       ]);
       const tokenHandler = new TokenHandler({
         algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
@@ -768,7 +818,7 @@ describe('RbacController', async (): Promise<void> => {
         const allowed = await request(ctx.app)
           .post(`/rbac/roles/${newRole.id}/permissions`)
           .set('Authorization', `Bearer ${editorToken}`)
-          .send([{ entity: 'Product', action: 'get', relation: 'own', attributes: ['name'] }]);
+          .send([{ entity: 'User', action: 'get', relation: 'own', attributes: ['email'] }]);
 
         expect(allowed.status).to.equal(200);
         const dbRoleAfterAllowed = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
