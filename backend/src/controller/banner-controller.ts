@@ -354,13 +354,23 @@ export default class BannerController extends BaseController {
    * @param {integer} take.query - How many banners the endpoint should return
    * @param {integer} skip.query - How many banners should be skipped (for pagination)
    * @return {PaginatedBannerResponse} 200 - All active banners
+   * @return {BannerErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnActiveBanners(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
     this.logger.trace('banner.list_active', { filters: body });
 
-    const { take, skip } = parseRequestPagination(req);
+    let take;
+    let skip;
+    try {
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<BannerErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
 
     // handle request
     try {
