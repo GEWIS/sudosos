@@ -525,7 +525,7 @@ export default class PointOfSaleController extends BaseController {
    * @tags pointofsale - Operations of point of sale controller
    * @param {integer} id.path.required - The id of the point of sale which should be deleted
    * @security JWT
-   * @return {string} 204 - Success
+   * @return 204 - Success
    * @return {PointOfSaleErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */

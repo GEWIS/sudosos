@@ -97,7 +97,7 @@ export default class ServerSettingsController extends BaseController {
    * @tags serverSettings - Operations of the server settings controller
    * @security JWT
    * @param {UpdateMaintenanceModeRequest} request.body.required
-   * @return {string} 204 - Success.
+   * @return 204 - Success.
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async setMaintenanceMode(req: RequestWithToken, res: Response): Promise<void> {
@@ -151,7 +151,7 @@ export default class ServerSettingsController extends BaseController {
    * @tags serverSettings - Operations of the server settings controller
    * @security JWT
    * @param {UpdateWrappedEnabledRequest} request.body.required
-   * @return {string} 204 - Success.
+   * @return 204 - Success.
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async setWrappedEnabled(req: RequestWithToken, res: Response): Promise<void> {

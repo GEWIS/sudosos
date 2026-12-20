@@ -491,7 +491,7 @@ export default class InvoiceController extends BaseController {
       }
 
       await InvoiceUser.delete(userId);
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('invoice_user.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

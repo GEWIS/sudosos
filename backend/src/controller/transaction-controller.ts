@@ -420,7 +420,7 @@ export default class TransactionController extends BaseController {
           });
         });
 
-        res.status(204).json();
+        res.status(204).send();
       } else {
         sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
       }
