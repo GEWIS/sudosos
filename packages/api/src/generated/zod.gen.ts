@@ -80,11 +80,11 @@ export const zAuthenticationResetTokenRequest = z.object({
  * API Request for creating a `banner` entity.
  */
 export const zBannerRequest = z.object({
-    name: z.string().optional(),
-    duration: z.number().optional(),
+    name: z.string(),
+    duration: z.int(),
     active: z.boolean().optional(),
-    startDate: z.string().optional(),
-    endDate: z.string().optional()
+    startDate: z.string(),
+    endDate: z.string()
 });
 
 /**
@@ -889,7 +889,6 @@ export const zUserErrorResponse = z.object({
         'INVALID_EXPIRY_DATE',
         'CANNOT_DELETE_SELF',
         'NON_ZERO_BALANCE',
-        'MISSING_FILTER',
         'NO_FINES',
         'INVALID_WAIVE_AMOUNT',
         'WRAPPED_NOT_FOUND',
@@ -1140,29 +1139,6 @@ export const zUserTosResponse = z.object({
     status: zTermsOfServiceStatus,
     currentVersion: z.string(),
     acceptances: z.array(zUserTosAcceptanceResponse)
-});
-
-export const zTransactionFilterParameters = z.object({
-    transactionId: z.array(z.int()).optional(),
-    fromId: z.number().optional(),
-    createdById: z.number().optional(),
-    toId: z.number().optional(),
-    exclusiveToId: z.boolean().optional(),
-    pointOfSaleId: z.number().optional(),
-    pointOfSaleRevision: z.number().optional(),
-    containerId: z.number().optional(),
-    containerRevision: z.number().optional(),
-    productId: z.number().optional(),
-    productRevision: z.number().optional(),
-    fromDate: z.string().optional(),
-    tillDate: z.string().optional(),
-    invoiceId: z.number().optional()
-});
-
-export const zTransactionReportCategoryEntryResponse = z.object({
-    category: zProductCategoryResponse,
-    totalInclVat: zDineroObjectResponse,
-    totalExclVat: zDineroObjectResponse
 });
 
 export const zBaseContainerSummaryResponse = z.object({
@@ -1616,32 +1592,6 @@ export const zReportProductEntryResponse = zReportEntryResponse.and(z.object({
     product: zBaseProductResponse,
     image: z.string().optional()
 }));
-
-export const zTransactionReportVatEntryResponse = z.object({
-    vat: zBaseVatGroupResponse,
-    totalInclVat: zDineroObjectResponse,
-    totalExclVat: zDineroObjectResponse
-});
-
-export const zTransactionReportEntryResponse = z.object({
-    count: z.int(),
-    product: zBaseProductResponse,
-    totalInclVat: zDineroObjectResponse,
-    totalExclVat: zDineroObjectResponse
-});
-
-export const zTransactionReportDataResponse = z.object({
-    entries: z.array(zTransactionReportEntryResponse),
-    categories: z.array(zTransactionReportCategoryEntryResponse),
-    vat: z.array(zTransactionReportVatEntryResponse)
-});
-
-export const zTransactionReportResponse = z.object({
-    parameters: zTransactionFilterParameters,
-    data: zTransactionReportDataResponse,
-    totalExclVat: zDineroObjectResponse,
-    totalInclVat: zDineroObjectResponse
-});
 
 export const zSubTransactionRowResponse = zBaseResponse.and(z.object({
     product: zBaseProductResponse,
@@ -3787,23 +3737,6 @@ export const zGetUsersProcessingDepositsPath = z.object({
  * The processing deposits of a user
  */
 export const zGetUsersProcessingDepositsResponse = z.array(zStripeDepositResponse);
-
-export const zGetUsersTransactionsReportPath = z.object({
-    id: z.int()
-});
-
-export const zGetUsersTransactionsReportQuery = z.object({
-    fromDate: z.string().optional(),
-    tillDate: z.string().optional(),
-    fromId: z.int().optional(),
-    toId: z.int().optional(),
-    exclusiveToId: z.boolean().optional()
-});
-
-/**
- * The transaction report of the user
- */
-export const zGetUsersTransactionsReportResponse = z.array(zTransactionReportResponse);
 
 /**
  * Optional body, see https://github.com/GEWIS/sudosos-backend/pull/344
