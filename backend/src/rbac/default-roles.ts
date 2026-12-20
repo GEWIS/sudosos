@@ -94,6 +94,9 @@ export default class DefaultRoles {
           get: { own: star },
           update: { own: star },
         },
+        UserDataExport: {
+          get: { own: star },
+        },
         TermsOfService: {
           get: { own: star },
         },
@@ -258,6 +261,9 @@ export default class DefaultRoles {
         },
         UserNotificationPreference: admin,
         TermsOfService: admin,
+        UserDataExport: {
+          get: { all: star },
+        },
       },
     }, {
       name: SELLER_ROLE,

@@ -2516,6 +2516,203 @@ export interface ErrorResponse {
     'message': string;
 }
 /**
+ * Minimal record of an audit log entry performed by the exported user. Omits `changes` and `actor` to avoid exposing other people\'s data.
+ * @export
+ * @interface ExportedAuditLogEntryResponse
+ */
+export interface ExportedAuditLogEntryResponse {
+    /**
+     * The recorded mutation
+     * @type {string}
+     * @memberof ExportedAuditLogEntryResponse
+     */
+    'action': ExportedAuditLogEntryResponseActionEnum;
+    /**
+     * The kind of object that was mutated
+     * @type {string}
+     * @memberof ExportedAuditLogEntryResponse
+     */
+    'entityType': ExportedAuditLogEntryResponseEntityTypeEnum;
+    /**
+     * The id of the object that was mutated
+     * @type {string}
+     * @memberof ExportedAuditLogEntryResponse
+     */
+    'entityId'?: string;
+    /**
+     * When the mutation was recorded (ISO 8601)
+     * @type {string}
+     * @memberof ExportedAuditLogEntryResponse
+     */
+    'createdAt': string;
+}
+
+export const ExportedAuditLogEntryResponseActionEnum = {
+    InvoiceCreate: 'invoice.create',
+    InvoiceUpdate: 'invoice.update',
+    InvoiceDelete: 'invoice.delete',
+    SellerPayoutCreate: 'seller_payout.create',
+    SellerPayoutUpdate: 'seller_payout.update',
+    SellerPayoutDelete: 'seller_payout.delete',
+    PayoutRequestCreate: 'payout_request.create',
+    PayoutRequestUpdateStatus: 'payout_request.update_status',
+    WriteOffCreate: 'write_off.create',
+    TransactionUpdate: 'transaction.update',
+    TransactionDelete: 'transaction.delete',
+    TransferCreate: 'transfer.create',
+    TransferDelete: 'transfer.delete',
+    ProductCreate: 'product.create',
+    ProductUpdate: 'product.update',
+    ProductDelete: 'product.delete',
+    FineHandout: 'fine.handout',
+    FineDelete: 'fine.delete',
+    FineDeleteHandout: 'fine.delete_handout',
+    FineWaive: 'fine.waive',
+    PaymentRequestCreate: 'payment_request.create',
+    PaymentRequestCancel: 'payment_request.cancel',
+    PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
+    InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
+    InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
+    VoucherGroupCreate: 'voucher_group.create',
+    VoucherGroupUpdate: 'voucher_group.update'
+} as const;
+
+export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
+export const ExportedAuditLogEntryResponseEntityTypeEnum = {
+    Invoice: 'Invoice',
+    SellerPayout: 'SellerPayout',
+    PayoutRequest: 'PayoutRequest',
+    WriteOff: 'WriteOff',
+    Transaction: 'Transaction',
+    Transfer: 'Transfer',
+    Product: 'Product',
+    Fine: 'Fine',
+    FineHandoutEvent: 'FineHandoutEvent',
+    UserFineGroup: 'UserFineGroup',
+    PaymentRequest: 'PaymentRequest',
+    InactiveAdministrativeCost: 'InactiveAdministrativeCost',
+    VoucherGroup: 'VoucherGroup'
+} as const;
+
+export type ExportedAuditLogEntryResponseEntityTypeEnum = typeof ExportedAuditLogEntryResponseEntityTypeEnum[keyof typeof ExportedAuditLogEntryResponseEntityTypeEnum];
+
+/**
+ * Minimal record of a transaction or sub-transaction involving the user as cashier or seller. Omits buyer identity and product rows to protect other people\'s privacy.
+ * @export
+ * @interface ExportedMinimalTransactionResponse
+ */
+export interface ExportedMinimalTransactionResponse {
+    /**
+     * ID of the transaction or sub-transaction
+     * @type {number}
+     * @memberof ExportedMinimalTransactionResponse
+     */
+    'id': number;
+    /**
+     * When the transaction was created (ISO 8601)
+     * @type {string}
+     * @memberof ExportedMinimalTransactionResponse
+     */
+    'createdAt': string;
+    /**
+     * 
+     * @type {BasePointOfSaleResponse}
+     * @memberof ExportedMinimalTransactionResponse
+     */
+    'pointOfSale': BasePointOfSaleResponse;
+    /**
+     * 
+     * @type {DineroObjectResponse}
+     * @memberof ExportedMinimalTransactionResponse
+     */
+    'totalPriceInclVat': DineroObjectResponse;
+}
+/**
+ * Record of a notification SudoSOS sent to the exported user. Only says which notification was sent and when, since the message itself is not stored.
+ * @export
+ * @interface ExportedNotificationLogResponse
+ */
+export interface ExportedNotificationLogResponse {
+    /**
+     * The kind of notification that was sent
+     * @type {string}
+     * @memberof ExportedNotificationLogResponse
+     */
+    'type': string;
+    /**
+     * The channel it was sent through
+     * @type {string}
+     * @memberof ExportedNotificationLogResponse
+     */
+    'handler'?: ExportedNotificationLogResponseHandlerEnum;
+    /**
+     * When the notification was sent (ISO 8601)
+     * @type {string}
+     * @memberof ExportedNotificationLogResponse
+     */
+    'createdAt': string;
+}
+
+export const ExportedNotificationLogResponseHandlerEnum = {
+    Email: 'EMAIL'
+} as const;
+
+export type ExportedNotificationLogResponseHandlerEnum = typeof ExportedNotificationLogResponseHandlerEnum[keyof typeof ExportedNotificationLogResponseHandlerEnum];
+
+/**
+ * Payment request issued by the exported user for another account. The `for` reference is redacted when it is a natural person.
+ * @export
+ * @interface ExportedPaymentRequestResponse
+ */
+export interface ExportedPaymentRequestResponse {
+    /**
+     * UUID v4 identifier of the payment request
+     * @type {string}
+     * @memberof ExportedPaymentRequestResponse
+     */
+    'uuid': string;
+    /**
+     * When the payment request was created (ISO 8601)
+     * @type {string}
+     * @memberof ExportedPaymentRequestResponse
+     */
+    'createdAt': string;
+    /**
+     * 
+     * @type {DineroObjectResponse}
+     * @memberof ExportedPaymentRequestResponse
+     */
+    'amount': DineroObjectResponse;
+    /**
+     * Derived lifecycle status
+     * @type {string}
+     * @memberof ExportedPaymentRequestResponse
+     */
+    'status': ExportedPaymentRequestResponseStatusEnum;
+    /**
+     * Description entered by the creator (may mention the recipient)
+     * @type {string}
+     * @memberof ExportedPaymentRequestResponse
+     */
+    'description'?: string;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof ExportedPaymentRequestResponse
+     */
+    'for': BaseUserResponse;
+}
+
+export const ExportedPaymentRequestResponseStatusEnum = {
+    Pending: 'PENDING',
+    Paid: 'PAID',
+    Expired: 'EXPIRED',
+    Cancelled: 'CANCELLED'
+} as const;
+
+export type ExportedPaymentRequestResponseStatusEnum = typeof ExportedPaymentRequestResponseStatusEnum[keyof typeof ExportedPaymentRequestResponseStatusEnum];
+
+/**
  * 
  * @export
  * @interface FinancialMutationPaginationResult
@@ -7420,6 +7617,133 @@ export interface UpdateWrappedEnabledRequest {
      * @memberof UpdateWrappedEnabledRequest
      */
     'enabled': boolean;
+}
+/**
+ * All personal data SudoSOS holds about one user, for a GDPR access request. Secrets (passwords, PINs, NFC codes, keys) are never included: only whether each authentication method is configured.
+ * @export
+ * @interface UserDataExportResponse
+ */
+export interface UserDataExportResponse {
+    /**
+     * When this export was generated (ISO 8601)
+     * @type {string}
+     * @memberof UserDataExportResponse
+     */
+    'exportedAt': string;
+    /**
+     * 
+     * @type {UserResponse}
+     * @memberof UserDataExportResponse
+     */
+    'user': UserResponse;
+    /**
+     * 
+     * @type {AuthenticatorStatusResponse}
+     * @memberof UserDataExportResponse
+     */
+    'authenticators': AuthenticatorStatusResponse;
+    /**
+     * Names of the roles the user has
+     * @type {Array<string>}
+     * @memberof UserDataExportResponse
+     */
+    'roles': Array<string>;
+    /**
+     * Organs the user is a member of
+     * @type {Array<BaseUserResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'organs': Array<BaseUserResponse>;
+    /**
+     * 
+     * @type {UserSettingsResponse}
+     * @memberof UserDataExportResponse
+     */
+    'settings': UserSettingsResponse;
+    /**
+     * Notification preferences
+     * @type {Array<BaseUserNotificationPreferenceResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'notificationPreferences': Array<BaseUserNotificationPreferenceResponse>;
+    /**
+     * 
+     * @type {UserTosResponse}
+     * @memberof UserDataExportResponse
+     */
+    'termsOfService': UserTosResponse;
+    /**
+     * 
+     * @type {BalanceResponse}
+     * @memberof UserDataExportResponse
+     */
+    'balance': BalanceResponse;
+    /**
+     * All purchases made by the user, newest first
+     * @type {Array<TransactionResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'transactions': Array<TransactionResponse>;
+    /**
+     * Transactions the user charged for someone else, newest first (no buyer or products)
+     * @type {Array<ExportedMinimalTransactionResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'createdTransactions': Array<ExportedMinimalTransactionResponse>;
+    /**
+     * Sub-transactions credited to the user as container owner from someone else\'s purchase, newest first (no buyer or products)
+     * @type {Array<ExportedMinimalTransactionResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'sales': Array<ExportedMinimalTransactionResponse>;
+    /**
+     * All transfers from or to the user, newest first. The description of a manual transfer is replaced by `Redacted`, as is the reason of a payment request someone else marked as paid
+     * @type {Array<TransferResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'transfers': Array<TransferResponse>;
+    /**
+     * All payout requests made by the user
+     * @type {Array<PayoutRequestResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'payoutRequests': Array<PayoutRequestResponse>;
+    /**
+     * All online deposits started by the user, including ones that never completed, newest first
+     * @type {Array<StripeDepositResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'deposits': Array<StripeDepositResponse>;
+    /**
+     * All payment requests for the user (including pending, expired, and cancelled), newest first. The description is replaced by `Redacted` when someone else created the request
+     * @type {Array<BasePaymentRequestResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'paymentRequests': Array<BasePaymentRequestResponse>;
+    /**
+     * Financial mutations performed by the user, newest first (without `changes`)
+     * @type {Array<ExportedAuditLogEntryResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'auditLog': Array<ExportedAuditLogEntryResponse>;
+    /**
+     * Payment requests created by the user for someone else, newest first
+     * @type {Array<ExportedPaymentRequestResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'createdPaymentRequests': Array<ExportedPaymentRequestResponse>;
+    /**
+     * The user\'s Wrapped of every year, newest first
+     * @type {Array<WrappedResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'wrapped': Array<WrappedResponse>;
+    /**
+     * Notifications sent to the user, newest first
+     * @type {Array<ExportedNotificationLogResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'notifications': Array<ExportedNotificationLogResponse>;
 }
 /**
  * 
@@ -25763,6 +26087,44 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Export all personal data of a user (GDPR access request)
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUserDataExport: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getUserDataExport', 'id', id)
+            const localVarPath = `/users/{id}/export`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get all roles assigned to the user.
          * @param {number} id The id of the user to get the roles from
          * @param {*} [options] Override http request option.
@@ -27315,6 +27677,19 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Export all personal data of a user (GDPR access request)
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getUserDataExport(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserDataExportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUserDataExport(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.getUserDataExport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get all roles assigned to the user.
          * @param {number} id The id of the user to get the roles from
          * @param {*} [options] Override http request option.
@@ -27874,6 +28249,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         getUserAuthenticatorStatus(requestParameters: UsersApiGetUserAuthenticatorStatusRequest, options?: RawAxiosRequestConfig): AxiosPromise<AuthenticatorStatusResponse> {
             return localVarFp.getUserAuthenticatorStatus(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Export all personal data of a user (GDPR access request)
+         * @param {UsersApiGetUserDataExportRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUserDataExport(requestParameters: UsersApiGetUserDataExportRequest, options?: RawAxiosRequestConfig): AxiosPromise<UserDataExportResponse> {
+            return localVarFp.getUserDataExport(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -28449,6 +28834,20 @@ export interface UsersApiGetUserAuthenticatorStatusRequest {
      * The id of the user
      * @type {number}
      * @memberof UsersApiGetUserAuthenticatorStatus
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for getUserDataExport operation in UsersApi.
+ * @export
+ * @interface UsersApiGetUserDataExportRequest
+ */
+export interface UsersApiGetUserDataExportRequest {
+    /**
+     * The id of the user
+     * @type {number}
+     * @memberof UsersApiGetUserDataExport
      */
     readonly id: number
 }
@@ -29450,6 +29849,18 @@ export class UsersApi extends BaseAPI {
      */
     public getUserAuthenticatorStatus(requestParameters: UsersApiGetUserAuthenticatorStatusRequest, options?: RawAxiosRequestConfig) {
         return UsersApiFp(this.configuration).getUserAuthenticatorStatus(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Export all personal data of a user (GDPR access request)
+     * @param {UsersApiGetUserDataExportRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public getUserDataExport(requestParameters: UsersApiGetUserDataExportRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).getUserDataExport(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
