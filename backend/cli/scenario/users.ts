@@ -30,6 +30,7 @@ import TransferService from '../../src/service/transfer-service';
 import BalanceService from '../../src/service/balance-service';
 import TermsOfServiceService from '../../src/service/terms-of-service-service';
 import Balance from '../../src/entity/transactions/balance';
+import Role from '../../src/entity/rbac/role';
 import DebtorService from '../../src/service/debtor-service';
 import RBACService from '../../src/service/rbac-service';
 import RoleManager from '../../src/rbac/role-manager';
@@ -102,11 +103,21 @@ export function register(program: Command): void {
           if (userType !== UserType.INTEGRATION || !['Transfer', 'Transaction'].includes(opts.testGrant)) {
             throw new Error('Expected an integration fixture and one activity resource');
           }
-          const role = await RBACService.createRole({ name: `Only ${opts.testGrant}` });
-          await RBACService.addPermissions(role.id, [
-            { entity: opts.testGrant, action: 'get', relation: 'own', attributes: ['*'] },
-            { entity: 'StripeDeposit', action: 'create', relation: 'own', attributes: ['*'] },
-          ]);
+          const roleName = `Only ${opts.testGrant}`;
+          let role = await manager.findOne(Role, { where: { name: roleName } });
+          if (!role) {
+            role = await RBACService.createRole({ name: roleName }, user);
+            await RBACService.addPermissions(
+              role.id,
+              [
+                { entity: opts.testGrant, action: 'get', relation: 'own', attributes: ['*'] },
+                { entity: 'StripeDeposit', action: 'create', relation: 'own', attributes: ['*'] },
+              ],
+              user,
+              new RoleManager(),
+              ['Super admin', 'AuthorizedBuyer'],
+            );
+          }
           await new RoleManager().setRoleUsers([user], role.name);
         }
         const authService = new AuthenticationService(manager);

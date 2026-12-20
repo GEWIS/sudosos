@@ -104,6 +104,7 @@ import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticato
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
 import AuthenticationService from '../../../src/service/authentication-service';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import Permission from '../../../src/entity/rbac/permission';
 import Wrapped from '../../../src/entity/wrapped';
 import WrappedService from '../../../src/service/wrapped-service';
 import WrappedOrganMember from '../../../src/entity/wrapped/wrapped-organ-member';
@@ -118,6 +119,7 @@ import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
 import PayoutRequestStatus, { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
+import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 import Invoice from '../../../src/entity/invoices/invoice';
 import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
@@ -3718,6 +3720,103 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(403);
       });
     });
+
+    it('should return an HTTP 400 and assign nothing if the body has no roleId', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({});
+        expect(res.status).to.equal(400);
+        expect(res.body.valid).to.be.false;
+        expect(await AssignedRole.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
+
+    it('should return an HTTP 404 if the user is deleted', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Role for deleted user', systemDefault: false } as Role);
+        await User.update(user.id, { deleted: true });
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ roleId: role.id });
+        expect(res.status).to.equal(404);
+        expect(res.body.code).to.equal('USER_NOT_FOUND');
+        expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.be.null;
+        await Role.remove(role);
+      });
+    });
+
+    it('should return an HTTP 403 ROLE_ESCALATION when the role grants more than the requester has', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (assigner: User, target: User) => {
+        const assignerRole = await Role.save({ name: 'Role assigners', systemDefault: false } as Role);
+        await Permission.save([{ roleId: assignerRole.id, entity: 'Roles', action: 'create', relation: 'all', attributes: ['*'] }]);
+        const powerful = await Role.save({ name: 'Powerful role', systemDefault: false } as Role);
+        await Permission.save([{ roleId: powerful.id, entity: 'Transfer', action: 'create', relation: 'all', attributes: ['*'] }]);
+
+        const token = await ctx.tokenHandler.signToken({
+          user: assigner, roles: [assignerRole.name], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+        }, 'nonce');
+
+        // Assigning the role to someone else, or to oneself, is refused alike.
+        for (const userId of [target.id, assigner.id]) {
+          const res = await request(ctx.app)
+            .post(`/users/${userId}/roles`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ roleId: powerful.id });
+          expect(res.status).to.equal(403);
+          expect(res.body.code).to.equal('ROLE_ESCALATION');
+          expect(await AssignedRole.findOne({ where: { userId, roleId: powerful.id } })).to.be.null;
+        }
+
+        // A role within the requester's own permissions can be assigned.
+        const res = await request(ctx.app)
+          .post(`/users/${target.id}/roles`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ roleId: assignerRole.id });
+        expect(res.status).to.equal(204);
+
+        const entry = await AuditLogEntry.findOne({
+          where: { action: AuditAction.ROLE_ASSIGN, entityId: String(assignerRole.id) },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.entityType).to.equal(AuditEntityType.ROLE);
+        expect(entry.actor.id).to.equal(assigner.id);
+        expect(entry.changes).to.deep.equal({ userId: target.id });
+
+        await Role.remove([assignerRole, powerful]);
+      });
+    });
+
+    it('should return an HTTP 400 SYSTEM_DEFAULT_ROLE when assigning a system default role', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const systemRole = await Role.findOne({ where: { systemDefault: true } });
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ roleId: systemRole.id });
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('SYSTEM_DEFAULT_ROLE');
+        expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: systemRole.id } })).to.be.null;
+      });
+    });
+
+    it('should return an HTTP 409 ROLE_MANAGEMENT_LOCKOUT when unassigning the last manager via DELETE', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Last HTTP managers', systemDefault: false } as Role);
+        await Permission.save([{ roleId: role.id, entity: 'Role', action: 'update', relation: 'all', attributes: ['*'] }]);
+        await AssignedRole.save({ roleId: role.id, userId: user.id });
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/roles/${role.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('ROLE_MANAGEMENT_LOCKOUT');
+        expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.null;
+        await Role.remove(role);
+      });
+    });
   });
 
   const saveWrapped = (userId: number, year: number) => Wrapped.save(Object.assign(new Wrapped(), {
@@ -4191,17 +4290,34 @@ describe('UserController', (): void => {
         toId: subject.id,
         transfer: invoiceTransfer,
         addressee: 'Subject Member',
+        attention: 'Attn: CanaryFirst',
         reference: 'INV-CANARY-1',
         street: 'Main St 1',
         postalCode: '5612AB',
         city: 'Eindhoven',
         country: 'NL',
-        description: 'Test invoice',
+        description: 'Invoice mentioning CanaryNick',
       }));
       await InvoiceStatus.save(Object.assign(new InvoiceStatus(), {
         invoice,
         changedBy: canary,
         state: InvoiceState.SENT,
+      }));
+
+      // Seller payout for subject with canary name in reference and transfer description.
+      const sellerPayoutTransfer = await Transfer.save(Object.assign(new Transfer(), {
+        from: subject,
+        fromId: subject.id,
+        amountInclVat: Dinero({ amount: 350 }),
+        description: 'Seller payout: Q1 payout for CanaryFirst',
+      }));
+      const sellerPayout = await SellerPayout.save(Object.assign(new SellerPayout(), {
+        requestedBy: subject,
+        transfer: sellerPayoutTransfer,
+        amount: Dinero({ amount: 350 }),
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-04-01T00:00:00.000Z'),
+        reference: 'Q1 payout for CanaryFirst',
       }));
 
       // Manual transfers in both directions.
@@ -4365,9 +4481,19 @@ describe('UserController', (): void => {
 
       const exportedInvoiceTransfer = body.transfers.find((t) => t.id === invoiceTransfer.id);
       expect(exportedInvoiceTransfer?.invoice?.currentState.changedBy).to.deep.equal(REDACTED_USER);
+      expect(exportedInvoiceTransfer?.invoice?.attention).to.equal(REDACTED_TEXT);
+      expect(exportedInvoiceTransfer?.invoice?.description).to.equal(REDACTED_TEXT);
+      expect(exportedInvoiceTransfer?.invoice?.addressee).to.equal('Subject Member');
+      expect(exportedInvoiceTransfer?.invoice?.reference).to.equal('INV-CANARY-1');
 
       // The linked invoice transfer keeps its system-generated description.
       expect(exportedInvoiceTransfer?.description).to.equal('Invoice transfer');
+
+      // Seller payout: reference and its copy in transfer.description are redacted.
+      const exportedSellerPayoutTransfer = body.transfers.find((t) => t.id === sellerPayoutTransfer.id);
+      expect(exportedSellerPayoutTransfer?.sellerPayout?.id).to.equal(sellerPayout.id);
+      expect(exportedSellerPayoutTransfer?.sellerPayout?.reference).to.equal(REDACTED_TEXT);
+      expect(exportedSellerPayoutTransfer?.description).to.equal(`Seller payout: ${REDACTED_TEXT}`);
 
       // Manual transfers: counterparty and admin-typed description are both redacted.
       const exportedFromCanary = body.transfers.find((t) => t.id === fromCanary.id);
@@ -4466,6 +4592,8 @@ describe('UserController', (): void => {
       await InvoiceStatus.delete({ invoice: { id: invoice.id } });
       await Invoice.delete({ id: invoice.id });
       await Transfer.delete({ id: invoiceTransfer.id });
+      await SellerPayout.delete({ id: sellerPayout.id });
+      await Transfer.delete({ id: sellerPayoutTransfer.id });
       await Transfer.delete({ id: fromCanary.id });
       await Transfer.delete({ id: toCanary.id });
       await Transfer.delete({ id: exportedPrTransfer.id });

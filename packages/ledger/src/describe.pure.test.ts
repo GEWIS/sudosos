@@ -363,14 +363,14 @@ describe('isOwnEntry', () => {
         {
           id: 1,
           to: user(barOrgan, 'Bar', 'Organ'),
-          container: { id: 1, name: 'Drinks', revision: 1 },
+          container: { id: 1, name: 'Drinks', public: true, revision: 1 },
           totalPriceInclVat: eur(550),
           subTransactionRows: [],
         },
         {
           id: 2,
           to: user(kitchenOrgan, 'Kitchen', 'Organ'),
-          container: { id: 2, name: 'Snacks', revision: 1 },
+          container: { id: 2, name: 'Snacks', public: true, revision: 1 },
           totalPriceInclVat: eur(300),
           subTransactionRows: [],
         },

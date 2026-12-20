@@ -28,12 +28,9 @@ import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
-import RBACService from '../service/rbac-service';
+import RBACService, { isRbacWriteError } from '../service/rbac-service';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { CreatePermissionParams, UpdateRoleRequest } from './request/rbac-request';
-import { createPermissionsRequestSpecFactory, updateRoleRequestSpecFactory } from './request/validators/rbac-request-spec';
-import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
-import Permission from '../entity/rbac/permission';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { InternalServerErrorResponse, RbacErrorResponse, sendError } from './response/error-response';
 import { asUserResponse } from '../service/user-service';
@@ -55,8 +52,22 @@ export default class RbacController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
-    globalAsyncValidatorRegistry.register('UpdateRoleRequest', updateRoleRequestSpecFactory);
-    globalAsyncValidatorRegistry.register('CreatePermissionsRequest', createPermissionsRequestSpecFactory);
+  }
+
+  /**
+   * Answer a rejected RBAC write with its code, or with a 500 for any other error.
+   * @param res - the express response.
+   * @param error - the caught error.
+   * @param logMessage - the log message for an unexpected error.
+   * @param logContext - the log context for an unexpected error.
+   */
+  private handleWriteError(res: Response, error: unknown, logMessage: string, logContext: object = {}): void {
+    if (isRbacWriteError(error)) {
+      sendError<RbacErrorResponse>(res, error.status, error.code, error.message);
+      return;
+    }
+    this.logger.error(logMessage, logContext, error);
+    sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
   }
 
   /**
@@ -218,7 +229,7 @@ export default class RbacController extends BaseController {
    * @param {UpdateRoleRequest} request.body.required - The role which should be created
    * @security JWT
    * @return {RoleResponse} 200 - The created role
-   * @return {ValidationResponse} 400 - Validation error
+   * @return {RbacErrorResponse} 400 - Validation error, or the name is invalid, taken or reserved
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createRole(req: RequestWithToken, res: Response): Promise<void> {
@@ -227,13 +238,10 @@ export default class RbacController extends BaseController {
 
     try {
       const request = { ...body } as UpdateRoleRequest;
-
-      const role = await RBACService.createRole(request);
-      const response = RBACService.asRoleResponse(role);
-      res.json(response);
+      const role = await RBACService.createRole(request, req.token.user);
+      res.json(RBACService.asRoleResponse(role));
     } catch (error) {
-      this.logger.error('rbac.create_role.failed', error);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      this.handleWriteError(res, error, 'rbac.create_role.failed');
     }
   }
 
@@ -245,8 +253,8 @@ export default class RbacController extends BaseController {
    * @param {integer} id.path.required - The ID of the role which should be updated
    * @param {UpdateRoleRequest} request.body.required - The role which should be updated
    * @security JWT
-   * @return {RoleResponse} 200 - The created role
-   * @return {RbacErrorResponse} 400 - Validation error
+   * @return {RoleResponse} 200 - The updated role
+   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or the name is invalid, taken or reserved
    * @return {RbacErrorResponse} 404 - Role not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -256,25 +264,11 @@ export default class RbacController extends BaseController {
     this.logger.trace('rbac.update_role', { id });
 
     try {
-      const roleId = Number(id);
       const request = { ...body } as UpdateRoleRequest;
-
-      let [[role]] = await RBACService.getRoles({ roleId }, { take: 1 });
-      if (!role) {
-        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
-        return;
-      }
-      if (role.systemDefault) {
-        sendError<RbacErrorResponse>(res, 400, 'SYSTEM_DEFAULT_ROLE', 'Cannot update system default role.');
-        return;
-      }
-
-      role = await RBACService.updateRole(roleId, request);
-      const response = RBACService.asRoleResponse(role);
-      res.json(response);
+      const role = await RBACService.updateRole(Number(id), request, req.token.user);
+      res.json(RBACService.asRoleResponse(role));
     } catch (error) {
-      this.logger.error('rbac.update_role.failed', { id }, error);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      this.handleWriteError(res, error, 'rbac.update_role.failed', { id });
     }
   }
 
@@ -285,9 +279,10 @@ export default class RbacController extends BaseController {
    * @tags rbac - Operations of the rbac controller
    * @param {integer} id.path.required - The ID of the role which should be deleted
    * @security JWT
-   * @return {string} 204 - Success
-   * @return {RbacErrorResponse} 400 - Validation error
+   * @return 204 - Success
+   * @return {RbacErrorResponse} 400 - Cannot delete a system default role
    * @return {RbacErrorResponse} 404 - Role not found error
+   * @return {RbacErrorResponse} 409 - Deleting the role would leave nobody able to manage roles
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteRole(req: RequestWithToken, res: Response): Promise<void> {
@@ -295,36 +290,26 @@ export default class RbacController extends BaseController {
     this.logger.trace('rbac.delete_role', { id });
 
     try {
-      const roleId = Number(id);
-
-      let [[role]] = await RBACService.getRoles({ roleId }, { take: 1 });
-      if (!role) {
-        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
-        return;
-      }
-      if (role.systemDefault) {
-        sendError<RbacErrorResponse>(res, 400, 'SYSTEM_DEFAULT_ROLE', 'Cannot delete system default role.');
-        return;
-      }
-
-      await RBACService.removeRole(roleId);
-      res.status(204).json();
+      await RBACService.removeRole(Number(id), req.token.user);
+      res.status(204).send();
     } catch (error) {
-      this.logger.error('rbac.delete_role.failed', { id }, error);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      this.handleWriteError(res, error, 'rbac.delete_role.failed', { id });
     }
   }
 
   /**
    * POST /rbac/roles/{id}/permissions
-   * @summary Add new permissions to an existing role
+   * @summary Add new permissions to an existing role. A permission is identified by its
+   * entity, action and relation; adding one that the role already has is refused, never merged.
+   * Only permissions the requester already has may be added.
    * @operationId addPermissions
    * @security JWT
    * @tags rbac - Operations of the rbac controller
    * @param {integer} id.path.required - The ID of the role which should get the new permissions
    * @param {Array.<CreatePermissionParams>} request.body.required - The permissions that need to be added
    * @return {Array.<PermissionResponse>} 200 - The created permissions
-   * @return {RbacErrorResponse} 400 - Validation error
+   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or an invalid or duplicate permission
+   * @return {RbacErrorResponse} 403 - One or more permissions exceed what the requester holds
    * @return {RbacErrorResponse} 404 - Role not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -334,41 +319,13 @@ export default class RbacController extends BaseController {
     this.logger.trace('rbac.add_permissions', { id });
 
     try {
-      const roleId = Number(id);
-
-      let [[role]] = await RBACService.getRoles({ roleId, returnPermissions: true }, { take: 1 });
-      if (!role) {
-        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
-        return;
-      }
-      if (role.systemDefault) {
-        sendError<RbacErrorResponse>(res, 400, 'SYSTEM_DEFAULT_ROLE', 'Cannot add permission to system default role.');
-        return;
-      }
-
-      const params: CreatePermissionParams[] = [...body];
-
-      // Check for duplicates in the request body / existing permissions
-      const invalidPermissions = params.filter((p, index) => {
-        const existingMatch = RBACService.findPermission(role.permissions, p);
-        if (existingMatch) return true;
-        const bodyWithoutCurrentPermission = [...params];
-        bodyWithoutCurrentPermission.splice(index, 1);
-        const bodyMatch = RBACService.findPermission(bodyWithoutCurrentPermission, p);
-        return !!bodyMatch;
-      });
-      if (invalidPermissions.length > 0) {
-        sendError<RbacErrorResponse>(res, 400, 'DUPLICATE_PERMISSIONS', `Follow permissions are duplicates. They either already exist as permissions, or are duplicate in the request body: ${JSON.stringify(invalidPermissions)}`);
-        return;
-      }
-
-      const permissions = await RBACService.addPermissions(roleId, params);
-      const response = RBACService.asPermissionResponse(permissions);
-      res.json(response);
-      return;
+      const params: CreatePermissionParams[] = Array.isArray(body) ? [...body] : body;
+      const permissions = await RBACService.addPermissions(
+        Number(id), params, req.token.user, this.roleManager, req.token.roles,
+      );
+      res.json(RBACService.asPermissionResponse(permissions));
     } catch (error) {
-      this.logger.error('rbac.add_permissions.failed', { id }, error);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      this.handleWriteError(res, error, 'rbac.add_permissions.failed', { id });
     }
   }
 
@@ -382,9 +339,10 @@ export default class RbacController extends BaseController {
    * @param {string} entity.path.required - The entity of the permission
    * @param {string} action.path.required - The action of the permission
    * @param {string} relation.path.required - The relation of the permission
-   * @return {string} 204 - Success
+   * @return 204 - Success
    * @return {RbacErrorResponse} 400 - Cannot delete permission from system default role
    * @return {RbacErrorResponse} 404 - Role or permission not found error
+   * @return {RbacErrorResponse} 409 - Deleting the permission would leave nobody able to manage roles
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deletePermission(req: RequestWithToken, res: Response): Promise<void> {
@@ -392,29 +350,10 @@ export default class RbacController extends BaseController {
     this.logger.trace('rbac.delete_permission', { id, action, relation, entity });
 
     try {
-      const roleId = Number(id);
-
-      let [[role]] = await RBACService.getRoles({ roleId }, { take: 1 });
-      if (!role) {
-        sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
-        return;
-      }
-      if (role.systemDefault) {
-        sendError<RbacErrorResponse>(res, 400, 'SYSTEM_DEFAULT_ROLE', 'Cannot delete permission from system default role.');
-        return;
-      }
-
-      const permission = await Permission.findOne({ where: { roleId, entity, action, relation } });
-      if (!permission) {
-        sendError<RbacErrorResponse>(res, 404, 'PERMISSION_NOT_FOUND', 'Permission not found.');
-        return;
-      }
-
-      await RBACService.removePermission(roleId, { entity, action, relation });
-      res.status(204).json();
+      await RBACService.removePermission(Number(id), { entity, action, relation }, req.token.user);
+      res.status(204).send();
     } catch (error) {
-      this.logger.error('rbac.delete_permission.failed', { id, action, relation, entity }, error);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      this.handleWriteError(res, error, 'rbac.delete_permission.failed', { id, action, relation, entity });
     }
   }
 }

@@ -1918,7 +1918,9 @@ export const getRoleUsersOptions = (options: Options<GetRoleUsersData>) => query
 });
 
 /**
- * Add new permissions to an existing role
+ * Add new permissions to an existing role. A permission is identified by its
+ * entity, action and relation; adding one that the role already has is refused, never merged.
+ * Only permissions the requester already has may be added.
  */
 export const addPermissionsMutation = (options?: Partial<Options<AddPermissionsData>>): UseMutationOptions<AddPermissionsResponse, AddPermissionsError, Options<AddPermissionsData>> => {
     const mutationOptions: UseMutationOptions<AddPermissionsResponse, AddPermissionsError, Options<AddPermissionsData>> = {
@@ -3244,7 +3246,7 @@ export const getUserRolesOptions = (options: Options<GetUserRolesData>) => query
 });
 
 /**
- * Adds a role to a user
+ * Adds a custom role to a user. Only someone who has every permission of the role may assign it.
  */
 export const addUserRoleMutation = (options?: Partial<Options<AddUserRoleData>>): UseMutationOptions<AddUserRoleResponse, AddUserRoleError, Options<AddUserRoleData>> => {
     const mutationOptions: UseMutationOptions<AddUserRoleResponse, AddUserRoleError, Options<AddUserRoleData>> = {

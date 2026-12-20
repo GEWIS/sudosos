@@ -36,7 +36,7 @@ import {
   BaseContainerParams,
   CreateContainerParams,
 } from '../container-request';
-import stringSpec from './string-spec';
+import { catalogNameSpec } from './string-spec';
 import { INVALID_PRODUCT_ID } from './validation-errors';
 import { ownerIsOrgan } from './general-validators';
 
@@ -55,7 +55,7 @@ async function validProductId(p: number) {
 export function baseContainerRequestSpec<T extends BaseContainerParams>():
 Specification<T, ValidationError> {
   return [
-    [stringSpec(), 'name', new ValidationError('Name:')],
+    [catalogNameSpec(), 'name', new ValidationError('Name:')],
     // Turn our validProduct function into an array subspecification.
     [[createArrayRule([validProductId])], 'products', new ValidationError('Products:')],
   ];

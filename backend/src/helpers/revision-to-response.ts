@@ -64,6 +64,7 @@ export function parseContainerToBaseResponse(
     id: container.container.id,
     name: container.name,
     revision: container.revision,
+    public: container.container.public,
     createdAt: timestamps ? container.createdAt.toISOString() : undefined,
     updatedAt: timestamps ? container.updatedAt.toISOString() : undefined,
   } as BaseContainerResponse;

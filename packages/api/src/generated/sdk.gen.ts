@@ -1116,7 +1116,9 @@ export const getRoleUsers = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Add new permissions to an existing role
+ * Add new permissions to an existing role. A permission is identified by its
+ * entity, action and relation; adding one that the role already has is refused, never merged.
+ * Only permissions the requester already has may be added.
  */
 export const addPermissions = <ThrowOnError extends boolean = false>(options: Options<AddPermissionsData, ThrowOnError>): RequestResult<AddPermissionsResponses, AddPermissionsErrors, ThrowOnError> => (options.client ?? client).post<AddPermissionsResponses, AddPermissionsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1855,7 +1857,7 @@ export const getUserRoles = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Adds a role to a user
+ * Adds a custom role to a user. Only someone who has every permission of the role may assign it.
  */
 export const addUserRole = <ThrowOnError extends boolean = false>(options: Options<AddUserRoleData, ThrowOnError>): RequestResult<AddUserRoleResponses, AddUserRoleErrors, ThrowOnError> => (options.client ?? client).post<AddUserRoleResponses, AddUserRoleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

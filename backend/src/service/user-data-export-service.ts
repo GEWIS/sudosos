@@ -92,6 +92,7 @@ export const NON_PERSON_USER_TYPES: ReadonlySet<UserType> = new Set([
 export const REDACTED_TEXT = 'Redacted';
 
 const EXTERNAL_FULFILMENT_DESCRIPTION = /^(PaymentRequest [0-9a-f-]+ fulfilled externally by )(\d+)(: )(.*)$/is;
+const SELLER_PAYOUT_DESCRIPTION = /^(Seller payout: )(.*)$/is;
 
 /**
  * Relations that link a transfer to the record it was created for. A transfer with none of them
@@ -119,6 +120,7 @@ interface DescriptionRefSite {
 interface FreeTextSite {
   container: Record<string, unknown>;
   key: string;
+  replacement?: string;
 }
 
 function isUserReference(value: unknown): value is { id: number; firstName: unknown; lastName: unknown } {
@@ -145,6 +147,16 @@ function isPaymentRequestResponse(record: Record<string, unknown>): boolean {
   return hasOwn(record, 'uuid') && hasOwn(record, 'createdBy') && typeof record.description === 'string';
 }
 
+/** A `BaseInvoiceResponse`, the only response with `addressee`. */
+function isInvoiceResponse(record: Record<string, unknown>): boolean {
+  return hasOwn(record, 'addressee') && hasOwn(record, 'totalInclVat');
+}
+
+/** A `SellerPayoutResponse`. `BannerResponse` also has `startDate` and `endDate`, but not `requestedBy` or `reference`. */
+function isSellerPayoutResponse(record: Record<string, unknown>): boolean {
+  return hasOwn(record, 'startDate') && hasOwn(record, 'endDate') && hasOwn(record, 'requestedBy') && typeof record.reference === 'string';
+}
+
 /**
  * Walks a response tree in place and redacts references to any user other than
  * `subjectId` or a type in {@link NON_PERSON_USER_TYPES}.
@@ -154,7 +166,10 @@ function isPaymentRequestResponse(record: Record<string, unknown>): boolean {
  * - the description of a manual transfer (a transfer not linked to any record),
  * - the description of a payment request the subject did not create,
  * - the reason in `PaymentRequestService.markFulfilledExternally` descriptions, unless the
- *   subject fulfilled it. Its `by <actorId>` part follows the user rule above.
+ *   subject fulfilled it. Its `by <actorId>` part follows the user rule above,
+ * - the `attention` and `description` fields of an invoice (`addressee` and `reference` are kept),
+ * - the `reference` of a seller payout, and the reference suffix (or full non-standard
+ *   description) of its linked transfer.
  *
  * Unknown user IDs and unrecognised `UserType` values fail closed (are redacted).
  */
@@ -187,14 +202,37 @@ export async function redactOtherUsers<T>(
     }
 
     const record = value as Record<string, unknown>;
-    if (isTransferResponse(record) && TRANSFER_LINK_KEYS.every((link) => record[link] == null)) {
-      freeTextSites.push({ container: record, key: 'description' });
+    if (isTransferResponse(record)) {
+      if (TRANSFER_LINK_KEYS.every((link) => record[link] == null)) {
+        freeTextSites.push({ container: record, key: 'description' });
+      } else if (record.sellerPayout != null) {
+        const description = record.description as string;
+        const match = SELLER_PAYOUT_DESCRIPTION.exec(description);
+        if (match) {
+          if (match[2].length > 0) {
+            freeTextSites.push({ container: record, key: 'description', replacement: `${match[1]}${REDACTED_TEXT}` });
+          }
+        } else if (description.length > 0) {
+          freeTextSites.push({ container: record, key: 'description' });
+        }
+      }
     }
     if (isPaymentRequestResponse(record)) {
       const { createdBy } = record;
       if (!isUserReference(createdBy) || createdBy.id !== subjectId) {
         freeTextSites.push({ container: record, key: 'description' });
       }
+    }
+    if (isInvoiceResponse(record)) {
+      if (typeof record.attention === 'string' && record.attention.length > 0) {
+        freeTextSites.push({ container: record, key: 'attention' });
+      }
+      if (typeof record.description === 'string' && record.description.length > 0) {
+        freeTextSites.push({ container: record, key: 'description' });
+      }
+    }
+    if (isSellerPayoutResponse(record) && (record.reference as string).length > 0) {
+      freeTextSites.push({ container: record, key: 'reference' });
     }
 
     const keys = Object.keys(record);
@@ -246,8 +284,8 @@ export async function redactOtherUsers<T>(
   });
 
   // Last, so a fully redacted description wins over the partial fulfilment scrub above.
-  freeTextSites.forEach(({ container, key }) => {
-    container[key] = REDACTED_TEXT;
+  freeTextSites.forEach(({ container, key, replacement }) => {
+    container[key] = replacement ?? REDACTED_TEXT;
   });
 
   return root;

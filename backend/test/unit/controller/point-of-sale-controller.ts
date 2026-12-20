@@ -42,6 +42,7 @@ import {
   UpdatePointOfSaleRequest,
 } from '../../../src/controller/request/point-of-sale-request';
 import {
+  CONTAINER_NOT_PUBLIC,
   INVALID_CONTAINER_ID,
   INVALID_CUSTOM_ROLE_ID,
   INVALID_ROLE_ID,
@@ -151,7 +152,8 @@ describe('PointOfSaleController', async () => {
     await AssignedRole.save({ roleId: bestuurRole.id, userId: bestuur1.id } as AssignedRole);
 
     const validPOSRequest: CreatePointOfSaleRequest = {
-      containers: containers.filter((c) => c.deletedAt == null).slice(0, 3).map((c) => c.id),
+      // A point of sale only gets public containers, or containers of its own owner.
+      containers: containers.filter((c) => c.deletedAt == null && c.public).slice(0, 3).map((c) => c.id),
       name: 'Valid POS',
       useAuthentication: true,
       ownerId: 2,
@@ -947,6 +949,90 @@ describe('PointOfSaleController', async () => {
       expect(PointOfSaleController.postRelation(makeReq(20, [20]))).to.equal('organ');
       expect(PointOfSaleController.postRelation(makeReq(99, [20]))).to.equal('all');
       expect(PointOfSaleController.postRelation(makeReq(undefined, [20]))).to.equal('all');
+    });
+  });
+  describe('container visibility', () => {
+    const privateContainerOf = (ownerId: number, notOwner = false) => ctx.containers.find((c) => !c.public
+      && (notOwner ? c.owner.id !== ownerId : c.owner.id === ownerId));
+
+    it('should not create a POS with a private container of another owner', async () => {
+      const container = privateContainerOf(ctx.organUser.id, true);
+      const count = await PointOfSale.count();
+      const res = await request(ctx.app)
+        .post('/pointsofsale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validPOSRequest, ownerId: ctx.organUser.id, containers: [container.id] });
+
+      expect(res.status).to.equal(400);
+      expect(res.body.errors[0]).to.include(`Containers: ${CONTAINER_NOT_PUBLIC(container.id).value}`);
+      expect(await PointOfSale.count()).to.equal(count);
+    });
+    it('should create a POS with a private container of its own owner', async () => {
+      const container = privateContainerOf(ctx.organUser.id);
+      const res = await request(ctx.app)
+        .post('/pointsofsale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validPOSRequest, ownerId: ctx.organUser.id, containers: [container.id] });
+
+      expect(res.status).to.equal(200);
+      const body = res.body as PointOfSaleWithContainersResponse;
+      expect(body.containers.map((c) => c.id)).to.deep.equal([container.id]);
+
+      // Cleanup
+      await PointOfSaleRevision.delete({ pointOfSaleId: body.id });
+      await PointOfSale.delete({ id: body.id });
+    });
+    it('should not add a private container of another owner to a POS', async () => {
+      const create = await request(ctx.app)
+        .post('/pointsofsale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validPOSRequest, ownerId: ctx.organUser.id });
+      expect(create.status).to.equal(200);
+      const pos = create.body as PointOfSaleWithContainersResponse;
+
+      try {
+        const container = privateContainerOf(ctx.organUser.id, true);
+        const res = await request(ctx.app)
+          .patch(`/pointsofsale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            containers: [...pos.containers.map((c) => c.id), container.id],
+            name: pos.name,
+            useAuthentication: pos.useAuthentication,
+            id: pos.id,
+          });
+
+        expect(res.status).to.equal(400);
+        expect(res.body.errors[0]).to.include(`Containers: ${CONTAINER_NOT_PUBLIC(container.id).value}`);
+        const base = await PointOfSale.findOne({ where: { id: pos.id } });
+        expect(base.currentRevision).to.equal(pos.revision);
+      } finally {
+        await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+        await PointOfSale.delete({ id: pos.id });
+      }
+    });
+    it('should not keep a private container of another owner when updating a POS', async () => {
+      const container = privateContainerOf(ctx.organUser.id, true);
+      const created = await PointOfSaleService.createPointOfSale({
+        containers: [container.id], name: 'POS with foreign private container', useAuthentication: true, ownerId: ctx.organUser.id,
+      });
+
+      try {
+        const res = await request(ctx.app)
+          .patch(`/pointsofsale/${created.pointOfSaleId}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            containers: [container.id], name: 'POS renamed', useAuthentication: true, id: created.pointOfSaleId,
+          });
+
+        expect(res.status).to.equal(400);
+        expect(res.body.errors[0]).to.include(`Containers: ${CONTAINER_NOT_PUBLIC(container.id).value}`);
+        const base = await PointOfSale.findOne({ where: { id: created.pointOfSaleId } });
+        expect(base.currentRevision).to.equal(created.revision);
+      } finally {
+        await PointOfSaleRevision.delete({ pointOfSaleId: created.pointOfSaleId });
+        await PointOfSale.delete({ id: created.pointOfSaleId });
+      }
     });
   });
   describe('PATCH /pointsofsale/{id}', () => {

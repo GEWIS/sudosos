@@ -114,9 +114,10 @@ export default class VatGroupController extends BaseController {
    * @param {integer} vatGroupId.query - ID of the VAT group
    * @param {string} name.query - Name of the VAT group
    * @param {number} percentage.query - VAT percentage
-   * @param {boolean} deleted.query - Whether the VAT groups should be hidden if zero
-   * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {boolean} deleted.query - Filter on whether the VAT group is soft-deleted
+   * @param {boolean} hidden.query - Filter on whether the VAT group is hidden
+   * @param {integer} take.query - How many VAT groups the endpoint should return
+   * @param {integer} skip.query - How many VAT groups should be skipped (for pagination)
    * @return {PaginatedVatGroupResponse} 200 - A list of all VAT groups
    * @return {VatGroupErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error

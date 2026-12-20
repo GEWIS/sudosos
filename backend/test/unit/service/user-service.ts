@@ -458,7 +458,7 @@ describe('UserService', async (): Promise<void> => {
     it('should filter by assignedRoleIds', async () => {
       // Assign role to a user
       const user = ctx.users[0];
-      await UserService.addUserRole(user, ctx.roles[0]);
+      await AssignedRole.save({ userId: user.id, roleId: ctx.roles[0].id });
 
       const [records] = await UserService.getUsers({ assignedRoleIds: [ctx.roles[0].id] }, { take: 100 });
 
@@ -1609,58 +1609,6 @@ describe('UserService', async (): Promise<void> => {
           ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transfer', id: 999999 },
         )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
       });
-    });
-  });
-
-  describe('addUserRole', () => {
-    it('should add role to user', async () => {
-      const user = ctx.users[0];
-      const role = ctx.roles[0];
-
-      await UserService.addUserRole(user, role);
-
-      const assignedRole = await AssignedRole.findOne({
-        where: { userId: user.id, roleId: role.id },
-      });
-
-      expect(assignedRole).to.not.be.undefined;
-    });
-
-    it('should not error if user already has role', async () => {
-      const user = ctx.users[0];
-      const role = ctx.roles[0];
-
-      await UserService.addUserRole(user, role);
-      await UserService.addUserRole(user, role); // Add again
-
-      const assignedRoles = await AssignedRole.find({
-        where: { userId: user.id, roleId: role.id },
-      });
-
-      expect(assignedRoles.length).to.equal(1);
-    });
-  });
-
-  describe('deleteUserRole', () => {
-    it('should remove role from user', async () => {
-      const user = ctx.users[0];
-      const role = ctx.roles[0];
-
-      await UserService.addUserRole(user, role);
-      await UserService.deleteUserRole(user, role);
-
-      const assignedRole = await AssignedRole.findOne({
-        where: { userId: user.id, roleId: role.id },
-      });
-
-      expect(assignedRole).to.be.null;
-    });
-
-    it('should not error if user does not have role', async () => {
-      const user = ctx.users[0];
-      const role = ctx.roles[0];
-
-      await UserService.deleteUserRole(user, role);
     });
   });
 

@@ -69,8 +69,8 @@ const mockProducts: ProductResponse[] = [
 ];
 
 const mockContainers: ContainerInStore[] = [
-  { id: 1, name: 'Bar', public: true, owner: mockOwner, products: mockProducts },
-  { id: 2, name: 'Kitchen', public: false, owner: mockOwner },
+  { id: 1, name: 'Bar', revision: 1, public: true, owner: mockOwner, products: mockProducts },
+  { id: 2, name: 'Kitchen', revision: 1, public: false, owner: mockOwner },
 ];
 
 const fullContainerPermissionsRole: RoleWithPermissionsResponse = {

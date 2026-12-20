@@ -52,7 +52,7 @@ export const purchase: TransactionResponse = {
     {
       id: 1,
       to: bar,
-      container: { id: 1, name: 'Drinks', revision: 1 },
+      container: { id: 1, name: 'Drinks', public: true, revision: 1 },
       totalPriceInclVat: money(550),
       subTransactionRows: lineRows([
         [1, 'Beer', 2, 300],
@@ -62,7 +62,7 @@ export const purchase: TransactionResponse = {
     {
       id: 2,
       to: kitchen,
-      container: { id: 2, name: 'Snacks', revision: 1 },
+      container: { id: 2, name: 'Snacks', public: true, revision: 1 },
       totalPriceInclVat: money(300),
       subTransactionRows: lineRows([[3, 'Crisps', 3, 300]]),
     },

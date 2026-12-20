@@ -29,7 +29,7 @@ import AssignedRole from '../entity/rbac/assigned-role';
 import Role from '../entity/rbac/role';
 import log4js, { Logger } from 'log4js';
 import Permission from '../entity/rbac/permission';
-import { In } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import OrganMembership from '../entity/organ/organ-membership';
 import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
@@ -70,6 +70,7 @@ export default class RoleManager {
    * @param attributes - The list of attributes to access. The wildcard '*' can be
    *    used to verify that the user is allowed to access all properties. An empty list
    *    still requires a permission for the given action, relation and entity.
+   * @param manager - Optional transaction entity manager to query permissions with.
    * @returns {boolean} - True if access is allowed, false otherwise.
    */
   public async can(
@@ -78,6 +79,7 @@ export default class RoleManager {
     relations: string | string[],
     entity: string,
     attributes: AllowedAttribute[],
+    manager?: EntityManager,
   ): Promise<boolean> {
     if (Config.get().app.isDevelopment) return true;
 
@@ -104,9 +106,12 @@ export default class RoleManager {
 
     // Given the entity, action and relation, try to find whether such a permission exists for the
     // given roles.
-    const applicablePermissions = await Permission.find({ where: {
+    const findOptions = { where: {
       entity, action, relation: In(relationsArray), role: { name: In(rolesArray) },
-    } });
+    } };
+    const applicablePermissions = await (manager
+      ? manager.find(Permission, findOptions)
+      : Permission.find(findOptions));
 
     // No matching permission means no access, also when no attributes are asked.
     if (applicablePermissions.length === 0) {

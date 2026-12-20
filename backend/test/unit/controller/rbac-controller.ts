@@ -27,7 +27,7 @@ import RbacController from '../../../src/controller/rbac-controller';
 import RoleResponse from '../../../src/controller/response/rbac/role-response';
 import RoleManager from '../../../src/rbac/role-manager';
 import Swagger from '../../../src/start/swagger';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
 import DefaultRoles from '../../../src/rbac/default-roles';
@@ -41,6 +41,7 @@ import PermissionResponse from '../../../src/controller/response/rbac/permission
 import Permission from '../../../src/entity/rbac/permission';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { signTokenFor } from '../../helpers/user-factory';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 const { expect, request } = chai;
 
@@ -564,18 +565,18 @@ describe('RbacController', async (): Promise<void> => {
     let newRole: Role;
 
     const newPermissions: CreatePermissionParams[] = [{
-      entity: 'Bier',
-      action: 'drink',
+      entity: 'Product',
+      action: 'get',
       relation: 'all',
       attributes: ['*'],
     }, {
-      entity: 'Bier',
-      action: 'drink',
+      entity: 'Product',
+      action: 'get',
       relation: 'own',
-      attributes: ['Vaasje', 'Fluitje'],
+      attributes: ['name', 'price'],
     }, {
-      entity: 'Ketel 1',
-      action: 'drink',
+      entity: 'Container',
+      action: 'get',
       relation: 'all',
       attributes: ['*'],
     }];
@@ -639,10 +640,8 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(newPermissions);
       expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'DUPLICATE_PERMISSIONS',
-        message: `Follow permissions are duplicates. They either already exist as permissions, or are duplicate in the request body: ${JSON.stringify(newPermissions)}`,
-      });
+      expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
+      expect(res.body.message).to.include(JSON.stringify(newPermissions));
 
       const dbRole = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
       // No new permissions added
@@ -655,10 +654,8 @@ describe('RbacController', async (): Promise<void> => {
         .send([newPermissions[0], newPermissions[0]]);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'DUPLICATE_PERMISSIONS',
-        message: `Follow permissions are duplicates. They either already exist as permissions, or are duplicate in the request body: ${JSON.stringify([newPermissions[0], newPermissions[0]])}`,
-      });
+      expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
+      expect(res.body.message).to.include(JSON.stringify([newPermissions[0], newPermissions[0]]));
 
       const dbRole = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
       // No new permissions added
@@ -717,6 +714,42 @@ describe('RbacController', async (): Promise<void> => {
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
+    });
+    it('should return an HTTP 403 ROLE_ESCALATION when adding permissions the requester does not hold', async () => {
+      const editorRole = await Role.save({ name: 'Limited permission editors', systemDefault: false });
+      await Permission.save([
+        { roleId: editorRole.id, entity: 'Permission', action: 'create', relation: 'all', attributes: ['*'] },
+        { roleId: editorRole.id, entity: 'Product', action: 'get', relation: 'all', attributes: ['*'] },
+      ]);
+      const tokenHandler = new TokenHandler({
+        algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+      });
+      const editorToken = await tokenHandler.signToken({
+        user: ctx.localUser, roles: [editorRole.name], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+      }, 'nonce-editor');
+
+      try {
+        const denied = await request(ctx.app)
+          .post(`/rbac/roles/${newRole.id}/permissions`)
+          .set('Authorization', `Bearer ${editorToken}`)
+          .send([{ entity: 'Transfer', action: 'create', relation: 'all', attributes: ['*'] }]);
+
+        expect(denied.status).to.equal(403);
+        expect(denied.body.code).to.equal('ROLE_ESCALATION');
+        const dbRoleAfterDenied = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
+        expect(dbRoleAfterDenied.permissions).to.have.lengthOf(0);
+
+        const allowed = await request(ctx.app)
+          .post(`/rbac/roles/${newRole.id}/permissions`)
+          .set('Authorization', `Bearer ${editorToken}`)
+          .send([{ entity: 'Product', action: 'get', relation: 'own', attributes: ['name'] }]);
+
+        expect(allowed.status).to.equal(200);
+        const dbRoleAfterAllowed = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
+        expect(dbRoleAfterAllowed.permissions).to.have.lengthOf(1);
+      } finally {
+        await Role.remove(editorRole);
+      }
     });
   });
 
@@ -817,6 +850,211 @@ describe('RbacController', async (): Promise<void> => {
 
       const dbRole = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
       expect(dbRole.permissions).to.be.length(newPermissions.length);
+    });
+  });
+  describe('role name validation', () => {
+    afterEach(async () => {
+      await Role.delete({ name: In(['Trimmed role', 'Case role']) });
+    });
+
+    it('should trim the role name', async () => {
+      const res = await request(ctx.app)
+        .post('/rbac/roles')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: '  Trimmed role  ' });
+      expect(res.status).to.equal(200);
+      expect((res.body as RoleResponse).name).to.equal('Trimmed role');
+    });
+    it('should refuse a blank name with INVALID_ROLE_NAME', async () => {
+      const res = await request(ctx.app)
+        .post('/rbac/roles')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: '   ' });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_ROLE_NAME');
+    });
+    it('should refuse a name longer than the column with INVALID_ROLE_NAME', async () => {
+      const res = await request(ctx.app)
+        .post('/rbac/roles')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'a'.repeat(256) });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_ROLE_NAME');
+    });
+    it('should refuse a name that differs from an existing one only in case with DUPLICATE_ROLE_NAME', async () => {
+      await Role.save({ name: 'Case role' });
+      const res = await request(ctx.app)
+        .post('/rbac/roles')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'CASE ROLE' });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('DUPLICATE_ROLE_NAME');
+    });
+    it('should refuse the name of a system default role with RESERVED_ROLE_NAME', async () => {
+      const res = await request(ctx.app)
+        .post('/rbac/roles')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'super admin' });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('RESERVED_ROLE_NAME');
+    });
+    it('should let a role keep its own name on update', async () => {
+      const role = await Role.save({ name: 'Case role' });
+      const res = await request(ctx.app)
+        .patch(`/rbac/roles/${role.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'Case role' });
+      expect(res.status).to.equal(200);
+    });
+    it('should record the creation in the audit log', async () => {
+      const res = await request(ctx.app)
+        .post('/rbac/roles')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'Trimmed role' });
+      expect(res.status).to.equal(200);
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.ROLE_CREATE, entityId: String(res.body.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.ROLE);
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({ name: 'Trimmed role' });
+    });
+  });
+
+  describe('permission keys', () => {
+    let role: Role;
+
+    beforeEach(async () => {
+      role = await Role.save({ name: 'Permission key role' });
+      await Permission.save({ roleId: role.id, entity: 'Product', action: 'get', relation: 'all', attributes: ['name'] });
+    });
+    afterEach(async () => {
+      await Role.remove(role);
+    });
+
+    it('should refuse a permission with an existing key and other attributes, and keep the existing one', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${role.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'Product', action: 'get', relation: 'all', attributes: ['*'] }]);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
+
+      const permission = await Permission.findOne({ where: { roleId: role.id, entity: 'Product', action: 'get', relation: 'all' } });
+      expect(permission.attributes).to.deep.equal(['name']);
+    });
+    it('should refuse attributes that do not fit their column with INVALID_PERMISSION', async () => {
+      const attributes = Array.from({ length: 30 }, (_, i) => `attribute${i}`);
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${role.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'User', action: 'get', relation: 'all', attributes }]);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_PERMISSION');
+    });
+    it('should refuse an empty attribute with INVALID_PERMISSION', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${role.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'User', action: 'get', relation: 'all', attributes: [' '] }]);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_PERMISSION');
+    });
+    it('should refuse a permission key differing only in case with DUPLICATE_PERMISSIONS', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${role.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'product', action: 'GET', relation: 'all', attributes: ['*'] }]);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
+    });
+    it('should refuse null permission entries with 400 INVALID_PERMISSION', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${role.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([null]);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_PERMISSION');
+    });
+  });
+
+  describe('role management lockout', () => {
+    const managementRules = ['Role:create', 'Role:update', 'Role:delete', 'Permission:create',
+      'Permission:delete', 'Roles:create', 'Roles:delete'].map((key) => {
+      const [entity, action] = key.split(':');
+      return { entity, action, relation: 'all', attributes: ['*'] };
+    });
+    let managers: Role;
+
+    beforeEach(async () => {
+      managers = await Role.save({ name: 'Role managers' });
+      await Permission.save(managementRules.map((r) => Object.assign(new Permission(), { ...r, roleId: managers.id })));
+      await AssignedRole.save({ roleId: managers.id, userId: ctx.localUser.id });
+    });
+    afterEach(async () => {
+      await Role.delete({ name: In(['Role managers', 'Other managers']) });
+    });
+
+    it('should refuse to delete the last custom role that lets someone manage roles', async () => {
+      const res = await request(ctx.app)
+        .delete(`/rbac/roles/${managers.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('ROLE_MANAGEMENT_LOCKOUT');
+      expect(await Role.findOne({ where: { id: managers.id } })).to.not.be.null;
+    });
+    it('should refuse to delete the last grant of one role management permission', async () => {
+      const res = await request(ctx.app)
+        .delete(`/rbac/roles/${managers.id}/permissions/Roles/create/all`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('ROLE_MANAGEMENT_LOCKOUT');
+    });
+    it('should delete the role when another custom role still lets someone manage roles', async () => {
+      const other = await Role.save({ name: 'Other managers' });
+      await Permission.save(managementRules.map((r) => Object.assign(new Permission(), { ...r, roleId: other.id })));
+      await AssignedRole.save({ roleId: other.id, userId: ctx.adminUser.id });
+
+      const res = await request(ctx.app)
+        .delete(`/rbac/roles/${managers.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+    });
+    it('should not count a deleted user as someone who can manage roles', async () => {
+      const other = await Role.save({ name: 'Other managers' });
+      await Permission.save(managementRules.map((r) => Object.assign(new Permission(), { ...r, roleId: other.id })));
+      const [deletedUser] = await User.save([{
+        firstName: 'Deleted', type: UserType.LOCAL_USER, active: true, deleted: true,
+      }]);
+      await AssignedRole.save({ roleId: other.id, userId: deletedUser.id });
+
+      try {
+        const res = await request(ctx.app)
+          .delete(`/rbac/roles/${managers.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+      } finally {
+        await User.remove(deletedUser);
+      }
+    });
+    it('should not count an inactive user as someone who can manage roles', async () => {
+      const other = await Role.save({ name: 'Other managers' });
+      await Permission.save(managementRules.map((r) => Object.assign(new Permission(), { ...r, roleId: other.id })));
+      const [inactiveUser] = await User.save([{
+        firstName: 'Inactive', type: UserType.LOCAL_USER, active: false, deleted: false,
+      }]);
+      await AssignedRole.save({ roleId: other.id, userId: inactiveUser.id });
+
+      try {
+        const res = await request(ctx.app)
+          .delete(`/rbac/roles/${managers.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('ROLE_MANAGEMENT_LOCKOUT');
+      } finally {
+        await User.remove(inactiveUser);
+      }
     });
   });
 });
