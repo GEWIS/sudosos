@@ -23,12 +23,17 @@
  */
 
 import { FindManyOptions, LessThanOrEqual, MoreThan } from 'typeorm';
+import log4js from 'log4js';
 import BannerRequest from '../controller/request/banner-request';
 import { BannerResponse } from '../controller/response/banner-response';
 import Banner from '../entity/banner';
+import BannerImage from '../entity/file/banner-image';
+import { AppDataSource } from '../database/database';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import FileService from './file-service';
 import { PaginationParameters } from '../helpers/pagination';
+
+const logger = log4js.getLogger('BannerService');
 
 /**
  * Filter parameters for the `banner` entity.
@@ -180,34 +185,52 @@ export default class BannerService {
   }
 
   /**
-   * Deletes the requested banner from the database
+   * Deletes the requested banner from the database.
+   * Removes the banner and image rows in a transaction before deleting the storage file,
+   * so a database failure cannot leave a dangling row pointing to a missing file.
    * @param id - requested banner id
    * @param fileService
    * @returns {Banner.model} - deleted banner
    */
   public static async deleteBanner(id: number, fileService: FileService): Promise<Banner> {
-    // check if banner in database
-    const banner = await Banner.findOne({ where: { id }, relations: {
-      image: true,
-    } });
+    const banner = await AppDataSource.transaction(async (manager) => {
+      const existing = await manager.findOne(Banner, {
+        where: { id },
+        relations: { image: true },
+      });
 
-    // return undefined if not found
+      if (!existing) {
+        return undefined;
+      }
+
+      const bannerImage = existing.image;
+      // Delete the banner first to satisfy the ON DELETE RESTRICT foreign key on banner_image.
+      await manager.delete(Banner, id);
+      if (bannerImage) {
+        await manager.delete(BannerImage, bannerImage.id);
+      }
+
+      // Restore the banner image so the response will be correct.
+      existing.image = bannerImage;
+      return existing;
+    });
+
     if (!banner) {
       return undefined;
     }
 
-    // Delete banner if found
-    const bannerImage = banner.image;
     if (banner.image) {
-      // Set image temporarily to null, so we can remove the foreign key constraint
-      banner.image = null;
-      await banner.save();
-      await fileService.deleteEntityFile(bannerImage);
+      try {
+        await fileService.removeFile(banner.image);
+      } catch (cleanupError) {
+        logger.warn('Failed to remove banner image from storage after database deletion', {
+          bannerId: id,
+          location: banner.image.location,
+          cleanupError,
+        });
+      }
     }
-    await Banner.delete(id);
 
-    // Restore the banner image so the response will be correct
-    banner.image = bannerImage;
     return banner;
   }
 }

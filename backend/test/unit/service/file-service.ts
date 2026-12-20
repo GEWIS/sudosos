@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { expect, assert } from 'chai';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -377,6 +377,76 @@ describe('FileService', async (): Promise<void> => {
       expect(ctx.products[0].image).to.not.be.undefined;
       expect(ctx.products[0].image.id).to.equal(res.id);
       expect(ctx.products[0].image.id).to.equal(oldImage.id);
+      expect(saveFileStub.calledBefore(deleteFileStub)).to.be.true;
+    });
+
+    it('should keep the old image when saving the replacement file fails', async () => {
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').rejects(new Error('Disk full'));
+      stubs.push(saveFileStub);
+      const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
+      stubs.push(deleteFileStub);
+
+      const product = await Product.findOne({ where: { id: ctx.products[0].id }, relations: { image: true } });
+      const oldLocation = product.image.location;
+
+      try {
+        await ctx.fileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        assert(false, 'Expected uploadEntityImage to throw');
+      } catch (e) {
+        expect(e.message).to.equal('Disk full');
+      }
+
+      expect(deleteFileStub).to.not.have.been.called;
+      const reloaded = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+      expect(reloaded.image.location).to.equal(oldLocation);
+      expect(product.image.location).to.equal(oldLocation);
+    });
+
+    it('should clean up the new file and keep the old image when the database save fails', async () => {
+      const newLocation = '/tmp/new-image.png';
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves(newLocation);
+      stubs.push(saveFileStub);
+      const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
+      stubs.push(deleteFileStub);
+      const saveStub = sinon.stub(EntityManager.prototype, 'save').rejects(new Error('DB write failed'));
+      stubs.push(saveStub);
+
+      const product = await Product.findOne({ where: { id: ctx.products[0].id }, relations: { image: true } });
+      const oldImage = product.image;
+
+      try {
+        await ctx.fileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        assert(false, 'Expected uploadEntityImage to throw');
+      } catch (e) {
+        expect(e.message).to.equal('DB write failed');
+      }
+
+      expect(deleteFileStub).to.have.been.calledOnce;
+      expect(deleteFileStub.firstCall.args[0].location).to.equal(newLocation);
+      expect(product.image).to.equal(oldImage);
+      const reloaded = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+      expect(reloaded.image.location).to.equal(oldImage.location);
+    });
+
+    it('should remove the DB row before deleting from storage in deleteEntityFile', async () => {
+      const image = await ProductImage.save(Object.assign(new ProductImage(), {
+        location: 'fake/storage/delete-order.png',
+        downloadName: 'delete-order.png',
+        createdBy: ctx.users[0],
+      }));
+      const imageId = image.id;
+      let rowExistedDuringDelete: boolean;
+      const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').callsFake(async () => {
+        rowExistedDuringDelete = (await ProductImage.findOne({ where: { id: imageId } })) !== null;
+        return true;
+      });
+      stubs.push(deleteFileStub);
+
+      await ctx.fileService.deleteEntityFile(image);
+
+      expect(rowExistedDuringDelete).to.be.false;
+      expect(deleteFileStub).to.have.been.calledOnce;
+      expect(deleteFileStub.firstCall.args[0].location).to.equal('fake/storage/delete-order.png');
     });
   });
 });
