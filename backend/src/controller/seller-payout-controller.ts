@@ -383,7 +383,7 @@ export default class SellerPayoutController extends BaseController {
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout that should be updated
-   * @return {string} 204 - Success
+   * @return 204 - Success
    * @return {SellerPayoutErrorResponse} 404 - Seller payout not found.
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
@@ -410,7 +410,7 @@ export default class SellerPayoutController extends BaseController {
         });
       });
 
-      res.status(204).json(null);
+      res.status(204).send();
     } catch (error) {
       this.logger.error('seller_payout.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

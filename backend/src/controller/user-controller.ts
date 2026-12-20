@@ -649,7 +649,7 @@ export default class UserController extends BaseController {
         userId: user.id,
         params: new ChangedPinOptions(),
       });
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_pin.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -686,7 +686,7 @@ export default class UserController extends BaseController {
 
       await new AuthenticationService().setUserAuthenticationNfc(user,
         updateNfcRequest.nfcCode.toString(), NfcAuthenticator);
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_nfc.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -724,7 +724,7 @@ export default class UserController extends BaseController {
       }
 
       await NfcAuthenticator.delete(parseInt(parameters.id, 10));
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.delete_nfc.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -793,7 +793,7 @@ export default class UserController extends BaseController {
 
 
       await KeyAuthenticator.delete(parseInt(params.id, 10));
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.delete_key.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -869,7 +869,7 @@ export default class UserController extends BaseController {
 
       await authService.setUserAuthenticationHash(user,
         updateLocalRequest.password, LocalAuthenticator);
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_local_password.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1161,7 +1161,7 @@ export default class UserController extends BaseController {
         await UserService.closeUser(id, true, manager);
         await manager.delete(NfcAuthenticator, id);
       });
-      res.status(204).json('User deleted');
+      res.status(204).send();
     } catch (error) {
       if (error instanceof OpenDepositsError) {
         sendError<OpenDepositsErrorResponse>(res, 409, 'DEPOSIT_PENDING', error.message);
@@ -1248,7 +1248,7 @@ export default class UserController extends BaseController {
           );
           return;
         case AcceptTosResult.SUCCESS:
-          res.status(204).json();
+          res.status(204).send();
           return;
       }
     } catch (error) {

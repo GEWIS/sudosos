@@ -171,8 +171,7 @@ export default class SimpleFileController extends BaseController {
 
     try {
       await this.fileService.deleteSimpleFile(Number.parseInt(id, 10));
-      res.status(204);
-      res.send();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('simple_file.delete.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
