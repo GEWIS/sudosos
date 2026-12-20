@@ -67,7 +67,7 @@ export default class PayoutRequestController extends BaseController {
           handler: this.returnAllPayoutRequests.bind(this),
         },
         POST: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'create', await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'create', PayoutRequestController.postRelation(req), 'PayoutRequest', ['*']),
           handler: this.createPayoutRequest.bind(this),
         },
       },
@@ -94,17 +94,20 @@ export default class PayoutRequestController extends BaseController {
     };
   }
 
-  static async getRelation(req: RequestWithToken): Promise<string> {
-    if (req.body.forId != null) {
-      if (req.body.forId == req.token.user.id) {
-        return 'own';
-      } else {
-        return 'all';
-      }
-    }
+  /**
+   * Relation for creating a payout request, based on the requester in the body.
+   */
+  static postRelation(req: RequestWithToken): string {
+    const body = req.body as Partial<PayoutRequestRequest> | undefined;
+    return body?.forId === req.token.user.id ? 'own' : 'all';
+  }
 
-    const { id } = req.params;
-    const payoutRequest = await PayoutRequest.findOne({ where: { id: parseInt(id, 10) }, relations: {
+  /**
+   * Relation for an existing payout request, based only on the `:id` in the path.
+   */
+  static async getRelation(req: RequestWithToken): Promise<string> {
+    const id = parseInt(req.params.id, 10);
+    const payoutRequest = await PayoutRequest.findOne({ where: { id }, relations: {
       requestedBy: true,
     } });
     return (payoutRequest != null && payoutRequest.requestedBy.id === req.token.user.id) ? 'own' : 'all';

@@ -1490,6 +1490,21 @@ describe('TransactionController', (): void => {
         .send(ctx.validTransReq);
       expect(res.status).to.equal(403);
     });
+    it("should return an HTTP 403 when a body naming the caller targets someone else's transaction", async () => {
+      const id = await createTransaction();
+      const can = sinon.stub(RoleManager.prototype, 'can').callThrough();
+      can.withArgs(sinon.match.any, 'update', 'own', 'Transaction', ['*']).resolves(true);
+
+      try {
+        const res = await request(ctx.app)
+          .patch(`/transactions/${id}`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ ...ctx.validTransReq, from: ctx.users[0].id, createdBy: ctx.users[0].id });
+        expect(res.status).to.equal(403);
+      } finally {
+        can.restore();
+      }
+    });
 
     describe('Lesser token restriction', () => {
       it('should return HTTP 403 when trying to update with lesser token', async () => {

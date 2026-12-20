@@ -80,7 +80,7 @@ export default class PaymentRequestController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'create',
-            await PaymentRequestController.getRelation(req),
+            PaymentRequestController.postRelation(req),
             'PaymentRequest', ['*'],
           ),
           handler: this.createPaymentRequest.bind(this),
@@ -155,17 +155,18 @@ export default class PaymentRequestController extends BaseController {
   }
 
   /**
-   * Determine "own" vs "all" for RBAC. Creation takes the `forId` from the
-   * body; state transitions look up the request by id and compare against
-   * the caller. The lookup is cached on `req` via
-   * {@link loadPaymentRequest} so the subsequent handler does not re-query.
+   * Relation for creating a payment request, based on the beneficiary in the body.
+   */
+  public static postRelation(req: RequestWithToken): string {
+    const body = req.body as Partial<CreatePaymentRequestRequest> | undefined;
+    return body?.forId === req.token.user.id ? 'own' : 'all';
+  }
+
+  /**
+   * Relation for an existing payment request, based only on the `:id` in the
+   * path. The lookup is cached on `req` via {@link loadPaymentRequest}.
    */
   public static async getRelation(req: RequestWithToken): Promise<string> {
-    const body = req.body as Partial<CreatePaymentRequestRequest> | undefined;
-    if (body && body.forId != null) {
-      return body.forId === req.token.user.id ? 'own' : 'all';
-    }
-
     const request = await PaymentRequestController.loadPaymentRequest(
       req as RequestWithToken & { paymentRequest?: PaymentRequest | null },
     );
