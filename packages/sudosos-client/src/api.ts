@@ -817,7 +817,7 @@ export interface BannerResponse {
      * @type {string}
      * @memberof BannerResponse
      */
-    'image'?: string;
+    'image'?: string | null;
     /**
      * How long the banner should be shown (in seconds)
      * @type {number}
@@ -1183,13 +1183,13 @@ export interface BasePaymentRequestResponse {
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
-    'paidAt'?: string;
+    'paidAt'?: string | null;
     /**
      * ISO-8601 timestamp the request was cancelled (null if not cancelled).
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
-    'cancelledAt'?: string;
+    'cancelledAt'?: string | null;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1207,7 +1207,7 @@ export interface BasePaymentRequestResponse {
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
-    'description'?: string;
+    'description'?: string | null;
     /**
      * Derived lifecycle status.
      * @type {string}
@@ -2719,7 +2719,7 @@ export interface ExportedPaymentRequestResponse {
      * @type {string}
      * @memberof ExportedPaymentRequestResponse
      */
-    'description'?: string;
+    'description'?: string | null;
     /**
      * 
      * @type {BaseUserResponse}
@@ -4314,7 +4314,7 @@ export interface PatchUserSettingsRequest {
      * @type {object}
      * @memberof PatchUserSettingsRequest
      */
-    'dashboardTheme'?: object;
+    'dashboardTheme'?: object | null;
     /**
      * ISO language code or undefined
      * @type {string}
@@ -5178,7 +5178,7 @@ export interface PublicPaymentRequestResponse {
      * @type {string}
      * @memberof PublicPaymentRequestResponse
      */
-    'description'?: string;
+    'description'?: string | null;
     /**
      * Derived lifecycle status.
      * @type {string}
@@ -5524,11 +5524,11 @@ export interface ReportProductEntryResponse {
      */
     'product': BaseProductResponse;
     /**
-     * image (nullable)
+     * image
      * @type {string}
      * @memberof ReportProductEntryResponse
      */
-    'image'?: string;
+    'image'?: string | null;
 }
 /**
  * 
@@ -7013,16 +7013,16 @@ export interface TransferResponse {
     'description': string;
     /**
      * 
-     * @type {Dinero}
+     * @type {DineroObjectResponse}
      * @memberof TransferResponse
      */
-    'amountInclVat': Dinero;
+    'amountInclVat': DineroObjectResponse;
     /**
      * 
-     * @type {Dinero}
+     * @type {DineroObjectResponse}
      * @memberof TransferResponse
      */
-    'amount': Dinero;
+    'amount': DineroObjectResponse;
     /**
      * 
      * @type {BaseUserResponse}
@@ -8125,7 +8125,7 @@ export interface UserSettingsResponse {
      * @type {object}
      * @memberof UserSettingsResponse
      */
-    'dashboardTheme': object;
+    'dashboardTheme': object | null;
     /**
      * ISO language code (e.g., \"nl-NL\", \"en-US\") or undefined
      * @type {string}
@@ -14574,10 +14574,12 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
          * @summary Returns all inactive administrative costs in the system.
          * @param {number} [fromId] Filter on the id of the user
          * @param {number} [inactiveAdministrativeCostId] Filter on the id of entity
+         * @param {number} [take] How many inactive administrative costs the endpoint should return
+         * @param {number} [skip] How many inactive administrative costs should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllInactiveAdministrativeCosts: async (fromId?: number, inactiveAdministrativeCostId?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllInactiveAdministrativeCosts: async (fromId?: number, inactiveAdministrativeCostId?: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/inactive-administrative-costs`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -14600,6 +14602,14 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
 
             if (inactiveAdministrativeCostId !== undefined) {
                 localVarQueryParameter['inactiveAdministrativeCostId'] = inactiveAdministrativeCostId;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
             }
 
 
@@ -14903,11 +14913,13 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
          * @summary Returns all inactive administrative costs in the system.
          * @param {number} [fromId] Filter on the id of the user
          * @param {number} [inactiveAdministrativeCostId] Filter on the id of entity
+         * @param {number} [take] How many inactive administrative costs the endpoint should return
+         * @param {number} [skip] How many inactive administrative costs should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllInactiveAdministrativeCosts(fromId?: number, inactiveAdministrativeCostId?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInactiveAdministrativeCostResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInactiveAdministrativeCosts(fromId, inactiveAdministrativeCostId, options);
+        async getAllInactiveAdministrativeCosts(fromId?: number, inactiveAdministrativeCostId?: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInactiveAdministrativeCostResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInactiveAdministrativeCosts(fromId, inactiveAdministrativeCostId, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getAllInactiveAdministrativeCosts']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -15030,7 +15042,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
          * @throws {RequiredError}
          */
         getAllInactiveAdministrativeCosts(requestParameters: InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCostsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedInactiveAdministrativeCostResponse> {
-            return localVarFp.getAllInactiveAdministrativeCosts(requestParameters.fromId, requestParameters.inactiveAdministrativeCostId, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllInactiveAdministrativeCosts(requestParameters.fromId, requestParameters.inactiveAdministrativeCostId, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -15142,6 +15154,20 @@ export interface InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCosts
      * @memberof InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCosts
      */
     readonly inactiveAdministrativeCostId?: number
+
+    /**
+     * How many inactive administrative costs the endpoint should return
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCosts
+     */
+    readonly take?: number
+
+    /**
+     * How many inactive administrative costs should be skipped (for pagination)
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCosts
+     */
+    readonly skip?: number
 }
 
 /**
@@ -15282,7 +15308,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
      * @memberof InactiveAdministrativeCostsApi
      */
     public getAllInactiveAdministrativeCosts(requestParameters: InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCostsRequest = {}, options?: RawAxiosRequestConfig) {
-        return InactiveAdministrativeCostsApiFp(this.configuration).getAllInactiveAdministrativeCosts(requestParameters.fromId, requestParameters.inactiveAdministrativeCostId, options).then((request) => request(this.axios, this.basePath));
+        return InactiveAdministrativeCostsApiFp(this.configuration).getAllInactiveAdministrativeCosts(requestParameters.fromId, requestParameters.inactiveAdministrativeCostId, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -18438,7 +18464,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deletePointOfSale(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deletePointOfSale(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deletePointOfSale(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PointofsaleApi.deletePointOfSale']?.[index]?.url;
@@ -18582,7 +18608,7 @@ export const PointofsaleApiFactory = function (configuration?: Configuration, ba
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deletePointOfSale(requestParameters: PointofsaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deletePointOfSale(requestParameters: PointofsaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deletePointOfSale(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -21692,7 +21718,7 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deleteSellerPayout(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deleteSellerPayout(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deleteSellerPayout(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SellerPayoutsApi.deleteSellerPayout']?.[index]?.url;
@@ -21796,7 +21822,7 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteSellerPayout(requestParameters: SellerPayoutsApiDeleteSellerPayoutRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deleteSellerPayout(requestParameters: SellerPayoutsApiDeleteSellerPayoutRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deleteSellerPayout(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -22235,7 +22261,7 @@ export const ServerSettingsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async setMaintenanceMode(updateMaintenanceModeRequest: UpdateMaintenanceModeRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async setMaintenanceMode(updateMaintenanceModeRequest: UpdateMaintenanceModeRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.setMaintenanceMode(updateMaintenanceModeRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ServerSettingsApi.setMaintenanceMode']?.[index]?.url;
@@ -22248,7 +22274,7 @@ export const ServerSettingsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async setWrappedEnabled(updateWrappedEnabledRequest: UpdateWrappedEnabledRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async setWrappedEnabled(updateWrappedEnabledRequest: UpdateWrappedEnabledRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.setWrappedEnabled(updateWrappedEnabledRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ServerSettingsApi.setWrappedEnabled']?.[index]?.url;
@@ -22280,7 +22306,7 @@ export const ServerSettingsApiFactory = function (configuration?: Configuration,
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        setMaintenanceMode(requestParameters: ServerSettingsApiSetMaintenanceModeRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        setMaintenanceMode(requestParameters: ServerSettingsApiSetMaintenanceModeRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.setMaintenanceMode(requestParameters.updateMaintenanceModeRequest, options).then((request) => request(axios, basePath));
         },
         /**
@@ -22290,7 +22316,7 @@ export const ServerSettingsApiFactory = function (configuration?: Configuration,
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        setWrappedEnabled(requestParameters: ServerSettingsApiSetWrappedEnabledRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        setWrappedEnabled(requestParameters: ServerSettingsApiSetWrappedEnabledRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.setWrappedEnabled(requestParameters.updateWrappedEnabledRequest, options).then((request) => request(axios, basePath));
         },
     };
