@@ -224,8 +224,6 @@ export const AuditLogEntryResponseActionEnum = {
     PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
-    VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update',
     RoleCreate: 'role.create',
     RoleUpdate: 'role.update',
     RoleDelete: 'role.delete',
@@ -250,7 +248,6 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup',
     Role: 'Role'
 } as const;
 
@@ -492,12 +489,6 @@ export interface AuthenticationResponse {
      * @memberof AuthenticationResponse
      */
     'user': UserResponse;
-    /**
-     * The RBAC roles that the user has. (DEPRECATED)
-     * @type {Array<string>}
-     * @memberof AuthenticationResponse
-     */
-    'roles': Array<string>;
     /**
      * The organs that the user is a member of.
      * @type {Array<UserResponse>}
@@ -891,25 +882,6 @@ export interface BaseContainerResponse {
      * @memberof BaseContainerResponse
      */
     'revision': number;
-}
-/**
- * 
- * @export
- * @interface BaseContainerSummaryResponse
- */
-export interface BaseContainerSummaryResponse {
-    /**
-     * 
-     * @type {DineroObjectResponse}
-     * @memberof BaseContainerSummaryResponse
-     */
-    'totalInclVat': DineroObjectResponse;
-    /**
-     * 
-     * @type {number}
-     * @memberof BaseContainerSummaryResponse
-     */
-    'amountOfProducts': number;
 }
 /**
  * 
@@ -1835,111 +1807,6 @@ export interface ContainerResponse {
 /**
  * 
  * @export
- * @interface ContainerSummaryRecord
- */
-export interface ContainerSummaryRecord {
-    /**
-     * 
-     * @type {DineroObjectResponse}
-     * @memberof ContainerSummaryRecord
-     */
-    'totalInclVat': DineroObjectResponse;
-    /**
-     * 
-     * @type {number}
-     * @memberof ContainerSummaryRecord
-     */
-    'amountOfProducts': number;
-    /**
-     * 
-     * @type {ContainerSummaryRecordAllOfUser}
-     * @memberof ContainerSummaryRecord
-     */
-    'user': ContainerSummaryRecordAllOfUser;
-    /**
-     * 
-     * @type {number}
-     * @memberof ContainerSummaryRecord
-     */
-    'containerId': number;
-}
-/**
- * 
- * @export
- * @interface ContainerSummaryRecordAllOfUser
- */
-export interface ContainerSummaryRecordAllOfUser {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'id': number;
-    /**
-     * The creation Date of the entity.
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'createdAt'?: string;
-    /**
-     * The last update Date of the entity.
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'updatedAt'?: string;
-    /**
-     * The version of the entity.
-     * @type {number}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'version'?: number;
-    /**
-     * The name of the user.
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'firstName': string;
-    /**
-     * The last name of the user
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'lastName': string;
-    /**
-     * The nickname of the user
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'nickname'?: string;
-}
-/**
- * 
- * @export
- * @interface ContainerSummaryResponse
- */
-export interface ContainerSummaryResponse {
-    /**
-     * 
-     * @type {DineroObjectResponse}
-     * @memberof ContainerSummaryResponse
-     */
-    'totalInclVat': DineroObjectResponse;
-    /**
-     * 
-     * @type {number}
-     * @memberof ContainerSummaryResponse
-     */
-    'amountOfProducts': number;
-    /**
-     * All summaries matching the request, excluding all people who have extensiveDataProcessing disabled.
-     * @type {Array<ContainerSummaryRecord>}
-     * @memberof ContainerSummaryResponse
-     */
-    'summaries': Array<ContainerSummaryRecord>;
-}
-/**
- * 
- * @export
  * @interface ContainerWithProductsResponse
  */
 export interface ContainerWithProductsResponse {
@@ -2589,8 +2456,6 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
-    VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update',
     RoleCreate: 'role.create',
     RoleUpdate: 'role.update',
     RoleDelete: 'role.delete',
@@ -2615,7 +2480,6 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup',
     Role: 'Role'
 } as const;
 
@@ -7060,12 +6924,6 @@ export interface TransferResponse {
     'amountInclVat': DineroObjectResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
-     * @memberof TransferResponse
-     */
-    'amount': DineroObjectResponse;
-    /**
-     * 
      * @type {BaseUserResponse}
      * @memberof TransferResponse
      */
@@ -8123,12 +7981,6 @@ export interface UserResponse {
      */
     'memberId'?: number;
     /**
-     * The m-Number of the user (deprecated, use externalId instead. Will be removed after 01/06/2026)
-     * @type {number}
-     * @memberof UserResponse
-     */
-    'gewisId'?: number;
-    /**
      * 
      * @type {BasePointOfSaleInfoResponse}
      * @memberof UserResponse
@@ -9180,14 +9032,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role'}
+     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9280,8 +9132,6 @@ export const GetAllAuditLogEntriesActionEnum = {
     PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
-    VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update',
     RoleCreate: 'role.create',
     RoleUpdate: 'role.update',
     RoleDelete: 'role.delete',
@@ -9308,7 +9158,6 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup',
     Role: 'Role'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
@@ -23745,136 +23594,6 @@ export class TestOperationsOfTheTestControllerApi extends BaseAPI {
      */
     public helloworld(options?: RawAxiosRequestConfig) {
         return TestOperationsOfTheTestControllerApiFp(this.configuration).helloworld(options).then((request) => request(this.axios, this.basePath));
-    }
-}
-
-
-
-/**
- * TransactionSummariesApi - axios parameter creator
- * @export
- */
-export const TransactionSummariesApiAxiosParamCreator = function (configuration?: Configuration) {
-    return {
-        /**
-         * 
-         * @summary Returns a summary of all purchases within a container
-         * @param {number} id The ID of the container
-         * @param {*} [options] Override http request option.
-         * @deprecated
-         * @throws {RequiredError}
-         */
-        getSingleContainerSummary: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('getSingleContainerSummary', 'id', id)
-            const localVarPath = `/transactions/summary/container/{id}`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-    }
-};
-
-/**
- * TransactionSummariesApi - functional programming interface
- * @export
- */
-export const TransactionSummariesApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = TransactionSummariesApiAxiosParamCreator(configuration)
-    return {
-        /**
-         * 
-         * @summary Returns a summary of all purchases within a container
-         * @param {number} id The ID of the container
-         * @param {*} [options] Override http request option.
-         * @deprecated
-         * @throws {RequiredError}
-         */
-        async getSingleContainerSummary(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ContainerSummaryResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getSingleContainerSummary(id, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['TransactionSummariesApi.getSingleContainerSummary']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-    }
-};
-
-/**
- * TransactionSummariesApi - factory interface
- * @export
- */
-export const TransactionSummariesApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = TransactionSummariesApiFp(configuration)
-    return {
-        /**
-         * 
-         * @summary Returns a summary of all purchases within a container
-         * @param {TransactionSummariesApiGetSingleContainerSummaryRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @deprecated
-         * @throws {RequiredError}
-         */
-        getSingleContainerSummary(requestParameters: TransactionSummariesApiGetSingleContainerSummaryRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<ContainerSummaryResponse>> {
-            return localVarFp.getSingleContainerSummary(requestParameters.id, options).then((request) => request(axios, basePath));
-        },
-    };
-};
-
-/**
- * Request parameters for getSingleContainerSummary operation in TransactionSummariesApi.
- * @export
- * @interface TransactionSummariesApiGetSingleContainerSummaryRequest
- */
-export interface TransactionSummariesApiGetSingleContainerSummaryRequest {
-    /**
-     * The ID of the container
-     * @type {number}
-     * @memberof TransactionSummariesApiGetSingleContainerSummary
-     */
-    readonly id: number
-}
-
-/**
- * TransactionSummariesApi - object-oriented interface
- * @export
- * @class TransactionSummariesApi
- * @extends {BaseAPI}
- */
-export class TransactionSummariesApi extends BaseAPI {
-    /**
-     * 
-     * @summary Returns a summary of all purchases within a container
-     * @param {TransactionSummariesApiGetSingleContainerSummaryRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @deprecated
-     * @throws {RequiredError}
-     * @memberof TransactionSummariesApi
-     */
-    public getSingleContainerSummary(requestParameters: TransactionSummariesApiGetSingleContainerSummaryRequest, options?: RawAxiosRequestConfig) {
-        return TransactionSummariesApiFp(this.configuration).getSingleContainerSummary(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
