@@ -17,6 +17,7 @@ export interface SessionOrgan {
   active?: boolean;
   deleted?: boolean;
   type?: string;
+  productSelfService?: boolean;
 }
 
 export interface DecodedSudososToken extends JwtPayload {
@@ -109,7 +110,12 @@ function normalizedRoles(roles: readonly string[] | undefined): string[] {
 
 function normalizedOrgans(organs: readonly SessionOrgan[] | undefined): string[] {
   return Array.isArray(organs)
-    ? organs.map((organ) => `${organ.id}:${organ.deleted === true}`).sort()
+    ? organs
+        .map(
+          (organ) =>
+            `${organ.id}:${organ.deleted === true}:${organ.productSelfService === true}`,
+        )
+        .sort()
     : [];
 }
 

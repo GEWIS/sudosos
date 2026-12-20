@@ -91,8 +91,8 @@ function userFromClaims(decoded: DecodedSudososToken): SessionUser | null {
 }
 
 function toSessionOrgan(organ: SessionOrgan): SessionOrgan {
-  const { id, firstName, lastName, nickname, active, deleted, type } = organ;
-  return { id, firstName, lastName, nickname, active, deleted, type };
+  const { id, firstName, lastName, nickname, active, deleted, type, productSelfService } = organ;
+  return { id, firstName, lastName, nickname, active, deleted, type, productSelfService };
 }
 
 function organsFromList(organs: readonly SessionOrgan[] | undefined): SessionOrgan[] {
