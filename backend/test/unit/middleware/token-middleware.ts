@@ -327,4 +327,39 @@ describe('TokenMiddleware', (): void => {
       }
     });
   });
+  describe('role ids', () => {
+    let app: Application;
+    let seen: RequestWithToken;
+    const currentRoles = new Map<number, string>([[7, 'Renamed role']]);
+
+    beforeAll(() => {
+      app = express();
+      app.use(new TokenMiddleware({
+        tokenHandler: ctx.handler,
+        refreshFactor: 0.5,
+        isUserDeleted: async () => false,
+        resolveRoleNames: async (ids) => ids.filter((id) => currentRoles.has(id)).map((id) => currentRoles.get(id)),
+      }).getMiddleware());
+      app.use((req: RequestWithToken, res: Response) => {
+        seen = req;
+        res.end('Success');
+      });
+    });
+
+    it('should replace the role names with the current names of the role ids', async () => {
+      // Role 7 was renamed; role 8 was deleted and a new role took its name.
+      const tokenString = await ctx.handler.signToken({
+        user: ctx.user, roles: ['Old name', 'Reused name'], roleIds: [7, 8],
+      }, '1');
+      const res = await request(app).get('/').set('Authorization', `Bearer ${tokenString}`);
+      expect(res.status).to.equal(200);
+      expect(seen.token.roles).to.deep.equal(['Renamed role']);
+    });
+    it('should keep the role names of a token without role ids', async () => {
+      const tokenString = await ctx.handler.signToken({ user: ctx.user, roles: ['Legacy role'] }, '1');
+      const res = await request(app).get('/').set('Authorization', `Bearer ${tokenString}`);
+      expect(res.status).to.equal(200);
+      expect(seen.token.roles).to.deep.equal(['Legacy role']);
+    });
+  });
 });
