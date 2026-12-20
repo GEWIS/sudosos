@@ -28,6 +28,9 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import { UserFactory, ORGAN_USER } from '../../helpers/user-factory';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { RbacSeeder } from '../../seed';
+import Role from '../../../src/entity/rbac/role';
+import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import User from '../../../src/entity/user/user';
 
 describe('RoleManager', (): void => {
   let ctx: {
@@ -189,6 +192,34 @@ describe('RoleManager', (): void => {
 
       const organs = await ctx.manager.getUserOrgans(member);
       expect(organs.map((o) => o.id)).to.deep.equal([activeOrgan.id]);
+    });
+  });
+  describe('#setRoleUsers', () => {
+    it('should replace the assignments of a custom role with only the difference, skipping deleted users', async () => {
+      const [kept, removed, added, deleted] = await (await UserFactory()).clone(4);
+      await User.update(deleted.id, { deleted: true });
+      const role = await Role.save({ name: 'LDAP synced role' });
+      await AssignedRole.save([{ roleId: role.id, userId: kept.id }, { roleId: role.id, userId: removed.id }]);
+      const keptBefore = await AssignedRole.findOne({ where: { roleId: role.id, userId: kept.id } });
+
+      await ctx.manager.setRoleUsers([kept, added, { ...deleted, deleted: true } as User], role.name);
+
+      const assignments = await AssignedRole.find({ where: { roleId: role.id } });
+      expect(assignments.map((a) => a.userId).sort()).to.deep.equal([kept.id, added.id].sort());
+      // The kept assignment was never deleted and re-inserted.
+      const keptAfter = assignments.find((a) => a.userId === kept.id);
+      expect(keptAfter.createdAt.getTime()).to.equal(keptBefore.createdAt.getTime());
+      await Role.remove(role);
+    });
+    it('should leave system default roles alone', async () => {
+      const [user] = await (await UserFactory()).clone(1);
+      const role = await Role.save({ name: 'LDAP system role', systemDefault: true });
+
+      const result = await ctx.manager.setRoleUsers([user], role.name);
+
+      expect(result).to.be.undefined;
+      expect(await AssignedRole.count({ where: { roleId: role.id } })).to.equal(0);
+      await Role.remove(role);
     });
   });
 });

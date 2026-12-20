@@ -34,6 +34,7 @@ import OrganMembership from '../entity/organ/organ-membership';
 import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
 import Config from '../config';
+import { AppDataSource } from '../database/database';
 
 /**
  * The role manager is responsible for the management of registered roles in the system,
@@ -163,30 +164,42 @@ export default class RoleManager {
   }
 
   /**
-   * Sets (overwrites) all the assigned users of a role.
+   * Sets (overwrites) all the assigned users of a custom role, as the LDAP role
+   * sync does. Only the difference is written, in one transaction, so a request
+   * during the sync never sees the role without its users. Deleted users are
+   * not assigned. System default roles are left alone: they are bound to user
+   * types and organs, not to assignments.
    * @param users - The users being set the role
    * @param roleName - The role to set
+   * @returns the assignments that were added, or undefined when the role was skipped.
    */
-  public async setRoleUsers(users: User[], roleName: string) {
+  public async setRoleUsers(users: User[], roleName: string): Promise<AssignedRole[] | undefined> {
     const role = await Role.findOne({ where: { name: roleName } });
     if (!role) {
       this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
       return undefined;
     }
-    this.logger.trace('rbac.set_role_users', { roleName, count: users.length });
-
-    // Typeorm doesnt like empty deletes.
-    const drop: AssignedRole[] = await AssignedRole.find({ where: { role: { id: role.id } } });
-    if (drop.length !== 0) {
-      // Drop all assigned users.
-      await AssignedRole.delete({ role: { id: role.id } });
+    if (role.systemDefault) {
+      this.logger.warn('rbac.set_role_users.system_default_role', { roleName });
+      return undefined;
     }
 
-    // Assign users the role
-    const promises = users.map((user) => (Object.assign(new AssignedRole(), {
-      user,
-      role,
-    })).save());
-    return Promise.all(promises);
+    const wanted = new Set(users.filter((u) => u && !u.deleted).map((u) => u.id));
+    this.logger.trace('rbac.set_role_users', { roleName, count: wanted.size });
+
+    return AppDataSource.manager.transaction(async (manager) => {
+      const current = await manager.find(AssignedRole, { where: { roleId: role.id } });
+      const currentIds = new Set(current.map((a) => a.userId));
+
+      const toRemove = current.filter((a) => !wanted.has(a.userId)).map((a) => a.userId);
+      const toAdd = Array.from(wanted).filter((id) => !currentIds.has(id));
+
+      if (toRemove.length > 0) {
+        await manager.delete(AssignedRole, { roleId: role.id, userId: In(toRemove) });
+      }
+      if (toAdd.length === 0) return [];
+      const added = toAdd.map((userId) => Object.assign(new AssignedRole(), { userId, roleId: role.id }));
+      return manager.save(AssignedRole, added);
+    });
   }
 }
