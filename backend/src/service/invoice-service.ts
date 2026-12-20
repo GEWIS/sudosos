@@ -547,7 +547,7 @@ export default class InvoiceService extends WithManager {
       stateFilter.invoiceStatus = {
         // Get the latest status
         id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
-        state: Raw((raw) => `${raw} = '${params.latestState}'`),
+        state: params.latestState,
       };
     }
 

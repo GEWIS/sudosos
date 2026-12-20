@@ -307,7 +307,8 @@ export default class PayoutRequestService {
       stateFilter.payoutRequestStatus = {
         // Get the latest status
         id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
-        state: Raw((raw) => `${raw} IN (${params.status.map((s) => `'${s}'`)})`),
+        // An empty list matches nothing; `IN ()` is not valid SQL.
+        state: params.status.length > 0 ? In(params.status) : Raw(() => '1 = 0'),
       };
     }
 
