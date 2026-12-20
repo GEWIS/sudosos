@@ -235,6 +235,46 @@ describe('Catalog tabs and detail components', () => {
     expect(onSearchChange).toHaveBeenCalledWith({ vat: undefined, page: 1 });
     expect(onSearchChange).toHaveBeenCalledWith({ pageSize: 50, page: 1 });
 
+    const onSelectProduct = vi.fn();
+    await renderInRouter(
+      <ProductsTabContent
+        categories={CATEGORIES}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        onSelectProduct={onSelectProduct}
+        organs={ORGANS}
+        products={[
+          PRODUCT,
+          { ...PRODUCT, id: 99, name: '   ', image: undefined, alcoholPercentage: 0, featured: false, preferred: false, priceList: false },
+        ]}
+        search={parseCatalogSearch({})}
+        showCategoryFilter={false}
+        showOwnerFilter
+        state="loaded"
+        totalCount={2}
+        vatGroups={VAT_GROUPS}
+      />,
+    );
+    const productLink = host.querySelector<HTMLAnchorElement>('tbody a')!;
+    await act(async () => {
+      productLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+      productLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+      productLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+      productLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }));
+      productLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 }));
+    });
+    expect(onSelectProduct).not.toHaveBeenCalled();
+    await act(async () => {
+      productLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    });
+    expect(onSelectProduct).toHaveBeenCalledWith(PRODUCT.id);
+    const productRow = host.querySelector<HTMLTableRowElement>('tbody tr')!;
+    await act(async () => {
+      productRow.click();
+    });
+    expect(onSelectProduct).toHaveBeenCalledTimes(2);
+
     await renderInRouter(
       <ProductsTabContent
         categories={CATEGORIES}
@@ -251,6 +291,9 @@ describe('Catalog tabs and detail components', () => {
         vatGroups={VAT_GROUPS}
       />,
     );
+    await act(async () => {
+      host.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    });
     await pickOption('Owner', 1);
     await pickOption('Category', 1);
     await pickOption('VAT group', 1);
@@ -258,6 +301,24 @@ describe('Catalog tabs and detail components', () => {
     expect(onSearchChange).toHaveBeenCalledWith({ owner: 10, page: 1 });
     expect(onSearchChange).toHaveBeenCalledWith({ category: 1, page: 1 });
     expect(onSearchChange).toHaveBeenCalledWith({ vat: 1, page: 1 });
+
+    await renderInRouter(
+      <ProductsTabContent
+        categories={[]}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={[]}
+        products={[]}
+        search={parseCatalogSearch({ q: 'empty' })}
+        showCategoryFilter={false}
+        showOwnerFilter={false}
+        state="loading"
+        totalCount={0}
+        vatGroups={[]}
+      />,
+    );
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
 
     await renderInRouter(
       <ProductsTabContent
@@ -303,6 +364,40 @@ describe('Catalog tabs and detail components', () => {
     });
     expect(onRetry).toHaveBeenCalledTimes(1);
 
+    const onSelectContainer = vi.fn();
+    await renderInRouter(
+      <ContainersTabContent
+        containers={[CONTAINER_SUMMARY]}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        onSelectContainer={onSelectContainer}
+        organs={ORGANS}
+        search={parseCatalogSearch({ tab: 'containers', page: '2', pageSize: '20' })}
+        showOwnerFilter
+        state="loaded"
+        totalCount={45}
+      />,
+    );
+
+    const containerLink = host.querySelector<HTMLAnchorElement>('tbody a')!;
+    await act(async () => {
+      containerLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+      containerLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+      containerLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+      containerLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }));
+      containerLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 }));
+    });
+    expect(onSelectContainer).not.toHaveBeenCalled();
+    await act(async () => {
+      containerLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    });
+    expect(onSelectContainer).toHaveBeenCalledWith(CONTAINER_SUMMARY.id);
+    await act(async () => {
+      host.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    });
+    expect(onSelectContainer).toHaveBeenCalledTimes(2);
+
     await renderInRouter(
       <ContainersTabContent
         containers={[CONTAINER_SUMMARY]}
@@ -316,6 +411,9 @@ describe('Catalog tabs and detail components', () => {
         totalCount={45}
       />,
     );
+    await act(async () => {
+      host.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    });
 
     expect(host.textContent).toContain('Bar');
     expect(host.textContent).toContain('Private');
@@ -404,6 +502,21 @@ describe('Catalog tabs and detail components', () => {
         organs={ORGANS}
         search={parseCatalogSearch({ tab: 'containers', q: 'x' })}
         showOwnerFilter={false}
+        state="loading"
+        totalCount={0}
+      />,
+    );
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+
+    await renderInRouter(
+      <ContainersTabContent
+        containers={[]}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={ORGANS}
+        search={parseCatalogSearch({ tab: 'containers', q: 'x' })}
+        showOwnerFilter={false}
         state="loaded"
         totalCount={0}
       />,
@@ -443,6 +556,51 @@ describe('Catalog tabs and detail components', () => {
       editBtn?.click();
     });
     expect(onEdit).toHaveBeenCalledWith(CATEGORIES[1]);
+
+    await act(async () => {
+      host.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    });
+    expect(onEdit).toHaveBeenCalledTimes(2);
+
+    const clearCatBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Clear filters',
+    );
+    await act(async () => {
+      clearCatBtn?.click();
+    });
+    expect(onQueryChange).toHaveBeenCalledWith('');
+
+    await renderInRouter(
+      <CategoriesTabContent
+        canUpdate
+        categories={[]}
+        onEditCategory={onEdit}
+        onQueryChange={onQueryChange}
+        onRetry={onRetry}
+        query=""
+        state="loading"
+      />,
+    );
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+
+    await renderInRouter(
+      <CategoriesTabContent
+        canUpdate={false}
+        categories={[]}
+        onEditCategory={onEdit}
+        onQueryChange={onQueryChange}
+        onRetry={onRetry}
+        query="nope"
+        state="loaded"
+      />,
+    );
+    const emptyClearBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Clear filters' && !b.disabled,
+    );
+    await act(async () => {
+      emptyClearBtn?.click();
+    });
+    expect(onQueryChange).toHaveBeenCalledWith('');
 
     await renderInRouter(
       <CategoriesTabContent
@@ -780,7 +938,7 @@ describe('Catalog tabs and detail components', () => {
         canEdit
         canListProducts={false}
         canOpenUsers={false}
-        container={{ ...CONTAINER_DETAIL, revision: undefined, public: true }}
+        container={{ ...CONTAINER_DETAIL, public: true }}
         isDeleting
         isSaving
         lockedOrganName={null}
