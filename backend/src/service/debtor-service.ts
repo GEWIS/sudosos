@@ -289,7 +289,11 @@ export default class DebtorService extends WithManager {
       const notifications: { user: User, notificationOption: UserGotFinedOptions }[] = [];
 
       // Create and save the fine information
-      let fines: Fine[] = await Promise.all(balanceRecords.map(async (b) => {
+      const fines: Fine[] = (await Promise.all(balanceRecords.map(async (b): Promise<Fine | undefined> => {
+        const amount = calculateFine(b.amount);
+        // A balance above -5 euros yields no fine, so do not create a transfer, fine or notification for it.
+        if (amount.isZero()) return undefined;
+
         const previousFine = previousFineGroup?.fines.find((fine) => fine.userFineGroup.userId === b.id);
         const user = await manager.findOne(User, { where: { id: b.id }, relations: {
           currentFines: {
@@ -297,7 +301,6 @@ export default class DebtorService extends WithManager {
             fines: true,
           },
         } });
-        const amount = calculateFine(b.amount);
 
         let userFineGroup = user.currentFines;
         if (userFineGroup == undefined) {
@@ -307,10 +310,8 @@ export default class DebtorService extends WithManager {
             fines: [],
           });
           userFineGroup = await manager.save(UserFineGroup, userFineGroup);
-          if (amount.getAmount() > 0) {
-            user.currentFines = userFineGroup;
-            await manager.save(User, user);
-          }
+          user.currentFines = userFineGroup;
+          await manager.save(User, user);
         }
 
         const transfer = await (new TransferService(manager)).createTransfer({
@@ -330,12 +331,12 @@ export default class DebtorService extends WithManager {
         return Object.assign(new Fine(), {
           fineHandoutEvent,
           userFineGroup,
-          amount: calculateFine(b.amount),
+          amount,
           referenceBalance: DineroTransformer.Instance.from(b.amount.amount),
           previousFine,
           transfer,
         });
-      }));
+      }))).filter((f): f is Fine => f !== undefined);
       return { fines: await manager.save(fines), fineHandoutEvent, notifications: notifications };
     });
 
