@@ -51,6 +51,7 @@ import UserService, { asUserResponse } from '../service/user-service';
 import OrganMembership from '../entity/organ/organ-membership';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { parseUserToResponse } from '../helpers/revision-to-response';
+import { getRequestBody } from '../helpers/request-body';
 
 /**
  * Controller for managing all routes related to the `point of sale` entity.
@@ -550,7 +551,7 @@ export default class PointOfSaleController extends BaseController {
    * @return whether POS is connected to user token
    */
   static postRelation(req: RequestWithToken): string {
-    const request = req.body as CreatePointOfSaleRequest;
+    const request = getRequestBody<CreatePointOfSaleRequest>(req);
     if (request.ownerId && request.ownerId === req.token.user.id) return 'own';
     if (request.ownerId && userTokenInOrgan(req, request.ownerId)) return 'organ';
     return 'all';

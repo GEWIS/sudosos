@@ -42,6 +42,7 @@ import userTokenInOrgan from '../helpers/token-helper';
 import UserService from '../service/user-service';
 import InvoiceService from '../service/invoice-service';
 import POSTokenVerifier from '../helpers/pos-token-verifier';
+import { getRequestBody } from '../helpers/request-body';
 import { PdfError } from '../errors';
 import TransactionPdfService from '../service/pdf/transaction-pdf-service';
 import AuditService from '../service/audit-service';
@@ -599,7 +600,7 @@ export default class TransactionController extends BaseController {
    * @return whether transaction is connected to user token
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
-    const request = req.body as TransactionRequest;
+    const request = getRequestBody<TransactionRequest>(req);
     if (request.createdBy !== req.token.user.id) {
       if (await UserService.areInSameOrgan(request.createdBy, req.token.user.id)) {
         return 'organ';

@@ -35,6 +35,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
+import { getRequestBody } from '../helpers/request-body';
 import PaymentRequestService, {
   IllegalPaymentRequestTransitionError,
   InvalidPaymentRequestBeneficiaryError,
@@ -158,8 +159,8 @@ export default class PaymentRequestController extends BaseController {
    * Relation for creating a payment request, based on the beneficiary in the body.
    */
   public static postRelation(req: RequestWithToken): string {
-    const body = req.body as Partial<CreatePaymentRequestRequest> | undefined;
-    return body?.forId === req.token.user.id ? 'own' : 'all';
+    const body = getRequestBody<CreatePaymentRequestRequest>(req);
+    return body.forId === req.token.user.id ? 'own' : 'all';
   }
 
   /**
