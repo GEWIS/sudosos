@@ -876,13 +876,13 @@ export interface BaseContainerResponse {
      * @type {boolean}
      * @memberof BaseContainerResponse
      */
-    'public'?: boolean;
+    'public': boolean;
     /**
      * The container revision.
      * @type {number}
      * @memberof BaseContainerResponse
      */
-    'revision'?: number;
+    'revision': number;
 }
 /**
  * 
@@ -1810,13 +1810,13 @@ export interface ContainerResponse {
      * @type {boolean}
      * @memberof ContainerResponse
      */
-    'public'?: boolean;
+    'public': boolean;
     /**
      * The container revision.
      * @type {number}
      * @memberof ContainerResponse
      */
-    'revision'?: number;
+    'revision': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1970,13 +1970,13 @@ export interface ContainerWithProductsResponse {
      * @type {boolean}
      * @memberof ContainerWithProductsResponse
      */
-    'public'?: boolean;
+    'public': boolean;
     /**
      * The container revision.
      * @type {number}
      * @memberof ContainerWithProductsResponse
      */
-    'revision'?: number;
+    'revision': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1997,7 +1997,7 @@ export interface ContainerWithProductsResponse {
  */
 export interface CreateContainerRequest {
     /**
-     * Name of the container
+     * Name of the container, trimmed, at most 64 characters
      * @type {string}
      * @memberof CreateContainerRequest
      */
@@ -2225,7 +2225,7 @@ export interface CreatePointOfSaleRequest {
  */
 export interface CreateProductRequest {
     /**
-     * Name of the product
+     * Name of the product, trimmed, at most 64 characters
      * @type {string}
      * @memberof CreateProductRequest
      */
@@ -2249,7 +2249,7 @@ export interface CreateProductRequest {
      */
     'category': number;
     /**
-     * Alcohol percentage of the product in 2 decimals
+     * Alcohol percentage of the product in 2 decimals, between 0 and 100
      * @type {number}
      * @memberof CreateProductRequest
      */
@@ -5058,11 +5058,11 @@ export interface ProductResponse {
      */
     'priceExclVat': DineroObjectResponse;
     /**
-     * The URL to the picture representing this product.
+     * The file name of the picture representing this product, or null if it has none
      * @type {string}
      * @memberof ProductResponse
      */
-    'image'?: string;
+    'image'?: string | null;
     /**
      * The percentage of alcohol in this product.
      * @type {number}
@@ -7150,7 +7150,7 @@ export interface TransferTerminalPaymentResponse {
  */
 export interface UpdateContainerRequest {
     /**
-     * Name of the container
+     * Name of the container, trimmed, at most 64 characters
      * @type {string}
      * @memberof UpdateContainerRequest
      */
@@ -7436,7 +7436,7 @@ export interface UpdatePointOfSaleRequest {
  */
 export interface UpdateProductRequest {
     /**
-     * Name of the product
+     * Name of the product, trimmed, at most 64 characters
      * @type {string}
      * @memberof UpdateProductRequest
      */
@@ -7460,25 +7460,25 @@ export interface UpdateProductRequest {
      */
     'category': number;
     /**
-     * Alcohol percentage of the product in 2 decimals
+     * Alcohol percentage of the product in 2 decimals, between 0 and 100
      * @type {number}
      * @memberof UpdateProductRequest
      */
     'alcoholPercentage': number;
     /**
-     * If product is featured
+     * If product is featured. Omit to keep the current value.
      * @type {boolean}
      * @memberof UpdateProductRequest
      */
     'featured'?: boolean;
     /**
-     * If product is required
+     * If product is preferred. Omit to keep the current value.
      * @type {boolean}
      * @memberof UpdateProductRequest
      */
     'preferred'?: boolean;
     /**
-     * If product should be shown on narrowcasting screens
+     * If product should be shown on narrowcasting screens. Omit to keep the current value.
      * @type {boolean}
      * @memberof UpdateProductRequest
      */
@@ -12649,7 +12649,7 @@ export const ContainersApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deleteContainer(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deleteContainer(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deleteContainer(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ContainersApi.deleteContainer']?.[index]?.url;
@@ -12755,7 +12755,7 @@ export const ContainersApiFactory = function (configuration?: Configuration, bas
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteContainer(requestParameters: ContainersApiDeleteContainerRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deleteContainer(requestParameters: ContainersApiDeleteContainerRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deleteContainer(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -19716,7 +19716,7 @@ export const ProductsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deleteProduct(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deleteProduct(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deleteProduct(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ProductsApi.deleteProduct']?.[index]?.url;
@@ -19830,7 +19830,7 @@ export const ProductsApiFactory = function (configuration?: Configuration, baseP
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteProduct(requestParameters: ProductsApiDeleteProductRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deleteProduct(requestParameters: ProductsApiDeleteProductRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deleteProduct(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -30507,13 +30507,14 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
          * @param {number} [vatGroupId] ID of the VAT group
          * @param {string} [name] Name of the VAT group
          * @param {number} [percentage] VAT percentage
-         * @param {boolean} [deleted] Whether the VAT groups should be hidden if zero
-         * @param {number} [take] How many transactions the endpoint should return
-         * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {boolean} [deleted] Filter on whether the VAT group is soft-deleted
+         * @param {boolean} [hidden] Filter on whether the VAT group is hidden
+         * @param {number} [take] How many VAT groups the endpoint should return
+         * @param {number} [skip] How many VAT groups should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllVatGroups: async (vatGroupId?: number, name?: string, percentage?: number, deleted?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllVatGroups: async (vatGroupId?: number, name?: string, percentage?: number, deleted?: boolean, hidden?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/vatgroups`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -30544,6 +30545,10 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
 
             if (deleted !== undefined) {
                 localVarQueryParameter['deleted'] = deleted;
+            }
+
+            if (hidden !== undefined) {
+                localVarQueryParameter['hidden'] = hidden;
             }
 
             if (take !== undefined) {
@@ -30724,14 +30729,15 @@ export const VatGroupsApiFp = function(configuration?: Configuration) {
          * @param {number} [vatGroupId] ID of the VAT group
          * @param {string} [name] Name of the VAT group
          * @param {number} [percentage] VAT percentage
-         * @param {boolean} [deleted] Whether the VAT groups should be hidden if zero
-         * @param {number} [take] How many transactions the endpoint should return
-         * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {boolean} [deleted] Filter on whether the VAT group is soft-deleted
+         * @param {boolean} [hidden] Filter on whether the VAT group is hidden
+         * @param {number} [take] How many VAT groups the endpoint should return
+         * @param {number} [skip] How many VAT groups should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllVatGroups(vatGroupId?: number, name?: string, percentage?: number, deleted?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedVatGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllVatGroups(vatGroupId, name, percentage, deleted, take, skip, options);
+        async getAllVatGroups(vatGroupId?: number, name?: string, percentage?: number, deleted?: boolean, hidden?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedVatGroupResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllVatGroups(vatGroupId, name, percentage, deleted, hidden, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['VatGroupsApi.getAllVatGroups']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -30805,7 +30811,7 @@ export const VatGroupsApiFactory = function (configuration?: Configuration, base
          * @throws {RequiredError}
          */
         getAllVatGroups(requestParameters: VatGroupsApiGetAllVatGroupsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedVatGroupResponse> {
-            return localVarFp.getAllVatGroups(requestParameters.vatGroupId, requestParameters.name, requestParameters.percentage, requestParameters.deleted, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllVatGroups(requestParameters.vatGroupId, requestParameters.name, requestParameters.percentage, requestParameters.deleted, requestParameters.hidden, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -30882,21 +30888,28 @@ export interface VatGroupsApiGetAllVatGroupsRequest {
     readonly percentage?: number
 
     /**
-     * Whether the VAT groups should be hidden if zero
+     * Filter on whether the VAT group is soft-deleted
      * @type {boolean}
      * @memberof VatGroupsApiGetAllVatGroups
      */
     readonly deleted?: boolean
 
     /**
-     * How many transactions the endpoint should return
+     * Filter on whether the VAT group is hidden
+     * @type {boolean}
+     * @memberof VatGroupsApiGetAllVatGroups
+     */
+    readonly hidden?: boolean
+
+    /**
+     * How many VAT groups the endpoint should return
      * @type {number}
      * @memberof VatGroupsApiGetAllVatGroups
      */
     readonly take?: number
 
     /**
-     * How many transactions should be skipped (for pagination)
+     * How many VAT groups should be skipped (for pagination)
      * @type {number}
      * @memberof VatGroupsApiGetAllVatGroups
      */
@@ -30987,7 +31000,7 @@ export class VatGroupsApi extends BaseAPI {
      * @memberof VatGroupsApi
      */
     public getAllVatGroups(requestParameters: VatGroupsApiGetAllVatGroupsRequest = {}, options?: RawAxiosRequestConfig) {
-        return VatGroupsApiFp(this.configuration).getAllVatGroups(requestParameters.vatGroupId, requestParameters.name, requestParameters.percentage, requestParameters.deleted, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return VatGroupsApiFp(this.configuration).getAllVatGroups(requestParameters.vatGroupId, requestParameters.name, requestParameters.percentage, requestParameters.deleted, requestParameters.hidden, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
