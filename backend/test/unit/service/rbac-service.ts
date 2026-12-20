@@ -506,7 +506,7 @@ describe('RBACService', () => {
           roleManager,
           [actorRole.name],
         )).to.eventually.be.rejectedWith(RbacError, /Cannot add permissions you do not have/)
-          .and.include({ code: 'ROLE_ESCALATION', status: 403 });
+          .and.include({ code: 'ROLE_ESCALATION' });
 
         expect(await Permission.count({ where: { roleId: targetRole.id } })).to.equal(0);
 
@@ -666,7 +666,7 @@ describe('RBACService', () => {
       try {
         await expect(RBACService.unassignRoleFromUser(activeManager.id, role.id, actor))
           .to.eventually.be.rejectedWith(RbacError, /Role:update/)
-          .and.include({ code: 'ROLE_MANAGEMENT_LOCKOUT', status: 409 });
+          .and.include({ code: 'ROLE_MANAGEMENT_LOCKOUT' });
         expect(await AssignedRole.findOne({ where: { userId: activeManager.id, roleId: role.id } })).to.not.be.null;
       } finally {
         await Role.remove(role);
@@ -730,19 +730,19 @@ describe('RBACService', () => {
           { entity: 'Bier', action: 'drink', relation: 'all', attributes: ['*'] },
         ], actor, allowAllRoleManager, ['Admin']))
           .to.eventually.be.rejectedWith(RbacError, /Bier\/drink\/all/)
-          .and.include({ code: 'UNKNOWN_PERMISSION', status: 400 });
+          .and.include({ code: 'UNKNOWN_PERMISSION' });
 
         await expect(RBACService.addPermissions(role.id, [
           { entity: 'Invoice', action: 'get', relation: 'everyone', attributes: ['*'] },
         ], actor, allowAllRoleManager, ['Admin']))
           .to.eventually.be.rejectedWith(RbacError, /Invoice\/get\/everyone/)
-          .and.include({ code: 'UNKNOWN_PERMISSION', status: 400 });
+          .and.include({ code: 'UNKNOWN_PERMISSION' });
 
         await expect(RBACService.addPermissions(role.id, [
           { entity: 'Invoice', action: 'get', relation: 'all', attributes: ['Vaasje'] },
         ], actor, allowAllRoleManager, ['Admin']))
           .to.eventually.be.rejectedWith(RbacError, /Vaasje/)
-          .and.include({ code: 'UNKNOWN_PERMISSION', status: 400 });
+          .and.include({ code: 'UNKNOWN_PERMISSION' });
 
         expect(await Permission.count({ where: { roleId: role.id } })).to.equal(0);
       } finally {

@@ -55,14 +55,13 @@ const rbacErrorCodeSet = new Set<string>(RBAC_ERROR_CODES);
 const rbacAssignmentErrorCodeSet = new Set<string>(RBAC_ASSIGNMENT_ERROR_CODES);
 
 /**
- * A rejected RBAC write. Carries the machine-readable code and HTTP status the
- * controller answers with.
+ * A rejected RBAC write. Carries the machine-readable code the controller
+ * answers with.
  */
 export class RbacError<Code extends string = RbacErrorCode | RbacAssignmentErrorCode> extends Error {
   public constructor(
     public readonly code: Code,
     message: string,
-    public readonly status: 400 | 403 | 404 | 409,
   ) {
     super(message);
     this.name = 'RbacError';

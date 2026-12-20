@@ -26,7 +26,7 @@
  */
 
 import { Response } from 'express';
-import type { RbacErrorCode } from '../../errors';
+import type { RbacAssignmentErrorCode, RbacErrorCode } from '../../errors';
 
 /**
  * @typedef {object} ErrorResponse
@@ -498,4 +498,27 @@ export function sendError<T extends ErrorResponse = ErrorResponse>(
   message: string,
 ): void {
   res.status(status).json({ code, message } satisfies ErrorResponse<T['code']>);
+}
+
+const RBAC_ERROR_STATUS: Record<RbacErrorCode | RbacAssignmentErrorCode, 400 | 403 | 404 | 409> = {
+  ROLE_NOT_FOUND: 404,
+  PERMISSION_NOT_FOUND: 404,
+  USER_NOT_FOUND: 404,
+  SYSTEM_DEFAULT_ROLE: 400,
+  DUPLICATE_PERMISSIONS: 400,
+  INVALID_ROLE_NAME: 400,
+  DUPLICATE_ROLE_NAME: 400,
+  RESERVED_ROLE_NAME: 400,
+  INVALID_PERMISSION: 400,
+  UNKNOWN_PERMISSION: 400,
+  ROLE_ESCALATION: 403,
+  ROLE_MANAGEMENT_LOCKOUT: 409,
+};
+
+/**
+ * The HTTP status an RBAC error code is answered with.
+ * @param code - the RBAC error code.
+ */
+export function rbacErrorStatus(code: RbacErrorCode | RbacAssignmentErrorCode): 400 | 403 | 404 | 409 {
+  return RBAC_ERROR_STATUS[code];
 }
