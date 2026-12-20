@@ -133,6 +133,12 @@ export default class Mailer {
     }
   }
 
+  async close(): Promise<void> {
+    if (this.mailQueue) {
+      await this.mailQueue.close();
+    }
+  }
+
   /**
    * TEST-ONLY FUNCTION to reset the singleton.
    * This is required in all test suites that use this object
