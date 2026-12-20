@@ -42,9 +42,11 @@ export default class TransferSubscriber implements EntitySubscriberInterface {
     const user = await event.manager.findOne(User, { where: { id: event.entity.toId }, relations: {
       currentFines: true,
     } });
-    if (user.currentFines == null) return;
+    if (user?.currentFines == null) return;
 
     const balance = await new BalanceService(event.manager).getBalance(user.id);
+    // Users excluded from balance reporting (e.g. point of sale users) have no balance.
+    if (!balance?.amount) return;
 
     // If the new transfer is not included in the balance calculation, add it manually
     let currentBalance = balance.amount.amount;

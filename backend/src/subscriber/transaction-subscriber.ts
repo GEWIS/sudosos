@@ -55,14 +55,11 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
       || (entity.subTransactions.length > 0 && entity.subTransactions[0].subTransactionRows.length > 0 && entity.subTransactions[0].subTransactionRows[0].product == null)) {
       entity = await event.manager.findOne(Transaction, {
         where: { id: entity.id },
-        relations: {
-          subTransactions: {
-            subTransactionRows: {
-              product: true,
-            },
-          },
-        },
+        relations: TransactionService.getRelations(),
+        // Revisions referenced by the transaction may have been soft-deleted since.
+        withDeleted: true,
       });
+      if (!entity) return;
     }
 
     const user = await event.manager.findOne(User, { where: { id: entity.from.id } });
@@ -113,7 +110,7 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
       new Date(entity.createdAt.getTime() - 1),
     );
 
-    if (balanceBefore.amount.amount < 0) return;
+    if (balanceBefore?.amount == null || balanceBefore.amount.amount < 0) return;
     // User was not in debt before this new transaction
 
     if (!NotifyDebtUserTypes.includes(user.type)) return;
