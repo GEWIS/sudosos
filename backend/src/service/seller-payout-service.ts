@@ -160,6 +160,7 @@ export default class SellerPayoutService extends WithManager {
     const { transfer } = payout;
     transfer.amountInclVat = amount;
     await this.manager.save(transfer);
+    await TransferService.invalidateBalanceCaches(transfer, this.manager);
     // The stored PDF is frozen, so mark it stale to re-render it from the reconciled data on the next request.
     if (payout.pdfId) await this.manager.update(SellerPayoutPdf, { id: payout.pdfId }, { hash: '' });
 
@@ -179,6 +180,7 @@ export default class SellerPayoutService extends WithManager {
 
     await this.manager.remove(payout);
     await this.manager.remove(payout.transfer);
+    await TransferService.invalidateBalanceCaches(payout.transfer, this.manager);
   }
 
   /**
@@ -193,7 +195,7 @@ export default class SellerPayoutService extends WithManager {
 
     const relations: FindOptionsRelations<SellerPayout> = {
       requestedBy: true,
-      transfer: params.returnTransfer,
+      transfer: params.returnTransfer ? { from: true, to: true } : false,
     };
 
     const whereOptions: FindOptionsWhere<SellerPayout> = QueryFilter.createFilterWhereClause(filterMapping, params);

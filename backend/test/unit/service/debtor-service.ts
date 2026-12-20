@@ -354,6 +354,9 @@ describe('DebtorService', (): void => {
       expect(dbBalance.fine).to.not.be.undefined;
       expect(dbBalance.fineSince).to.not.be.undefined;
 
+      // Warm the balance cache, as the nightly cron does, so deleting the fine must clear it.
+      await new BalanceService().updateBalances({ ids: [userFineGroup.userId] });
+
       await deleteFine(fine.id);
 
       const dbFine = await Fine.findOne({ where: { id: fine.id } });

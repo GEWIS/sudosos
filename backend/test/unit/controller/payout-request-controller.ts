@@ -109,6 +109,9 @@ describe('PayoutRequestController', () => {
     app.use('/payoutrequests', controller.getRouter());
 
 
+    // The seeded user is in debt, and a payout must be of a positive amount.
+    const { amount: seededBalance } = await new BalanceService().getBalance(users[0].id);
+    await generateBalance(1000 - Math.min(0, seededBalance.amount), users[0].id);
     const validPayoutRequestRequest: PayoutRequestRequest = await getValidPayoutRequest(users[0].id);
 
     ctx = {
@@ -503,6 +506,17 @@ describe('PayoutRequestController', () => {
         stub.restore();
       }
       expect(await PayoutRequest.count()).to.equal(countBefore + 1);
+    });
+
+    it('should return 400 if the amount is not positive', async () => {
+      for (const amount of [0, -100]) {
+        const res = await request(ctx.app)
+          .post('/payoutrequests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validPayoutRequestRequest, amount: { ...ctx.validPayoutRequestRequest.amount, amount } });
+        expect(res.status, `amount ${amount}`).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_AMOUNT');
+      }
     });
 
     it('should return 400 if forId does not exist', async () => {

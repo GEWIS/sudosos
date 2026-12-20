@@ -211,8 +211,14 @@ export default class TransferService extends WithManager {
       amountInclVat: dinero(request.amount),
       from: fromUser,
       to: toUser,
-      vat: request.vatId ? await this.manager.findOne(VatGroup, { where: { id: request.vatId } }) : undefined,
+      vat: request.vatId ? await this.getActiveVatGroup(request.vatId) : undefined,
     });
+  }
+
+  private async getActiveVatGroup(id: number): Promise<VatGroup> {
+    const vat = await this.manager.findOne(VatGroup, { where: { id, deleted: false } });
+    if (!vat) throw new Error(`VAT group ${id} does not exist or is deleted.`);
+    return vat;
   }
 
   /**
@@ -390,16 +396,26 @@ export default class TransferService extends WithManager {
     return transfer;
   }
 
+  /**
+   * Whether a transfer request may be created: a positive whole amount in the
+   * default currency, at least one side set, every side that is set an existing
+   * user who is not deleted, and any VAT group existing and not deleted.
+   * An unset side (no id, or 0) is the void.
+   */
   public async verifyTransferRequest(request: TransferRequest) : Promise<boolean> {
-    // the type of the request should be in TransferType enums
-    // if the type is custom a description is necessary
-    // a transfer is always at least from a valid user OR to a valid user
-    // a transfer may be from null to an user, or from an user to null
-    return (request.fromId || request.toId)
-        && ((await this.manager.findOne(User, { where: { id: request.fromId } }))
-        || (await this.manager.findOne(User, { where: { id: request.toId } })))
-        && request.amount.precision === dinero.defaultPrecision
-        && request.amount.currency === dinero.defaultCurrency;
+    if (!request.fromId && !request.toId) return false;
+    if (!request.amount || !Number.isInteger(request.amount.amount) || request.amount.amount <= 0
+      || request.amount.precision !== dinero.defaultPrecision
+      || request.amount.currency !== dinero.defaultCurrency) return false;
+
+    const isActiveUser = async (id?: number) => !id
+      || this.manager.exists(User, { where: { id, deleted: false } });
+    if (!(await isActiveUser(request.fromId)) || !(await isActiveUser(request.toId))) return false;
+
+    if (request.vatId && !(await this.manager.exists(VatGroup, { where: { id: request.vatId, deleted: false } }))) {
+      return false;
+    }
+    return true;
   }
 
   /**

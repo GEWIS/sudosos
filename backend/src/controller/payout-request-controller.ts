@@ -198,12 +198,17 @@ export default class PayoutRequestController extends BaseController {
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The created payout request.
    * @return {ValidationResponse} 400 - Validation error
-   * @return {PayoutRequestErrorResponse} 400 - Validation error or user does not exist
+   * @return {PayoutRequestErrorResponse} 400 - Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`, `INSUFFICIENT_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as PayoutRequestRequest;
     this.logger.trace('payout_request.create', { request: body });
+
+    if (!body.amount || !Number.isInteger(body.amount.amount) || body.amount.amount <= 0) {
+      sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_AMOUNT', 'Amount must be a positive number of cents.');
+      return;
+    }
 
     try {
       const user = await User.findOne({ where: { id: body.forId } });
