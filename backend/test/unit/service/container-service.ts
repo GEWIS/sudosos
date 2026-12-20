@@ -224,7 +224,7 @@ describe('ContainerService', async (): Promise<void> => {
     it('should return all points of sale involving a single user and its memberAuthenticator users', async () => {
       const usersOwningACont = [...new Set(ctx.containers.map((cont) => cont.owner))];
       const owner1 = usersOwningACont[0];
-      const owner2 = usersOwningACont[1];
+      const owner2 = usersOwningACont.find((u) => u.type === UserType.ORGAN && u.id !== owner1.id);
 
       // Sanity check
       const memberAuthenticators = await OrganMembership.find({

@@ -213,6 +213,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
     it('should return all points of sale involving a single user and its memberAuthenticator users', async () => {
       const usersOwningAPos = [...new Set(ctx.pointsOfSale.map((pos) => pos.owner))];
       const owner = usersOwningAPos[0];
+      const organ = usersOwningAPos.find((u) => u.type === UserType.ORGAN && u.id !== owner.id);
 
       // Sanity check
       const memberAuthenticators = await OrganMembership.find({
@@ -226,9 +227,9 @@ describe('PointOfSaleService', async (): Promise<void> => {
         expect(rev.pointOfSale.owner.id).to.equal(owner.id);
       });
 
-      await new AuthenticationService().setMemberAuthenticator([owner], usersOwningAPos[1]);
+      await new AuthenticationService().setMemberAuthenticator([owner], organ);
 
-      const ownerIds = [owner, usersOwningAPos[1]].map((o) => o.id);
+      const ownerIds = [owner, organ].map((o) => o.id);
       [revisions] = await PointOfSaleService.getPointsOfSale({}, {}, owner);
       expect(revisions.length).to.be.greaterThan(originalLength);
       revisions.forEach((rev) => {

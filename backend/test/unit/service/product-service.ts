@@ -40,7 +40,7 @@ import CreateProductParams, { UpdateProductParams } from '../../../src/controlle
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import ProductImage from '../../../src/entity/file/product-image';
-import User from '../../../src/entity/user/user';
+import User, { UserType } from '../../../src/entity/user/user';
 import { CreateContainerParams } from '../../../src/controller/request/container-request';
 import ContainerService from '../../../src/service/container-service';
 import { CreatePointOfSaleParams } from '../../../src/controller/request/point-of-sale-request';
@@ -468,6 +468,7 @@ describe('ProductService', async (): Promise<void> => {
     it('should return all products involving a single user and its memberAuthenticator users', async () => {
       const usersOwningAProd = [...new Set(ctx.products.map((prod) => prod.owner))];
       const owner = usersOwningAProd[0];
+      const organ = usersOwningAProd.find((u) => u.type === UserType.ORGAN && u.id !== owner.id);
 
       // Sanity check
       const memberAuthenticators = await OrganMembership.find({
@@ -482,9 +483,9 @@ describe('ProductService', async (): Promise<void> => {
         expect(prod.owner.id).to.equal(owner.id);
       });
 
-      await new AuthenticationService().setMemberAuthenticator([owner], usersOwningAProd[1]);
+      await new AuthenticationService().setMemberAuthenticator([owner], organ);
 
-      const ownerIds = [owner, usersOwningAProd[1]].map((o) => o.id);
+      const ownerIds = [owner, organ].map((o) => o.id);
       [revisions] = await ProductService.getProducts({}, {}, owner);
       records = revisions.map((r) => ProductService.revisionToResponse(r));
       expect(records.length).to.be.greaterThan(originalLength);
