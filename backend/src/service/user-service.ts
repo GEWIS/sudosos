@@ -27,7 +27,7 @@
 import { RequestWithToken } from '../middleware/token-middleware';
 import { asBoolean, asDate, asNumber, asUserType } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
-import { UserResponse } from '../controller/response/user-response';
+import { AuthenticatorStatusResponse, UserResponse } from '../controller/response/user-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User, { LocalUserTypes, TermsOfServiceStatus, TOSRequired, UserType } from '../entity/user/user';
 import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance';
@@ -63,6 +63,10 @@ import {
 import PointOfSaleService from './point-of-sale-service';
 import { UserTypeUpdatedOptions, UserTypeUpdatedWithResetOptions } from '../notifications/notification-options';
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
+import PinAuthenticator from '../entity/authenticator/pin-authenticator';
+import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
+import KeyAuthenticator from '../entity/authenticator/key-authenticator';
+import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import { AppDataSource } from '../database/database';
 import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
@@ -478,6 +482,22 @@ export default class UserService {
       });
     }
     return Promise.resolve(this.getSingleUser(user.id));
+  }
+
+  /**
+   * Which authentication methods are configured for a user. Only says whether each
+   * method exists, never its secret.
+   * @param userId - The ID of the user.
+   */
+  public static async getAuthenticatorStatus(userId: number): Promise<AuthenticatorStatusResponse> {
+    const [pin, nfc, local, key, ldap] = await Promise.all([
+      PinAuthenticator.exists({ where: { userId } }),
+      NfcAuthenticator.exists({ where: { userId } }),
+      LocalAuthenticator.exists({ where: { userId } }),
+      KeyAuthenticator.exists({ where: { userId } }),
+      LDAPAuthenticator.exists({ where: { userId } }),
+    ]);
+    return { pin, nfc, local, key, ldap };
   }
 
   /**
