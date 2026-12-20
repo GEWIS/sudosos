@@ -165,17 +165,26 @@ describe('LdapSyncService', () => {
 
   describe('ldap functions', () => {
     let ldapSyncService: LdapSyncService;
-
-    beforeAll(async () => {
-      ldapSyncService = new LdapSyncService(ctx.roleManager);
-    });
-
-    afterAll(async () => {
-      await ldapSyncService.post();
-    });
+    let searchStub: sinon.SinonStub;
+    let unbindStub: sinon.SinonStub;
 
     beforeEach(() => {
-      stubs.push(sinon.stub(Client.prototype, 'bind').resolves(null));
+      searchStub = sinon.stub();
+      unbindStub = sinon.stub().resolves();
+      const fakeClient = {
+        search: searchStub,
+        unbind: unbindStub,
+      } as unknown as Client;
+      ldapSyncService = new LdapSyncService(
+        ctx.roleManager,
+        undefined,
+        undefined,
+        async () => fakeClient,
+      );
+    });
+
+    afterEach(async () => {
+      await ldapSyncService.post();
     });
     
 
@@ -195,8 +204,7 @@ describe('LdapSyncService', () => {
           async (member: User) => {
             const UUID = Buffer.from('4321', 'hex');
             expect(await ldapSyncService.guard(member)).to.be.false;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, member);
@@ -211,8 +219,7 @@ describe('LdapSyncService', () => {
             const UUID = Buffer.from('4444', 'hex');
             await addLDAPAuthenticator(UUID, member);
 
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [{ member }] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [{ member }] }, []);
             await ldapSyncService.pre();
 
             expect(await ldapSyncService.sync(member)).to.be.true;
@@ -236,12 +243,11 @@ describe('LdapSyncService', () => {
             });
 
             const displayName = `${organ.firstName} Updated`;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, {
+            stubGUIDSearch(searchStub, UUID, {
               searchReferences: [], searchEntries: [{
                 displayName,
               }],
-            }, stubs);
+            }, []);
 
             await ldapSyncService.pre();
             expect(await ldapSyncService.sync(organ)).to.be.true;
@@ -277,12 +283,11 @@ describe('LdapSyncService', () => {
             };
 
             const displayName = `${organ.firstName} Updated`;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, {
+            stubGUIDSearch(searchStub, UUID, {
               searchReferences: [], searchEntries: [{
                 displayName,
               }],
-            }, stubs);
+            }, []);
 
             await ldapSyncService.pre();
             expect(await ldapSyncService.sync(organ, true)).to.be.true;
@@ -314,12 +319,11 @@ describe('LdapSyncService', () => {
             });
 
             const displayName = `${organ.firstName} Updated`;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, {
+            stubGUIDSearch(searchStub, UUID, {
               searchReferences: [], searchEntries: [{
                 displayName,
               }],
-            }, stubs);
+            }, []);
 
             await ldapSyncService.pre();
             expect(await ldapSyncService.sync(organ)).to.be.true;
@@ -345,8 +349,7 @@ describe('LdapSyncService', () => {
           async (member: User) => {
             const UUID = Buffer.from((member.id.toString().length % 2 ? '0' : '') + member.id.toString(), 'hex');
             expect(await ldapSyncService.guard(member)).to.be.false;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, member);
@@ -364,8 +367,7 @@ describe('LdapSyncService', () => {
           async (organ: User) => {
             const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
             expect(await ldapSyncService.guard(organ)).to.be.false;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, organ);
@@ -508,8 +510,7 @@ describe('LdapSyncService', () => {
           async (member: User) => {
             const UUID = Buffer.from((member.id.toString().length % 2 ? '0' : '') + member.id.toString(), 'hex');
             expect(await ldapSyncService.guard(member)).to.be.false;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, member);
@@ -528,8 +529,7 @@ describe('LdapSyncService', () => {
           async (organ: User) => {
             const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
             expect(await ldapSyncService.guard(organ)).to.be.false;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, organ);
@@ -551,6 +551,35 @@ describe('LdapSyncService', () => {
             expect(dbUser.active).to.eq(originalActive);
           },
         );
+      });
+    });
+
+    describe('pre and post functions', () => {
+      it('should throw in pre when createClient returns undefined', async () => {
+        const failingSyncService = new LdapSyncService(
+          ctx.roleManager,
+          undefined,
+          undefined,
+          async () => undefined,
+        );
+        try {
+          await failingSyncService.pre();
+          expect.fail('Expected pre() to throw');
+        } catch (error) {
+          expect(error.message).to.include('Failed to establish LDAP connection');
+        }
+      });
+
+      it('should unbind in post and safely no-op when called without an active client', async () => {
+        await ldapSyncService.post();
+        expect(unbindStub.called).to.be.false;
+
+        await ldapSyncService.pre();
+        await ldapSyncService.post();
+        expect(unbindStub.calledOnce).to.be.true;
+
+        await ldapSyncService.post();
+        expect(unbindStub.calledOnce).to.be.true;
       });
     });
 
