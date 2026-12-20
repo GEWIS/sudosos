@@ -27,6 +27,7 @@
 import { EntityManager, FindOptionsRelations } from 'typeorm';
 import { CreateTerminalPaymentRequest, ProcessTerminalPaymentRequest } from '../controller/request/terminal-payment-request';
 import WithManager, { runInTransaction } from '../database/with-manager';
+import { withSqliteTransactionLock } from '../helpers/database';
 import TmpTransaction from '../entity/transactions/terminal/tmp-transaction';
 import TransactionService, { TransactionContext } from './transaction-service';
 import StripeService from './stripe-service';
@@ -251,28 +252,40 @@ export default class TerminalPaymentService extends WithManager {
    * @returns The cancelled TerminalPayment.
    */
   public async cancelTerminalPayment(id: number, sendStripeCancellation = true): Promise<TerminalPayment> {
-    const tp = await this.getTerminalPayment(id);
-    if (!tp) throw new Error(`TerminalPayment with ID "${id}" not found`);
+    const initial = await this.getTerminalPayment(id);
+    if (!initial) throw new Error(`TerminalPayment with ID "${id}" not found`);
 
-    if (!tp.isOpen()) {
-      throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
+    if (!initial.isOpen()) {
+      throw new Error(`TerminalPayment has state "${initial.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
     }
 
     if (sendStripeCancellation) {
-      if (tp.processedByTerminal) {
-        await this.stripeService.cancelTerminalAction(tp.processedByTerminal);
+      if (initial.processedByTerminal) {
+        await this.stripeService.cancelTerminalAction(initial.processedByTerminal);
       }
-      tp.stripePaymentIntent = await this.stripeService.cancelPaymentIntent(tp.stripePaymentIntent);
+      await this.stripeService.cancelPaymentIntent(initial.stripePaymentIntent);
     }
 
-    const transaction = tp.temporaryTransaction;
-    await runInTransaction(this.manager, async (manager) => {
+    const detach = async (manager: EntityManager): Promise<TerminalPayment> => {
+      // Serialise with the success webhook, which holds the same lock while it settles the payment.
+      await new StripeService(manager).lockPaymentIntent({ terminalPaymentId: id });
+      const tp = await new TerminalPaymentService(manager).getTerminalPayment(id);
+      if (!tp) throw new Error(`TerminalPayment with ID "${id}" not found`);
+      if (!tp.isOpen()) {
+        throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
+      }
+      const transaction = tp.temporaryTransaction;
       tp.temporaryTransaction = null;
       await manager.save(tp);
       await manager.getRepository(TmpTransaction).remove(transaction);
-    });
+      return tp;
+    };
 
-    return tp;
+    // Callers already inside a transaction (e.g. StripeWebhookService) already hold the SQLite transaction lock.
+    if (this.manager.queryRunner?.isTransactionActive) {
+      return detach(this.manager);
+    }
+    return withSqliteTransactionLock(() => runInTransaction(this.manager, detach));
   }
 
   /**
@@ -324,7 +337,9 @@ export default class TerminalPaymentService extends WithManager {
     // Transform the temporary transaction into an actual transaction
     const transactionService = new TransactionService(this.manager);
     const transactionReq = transactionService.asTransactionRequest(temporaryTransaction);
-    const { valid, context } = await transactionService.verifyTransaction(transactionReq);
+    // The card is already charged, so only check that the stored purchase is well-formed: users
+    // going inactive or POS access changing after the payment started must not block it.
+    const { valid, context } = await transactionService.verifyTransaction(transactionReq, true);
     if (!valid) throw new Error('Stored transaction is invalid');
     if (!context) throw new Error('No context given');
     tp.finalTransaction = await transactionService.createTransaction(transactionReq, context);

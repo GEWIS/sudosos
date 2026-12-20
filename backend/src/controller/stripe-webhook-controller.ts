@@ -106,7 +106,7 @@ export default class StripeWebhookController extends BaseController {
    * @tags stripe - Operations of the stripe controller
    * @return 204 - Success
    * @return {StripeWebhookErrorResponse} 400 - Event invalid error (`INVALID_WEBHOOK_SIGNATURE`, `PAYMENT_INTENT_NOT_FOUND`)
-   * @return {InternalServerErrorResponse} 500 - Deposit processing failed, retry delivery (`INTERNAL_SERVER_ERROR`)
+   * @return {InternalServerErrorResponse} 500 - Settling the payment failed, retry delivery (`INTERNAL_SERVER_ERROR`)
    */
   public async handleWebhookEvent(req: RequestWithRawBody, res: Response): Promise<void> {
     this.logger.trace('stripe_webhook.receive', { id: req.body?.id, type: req.body?.type });
@@ -143,11 +143,12 @@ export default class StripeWebhookController extends BaseController {
     try {
       // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
       const paymentIntent = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
-        const intent = await new StripeService(manager).getPaymentIntent(id);
+        const stripeService = new StripeService(manager);
+        // Overlapping deliveries for one intent must not both settle it.
+        await stripeService.lockPaymentIntent({ stripeId: id });
+        const intent = await stripeService.getPaymentIntent(id);
         if (!intent) return null;
 
-        // Payment requests and terminal payments keep their asynchronous acknowledgement.
-        if (!intent.deposit) res.status(204).send();
         await new StripeWebhookService(manager).handleWebhookEvent(webhookEvent, intent);
         return intent;
       }));
@@ -166,7 +167,8 @@ export default class StripeWebhookController extends BaseController {
         return;
       }
 
-      if (paymentIntent.deposit) res.status(204).send();
+      // Acknowledge only after commit: a failed settlement answers 500, so Stripe delivers it again.
+      res.status(204).send();
       await this.emitTerminalPaymentUpdate(paymentIntent.id);
     } catch (error) {
       this.logger.error('stripe_webhook.handle.failed', { eventId: webhookEvent.id, type: webhookEvent.type }, error);

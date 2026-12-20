@@ -837,6 +837,28 @@ describe('TerminalPaymentService', () => {
       await expect(promise).to.eventually.be
         .rejectedWith('Stored transaction is invalid');
     });
+    it('should settle a captured payment even if the buyer became inactive meanwhile', async () => {
+      const processing = (await TerminalPayment.find()).find(
+        (t) => t.getState() === TerminalPaymentState.PROCESSING && t.temporaryTransaction,
+      );
+      expect(processing, 'no processing terminal payment left to settle').to.not.be.undefined;
+      const tp = await new TerminalPaymentService().getTerminalPayment(processing.id);
+      tp.stripePaymentIntent.terminalPayment = tp;
+      const buyerId = tp.temporaryTransaction.from.id;
+      await User.update(buyerId, { active: false });
+
+      // Roll the settlement back so later tests can still use this processing payment.
+      const rollback = new Error('rollback');
+      try {
+        await expect(ctx.connection.manager.transaction(async (manager) => {
+          const res = await new TerminalPaymentService(manager).handleTerminalPaymentSuccess(tp.stripePaymentIntent);
+          expect(res.finalTransaction).to.not.be.null;
+          throw rollback;
+        })).to.eventually.be.rejectedWith(rollback);
+      } finally {
+        await User.update(buyerId, { active: true });
+      }
+    });
     it('should raise error if no transaction context is returned', async () => {
       const tp = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PROCESSING,
@@ -918,6 +940,10 @@ describe('TerminalPaymentService', () => {
   });
 
   describe('#cancelTerminalPayment', () => {
+    const cancel = (id: number, sendStripeCancellation = true) => ctx.connection.manager.transaction(
+      (manager) => new TerminalPaymentService(manager).cancelTerminalPayment(id, sendStripeCancellation),
+    );
+
     it('should correctly cancel a terminal payment', async () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PROCESSING,
@@ -934,7 +960,7 @@ describe('TerminalPaymentService', () => {
         .count();
 
       const service = new TerminalPaymentService();
-      const result = await service.cancelTerminalPayment(ctxTerminalPayment!.id);
+      const result = await cancel(ctxTerminalPayment!.id);
 
       // The terminal reader should stop the payment
       expect(readersCancelActionStub).to.be.calledOnceWith(
@@ -1035,7 +1061,7 @@ describe('TerminalPaymentService', () => {
         .count();
 
       const service = new TerminalPaymentService();
-      const result = await service.cancelTerminalPayment(ctxTerminalPayment!.id, false);
+      const result = await cancel(ctxTerminalPayment!.id, false);
 
       // The Stripe payment intent should NOT have been cancelled
       expect(paymentIntentsCancelStub).to.not.be.called;
@@ -1097,7 +1123,7 @@ describe('TerminalPaymentService', () => {
         .count();
 
       const service = new TerminalPaymentService();
-      const result = await service.cancelTerminalPayment(ctxTerminalPayment!.id);
+      const result = await cancel(ctxTerminalPayment!.id);
 
       // The reader should NOT have been cancelled
       expect(readersCancelActionStub).to.not.be.called;
@@ -1156,8 +1182,7 @@ describe('TerminalPaymentService', () => {
         'Precondition failed: could not find terminal payment with state "PAID"',
       ).to.not.be.undefined;
 
-      const service = new TerminalPaymentService();
-      const promise = service.cancelTerminalPayment(ctxTerminalPayment!.id, false);
+      const promise = cancel(ctxTerminalPayment!.id, false);
 
       await expect(promise).to.eventually.be.rejectedWith('TerminalPayment has state "paid", but expected state "created", "processing" or "declined"');
       expect(readersCancelActionStub).to.not.have.been.called;
@@ -1183,8 +1208,7 @@ describe('TerminalPaymentService', () => {
     it('should throw when terminal payment does not exist', async () => {
       const id = ctx.terminalPayments.length + 100;
 
-      const service = new TerminalPaymentService();
-      const promise = service.cancelTerminalPayment(id);
+      const promise = cancel(id);
 
       await expect(promise).to.eventually.be.rejectedWith(`TerminalPayment with ID "${id}" not found`);
       expect(readersCancelActionStub).to.not.have.been.called;

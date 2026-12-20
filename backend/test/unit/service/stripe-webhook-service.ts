@@ -44,6 +44,7 @@ import PaymentRequestService from '../../../src/service/payment-request-service'
 import PaymentRequestCheckoutService from '../../../src/service/payment-request-checkout-service';
 import Transfer from '../../../src/entity/transactions/transfer';
 import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transaction';
+import TransferService from '../../../src/service/transfer-service';
 
 const shouldSkipStripe = (process.env.STRIPE_PUBLIC_KEY === '' || process.env.STRIPE_PUBLIC_KEY === undefined
   || process.env.STRIPE_PRIVATE_KEY === '' || process.env.STRIPE_PRIVATE_KEY === undefined);
@@ -519,6 +520,70 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       } finally {
         errorStub.restore();
       }
+    });
+
+    describe('for a payment request', () => {
+      async function startPaymentRequest() {
+        const admin = await User.save({ firstName: 'PR-Admin', type: UserType.LOCAL_ADMIN, active: true });
+        const member = await User.save({ firstName: 'PR-Member', type: UserType.MEMBER, active: true });
+        const stripeFactoryStub = sinon.stub(StripeFactory, 'create').returns({
+          paymentIntents: {
+            create: sinon.stub().resolves({ id: `pi_${Math.random().toString(36).slice(2)}`, client_secret: 'secret_test' }),
+          },
+        } as any);
+        try {
+          const request = await new PaymentRequestService().createPaymentRequest({
+            for: member,
+            createdBy: admin,
+            amount: DineroTransformer.Instance.from(1500),
+            expiresAt: new Date(Date.now() + 86400000),
+          });
+          const { intentId } = await new PaymentRequestCheckoutService().startPayment(request);
+          return { admin, request, intentId };
+        } finally {
+          stripeFactoryStub.restore();
+        }
+      }
+
+      const succeeded = (stripeId: string) => ({
+        type: 'payment_intent.succeeded',
+        api_version: STRIPE_API_VERSION,
+        data: { object: { id: stripeId } as any },
+      } as Stripe.Event);
+
+      it('rethrows and rolls back when settling fails, so Stripe retries', async () => {
+        const { request, intentId } = await startPaymentRequest();
+        const createTransfer = sinon.stub(TransferService.prototype, 'createTransfer').rejects(new Error('deadlock'));
+        stubs.push(createTransfer);
+
+        await expect(handleWebhookEvent(succeeded(intentId))).to.eventually.be.rejectedWith('deadlock');
+
+        const intent = await StripePaymentIntent.findOne({ where: { stripeId: intentId } });
+        expect(intent.paymentIntentStatuses.map((status) => status.state))
+          .to.not.include(StripePaymentIntentState.SUCCEEDED);
+        expect((await PaymentRequest.findOne({ where: { id: request.id } })).status)
+          .to.equal(PaymentRequestStatus.PENDING);
+      });
+
+      it('credits a repeated success only once', async () => {
+        const { intentId } = await startPaymentRequest();
+
+        await expect(handleWebhookEvent(succeeded(intentId))).to.eventually.be.fulfilled;
+        await expect(handleWebhookEvent(succeeded(intentId))).to.eventually.be.fulfilled;
+
+        expect(await Transfer.count({ where: { description: intentId } })).to.equal(1);
+      });
+
+      it('keeps the credit when the request was cancelled before the payment succeeded', async () => {
+        const { admin, request, intentId } = await startPaymentRequest();
+        await new PaymentRequestService().cancelPaymentRequest(request, admin);
+
+        await expect(handleWebhookEvent(succeeded(intentId))).to.eventually.be.fulfilled;
+
+        expect(await Transfer.count({ where: { description: intentId } })).to.equal(1);
+        expect((await PaymentRequest.findOne({ where: { id: request.id } })).status)
+          .to.equal(PaymentRequestStatus.CANCELLED);
+      });
     });
   });
 

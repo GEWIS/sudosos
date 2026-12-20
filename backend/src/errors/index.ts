@@ -24,6 +24,7 @@
  * @module internal/errors
  */
 
+export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent-state-error';
 export { DeletedUserError } from './deleted-user-error';
 export { NotImplementedError } from './not-implemented-error';
 export { OpenDepositsError } from './open-deposits-error';

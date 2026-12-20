@@ -35,8 +35,8 @@ import Config from '../config';
 import StripeService, { StripeFactory } from './stripe-service';
 import PaymentRequestService from './payment-request-service';
 import TerminalPaymentService from './terminal-payment-service';
+import { ConflictingPaymentIntentStateError } from '../errors';
 
-class ConflictingPaymentIntentStateError extends Error {}
 
 export default class StripeWebhookService extends WithManager {
   private stripe: Stripe;
@@ -127,25 +127,7 @@ export default class StripeWebhookService extends WithManager {
       await new StripeService(this.manager).handleStripeDepositPaid(paymentIntent);
     }
     if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.paymentRequestAttempt) {
-      // Best-effort on the PaymentRequest side only: if the credit Transfer
-      // is created but the subsequent state-machine flip to PAID conflicts
-      // (e.g. an admin cancelled the request after the intent was created),
-      // that must not undo the Transfer — log and continue. The user is
-      // credited either way; reconciling the PaymentRequest state is a
-      // secondary concern.
-      try {
-        await new PaymentRequestService(this.manager).settlePaidStripeIntent(paymentIntent);
-      } catch (error) {
-        this.logger.error(
-          'stripe_webhook.settle_payment_request.failed',
-          {
-            paymentIntentId: paymentIntent.id,
-            stripeId: paymentIntent.stripeId,
-            paymentRequestId: paymentIntent.paymentRequestAttempt.paymentRequest.id,
-          },
-          error,
-        );
-      }
+      await new PaymentRequestService(this.manager).settlePaidStripeIntent(paymentIntent);
     }
     if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.terminalPayment) {
       await new TerminalPaymentService(this.manager).handleTerminalPaymentSuccess(paymentIntent);
@@ -308,7 +290,9 @@ export default class StripeWebhookService extends WithManager {
           await this.createNewPaymentIntentStatus(paymentIntent.id, StripePaymentIntentState.PROCESSING);
           break;
         case 'payment_intent.succeeded':
-          if (paymentIntent.deposit && paymentIntent.paymentIntentStatuses.some((s) => s.state === StripePaymentIntentState.SUCCEEDED)) {
+          if (paymentIntent.paymentIntentStatuses.some((s) => s.state === StripePaymentIntentState.SUCCEEDED)) {
+            // Payment requests and terminal payments settle in the same transaction as the status.
+            if (!paymentIntent.deposit) return;
             if (paymentIntent.deposit.transfer) return;
             // Older settlements could save the transfer before its link. A matching
             // description is enough to flag a possible credit, never to claim it.
@@ -339,8 +323,8 @@ export default class StripeWebhookService extends WithManager {
         eventId: event.id, type: event.type, stripeId, paymentIntentId: paymentIntent.id,
       });
     } catch (error) {
-      // A deposit success must roll back with its transfer so Stripe can retry it.
-      if (paymentIntent?.deposit && event.type === 'payment_intent.succeeded' && !(error instanceof ConflictingPaymentIntentStateError)) {
+      // A failed settlement must roll back with its transfer so Stripe can retry it.
+      if (event.type === 'payment_intent.succeeded' && !(error instanceof ConflictingPaymentIntentStateError)) {
         throw error;
       }
       this.logger.error('stripe_webhook.event_processed.failed', { eventId: event.id, type: event.type }, error);
