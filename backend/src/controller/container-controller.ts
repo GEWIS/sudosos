@@ -45,6 +45,23 @@ import {
 import userTokenInOrgan from '../helpers/token-helper';
 import { ContainerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import User from '../entity/user/user';
+import AuditService from '../service/audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { AppDataSource } from '../database/database';
+
+/**
+ * The fields of a container revision recorded in the audit log when a container is updated.
+ * @param revision - the revision, with its container and products loaded.
+ */
+function auditedContainerFields(revision: ContainerRevision | null): Record<string, unknown> {
+  if (!revision) return {};
+  return {
+    revision: revision.revision,
+    name: revision.name,
+    public: revision.container?.public,
+    products: (revision.products ?? []).map((p) => p.productId).sort((a, b) => a - b),
+  };
+}
 
 /**
  * Controller for managing all routes related to the `container` entity.
@@ -244,7 +261,21 @@ export default class ContainerController extends BaseController {
         ownerId: body.ownerId,
       };
 
-      const revision = await ContainerService.createContainer(request);
+      const revision = await AppDataSource.manager.transaction(async (manager) => {
+        const created = await ContainerService.createContainer(request, manager);
+        await new AuditService(manager).log(req.token.user, {
+          action: AuditAction.CONTAINER_CREATE,
+          entityType: AuditEntityType.CONTAINER,
+          entityId: created.containerId,
+          changes: {
+            name: request.name,
+            public: request.public,
+            ownerId: request.ownerId,
+            products: auditedContainerFields(created).products,
+          },
+        });
+        return created;
+      });
       res.json(ContainerService.revisionToResponse(revision));
     } catch (error) {
       this.logger.error('container.create.failed', error);
@@ -325,13 +356,28 @@ export default class ContainerController extends BaseController {
         id: containerId,
       };
 
-      const container = await Container.findOne({ where: { id: containerId } });
-      if (!container) {
+      const revision = await AppDataSource.manager.transaction(async (manager) => {
+        const container = await manager.findOne(Container, { where: { id: containerId } });
+        if (!container) return undefined;
+
+        const previous = await manager.findOne(ContainerRevision, {
+          where: { containerId, revision: container.currentRevision },
+          relations: { container: true, products: true },
+        });
+        const updated = await ContainerService.updateContainer(request, manager);
+        if (!updated) throw new Error('Could not update container.');
+        await new AuditService(manager).log(req.token.user, {
+          action: AuditAction.CONTAINER_UPDATE,
+          entityType: AuditEntityType.CONTAINER,
+          entityId: containerId,
+          changes: AuditService.diff(auditedContainerFields(previous), auditedContainerFields(updated)),
+        });
+        return updated;
+      });
+      if (!revision) {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-
-      const revision = await ContainerService.updateContainer(request);
       res.json(ContainerService.revisionToResponse(revision));
     } catch (error) {
       this.logger.error('container.update.failed', { id }, error);
@@ -357,14 +403,24 @@ export default class ContainerController extends BaseController {
     try {
       const containerId = parseInt(id, 10);
 
-      const container = await Container.findOne({ where: { id: containerId } });
+      const deleted = await AppDataSource.manager.transaction(async (manager) => {
+        const container = await manager.findOne(Container, { where: { id: containerId } });
+        if (container == null) return false;
 
-      if (container == null) {
+        await ContainerService.deleteContainer(containerId, manager);
+        await new AuditService(manager).log(req.token.user, {
+          action: AuditAction.CONTAINER_DELETE,
+          entityType: AuditEntityType.CONTAINER,
+          entityId: containerId,
+          // A container is soft deleted, so its last revision still says what it was.
+          changes: { revision: container.currentRevision },
+        });
+        return true;
+      });
+      if (!deleted) {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-
-      await ContainerService.deleteContainer(containerId);
       res.status(204).send();
       return;
     } catch (error) {

@@ -50,6 +50,7 @@ import { validateImageUpload } from '../helpers/image-validation';
 import { isFail } from '../helpers/specification-validation';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
 import AuditService from '../service/audit-service';
+import { AppDataSource } from '../database/database';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
@@ -225,18 +226,21 @@ export default class ProductController extends BaseController {
         ownerId: body.ownerId ?? req.token.user.id,
       };
 
-      const revision = await ProductService.createProduct(request);
+      const revision = await AppDataSource.manager.transaction(async (manager) => {
+        const created = await ProductService.createProduct(request, manager);
+        if (!created) return undefined;
+        await new AuditService(manager).log(req.token.user, {
+          action: AuditAction.PRODUCT_CREATE,
+          entityType: AuditEntityType.PRODUCT,
+          entityId: created.productId,
+          changes: { name: request.name, priceInclVat: request.priceInclVat, ownerId: request.ownerId },
+        });
+        return created;
+      });
       if (!revision) {
         sendError<ProductErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Product owner not found.');
         return;
       }
-      // ProductService is static and cannot join a transaction; see AuditService.logCommitted.
-      await new AuditService().logCommitted(req.token.user, {
-        action: AuditAction.PRODUCT_CREATE,
-        entityType: AuditEntityType.PRODUCT,
-        entityId: revision.productId,
-        changes: { name: request.name, priceInclVat: request.priceInclVat, ownerId: request.ownerId },
-      });
 
       res.json(ProductService.revisionToResponse(revision));
     } catch (error) {
@@ -271,28 +275,28 @@ export default class ProductController extends BaseController {
         id: productId,
       };
 
-      const product = await Product.findOne({ where: { id: productId } });
-      if (!product) {
+      const revision = await AppDataSource.manager.transaction(async (manager) => {
+        const product = await manager.findOne(Product, { where: { id: productId } });
+        if (!product) return undefined;
+
+        const previous = await manager.findOne(ProductRevision, {
+          where: { productId, revision: product.currentRevision },
+          relations: { vat: true, category: true },
+        });
+        const updated = await ProductService.updateProduct(params, manager);
+        if (!updated) throw new Error('Could not update product.');
+        await new AuditService(manager).log(req.token.user, {
+          action: AuditAction.PRODUCT_UPDATE,
+          entityType: AuditEntityType.PRODUCT,
+          entityId: productId,
+          changes: AuditService.diff(auditedProductFields(previous), auditedProductFields(updated)),
+        });
+        return updated;
+      });
+      if (!revision) {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
       }
-
-      const previous = await ProductRevision.findOne({
-        where: { productId, revision: product.currentRevision },
-        relations: { vat: true, category: true },
-      });
-      const revision = await ProductService.updateProduct(params);
-      if (!revision) {
-        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Could not update product.');
-        return;
-      }
-      // ProductService is static and cannot join a transaction; see AuditService.logCommitted.
-      await new AuditService().logCommitted(req.token.user, {
-        action: AuditAction.PRODUCT_UPDATE,
-        entityType: AuditEntityType.PRODUCT,
-        entityId: productId,
-        changes: AuditService.diff(auditedProductFields(previous), auditedProductFields(revision)),
-      });
 
       res.json(ProductService.revisionToResponse(revision));
     } catch (error) {
@@ -472,22 +476,24 @@ export default class ProductController extends BaseController {
     try {
       const productId = parseInt(id, 10);
 
-      const product = await Product.findOne({ where: { id: productId } });
+      const deleted = await AppDataSource.manager.transaction(async (manager) => {
+        const product = await manager.findOne(Product, { where: { id: productId } });
+        if (product == null) return false;
 
-      if (product == null) {
+        await ProductService.deleteProduct(productId, manager);
+        await new AuditService(manager).log(req.token.user, {
+          action: AuditAction.PRODUCT_DELETE,
+          entityType: AuditEntityType.PRODUCT,
+          entityId: productId,
+          // A product is soft deleted, so its last revision still says what it was.
+          changes: { revision: product.currentRevision },
+        });
+        return true;
+      });
+      if (!deleted) {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
       }
-
-      await ProductService.deleteProduct(productId);
-      // ProductService is static and cannot join a transaction; see AuditService.logCommitted.
-      await new AuditService().logCommitted(req.token.user, {
-        action: AuditAction.PRODUCT_DELETE,
-        entityType: AuditEntityType.PRODUCT,
-        entityId: productId,
-        // A product is soft deleted, so its last revision still says what it was.
-        changes: { revision: product.currentRevision },
-      });
 
       res.status(204).send();
       return;
