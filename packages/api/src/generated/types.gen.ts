@@ -539,9 +539,9 @@ export type ProductCategoryRequest = {
      */
     name: string;
     /**
-     * ID of the parent product category
+     * ID of the parent product category; pass null to make it a root category
      */
-    parentCategoryId?: number;
+    parentCategoryId?: number | null;
 };
 
 /**
@@ -1693,7 +1693,7 @@ export type ContainerErrorResponse = {
     /**
      * Reason the container operation was rejected
      */
-    code: 'CONTAINER_NOT_FOUND';
+    code: 'INVALID_FILTER' | 'CONTAINER_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -4577,11 +4577,27 @@ export type GetAllContainersData = {
          * How many containers should be skipped (for pagination)
          */
         skip?: number;
+        /**
+         * Filter by container owner ID
+         */
+        ownerId?: number;
+        /**
+         * Filter by partial match on container name
+         */
+        containerName?: string;
+        /**
+         * Filter by public visibility
+         */
+        public?: boolean;
     };
     url: '/containers';
 };
 
 export type GetAllContainersErrors = {
+    /**
+     * Validation error
+     */
+    400: ContainerErrorResponse;
     /**
      * Internal server error
      */
@@ -4790,11 +4806,23 @@ export type GetPublicContainersData = {
          * How many containers should be skipped (for pagination)
          */
         skip?: number;
+        /**
+         * Filter by container owner ID
+         */
+        ownerId?: number;
+        /**
+         * Filter by partial match on container name
+         */
+        containerName?: string;
     };
     url: '/containers/public';
 };
 
 export type GetPublicContainersErrors = {
+    /**
+     * Validation error
+     */
+    400: ContainerErrorResponse;
     /**
      * Internal server error
      */
@@ -6971,12 +6999,12 @@ export type GetSingleProductCategoryResponse = GetSingleProductCategoryResponses
 
 export type UpdateProductCategoryData = {
     /**
-     * The productcategory which should be created
+     * The updated productcategory values
      */
     body: ProductCategoryRequest;
     path: {
         /**
-         * The id of the productcategory which should be returned
+         * The id of the productcategory which should be updated
          */
         id: number;
     };
@@ -7058,6 +7086,10 @@ export type GetAllProductsData = {
          * Filter by alcohol percentage
          */
         alcoholPercentage?: number;
+        /**
+         * Filter by whether the product contains alcohol (alcoholPercentage > 0)
+         */
+        alcoholic?: boolean;
         /**
          * Filter by featured status
          */
@@ -7240,6 +7272,40 @@ export type UpdateProductResponses = {
 };
 
 export type UpdateProductResponse = UpdateProductResponses[keyof UpdateProductResponses];
+
+export type DeleteProductImageData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the product whose image should be deleted
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/products/{id}/image';
+};
+
+export type DeleteProductImageErrors = {
+    /**
+     * Product not found
+     */
+    404: ProductErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DeleteProductImageError = DeleteProductImageErrors[keyof DeleteProductImageErrors];
+
+export type DeleteProductImageResponses = {
+    /**
+     * Image deleted
+     */
+    204: void;
+};
+
+export type DeleteProductImageResponse = DeleteProductImageResponses[keyof DeleteProductImageResponses];
 
 export type UpdateProductImageData = {
     /**
@@ -9984,6 +10050,10 @@ export type GetUsersProductsData = {
          */
         alcoholPercentage?: number;
         /**
+         * Filter by whether the product contains alcohol (alcoholPercentage > 0)
+         */
+        alcoholic?: boolean;
+        /**
          * Filter by featured status
          */
         featured?: boolean;
@@ -10042,6 +10112,14 @@ export type GetUsersContainersData = {
          * How many containers should be skipped (for pagination)
          */
         skip?: number;
+        /**
+         * Filter by partial match on container name
+         */
+        containerName?: string;
+        /**
+         * Filter by public visibility
+         */
+        public?: boolean;
     };
     url: '/users/{id}/containers';
 };

@@ -261,7 +261,7 @@ export const zUpdatePointOfSaleRequest = z.object({
  */
 export const zProductCategoryRequest = z.object({
     name: z.string(),
-    parentCategoryId: z.int().optional()
+    parentCategoryId: z.int().nullish()
 });
 
 /**
@@ -822,7 +822,7 @@ export const zBannerErrorResponse = z.object({
 });
 
 export const zContainerErrorResponse = z.object({
-    code: z.enum(['CONTAINER_NOT_FOUND']),
+    code: z.enum(['INVALID_FILTER', 'CONTAINER_NOT_FOUND']),
     message: z.string()
 });
 
@@ -2361,7 +2361,10 @@ export const zGetActiveResponse = zPaginatedBannerResponse;
 
 export const zGetAllContainersQuery = z.object({
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    ownerId: z.int().optional(),
+    containerName: z.string().optional(),
+    public: z.boolean().optional()
 });
 
 /**
@@ -2422,7 +2425,9 @@ export const zGetProductsContainerResponse = z.array(zProductResponse);
 
 export const zGetPublicContainersQuery = z.object({
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    ownerId: z.int().optional(),
+    containerName: z.string().optional()
 });
 
 /**
@@ -2938,7 +2943,7 @@ export const zGetSingleProductCategoryPath = z.object({
 export const zGetSingleProductCategoryResponse = zProductCategoryResponse;
 
 /**
- * The productcategory which should be created
+ * The updated productcategory values
  */
 export const zUpdateProductCategoryBody = zProductCategoryRequest;
 
@@ -2963,6 +2968,7 @@ export const zGetAllProductsQuery = z.object({
     productName: z.string().optional(),
     priceInclVat: z.int().optional(),
     alcoholPercentage: z.number().optional(),
+    alcoholic: z.boolean().optional(),
     featured: z.boolean().optional(),
     preferred: z.boolean().optional(),
     priceList: z.boolean().optional()
@@ -3014,6 +3020,15 @@ export const zUpdateProductPath = z.object({
  * The created product entity
  */
 export const zUpdateProductResponse = zProductResponse;
+
+export const zDeleteProductImagePath = z.object({
+    id: z.int()
+});
+
+/**
+ * Image deleted
+ */
+export const zDeleteProductImageResponse = z.void();
 
 /**
  * product image
@@ -3684,6 +3699,7 @@ export const zGetUsersProductsQuery = z.object({
     productName: z.string().optional(),
     priceInclVat: z.int().optional(),
     alcoholPercentage: z.number().optional(),
+    alcoholic: z.boolean().optional(),
     featured: z.boolean().optional(),
     preferred: z.boolean().optional(),
     priceList: z.boolean().optional()
@@ -3700,7 +3716,9 @@ export const zGetUsersContainersPath = z.object({
 
 export const zGetUsersContainersQuery = z.object({
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    containerName: z.string().optional(),
+    public: z.boolean().optional()
 });
 
 /**
