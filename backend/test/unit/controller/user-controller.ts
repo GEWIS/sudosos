@@ -1549,17 +1549,32 @@ describe('UserController', (): void => {
     it('should filter user containers by containerName and public and return 400 on invalid filters', async () => {
       const allRes = await request(ctx.app)
         .get('/users/1/containers')
+        .query({ take: 500 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(allRes.status).to.equal(200);
       const allRecords = allRes.body.records as { id: number; name: string; public: boolean }[];
       expect(allRecords.length).to.be.greaterThan(0);
 
+      const expectedPublicIds = allRecords.filter((c) => c.public).map((c) => c.id);
+      const expectedPrivateIds = allRecords.filter((c) => !c.public).map((c) => c.id);
+
       const publicRes = await request(ctx.app)
         .get('/users/1/containers')
-        .query({ public: 'true', ownerId: 'ignored-invalid-id' })
+        .query({ public: 'true', ownerId: 'ignored-invalid-id', take: 500 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(publicRes.status).to.equal(200);
-      (publicRes.body.records as { public: boolean }[]).forEach((c) => expect(c.public).to.be.true);
+      const publicRecords = publicRes.body.records as { id: number; public: boolean }[];
+      expect(publicRecords.map((c) => c.id)).to.deep.equal(expectedPublicIds);
+      publicRecords.forEach((c) => expect(c.public).to.be.true);
+
+      const privateRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .query({ public: 'false', take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(privateRes.status).to.equal(200);
+      const privateRecords = privateRes.body.records as { id: number; public: boolean }[];
+      expect(privateRecords.map((c) => c.id)).to.deep.equal(expectedPrivateIds);
+      privateRecords.forEach((c) => expect(c.public).to.be.false);
 
       const target = allRecords[0];
       const needle = target.name.slice(1, Math.min(target.name.length, 6));

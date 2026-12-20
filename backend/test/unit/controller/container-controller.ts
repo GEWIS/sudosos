@@ -298,7 +298,7 @@ describe('ContainerController', async (): Promise<void> => {
 
       const publicRes = await request(ctx.app)
         .get('/containers')
-        .query({ public: 'true' })
+        .query({ public: 'true', take: 500 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(publicRes.status).to.equal(200);
       const publicRecords = publicRes.body.records as ContainerResponse[];
@@ -307,7 +307,7 @@ describe('ContainerController', async (): Promise<void> => {
 
       const privateRes = await request(ctx.app)
         .get('/containers')
-        .query({ public: 'false' })
+        .query({ public: 'false', take: 500 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(privateRes.status).to.equal(200);
       const privateRecords = privateRes.body.records as ContainerResponse[];
@@ -698,6 +698,7 @@ describe('ContainerController', async (): Promise<void> => {
 
       const res = await request(ctx.app)
         .get('/containers/public')
+        .query({ take: 500 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
@@ -713,7 +714,7 @@ describe('ContainerController', async (): Promise<void> => {
       });
       const res = await request(ctx.app)
         .get('/containers/public')
-        .query({ public: 'false' })
+        .query({ public: 'false', take: 500 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
