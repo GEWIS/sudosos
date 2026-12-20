@@ -47,22 +47,29 @@ export default class LdapSyncService extends UserSyncService {
   targets = [UserType.ORGAN, UserType.MEMBER, UserType.INTEGRATION];
 
   // Is set in the `pre` function.
-  private ldapClient: Client;
+  private ldapClient?: Client;
 
   private readonly adService: ADService;
 
   private readonly roleManager: RoleManager;
 
+  private readonly createClient: () => Promise<Client | undefined>;
+
   private logger: Logger = log4js.getLogger('AdSyncService');
 
-  constructor(roleManager: RoleManager, adService?: ADService, manager?: EntityManager) {
-    // Sanity check, since we already have a ldapClient
+  constructor(
+    roleManager: RoleManager,
+    adService?: ADService,
+    manager?: EntityManager,
+    createClient: () => Promise<Client | undefined> = getLDAPConnection,
+  ) {
     if (!Config.get().ldap.enabled) throw new Error('LDAP is not enabled');
 
     super(manager);
     this.configureLogger(this.logger);
     this.roleManager = roleManager;
     this.adService = adService ?? new ADService(this.manager);
+    this.createClient = createClient;
   }
 
   async guard(user: User): Promise<boolean> {
@@ -279,14 +286,16 @@ export default class LdapSyncService extends UserSyncService {
     }
   }
 
-  // TODO: dependency injection of Client instead?
-  //    i.e. add a Client to the constructor
-  //    this would require us to make a wrapper constructor to be able to bind the client on call
   async pre(): Promise<void> {
-    this.ldapClient = await getLDAPConnection();
+    const client = await this.createClient();
+    if (!client) throw new Error('Failed to establish LDAP connection');
+    this.ldapClient = client;
   }
 
   async post(): Promise<void> {
-    await this.ldapClient.unbind();
+    if (this.ldapClient) {
+      await this.ldapClient.unbind();
+      this.ldapClient = undefined;
+    }
   }
 }
