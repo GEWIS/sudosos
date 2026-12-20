@@ -246,7 +246,7 @@ export default class ContainerController extends BaseController {
    * @param {CreateContainerRequest} request.body.required -
    *    The container which should be created
    * @security JWT
-   * @return {ContainerWithProductsResponse} 200 - The created container entity
+   * @return {ContainerWithProductsResponse} 201 - The created container entity
    * @return {ValidationResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -276,7 +276,7 @@ export default class ContainerController extends BaseController {
         });
         return created;
       });
-      res.json(ContainerService.revisionToResponse(revision));
+      res.status(201).json(ContainerService.revisionToResponse(revision));
     } catch (error) {
       this.logger.error('container.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -392,7 +392,7 @@ export default class ContainerController extends BaseController {
    * @tags containers - Operations of container controller
    * @param {integer} id.path.required - The id of the container which should be deleted
    * @security JWT
-   * @return {string} 204 - Success
+   * @return 204 - Success
    * @return {ContainerErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */

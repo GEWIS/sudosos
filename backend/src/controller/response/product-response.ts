@@ -54,7 +54,7 @@ export interface BaseProductResponse extends BaseResponse {
  *           The category the product belongs to.
  * @property {DineroObjectResponse} priceExclVat.required - The price of the product
  *           excluding VAT
- * @property {string} image - The URL to the picture representing this product.
+ * @property {string} image.required - The file name of the product picture, or null when it has none. - json:{"nullable":true}
  * @property {number} alcoholPercentage.required - The percentage of alcohol in this product.
  * @property {boolean} featured.required - If product is featured
  * @property {boolean} preferred.required - If product is preferred
@@ -65,7 +65,7 @@ export interface ProductResponse extends BaseProductResponse {
   owner: BaseUserResponse,
   priceExclVat: DineroObjectResponse,
   category: ProductCategoryResponse,
-  image?: string,
+  image: string | null,
   alcoholPercentage: number,
   featured: boolean,
   preferred: boolean,

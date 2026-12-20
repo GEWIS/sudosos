@@ -45,9 +45,13 @@ export interface BaseContainerResponse extends BaseResponse {
 /**
  * API Response for the `container` entity.
  * @typedef {allOf|BaseContainerResponse} ContainerResponse
+ * @property {boolean} public.required - Public status of the container.
+ * @property {integer} revision.required - The container revision.
  * @property {BaseUserResponse} owner.required - The owner of the container.
  */
 export interface ContainerResponse extends BaseContainerResponse {
+  public: boolean,
+  revision: number,
   owner: BaseUserResponse,
 }
 

@@ -351,7 +351,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validRequest);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(ctx.specification.validateModel(
         'ProductCategoryResponse',
         res.body,
@@ -388,7 +388,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
           parentCategoryId: parent.id,
         } as ProductCategoryRequest);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validation =
       ctx.specification.validateModel(
         'ProductCategoryResponse',
@@ -417,7 +417,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Alcohol  ' });
-      expect(alcoholRes.status).to.equal(200);
+      expect(alcoholRes.status).to.equal(201);
       expect(alcoholRes.body.name).to.equal('Alcohol');
       expect(alcoholRes.body.parent).to.be.undefined;
 
@@ -425,7 +425,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Beer  ', parentCategoryId: alcoholRes.body.id });
-      expect(beerRes.status).to.equal(200);
+      expect(beerRes.status).to.equal(201);
       expect(beerRes.body.name).to.equal('Beer');
       expect(beerRes.body.parent?.id).to.equal(alcoholRes.body.id);
 
@@ -433,7 +433,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Dark beers  ', parentCategoryId: beerRes.body.id });
-      expect(darkBeersRes.status).to.equal(200);
+      expect(darkBeersRes.status).to.equal(201);
       expect(darkBeersRes.body.name).to.equal('Dark beers');
       expect(darkBeersRes.body.parent?.id).to.equal(beerRes.body.id);
 

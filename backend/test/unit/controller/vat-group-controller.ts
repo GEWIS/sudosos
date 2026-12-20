@@ -237,7 +237,7 @@ describe('VatGroupController', () => {
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validVatGroupReq);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(await VatGroup.count()).to.equal(count + 1);
 
       const validation = ctx.specification.validateModel('VatGroup', res.body, false, true);
@@ -358,7 +358,7 @@ describe('VatGroupController', () => {
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validVatGroupReq);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       let vatGroup = res.body as VatGroup;
       expect(vatGroup.deleted).to.be.false;
