@@ -81,7 +81,7 @@ export function validateRequestPagination(req: Request): boolean {
  * @throws {Error} pagination query parameters are not positive integers or undefined
  */
 export function parseRequestPagination(req: Request): { take: number, skip: number } {
-  if (!validateRequestPagination(req)) throw Error('Invalid pagination parameters');
+  if (!validateRequestPagination(req)) throw new Error('Invalid pagination parameters');
 
   const maxTake = maxPagination();
 
