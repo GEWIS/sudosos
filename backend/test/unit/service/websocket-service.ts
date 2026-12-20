@@ -50,6 +50,7 @@ describe('WebSocketService', () => {
   let verifyTokenStub: sinon.SinonStub;
   let roleCanStub: sinon.SinonStub;
   let getRolesStub: sinon.SinonStub;
+  let getUserOrgansStub: sinon.SinonStub;
 
   const getPort = (): number => {
     const server = WebSocketService.server;
@@ -76,8 +77,13 @@ describe('WebSocketService', () => {
     verifyTokenStub = sinon.stub().resolves(undefined);
     roleCanStub = sinon.stub().resolves(true);
     getRolesStub = sinon.stub().resolves([]);
+    getUserOrgansStub = sinon.stub().resolves([]);
     const mockTokenHandler = { verifyToken: verifyTokenStub } as unknown as TokenHandler;
-    const mockRoleManager = { can: roleCanStub, getRoles: getRolesStub } as unknown as RoleManager;
+    const mockRoleManager = {
+      can: roleCanStub,
+      getRoles: getRolesStub,
+      getUserOrgans: getUserOrgansStub,
+    } as unknown as RoleManager;
 
     // Initialize WebSocket service
     webSocketService = new WebSocketService({
@@ -940,6 +946,73 @@ describe('WebSocketService', () => {
 
             const sockets = await WebSocketService.io.in('revoke_test:1:events').fetchSockets();
             expect(sockets).to.have.length(0);
+            cleanup();
+          } catch (e: any) {
+            cleanup(e);
+          }
+        }, 100);
+      });
+
+      authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
+    }));
+
+    it('should refresh organ memberships on emit and keep sockets subscribed on transient errors', asPromise((done) => {
+      const port = getPort();
+      const token = { user: { id: 2 }, roles: ['Seller'], organs: [{ id: 42 }] } as any;
+      verifyTokenStub.resolves(token);
+      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 2 } as any);
+      getRolesStub.resolves([{ id: 11, name: 'Seller' }]);
+      getUserOrgansStub.resolves([{ id: 42 }]);
+
+      webSocketService.registerRoom({
+        pattern: 'organ_revoke:{id}:events',
+        policy: async (context) => context.token.organs?.some((o) => o.id === context.parsedRoom?.entityId) ?? false,
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register('organ_revoke:event', {
+        resolver: () => [{ roomName: 'organ_revoke:42:events', entityId: 42 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(`http://localhost:${port}`, {
+        auth: { token: 'test-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      let received = 0;
+      authClient.on('organ_revoke:event', () => { received += 1; });
+
+      const cleanup = (err?: Error) => {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        getRolesStub.resolves([]);
+        getUserOrgansStub.resolves([]);
+        done(err);
+      };
+
+      authClient.once('connect', () => {
+        authClient.emit('subscribe', 'organ_revoke:42:events');
+        setTimeout(async () => {
+          try {
+            await webSocketService.emit('organ_revoke:event', { n: 1 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+
+            // Transient DB error skips delivery without permanently kicking the socket out.
+            findUserStub.rejects(new Error('db blip'));
+            await webSocketService.emit('organ_revoke:event', { n: 2 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+            expect(await WebSocketService.io.in('organ_revoke:42:events').fetchSockets()).to.have.length(1);
+
+            // Removing the organ membership revokes the room even though the original JWT still lists organ 42.
+            findUserStub.resolves({ id: 2 } as any);
+            getUserOrgansStub.resolves([]);
+            await webSocketService.emit('organ_revoke:event', { n: 3 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+            expect(await WebSocketService.io.in('organ_revoke:42:events').fetchSockets()).to.have.length(0);
             cleanup();
           } catch (e: any) {
             cleanup(e);

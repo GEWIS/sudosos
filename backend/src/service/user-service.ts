@@ -54,7 +54,6 @@ import { AcceptTosRequest } from '../controller/request/accept-tos-request';
 import AuthenticationService from './authentication-service';
 import BalanceService from './balance-service';
 import AssignedRole from '../entity/rbac/assigned-role';
-import Role from '../entity/rbac/role';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeToSudososOptions, WelcomeWithResetOptions } from '../notifications';
 import {
@@ -721,33 +720,6 @@ export default class UserService {
       type: Number(r.mutationRank) === 1 ? 'transfer' : 'transaction',
       id: Number(r.id),
     }));
-  }
-
-  /**
-   * Assigns a role to a user.
-   * Does not error if user does already have the role.
-   * @param user - User to add role to
-   * @param role - Role to add
-   */
-  public static async addUserRole(user: User, role: Role) {
-    if (await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })) return;
-
-    const assignedRole = new AssignedRole();
-    assignedRole.userId = user.id;
-    assignedRole.roleId = role.id;
-    return assignedRole.save();
-  }
-
-  /**
-   * Removes assigned role from user.
-   * Does not error if user does not have role.
-   * @param user - User to remove role from
-   * @param role - Role to remove
-   */
-  public static async deleteUserRole(user: User, role: Role) {
-    const assignedRole = await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } });
-    if (!assignedRole) return;
-    return assignedRole.remove();
   }
 
   /**

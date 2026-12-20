@@ -2092,14 +2092,14 @@ export default class UserController extends BaseController {
 
   /**
    * POST /users/{id}/roles
-   * @summary Adds a role to a user. Only someone who has every permission of the role may assign it.
+   * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
    * @tags users - Operations of user controller
    * @param {integer} id.path.required - The id of the user
    * @param {AddRoleRequest} request.body.required
    * @operationId addUserRole
    * @security JWT
    * @return 204 - Success
-   * @return {ValidationResponse} 400 - Validation error
+   * @return {UserErrorResponse} 400 - Validation error, or the role is a system default role
    * @return {UserErrorResponse} 403 - The role grants permissions the requester does not have
    * @return {UserErrorResponse} 404 - User or role not found
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -2110,27 +2110,13 @@ export default class UserController extends BaseController {
     const { roleId } = req.body as AddRoleRequest;
 
     try {
-      const user = await User.findOne(UserService.getOptions({ id: userId, allowPos: true }));
-      if (!user) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
-        return;
-      }
-      const role = await Role.findOne({ where: { id: roleId }, relations: { permissions: true } });
-      if (!role) {
-        sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
-        return;
-      }
-
-      const beyond = await RBACService.permissionsBeyond(this.roleManager, req.token.roles, role);
-      if (beyond.length > 0) {
-        const missing = beyond.map((p) => `${p.action}:${p.relation}:${p.entity}`).join(', ');
-        sendError<UserErrorResponse>(res, 403, 'ROLE_ESCALATION', `Cannot assign a role with permissions you do not have: ${missing}.`);
-        return;
-      }
-
-      await RBACService.assignRole(user, role, req.token.user);
+      await RBACService.assignRoleToUser(userId, roleId, req.token.user, this.roleManager, req.token.roles);
       res.status(204).send();
     } catch (error) {
+      if (error instanceof RbacError) {
+        sendError<UserErrorResponse>(res, error.status, error.code as UserErrorResponse['code'], error.message);
+        return;
+      }
       this.logger.error('user.add_role.failed', { userId, roleId }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

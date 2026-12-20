@@ -31,6 +31,7 @@ import { RbacSeeder } from '../../seed';
 import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import User from '../../../src/entity/user/user';
+import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 
 describe('RoleManager', (): void => {
   let ctx: {
@@ -175,6 +176,19 @@ describe('RoleManager', (): void => {
       expect(roles.length).to.equal(2);
       expect(roleNames).to.contain('Role1');
       expect(roleNames).to.contain('Role2');
+    });
+    it('should not grant a custom role named Seller or push null for organ members', async () => {
+      const [member] = await (await UserFactory()).clone(1);
+      const [organ] = await (await UserFactory(await ORGAN_USER())).clone(1);
+      await OrganMembership.save(
+        Object.assign(new OrganMembership(), { userId: member.id, organId: organ.id, index: 0 }),
+      );
+      const customSeller = await Role.save({ name: SELLER_ROLE, systemDefault: false });
+
+      const roles = await ctx.manager.getRoles(member);
+      expect(roles).to.deep.equal([]);
+
+      await Role.remove(customSeller);
     });
   });
 

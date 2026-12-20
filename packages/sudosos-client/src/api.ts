@@ -7797,10 +7797,12 @@ export interface UserErrorResponse {
 }
 
 export const UserErrorResponseCodeEnum = {
+    ValidationError: 'VALIDATION_ERROR',
     InvalidFilter: 'INVALID_FILTER',
     UnknownUserType: 'UNKNOWN_USER_TYPE',
     UserNotFound: 'USER_NOT_FOUND',
     RoleNotFound: 'ROLE_NOT_FOUND',
+    SystemDefaultRole: 'SYSTEM_DEFAULT_ROLE',
     NoSavedNfc: 'NO_SAVED_NFC',
     NfcNotFound: 'NFC_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',

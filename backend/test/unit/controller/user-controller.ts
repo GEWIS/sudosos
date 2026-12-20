@@ -3788,6 +3788,35 @@ describe('UserController', (): void => {
         await Role.remove([assignerRole, powerful]);
       });
     });
+
+    it('should return an HTTP 400 SYSTEM_DEFAULT_ROLE when assigning a system default role', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const systemRole = await Role.findOne({ where: { systemDefault: true } });
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ roleId: systemRole.id });
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('SYSTEM_DEFAULT_ROLE');
+        expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: systemRole.id } })).to.be.null;
+      });
+    });
+
+    it('should return an HTTP 409 ROLE_MANAGEMENT_LOCKOUT when unassigning the last manager via DELETE', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Last HTTP managers', systemDefault: false } as Role);
+        await Permission.save([{ roleId: role.id, entity: 'Role', action: 'update', relation: 'all', attributes: ['*'] }]);
+        await AssignedRole.save({ roleId: role.id, userId: user.id });
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/roles/${role.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('ROLE_MANAGEMENT_LOCKOUT');
+        expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.null;
+        await Role.remove(role);
+      });
+    });
   });
 
   const saveWrapped = (userId: number, year: number) => Wrapped.save(Object.assign(new Wrapped(), {

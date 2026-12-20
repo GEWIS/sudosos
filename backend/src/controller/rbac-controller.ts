@@ -63,7 +63,7 @@ export default class RbacController extends BaseController {
    */
   private handleWriteError(res: Response, error: unknown, logMessage: string, logContext: object = {}): void {
     if (error instanceof RbacError) {
-      sendError<RbacErrorResponse>(res, error.status, error.code, error.message);
+      sendError<RbacErrorResponse>(res, error.status, error.code as RbacErrorResponse['code'], error.message);
       return;
     }
     this.logger.error(logMessage, logContext, error);
@@ -319,7 +319,7 @@ export default class RbacController extends BaseController {
     this.logger.trace('rbac.add_permissions', { id });
 
     try {
-      const params: CreatePermissionParams[] = [...body];
+      const params: CreatePermissionParams[] = Array.isArray(body) ? [...body] : body;
       const permissions = await RBACService.addPermissions(Number(id), params, req.token.user);
       res.json(RBACService.asPermissionResponse(permissions));
     } catch (error) {

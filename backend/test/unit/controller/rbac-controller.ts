@@ -960,6 +960,22 @@ describe('RbacController', async (): Promise<void> => {
       expect(res.status).to.equal(400);
       expect(res.body.code).to.equal('INVALID_PERMISSION');
     });
+    it('should refuse a permission key differing only in case with DUPLICATE_PERMISSIONS', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${role.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'product', action: 'GET', relation: 'all', attributes: ['*'] }]);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
+    });
+    it('should refuse null permission entries with 400 INVALID_PERMISSION', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${role.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([null]);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_PERMISSION');
+    });
   });
 
   describe('role management lockout', () => {

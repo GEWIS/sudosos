@@ -155,6 +155,28 @@ describe('VatGroupController', () => {
       expect(pagination.skip).to.equal(0);
       expect(pagination.count).to.equal(ctx.vatGroups.length);
     });
+    it('should filter by hidden', async () => {
+      const hiddenGroup = await VatGroup.save(Object.assign(new VatGroup(), {
+        name: 'HiddenVATFilterTest', percentage: 0, hidden: true,
+      }));
+      try {
+        const resHidden = await request(ctx.app)
+          .get('/vatgroups?hidden=true')
+          .set('Authorization', `Bearer ${ctx.token}`);
+        expect(resHidden.status).to.equal(200);
+        expect((resHidden.body.records as VatGroup[]).every((v) => v.hidden === true)).to.be.true;
+        expect((resHidden.body.records as VatGroup[]).some((v) => v.id === hiddenGroup.id)).to.be.true;
+
+        const resVisible = await request(ctx.app)
+          .get('/vatgroups?hidden=false')
+          .set('Authorization', `Bearer ${ctx.token}`);
+        expect(resVisible.status).to.equal(200);
+        expect((resVisible.body.records as VatGroup[]).every((v) => v.hidden === false)).to.be.true;
+        expect((resVisible.body.records as VatGroup[]).some((v) => v.id === hiddenGroup.id)).to.be.false;
+      } finally {
+        await VatGroup.remove(hiddenGroup);
+      }
+    });
     it('should adhere to pagination', async () => {
       const take = 3;
       const skip = 2;

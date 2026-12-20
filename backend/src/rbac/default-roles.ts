@@ -29,10 +29,11 @@ import { PermissionDefinition } from './role-definitions';
 import Role from '../entity/rbac/role';
 import Permission from '../entity/rbac/permission';
 import RBACService from '../service/rbac-service';
-import { DeepPartial, In, Not } from 'typeorm';
+import { DeepPartial, In, Not, Raw } from 'typeorm';
 import RoleUserType from '../entity/rbac/role-user-type';
 import PermissionRule from './permission-rule';
 import log4js from 'log4js';
+import { applyConfiguredLogLevel } from '../helpers/logging';
 
 export const SELLER_ROLE = 'Seller';
 
@@ -319,12 +320,14 @@ export default class DefaultRoles {
    */
   private static async synchronizeRole(roleDefinition: DefaultRole): Promise<Role | undefined> {
     let role = await Role.findOne({
-      where: { name: roleDefinition.name },
+      where: { name: Raw((alias) => `LOWER(${alias}) = :lower`, { lower: roleDefinition.name.toLowerCase() }) },
       relations: { permissions: true },
     });
 
     if (role && !role.systemDefault) {
-      log4js.getLogger('DefaultRoles').error('rbac.default_role.name_taken', { name: roleDefinition.name, roleId: role.id });
+      const logger = log4js.getLogger('DefaultRoles');
+      applyConfiguredLogLevel(logger);
+      logger.error('rbac.default_role.name_taken', { name: roleDefinition.name, roleId: role.id });
       return undefined;
     }
 

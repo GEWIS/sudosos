@@ -524,6 +524,65 @@ describe('RBACService', () => {
       expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.null;
       await Role.remove(role);
     });
+    it('should refuse to assign a system default role', async () => {
+      const [actor, user] = ctx.users;
+      const systemRole = ctx.roles.find((r) => r.role.systemDefault).role;
+
+      await expect(RBACService.assignRole(user, systemRole, actor))
+        .to.eventually.be.rejectedWith(RbacError, /Cannot assign system default role/);
+    });
+  });
+
+  describe('#validatePermissions and #assertNoLockout edge cases', () => {
+    it('should match permission keys case-insensitively and reject non-object items', async () => {
+      const [actor] = ctx.users;
+      const role = await Role.save({ name: 'Case permission role' });
+      await RBACService.addPermissions(role.id, [
+        { entity: 'Product', action: 'get', relation: 'all', attributes: ['name'] },
+      ], actor);
+
+      await expect(RBACService.addPermissions(role.id, [
+        { entity: 'product', action: 'GET', relation: 'ALL', attributes: ['*'] },
+      ], actor)).to.eventually.be.rejectedWith(RbacError, /duplicates/);
+
+      await expect(RBACService.addPermissions(role.id, [null as any], actor))
+        .to.eventually.be.rejectedWith(RbacError, /Permission must be an object/);
+
+      const addAudit = await AuditLogEntry.findOne({
+        where: { action: AuditAction.ROLE_ADD_PERMISSIONS, entityId: String(role.id) },
+      });
+      expect(addAudit).to.not.be.null;
+      expect(addAudit.changes).to.deep.equal({
+        permissions: [{ entity: 'Product', action: 'get', relation: 'all', attributes: ['name'] }],
+      });
+
+      await RBACService.updateRole(role.id, { name: 'Case permission role renamed' }, actor);
+      expect(await AuditLogEntry.findOne({
+        where: { action: AuditAction.ROLE_UPDATE, entityId: String(role.id) },
+      })).to.not.be.null;
+
+      await RBACService.removePermission(role.id, { entity: 'Product', action: 'get', relation: 'all' }, actor);
+      expect(await AuditLogEntry.findOne({
+        where: { action: AuditAction.ROLE_DELETE_PERMISSION, entityId: String(role.id) },
+      })).to.not.be.null;
+
+      await RBACService.removeRole(role.id, actor);
+      expect(await AuditLogEntry.findOne({
+        where: { action: AuditAction.ROLE_DELETE, entityId: String(role.id) },
+      })).to.not.be.null;
+    });
+    it('should exclude permission case-insensitively in assertNoLockout', async () => {
+      const [user] = ctx.users;
+      const role = await Role.save({ name: 'Case lockout managers' });
+      await Permission.save({ roleId: role.id, entity: 'Role', action: 'delete', relation: 'all', attributes: ['*'] });
+      await AssignedRole.save({ roleId: role.id, userId: user.id });
+
+      await expect(RBACService.assertNoLockout(ctx.connection.manager, {
+        permission: { roleId: role.id, entity: 'role', action: 'DELETE', relation: 'ALL' },
+      })).to.eventually.be.rejectedWith(RbacError, /Role:delete/);
+
+      await Role.remove(role);
+    });
   });
 
   describe('#asPermissionResponse', () => {

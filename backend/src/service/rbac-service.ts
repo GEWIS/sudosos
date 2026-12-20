@@ -86,15 +86,21 @@ export type RbacErrorCode =
 | 'INVALID_PERMISSION'
 | 'ROLE_MANAGEMENT_LOCKOUT';
 
+export type RbacAssignmentErrorCode =
+| 'USER_NOT_FOUND'
+| 'ROLE_NOT_FOUND'
+| 'SYSTEM_DEFAULT_ROLE'
+| 'ROLE_ESCALATION';
+
 /**
  * A rejected RBAC write. Carries the machine-readable code and HTTP status the
  * controller answers with.
  */
-export class RbacError extends Error {
+export class RbacError<Code extends string = RbacErrorCode | RbacAssignmentErrorCode> extends Error {
   public constructor(
-    public readonly code: RbacErrorCode,
+    public readonly code: Code,
     message: string,
-    public readonly status: 400 | 404 | 409,
+    public readonly status: 400 | 403 | 404 | 409,
   ) {
     super(message);
     this.name = 'RbacError';
@@ -123,13 +129,18 @@ export default class RBACService {
    * Find the permission with the same key (entity, action and relation) as the
    * given one. Attributes are not part of the key: the `permission` table has one
    * row per key, so two rules with the same key but other attributes are the same row.
+   * Compared case-insensitively because the composite primary key in MariaDB is
+   * case-insensitive.
    */
   public static findPermission(
     permissions: Omit<PermissionRule, 'attributes'>[], toFind: Omit<PermissionRule, 'attributes'>,
   ): Omit<PermissionRule, 'attributes'> | undefined {
-    return permissions.find((p2) => toFind.entity === p2.entity
-      && toFind.action === p2.action
-      && toFind.relation === p2.relation);
+    const entity = toFind.entity.toLowerCase();
+    const action = toFind.action.toLowerCase();
+    const relation = toFind.relation.toLowerCase();
+    return permissions.find((p2) => entity === p2.entity.toLowerCase()
+      && action === p2.action.toLowerCase()
+      && relation === p2.relation.toLowerCase());
   }
 
   /**
@@ -330,10 +341,17 @@ export default class RBACService {
    * another permission in the request.
    */
   public static validatePermissions(params: CreatePermissionParams[], existing: Permission[]): void {
+    if (!Array.isArray(params)) {
+      throw new RbacError('INVALID_PERMISSION', 'Permissions must be a list.', 400);
+    }
+
     const isKeyPart = (v: unknown) => typeof v === 'string' && v.length > 0
       && v === v.trim() && v.length <= PERMISSION_FIELD_MAX_LENGTH;
 
     params.forEach((p) => {
+      if (!p || typeof p !== 'object' || Array.isArray(p)) {
+        throw new RbacError('INVALID_PERMISSION', `Permission must be an object: ${JSON.stringify(p)}`, 400);
+      }
       if (!isKeyPart(p.entity) || !isKeyPart(p.action) || !isKeyPart(p.relation)) {
         throw new RbacError('INVALID_PERMISSION', `Entity, action and relation must be non-empty strings without surrounding whitespace of at most ${PERMISSION_FIELD_MAX_LENGTH} characters: ${JSON.stringify(p)}`, 400);
       }
@@ -370,9 +388,9 @@ export default class RBACService {
     })).filter((p) => p.attributes.includes('*')
       && p.roleId !== exclude.roleId
       && !(exclude.permission && p.roleId === exclude.permission.roleId
-        && p.entity === exclude.permission.entity
-        && p.action === exclude.permission.action
-        && p.relation === exclude.permission.relation));
+        && p.entity.toLowerCase() === exclude.permission.entity.toLowerCase()
+        && p.action.toLowerCase() === exclude.permission.action.toLowerCase()
+        && p.relation.toLowerCase() === exclude.permission.relation.toLowerCase()));
     if (permissions.length === 0) return new Set();
 
     const roleIds = Array.from(new Set(permissions.map((p) => p.roleId)));
@@ -525,13 +543,16 @@ export default class RBACService {
       const rows = permissions.map(({ entity, action, relation, attributes }): DeepPartial<Permission> => ({
         roleId, entity, action, relation, attributes,
       }));
+      const auditPermissions = permissions.map(({ entity, action, relation, attributes }) => ({
+        entity, action, relation, attributes,
+      }));
       // Insert, not save: save would update a row with the same primary key.
       await manager.insert(Permission, rows);
       await new AuditService(manager).log(actor, {
         action: AuditAction.ROLE_ADD_PERMISSIONS,
         entityType: AuditEntityType.ROLE,
         entityId: roleId,
-        changes: { permissions: rows },
+        changes: { permissions: auditPermissions },
       });
       return manager.find(Permission, {
         where: permissions.map(({ entity, action, relation }) => ({ roleId, entity, action, relation })),
@@ -557,13 +578,27 @@ export default class RBACService {
       const match = await manager.findOne(Permission, { where: { roleId, entity, action, relation } });
       if (!match) throw new RbacError('PERMISSION_NOT_FOUND', 'Permission not found.', 404);
 
-      await this.assertNoLockout(manager, { permission: { roleId, entity, action, relation } });
+      await this.assertNoLockout(manager, {
+        permission: {
+          roleId: match.roleId,
+          entity: match.entity,
+          action: match.action,
+          relation: match.relation,
+        },
+      });
       await manager.remove(match);
       await new AuditService(manager).log(actor, {
         action: AuditAction.ROLE_DELETE_PERMISSION,
         entityType: AuditEntityType.ROLE,
         entityId: roleId,
-        changes: { permission: { entity, action, relation, attributes: match.attributes } },
+        changes: {
+          permission: {
+            entity: match.entity,
+            action: match.action,
+            relation: match.relation,
+            attributes: match.attributes,
+          },
+        },
       });
     });
   }
@@ -573,9 +608,53 @@ export default class RBACService {
    * @param user - the user to assign the role to.
    * @param role - the role to assign.
    * @param actor - the user assigning the role, for the audit log.
+   * @throws RbacError when the role is a system default role.
    */
   public static async assignRole(user: User, role: Role, actor: User): Promise<void> {
     await this.inRbacTransaction(async (manager) => {
+      const dbRole = await this.findCustomRole(manager, role.id, 'Cannot assign system default role.');
+      if (await manager.exists(AssignedRole, { where: { userId: user.id, roleId: dbRole.id } })) return;
+      await manager.insert(AssignedRole, { userId: user.id, roleId: dbRole.id });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.ROLE_ASSIGN,
+        entityType: AuditEntityType.ROLE,
+        entityId: dbRole.id,
+        changes: { userId: user.id },
+      });
+    });
+  }
+
+  /**
+   * Look up the user and role, verify the role is custom and within the actor's
+   * permissions, and assign it inside one locked RBAC transaction so concurrent
+   * permission or role edits cannot race past the escalation check.
+   * @param userId - the id of the user to assign the role to.
+   * @param roleId - the id of the role to assign.
+   * @param actor - the user assigning the role, for the audit log.
+   * @param roleManager - the role manager to check permissions with.
+   * @param actorRoles - the role names of the user assigning the role.
+   * @throws RbacError with code `USER_NOT_FOUND`, `ROLE_NOT_FOUND`,
+   * `SYSTEM_DEFAULT_ROLE` or `ROLE_ESCALATION`.
+   */
+  public static async assignRoleToUser(
+    userId: number,
+    roleId: number,
+    actor: User,
+    roleManager: RoleManager,
+    actorRoles: string[],
+  ): Promise<void> {
+    await this.inRbacTransaction(async (manager) => {
+      const user = await manager.findOne(User, UserService.getOptions({ id: userId, allowPos: true }));
+      if (!user) throw new RbacError('USER_NOT_FOUND', 'User not found.', 404);
+
+      const role = await this.findCustomRole(manager, roleId, 'Cannot assign system default role.', true);
+
+      const beyond = await this.permissionsBeyond(roleManager, actorRoles, role);
+      if (beyond.length > 0) {
+        const missing = beyond.map((p) => `${p.action}:${p.relation}:${p.entity}`).join(', ');
+        throw new RbacError('ROLE_ESCALATION', `Cannot assign a role with permissions you do not have: ${missing}.`, 403);
+      }
+
       if (await manager.exists(AssignedRole, { where: { userId: user.id, roleId: role.id } })) return;
       await manager.insert(AssignedRole, { userId: user.id, roleId: role.id });
       await new AuditService(manager).log(actor, {

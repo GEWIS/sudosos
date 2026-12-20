@@ -156,8 +156,13 @@ export default class RoleManager {
     const organs = await this.getUserOrgans(user);
     // If a user is part of an organ he gains seller rights.
     if (organs.length > 0) {
-      const sellerRole = await Role.findOne({ where: { name: SELLER_ROLE }, relations: { permissions: getPermissions } });
-      roles.push(sellerRole);
+      const sellerRole = await Role.findOne({
+        where: { name: SELLER_ROLE, systemDefault: true },
+        relations: { permissions: getPermissions },
+      });
+      if (sellerRole) {
+        roles.push(sellerRole);
+      }
     }
 
     return roles;
@@ -174,20 +179,23 @@ export default class RoleManager {
    * @returns the assignments that were added, or undefined when the role was skipped.
    */
   public async setRoleUsers(users: User[], roleName: string): Promise<AssignedRole[] | undefined> {
-    const role = await Role.findOne({ where: { name: roleName } });
-    if (!role) {
-      this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
-      return undefined;
-    }
-    if (role.systemDefault) {
-      this.logger.warn('rbac.set_role_users.system_default_role', { roleName });
-      return undefined;
-    }
-
     const wanted = new Set(users.filter((u) => u && !u.deleted).map((u) => u.id));
-    this.logger.trace('rbac.set_role_users', { roleName, count: wanted.size });
 
     return AppDataSource.manager.transaction(async (manager) => {
+      if (!Config.get().database.isSqlite) {
+        await manager.createQueryBuilder(Role, 'role').setLock('pessimistic_write').getMany();
+      }
+      const role = await manager.findOne(Role, { where: { name: roleName } });
+      if (!role) {
+        this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
+        return undefined;
+      }
+      if (role.systemDefault) {
+        this.logger.warn('rbac.set_role_users.system_default_role', { roleName });
+        return undefined;
+      }
+
+      this.logger.trace('rbac.set_role_users', { roleName, count: wanted.size });
       const current = await manager.find(AssignedRole, { where: { roleId: role.id } });
       const currentIds = new Set(current.map((a) => a.userId));
 
