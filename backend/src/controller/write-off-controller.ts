@@ -37,9 +37,6 @@ import { PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { asBoolean } from '../helpers/validators';
 import WriteOffPdfService from '../service/pdf/write-off-pdf-service';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
 import { OpenDepositsError } from '../errors';
 import {
   InternalServerErrorResponse,
@@ -194,16 +191,9 @@ export default class WriteOffController extends BaseController {
         return;
       }
 
-      const writeOff = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new WriteOffService(manager).createWriteOffAndCloseUser(user);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.WRITE_OFF_CREATE,
-          entityType: AuditEntityType.WRITE_OFF,
-          entityId: created.id,
-          changes: { toId: user.id, amount: created.amount.toObject() },
-        });
-        return created;
-      });
+      // Not wrapped in a transaction: the service resolves open deposits at Stripe first,
+      // then writes the write-off, the closed account and the audit entry in one of its own.
+      const writeOff = await new WriteOffService().createWriteOffAndCloseUser(user, req.token.user);
 
       res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {

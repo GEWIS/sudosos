@@ -1158,8 +1158,10 @@ export default class UserController extends BaseController {
         return;
       }
 
+      // Resolve deposits at Stripe before the transaction, so no database lock waits on the network.
+      const resolvedDepositIds = await UserService.resolveOpenDeposits(id);
       await AppDataSource.manager.transaction(async (manager) => {
-        await UserService.closeUser(id, true, manager);
+        await UserService.closeUser(id, true, manager, resolvedDepositIds);
         await manager.delete(NfcAuthenticator, id);
       });
       res.status(204).send();

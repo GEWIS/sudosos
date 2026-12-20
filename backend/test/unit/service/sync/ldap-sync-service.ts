@@ -491,15 +491,18 @@ describe('LdapSyncService', () => {
               .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
             stubs.push(balanceStub);
 
+            const resolveStub = sinon.stub(UserService, 'resolveOpenDeposits');
+            stubs.push(resolveStub);
+            resolveStub.withArgs(organ.id).rejects(new OpenDepositsError([42]));
+
             const closeUserStub = sinon.stub(UserService, 'closeUser');
             stubs.push(closeUserStub);
-            closeUserStub.withArgs(organ.id, true, sinon.match.any).rejects(new OpenDepositsError([42]));
             closeUserStub.withArgs(organ.id, false, sinon.match.any).resolves(organ);
 
             await ldapSyncService.down(organ);
 
-            expect(closeUserStub.calledWithExactly(organ.id, true, AppDataSource.manager)).to.be.true;
-            expect(closeUserStub.calledWithExactly(organ.id, false, AppDataSource.manager)).to.be.true;
+            expect(resolveStub.calledOnceWithExactly(organ.id)).to.be.true;
+            expect(closeUserStub.calledOnceWithExactly(organ.id, false, AppDataSource.manager)).to.be.true;
           },
         );
       });
