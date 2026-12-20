@@ -294,10 +294,10 @@ export default class PaymentRequestService extends WithManager {
 
   /**
    * Fetch a single PaymentRequest by id, including its relations. Returns
-   * `null` when no request with that id exists.
+   * `undefined` when no request with that id exists.
    */
-  public async getPaymentRequest(id: string): Promise<PaymentRequest | null> {
-    return this.manager.getRepository(PaymentRequest).findOne({
+  public async getPaymentRequest(id: string): Promise<PaymentRequest | undefined> {
+    const request = await this.manager.getRepository(PaymentRequest).findOne({
       where: { id },
       relations: {
         for: true,
@@ -306,6 +306,7 @@ export default class PaymentRequestService extends WithManager {
         fulfilledBy: true,
       },
     });
+    return request ?? undefined;
   }
 
   /**
@@ -314,11 +315,12 @@ export default class PaymentRequestService extends WithManager {
    * that the public response intentionally omits. Keeps the unauthenticated
    * route lean since anyone holding a link can hit it.
    */
-  public async getPublicPaymentRequest(id: string): Promise<PaymentRequest | null> {
-    return this.manager.getRepository(PaymentRequest).findOne({
+  public async getPublicPaymentRequest(id: string): Promise<PaymentRequest | undefined> {
+    const request = await this.manager.getRepository(PaymentRequest).findOne({
       where: { id },
       relations: { for: true },
     });
+    return request ?? undefined;
   }
 
   /**
@@ -556,8 +558,8 @@ export default class PaymentRequestService extends WithManager {
    */
   public async settlePaidStripeIntent(
     paymentIntent: StripePaymentIntent,
-  ): Promise<PaymentRequest | null> {
-    if (!paymentIntent.paymentRequestAttempt) return null;
+  ): Promise<PaymentRequest | undefined> {
+    if (!paymentIntent.paymentRequestAttempt) return undefined;
     const request = paymentIntent.paymentRequestAttempt.paymentRequest;
 
     await new TransferService(this.manager).createTransfer({

@@ -156,12 +156,12 @@ export default class ProductCategoryService extends WithManager {
    */
   public static async patchProductCategory(
     id: number, request: ProductCategoryRequest,
-  ): Promise<ProductCategory> {
+  ): Promise<ProductCategory | undefined> {
     const category = await ProductCategory.findOne({
       where: { id },
       relations: { parent: true },
     });
-    if (!category) return null;
+    if (!category) return undefined;
 
     category.name = request.name != null ? request.name.trim() : request.name;
 

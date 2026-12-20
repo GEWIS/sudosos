@@ -125,13 +125,14 @@ export default class TerminalPaymentService extends WithManager {
 
   /**
    * Find the TerminalPayment with the given ID
-   * @returns The TerminalPayment if found. Null if not found.
+   * @returns The TerminalPayment if found. Undefined if not found.
    */
-  public async getTerminalPayment(id: number): Promise<TerminalPayment | null> {
-    return this.manager.getRepository(TerminalPayment).findOne({
+  public async getTerminalPayment(id: number): Promise<TerminalPayment | undefined> {
+    const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { id },
       relations: TERMINAL_PAYMENT_RELATIONS,
     });
+    return terminalPayment ?? undefined;
   }
 
   /**
@@ -139,13 +140,14 @@ export default class TerminalPaymentService extends WithManager {
    * Used after a webhook has been processed, to report the payment's new state
    * to subscribers.
    * @param paymentIntentId The database ID of the {@link StripePaymentIntent}.
-   * @returns The TerminalPayment if found. Null if not found.
+   * @returns The TerminalPayment if found. Undefined if not found.
    */
-  public async getTerminalPaymentByPaymentIntentId(paymentIntentId: number): Promise<TerminalPayment | null> {
-    return this.manager.getRepository(TerminalPayment).findOne({
+  public async getTerminalPaymentByPaymentIntentId(paymentIntentId: number): Promise<TerminalPayment | undefined> {
+    const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { stripePaymentIntent: { id: paymentIntentId } },
       relations: TERMINAL_PAYMENT_RELATIONS,
     });
+    return terminalPayment ?? undefined;
   }
 
   /**

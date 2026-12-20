@@ -177,7 +177,8 @@ export default class ContainerService {
 
   public static async getSingleContainer(filters: ContainerFilterParameters = {}): Promise<ContainerRevision | undefined> {
     const options = await this.getOptions(filters);
-    return ContainerRevision.findOne({ ...options });
+    const container = await ContainerRevision.findOne({ ...options });
+    return container ?? undefined;
   }
 
   /**

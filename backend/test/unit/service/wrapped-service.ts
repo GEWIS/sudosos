@@ -213,7 +213,7 @@ describe('WrappedService', (): void => {
 
       try {
         await update();
-        expect(await wrappedOf(ctx.carol)).to.be.null;
+        expect(await wrappedOf(ctx.carol)).to.be.undefined;
       } finally {
         await User.update(ctx.carol.id, { extensiveDataProcessing: true });
       }
@@ -605,7 +605,7 @@ describe('WrappedService', (): void => {
 
       expect((await ctx.service.getWrappedForUser(ctx.alice.id)).year).to.equal(YEAR);
       expect((await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 1)).year).to.equal(YEAR - 1);
-      expect(await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 2)).to.be.null;
+      expect(await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 2)).to.be.undefined;
     });
   });
 

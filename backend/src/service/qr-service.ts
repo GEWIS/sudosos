@@ -35,34 +35,35 @@ export default class QRService extends WithManager {
    * Fetches a QR authenticator by session ID, with the point of sale that requested it
    * and that point of sale's user.
    * @param {string} sessionId - The session identifier.
-   * @returns {Promise<QRAuthenticator|null>} The found QR authenticator, or null if it does not
+   * @returns {Promise<QRAuthenticator|undefined>} The found QR authenticator, or undefined if it does not
    * exist or its point of sale has been deleted.
    */
-  async get(sessionId: string): Promise<QRAuthenticator | null> {
+  async get(sessionId: string): Promise<QRAuthenticator | undefined> {
     try {
       const qr = await this.manager.findOne<QRAuthenticator>(QRAuthenticator, {
         where: { sessionId },
         relations: { pointOfSale: { user: true } },
       });
       // Soft-deleted points of sale are not joined.
-      return qr?.pointOfSale ? qr : null;
+      return qr?.pointOfSale ? qr : undefined;
     } catch (error) {
       getConfiguredLogger('QRService').error('qr_authenticator.get.failed', error);
-      return null;
+      return undefined;
     }
   }
 
   /**
    * Returns the point of sale that the given user is the point-of-sale user of.
    * @param {number} userId - ID of the (point-of-sale) user.
-   * @returns {Promise<PointOfSale|null>} The point of sale, or null if the user is not a
+   * @returns {Promise<PointOfSale|undefined>} The point of sale, or undefined if the user is not a
    * point-of-sale user or the point of sale is deleted.
    */
-  async getPointOfSaleOfUser(userId: number): Promise<PointOfSale | null> {
-    return this.manager.findOne(PointOfSale, {
+  async getPointOfSaleOfUser(userId: number): Promise<PointOfSale | undefined> {
+    const pointOfSale = await this.manager.findOne(PointOfSale, {
       where: { user: { id: userId } },
       relations: { user: true },
     });
+    return pointOfSale ?? undefined;
   }
 
   /**
