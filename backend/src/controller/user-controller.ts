@@ -2055,6 +2055,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return 204 - Success
    * @return {UserErrorResponse} 404 - User or role not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteUserRole(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId, roleId: rawRoleId } = req.params;
@@ -2062,19 +2063,24 @@ export default class UserController extends BaseController {
     const userId = parseInt(rawUserId, 10);
     const roleId = parseInt(rawRoleId, 10);
 
-    const user = await User.findOne({ where: { id: userId } });
-    if (!user) {
-      sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
-      return;
-    }
-    const role = await Role.findOne({ where: { id: roleId } });
-    if (!role) {
-      sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
-      return;
-    }
+    try {
+      const user = await User.findOne({ where: { id: userId } });
+      if (!user) {
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
+        return;
+      }
+      const role = await Role.findOne({ where: { id: roleId } });
+      if (!role) {
+        sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
+        return;
+      }
 
-    await UserService.deleteUserRole(user, role);
-    res.status(204).send();
+      await UserService.deleteUserRole(user, role);
+      res.status(204).send();
+    } catch (error) {
+      this.logger.error('user.delete_role.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
   }
 
   /**
@@ -2087,25 +2093,31 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return 204 - Success
    * @return {UserErrorResponse} 404 - User or role not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async addUserRole(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId } = req.params;
     const userId = parseInt(rawUserId, 10);
     const { roleId } = req.body as AddRoleRequest;
 
-    const user = await User.findOne({ where: { id: userId } });
-    if (!user) {
-      sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
-      return;
-    }
-    const role = await Role.findOne({ where: { id: roleId } });
-    if (!role) {
-      sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
-      return;
-    }
+    try {
+      const user = await User.findOne({ where: { id: userId } });
+      if (!user) {
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
+        return;
+      }
+      const role = await Role.findOne({ where: { id: roleId } });
+      if (!role) {
+        sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
+        return;
+      }
 
-    await UserService.addUserRole(user, role);
-    res.status(204).send();
+      await UserService.addUserRole(user, role);
+      res.status(204).send();
+    } catch (error) {
+      this.logger.error('user.add_role.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
   }
 
   /**

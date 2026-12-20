@@ -3675,6 +3675,25 @@ describe('UserController', (): void => {
         });
       });
     });
+
+    it('should return 500 with INTERNAL_SERVER_ERROR on unexpected service error', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Delete role failure', systemDefault: false } as Role);
+        const stub = sinon.stub(UserService, 'deleteUserRole').rejects(new Error('Database error'));
+        try {
+          const res = await request(ctx.app)
+            .delete(`/users/${user.id}/roles/${role.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`);
+          expect(res.status).to.equal(500);
+          expect(res.body).to.deep.equal({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Internal server error.',
+          });
+        } finally {
+          stub.restore();
+        }
+      });
+    });
   });
   describe('POST /users/{id}/roles', () => {
     it('should return an HTTP 204 and add the role to user if admin', async () => {
@@ -3716,6 +3735,57 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send({ roleId: 1 });
         expect(res.status).to.equal(403);
+      });
+    });
+
+    it('should return 204 for both of two concurrent assignments of the same role and store it once', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Concurrent assign', systemDefault: false } as Role);
+
+        const assign = () => request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ roleId: role.id });
+        const [first, second] = await Promise.all([assign(), assign()]);
+
+        expect(first.status).to.equal(204);
+        expect(second.status).to.equal(204);
+        expect(await AssignedRole.count({ where: { userId: user.id, roleId: role.id } })).to.equal(1);
+      });
+    });
+
+    it('should return 204 when the user already has the role', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Repeat assign', systemDefault: false } as Role);
+        await AssignedRole.save({ userId: user.id, roleId: role.id });
+
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ roleId: role.id });
+
+        expect(res.status).to.equal(204);
+        expect(await AssignedRole.count({ where: { userId: user.id, roleId: role.id } })).to.equal(1);
+      });
+    });
+
+    it('should return 500 with INTERNAL_SERVER_ERROR on unexpected service error', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Assign role failure', systemDefault: false } as Role);
+        const stub = sinon.stub(UserService, 'addUserRole').rejects(new Error('Database error'));
+        try {
+          const res = await request(ctx.app)
+            .post(`/users/${user.id}/roles`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ roleId: role.id });
+          expect(res.status).to.equal(500);
+          expect(res.body).to.deep.equal({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Internal server error.',
+          });
+        } finally {
+          stub.restore();
+        }
       });
     });
   });

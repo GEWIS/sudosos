@@ -725,17 +725,15 @@ export default class UserService {
 
   /**
    * Assigns a role to a user.
-   * Does not error if user does already have the role.
+   * Does not error if user does already have the role, also when two
+   * assignments race: the insert ignores the primary key conflict.
    * @param user - User to add role to
    * @param role - Role to add
    */
-  public static async addUserRole(user: User, role: Role) {
-    if (await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })) return;
-
-    const assignedRole = new AssignedRole();
-    assignedRole.userId = user.id;
-    assignedRole.roleId = role.id;
-    return assignedRole.save();
+  public static async addUserRole(user: User, role: Role): Promise<void> {
+    await AssignedRole.createQueryBuilder().insert()
+      .values({ userId: user.id, roleId: role.id })
+      .orIgnore().updateEntity(false).execute();
   }
 
   /**
