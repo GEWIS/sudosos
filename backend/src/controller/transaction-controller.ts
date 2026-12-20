@@ -30,6 +30,8 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import TransactionService, {
+  InsufficientBalanceError,
+  InvoicedTransactionError,
   parseGetTransactionsFilters,
   TerminalPaidTransactionError,
   TransactionVerificationFailureReason,
@@ -48,6 +50,7 @@ import TransactionPdfService from '../service/pdf/transaction-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
+import { runWithLockedUsers } from '../helpers/lock-users';
 import {
   InternalServerErrorResponse,
   sendError,
@@ -247,36 +250,40 @@ export default class TransactionController extends BaseController {
         }
       }
 
-      const transactionService = new TransactionService();
-      
-      // Verify transaction and get context with loaded entities
-      const verification = await transactionService.verifyTransaction(
-        body, false, req.token.user, req.token.posId,
-      );
-      
-      if (!verification.valid || !verification.context) {
-        if (verification.reason) {
-          sendError<TransactionErrorResponse>(
-            res, 403, verification.reason, verificationFailureMessage(verification.reason),
-          );
-          return;
+      // Lock the buyer so concurrent purchases cannot all pass the same balance check.
+      const outcome = await runWithLockedUsers([body.from], async (manager) => {
+        const service = new TransactionService(manager);
+        const verification = await service.verifyTransaction(
+          body, false, req.token.user, req.token.posId,
+        );
+        if (!verification.valid || !verification.context) {
+          return { error: verification.reason ?? 'INVALID_TRANSACTION' as const };
         }
-        sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Invalid transaction.');
+
+        const { context } = verification;
+        const fromUser = context.users.get(body.from)!;
+        if (!fromUser.canGoIntoDebt && !(await service.verifyBalance(body, context.totalCost))) {
+          return { error: 'INSUFFICIENT_BALANCE' as const };
+        }
+
+        return { transaction: await service.createTransaction(body, context) };
+      });
+
+      if ('error' in outcome) {
+        if (outcome.error === 'INVALID_TRANSACTION') {
+          sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Invalid transaction.');
+        } else if (outcome.error === 'INSUFFICIENT_BALANCE') {
+          sendError<TransactionErrorResponse>(res, 403, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+        } else {
+          sendError<TransactionErrorResponse>(
+            res, 403, outcome.error, verificationFailureMessage(outcome.error),
+          );
+        }
         return;
       }
 
-      const { context } = verification;
-      const fromUser = context.users.get(body.from)!;
-
-      // verify balance if user cannot have negative balance, using cached total cost
-      if (!fromUser.canGoIntoDebt && !(await transactionService.verifyBalance(body, context.totalCost))) {
-        sendError<TransactionErrorResponse>(res, 403, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
-        return;
-      }
-
-      // create the transaction using context
-      const transaction = await transactionService.createTransaction(body, context);
-
+      const transactionService = new TransactionService();
+      const { transaction } = outcome;
       res.json(await transactionService.asTransactionResponse(transaction, undefined, undefined, false));
     } catch (error) {
       this.logger.error('transaction.create.failed', error);
@@ -327,7 +334,7 @@ export default class TransactionController extends BaseController {
    * The updated transaction
    * @security JWT
    * @return {TransactionResponse} 200 - The requested transaction entity
-   * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`, `TRANSACTION_UPDATE_FAILED`)
+   * @return {TransactionErrorResponse} 400 - Validation error, invoiced rows or insufficient balance (`INVALID_TRANSACTION`, `TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`)
    * @return {RestrictionErrorResponse} 403 - Lesser tokens cannot update transactions (`LESSER_TOKEN_FORBIDDEN`)
    * @return {TransactionErrorResponse} 404 - Not found error (`TRANSACTION_NOT_FOUND`)
    * @return {TransactionErrorResponse} 409 - Transaction was paid by card terminal (`TERMINAL_PAID_TRANSACTION`)
@@ -338,47 +345,52 @@ export default class TransactionController extends BaseController {
     const { id } = req.params;
     this.logger.trace('transaction.update', { id, request: body });
 
-    // handle request
+    const transactionId = parseInt(id, 10);
     try {
-      if (await Transaction.findOne({ where: { id: parseInt(id, 10) } })) {
-        const transactionService = new TransactionService();
-        const verification = await transactionService.verifyTransaction(body, true);
-        if (!verification.valid || !verification.context) {
-          sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Invalid transaction.');
-          return;
-        }
-        const transaction = await AppDataSource.manager.transaction(async (manager) => {
-          const service = new TransactionService(manager);
-          const previous = await service.getSingleTransaction(parseInt(id, 10));
-          const updated = await service.updateTransaction(parseInt(id, 10), body);
-          if (updated) {
-            await new AuditService(manager).log(req.token.user, {
-              action: AuditAction.TRANSACTION_UPDATE,
-              entityType: AuditEntityType.TRANSACTION,
-              entityId: updated.id,
-              changes: AuditService.diff(
-                await auditedTransactionFields(service, previous),
-                await auditedTransactionFields(service, updated),
-              ),
-            });
-          }
-          return updated;
-        });
-        if (!transaction) {
-          sendError<TransactionErrorResponse>(res, 400, 'TRANSACTION_UPDATE_FAILED', 'Could not update transaction.');
-          return;
-        }
-
-        res.status(200).json(await transactionService.asTransactionResponse(transaction, undefined, undefined, false));
-      } else {
+      const existing = await Transaction.findOne({ where: { id: transactionId }, relations: { from: true } });
+      if (!existing) {
         sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
+        return;
       }
+
+      // Lock the old and the new buyer: the update refunds one and charges the other.
+      const transaction = await runWithLockedUsers([existing.from.id, body.from], async (manager) => {
+        const service = new TransactionService(manager);
+        const previous = await service.getSingleTransaction(transactionId);
+        const previousFields = previous ? await auditedTransactionFields(service, previous) : undefined;
+        const updated = await service.updateTransaction(transactionId, body);
+        if (updated) {
+          await new AuditService(manager).log(req.token.user, {
+            action: AuditAction.TRANSACTION_UPDATE,
+            entityType: AuditEntityType.TRANSACTION,
+            entityId: updated.id,
+            changes: AuditService.diff(previousFields ?? {}, await auditedTransactionFields(service, updated)),
+          });
+        }
+        return updated;
+      });
+      if (!transaction) {
+        sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Invalid transaction.');
+        return;
+      }
+
+      res.status(200).json(await new TransactionService().asTransactionResponse(transaction, undefined, undefined, false));
     } catch (error) {
       if (error instanceof TerminalPaidTransactionError) {
         sendError<TransactionErrorResponse>(
           res, 409, 'TERMINAL_PAID_TRANSACTION',
           'Transaction was paid by card terminal and cannot be modified.',
         );
+        return;
+      }
+      if (error instanceof InvoicedTransactionError) {
+        sendError<TransactionErrorResponse>(
+          res, 400, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
+        );
+        return;
+      }
+      if (error instanceof InsufficientBalanceError) {
+        sendError<TransactionErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
       this.logger.error('transaction.update.failed', error);

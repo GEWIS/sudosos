@@ -24,7 +24,15 @@
  * @module internal/subscribers/transaction-subscriber
  */
 
-import { EntitySubscriberInterface, EventSubscriber, InsertEvent } from 'typeorm';
+import {
+  EntityManager,
+  EntitySubscriberInterface,
+  EventSubscriber,
+  InsertEvent,
+  QueryRunner,
+  TransactionCommitEvent,
+  TransactionRollbackEvent,
+} from 'typeorm';
 import Transaction from '../entity/transactions/transaction';
 import User, { NotifyDebtUserTypes } from '../entity/user/user';
 import BalanceService from '../service/balance-service';
@@ -37,11 +45,24 @@ import { TransactionResponse } from '../controller/response/transaction-response
 import { TransactionNotificationOptions } from '../notifications/notification-options';
 import Config from '../config';
 
+/**
+ * TypeORM tracks savepoint nesting on every query runner, but leaves it out of the interface.
+ */
+function transactionDepth(queryRunner: QueryRunner): number {
+  return (queryRunner as unknown as { transactionDepth: number }).transactionDepth;
+}
+
 @EventSubscriber()
 export default class TransactionSubscriber implements EntitySubscriberInterface {
   listenTo(): Function | string {
     return Transaction;
   }
+
+  /**
+   * Inserted transactions per query runner, with the transaction depth they were
+   * inserted at, waiting for the outermost database transaction to commit.
+   */
+  private readonly pending = new WeakMap<QueryRunner, { id: number, depth: number }[]>();
 
   async afterInsert(event: InsertEvent<Transaction>): Promise<void> {
     if (Config.get().app.isTest) return;
@@ -49,55 +70,72 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
     // Child entities (like TmpTransaction) also trigger this subscriber, but shouldn't
     if (event.metadata.discriminatorValue !== 'Transaction') return;
 
-    let { entity } = event;
-    if (entity.subTransactions == null
-      || (entity.subTransactions.length > 0 && entity.subTransactions[0].subTransactionRows == null)
-      || (entity.subTransactions.length > 0 && entity.subTransactions[0].subTransactionRows.length > 0 && entity.subTransactions[0].subTransactionRows[0].product == null)) {
-      entity = await event.manager.findOne(Transaction, {
-        where: { id: entity.id },
-        relations: TransactionService.getRelations(),
-        // Revisions referenced by the transaction may have been soft-deleted since.
-        withDeleted: true,
-      });
-      if (!entity) return;
+    const { queryRunner } = event;
+    if (!queryRunner?.isTransactionActive) {
+      await this.notify(event.manager, event.entity.id);
+      return;
     }
+    // Notify only once the purchase is committed, so a rollback sends no receipt.
+    const pending = this.pending.get(queryRunner) ?? [];
+    pending.push({ id: event.entity.id, depth: transactionDepth(queryRunner) });
+    this.pending.set(queryRunner, pending);
+  }
 
-    const user = await event.manager.findOne(User, { where: { id: entity.from.id } });
+  async afterTransactionCommit(event: TransactionCommitEvent): Promise<void> {
+    const { queryRunner } = event;
+    if (queryRunner.isTransactionActive) return;
+    const pending = this.pending.get(queryRunner);
+    if (!pending) return;
+    this.pending.delete(queryRunner);
+    for (const { id } of pending) {
+      await this.notify(event.connection.manager, id);
+    }
+  }
+
+  afterTransactionRollback(event: TransactionRollbackEvent): void {
+    const { queryRunner } = event;
+    const pending = this.pending.get(queryRunner);
+    if (!pending) return;
+    // A rollback to a savepoint only undoes the inserts made inside that savepoint.
+    const depth = transactionDepth(queryRunner);
+    const kept = queryRunner.isTransactionActive ? pending.filter((p) => p.depth <= depth) : [];
+    if (kept.length > 0) this.pending.set(queryRunner, kept);
+    else this.pending.delete(queryRunner);
+  }
+
+  private async notify(manager: EntityManager, transactionId: number): Promise<void> {
+    try {
+      await this.sendNotifications(manager, transactionId);
+    } catch (e) {
+      log4js.getLogger('Transaction').error('transaction.notify.failed', e);
+    }
+  }
+
+  private async sendNotifications(manager: EntityManager, transactionId: number): Promise<void> {
+    const entity = await manager.findOne(Transaction, {
+      where: { id: transactionId },
+      relations: TransactionService.getRelations(),
+      // Revisions referenced by the transaction may have been soft-deleted since.
+      withDeleted: true,
+    });
+    if (!entity) return;
+
+    const user = await manager.findOne(User, { where: { id: entity.from.id } });
     if (!user) {
       log4js.getLogger('Transaction').error(`User not found for transaction ${entity.id}`);
       return;
     }
 
-    const balance = await new BalanceService(event.manager).getBalance(user.id);
+    const balance = await new BalanceService(manager).getBalance(user.id);
     // POINT_OF_SALE users are excluded from balance reporting, so anonymous
     // terminal payments have no balance here. Nothing to notify about.
     if (!balance?.amount) return;
 
-    let currentBalance = balance.amount.amount;
-    if (balance.lastTransactionId < event.entity.id) {
-      // Check if subTransactions exists, is not empty, and subTransactionRows exists and is not empty
-      if (
-        entity.subTransactions?.length > 0 &&
-        entity.subTransactions[0].subTransactionRows?.length > 0
-      ) {
-        for (const subTrans of entity.subTransactions) {
-          for (const subTransRow of subTrans.subTransactionRows) {
-            // Ensure the amount and product.priceInclVat.getAmount() exist before performing the calculation
-            if (
-              subTransRow.amount &&
-              typeof subTransRow.product?.priceInclVat?.getAmount === 'function'
-            ) {
-              currentBalance -=
-                subTransRow.amount *
-                subTransRow.product.priceInclVat.getAmount();
-            }
-          }
-        }
-      }
-    }
+    // Notifications run after commit, so the balance already includes this transaction.
+    const currentBalance = balance.amount.amount;
 
     // A terminal payment links its final transaction only after insert, so it cannot be paid by terminal yet.
-    const transaction = await new TransactionService(event.manager).asTransactionResponse(entity, undefined, undefined, false);
+    const transaction = await new TransactionService(manager).asTransactionResponse(entity, undefined, undefined, false);
     if (transaction) {
       await this.sendReceipt(user, transaction, currentBalance);
     }
@@ -105,7 +143,7 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
     if (currentBalance >= 0) return;
     // User is now in debt
 
-    const balanceBefore = await new BalanceService(event.manager).getBalance(
+    const balanceBefore = await new BalanceService(manager).getBalance(
       user.id,
       new Date(entity.createdAt.getTime() - 1),
     );

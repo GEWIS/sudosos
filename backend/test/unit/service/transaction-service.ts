@@ -28,8 +28,14 @@ import dinero from 'dinero.js';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database, { AppDataSource } from '../../../src/database/database';
-import TransactionService, { parseGetTransactionsFilters } from '../../../src/service/transaction-service';
+import TransactionService, {
+  InsufficientBalanceError,
+  InvoicedTransactionError,
+  parseGetTransactionsFilters,
+} from '../../../src/service/transaction-service';
 import WebSocketService from '../../../src/service/websocket-service';
+import InvoiceService from '../../../src/service/invoice-service';
+import BalanceService from '../../../src/service/balance-service';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import { verifyBaseTransactionEntity } from '../validators';
 import Swagger from '../../../src/start/swagger';
@@ -1150,6 +1156,10 @@ describe('TransactionService', (): void => {
       updateReq.subTransactions[0].totalPriceInclVat.amount += price;
       updateReq.totalPriceInclVat.amount += price;
 
+      // The seeded buyer cannot go into debt, and the update raises the total.
+      const { amount: balance } = await new BalanceService().getBalance(updateReq.from);
+      await generateBalance(Math.max(0, -balance.amount) + updateReq.totalPriceInclVat.amount, updateReq.from);
+
       const updatedTransaction = await new TransactionService().updateTransaction(
         savedTransaction.id, updateReq,
       );
@@ -1195,6 +1205,98 @@ describe('TransactionService', (): void => {
             .to.eql(updateReq.subTransactions[i].subTransactionRows[j].totalPriceInclVat);
         }
       }
+    });
+  });
+
+  describe('Update a transaction in place', () => {
+    async function create(req: TransactionRequest) {
+      const service = new TransactionService();
+      const { context } = await service.verifyTransaction(req);
+      return service.createTransaction(req, context);
+    }
+
+    function withOneMoreOfFirstRow(req: TransactionRequest): TransactionRequest {
+      const updateReq = JSON.parse(JSON.stringify(req)) as TransactionRequest;
+      const row = updateReq.subTransactions[0].subTransactionRows[0];
+      const price = row.totalPriceInclVat.amount / row.amount;
+      row.amount += 1;
+      row.totalPriceInclVat.amount += price;
+      updateReq.subTransactions[0].totalPriceInclVat.amount += price;
+      updateReq.totalPriceInclVat.amount += price;
+      return updateReq;
+    }
+
+    it('should keep the transaction row instead of inserting a new one', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        const before = await Transaction.findOne({ where: { id: saved.id } });
+
+        await new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req));
+
+        const after = await Transaction.findOne({ where: { id: saved.id } });
+        expect(after.createdAt.getTime()).to.equal(before.createdAt.getTime());
+        expect(after.version).to.equal(before.version + 1);
+      });
+    });
+
+    it('should reject raising the total beyond the balance of a buyer who cannot go into debt', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: false });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount, buyer.id);
+        const saved = await create(req);
+
+        const update = withOneMoreOfFirstRow(req);
+        await expect(AppDataSource.manager.transaction((manager) => new TransactionService(manager)
+          .updateTransaction(saved.id, update))).to.eventually.be.rejectedWith(InsufficientBalanceError);
+
+        const unchanged = await new TransactionService().getSingleTransaction(saved.id);
+        expect(unchanged.subTransactions[0].subTransactionRows[0].amount)
+          .to.equal(req.subTransactions[0].subTransactionRows[0].amount);
+      });
+    });
+
+    it('should allow lowering the total of a buyer who cannot go into debt', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = withOneMoreOfFirstRow(await createValidTransactionRequest(buyer.id, seller.id));
+        const saved = await create(req);
+        await User.update(buyer.id, { canGoIntoDebt: false });
+
+        const lower = await createValidTransactionRequest(buyer.id, seller.id);
+        const updated = await new TransactionService().updateTransaction(saved.id, lower);
+        expect(updated).to.not.be.undefined;
+      });
+    });
+
+    it('should refuse to update a transaction with invoiced rows', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        await AppDataSource.manager.transaction((manager) => new InvoiceService(manager).createInvoice({
+          city: 'city',
+          country: 'country',
+          postalCode: 'postalCode',
+          street: 'street',
+          reference: 'BAC-1',
+          byId: seller.id,
+          addressee: 'Addressee',
+          description: 'Description',
+          forId: buyer.id,
+          date: new Date(),
+          transactionIDs: [saved.id],
+          amount: req.totalPriceInclVat,
+        }));
+
+        await expect(new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req)))
+          .to.eventually.be.rejectedWith(InvoicedTransactionError);
+        const rows = (await new TransactionService().getSingleTransaction(saved.id))
+          .subTransactions.flatMap((sub) => sub.subTransactionRows);
+        expect(rows.every((row) => row.invoiceId != null)).to.be.true;
+      });
     });
   });
 

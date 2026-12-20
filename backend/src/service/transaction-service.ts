@@ -154,6 +154,28 @@ export class TerminalPaidTransactionError extends Error {
   }
 }
 
+/**
+ * Thrown when updating a transaction that has rows on an invoice: the update
+ * would delete those rows and with them the invoice links.
+ */
+export class InvoicedTransactionError extends Error {
+  public constructor(id: number) {
+    super(`Transaction ${id} has invoiced rows and cannot be modified.`);
+    this.name = 'InvoicedTransactionError';
+  }
+}
+
+/**
+ * Thrown when a transaction update would charge a buyer who cannot go into debt
+ * more than their balance allows.
+ */
+export class InsufficientBalanceError extends Error {
+  public constructor(userId: number) {
+    super(`User ${userId} has insufficient balance.`);
+    this.name = 'InsufficientBalanceError';
+  }
+}
+
 export default class TransactionService extends WithManager {
   /**
    * Gets total cost of a transaction with values stored in the database
@@ -657,24 +679,17 @@ export default class TransactionService extends WithManager {
    * Creates a transaction from a transaction request
    * @param {TransactionRequest.model} req - the transaction request to cast
    * @param context - transaction context with loaded entities (required)
-   * @param update
    * @returns {Transaction.model} - the transaction
    */
   public async asTransaction(
     req: TransactionRequest,
     context: TransactionContext,
-    update?: Transaction,
   ): Promise<Transaction | undefined> {
     if (!req) {
       return undefined;
     }
 
-    // init transaction
-    const transaction = ((update) ? Object.assign(new Transaction(), {
-      ...update,
-      version: update.version + 1,
-      updatedAt: new Date(),
-    }) : Object.assign(new Transaction(), {})) as Transaction;
+    const transaction = new Transaction();
 
     // get users from context
     transaction.from = context.users.get(req.from);
@@ -1200,6 +1215,7 @@ export default class TransactionService extends WithManager {
 
     if (savedTransaction.from.inactiveNotificationSend === true) {
       savedTransaction.from.inactiveNotificationSend = false;
+      // Through this.manager: callers may hold a row lock on the buyer in this transaction.
       await this.manager.update(User, savedTransaction.from.id, { inactiveNotificationSend: false });
     }
 
@@ -1266,30 +1282,56 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Updates a transaction and its user relations in the database
-   * @param {string} id - requested transaction id
-   * @param {TransactionRequest.model} req - new transaction request
-   * @returns {TransactionResponse.model} updated transaction
-   * @returns {undefined} undefined when transaction not found
+   * Updates a transaction in place: its sub transactions are replaced, while the
+   * transaction row (and its id and creation time) is kept, so no insert
+   * notifications fire again.
+   *
+   * Run it in a transaction that locks the old and new buyer, see
+   * {@link runWithLockedUsers}. A buyer who cannot go into debt is checked
+   * against their balance when they change or when the total goes up.
+   * @param id - requested transaction id
+   * @param req - new transaction request
+   * @returns the updated transaction, or undefined when it does not exist or the request is invalid
+   * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
+   * @throws {InvoicedTransactionError} when any of its rows is on an invoice
+   * @throws {InsufficientBalanceError} when the buyer cannot pay the new total
    */
   public async updateTransaction(id: number, req: TransactionRequest):
   Promise<Transaction | undefined> {
-    // Verify and get context
+    if (await this.isPaidByTerminal(id)) {
+      throw new TerminalPaidTransactionError(id);
+    }
+
+    const existing = await this.getSingleTransaction(id);
+    if (!existing) return undefined;
+    if (existing.subTransactions.some((sub) => sub.subTransactionRows.some((row) => row.invoiceId != null))) {
+      throw new InvoicedTransactionError(id);
+    }
+
     const verification = await this.verifyTransaction(req, true);
     if (!verification.valid || !verification.context) {
       return undefined;
     }
+    const { context } = verification;
 
-    const existingTransaction = await this.manager.findOne(Transaction, { where: { id } });
-    const transaction = await this.asTransaction(req, verification.context, existingTransaction);
+    const oldCost = existing.subTransactions
+      .flatMap((sub) => sub.subTransactionRows)
+      .reduce((total, row) => total.add(row.product.priceInclVat.multiply(row.amount)), dinero({ amount: 0 }));
 
-    // delete old transaction
-    await this.deleteTransaction(id);
+    // Removing the old rows first lets the balance check below see the balance without them.
+    await this.manager.delete(SubTransaction, { transaction: { id } });
+    await TransactionService.invalidateBalanceCache(existing, this.manager);
 
-    // save updated transaction with same id
+    const buyer = context.users.get(req.from)!;
+    const buyerChanged = buyer.id !== existing.from.id;
+    if (!buyer.canGoIntoDebt && (buyerChanged || context.totalCost!.greaterThan(oldCost))
+      && !(await this.verifyBalance(req, context.totalCost))) {
+      throw new InsufficientBalanceError(buyer.id);
+    }
+
+    const transaction = Object.assign(await this.asTransaction(req, context), { id });
     await this.manager.save(Transaction, transaction);
 
-    // invalidate updated transaction user balance cache
     const updatedTransaction = await this.getSingleTransaction(id);
     if (updatedTransaction) {
       await TransactionService.invalidateBalanceCache(updatedTransaction, this.manager);

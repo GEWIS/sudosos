@@ -43,7 +43,8 @@ import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { truncateAllTables } from '../../helpers/database-helpers';
-import { finishTestDB } from '../../helpers/test-helpers';
+import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
+import BalanceService from '../../../src/service/balance-service';
 import dinero from 'dinero.js';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import { PdfError } from '../../../src/errors';
@@ -1024,6 +1025,30 @@ describe('TransactionController', (): void => {
         code: 'INSUFFICIENT_BALANCE',
         message: 'Insufficient balance.',
       });
+    });
+
+    // Only MariaDB (the coverage-mariadb CI job) interleaves these requests; SQLite runs them one by one.
+    it('should let only one of several parallel purchases spend the same balance', async () => {
+      const buyer = await User.save({
+        firstName: 'parallel',
+        lastName: 'buyer',
+        active: true,
+        deleted: false,
+        type: UserType.LOCAL_USER,
+        tosRequired: false,
+        canGoIntoDebt: false,
+      } as User);
+      const purchase = { ...ctx.validTransReq, from: buyer.id } as TransactionRequest;
+      await generateBalance(purchase.totalPriceInclVat.amount, buyer.id);
+
+      const send = () => request(ctx.app)
+        .post('/transactions')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(purchase);
+      const statuses = (await Promise.all([send(), send(), send(), send()])).map((res) => res.status).sort();
+
+      expect(statuses).to.deep.equal([200, 403, 403, 403]);
+      expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(0);
     });
 
     describe('POS token verification for lesser tokens', () => {
