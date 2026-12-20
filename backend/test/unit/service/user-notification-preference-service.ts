@@ -279,6 +279,98 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
       }
     });
 
+    it('should remove preferences whose type is no longer a notification type', async () => {
+      const user = ctx.users[0];
+      const service = new UserNotificationPreferenceService();
+      const kept = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true });
 
+      await UserNotificationPreference.insert({
+        userId: user.id,
+        type: 'ForgotEventPlanning' as NotificationTypes,
+        channel: NotificationChannels.EMAIL,
+        enabled: true,
+      });
+
+      await service.syncAllUserNotificationPreferences();
+
+      const removedTypePrefs = await UserNotificationPreference.find({
+        where: { type: 'ForgotEventPlanning' as NotificationTypes },
+      });
+      expect(removedTypePrefs).to.have.length(0);
+      const knownTypes: string[] = Object.values(NotificationTypes);
+      const allPrefs = await UserNotificationPreference.find();
+      expect(allPrefs.every(p => knownTypes.includes(p.type))).to.be.true;
+      const keptAfter = await UserNotificationPreference.findOneByOrFail({ id: kept.id });
+      expect(keptAfter.enabled).to.be.true;
+    });
+
+    it('should remove preferences whose channel is no longer a notification channel', async () => {
+      const user = ctx.users[0];
+      const service = new UserNotificationPreferenceService();
+      const kept = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true });
+
+      await UserNotificationPreference.insert({
+        userId: user.id,
+        type: NotificationTypes.UserGotFined,
+        channel: 'SMS' as NotificationChannels,
+        enabled: true,
+      });
+
+      await service.syncAllUserNotificationPreferences();
+
+      const removedChannelPrefs = await UserNotificationPreference.find({
+        where: { channel: 'SMS' as NotificationChannels },
+      });
+      expect(removedChannelPrefs).to.have.length(0);
+      const userPrefs = await UserNotificationPreference.find({ where: { userId: user.id } });
+      const knownChannels: string[] = Object.values(NotificationChannels);
+      expect(userPrefs.every(p => knownChannels.includes(p.channel))).to.be.true;
+      expect(userPrefs).to.have.length(Object.values(NotificationTypes).length * Object.values(NotificationChannels).length);
+      expect(userPrefs.find(p => p.id === kept.id)).to.include({ enabled: true });
+    });
+
+    it('should drop stale types and channels on read while preserving valid choices', async () => {
+      const user = ctx.users[0];
+      const service = new UserNotificationPreferenceService();
+      const kept = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true });
+
+      await UserNotificationPreference.insert([
+        {
+          userId: user.id,
+          type: 'ForgotEventPlanning' as NotificationTypes,
+          channel: NotificationChannels.EMAIL,
+          enabled: true,
+        },
+        {
+          userId: user.id,
+          type: NotificationTypes.UserGotFined,
+          channel: 'SMS' as NotificationChannels,
+          enabled: true,
+        },
+      ]);
+
+      const { records } = await service.getPaginatedUserNotificationPreference({ userId: user.id });
+
+      const expectedCount = Object.values(NotificationTypes).length * Object.values(NotificationChannels).length;
+      expect(records).to.have.length(expectedCount);
+      expect(records.some(p => (p.type as string) === 'ForgotEventPlanning')).to.be.false;
+      expect(records.some(p => (p.channel as string) === 'SMS')).to.be.false;
+      expect(records.find(p => p.id === kept.id)).to.include({ enabled: true });
+    });
   });
 });
