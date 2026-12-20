@@ -81,6 +81,10 @@ Some catalogue configuration is immutable and versioned:
 
 Revisions are immutable (updates are rejected). When configuration changes, a new revision is created. Transactions and their rows keep referencing the revision numbers that were current at the time.
 
+A new revision propagates upwards. A new product revision gives every container that holds the product a new revision, and each of those gives every point of sale that holds the container a new revision. Deleting a product or container does the same, without the deleted item. `ProductService` and `ContainerService` run the change and all its propagation in one database transaction, so a failure leaves no half-updated catalogue.
+
+A point of sale can only get a container that is public (`Container.public`) or owned by the owner of the point of sale.
+
 ## Invoices
 
 An **invoice** is best understood as a **top-up with a paper trail**.
