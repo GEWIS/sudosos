@@ -36,6 +36,7 @@ import { asNumber } from '../helpers/validators';
 import { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
 import { UserType } from '../entity/user/user';
 import WebSocketService from '../service/websocket-service';
+import { runInBackground } from '../helpers/background-tasks';
 import {
   InternalServerErrorResponse,
   sendError,
@@ -257,7 +258,7 @@ export default class TerminalPaymentController extends BaseController {
 
       // Not wrapped in a transaction: the service calls Stripe, which must not hold a database lock.
       await service.startTerminalPayment(id, request);
-      void this.emitStateChange(id);
+      runInBackground(this.emitStateChange(id));
       res.status(204).send();
     } catch (error) {
       this.logger.error('terminal_payment.start.failed', error);
@@ -306,7 +307,7 @@ export default class TerminalPaymentController extends BaseController {
       terminalPayment = await service.cancelTerminalPayment(id);
 
       const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
-      void this.emitStateChange(id);
+      runInBackground(this.emitStateChange(id));
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('terminal_payment.cancel.failed', error);
@@ -360,10 +361,10 @@ export default class TerminalPaymentController extends BaseController {
    * Always called after the database transaction that changed the state has
    * committed, so a subscriber is never told about work that later rolls back.
    *
-   * Call without awaiting. Failures are logged and swallowed here, so a
-   * websocket problem affects neither the HTTP response nor the payment, and a
-   * slow emit does not add latency to the response. This mirrors how
-   * TransactionService emits `transaction:created`.
+   * Run it with `runInBackground` rather than awaiting it. Failures are logged
+   * and swallowed here, so a websocket problem affects neither the HTTP
+   * response nor the payment, and a slow emit does not add latency to the
+   * response. This mirrors how TransactionService emits `transaction:created`.
    * @param id ID of the TerminalPayment whose state changed.
    */
   private async emitStateChange(id: number): Promise<void> {
