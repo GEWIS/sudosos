@@ -410,7 +410,7 @@ export default class WebSocketService {
    * @param client - The socket client to set up handlers for.
    */
   private setupConnectionHandlers(client: Socket): void {
-    client.on('subscribe', async (room: string) => {
+    client.on('subscribe', async (room: unknown) => {
       await this.handleSubscribe(client, room);
     });
 
@@ -432,7 +432,12 @@ export default class WebSocketService {
    * @param client - The socket client requesting subscription.
    * @param room - The room name to subscribe to.
    */
-  private async handleSubscribe(client: Socket, room: string): Promise<void> {
+  private async handleSubscribe(client: Socket, room: unknown): Promise<void> {
+    if (typeof room !== 'string') {
+      client.emit('error', { message: 'Room must be a string.' });
+      return;
+    }
+
     // Public rooms don't require authentication
     if (room === SYSTEM_ROOM) {
       this.logger.trace('websocket.room_join', { clientId: client.id, room });
@@ -521,6 +526,12 @@ export default class WebSocketService {
       return;
     }
 
+    if (!(await this.isSocketAuthValid(socketData))) {
+      this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id, reason: 'expired' });
+      client.emit('error', { message: 'QR session subscription requires an authenticated point of sale.' });
+      return;
+    }
+
     const qr = await new QRService().get(sessionId);
     if (!qr || qr.status !== QRAuthenticatorStatus.PENDING || qr.pointOfSale.user.id !== socketData.user.id) {
       this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id });
@@ -546,12 +557,32 @@ export default class WebSocketService {
    * @param qr - The QR authenticator containing the session ID.
    * @param token - The authentication response token to send.
    */
-  public emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): void {
+  public async emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): Promise<void> {
     this.logger.info('websocket.emit_qr_confirmed', { userId: token.user.id ?? 'unknown' });
-    this.io.to(`qr-session-${qr.sessionId}`).emit('qr-confirmed', {
-      sessionId: qr.sessionId,
-      token,
-    });
+    const room = `qr-session-${qr.sessionId}`;
+    // The event carries a login token, so only sockets whose own login is still valid get it.
+    const sockets = await this.io.in(room).fetchSockets();
+    await Promise.all(sockets.map(async (socket) => {
+      if (await this.isSocketAuthValid(socket.data as Partial<SocketData>)) {
+        socket.emit('qr-confirmed', { sessionId: qr.sessionId, token });
+      } else {
+        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: socket.data?.user?.id, room });
+        void socket.leave(room);
+      }
+    }));
+  }
+
+  /**
+   * Sockets stay connected after their token expires, so every check must ask.
+   */
+  private static isTokenExpired(token: JsonWebToken): boolean {
+    return token.exp !== undefined && token.exp * 1000 <= Date.now();
+  }
+
+  private async isSocketAuthValid(socketData: Partial<SocketData>): Promise<boolean> {
+    if (!socketData.user || !socketData.token || WebSocketService.isTokenExpired(socketData.token)) return false;
+    const user = await User.findOne(UserService.getOptions({ id: socketData.user.id, allowPos: true }));
+    return !!user && !(user.type === UserType.LOCAL_ADMIN && !user.active);
   }
 
   /**
@@ -646,6 +677,7 @@ export default class WebSocketService {
     userAuth?: Promise<FreshUserAuth | null>,
   ): Promise<boolean> {
     if (!registration.policy) return true;
+    if (WebSocketService.isTokenExpired(socketData.token)) return false;
     const auth = await (userAuth ?? this.loadFreshUserAuth(socketData.user.id));
     if (!auth) return false;
     const fresh = this.buildFreshSocketData(socketData, auth);
@@ -729,8 +761,8 @@ export default class WebSocketService {
    * Delegates to the singleton instance.
    * @throws Error if WebSocketService has not been initialized.
    */
-  public static emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): void {
-    this.getInstance().emitQRConfirmed(qr, token);
+  public static async emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): Promise<void> {
+    await this.getInstance().emitQRConfirmed(qr, token);
   }
 
   /**
