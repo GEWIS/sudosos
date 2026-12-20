@@ -667,7 +667,7 @@ describe('PayoutRequestController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ state: 'Yeeee' });
       expect(res.status).to.equal(400);
-      expect(res.body.code).to.equal('INVALID_STATE_TRANSITION');
+      expect(res.body.code).to.equal('VALIDATION_ERROR');
       expect(res.body.message).to.be.a('string');
     });
   });

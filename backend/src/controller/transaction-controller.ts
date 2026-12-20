@@ -162,6 +162,7 @@ export default class TransactionController extends BaseController {
       },
       '/validate': {
         POST: {
+          body: { modelName: 'TransactionRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.validateTransaction.bind(this),
         },
@@ -476,6 +477,7 @@ export default class TransactionController extends BaseController {
    * The transaction which should be validated
    * @return {boolean} 200 - Transaction validated
    * @security JWT
+   * @return {ValidationResponse} 400 - Validation error
    * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
    * @return {TransactionErrorResponse} 403 - Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)

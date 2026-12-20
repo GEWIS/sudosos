@@ -86,6 +86,7 @@ export default class VatGroupController extends BaseController {
           handler: this.getSingleVatGroup.bind(this),
         },
         PATCH: {
+          body: { modelName: 'UpdateVatGroupRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'VatGroup', ['*']),
           handler: this.updateVatGroup.bind(this),
         },
@@ -223,6 +224,7 @@ export default class VatGroupController extends BaseController {
    * @param {UpdateVatGroupRequest} request.body.required - The VAT group information
    * @security JWT
    * @return {VatGroupResponse} 200 - The created VAT group entity
+   * @return {ValidationResponse} 400 - Validation error
    * @return {VatGroupErrorResponse} 400 - Validation error
    * @return {VatGroupErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
