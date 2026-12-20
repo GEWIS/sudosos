@@ -143,16 +143,17 @@ export default class RoleManager {
    * Get all role names for which the given user passes the assignment check.
    * @param user - The user for which role checking is performed.
    * @param getPermissions - Whether the permissions of each role should also be returned
+   * @param knownOrgans - Optional pre-fetched organ memberships for the user.
    * @returns a list of role names.
    */
-  public async getRoles(user: User, getPermissions = false): Promise<Role[]> {
+  public async getRoles(user: User, getPermissions = false, knownOrgans?: User[]): Promise<Role[]> {
     const roles = await Role.find({ where: [{
       assignments: { userId: user.id },
     }, {
       roleUserTypes: { userType: user.type },
     }], relations: { permissions: getPermissions } });
 
-    const organs = await this.getUserOrgans(user);
+    const organs = knownOrgans ?? await this.getUserOrgans(user);
     // If a user is part of an organ he gains seller rights.
     if (organs.length > 0) {
       const sellerRole = await Role.findOne({ where: { name: SELLER_ROLE }, relations: { permissions: getPermissions } });
