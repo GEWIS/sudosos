@@ -4651,6 +4651,37 @@ export interface PermissionResponse {
     'actions': Array<ActionResponse>;
 }
 /**
+ * 
+ * @export
+ * @interface PermissionVocabularyResponse
+ */
+export interface PermissionVocabularyResponse {
+    /**
+     * The name of the entity the permission is about.
+     * @type {string}
+     * @memberof PermissionVocabularyResponse
+     */
+    'entity': string;
+    /**
+     * The action on the entity.
+     * @type {string}
+     * @memberof PermissionVocabularyResponse
+     */
+    'action': string;
+    /**
+     * Every relation a check can pass for this pair.    Always contains \'all\'.
+     * @type {Array<string>}
+     * @memberof PermissionVocabularyResponse
+     */
+    'relations': Array<string>;
+    /**
+     * The named attributes a check asks for, besides \'*\'.    Empty when every check asks for all attributes, so only \'*\' grants access.
+     * @type {Array<string>}
+     * @memberof PermissionVocabularyResponse
+     */
+    'attributes': Array<string>;
+}
+/**
  * API Response describing who is associated with a `point of sale`: its owner, the owner\'s organ members, and the cashier users (users holding at least one of the POS\'s cashier roles).
  * @export
  * @interface PointOfSaleAssociateUsersResponse
@@ -5297,6 +5328,7 @@ export const RbacErrorResponseCodeEnum = {
     DuplicateRoleName: 'DUPLICATE_ROLE_NAME',
     ReservedRoleName: 'RESERVED_ROLE_NAME',
     InvalidPermission: 'INVALID_PERMISSION',
+    UnknownPermission: 'UNKNOWN_PERMISSION',
     RoleEscalation: 'ROLE_ESCALATION',
     RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT'
 } as const;
@@ -20458,6 +20490,40 @@ export const RbacApiAxiosParamCreator = function (configuration?: Configuration)
         },
         /**
          * 
+         * @summary Get every resource and action pair that permissions are checked for
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getPermissionVocabulary: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/rbac/vocabulary`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get all users linked to a specific role
          * @param {number} id The ID of the role that the users are linked to
          * @param {number} [take] How many users the endpoint should return
@@ -20666,6 +20732,18 @@ export const RbacApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get every resource and action pair that permissions are checked for
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getPermissionVocabulary(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PermissionVocabularyResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getPermissionVocabulary(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['RbacApi.getPermissionVocabulary']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get all users linked to a specific role
          * @param {number} id The ID of the role that the users are linked to
          * @param {number} [take] How many users the endpoint should return
@@ -20764,6 +20842,15 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
          */
         getAllRoles(options?: RawAxiosRequestConfig): AxiosPromise<Array<RoleResponse>> {
             return localVarFp.getAllRoles(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get every resource and action pair that permissions are checked for
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getPermissionVocabulary(options?: RawAxiosRequestConfig): AxiosPromise<Array<PermissionVocabularyResponse>> {
+            return localVarFp.getPermissionVocabulary(options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -21009,6 +21096,17 @@ export class RbacApi extends BaseAPI {
      */
     public getAllRoles(options?: RawAxiosRequestConfig) {
         return RbacApiFp(this.configuration).getAllRoles(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get every resource and action pair that permissions are checked for
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof RbacApi
+     */
+    public getPermissionVocabulary(options?: RawAxiosRequestConfig) {
+        return RbacApiFp(this.configuration).getPermissionVocabulary(options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
