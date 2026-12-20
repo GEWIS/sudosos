@@ -4428,6 +4428,7 @@ export interface PayoutRequestErrorResponse {
 
 export const PayoutRequestErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
+    InvalidAmount: 'INVALID_AMOUNT',
     PayoutRequestNotFound: 'PAYOUT_REQUEST_NOT_FOUND',
     UserNotFound: 'USER_NOT_FOUND',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
