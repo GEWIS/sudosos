@@ -301,6 +301,53 @@ describe('RBACService', () => {
       expect(users.length).to.be.equal(1);
       expect(count).to.equal(totalAssignments);
     });
+
+    it('should return pages in a stable order by user id', async () => {
+      const roleId = ctx.roles[0].role.id;
+      const [allUsers, count] = await RBACService.getRoleUsers(roleId);
+      const allIds = allUsers.map((u) => u.id);
+      expect(allIds).to.deep.equal([...allIds].sort((a, b) => b - a));
+
+      const take = 3;
+      const pagedIds: number[] = [];
+      for (let skip = 0; skip < count; skip += take) {
+        const [page] = await RBACService.getRoleUsers(roleId, { take, skip });
+        pagedIds.push(...page.map((u) => u.id));
+      }
+      expect(pagedIds).to.deep.equal(allIds);
+    });
+
+    it('should not return or count deleted and point of sale users', async () => {
+      const role = await Role.save(Object.assign(new Role(), { name: 'role-users-filter-test', systemDefault: false }));
+      const [visible, deleted, pos] = await User.save([
+        Object.assign(new User(), {
+          firstName: 'Visible', type: UserType.LOCAL_USER, active: true, tosRequired: false,
+        }),
+        Object.assign(new User(), {
+          firstName: 'Deleted', type: UserType.LOCAL_USER, active: false, deleted: true,
+          tosRequired: false,
+        }),
+        Object.assign(new User(), {
+          firstName: 'POS', type: UserType.POINT_OF_SALE, active: true, tosRequired: false,
+        }),
+      ]);
+      const assignments = await AssignedRole.save([visible, deleted, pos].map((u) => Object.assign(new AssignedRole(), {
+        userId: u.id, roleId: role.id,
+      })));
+
+      try {
+        const [users, count] = await RBACService.getRoleUsers(role.id);
+        expect(users.map((u) => u.id)).to.deep.equal([visible.id]);
+        expect(count).to.equal(1);
+
+        const [page, pageCount] = await RBACService.getRoleUsers(role.id, { take: 1, skip: 0 });
+        expect(page.map((u) => u.id)).to.deep.equal([visible.id]);
+        expect(pageCount).to.equal(1);
+      } finally {
+        await AssignedRole.remove(assignments);
+        await Role.remove(role);
+      }
+    });
   });
 
   describe('#createRole', () => {

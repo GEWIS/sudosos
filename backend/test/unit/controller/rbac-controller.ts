@@ -241,6 +241,31 @@ describe('RbacController', async (): Promise<void> => {
       ).valid).to.be.true;
     });
 
+    it('should adhere to pagination', async () => {
+      const role = await Role.save(Object.assign(new Role(), { name: 'Role Users Paging', systemDefault: false }));
+      const users = await User.save([1, 2, 3].map((nr) => Object.assign(new User(), {
+        firstName: `Paging ${nr}`, type: UserType.LOCAL_USER, active: true, tosRequired: false,
+      })));
+      const assignments = await AssignedRole.save(users.map((u) => Object.assign(new AssignedRole(), {
+        userId: u.id, roleId: role.id,
+      })));
+      const expectedIds = users.map((u) => u.id).sort((a, b) => b - a);
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/rbac/roles/${role.id}/users`)
+          .query({ take: 2, skip: 1 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body._pagination).to.deep.equal({ take: 2, skip: 1, count: 3 });
+        expect(res.body.records.map((u: { id: number }) => u.id)).to.deep.equal(expectedIds.slice(1, 3));
+      } finally {
+        await AssignedRole.remove(assignments);
+        await Role.remove(role);
+      }
+    });
+
     it('should return an HTTP 404 if role does not exist', async () => {
       const id = ctx.roles.length + 1;
 
