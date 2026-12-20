@@ -22,7 +22,7 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { DataSource } from 'typeorm';
+import { DataSource, Not } from 'typeorm';
 import { json } from 'body-parser';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import UserController from '../../../src/controller/user-controller';
@@ -55,6 +55,7 @@ import TransferService, { TransferCategory } from '../../../src/service/transfer
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import OrganSetting from '../../../src/entity/organ-setting';
 import UserSetting from '../../../src/entity/user-setting';
+import UserSettingsStore from '../../../src/user-settings/user-settings-store';
 import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import UpdatePinRequest from '../../../src/controller/request/update-pin-request';
@@ -75,6 +76,7 @@ import TermsOfServiceService from '../../../src/service/terms-of-service-service
 import UserService, { AcceptTosResult } from '../../../src/service/user-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import { UserTosResponse } from '../../../src/controller/response/terms-of-service-response';
+import { UserDataExportResponse } from '../../../src/controller/response/user-data-export-response';
 import { CreateUserRequest, UpdateUserRequest } from '../../../src/controller/request/user-request';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
@@ -108,7 +110,18 @@ import Redis from 'ioredis';
 import Mailer from '../../../src/mailer';
 import Notifier from '../../../src/notifications';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
+import NotificationLog from '../../../src/entity/notifications/notification-log';
+import { NotificationChannels } from '../../../src/entity/notifications/user-notification-preference';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import SubTransaction from '../../../src/entity/transactions/sub-transaction';
+import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
+import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
+import PayoutRequestStatus, { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
+import Invoice from '../../../src/entity/invoices/invoice';
+import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoice-status';
+import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import PaymentRequestService from '../../../src/service/payment-request-service';
+import { REDACTED_TEXT, REDACTED_USER } from '../../../src/service/user-data-export-service';
 
 const { expect, request } = chai;
 
@@ -3817,6 +3830,565 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(403);
+    });
+  });
+
+  describe('GET /users/{id}/export', () => {
+    afterEach(deleteWrapped);
+
+    const getExport = (userId: number, token: string) => request(ctx.app)
+      .get(`/users/${userId}/export`)
+      .set('Authorization', `Bearer ${token}`);
+
+    it('should export all personal data of the own user', async () => {
+      const user = ctx.users[0];
+      await saveWrapped(user.id, 2023);
+      const dashboardTheme = { organId: ctx.organ.id, organName: ctx.organ.firstName };
+      await new UserSettingsStore().setSetting(user.id, 'dashboardTheme', dashboardTheme);
+      const notification = await NotificationLog.save(Object.assign(new NotificationLog(), {
+        user, handler: NotificationChannels.EMAIL, type: NotificationTypes.UserDebtNotification,
+      }));
+
+      const res = await getExport(user.id, ctx.userToken);
+      await UserSetting.delete({ userId: user.id });
+      await NotificationLog.delete({ id: notification.id });
+
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel('UserDataExportResponse', res.body, false, true).valid).to.be.true;
+      const body = res.body as UserDataExportResponse;
+      expect(body.user.id).to.equal(user.id);
+      expect(body.roles).to.include('User');
+      expect(body.settings.dashboardTheme).to.deep.equal(dashboardTheme);
+      expect(body.wrapped.map((w) => w.year)).to.deep.equal([2023]);
+      expect(body.notifications).to.deep.equal([{
+        type: NotificationTypes.UserDebtNotification,
+        handler: NotificationChannels.EMAIL,
+        createdAt: notification.createdAt.toISOString(),
+      }]);
+
+      const balance = await new BalanceService().getBalance(user.id);
+      expect(body.balance.id).to.equal(user.id);
+      expect(body.balance.amount).to.deep.equal(balance.amount);
+
+      const deposits = await StripeDeposit.find({ where: { to: { id: user.id } } });
+      expect(body.deposits.map((d) => d.id)).to.deep.equalInAnyOrder(deposits.map((d) => d.id));
+
+      const purchases = await Transaction.find({ where: { from: { id: user.id } } });
+      expect(purchases).to.not.be.empty;
+      expect(body.transactions.map((t) => t.id)).to.deep.equalInAnyOrder(purchases.map((t) => t.id));
+
+      const transfers = await Transfer.find({ where: [{ fromId: user.id }, { toId: user.id }] });
+      expect(transfers).to.not.be.empty;
+      expect(body.transfers.map((t) => t.id)).to.deep.equalInAnyOrder(transfers.map((t) => t.id));
+    });
+
+    it('should export the same transactions as the transaction endpoint, with other persons redacted', async () => {
+      const user = ctx.users[0];
+      const res = await getExport(user.id, ctx.userToken);
+      expect(res.status).to.equal(200);
+
+      const service = new TransactionService();
+      const exported = (res.body as UserDataExportResponse).transactions;
+      expect(exported).to.not.be.empty;
+
+      const userTypes = new Map(
+        (await User.find({ select: { id: true, type: true } })).map((u) => [u.id, u.type]),
+      );
+      const expectedRef = (ref: UserResponse | { id: number }) => {
+        const type = userTypes.get(ref.id);
+        const keep = ref.id === user.id
+          || type === UserType.ORGAN
+          || type === UserType.POINT_OF_SALE
+          || type === UserType.INTEGRATION;
+        return keep ? ref : REDACTED_USER;
+      };
+
+      await Promise.all(exported.map(async (transaction) => {
+        const raw = JSON.parse(JSON.stringify(
+          await service.asTransactionResponse(await service.getSingleTransaction(transaction.id)),
+        ));
+        raw.from = expectedRef(raw.from);
+        raw.createdBy = expectedRef(raw.createdBy);
+        raw.subTransactions = raw.subTransactions.map((sub: typeof transaction.subTransactions[number]) => ({
+          ...sub,
+          to: expectedRef(sub.to),
+        }));
+        expect(transaction).to.deep.equal(raw);
+      }));
+    });
+
+    it('should not export authentication secrets', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'exportSecretNfcCode' });
+
+        const res = await getExport(user.id, userToken);
+
+        expect(res.status).to.equal(200);
+        expect((res.body as UserDataExportResponse).authenticators.nfc).to.be.true;
+        expect(JSON.stringify(res.body)).to.not.include('exportSecretNfcCode');
+      });
+    });
+
+    it('should return 403 when exporting another user', async () => {
+      const res = await getExport(ctx.users[1].id, ctx.userToken);
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return 403 for a seller who may read but not export other users', async () => {
+      const sellerToken = await signTokenFor(ctx.users[1], ctx.tokenHandler, 'nonce', [ctx.organ]);
+      const read = await request(ctx.app)
+        .get(`/users/${ctx.users[2].id}`)
+        .set('Authorization', `Bearer ${sellerToken}`);
+      expect(read.status).to.equal(200);
+
+      const res = await getExport(ctx.users[2].id, sellerToken);
+      expect(res.status).to.equal(403);
+    });
+
+    it('should export another user if admin', async () => {
+      const res = await getExport(ctx.users[1].id, ctx.adminToken);
+      expect(res.status).to.equal(200);
+      expect((res.body as UserDataExportResponse).user.id).to.equal(ctx.users[1].id);
+    });
+
+    it('should export a deleted user if admin', async () => {
+      const res = await getExport(ctx.deletedUser.id, ctx.adminToken);
+      expect(res.status).to.equal(200);
+      expect((res.body as UserDataExportResponse).user.deleted).to.be.true;
+    });
+
+    it('should return 400 for an organ', async () => {
+      const res = await getExport(ctx.organ.id, ctx.adminToken);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_USER_TYPE');
+    });
+
+    it('should return 400 for invoice users, which the treasurer manages', async () => {
+      const invoiceUser = await User.findOne({ where: { type: UserType.INVOICE, deleted: false } });
+      expect(invoiceUser).to.not.be.null;
+
+      const res = await getExport(invoiceUser.id, ctx.adminToken);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_USER_TYPE');
+    });
+
+    it('should export a local admin, also when they ask for their own data', async () => {
+      const localAdmin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN, deleted: false, id: Not(ctx.users[6].id) } });
+      expect(localAdmin).to.not.be.null;
+      expect(ctx.users[6].type).to.equal(UserType.LOCAL_ADMIN);
+
+      const [otherRes, ownRes] = await Promise.all([
+        getExport(localAdmin.id, ctx.adminToken),
+        // ctx.adminToken belongs to ctx.users[6], a local admin.
+        getExport(ctx.users[6].id, ctx.adminToken),
+      ]);
+      expect(otherRes.status).to.equal(200);
+      expect(ownRes.status).to.equal(200);
+      expect((otherRes.body as UserDataExportResponse).user.id).to.equal(localAdmin.id);
+      expect((ownRes.body as UserDataExportResponse).user.id).to.equal(ctx.users[6].id);
+    });
+
+    it('should return 404 for a point of sale user', async () => {
+      const posUser = await User.findOne({ where: { type: UserType.POINT_OF_SALE } });
+      const res = await getExport(posUser.id, ctx.adminToken);
+      expect(res.status).to.equal(404);
+    });
+
+    it('should return 404 for a nonexistent user', async () => {
+      const res = await getExport(999999999, ctx.adminToken);
+      expect(res.status).to.equal(404);
+    });
+
+    it('should redact other natural persons while keeping organs and records intact', async () => {
+      const subject = await User.save(Object.assign(new User(), {
+        firstName: 'Subject',
+        lastName: 'Member',
+        type: UserType.MEMBER,
+        email: 'export-subject@example.com',
+        active: true,
+        tosRequired: false,
+      } as User));
+      const canary = await User.save(Object.assign(new User(), {
+        firstName: 'CanaryFirst',
+        lastName: 'WitnessLast',
+        nickname: 'CanaryNick',
+        type: UserType.MEMBER,
+        email: 'canary-witness@example.com',
+        active: true,
+        tosRequired: false,
+      } as User));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: canary.id,
+        user: canary,
+        memberId: 987654,
+      }));
+      const subjectToken = await signTokenFor(subject, ctx.tokenHandler);
+
+      // Organ membership + Wrapped organ entry (should NOT be redacted).
+      await OrganMembership.save(Object.assign(new OrganMembership(), {
+        userId: subject.id,
+        user: subject,
+        organId: ctx.organ.id,
+        organ: ctx.organ,
+        index: 0,
+      }));
+      await saveWrapped(subject.id, 2023);
+      await WrappedOrganMember.save(Object.assign(new WrappedOrganMember(), {
+        userId: subject.id,
+        user: subject,
+        organId: ctx.organ.id,
+        organ: ctx.organ,
+        year: 2023,
+        ordinalTransactionCreated: 0,
+        ordinalTurnoverCreated: 0,
+        transactionsCreated: 1,
+        turnoverCreated: Dinero({ amount: 100 }),
+        customersServed: 1,
+        sellerCount: 1,
+      }));
+
+      // Transaction: canary charges subject; one sub-transaction to canary, one to organ.
+      const tx = await Transaction.save(Object.assign(new Transaction(), {
+        from: subject,
+        createdBy: canary,
+        pointOfSale: ctx.pointOfSaleRevisions[0],
+      }));
+      const subCanary = await SubTransaction.save(Object.assign(new SubTransaction(), {
+        transaction: tx,
+        to: canary,
+        container: ctx.containerRevisions[0],
+      }));
+      await SubTransactionRow.save(Object.assign(new SubTransactionRow(), {
+        subTransaction: subCanary,
+        product: ctx.productRevisions[0],
+        amount: 1,
+      }));
+      const subOrgan = await SubTransaction.save(Object.assign(new SubTransaction(), {
+        transaction: tx,
+        to: ctx.organ,
+        container: ctx.containerRevisions[0],
+      }));
+      await SubTransactionRow.save(Object.assign(new SubTransactionRow(), {
+        subTransaction: subOrgan,
+        product: ctx.productRevisions[0],
+        amount: 1,
+      }));
+
+      // Payout request approved by canary.
+      const payoutRequest = await PayoutRequest.save(Object.assign(new PayoutRequest(), {
+        requestedBy: subject,
+        approvedBy: canary,
+        amount: Dinero({ amount: 500 }),
+        bankAccountNumber: 'NL91ABNA0417164300',
+        bankAccountName: 'Subject Member',
+      }));
+      await PayoutRequestStatus.save(Object.assign(new PayoutRequestStatus(), {
+        payoutRequest,
+        state: PayoutRequestState.APPROVED,
+      }));
+
+      // Invoice addressed to subject with status changed by canary.
+      const invoiceTransfer = await Transfer.save(Object.assign(new Transfer(), {
+        to: subject,
+        toId: subject.id,
+        amountInclVat: Dinero({ amount: 250 }),
+        description: 'Invoice transfer',
+      }));
+      const invoice = await Invoice.save(Object.assign(new Invoice(), {
+        to: subject,
+        toId: subject.id,
+        transfer: invoiceTransfer,
+        addressee: 'Subject Member',
+        reference: 'INV-CANARY-1',
+        street: 'Main St 1',
+        postalCode: '5612AB',
+        city: 'Eindhoven',
+        country: 'NL',
+        description: 'Test invoice',
+      }));
+      await InvoiceStatus.save(Object.assign(new InvoiceStatus(), {
+        invoice,
+        changedBy: canary,
+        state: InvoiceState.SENT,
+      }));
+
+      // Manual transfers in both directions.
+      const fromCanary = await Transfer.save(Object.assign(new Transfer(), {
+        from: canary,
+        fromId: canary.id,
+        to: subject,
+        toId: subject.id,
+        amountInclVat: Dinero({ amount: 100 }),
+        description: 'CanaryFirst paid you back for pizza',
+      }));
+      const toCanary = await Transfer.save(Object.assign(new Transfer(), {
+        from: subject,
+        fromId: subject.id,
+        to: canary,
+        toId: canary.id,
+        amountInclVat: Dinero({ amount: 100 }),
+        description: 'Paid back CanaryFirst WitnessLast',
+      }));
+
+      // Payment request created and externally fulfilled by canary.
+      const paymentRequest = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: subject,
+        createdBy: canary,
+        amount: Dinero({ amount: 300 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Top up collected by CanaryFirst',
+      }));
+      await new PaymentRequestService(AppDataSource.manager).markFulfilledExternally(
+        paymentRequest,
+        'cash handed to CanaryFirst',
+        canary,
+      );
+      // Unpaid (cancelled and pending) payment requests for subject created by canary.
+      const cancelledPr = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: subject,
+        createdBy: canary,
+        cancelledAt: new Date(),
+        cancelledBy: canary,
+        amount: Dinero({ amount: 200 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Cancelled, CanaryFirst entered the wrong amount',
+      }));
+      const pendingPr = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: subject,
+        createdBy: canary,
+        amount: Dinero({ amount: 250 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Pending, ask CanaryNick',
+      }));
+
+      // Subject-created transaction charging canary, plus a sub-transaction crediting subject (sale).
+      const createdTx = await Transaction.save(Object.assign(new Transaction(), {
+        from: canary,
+        createdBy: subject,
+        pointOfSale: ctx.pointOfSaleRevisions[0],
+      }));
+      const saleSub = await SubTransaction.save(Object.assign(new SubTransaction(), {
+        transaction: createdTx,
+        to: subject,
+        container: ctx.containerRevisions[0],
+      }));
+      await SubTransactionRow.save(Object.assign(new SubTransactionRow(), {
+        subTransaction: saleSub,
+        product: ctx.productRevisions[0],
+        amount: 2,
+      }));
+      // Self-sale sub-transaction on subject's own purchase should be excluded from `sales`.
+      const selfSaleSub = await SubTransaction.save(Object.assign(new SubTransaction(), {
+        transaction: tx,
+        to: subject,
+        container: ctx.containerRevisions[0],
+      }));
+      await SubTransactionRow.save(Object.assign(new SubTransactionRow(), {
+        subTransaction: selfSaleSub,
+        product: ctx.productRevisions[0],
+        amount: 1,
+      }));
+
+      // Audit log entries: one by subject with canary PII in `changes`, one by canary (must not appear).
+      const subjectAudit = await AuditLogEntry.save(Object.assign(new AuditLogEntry(), {
+        actor: subject,
+        actorName: 'Subject Member',
+        action: AuditAction.PAYMENT_REQUEST_CREATE,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: 'audit-entity-1',
+        changes: { summary: 'CanaryFirst WitnessLast canary-witness@example.com' },
+      }));
+      const canaryAudit = await AuditLogEntry.save(Object.assign(new AuditLogEntry(), {
+        actor: canary,
+        actorName: 'CanaryFirst WitnessLast',
+        action: AuditAction.INVOICE_UPDATE,
+        entityType: AuditEntityType.INVOICE,
+        entityId: String(invoice.id),
+        changes: { state: 'SENT' },
+      }));
+
+      // Payment requests created by subject: one for canary (redacted), one for organ (kept), one for self (excluded).
+      const prForCanary = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: canary,
+        createdBy: subject,
+        cancelledAt: new Date(),
+        cancelledBy: subject,
+        amount: Dinero({ amount: 400 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Created for another member',
+      }));
+      const prForOrgan = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: ctx.organ,
+        createdBy: subject,
+        amount: Dinero({ amount: 450 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Created for an organ',
+      }));
+      const prForSelf = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: subject,
+        createdBy: subject,
+        amount: Dinero({ amount: 150 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Created for self',
+      }));
+
+      const res = await getExport(subject.id, subjectToken);
+      expect(res.status).to.equal(200);
+
+      const body = res.body as UserDataExportResponse;
+      const serialized = JSON.stringify(body);
+      expect(serialized).to.not.include('CanaryFirst');
+      expect(serialized).to.not.include('WitnessLast');
+      expect(serialized).to.not.include('CanaryNick');
+      expect(serialized).to.not.include('canary-witness@example.com');
+      expect(serialized).to.not.include('987654');
+      expect(serialized).to.not.include(`by ${canary.id}`);
+
+      // Recursively ensure no user-shaped object still carries canary.id.
+      const seenUserIds: number[] = [];
+      const collectUserIds = (value: unknown): void => {
+        if (!value || typeof value !== 'object') return;
+        if (Array.isArray(value)) {
+          value.forEach(collectUserIds);
+          return;
+        }
+        const rec = value as Record<string, unknown>;
+        if (typeof rec.id === 'number' && 'firstName' in rec && 'lastName' in rec) {
+          seenUserIds.push(rec.id);
+        }
+        Object.values(rec).forEach(collectUserIds);
+      };
+      collectUserIds(body);
+      expect(seenUserIds).to.not.include(canary.id);
+
+      // Verify each record is still present and explicitly redacted (no false passes).
+      expect(body.transactions).to.have.lengthOf(1);
+      expect(body.transactions[0].createdBy).to.deep.equal(REDACTED_USER);
+      const exportedSubs = body.transactions[0].subTransactions;
+      expect(exportedSubs.find((s) => s.id === subCanary.id)?.to).to.deep.equal(REDACTED_USER);
+      expect(exportedSubs.find((s) => s.id === subOrgan.id)?.to.id).to.equal(ctx.organ.id);
+
+      expect(body.payoutRequests).to.have.lengthOf(1);
+      expect(body.payoutRequests[0].approvedBy).to.deep.equal(REDACTED_USER);
+
+      const exportedInvoiceTransfer = body.transfers.find((t) => t.id === invoiceTransfer.id);
+      expect(exportedInvoiceTransfer?.invoice?.currentState.changedBy).to.deep.equal(REDACTED_USER);
+
+      // The linked invoice transfer keeps its system-generated description.
+      expect(exportedInvoiceTransfer?.description).to.equal('Invoice transfer');
+
+      // Manual transfers: counterparty and admin-typed description are both redacted.
+      const exportedFromCanary = body.transfers.find((t) => t.id === fromCanary.id);
+      const exportedToCanary = body.transfers.find((t) => t.id === toCanary.id);
+      expect(exportedFromCanary?.from).to.deep.equal(REDACTED_USER);
+      expect(exportedFromCanary?.description).to.equal(REDACTED_TEXT);
+      expect(exportedToCanary?.to).to.deep.equal(REDACTED_USER);
+      expect(exportedToCanary?.description).to.equal(REDACTED_TEXT);
+
+      const exportedPrTransfer = body.transfers.find((t) => t.paymentRequest?.uuid === paymentRequest.id);
+      expect(exportedPrTransfer?.paymentRequest?.createdBy).to.deep.equal(REDACTED_USER);
+      expect(exportedPrTransfer?.paymentRequest?.fulfilledBy).to.deep.equal(REDACTED_USER);
+      expect(exportedPrTransfer?.paymentRequest?.description).to.equal(REDACTED_TEXT);
+      expect(exportedPrTransfer?.description).to.equal(
+        `PaymentRequest ${paymentRequest.id} fulfilled externally by Redacted: ${REDACTED_TEXT}`,
+      );
+
+      // Organs must NOT be redacted.
+      expect(body.organs.map((o) => o.id)).to.include(ctx.organ.id);
+      expect(body.wrapped[0].organs[0].organ.id).to.equal(ctx.organ.id);
+
+      // Step 3: createdTransactions and sales (minimal shape, no buyer or product rows).
+      const expectedTotal = ctx.productRevisions[0].priceInclVat.multiply(2).toObject();
+      expect(body.createdTransactions).to.have.lengthOf(1);
+      expect(Object.keys(body.createdTransactions[0])).to.have.members([
+        'id', 'createdAt', 'pointOfSale', 'totalPriceInclVat',
+      ]);
+      expect(body.createdTransactions[0].id).to.equal(createdTx.id);
+      expect(body.createdTransactions[0].pointOfSale.id).to.equal(ctx.pointOfSaleRevisions[0].pointOfSale.id);
+      expect(body.createdTransactions[0].totalPriceInclVat).to.deep.equal(expectedTotal);
+
+      expect(body.sales).to.have.lengthOf(1);
+      expect(Object.keys(body.sales[0])).to.have.members([
+        'id', 'createdAt', 'pointOfSale', 'totalPriceInclVat',
+      ]);
+      expect(body.sales[0].id).to.equal(saleSub.id);
+      expect(body.sales[0].pointOfSale.id).to.equal(ctx.pointOfSaleRevisions[0].pointOfSale.id);
+      expect(body.sales[0].totalPriceInclVat).to.deep.equal(expectedTotal);
+
+      // Step 4: auditLog (only subject's entries, without `changes` or `actor`).
+      expect(body.auditLog).to.have.lengthOf(1);
+      expect(Object.keys(body.auditLog[0])).to.have.members([
+        'action', 'entityType', 'entityId', 'createdAt',
+      ]);
+      expect(body.auditLog[0].action).to.equal(AuditAction.PAYMENT_REQUEST_CREATE);
+      expect(body.auditLog[0].entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(body.auditLog[0].entityId).to.equal('audit-entity-1');
+
+      // Step 4+: paymentRequests includes paid, cancelled, pending, and self-created requests for subject.
+      expect(body.paymentRequests.map((pr) => pr.uuid)).to.deep.equalInAnyOrder([
+        paymentRequest.id,
+        cancelledPr.id,
+        pendingPr.id,
+        prForSelf.id,
+      ]);
+      const exportedCancelledPr = body.paymentRequests.find((pr) => pr.uuid === cancelledPr.id);
+      expect(exportedCancelledPr?.status).to.equal('CANCELLED');
+      expect(exportedCancelledPr?.createdBy).to.deep.equal(REDACTED_USER);
+      expect(exportedCancelledPr?.cancelledBy).to.deep.equal(REDACTED_USER);
+      const exportedPendingPr = body.paymentRequests.find((pr) => pr.uuid === pendingPr.id);
+      expect(exportedPendingPr?.status).to.equal('PENDING');
+      expect(exportedPendingPr?.createdBy).to.deep.equal(REDACTED_USER);
+      expect(exportedPendingPr?.cancelledBy).to.be.null;
+      expect(exportedPendingPr?.fulfilledBy).to.be.null;
+      const exportedPaidPr = body.paymentRequests.find((pr) => pr.uuid === paymentRequest.id);
+      expect(exportedPaidPr?.status).to.equal('PAID');
+      expect(exportedPaidPr?.createdBy).to.deep.equal(REDACTED_USER);
+      expect(exportedPaidPr?.fulfilledBy).to.deep.equal(REDACTED_USER);
+      const exportedSelfPr = body.paymentRequests.find((pr) => pr.uuid === prForSelf.id);
+      expect(exportedSelfPr?.createdBy.id).to.equal(subject.id);
+      // Descriptions someone else typed are redacted; the subject's own are kept.
+      [exportedCancelledPr, exportedPendingPr, exportedPaidPr].forEach((pr) => {
+        expect(pr?.description).to.equal(REDACTED_TEXT);
+      });
+      expect(exportedSelfPr?.description).to.equal('Created for self');
+
+      // Step 4: createdPaymentRequests (`for` redacted for person, kept for organ, self excluded).
+      expect(body.createdPaymentRequests.map((pr) => pr.uuid)).to.deep.equalInAnyOrder([
+        prForCanary.id,
+        prForOrgan.id,
+      ]);
+      const exportedPrCanary = body.createdPaymentRequests.find((pr) => pr.uuid === prForCanary.id);
+      expect(exportedPrCanary?.status).to.equal('CANCELLED');
+      expect(exportedPrCanary?.for).to.deep.equal(REDACTED_USER);
+      const exportedPrOrgan = body.createdPaymentRequests.find((pr) => pr.uuid === prForOrgan.id);
+      expect(exportedPrOrgan?.for.id).to.equal(ctx.organ.id);
+
+      // Clean up canary fixtures so other tests in this suite stay isolated.
+      await AuditLogEntry.delete({ id: subjectAudit.id });
+      await AuditLogEntry.delete({ id: canaryAudit.id });
+      await PaymentRequest.delete({ id: prForCanary.id });
+      await PaymentRequest.delete({ id: prForOrgan.id });
+      await PaymentRequest.delete({ id: prForSelf.id });
+      await PaymentRequest.delete({ id: cancelledPr.id });
+      await PaymentRequest.delete({ id: pendingPr.id });
+      await InvoiceStatus.delete({ invoice: { id: invoice.id } });
+      await Invoice.delete({ id: invoice.id });
+      await Transfer.delete({ id: invoiceTransfer.id });
+      await Transfer.delete({ id: fromCanary.id });
+      await Transfer.delete({ id: toCanary.id });
+      await Transfer.delete({ id: exportedPrTransfer.id });
+      await PaymentRequest.delete({ id: paymentRequest.id });
+      await PayoutRequestStatus.delete({ payoutRequest: { id: payoutRequest.id } });
+      await PayoutRequest.delete({ id: payoutRequest.id });
+      await Transaction.delete({ id: createdTx.id });
+      await Transaction.delete({ id: tx.id });
+      await WrappedOrganMember.delete({ userId: subject.id });
+      await Wrapped.delete({ userId: subject.id });
+      await OrganMembership.delete({ userId: subject.id });
+      await MemberUser.delete({ userId: canary.id });
+      await User.delete({ id: subject.id });
+      await User.delete({ id: canary.id });
     });
   });
 
