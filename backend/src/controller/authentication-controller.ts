@@ -35,6 +35,7 @@ import AuthenticationService, { AuthenticationContext } from '../service/authent
 import AuthenticationLDAPRequest from './request/authentication-ldap-request';
 import RoleManager from '../rbac/role-manager';
 import { LDAPUser } from '../helpers/ad';
+import { getRequestBody } from '../helpers/request-body';
 import AuthenticationLocalRequest from './request/authentication-local-request';
 import PinAuthenticator from '../entity/authenticator/pin-authenticator';
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
@@ -155,7 +156,7 @@ export default class AuthenticationController extends BaseController {
    * @param req - The incoming request.
    */
   static async canPerformMock(req: Request): Promise<boolean> {
-    const body = req.body as AuthenticationMockRequest;
+    const body = getRequestBody<AuthenticationMockRequest>(req);
 
     // Only allow in development setups
     if (!Config.get().app.isDevelopment && !Config.get().app.isTest) return false;

@@ -43,6 +43,7 @@ import {
   UpdateContainerRequest,
 } from './request/container-request';
 import userTokenInOrgan from '../helpers/token-helper';
+import { getRequestBody } from '../helpers/request-body';
 import { ContainerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import User from '../entity/user/user';
 import AuditService from '../service/audit-service';
@@ -440,7 +441,7 @@ export default class ContainerController extends BaseController {
    * @return whether container is connected to user token
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
-    const request = req.body as CreateContainerRequest;
+    const request = getRequestBody<CreateContainerRequest>(req);
     if (request.ownerId === req.token.user.id) return 'own';
     if (request.ownerId && userTokenInOrgan(req, request.ownerId)) {
       const owner = await User.findOne({ where: { id: request.ownerId } });

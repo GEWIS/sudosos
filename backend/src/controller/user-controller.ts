@@ -92,6 +92,7 @@ import { AppDataSource } from '../database/database';
 import ReportService, { BuyerReportService, SalesReportService } from '../service/report-service';
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
+import { getRequestBody } from '../helpers/request-body';
 import { OpenDepositsError, PdfError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
@@ -486,14 +487,7 @@ export default class UserController extends BaseController {
   }
 
   static getAttributes(req: RequestWithToken): string[] {
-    const attributes: string[] = [];
-    const body = req.body as BaseUserRequest;
-    for (const key in body) {
-      if (body.hasOwnProperty(key)) {
-        attributes.push(key);
-      }
-    }
-    return attributes;
+    return Object.keys(getRequestBody<BaseUserRequest>(req));
   }
 
   /**

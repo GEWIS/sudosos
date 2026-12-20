@@ -38,6 +38,7 @@ import BalanceService from '../service/balance-service';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { PdfError } from '../errors';
 import { asBoolean } from '../helpers/validators';
+import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } from './response/error-response';
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
 import AuditService from '../service/audit-service';
@@ -98,8 +99,8 @@ export default class PayoutRequestController extends BaseController {
    * Relation for creating a payout request, based on the requester in the body.
    */
   static postRelation(req: RequestWithToken): string {
-    const body = req.body as Partial<PayoutRequestRequest> | undefined;
-    return body?.forId === req.token.user.id ? 'own' : 'all';
+    const body = getRequestBody<PayoutRequestRequest>(req);
+    return body.forId === req.token.user.id ? 'own' : 'all';
   }
 
   /**

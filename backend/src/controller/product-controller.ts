@@ -48,6 +48,7 @@ import { asNumber } from '../helpers/validators';
 import userTokenInOrgan from '../helpers/token-helper';
 import { validateImageUpload } from '../helpers/image-validation';
 import { isFail } from '../helpers/specification-validation';
+import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
 import AuditService from '../service/audit-service';
 import { AppDataSource } from '../database/database';
@@ -515,7 +516,7 @@ export default class ProductController extends BaseController {
    * @return whether product is connected to user token
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
-    const request = req.body as CreateProductRequest;
+    const request = getRequestBody<CreateProductRequest>(req);
     const ownerId = request.ownerId ?? req.token.user.id;
     if (ownerId === req.token.user.id) return 'own';
     if (userTokenInOrgan(req, ownerId)) {
