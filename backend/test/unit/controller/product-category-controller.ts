@@ -344,14 +344,14 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
   });
   describe('POST /productcategories', () => {
-    it('should store the given productcategory in the database and return an HTTP 200 and the product if admin', async () => {
+    it('should store the given productcategory in the database and return an HTTP 201 and the product if admin', async () => {
       const productCategoryCount = await ProductCategory.count();
       const res = await request(ctx.app)
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validRequest);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(ctx.specification.validateModel(
         'ProductCategoryResponse',
         res.body,
@@ -372,7 +372,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       // Cleanup
       await ProductCategory.remove(databaseEntry);
     });
-    it('should return an HTTP 200 if product category has a parent', async () => {
+    it('should return an HTTP 201 if product category has a parent', async () => {
       const productCategoryCount = await ProductCategory.count();
       const parent = ctx.categories[0];
 
@@ -388,7 +388,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
           parentCategoryId: parent.id,
         } as ProductCategoryRequest);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validation =
       ctx.specification.validateModel(
         'ProductCategoryResponse',
@@ -417,7 +417,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Alcohol  ' });
-      expect(alcoholRes.status).to.equal(200);
+      expect(alcoholRes.status).to.equal(201);
       expect(alcoholRes.body.name).to.equal('Alcohol');
       expect(alcoholRes.body.parent).to.be.undefined;
 
@@ -425,7 +425,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Beer  ', parentCategoryId: alcoholRes.body.id });
-      expect(beerRes.status).to.equal(200);
+      expect(beerRes.status).to.equal(201);
       expect(beerRes.body.name).to.equal('Beer');
       expect(beerRes.body.parent?.id).to.equal(alcoholRes.body.id);
 
@@ -433,7 +433,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Dark beers  ', parentCategoryId: beerRes.body.id });
-      expect(darkBeersRes.status).to.equal(200);
+      expect(darkBeersRes.status).to.equal(201);
       expect(darkBeersRes.body.name).to.equal('Dark beers');
       expect(darkBeersRes.body.parent?.id).to.equal(beerRes.body.id);
 

@@ -51,6 +51,7 @@ const mockProducts: ProductResponse[] = [
     featured: false,
     preferred: false,
     priceList: false,
+    image: null,
   },
   {
     id: 2,
@@ -65,6 +66,7 @@ const mockProducts: ProductResponse[] = [
     featured: true,
     preferred: false,
     priceList: false,
+    image: null,
   },
 ];
 

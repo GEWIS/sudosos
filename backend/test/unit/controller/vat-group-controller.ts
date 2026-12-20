@@ -248,14 +248,14 @@ describe('VatGroupController', () => {
   });
 
   describe('POST /vatgroups', () => {
-    it('should store the given VAT group in the database and return an HTTP 200 and the VAT group', async () => {
+    it('should store the given VAT group in the database and return an HTTP 201 and the VAT group', async () => {
       const count = await VatGroup.count();
       const res = await request(ctx.app)
         .post('/vatgroups')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validVatGroupReq);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(await VatGroup.count()).to.equal(count + 1);
 
       const validation = ctx.specification.validateModel('VatGroup', res.body, false, true);
@@ -376,7 +376,7 @@ describe('VatGroupController', () => {
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validVatGroupReq);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       let vatGroup = res.body as VatGroup;
       expect(vatGroup.deleted).to.be.false;
