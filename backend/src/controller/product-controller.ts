@@ -139,8 +139,12 @@ export default class ProductController extends BaseController {
       },
       '/:id(\\d+)/image': {
         POST: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'create', await ProductController.getRelation(req), 'Product', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ProductController.getRelation(req), 'Product', ['*']),
           handler: this.updateProductImage.bind(this),
+        },
+        DELETE: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ProductController.getRelation(req), 'Product', ['*']),
+          handler: this.deleteProductImage.bind(this),
         },
       },
     };
@@ -363,6 +367,10 @@ export default class ProductController extends BaseController {
       sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File name is missing from request.');
       return;
     }
+    if (file.truncated) {
+      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', 'Uploaded file exceeds maximum allowed size.');
+      return;
+    }
 
     const productId = parseInt(id, 10);
 
@@ -377,9 +385,16 @@ export default class ProductController extends BaseController {
           sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', validation.fail.value);
           return;
         }
-        await this.fileService.uploadEntityImage(
+        const previousImage = product.image?.downloadName ?? null;
+        const uploaded = await this.fileService.uploadEntityImage(
           product, validation.pass, req.token.user,
         );
+        await new AuditService().logCommitted(req.token.user, {
+          action: AuditAction.PRODUCT_UPDATE,
+          entityType: AuditEntityType.PRODUCT,
+          entityId: productId,
+          changes: AuditService.diff({ image: previousImage }, { image: uploaded.downloadName }),
+        });
         res.status(204).send();
       } else {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
@@ -387,6 +402,53 @@ export default class ProductController extends BaseController {
       }
     } catch (error) {
       this.logger.error('product.update_image.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * DELETE /products/{id}/image
+   * @summary Delete the image of a product
+   * @operationId deleteProductImage
+   * @tags products - Operations of product controller
+   * @param {integer} id.path.required - The id of the product whose image should be deleted
+   * @security JWT
+   * @return 204 - Image deleted
+   * @return {ProductErrorResponse} 404 - Product not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async deleteProductImage(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    const productId = parseInt(id, 10);
+    this.logger.trace('product.delete_image', { id });
+
+    try {
+      const product = await Product.findOne({
+        where: { id: productId },
+        relations: { image: true },
+      });
+      if (!product) {
+        sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+        return;
+      }
+
+      if (product.image) {
+        const oldImage = product.image;
+        // Clear the foreign key first because Product.image uses onDelete: RESTRICT.
+        product.image = null;
+        await product.save();
+        await this.fileService.deleteEntityFile(oldImage);
+        await new AuditService().logCommitted(req.token.user, {
+          action: AuditAction.PRODUCT_UPDATE,
+          entityType: AuditEntityType.PRODUCT,
+          entityId: productId,
+          changes: AuditService.diff({ image: oldImage.downloadName }, { image: null }),
+        });
+      }
+
+      res.status(204).send();
+    } catch (error) {
+      this.logger.error('product.delete_image.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
