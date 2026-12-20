@@ -75,8 +75,6 @@ import { updateNfcRequestSpecFactory } from './request/validators/update-nfc-req
 import UpdateNfcRequest from './request/update-nfc-request';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
-import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
-import { AuthenticatorStatusResponse } from './response/user-response';
 import UpdateKeyResponse from './response/update-key-response';
 import {
   AcceptTosErrorResponse,
@@ -106,7 +104,6 @@ import { PatchOrganSettingsRequest } from './request/organ-settings-request';
 import { THEME_KEY_MAX_LENGTH, THEME_KEY_PATTERN } from '../entity/organ-setting';
 import TermsOfServiceService from '../service/terms-of-service-service';
 import BalanceService from '../service/balance-service';
-import { UserTosResponse } from './response/terms-of-service-response';
 
 export default class UserController extends BaseController {
   private logger: Logger = log4js.getLogger('UserController');
@@ -607,15 +604,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const [pin, nfc, local, key, ldap] = await Promise.all([
-        PinAuthenticator.exists({ where: { userId: id } }),
-        NfcAuthenticator.exists({ where: { userId: id } }),
-        LocalAuthenticator.exists({ where: { userId: id } }),
-        KeyAuthenticator.exists({ where: { userId: id } }),
-        LDAPAuthenticator.exists({ where: { userId: id } }),
-      ]);
-      const response: AuthenticatorStatusResponse = { pin, nfc, local, key, ldap };
-      res.status(200).json(response);
+      res.status(200).json(await UserService.getAuthenticatorStatus(id));
     } catch (error) {
       this.logger.error('user.get_authenticator_status.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1289,21 +1278,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const [status, currentVersion, acceptances] = await Promise.all([
-        TermsOfServiceService.getUserTosStatus(user),
-        TermsOfServiceService.getCurrentVersion(),
-        TermsOfServiceService.getAcceptances(id),
-      ]);
-
-      const response: UserTosResponse = {
-        status,
-        currentVersion,
-        acceptances: acceptances.map((acceptance) => ({
-          versionNumber: acceptance.versionNumber,
-          acceptedAt: acceptance.createdAt.toISOString(),
-        })),
-      };
-      res.json(response);
+      res.json(await TermsOfServiceService.getUserTosResponse(user));
     } catch (error) {
       this.logger.error('user.get_tos.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
