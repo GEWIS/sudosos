@@ -272,7 +272,7 @@ export default class AuthenticationSecureController extends BaseController {
       });
 
       // Only sockets authenticated as this point of sale are in the session's room.
-      WebSocketService.emitQRConfirmed(qrAuthenticator, AuthenticationService.asAuthenticationResponse(result));
+      await WebSocketService.emitQRConfirmed(qrAuthenticator, AuthenticationService.asAuthenticationResponse(result));
       res.status(200).json({ message: 'QR code confirmed successfully.' });
     } catch (error) {
       this.logger.error('authentication.qr_confirm.failed', error);

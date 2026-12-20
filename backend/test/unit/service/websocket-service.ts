@@ -558,7 +558,7 @@ describe('WebSocketService', () => {
         posClient.emit('subscribe-qr-session', 'session-pos');
         await new Promise((r) => setTimeout(r, 100));
 
-        webSocketService.emitQRConfirmed({ sessionId: 'session-pos' } as any, { user: { id: 1 } } as any);
+        await webSocketService.emitQRConfirmed({ sessionId: 'session-pos' } as any, { user: { id: 1 } } as any);
         const data = await received;
         expect(data.sessionId).to.equal('session-pos');
         expect(data.token.user.id).to.equal(1);
@@ -574,7 +574,7 @@ describe('WebSocketService', () => {
       clientSocket.once('error', (e: any) => {
         expect(e.message).to.equal('QR session subscription requires an authenticated point of sale.');
         expect(getStub.called).to.be.false;
-        webSocketService.emitQRConfirmed({ sessionId: 'session-anon' } as any, { user: { id: 1 } } as any);
+        void webSocketService.emitQRConfirmed({ sessionId: 'session-anon' } as any, { user: { id: 1 } } as any);
         setTimeout(() => {
           expect(leaked).to.be.false;
           done();
@@ -596,7 +596,7 @@ describe('WebSocketService', () => {
         client.emit('subscribe-qr-session', 'session-other');
         expect((await error).message).to.equal('QR session not found.');
 
-        webSocketService.emitQRConfirmed({ sessionId: 'session-other' } as any, { user: { id: 1 } } as any);
+        void webSocketService.emitQRConfirmed({ sessionId: 'session-other' } as any, { user: { id: 1 } } as any);
         await new Promise((r) => setTimeout(r, 100));
         expect(leaked).to.be.false;
       } finally {
@@ -675,12 +675,12 @@ describe('WebSocketService', () => {
       expect(webSocketService.emitTransactionCreated).to.be.a('function');
     });
 
-    it('should delegate emitQRConfirmed to instance', () => {
+    it('should delegate emitQRConfirmed to instance', async () => {
       const mockQR = { sessionId: 'test-session' } as any;
       const mockToken = { user: { id: 1 } } as any;
 
       // Should complete without error
-      WebSocketService.emitQRConfirmed(mockQR, mockToken);
+      await WebSocketService.emitQRConfirmed(mockQR, mockToken);
 
       // Verify method exists
       expect(webSocketService.emitQRConfirmed).to.be.a('function');
@@ -1041,6 +1041,63 @@ describe('WebSocketService', () => {
       authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
     }));
 
+    it('should stop sending events to a socket once its token expires', asPromise((done) => {
+      const token = { user: { id: 1 }, roles: ['Watcher'], exp: Math.floor(Date.now() / 1000) + 3600 } as any;
+      verifyTokenStub.resolves(token);
+      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+      getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
+
+      webSocketService.registerRoom({
+        pattern: 'expiry_test:{id}:events',
+        policy: async (context) => context.token.roles.includes('Watcher'),
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register('expiry_test:event', {
+        resolver: () => [{ roomName: 'expiry_test:1:events', entityId: 1 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(getUrl(), {
+        auth: { token: 'test-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      let received = 0;
+      authClient.on('expiry_test:event', () => { received += 1; });
+
+      const cleanup = (err?: Error) => {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        getRolesStub.resolves([]);
+        done(err);
+      };
+
+      authClient.once('connect', () => {
+        authClient.emit('subscribe', 'expiry_test:1:events');
+        setTimeout(async () => {
+          try {
+            await webSocketService.emit('expiry_test:event', { n: 1 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+
+            // The socket keeps its connection, but the token it connected with is now past its expiry.
+            const [socket] = await WebSocketService.io.in('expiry_test:1:events').fetchSockets();
+            socket.data.token.exp = Math.floor(Date.now() / 1000) - 1;
+            await webSocketService.emit('expiry_test:event', { n: 2 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+            expect(await WebSocketService.io.in('expiry_test:1:events').fetchSockets()).to.have.length(0);
+            cleanup();
+          } catch (e: any) {
+            cleanup(e);
+          }
+        }, 100);
+      });
+
+      authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
+    }));
+
     it('should refresh organ memberships on emit and keep sockets subscribed on transient errors', asPromise((done) => {
       const token = { user: { id: 2 }, roles: ['Seller'], organs: [{ id: 42 }] } as any;
       verifyTokenStub.resolves(token);
@@ -1108,17 +1165,18 @@ describe('WebSocketService', () => {
     }));
 
     it('should preserve per-socket posId claims while sharing fresh user auth across sockets', async () => {
+      const inAnHour = Math.floor(Date.now() / 1000) + 3600;
       verifyTokenStub.withArgs('token-pos-1').resolves({
         user: { id: 5, firstName: 'Stale' },
         roles: ['Watcher'],
         posId: 101,
-        exp: 1111,
+        exp: inAnHour + 1,
       } as any);
       verifyTokenStub.withArgs('token-pos-2').resolves({
         user: { id: 5, firstName: 'Stale' },
         roles: ['Watcher'],
         posId: 202,
-        exp: 2222,
+        exp: inAnHour + 2,
       } as any);
       const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 5, firstName: 'Fresh' } as any);
       getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
@@ -1185,8 +1243,8 @@ describe('WebSocketService', () => {
         expect(getRolesStub.callCount).to.equal(1);
         expect(getUserOrgansStub.callCount).to.equal(1);
         expect(observedOnEmit).to.have.deep.members([
-          { posId: 101, exp: 1111, userFirstName: 'Fresh' },
-          { posId: 202, exp: 2222, userFirstName: 'Fresh' },
+          { posId: 101, exp: inAnHour + 1, userFirstName: 'Fresh' },
+          { posId: 202, exp: inAnHour + 2, userFirstName: 'Fresh' },
         ]);
         expect(await WebSocketService.io.in('multi_socket:1:events').fetchSockets()).to.have.length(1);
       } finally {
