@@ -1178,6 +1178,80 @@ export const zUpdateKeyResponse = z.object({
 });
 
 /**
+ * Minimal record of an audit log entry performed by the exported user.
+ * Omits `changes` and `actor` to avoid exposing other people's data.
+ */
+export const zExportedAuditLogEntryResponse = z.object({
+    action: z.enum([
+        'invoice.create',
+        'invoice.update',
+        'invoice.delete',
+        'seller_payout.create',
+        'seller_payout.update',
+        'seller_payout.delete',
+        'payout_request.create',
+        'payout_request.update_status',
+        'write_off.create',
+        'transaction.update',
+        'transaction.delete',
+        'transfer.create',
+        'transfer.delete',
+        'product.create',
+        'product.update',
+        'product.delete',
+        'fine.handout',
+        'fine.delete',
+        'fine.delete_handout',
+        'fine.waive',
+        'payment_request.create',
+        'payment_request.cancel',
+        'payment_request.mark_fulfilled',
+        'inactive_administrative_cost.create',
+        'inactive_administrative_cost.delete',
+        'voucher_group.create',
+        'voucher_group.update'
+    ]),
+    entityType: z.enum([
+        'Invoice',
+        'SellerPayout',
+        'PayoutRequest',
+        'WriteOff',
+        'Transaction',
+        'Transfer',
+        'Product',
+        'Fine',
+        'FineHandoutEvent',
+        'UserFineGroup',
+        'PaymentRequest',
+        'InactiveAdministrativeCost',
+        'VoucherGroup'
+    ]),
+    entityId: z.string().optional(),
+    createdAt: z.string()
+});
+
+/**
+ * Minimal record of a transaction or sub-transaction involving the user as cashier
+ * or seller. Omits buyer identity and product rows to protect other people's privacy.
+ */
+export const zExportedMinimalTransactionResponse = z.object({
+    id: z.int(),
+    createdAt: z.string(),
+    pointOfSale: zBasePointOfSaleResponse,
+    totalPriceInclVat: zDineroObjectResponse
+});
+
+/**
+ * Record of a notification SudoSOS sent to the exported user. Only says which
+ * notification was sent and when, since the message itself is not stored.
+ */
+export const zExportedNotificationLogResponse = z.object({
+    type: z.string(),
+    handler: z.enum(['EMAIL']).optional(),
+    createdAt: z.string()
+});
+
+/**
  * The type of a user
  */
 export const zUserType = z.enum([
@@ -1445,6 +1519,24 @@ export const zContainerSummaryRecord = zBaseContainerSummaryResponse.and(z.objec
 export const zContainerSummaryResponse = zBaseContainerSummaryResponse.and(z.object({
     summaries: z.array(zContainerSummaryRecord)
 }));
+
+/**
+ * Payment request issued by the exported user for another account.
+ * The `for` reference is redacted when it is a natural person.
+ */
+export const zExportedPaymentRequestResponse = z.object({
+    uuid: z.string(),
+    createdAt: z.string(),
+    amount: zDineroObjectResponse,
+    status: z.enum([
+        'PENDING',
+        'PAID',
+        'EXPIRED',
+        'CANCELLED'
+    ]),
+    description: z.string().optional(),
+    for: zBaseUserResponse
+});
 
 export const zBaseUserNotificationPreferenceResponse = zBaseResponse.and(z.object({
     user: zBaseUserResponse.optional(),
@@ -1905,6 +1997,34 @@ export const zTransferResponse = zBaseResponse.and(z.object({
 export const zPaginatedTransferResponse = z.object({
     _pagination: zPaginationResult,
     records: z.array(zTransferResponse)
+});
+
+/**
+ * All personal data SudoSOS holds about one user, for a GDPR access request.
+ * Secrets (passwords, PINs, NFC codes, keys) are never included: only whether
+ * each authentication method is configured.
+ */
+export const zUserDataExportResponse = z.object({
+    exportedAt: z.string(),
+    user: zUserResponse,
+    authenticators: zAuthenticatorStatusResponse,
+    roles: z.array(z.string()),
+    organs: z.array(zBaseUserResponse),
+    settings: zUserSettingsResponse,
+    notificationPreferences: z.array(zBaseUserNotificationPreferenceResponse),
+    termsOfService: zUserTosResponse,
+    balance: zBalanceResponse,
+    transactions: z.array(zTransactionResponse),
+    createdTransactions: z.array(zExportedMinimalTransactionResponse),
+    sales: z.array(zExportedMinimalTransactionResponse),
+    transfers: z.array(zTransferResponse),
+    payoutRequests: z.array(zPayoutRequestResponse),
+    deposits: z.array(zStripeDepositResponse),
+    paymentRequests: z.array(zBasePaymentRequestResponse),
+    auditLog: z.array(zExportedAuditLogEntryResponse),
+    createdPaymentRequests: z.array(zExportedPaymentRequestResponse),
+    wrapped: z.array(zWrappedResponse),
+    notifications: z.array(zExportedNotificationLogResponse)
 });
 
 export const zWriteOffResponse = zBaseWriteOffResponse.and(z.object({
@@ -4161,6 +4281,15 @@ export const zGetSingleTransferPath = z.object({
  * The requested transfer entity
  */
 export const zGetSingleTransferResponse = zTransferResponse;
+
+export const zGetUserDataExportPath = z.object({
+    id: z.int()
+});
+
+/**
+ * All personal data of the user
+ */
+export const zGetUserDataExportResponse = zUserDataExportResponse;
 
 export const zGetUsersTransfersPath = z.object({
     id: z.int()

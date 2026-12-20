@@ -22,7 +22,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import matter from 'gray-matter';
 import { EntityManager, In } from 'typeorm';
-import { TermsOfServiceResponse } from '../controller/response/terms-of-service-response';
+import { TermsOfServiceResponse, UserTosResponse } from '../controller/response/terms-of-service-response';
 import User, { TermsOfServiceStatus } from '../entity/user/user';
 import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance';
 
@@ -124,6 +124,26 @@ export default class TermsOfServiceService {
       where: { userId },
       order: { createdAt: 'ASC' },
     });
+  }
+
+  /**
+   * Get the TOS status of a user together with their acceptance history.
+   */
+  public static async getUserTosResponse(user: Pick<User, 'id' | 'tosRequired'>): Promise<UserTosResponse> {
+    const [status, currentVersion, acceptances] = await Promise.all([
+      TermsOfServiceService.getUserTosStatus(user),
+      TermsOfServiceService.getCurrentVersion(),
+      TermsOfServiceService.getAcceptances(user.id),
+    ]);
+
+    return {
+      status,
+      currentVersion,
+      acceptances: acceptances.map((acceptance) => ({
+        versionNumber: acceptance.versionNumber,
+        acceptedAt: acceptance.createdAt.toISOString(),
+      })),
+    };
   }
 
   /**

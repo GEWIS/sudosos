@@ -2804,6 +2804,163 @@ export type UpdateKeyResponse = {
     key: string;
 };
 
+/**
+ * Minimal record of an audit log entry performed by the exported user.
+ * Omits `changes` and `actor` to avoid exposing other people's data.
+ */
+export type ExportedAuditLogEntryResponse = {
+    /**
+     * The recorded mutation
+     */
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update';
+    /**
+     * The kind of object that was mutated
+     */
+    entityType: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup';
+    /**
+     * The id of the object that was mutated
+     */
+    entityId?: string;
+    /**
+     * When the mutation was recorded (ISO 8601)
+     */
+    createdAt: string;
+};
+
+/**
+ * Payment request issued by the exported user for another account.
+ * The `for` reference is redacted when it is a natural person.
+ */
+export type ExportedPaymentRequestResponse = {
+    /**
+     * UUID v4 identifier of the payment request
+     */
+    uuid: string;
+    /**
+     * When the payment request was created (ISO 8601)
+     */
+    createdAt: string;
+    amount: DineroObjectResponse;
+    /**
+     * Derived lifecycle status
+     */
+    status: 'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED';
+    /**
+     * Description entered by the creator (may mention the recipient)
+     */
+    description?: string;
+    for: BaseUserResponse;
+};
+
+/**
+ * Minimal record of a transaction or sub-transaction involving the user as cashier
+ * or seller. Omits buyer identity and product rows to protect other people's privacy.
+ */
+export type ExportedMinimalTransactionResponse = {
+    /**
+     * ID of the transaction or sub-transaction
+     */
+    id: number;
+    /**
+     * When the transaction was created (ISO 8601)
+     */
+    createdAt: string;
+    pointOfSale: BasePointOfSaleResponse;
+    totalPriceInclVat: DineroObjectResponse;
+};
+
+/**
+ * Record of a notification SudoSOS sent to the exported user. Only says which
+ * notification was sent and when, since the message itself is not stored.
+ */
+export type ExportedNotificationLogResponse = {
+    /**
+     * The kind of notification that was sent
+     */
+    type: string;
+    /**
+     * The channel it was sent through
+     */
+    handler?: 'EMAIL';
+    /**
+     * When the notification was sent (ISO 8601)
+     */
+    createdAt: string;
+};
+
+/**
+ * All personal data SudoSOS holds about one user, for a GDPR access request.
+ * Secrets (passwords, PINs, NFC codes, keys) are never included: only whether
+ * each authentication method is configured.
+ */
+export type UserDataExportResponse = {
+    /**
+     * When this export was generated (ISO 8601)
+     */
+    exportedAt: string;
+    user: UserResponse;
+    authenticators: AuthenticatorStatusResponse;
+    /**
+     * Names of the roles the user has
+     */
+    roles: Array<string>;
+    /**
+     * Organs the user is a member of
+     */
+    organs: Array<BaseUserResponse>;
+    settings: UserSettingsResponse;
+    /**
+     * Notification preferences
+     */
+    notificationPreferences: Array<BaseUserNotificationPreferenceResponse>;
+    termsOfService: UserTosResponse;
+    balance: BalanceResponse;
+    /**
+     * All purchases made by the user, newest first
+     */
+    transactions: Array<TransactionResponse>;
+    /**
+     * Transactions the user charged for someone else, newest first (no buyer or products)
+     */
+    createdTransactions: Array<ExportedMinimalTransactionResponse>;
+    /**
+     * Sub-transactions credited to the user as container owner from someone else's purchase, newest first (no buyer or products)
+     */
+    sales: Array<ExportedMinimalTransactionResponse>;
+    /**
+     * All transfers from or to the user, newest first. The description of a manual transfer is replaced by `Redacted`, as is the reason of a payment request someone else marked as paid
+     */
+    transfers: Array<TransferResponse>;
+    /**
+     * All payout requests made by the user
+     */
+    payoutRequests: Array<PayoutRequestResponse>;
+    /**
+     * All online deposits started by the user, including ones that never completed, newest first
+     */
+    deposits: Array<StripeDepositResponse>;
+    /**
+     * All payment requests for the user (including pending, expired, and cancelled), newest first. The description is replaced by `Redacted` when someone else created the request
+     */
+    paymentRequests: Array<BasePaymentRequestResponse>;
+    /**
+     * Financial mutations performed by the user, newest first (without `changes`)
+     */
+    auditLog: Array<ExportedAuditLogEntryResponse>;
+    /**
+     * Payment requests created by the user for someone else, newest first
+     */
+    createdPaymentRequests: Array<ExportedPaymentRequestResponse>;
+    /**
+     * The user's Wrapped of every year, newest first
+     */
+    wrapped: Array<WrappedResponse>;
+    /**
+     * Notifications sent to the user, newest first
+     */
+    notifications: Array<ExportedNotificationLogResponse>;
+};
+
 export type BaseUserNotificationPreferenceResponse = BaseResponse & {
     user?: BaseUserResponse;
     /**
@@ -9704,6 +9861,44 @@ export type AcceptTosResponses = {
 };
 
 export type AcceptTosResponse = AcceptTosResponses[keyof AcceptTosResponses];
+
+export type GetUserDataExportData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the user
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/users/{id}/export';
+};
+
+export type GetUserDataExportErrors = {
+    /**
+     * Data export is only available for members and local users
+     */
+    400: UserErrorResponse;
+    /**
+     * User not found
+     */
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetUserDataExportError = GetUserDataExportErrors[keyof GetUserDataExportErrors];
+
+export type GetUserDataExportResponses = {
+    /**
+     * All personal data of the user
+     */
+    200: UserDataExportResponse;
+};
+
+export type GetUserDataExportResponse = GetUserDataExportResponses[keyof GetUserDataExportResponses];
 
 export type GetUserTosData = {
     body?: never;
