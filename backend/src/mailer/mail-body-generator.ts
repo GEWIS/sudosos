@@ -24,6 +24,7 @@
  * @module internal/mailer
  */
 
+import { escapeHtml } from '../html/escape';
 import { Language, MailLanguageMap } from './mail-message';
 import User from '../entity/user/user';
 import fs from 'fs';
@@ -102,7 +103,7 @@ SudoSOS`;
    * @private
    */
   public getHtmlWithSalutation(html: string, to: User) {
-    return `<p>${this.getLocalizedSalutation(to)},</p>
+    return `<p>${escapeHtml(this.getLocalizedSalutation(to))},</p>
 ${html}`;
   }
 
@@ -134,7 +135,7 @@ ${this.getLocalizedClosing()}`;
       reasonForEmail: reason ?? templateFieldDefault.reasonForEmail[this.language],
     };
     Object.entries(styledHtmlTemplateFields).forEach(([key, value]) => {
-      styledHtml = styledHtml.replaceAll(`{{ ${key} }}`, value);
+      styledHtml = styledHtml.replaceAll(`{{ ${key} }}`, () => value);
     });
 
     const styledText = this.getTextWithSalutation(text, to);
