@@ -5347,6 +5347,46 @@ export type RbacErrorResponseCodeEnum = typeof RbacErrorResponseCodeEnum[keyof t
 /**
  * 
  * @export
+ * @interface ReadinessResponse
+ */
+export interface ReadinessResponse {
+    /**
+     * Whether the server can handle requests
+     * @type {boolean}
+     * @memberof ReadinessResponse
+     */
+    'ready': boolean;
+    /**
+     * Whether the database answers queries
+     * @type {string}
+     * @memberof ReadinessResponse
+     */
+    'database': ReadinessResponseDatabaseEnum;
+    /**
+     * Whether Redis answers commands. `disabled` when the server runs without Redis (outside production).
+     * @type {string}
+     * @memberof ReadinessResponse
+     */
+    'redis': ReadinessResponseRedisEnum;
+}
+
+export const ReadinessResponseDatabaseEnum = {
+    Up: 'up',
+    Down: 'down'
+} as const;
+
+export type ReadinessResponseDatabaseEnum = typeof ReadinessResponseDatabaseEnum[keyof typeof ReadinessResponseDatabaseEnum];
+export const ReadinessResponseRedisEnum = {
+    Up: 'up',
+    Down: 'down',
+    Disabled: 'disabled'
+} as const;
+
+export type ReadinessResponseRedisEnum = typeof ReadinessResponseRedisEnum[keyof typeof ReadinessResponseRedisEnum];
+
+/**
+ * 
+ * @export
  * @interface RelationResponse
  */
 export interface RelationResponse {
@@ -21318,6 +21358,36 @@ export const RootApiAxiosParamCreator = function (configuration?: Configuration)
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * 
+         * @summary Check whether the backend can handle requests
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ready: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/ready`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -21340,6 +21410,18 @@ export const RootApiFp = function(configuration?: Configuration) {
             const operationBasePath = operationServerMap['RootApi.ping']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
+        /**
+         * 
+         * @summary Check whether the backend can handle requests
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async ready(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ReadinessResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.ready(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['RootApi.ready']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
     }
 };
 
@@ -21358,6 +21440,15 @@ export const RootApiFactory = function (configuration?: Configuration, basePath?
          */
         ping(options?: RawAxiosRequestConfig): AxiosPromise<ServerStatusResponse> {
             return localVarFp.ping(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Check whether the backend can handle requests
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ready(options?: RawAxiosRequestConfig): AxiosPromise<ReadinessResponse> {
+            return localVarFp.ready(options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -21378,6 +21469,17 @@ export class RootApi extends BaseAPI {
      */
     public ping(options?: RawAxiosRequestConfig) {
         return RootApiFp(this.configuration).ping(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Check whether the backend can handle requests
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof RootApi
+     */
+    public ready(options?: RawAxiosRequestConfig) {
+        return RootApiFp(this.configuration).ready(options).then((request) => request(this.axios, this.basePath));
     }
 }
 
