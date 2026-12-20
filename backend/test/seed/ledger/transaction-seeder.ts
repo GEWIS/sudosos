@@ -209,29 +209,26 @@ export default class TransactionSeeder extends WithManager {
         }
       }
 
-      // First, save all transactions.
-      await this.manager.save(Transaction, trans)
-        .then(async () => {
-          // Then, save all subtransactions for the transactions.
-          // const subPromises: Promise<any>[] = [];
-          for (let j = trans.length - 1; j >= 0; j--) {
-            await this.manager.save(SubTransaction, trans[j].subTransactions);
-          }
-        }).then(async () => {
-          // Then, save all subtransactions rows for the subtransactions.
-          for (let j = trans.length - 1; j >= 0; j--) {
-            for (let k = trans[j].subTransactions.length - 1; k >= 0; k--) {
-              await this.manager.save(SubTransactionRow, trans[j].subTransactions[k].subTransactionRows);
-            }
-          }
-        });
-
       transactions = transactions.concat(trans);
-
     }
+
+    // Insert all three levels directly in chunks (instead of cascading save(), which
+    // issues extra SELECT checks and per-row queries for every nested entity).
+    const allSubTransactions = transactions.flatMap((t) => t.subTransactions);
+    const allRows = allSubTransactions.flatMap((s) => s.subTransactionRows);
+    for (let i = 0; i < transactions.length; i += 200) {
+      await this.manager.insert(Transaction, transactions.slice(i, i + 200));
+    }
+    for (let i = 0; i < allSubTransactions.length; i += 200) {
+      await this.manager.insert(SubTransaction, allSubTransactions.slice(i, i + 200));
+    }
+    for (let i = 0; i < allRows.length; i += 200) {
+      await this.manager.insert(SubTransactionRow, allRows.slice(i, i + 200));
+    }
+
     return {
       transactions,
-      subTransactions: transactions.map((t) => t.subTransactions).flat(),
+      subTransactions: allSubTransactions,
     };
   }
 }
