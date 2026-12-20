@@ -37,6 +37,7 @@ When Stage A (or Stage B) uncovers a backend bug, wrong Swagger type, or missing
 
 | ID | Summary | Shipped In |
 |---|---|---|
+| `BE-banner-image-serving` | Production and test deployments already serve `/static/banners` from the shared data volume (`abc-deployments`); no backend endpoint change is needed for the `/static/banners/<image>` contract. | Resolved externally (`abc-deployments`) |
 | `B1`, `B2`, `B6`, `B11` | QR sessions moved behind `TokenMiddleware`, bound to a `PointOfSale` (`pointOfSaleId`), atomic conditional-UPDATE confirm, authenticated POS WebSocket room, lesser `posId` token | PR #260 (merged to `develop` + `next`) |
 | `B4`, `B12` | GEWISWeb SSO verifies `gewisweb.nonce === body.nonce`, reads `sub` instead of deprecated `lidnr`, guards missing `middle_name` | PR #260 (merged to `develop` + `next`; legacy dashboard nonce fix in PR #262) |
 | `BE-01` | Fixed Swagger `@return` types on `GET /v1/stripe/public` (`StripePublicKeyResponse`) and `GET /v1/users/:id/deposits` (`Array.<StripeDepositResponse>`) and regenerated `@sudosos/api` | PR #263 (merged to `develop` + `next`; Verified) |

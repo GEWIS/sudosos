@@ -1,0 +1,84 @@
+{
+  "banners": {
+    "title": "Banners",
+    "nav": "Banners",
+    "refreshing": "Banners verversen...",
+    "retry": "Opnieuw proberen",
+    "noAccessTitle": "Geen toegang tot banners",
+    "noAccess": "Je account heeft geen rechten om banners te bekijken.",
+    "new": "Nieuwe banner",
+    "filters": {
+      "active": "Actief",
+      "expired": "Verlopen",
+      "order": "Volgorde",
+      "any": "Alle",
+      "yes": "Ja",
+      "no": "Nee",
+      "newest": "Nieuwste eerst",
+      "oldest": "Oudste eerst"
+    },
+    "table": {
+      "image": "Afbeelding",
+      "name": "Naam",
+      "duration": "Duur",
+      "active": "Actief",
+      "dates": "Datums",
+      "dateStatus": "Datumstatus",
+      "actions": "Acties",
+      "empty": "Geen banners voor deze filters."
+    },
+    "badges": {
+      "active": "Actief",
+      "inactive": "Inactief",
+      "scheduled": "Gepland",
+      "current": "Actueel",
+      "expired": "Verlopen",
+      "unknown": "Onbekend",
+      "inPos": "Zichtbaar in POS"
+    },
+    "form": {
+      "createTitle": "Banner aanmaken",
+      "editTitle": "Banner bewerken",
+      "name": "Naam",
+      "duration": "Duur (seconden)",
+      "active": "Actief",
+      "startDate": "Startdatum",
+      "endDate": "Einddatum",
+      "image": "Afbeelding",
+      "imageHint": "PNG, JPEG, WebP of GIF; minimaal 512x64px; beeldverhouding 8:1 (+/- 20%).",
+      "posHelp": "Een banner verschijnt alleen in de POS als deze actief is, binnen het start/eind-venster valt en een afbeelding heeft.",
+      "save": "Opslaan",
+      "saving": "Opslaan...",
+      "cancel": "Annuleren"
+    },
+    "validation": {
+      "nameRequired": "Naam is verplicht.",
+      "durationInvalid": "Duur moet een positief geheel aantal seconden zijn.",
+      "startDateRequired": "Startdatum is verplicht.",
+      "startDateInvalid": "Startdatum is ongeldig.",
+      "endDateRequired": "Einddatum is verplicht.",
+      "endDateInvalid": "Einddatum is ongeldig.",
+      "endDateBeforeStart": "Einddatum moet na de startdatum liggen.",
+      "endDateInPast": "Einddatum mag niet in het verleden liggen.",
+      "imageDecodeFailed": "Bestand is geen geldige of ondersteunde afbeelding.",
+      "imageUnsupportedFormat": "Niet-ondersteund afbeeldingsformaat ({{format}}). Toegestaan: {{allowed}}.",
+      "imageTooSmall": "Afbeelding moet minimaal {{minWidth}}x{{minHeight}}px zijn (ontvangen: {{width}}x{{height}}px).",
+      "imageWrongAspect": "Beeldverhouding moet {{ratio}} zijn (+/- {{tolerance}}%)."
+    },
+    "actions": {
+      "edit": "Bewerken",
+      "delete": "Verwijderen",
+      "confirmDelete": "Deze banner en afbeelding verwijderen?",
+      "previous": "Vorige",
+      "next": "Volgende",
+      "deleteTitle": "Banner verwijderen",
+      "enlarge": "Vergroot {{name}}",
+      "imagePreview": "Bannerafbeelding op volledige grootte",
+      "close": "Sluiten"
+    },
+    "errors": {
+      "load": "Banners konden niet worden geladen.",
+      "requestFailed": "Verzoek mislukt."
+    }
+  }
+}

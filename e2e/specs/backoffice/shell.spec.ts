@@ -96,6 +96,12 @@ test.describe('backoffice/shell', () => {
     await expect(
       backoffice.main().getByRole('link', { name: 'Users', exact: true }),
     ).toBeVisible();
+    await expect(
+      backoffice.sidebarNav().getByRole('link', { name: 'Banners', exact: true }),
+    ).toBeVisible();
+    await expect(
+      backoffice.main().getByRole('link', { name: 'Banners', exact: true }),
+    ).toBeVisible();
     await expect(backoffice.emptyCard()).toHaveCount(0);
     bootTraffic.stop();
 
