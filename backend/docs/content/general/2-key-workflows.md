@@ -196,6 +196,30 @@ flowchart TD
 - the fine amount is based on the balance on the first reference date (the previous measurement date), capped at 5 EUR
 - `POST /fines/handout` does not re-check eligibility: every listed user gets a `Fine`, possibly of 0 EUR
 
+## Personal data export (GDPR access request)
+
+**Trigger + actor**
+- A member or local user asks for all data SudoSOS holds about them (GDPR Art. 15 and 20). They download it themselves, or an admin downloads it for them.
+
+**API surface**
+- `GET /users/:id/export` returns a `UserDataExportResponse`. The RBAC resource is `UserDataExport`, separate from `User`, so a role that may read other users (such as sellers) cannot export them.
+- The `User` role may export its own data. The admin role may export anyone.
+- Only `MEMBER`, `LOCAL_USER` and `LOCAL_ADMIN` users can be exported (`DataExportUserTypes`). Other types return 400. Deleted users can still be exported by an admin.
+
+**What is included**
+- Profile, authenticator status (never secrets), roles, organ memberships, settings, notification preferences and terms of service history.
+- Current balance, purchases, transfers, online deposits (also ones that never completed), payout requests, payment requests for and by the user, Wrapped, and the log of notifications sent.
+- Transactions the user rang up for someone else, and sales credited to the user as container owner. These only hold id, date, point of sale and total, without buyer or products.
+- Audit log entries the user performed, without `changes`.
+
+**Redaction** (`redactOtherUsers` in `user-data-export-service.ts`)
+- Every user reference that is not the subject or an `ORGAN`, `POINT_OF_SALE` or `INTEGRATION` account becomes `Redacted` with id 0. Unknown ids and user types are redacted too.
+- Free text typed by someone else is replaced with `Redacted`: the description of a manual transfer (one not linked to any record), the description of a payment request the subject did not create, and the reason of an external payment request fulfilment the subject did not do.
+
+**Not included**
+- Terminal payments that never got a final transaction, and files the user uploaded (`BaseFile.createdBy`).
+- Sales of organs the user is a member of, since those hold other people's purchases.
+
 ## Next pages
 
 - **[System Architecture](/general/3-system-architecture)**
