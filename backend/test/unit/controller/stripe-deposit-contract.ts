@@ -157,7 +157,10 @@ describe('Stripe deposit contract', () => {
 
     it('requires authentication and deposit creation permission', async () => {
       expect((await request(app).post('/stripe/deposit').send({ amount })).status).to.equal(401);
-      const res = await request(app).post('/stripe/deposit').set('Authorization', `Bearer ${adminToken}`).send({ amount });
+      // Invoice accounts are not authorized buyers, so they cannot top up.
+      const invoiceUser = await User.save({ firstName: 'Invoice', type: UserType.INVOICE, active: true });
+      const invoiceToken = await signTokenFor(invoiceUser, tokenHandler);
+      const res = await request(app).post('/stripe/deposit').set('Authorization', `Bearer ${invoiceToken}`).send({ amount });
       expect(res.status).to.equal(403);
       expect(createIntent).not.to.have.been.called;
     });

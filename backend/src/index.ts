@@ -48,6 +48,7 @@ import AuthenticationService from './service/authentication-service';
 import UserService from './service/user-service';
 import User, { UserType } from './entity/user/user';
 import RoleManager from './rbac/role-manager';
+import DefaultRoles from './rbac/default-roles';
 import BannerController from './controller/banner-controller';
 import { BaseControllerOptions } from './controller/base-controller';
 import UserController from './controller/user-controller';
@@ -283,6 +284,8 @@ export default async function createApp(): Promise<Application> {
     application.app.use('/static/writeOffs', express.static('data/write_offs'));
   }
 
+  // Production syncs the system roles from the cron process; a development server has no cron.
+  if (config.app.isDevelopment) await DefaultRoles.synchronize();
   application.roleManager = await new RoleManager().initialize();
 
   const options: BaseControllerOptions = {

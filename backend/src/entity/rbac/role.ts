@@ -48,17 +48,18 @@
  * - `Invoice` -- attached to invoice-type accounts.
  * - `Point of Sale` -- attached to POS-type accounts.
  * - `Seller` -- granted to container owners through organ membership.
- * - `Super admin` -- wildcard everything for system administrators.
+ * - `Super admin` -- every permission in `PERMISSION_VOCABULARY`, for system administrators.
  *
  * The `UserType` -> role mapping is seeded into `RoleUserType` rows by the same code path.
  * `Role.systemDefault: true` marks these as protected: the cleanup pass at the end of
  * `synchronize()` only deletes systemDefault roles whose name is missing from
  * `default-roles.ts`, so admin-created roles are never touched.
  *
- * ### Dev-mode bypass
- * `RoleManager.can()` returns `true` unconditionally when `Config.app.isDevelopment` is set.
- * Tests that exercise RBAC need a non-`development` `NODE_ENV`, or the fixtures that seed
- * the production roles and sign real tokens (`ensureProductionRoles()` + `signTokenFor()`).
+ * ### Development
+ * Development enforces RBAC like production. A development server synchronizes the system
+ * roles on startup, so `Super admin` holds every permission that some check asks about.
+ * Tests that exercise RBAC use the fixtures that seed the production roles and sign real
+ * tokens (`ensureProductionRoles()` + `signTokenFor()`).
  *
  * ### Controller
  * {@link RbacController} exposes role CRUD plus per-role permission editing: list roles, get
