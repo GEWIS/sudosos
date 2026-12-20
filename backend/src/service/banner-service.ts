@@ -22,14 +22,13 @@
  * @module banners
  */
 
-import { FindManyOptions, LessThanOrEqual, Raw } from 'typeorm';
+import { FindManyOptions, LessThanOrEqual, MoreThan } from 'typeorm';
 import BannerRequest from '../controller/request/banner-request';
 import { BannerResponse } from '../controller/response/banner-response';
 import Banner from '../entity/banner';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import FileService from './file-service';
 import { PaginationParameters } from '../helpers/pagination';
-import { toMySQLString } from '../helpers/timestamps';
 
 /**
  * Filter parameters for the `banner` entity.
@@ -122,17 +121,10 @@ export default class BannerService {
     // Handle expired filter
     if (filters.expired !== undefined) {
       const now = new Date();
-      if (filters.expired) {
-        whereClause = {
-          ...whereClause,
-          endDate: LessThanOrEqual(now),
-        };
-      } else {
-        whereClause = {
-          ...whereClause,
-          endDate: Raw((alias) => `${alias} > :now`, { now: toMySQLString(now) }),
-        };
-      }
+      whereClause = {
+        ...whereClause,
+        endDate: filters.expired ? LessThanOrEqual(now) : MoreThan(now),
+      };
     }
 
     const orderDirection = filters.order || 'DESC';

@@ -20,6 +20,7 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import BannerService, { BannerFilterParameters } from '../../../src/service/banner-service';
 import Banner from '../../../src/entity/banner';
 import { defaultBefore, finishTestDB } from '../../helpers/test-helpers';
@@ -137,6 +138,43 @@ describe('BannerService', () => {
 
       // Cleanup
       await Banner.delete(futureBanner.id);
+    });
+
+    it('should partition expired=true and expired=false consistently at the exact boundary', async () => {
+      const fixedNow = new Date('2026-06-15T12:00:00.000Z');
+      const atBoundary = Object.assign(new Banner(), {
+        name: 'Boundary Banner',
+        duration: 10,
+        active: true,
+        startDate: new Date('2026-06-01T00:00:00.000Z'),
+        endDate: fixedNow,
+      });
+      const justAfter = Object.assign(new Banner(), {
+        name: 'Just After Boundary Banner',
+        duration: 10,
+        active: true,
+        startDate: new Date('2026-06-01T00:00:00.000Z'),
+        endDate: new Date(fixedNow.getTime() + 1000),
+      });
+      await Banner.save([atBoundary, justAfter]);
+
+      const clock = sinon.useFakeTimers({ now: fixedNow, toFake: ['Date'] });
+      try {
+        const [expired, expiredCount] = await BannerService.getBanners({ expired: true });
+        const [notExpired, notExpiredCount] = await BannerService.getBanners({ expired: false });
+
+        const expiredIds = expired.map((b) => b.id);
+        const notExpiredIds = notExpired.map((b) => b.id);
+
+        expect(expiredIds).to.include(atBoundary.id);
+        expect(expiredIds).to.not.include(justAfter.id);
+        expect(notExpiredIds).to.include(justAfter.id);
+        expect(notExpiredIds).to.not.include(atBoundary.id);
+        expect(expiredCount + notExpiredCount).to.equal(await Banner.count());
+      } finally {
+        clock.restore();
+        await Banner.delete([atBoundary.id, justAfter.id]);
+      }
     });
 
     it('should order by startDate ASC', async () => {
