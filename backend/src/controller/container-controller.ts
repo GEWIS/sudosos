@@ -103,11 +103,11 @@ export default class ContainerController extends BaseController {
         },
         PATCH: {
           body: { modelName: 'UpdateContainerRequest' },
-          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ContainerController.getRelation(req), 'Container', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ContainerController.mutateRelation(req), 'Container', ['*']),
           handler: this.updateContainer.bind(this),
         },
         DELETE: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await ContainerController.getRelation(req), 'Container', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await ContainerController.mutateRelation(req), 'Container', ['*']),
           handler: this.deleteContainer.bind(this),
         },
       },
@@ -451,9 +451,10 @@ export default class ContainerController extends BaseController {
 
   /**
    * Function to determine which credentials are needed to get container
-   *          'all' if user is not connected to container
-   *          'organ' if user is connected to container via an organ that allows product self-service
-   *          'own' if user is connected to container
+   *          'all' if user is not connected to container, or the container does not exist
+   *          'organ' if user is a member of the organ that owns the container
+   *          'own' if user owns the container
+   *          'public' if the container is public
    * @param req
    * @return whether container is connected to used token
    */
@@ -464,13 +465,36 @@ export default class ContainerController extends BaseController {
     } });
 
     if (!container) return 'all';
-    if (userTokenInOrgan(req, container.owner.id) && container.owner.productSelfService) return 'organ';
+    if (userTokenInOrgan(req, container.owner.id)) return 'organ';
 
     const containerVisibility = await ContainerService.canViewContainer(
       req.token.user.id, container,
     );
     if (containerVisibility.own) return 'own';
     if (containerVisibility.public) return 'public';
+    return 'all';
+  }
+
+  /**
+   * Function to determine which credentials are needed to update or delete container
+   *          'all' if user is not connected to container
+   *          'organ' if user is connected to container via an organ that allows product self-service,
+   *                  or if the container does not exist (or is soft deleted), so the handler can return 404
+   *          'own' if user owns the container
+   * Unlike {@link getRelation}, this never returns 'public': being public only grants read access.
+   * @param req
+   * @return whether container is connected to used token
+   */
+  static async mutateRelation(req: RequestWithToken): Promise<string> {
+    const containerId = asNumber(req.params.id);
+    const container: Container = await Container.findOne({ where: { id: containerId }, relations: {
+      owner: true,
+    } });
+
+    // Nothing to protect: let anyone with organ-level rights through, so they get a 404 instead of a 403.
+    if (!container) return 'organ';
+    if (container.owner.id === req.token.user.id) return 'own';
+    if (userTokenInOrgan(req, container.owner.id) && container.owner.productSelfService) return 'organ';
     return 'all';
   }
 }

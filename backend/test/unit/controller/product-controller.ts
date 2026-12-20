@@ -35,7 +35,7 @@ import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
-import TokenMiddleware from '../../../src/middleware/token-middleware';
+import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import {
   CreateProductRequest,
   UpdateProductRequest,
@@ -1511,6 +1511,50 @@ describe('ProductController', async (): Promise<void> => {
 
       expect(res.status).to.equal(403);
       expect(await Product.count()).to.equal(productCount);
+    });
+  });
+  describe('relations', () => {
+    function fakeRequest(id: number | undefined, organs: User[], body: object = {}) {
+      return {
+        params: { id: id === undefined ? undefined : String(id) },
+        body,
+        token: { user: ctx.localUser, organs },
+      } as unknown as RequestWithToken;
+    }
+
+    it('getRelation should return organ for a member of the owning organ without productSelfService', async () => {
+      const product = await Product.save(Object.assign(new Product(), { owner: ctx.organ }));
+      try {
+        expect(await ProductController.getRelation(fakeRequest(product.id, [ctx.organ]))).to.equal('organ');
+        expect(await ProductController.mutateRelation(fakeRequest(product.id, [ctx.organ]))).to.equal('all');
+      } finally {
+        await Product.delete(product.id);
+      }
+    });
+    it('mutateRelation should return organ for a member of a self-service organ', async () => {
+      const product = await Product.save(Object.assign(new Product(), { owner: ctx.selfServiceOrgan }));
+      try {
+        expect(await ProductController.mutateRelation(fakeRequest(product.id, [ctx.selfServiceOrgan]))).to.equal('organ');
+      } finally {
+        await Product.delete(product.id);
+      }
+    });
+    it('postRelation should use the requesting user as the default owner', async () => {
+      expect(await ProductController.postRelation(fakeRequest(undefined, [], {}))).to.equal('own');
+    });
+    it('should return 404 instead of 403 to a seller updating a product that does not exist', async () => {
+      const id = (await Product.count({ withDeleted: true })) + 100;
+      const res = await request(ctx.app)
+        .patch(`/products/${id}`)
+        .set('Authorization', `Bearer ${ctx.organMemberToken}`)
+        .send(ctx.validProductReq);
+      expect(res.status).to.equal(404);
+    });
+    it('should return 404 instead of 403 to a seller deleting a soft-deleted product', async () => {
+      const res = await request(ctx.app)
+        .delete(`/products/${ctx.deletedProducts[0].id}`)
+        .set('Authorization', `Bearer ${ctx.organMemberToken}`);
+      expect(res.status).to.equal(404);
     });
   });
 });

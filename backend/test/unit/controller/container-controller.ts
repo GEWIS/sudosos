@@ -33,7 +33,7 @@ import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
-import TokenMiddleware from '../../../src/middleware/token-middleware';
+import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import ContainerController from '../../../src/controller/container-controller';
 import Container from '../../../src/entity/container/container';
 import {
@@ -1042,6 +1042,55 @@ describe('ContainerController', async (): Promise<void> => {
 
       expect(res.status).to.equal(403);
       expect(await Container.count()).to.equal(containerCount);
+    });
+  });
+  describe('relations', () => {
+    function fakeRequest(id: number, organs: User[]) {
+      return {
+        params: { id: String(id) },
+        token: { user: ctx.localUser, organs },
+      } as unknown as RequestWithToken;
+    }
+
+    it('getRelation should return organ for a member of the owning organ without productSelfService', async () => {
+      const container = await Container.save(Object.assign(new Container(), { owner: ctx.organ, public: false }));
+      try {
+        expect(await ContainerController.getRelation(fakeRequest(container.id, [ctx.organ]))).to.equal('organ');
+        expect(await ContainerController.mutateRelation(fakeRequest(container.id, [ctx.organ]))).to.equal('all');
+      } finally {
+        await Container.delete(container.id);
+      }
+    });
+    it('mutateRelation should not return public for a public container', async () => {
+      const container = await Container.save(Object.assign(new Container(), { owner: ctx.organ, public: true }));
+      try {
+        expect(await ContainerController.getRelation(fakeRequest(container.id, []))).to.equal('public');
+        expect(await ContainerController.mutateRelation(fakeRequest(container.id, []))).to.equal('all');
+      } finally {
+        await Container.delete(container.id);
+      }
+    });
+    it('mutateRelation should return organ for a member of a self-service organ', async () => {
+      const container = await Container.save(Object.assign(new Container(), { owner: ctx.selfServiceOrgan, public: false }));
+      try {
+        expect(await ContainerController.mutateRelation(fakeRequest(container.id, [ctx.selfServiceOrgan]))).to.equal('organ');
+      } finally {
+        await Container.delete(container.id);
+      }
+    });
+    it('should return 404 instead of 403 to a seller updating a container that does not exist', async () => {
+      const id = (await Container.count({ withDeleted: true })) + 100;
+      const res = await request(ctx.app)
+        .patch(`/containers/${id}`)
+        .set('Authorization', `Bearer ${ctx.organMemberToken}`)
+        .send(ctx.validContainerUpdate);
+      expect(res.status).to.equal(404);
+    });
+    it('should return 404 instead of 403 to a seller deleting a soft-deleted container', async () => {
+      const res = await request(ctx.app)
+        .delete(`/containers/${ctx.deletedContainers[0].id}`)
+        .set('Authorization', `Bearer ${ctx.organMemberToken}`);
+      expect(res.status).to.equal(404);
     });
   });
 });
