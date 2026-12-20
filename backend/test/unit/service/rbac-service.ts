@@ -19,7 +19,7 @@
  */
 
 import { PermissionDefinition } from '../../../src/rbac/role-definitions';
-import RBACService, { RbacError } from '../../../src/service/rbac-service';
+import RBACService from '../../../src/service/rbac-service';
 import Permission from '../../../src/entity/rbac/permission';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import { expect } from 'chai';
@@ -35,6 +35,7 @@ import { RbacSeeder, UserSeeder } from '../../seed';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import UserService from '../../../src/service/user-service';
 import RoleManager from '../../../src/rbac/role-manager';
+import { RbacError } from '../../../src/errors';
 
 const all = { all: new Set<string>(['*']) };
 const own = { own: new Set<string>(['*']) };

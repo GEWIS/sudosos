@@ -48,6 +48,7 @@ import {
 } from '../controller/response/payment-request-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { asNumber } from '../helpers/validators';
+import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../errors';
 
 /**
  * User types allowed to be the beneficiary of a PaymentRequest. Anything not
@@ -106,29 +107,6 @@ export interface PaymentRequestFilterParameters {
   fromDate?: Date;
   /** Only requests created strictly before this date. */
   tillDate?: Date;
-}
-
-/**
- * Thrown when a PaymentRequest cannot be created or paid because the
- * beneficiary user is ineligible (soft-deleted, point-of-sale, etc.).
- */
-export class InvalidPaymentRequestBeneficiaryError extends Error {
-  public constructor(reason: string) {
-    super(`Invalid PaymentRequest beneficiary: ${reason}`);
-    this.name = 'InvalidPaymentRequestBeneficiaryError';
-  }
-}
-
-/**
- * Thrown when a state transition on a PaymentRequest is illegal — e.g.
- * cancelling an already-paid request, or starting payment on a cancelled
- * or expired one.
- */
-export class IllegalPaymentRequestTransitionError extends Error {
-  public constructor(reason: string) {
-    super(`Illegal PaymentRequest transition: ${reason}`);
-    this.name = 'IllegalPaymentRequestTransitionError';
-  }
 }
 
 /**

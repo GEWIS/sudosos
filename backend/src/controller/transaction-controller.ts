@@ -33,7 +33,6 @@ import TransactionService, {
   InsufficientBalanceError,
   InvoicedTransactionError,
   parseGetTransactionsFilters,
-  TerminalPaidTransactionError,
   TransactionVerificationFailureReason,
 } from '../service/transaction-service';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
@@ -45,7 +44,7 @@ import UserService from '../service/user-service';
 import InvoiceService from '../service/invoice-service';
 import POSTokenVerifier from '../helpers/pos-token-verifier';
 import { getRequestBody } from '../helpers/request-body';
-import { PdfError } from '../errors';
+import { PdfError, TerminalPaidTransactionError } from '../errors';
 import TransactionPdfService from '../service/pdf/transaction-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';

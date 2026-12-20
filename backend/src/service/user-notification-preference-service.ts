@@ -37,6 +37,7 @@ import {
   UserNotificationPreferenceRequestParams,
 } from '../controller/request/user-notification-preference-request';
 import { NotificationTypeRegistry, NotificationTypes } from '../notifications/notification-types';
+import { MandatoryNotificationPreferenceError } from '../errors';
 
 /**
  * This is the module page of the notification-service.
@@ -85,8 +86,6 @@ export function parseUserNotificationPreferenceFilters(req: RequestWithToken): U
     isMandatory: asBoolean(req.query.isMandatory),
   };
 }
-
-export class MandatoryNotificationPreferenceError extends Error {}
 
 export default class UserNotificationPreferenceService extends WithManager {
   /**

@@ -26,7 +26,7 @@
  */
 
 import { Response } from 'express';
-import type { RbacErrorCode } from '../../service/rbac-service';
+import type { RbacErrorCode } from '../../errors';
 
 /**
  * @typedef {object} ErrorResponse

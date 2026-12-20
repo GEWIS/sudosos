@@ -26,10 +26,7 @@ import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
-import PaymentRequestService, {
-  IllegalPaymentRequestTransitionError,
-  InvalidPaymentRequestBeneficiaryError,
-} from '../../../src/service/payment-request-service';
+import PaymentRequestService from '../../../src/service/payment-request-service';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
@@ -39,6 +36,7 @@ import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-r
 import { PaymentRequestSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../../../src/errors';
 
 describe('PaymentRequestService', async (): Promise<void> => {
   let ctx: {

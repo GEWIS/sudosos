@@ -29,7 +29,7 @@
  * while it already has the other one.
  */
 export class ConflictingPaymentIntentStateError extends Error {
-  constructor(message: string) {
+  constructor(message?: string) {
     super(message);
     this.name = 'ConflictingPaymentIntentStateError';
   }

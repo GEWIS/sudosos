@@ -76,6 +76,7 @@ import {
 } from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
+import { TerminalPaidTransactionError } from '../errors';
 
 export interface TransactionFilterParameters {
   transactionId?: number | number[],
@@ -144,17 +145,6 @@ export function parseGetTransactionsFilters(req: RequestWithToken): TransactionF
 }
 
 /**
- * Thrown when a transaction paid with a card terminal is edited or deleted.
- * The payment is already captured by Stripe, so the transaction is immutable.
- */
-export class TerminalPaidTransactionError extends Error {
-  public constructor(id: number) {
-    super(`Transaction ${id} was paid by card terminal and cannot be modified.`);
-    this.name = 'TerminalPaidTransactionError';
-  }
-}
-
-/**
  * Thrown when updating a transaction that has rows on an invoice: the update
  * would delete those rows and with them the invoice links.
  */
@@ -175,7 +165,6 @@ export class InsufficientBalanceError extends Error {
     this.name = 'InsufficientBalanceError';
   }
 }
-
 export default class TransactionService extends WithManager {
   /**
    * Gets total cost of a transaction with values stored in the database

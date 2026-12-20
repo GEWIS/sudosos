@@ -39,10 +39,11 @@
 import { EntityManager } from 'typeorm';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../entity/payment-request/payment-request-status';
-import PaymentRequestService, { IllegalPaymentRequestTransitionError } from './payment-request-service';
+import PaymentRequestService from './payment-request-service';
 import StripeService from './stripe-service';
 import WithManager from '../database/with-manager';
 import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
+import { IllegalPaymentRequestTransitionError } from '../errors';
 
 /**
  * Bootstrap a Stripe payment session for a PaymentRequest.

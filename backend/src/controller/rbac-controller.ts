@@ -28,7 +28,7 @@ import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
-import RBACService, { isRbacWriteError } from '../service/rbac-service';
+import RBACService from '../service/rbac-service';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { CreatePermissionParams, UpdateRoleRequest } from './request/rbac-request';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
@@ -36,6 +36,7 @@ import { InternalServerErrorResponse, RbacErrorResponse, sendError } from './res
 import { asUserResponse } from '../service/user-service';
 import { PERMISSION_VOCABULARY } from '../rbac/permission-vocabulary';
 import PermissionVocabularyResponse from './response/rbac/permission-vocabulary-response';
+import { isRbacWriteError } from '../errors';
 
 /**
  * Controller for the `rbac` module. Read/write surface for {@link rbac!Role | Role} records

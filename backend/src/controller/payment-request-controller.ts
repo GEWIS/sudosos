@@ -38,8 +38,6 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { getRequestBody } from '../helpers/request-body';
 import PaymentRequestService, {
-  IllegalPaymentRequestTransitionError,
-  InvalidPaymentRequestBeneficiaryError,
   parseGetPaymentRequestsFilters,
 } from '../service/payment-request-service';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
@@ -58,6 +56,7 @@ import {
   PaymentRequestErrorResponse,
   sendError,
 } from './response/error-response';
+import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../errors';
 
 export default class PaymentRequestController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestController');
