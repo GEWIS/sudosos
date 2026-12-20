@@ -40,7 +40,6 @@ export interface AuthProvidersResponse {
 /**
   * @typedef {object} AuthenticationResponse
   * @property {UserResponse} user.required - The user that has authenticated.
-  * @property {Array<string>} roles.required - The RBAC roles that the user has. (DEPRECATED)
   * @property {Array<UserResponse>} organs.required - The organs that the user is a member of.
   * @property {Array<OrganBrandingResponse>} organBranding.required - The theme of each of the user's organs
   * that has one. Organs without a theme are left out.
@@ -51,10 +50,6 @@ export interface AuthProvidersResponse {
   */
 export default interface AuthenticationResponse {
   user: UserResponse,
-  /**
-   * @deprecated Use roles with permissions instead
-   */
-  roles: string[],
   organs: UserResponse[],
   organBranding: OrganBrandingResponse[],
   token: string,

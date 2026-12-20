@@ -350,7 +350,6 @@ describe('UserService', async (): Promise<void> => {
       const result = asUserResponse(user);
 
       expect(result.memberId).to.equal(12345);
-      expect(result.gewisId).to.equal(12345);
     });
 
     it('should include expiryDate as ISO string when set', () => {

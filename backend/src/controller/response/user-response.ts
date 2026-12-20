@@ -60,7 +60,6 @@ export interface BaseUserResponse extends BaseResponse {
  * @property {boolean} ofAge - Whether someone is old enough to drink beer
  * @property {boolean} canGoIntoDebt.required - Whether this user can get a negative balance
  * @property {integer} memberId - The external id of the user (e.g., GEWIS member ID)
- * @property {integer} gewisId - The m-Number of the user (deprecated, use externalId instead. Will be removed after 01/06/2026)
  * @property {BasePointOfSaleInfoResponse} pos - The related Point of Sale, in case user is a POS type
  * @property {string} expiryDate - ISO date at which the account expires (null for accounts without expiry) - json:{"nullable":true}
  * @property {boolean} productSelfService - Whether organ members can manage this organ's products and containers
@@ -76,9 +75,6 @@ export interface UserResponse extends BaseUserResponse {
   ofAge?: boolean;
   canGoIntoDebt: boolean;
   memberId?: number;
-
-  /** @deprecated Use memberId instead */
-  gewisId?: number;
   pos?: BasePointOfSaleInfoResponse;
   expiryDate?: string | null;
   productSelfService?: boolean;

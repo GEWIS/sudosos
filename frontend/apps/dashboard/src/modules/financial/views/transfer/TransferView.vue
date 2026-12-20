@@ -69,7 +69,9 @@
             <template #body="{ data }">
               <Skeleton v-if="loading" height="1rem" />
               <span v-else>{{
-                (data as TransferResponse).from == null ? formatDineroObject((data as TransferResponse).amount) : '—'
+                (data as TransferResponse).from == null
+                  ? formatDineroObject((data as TransferResponse).amountInclVat)
+                  : '—'
               }}</span>
             </template>
           </Column>
@@ -82,7 +84,9 @@
             <template #body="{ data }">
               <Skeleton v-if="loading" height="1rem" />
               <span v-else>{{
-                (data as TransferResponse).to == null ? formatDineroObject((data as TransferResponse).amount) : '—'
+                (data as TransferResponse).to == null
+                  ? formatDineroObject((data as TransferResponse).amountInclVat)
+                  : '—'
               }}</span>
             </template>
           </Column>
@@ -181,15 +185,15 @@ const title = computed(() => {
 });
 
 function credit(data: TransferResponse): number {
-  return data.from == null ? data.amount.amount : 0;
+  return data.from == null ? data.amountInclVat.amount : 0;
 }
 
 function debit(data: TransferResponse): number {
-  return data.to == null ? data.amount.amount : 0;
+  return data.to == null ? data.amountInclVat.amount : 0;
 }
 
 function formatSaldo(data: TransferResponse): string {
-  return formatDineroObject({ ...data.amount, amount: credit(data) - debit(data) });
+  return formatDineroObject({ ...data.amountInclVat, amount: credit(data) - debit(data) });
 }
 
 function saldoClass(data: TransferResponse): string {

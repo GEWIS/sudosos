@@ -275,7 +275,6 @@ export default class AuthenticationService extends WithManager {
       user: asUserResponse(user, true),
       organs: organs.map((organ) => asUserResponse(organ, false)),
       organBranding: (organBranding ?? []).map((b) => OrganSettingsStore.toBrandingResponse(b)),
-      roles: roles.map((r) => r.name),
       token,
       acceptedToS,
       rolesWithPermissions: roles.map((r) => RBACService.asRoleResponse(r)),
