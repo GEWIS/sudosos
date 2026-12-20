@@ -39,9 +39,20 @@ import { finishTestDB } from '../../helpers/test-helpers';
 const { expect, request } = chai;
 
 class TestController extends BaseController {
-  // eslint-disable-next-line class-methods-use-this
+  public policyCalls = 0;
+
   public getPolicy(): Policy {
     return {
+      '/model-policy': {
+        POST: {
+          body: { modelName: 'TestModel' },
+          policy: async () => {
+            this.policyCalls += 1;
+            return true;
+          },
+          handler: (req, res) => res.json('model-policy'),
+        },
+      },
       '/get/:id(\\d+)': {
         GET: {
           policy: async (req: Request) => Number(req.params.id) === 1,
@@ -98,7 +109,7 @@ describe('BaseController', (): void => {
     connection: DataSource,
     app: Application,
     specification: SwaggerSpecification,
-    controller: BaseController,
+    controller: TestController,
     userToken: string,
     userTokenRestricted: string,
   };
@@ -248,6 +259,22 @@ describe('BaseController', (): void => {
         .get('/restrictions')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(200);
+    });
+    it('should give an HTTP 403 instead of 400 when a restricted token sends an invalid body', async () => {
+      const res = await request(ctx.app)
+        .post('/model')
+        .set('Authorization', `Bearer ${ctx.userTokenRestricted}`)
+        .send({ name: 'Test' });
+      expect(res.status).to.equal(403);
+    });
+    it('should validate the body before running the policy', async () => {
+      ctx.controller.policyCalls = 0;
+      const res = await request(ctx.app)
+        .post('/model-policy')
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ name: 'Test' });
+      expect(res.status).to.equal(400);
+      expect(ctx.controller.policyCalls).to.equal(0);
     });
   });
 });
