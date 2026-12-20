@@ -20,6 +20,7 @@
 
 import express, { Application } from 'express';
 import chai, { expect } from 'chai';
+import sinon from 'sinon';
 import { DataSource, Not } from 'typeorm';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import log4js, { Logger } from 'log4js';
@@ -28,6 +29,7 @@ import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database, { AppDataSource } from '../../../src/database/database';
 import TransactionService, { parseGetTransactionsFilters } from '../../../src/service/transaction-service';
+import WebSocketService from '../../../src/service/websocket-service';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import { verifyBaseTransactionEntity } from '../validators';
 import Swagger from '../../../src/start/swagger';
@@ -1034,6 +1036,54 @@ describe('TransactionService', (): void => {
 
       const updatedUser = await User.findOne({ where: { id: ctx.validTransReq.from } });
       expect(updatedUser.inactiveNotificationSend).to.be.eq(false);
+    });
+    it('should keep the inactive notification flag when the transaction rolls back', async () => {
+      const user = await User.findOne({ where: { id: ctx.validTransReq.from } });
+      user.inactiveNotificationSend = true;
+      await user.save();
+
+      await expect(AppDataSource.manager.transaction(async (manager) => {
+        const transactionService = new TransactionService(manager);
+        const verification = await transactionService.verifyTransaction(ctx.validTransReq);
+        await transactionService.createTransaction(ctx.validTransReq, verification.context!);
+        throw new Error('Rollback');
+      })).to.be.rejectedWith('Rollback');
+
+      const updatedUser = await User.findOne({ where: { id: ctx.validTransReq.from } });
+      expect(updatedUser.inactiveNotificationSend).to.be.eq(true);
+      updatedUser.inactiveNotificationSend = false;
+      await updatedUser.save();
+    });
+    it('should announce the transaction only once its database transaction commits', async () => {
+      const emit = sinon.stub(WebSocketService, 'emitTransactionCreated').resolves();
+      try {
+        await AppDataSource.manager.transaction(async (manager) => {
+          const transactionService = new TransactionService(manager);
+          const verification = await transactionService.verifyTransaction(ctx.validTransReq);
+          await transactionService.createTransaction(ctx.validTransReq, verification.context!);
+          await new Promise((resolve) => setImmediate(resolve));
+          expect(emit).to.not.have.been.called;
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(emit).to.have.been.calledOnce;
+      } finally {
+        emit.restore();
+      }
+    });
+    it('should not announce a transaction that is rolled back', async () => {
+      const emit = sinon.stub(WebSocketService, 'emitTransactionCreated').resolves();
+      try {
+        await expect(AppDataSource.manager.transaction(async (manager) => {
+          const transactionService = new TransactionService(manager);
+          const verification = await transactionService.verifyTransaction(ctx.validTransReq);
+          await transactionService.createTransaction(ctx.validTransReq, verification.context!);
+          throw new Error('Rollback');
+        })).to.be.rejectedWith('Rollback');
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(emit).to.not.have.been.called;
+      } finally {
+        emit.restore();
+      }
     });
   });
 

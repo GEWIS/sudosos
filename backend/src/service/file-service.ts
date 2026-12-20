@@ -37,6 +37,7 @@ import BannerImage from '../entity/file/banner-image';
 import Pdf from '../entity/file/pdf-file';
 import { AppDataSource } from '../database/database';
 import { EntityManager } from 'typeorm';
+import { afterCommit } from '../subscriber/after-commit-subscriber';
 import log4js from 'log4js';
 import Config from '../config';
 
@@ -185,8 +186,8 @@ export default class FileService {
       throw error;
     }
 
-    // Removed right away: an outer transaction that rolls back after this would point at a deleted file.
-    if (old) await this.removeFile(old);
+    // Removed only once the caller's transaction commits: a rollback keeps pointing at the old file.
+    if (old) await afterCommit(manager, () => this.removeFile(old));
     // eslint-disable-next-line no-param-reassign
     entity.pdf = pdf;
     return pdf;
@@ -196,18 +197,20 @@ export default class FileService {
    * Upload an entity image to the given entity and replace the old one, if it exists.
    * The new file is written before the database is updated, and the old file is only removed after commit,
    * so a storage or database failure keeps the existing image intact.
+   * @param manager - The entity manager to save with, so the image follows the caller's transaction
    */
   public async uploadEntityImage(
-    entity: Product, uploadedFile: UploadedFile, createdBy: User,
+    entity: Product, uploadedFile: UploadedFile, createdBy: User, manager?: EntityManager,
   ): Promise<ProductImage>;
   public async uploadEntityImage(
-    entity: Banner, uploadedFile: UploadedFile, createdBy: User,
+    entity: Banner, uploadedFile: UploadedFile, createdBy: User, manager?: EntityManager,
   ): Promise<BannerImage>;
   public async uploadEntityImage(
-    entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User,
+    entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User, manager?: EntityManager,
   ): Promise<ProductImage | BannerImage>;
   public async uploadEntityImage(
     entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User,
+    manager: EntityManager = AppDataSource.manager,
   ): Promise<ProductImage | BannerImage> {
     let ImageType: typeof ProductImage | typeof BannerImage;
     if (entity instanceof Product) {
@@ -227,12 +230,12 @@ export default class FileService {
     });
 
     try {
-      await AppDataSource.transaction(async (manager) => {
-        await manager.save(ImageType, nextImage);
+      await manager.transaction(async (m) => {
+        await m.save(ImageType, nextImage);
         if (!old) {
           // eslint-disable-next-line no-param-reassign
           entity.image = nextImage;
-          await manager.save(entity.constructor as new () => Product | Banner, entity);
+          await m.save(entity.constructor as new () => Product | Banner, entity);
         }
       });
     } catch (error) {
@@ -253,14 +256,16 @@ export default class FileService {
     entity.image = nextImage;
 
     if (old && old.location && old.location !== nextImage.location) {
-      try {
-        await this.removeFile(old);
-      } catch (cleanupError) {
-        logger.warn('Failed to remove replaced entity image from storage', {
-          location: old.location,
-          cleanupError,
-        });
-      }
+      await afterCommit(manager, async () => {
+        try {
+          await this.removeFile(old);
+        } catch (cleanupError) {
+          logger.warn('Failed to remove replaced entity image from storage', {
+            location: old.location,
+            cleanupError,
+          });
+        }
+      });
     }
 
     return nextImage;
@@ -268,17 +273,24 @@ export default class FileService {
 
   /**
    * Delete entity file from database and storage.
-   * Removes the database row before deleting the file so a DB failure cannot leave a dangling reference.
+   * Removes the database row first, and the stored file only once that removal commits,
+   * so neither a database failure nor a rollback can leave a dangling reference.
+   * @param entityFile - The file to delete
+   * @param manager - The entity manager to delete with, so the deletion follows the caller's transaction
    */
-  public async deleteEntityFile(entityFile: ProductImage | BannerImage) {
-    await entityFile.remove();
-    try {
-      await this.removeFile(entityFile);
-    } catch (cleanupError) {
-      logger.warn('Failed to remove entity file from storage after database deletion', {
-        location: entityFile.location,
-        cleanupError,
-      });
-    }
+  public async deleteEntityFile(
+    entityFile: ProductImage | BannerImage, manager: EntityManager = AppDataSource.manager,
+  ) {
+    await manager.remove(entityFile);
+    await afterCommit(manager, async () => {
+      try {
+        await this.removeFile(entityFile);
+      } catch (cleanupError) {
+        logger.warn('Failed to remove entity file from storage after database deletion', {
+          location: entityFile.location,
+          cleanupError,
+        });
+      }
+    });
   }
 }

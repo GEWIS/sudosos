@@ -494,7 +494,7 @@ describe('FileService', async (): Promise<void> => {
         const filesBeforeFailure = fs.readdirSync(tempDir);
 
         const dbError = new Error('DB persistence failed');
-        const txStub = sinon.stub(AppDataSource, 'transaction').rejects(dbError);
+        const txStub = sinon.stub(AppDataSource.manager, 'transaction').rejects(dbError);
         stubs.push(txStub);
 
         try {
@@ -513,6 +513,28 @@ describe('FileService', async (): Promise<void> => {
         const persisted = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
         expect(persisted.image.id).to.equal(firstImage.id);
         expect(persisted.image.location).to.equal(firstImage.location);
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should keep the old file when an outer transaction rolls back the replacement', async () => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-file-service-outer-'));
+      try {
+        const diskFileService = new FileService(tempDir, 'disk');
+        const product = await Product.save(Object.assign(new Product(), { owner: ctx.users[0] }));
+        const firstImage = await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        const firstLocation = firstImage.location;
+
+        await expect(AppDataSource.manager.transaction(async (manager) => {
+          await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0], manager);
+          throw new Error('Outer rollback');
+        })).to.be.rejectedWith('Outer rollback');
+        await new Promise((resolve) => setImmediate(resolve));
+
+        const persisted = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        expect(persisted.image.location).to.equal(firstLocation);
+        expect(fs.existsSync(firstLocation)).to.be.true;
       } finally {
         fs.rmSync(tempDir, { recursive: true, force: true });
       }
@@ -571,6 +593,29 @@ describe('FileService', async (): Promise<void> => {
 
         expect(fs.existsSync(uploaded.location)).to.be.false;
         expect(await ProductImage.findOne({ where: { id: uploadedId } })).to.be.null;
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should keep the row and disk file when an outer transaction rolls back the deletion', async () => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-file-service-del-outer-'));
+      try {
+        const diskFileService = new FileService(tempDir, 'disk');
+        const product = await Product.save(Object.assign(new Product(), { owner: ctx.users[0] }));
+        const uploaded = await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        const uploadedId = uploaded.id;
+
+        await expect(AppDataSource.manager.transaction(async (manager) => {
+          product.image = null;
+          await manager.save(product);
+          await diskFileService.deleteEntityFile(uploaded, manager);
+          throw new Error('Outer rollback');
+        })).to.be.rejectedWith('Outer rollback');
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(fs.existsSync(uploaded.location)).to.be.true;
+        expect(await ProductImage.findOne({ where: { id: uploadedId } })).to.not.be.null;
       } finally {
         fs.rmSync(tempDir, { recursive: true, force: true });
       }

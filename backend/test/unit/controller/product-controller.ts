@@ -1267,6 +1267,42 @@ describe('ProductController', async (): Promise<void> => {
       }
     });
 
+    it('should keep the image row and file when the audit entry cannot be written', async () => {
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves('/data/products/keep-me.png');
+      const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
+      stubs.push(saveFileStub, deleteFileStub);
+
+      const product = await Product.save(Object.assign(new Product(), { owner: ctx.organ }));
+      try {
+        const uploadRes = await request(ctx.app)
+          .post(`/products/${product.id}/image`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .attach('file', fs.readFileSync(path.join(__dirname, '../../static/product.png')), 'product-image.png');
+        expect(uploadRes.status).to.equal(204);
+        const imageId = (await Product.findOne({ where: { id: product.id }, relations: { image: true } })).image.id;
+
+        const auditStub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+        stubs.push(auditStub);
+        const res = await request(ctx.app)
+          .delete(`/products/${product.id}/image`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(500);
+        const after = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        expect(after.image?.id).to.equal(imageId);
+        expect(deleteFileStub).to.not.have.been.called;
+      } finally {
+        const loaded = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        if (loaded?.image) {
+          const oldImage = loaded.image;
+          loaded.image = null;
+          await loaded.save();
+          await ProductImage.delete(oldImage.id);
+        }
+        await Product.delete(product.id);
+      }
+    });
+
     it('should be idempotent and return 204 when the product has no image', async () => {
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
       stubs.push(deleteFileStub);

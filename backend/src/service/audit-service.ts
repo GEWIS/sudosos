@@ -197,9 +197,8 @@ export default class AuditService extends WithManager {
    * failed insert reach the caller.
    *
    * Meant for mutations that cannot share a transaction with their entry: the
-   * static Active-Record `PayoutRequestService`, product image updates,
-   * and handing out fines, which commits and emails the
-   * fined users on its own. Turning a failed insert into an error there would
+   * static Active-Record `PayoutRequestService`, and handing out fines, which
+   * commits and emails the fined users on its own. Turning a failed insert into an error there would
    * answer 500 for a change that did happen and invite a retry that repeats it,
    * so the failure is logged at error level and the caller carries on.
    * @param actor - the user that performed the mutation.
