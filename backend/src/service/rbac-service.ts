@@ -33,11 +33,82 @@ import Permission from '../entity/rbac/permission';
 import { ActionDefinition, EntityDefinition, PermissionDefinition } from '../rbac/role-definitions';
 import PermissionRule from '../rbac/permission-rule';
 import { PaginationParameters } from '../helpers/pagination';
-import { DeepPartial, FindManyOptions, FindOptionsRelations } from 'typeorm';
+import {
+  DeepPartial, EntityManager, FindManyOptions, FindOptionsRelations, In, Raw,
+} from 'typeorm';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
-import { UpdateRoleRequest } from '../controller/request/rbac-request';
+import { CreatePermissionParams, UpdateRoleRequest } from '../controller/request/rbac-request';
 import User from '../entity/user/user';
 import UserService from './user-service';
+import AssignedRole from '../entity/rbac/assigned-role';
+import RoleUserType from '../entity/rbac/role-user-type';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { AppDataSource } from '../database/database';
+import DefaultRoles from '../rbac/default-roles';
+import type RoleManager from '../rbac/role-manager';
+import Config from '../config';
+
+/**
+ * Longest role name the `role.name` column (varchar(255)) holds.
+ */
+export const ROLE_NAME_MAX_LENGTH = 255;
+
+/**
+ * Longest value the `permission` columns (varchar(255)) hold. For `attributes`
+ * this is the length of the stored JSON array.
+ */
+export const PERMISSION_FIELD_MAX_LENGTH = 255;
+
+/**
+ * The permissions that together let someone manage roles: edit roles and their
+ * permissions, and assign roles to users. A change that leaves no custom role
+ * granting one of them to anyone is refused, see {@link RBACService.assertNoLockout}.
+ */
+export const ROLE_MANAGEMENT_PERMISSIONS: ReadonlyArray<Pick<PermissionRule, 'entity' | 'action'>> = [
+  { entity: 'Role', action: 'create' },
+  { entity: 'Role', action: 'update' },
+  { entity: 'Role', action: 'delete' },
+  { entity: 'Permission', action: 'create' },
+  { entity: 'Permission', action: 'delete' },
+  { entity: 'Roles', action: 'create' },
+  { entity: 'Roles', action: 'delete' },
+];
+
+export type RbacErrorCode =
+| 'ROLE_NOT_FOUND'
+| 'PERMISSION_NOT_FOUND'
+| 'SYSTEM_DEFAULT_ROLE'
+| 'DUPLICATE_PERMISSIONS'
+| 'INVALID_ROLE_NAME'
+| 'DUPLICATE_ROLE_NAME'
+| 'RESERVED_ROLE_NAME'
+| 'INVALID_PERMISSION'
+| 'ROLE_MANAGEMENT_LOCKOUT';
+
+/**
+ * A rejected RBAC write. Carries the machine-readable code and HTTP status the
+ * controller answers with.
+ */
+export class RbacError extends Error {
+  public constructor(
+    public readonly code: RbacErrorCode,
+    message: string,
+    public readonly status: 400 | 404 | 409,
+  ) {
+    super(message);
+    this.name = 'RbacError';
+  }
+}
+
+/**
+ * What a pending change takes away, for {@link RBACService.assertNoLockout}.
+ */
+interface LockoutExclusion {
+  roleId?: number;
+  permission?: Omit<PermissionRule, 'attributes'> & { roleId: number };
+  assignment?: { roleId: number; userId: number };
+}
 
 interface RoleFilterParameters {
   roleId?: number;
@@ -48,11 +119,17 @@ interface RoleFilterParameters {
 }
 
 export default class RBACService {
-  public static findPermission(permissions: PermissionRule[], toFind: PermissionRule): PermissionRule | undefined {
+  /**
+   * Find the permission with the same key (entity, action and relation) as the
+   * given one. Attributes are not part of the key: the `permission` table has one
+   * row per key, so two rules with the same key but other attributes are the same row.
+   */
+  public static findPermission(
+    permissions: Omit<PermissionRule, 'attributes'>[], toFind: Omit<PermissionRule, 'attributes'>,
+  ): Omit<PermissionRule, 'attributes'> | undefined {
     return permissions.find((p2) => toFind.entity === p2.entity
       && toFind.action === p2.action
-      && toFind.relation === p2.relation
-      && JSON.stringify(toFind.attributes) === JSON.stringify(p2.attributes));
+      && toFind.relation === p2.relation);
   }
 
   /**
@@ -188,77 +265,349 @@ export default class RBACService {
   }
 
   /**
-   * Create an new role with the given parameters
-   * @param params
+   * Run an RBAC write in a transaction. Outside SQLite, every role row is locked
+   * first, so concurrent RBAC writes run one after the other and the checks in
+   * the write (unique name, lockout) see the result of the write before it. The
+   * lock is the first statement, so the transaction's snapshot starts after it.
    */
-  public static async createRole(params: UpdateRoleRequest) {
-    return Role.save({ ...params, permissions: [] });
+  private static async inRbacTransaction<T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> {
+    return AppDataSource.manager.transaction(async (manager) => {
+      if (!Config.get().database.isSqlite) {
+        await manager.createQueryBuilder(Role, 'role').setLock('pessimistic_write').getMany();
+      }
+      return fn(manager);
+    });
+  }
+
+  private static async findCustomRole(
+    manager: EntityManager, roleId: number, systemDefaultMessage: string, withPermissions = false,
+  ): Promise<Role> {
+    const role = await manager.findOne(Role, { where: { id: roleId }, relations: { permissions: withPermissions } });
+    if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.', 404);
+    if (role.systemDefault) throw new RbacError('SYSTEM_DEFAULT_ROLE', systemDefaultMessage, 400);
+    return role;
   }
 
   /**
-   * Update an existing role with the given parameters
-   * @param roleId
-   * @param params
+   * Check a role name and return it trimmed.
+   * @param manager - the entity manager to look up existing roles with.
+   * @param rawName - the name as the client sent it.
+   * @param excludeRoleId - the role being renamed, which may keep its own name.
+   * @throws RbacError when the name is empty, too long, taken or reserved.
    */
-  public static async updateRole(roleId: number, params: UpdateRoleRequest): Promise<Role> {
-    const role = await Role.findOne({ where: { id: roleId } });
-    if (role == null) throw new Error('Role not found.');
-    if (role.systemDefault) throw new Error('Cannot update system default role.');
+  public static async validateRoleName(
+    manager: EntityManager, rawName: unknown, excludeRoleId?: number,
+  ): Promise<string> {
+    if (typeof rawName !== 'string' || rawName.trim().length === 0) {
+      throw new RbacError('INVALID_ROLE_NAME', 'Role name must be a non-empty string.', 400);
+    }
+    const name = rawName.trim();
+    if (name.length > ROLE_NAME_MAX_LENGTH) {
+      throw new RbacError('INVALID_ROLE_NAME', `Role name must be at most ${ROLE_NAME_MAX_LENGTH} characters.`, 400);
+    }
 
-    role.name = params.name;
-    await role.save();
+    const lower = name.toLowerCase();
+    if (DefaultRoles.definitions.some((d) => d.name.toLowerCase() === lower)) {
+      throw new RbacError('RESERVED_ROLE_NAME', `Role name "${name}" is reserved for a system default role.`, 400);
+    }
+
+    // The unique index on role.name is case-insensitive in MariaDB, so compare the same way.
+    const existing = await manager.findOne(Role, {
+      where: { name: Raw((alias) => `LOWER(${alias}) = :lower`, { lower }) },
+    });
+    if (existing && existing.id !== excludeRoleId) {
+      throw new RbacError('DUPLICATE_ROLE_NAME', `Role with name "${name}" already exists.`, 400);
+    }
+    return name;
+  }
+
+  /**
+   * Check permissions to add to a role.
+   * @param params - the permissions as the client sent them.
+   * @param existing - the permissions the role already has.
+   * @throws RbacError when a permission is malformed, does not fit its columns,
+   * or has the key (entity, action, relation) of an existing permission or of
+   * another permission in the request.
+   */
+  public static validatePermissions(params: CreatePermissionParams[], existing: Permission[]): void {
+    const isKeyPart = (v: unknown) => typeof v === 'string' && v.length > 0
+      && v === v.trim() && v.length <= PERMISSION_FIELD_MAX_LENGTH;
+
+    params.forEach((p) => {
+      if (!isKeyPart(p.entity) || !isKeyPart(p.action) || !isKeyPart(p.relation)) {
+        throw new RbacError('INVALID_PERMISSION', `Entity, action and relation must be non-empty strings without surrounding whitespace of at most ${PERMISSION_FIELD_MAX_LENGTH} characters: ${JSON.stringify(p)}`, 400);
+      }
+      if (!Array.isArray(p.attributes) || p.attributes.length === 0
+        || p.attributes.some((a) => typeof a !== 'string' || a.trim().length === 0)) {
+        throw new RbacError('INVALID_PERMISSION', `Attributes must be a non-empty list of non-empty strings: ${JSON.stringify(p)}`, 400);
+      }
+      if (JSON.stringify(p.attributes).length > PERMISSION_FIELD_MAX_LENGTH) {
+        throw new RbacError('INVALID_PERMISSION', `Attributes must be at most ${PERMISSION_FIELD_MAX_LENGTH} characters when stored: ${JSON.stringify(p)}`, 400);
+      }
+    });
+
+    const duplicates = params.filter((p, index) => this.findPermission(existing, p)
+      || this.findPermission(params.filter((_, i) => i !== index), p));
+    if (duplicates.length > 0) {
+      throw new RbacError('DUPLICATE_PERMISSIONS', `The following permissions are duplicates. Another permission with the same entity, action and relation either already exists on the role or is in the request body: ${JSON.stringify(duplicates)}`, 400);
+    }
+  }
+
+  /**
+   * The role management permissions (as `entity:action`) that at least one custom
+   * role grants, with `*` on relation `all`, to at least one holder: a user that is
+   * not deleted and has the role assigned, or a user type linked to the role.
+   * @param manager - the entity manager to read with.
+   * @param exclude - what to leave out, to see the coverage after a change.
+   */
+  private static async roleManagementCoverage(
+    manager: EntityManager, exclude: LockoutExclusion = {},
+  ): Promise<Set<string>> {
+    const permissions = (await manager.find(Permission, {
+      where: ROLE_MANAGEMENT_PERMISSIONS.map((p) => ({
+        ...p, relation: 'all', role: { systemDefault: false },
+      })),
+    })).filter((p) => p.attributes.includes('*')
+      && p.roleId !== exclude.roleId
+      && !(exclude.permission && p.roleId === exclude.permission.roleId
+        && p.entity === exclude.permission.entity
+        && p.action === exclude.permission.action
+        && p.relation === exclude.permission.relation));
+    if (permissions.length === 0) return new Set();
+
+    const roleIds = Array.from(new Set(permissions.map((p) => p.roleId)));
+    const [userTypes, assignments] = await Promise.all([
+      manager.find(RoleUserType, { where: { roleId: In(roleIds) } }),
+      manager.find(AssignedRole, { where: { roleId: In(roleIds), user: { deleted: false } } }),
+    ]);
+    const heldRoleIds = new Set<number>([
+      ...userTypes.map((t) => t.roleId),
+      ...assignments
+        .filter((a) => !(exclude.assignment && a.roleId === exclude.assignment.roleId
+          && a.userId === exclude.assignment.userId))
+        .map((a) => a.roleId),
+    ]);
+
+    return new Set(permissions
+      .filter((p) => heldRoleIds.has(p.roleId))
+      .map((p) => `${p.entity}:${p.action}`));
+  }
+
+  /**
+   * Refuse a change that would leave nobody able to manage roles. A role
+   * management permission that some custom role grants to someone before the
+   * change must still be granted to someone afterwards. Permissions nobody had
+   * before the change are not required, so an existing gap never blocks a change.
+   * The system default roles do not count: they cannot be edited, and only local
+   * admins hold Super admin.
+   * @throws RbacError with code `ROLE_MANAGEMENT_LOCKOUT`.
+   */
+  public static async assertNoLockout(manager: EntityManager, exclude: LockoutExclusion): Promise<void> {
+    const [before, after] = await Promise.all([
+      this.roleManagementCoverage(manager),
+      this.roleManagementCoverage(manager, exclude),
+    ]);
+    const lost = Array.from(before).filter((p) => !after.has(p));
+    if (lost.length > 0) {
+      throw new RbacError('ROLE_MANAGEMENT_LOCKOUT', `This change would leave no custom role granting ${lost.join(', ')} to anyone.`, 409);
+    }
+  }
+
+  /**
+   * The permissions of a role that the given roles do not have themselves. Only
+   * someone who already has every permission of a role may assign it, so
+   * assigning a role never grants more than the assigner has.
+   * @param roleManager - the role manager to check permissions with.
+   * @param actorRoles - the role names of the user assigning the role.
+   * @param role - the role to assign, with its permissions.
+   */
+  public static async permissionsBeyond(
+    roleManager: RoleManager, actorRoles: string[], role: Role,
+  ): Promise<Permission[]> {
+    const permissions = role.permissions
+      ?? await Permission.find({ where: { roleId: role.id } });
+    const allowed = await Promise.all(permissions.map((p) => roleManager.can(
+      actorRoles, p.action, p.relation, p.entity, p.attributes,
+    )));
+    return permissions.filter((_, i) => !allowed[i]);
+  }
+
+  /**
+   * Create a new role.
+   * @param params - the role to create.
+   * @param actor - the user creating the role, for the audit log.
+   * @throws RbacError when the name is invalid, taken or reserved.
+   */
+  public static async createRole(params: UpdateRoleRequest, actor: User): Promise<Role> {
+    return this.inRbacTransaction(async (manager) => {
+      const name = await this.validateRoleName(manager, params.name);
+      const role = await manager.save(Role, { name, permissions: [] });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.ROLE_CREATE,
+        entityType: AuditEntityType.ROLE,
+        entityId: role.id,
+        changes: { name },
+      });
+      return role;
+    });
+  }
+
+  /**
+   * Rename an existing custom role.
+   * @param roleId - the role to rename.
+   * @param params - the new name.
+   * @param actor - the user renaming the role, for the audit log.
+   * @throws RbacError when the role does not exist, is a system default role,
+   * or the name is invalid, taken or reserved.
+   */
+  public static async updateRole(roleId: number, params: UpdateRoleRequest, actor: User): Promise<Role> {
+    await this.inRbacTransaction(async (manager) => {
+      const role = await this.findCustomRole(manager, roleId, 'Cannot update system default role.');
+      const name = await this.validateRoleName(manager, params.name, roleId);
+      const changes = AuditService.diff({ name: role.name }, { name });
+      role.name = name;
+      await manager.save(role);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.ROLE_UPDATE,
+        entityType: AuditEntityType.ROLE,
+        entityId: roleId,
+        changes,
+      });
+    });
 
     const [[r]] = await this.getRoles({ roleId, returnPermissions: true });
     return r;
   }
 
   /**
-   * Remove an existing role. Cannot delete system default roles
-   * @param roleId
+   * Remove an existing custom role.
+   * @param roleId - the role to remove.
+   * @param actor - the user removing the role, for the audit log.
+   * @throws RbacError when the role does not exist, is a system default role,
+   * or is the last custom role that lets someone manage roles.
    */
-  public static async removeRole(roleId: number) {
-    const [[role]] = await this.getRoles({ roleId });
-    if (!role) throw new Error('Role not found.');
-    if (role.systemDefault) throw new Error('Cannot delete system default role.');
-
-    await Role.remove(role);
+  public static async removeRole(roleId: number, actor: User): Promise<void> {
+    await this.inRbacTransaction(async (manager) => {
+      const role = await this.findCustomRole(manager, roleId, 'Cannot delete system default role.', true);
+      await this.assertNoLockout(manager, { roleId });
+      await manager.remove(role);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.ROLE_DELETE,
+        entityType: AuditEntityType.ROLE,
+        entityId: roleId,
+        changes: {
+          name: role.name,
+          permissions: role.permissions.map(({ entity, action, relation, attributes }) => ({
+            entity, action, relation, attributes,
+          })),
+        },
+      });
+    });
   }
 
   /**
-   * Add zero or more new permissions
-   * @param roleId
-   * @param permissions
+   * Add permissions to a custom role. Never changes an existing permission: a
+   * permission with the key (entity, action, relation) of an existing one is refused.
+   * @param roleId - the role to add the permissions to.
+   * @param permissions - the permissions to add.
+   * @param actor - the user adding the permissions, for the audit log.
+   * @throws RbacError when the role does not exist, is a system default role,
+   * or a permission is invalid or a duplicate.
    */
-  public static async addPermissions(roleId: number, permissions: PermissionRule[]) {
-    const [[role]] = await this.getRoles({ roleId, returnPermissions: true });
-    if (!role) throw new Error('Role not found.');
+  public static async addPermissions(
+    roleId: number, permissions: CreatePermissionParams[], actor: User,
+  ): Promise<Permission[]> {
+    return this.inRbacTransaction(async (manager) => {
+      const role = await this.findCustomRole(manager, roleId, 'Cannot add permission to system default role.', true);
+      this.validatePermissions(permissions, role.permissions);
+      if (permissions.length === 0) return [];
 
-    return Permission.save(permissions.map((p): DeepPartial<Permission> => ({
-      ...p,
-      role,
-      roleId: role.id,
-    })));
+      const rows = permissions.map(({ entity, action, relation, attributes }): DeepPartial<Permission> => ({
+        roleId, entity, action, relation, attributes,
+      }));
+      // Insert, not save: save would update a row with the same primary key.
+      await manager.insert(Permission, rows);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.ROLE_ADD_PERMISSIONS,
+        entityType: AuditEntityType.ROLE,
+        entityId: roleId,
+        changes: { permissions: rows },
+      });
+      return manager.find(Permission, {
+        where: permissions.map(({ entity, action, relation }) => ({ roleId, entity, action, relation })),
+      });
+    });
   }
 
   /**
-   * Remove an existing permission
-   * @param roleId
-   * @param permissionRule
+   * Remove a permission from a custom role.
+   * @param roleId - the role to remove the permission from.
+   * @param permissionRule - the key of the permission to remove.
+   * @param actor - the user removing the permission, for the audit log.
+   * @throws RbacError when the role or permission does not exist, the role is a
+   * system default role, or the permission is the last grant that lets someone
+   * manage roles.
    */
-  public static async removePermission(roleId: number, permissionRule: Omit<PermissionRule, 'attributes'>) {
-    const match = (await Permission.findOne({ where: {
-      roleId,
-      entity: permissionRule.entity,
-      action: permissionRule.action,
-      relation: permissionRule.relation,
-    }, relations: { role: true } }));
-    if (!match) {
-      throw new Error('Permission not found.');
-    }
-    if (match.role.systemDefault) {
-      throw new Error('Cannot change permissions of system default role.');
-    }
-    await Permission.remove(match);
+  public static async removePermission(
+    roleId: number, permissionRule: Omit<PermissionRule, 'attributes'>, actor: User,
+  ): Promise<void> {
+    await this.inRbacTransaction(async (manager) => {
+      await this.findCustomRole(manager, roleId, 'Cannot delete permission from system default role.');
+      const { entity, action, relation } = permissionRule;
+      const match = await manager.findOne(Permission, { where: { roleId, entity, action, relation } });
+      if (!match) throw new RbacError('PERMISSION_NOT_FOUND', 'Permission not found.', 404);
+
+      await this.assertNoLockout(manager, { permission: { roleId, entity, action, relation } });
+      await manager.remove(match);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.ROLE_DELETE_PERMISSION,
+        entityType: AuditEntityType.ROLE,
+        entityId: roleId,
+        changes: { permission: { entity, action, relation, attributes: match.attributes } },
+      });
+    });
+  }
+
+  /**
+   * Assign a role to a user. Does nothing when the user already has the role.
+   * @param user - the user to assign the role to.
+   * @param role - the role to assign.
+   * @param actor - the user assigning the role, for the audit log.
+   */
+  public static async assignRole(user: User, role: Role, actor: User): Promise<void> {
+    await this.inRbacTransaction(async (manager) => {
+      if (await manager.exists(AssignedRole, { where: { userId: user.id, roleId: role.id } })) return;
+      await manager.insert(AssignedRole, { userId: user.id, roleId: role.id });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.ROLE_ASSIGN,
+        entityType: AuditEntityType.ROLE,
+        entityId: role.id,
+        changes: { userId: user.id },
+      });
+    });
+  }
+
+  /**
+   * Remove a role from a user. Does nothing when the user does not have the role.
+   * @param user - the user to remove the role from.
+   * @param role - the role to remove.
+   * @param actor - the user removing the role, for the audit log.
+   * @throws RbacError when the user is the last holder of a grant that lets
+   * someone manage roles.
+   */
+  public static async unassignRole(user: User, role: Role, actor: User): Promise<void> {
+    await this.inRbacTransaction(async (manager) => {
+      const assignment = await manager.findOne(AssignedRole, { where: { userId: user.id, roleId: role.id } });
+      if (!assignment) return;
+      await this.assertNoLockout(manager, { assignment: { roleId: role.id, userId: user.id } });
+      await manager.delete(AssignedRole, { userId: user.id, roleId: role.id });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.ROLE_UNASSIGN,
+        entityType: AuditEntityType.ROLE,
+        entityId: role.id,
+        changes: { userId: user.id },
+      });
+    });
   }
 
   /**

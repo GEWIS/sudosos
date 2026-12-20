@@ -26,6 +26,7 @@
  */
 
 import { Response } from 'express';
+import type { RbacErrorCode } from '../../service/rbac-service';
 
 /**
  * @typedef {object} ErrorResponse
@@ -377,16 +378,13 @@ export type ProductErrorResponse = ErrorResponse<
 >;
 
 /**
+ * `VALIDATION_ERROR` comes from the request body validation and is a
+ * `ValidationResponse`, which also carries `valid` and `errors`.
  * @typedef {object} RbacErrorResponse
- * @property {string} code.required - enum:ROLE_NOT_FOUND,PERMISSION_NOT_FOUND,SYSTEM_DEFAULT_ROLE,DUPLICATE_PERMISSIONS - Reason the RBAC operation was rejected
+ * @property {string} code.required - enum:VALIDATION_ERROR,ROLE_NOT_FOUND,PERMISSION_NOT_FOUND,SYSTEM_DEFAULT_ROLE,DUPLICATE_PERMISSIONS,INVALID_ROLE_NAME,DUPLICATE_ROLE_NAME,RESERVED_ROLE_NAME,INVALID_PERMISSION,ROLE_MANAGEMENT_LOCKOUT - Reason the RBAC operation was rejected
  * @property {string} message.required - Human-readable error message
  */
-export type RbacErrorResponse = ErrorResponse<
-| 'ROLE_NOT_FOUND'
-| 'PERMISSION_NOT_FOUND'
-| 'SYSTEM_DEFAULT_ROLE'
-| 'DUPLICATE_PERMISSIONS'
->;
+export type RbacErrorResponse = ErrorResponse<RbacErrorCode | 'VALIDATION_ERROR'>;
 
 /**
  * @typedef {object} UserNotificationPreferenceErrorResponse
@@ -402,7 +400,7 @@ export type UserNotificationPreferenceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} UserErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,UNKNOWN_USER_TYPE,USER_NOT_FOUND,ROLE_NOT_FOUND,NO_SAVED_NFC,NFC_NOT_FOUND,INVALID_USER_TYPE,EMAIL_ALREADY_IN_USE,DELETE_VIA_PATCH_FORBIDDEN,INVALID_FIELD,INVALID_EXPIRY_DATE,CANNOT_DELETE_SELF,NON_ZERO_BALANCE,NO_FINES,INVALID_WAIVE_AMOUNT,WRAPPED_NOT_FOUND,INVALID_THEME_CHOICE,INVALID_THEME,INVALID_USER_TYPE_CHANGE,USER_ALREADY_HAS_TYPE,MISSING_EMAIL,MISSING_MEMBER_ID,PDF_SERVICE_FAILED - Reason the user operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,UNKNOWN_USER_TYPE,USER_NOT_FOUND,ROLE_NOT_FOUND,NO_SAVED_NFC,NFC_NOT_FOUND,INVALID_USER_TYPE,EMAIL_ALREADY_IN_USE,DELETE_VIA_PATCH_FORBIDDEN,INVALID_FIELD,INVALID_EXPIRY_DATE,CANNOT_DELETE_SELF,NON_ZERO_BALANCE,NO_FINES,INVALID_WAIVE_AMOUNT,WRAPPED_NOT_FOUND,INVALID_THEME_CHOICE,INVALID_THEME,INVALID_USER_TYPE_CHANGE,USER_ALREADY_HAS_TYPE,MISSING_EMAIL,MISSING_MEMBER_ID,PDF_SERVICE_FAILED,ROLE_ESCALATION,ROLE_MANAGEMENT_LOCKOUT - Reason the user operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type UserErrorResponse = ErrorResponse<
@@ -429,6 +427,8 @@ export type UserErrorResponse = ErrorResponse<
 | 'MISSING_EMAIL'
 | 'MISSING_MEMBER_ID'
 | 'PDF_SERVICE_FAILED'
+| 'ROLE_ESCALATION'
+| 'ROLE_MANAGEMENT_LOCKOUT'
 >;
 
 /**

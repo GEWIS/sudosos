@@ -49,7 +49,7 @@ import TransferService, { parseGetTransferFilters } from '../service/transfer-se
 import PaymentRequestService, { parseGetPaymentRequestsFilters } from '../service/payment-request-service';
 import AuthenticationService from '../service/authentication-service';
 import TokenHandler from '../authentication/token-handler';
-import RBACService from '../service/rbac-service';
+import RBACService, { RbacError } from '../service/rbac-service';
 import { updatePinRequestSpecFactory } from './request/validators/update-pin-request-spec';
 import UpdatePinRequest from './request/update-pin-request';
 import UserService, {
@@ -315,6 +315,7 @@ export default class UserController extends BaseController {
             req.token.roles, 'create', UserController.getRelation(req), 'Roles', ['*'],
           ),
           handler: this.addUserRole.bind(this),
+          body: { modelName: 'AddRoleRequest' },
         },
       },
       '/:id(\\d+)/roles/:roleId(\\d+)': {
@@ -2055,6 +2056,8 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return 204 - Success
    * @return {UserErrorResponse} 404 - User or role not found
+   * @return {UserErrorResponse} 409 - Removing the role would leave nobody able to manage roles
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteUserRole(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId, roleId: rawRoleId } = req.params;
@@ -2062,50 +2065,75 @@ export default class UserController extends BaseController {
     const userId = parseInt(rawUserId, 10);
     const roleId = parseInt(rawRoleId, 10);
 
-    const user = await User.findOne({ where: { id: userId } });
-    if (!user) {
-      sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
-      return;
-    }
-    const role = await Role.findOne({ where: { id: roleId } });
-    if (!role) {
-      sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
-      return;
-    }
+    try {
+      // Deleted users are allowed here, so their leftover assignments can be cleaned up.
+      const user = await User.findOne({ where: { id: userId } });
+      if (!user) {
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
+        return;
+      }
+      const role = await Role.findOne({ where: { id: roleId } });
+      if (!role) {
+        sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
+        return;
+      }
 
-    await UserService.deleteUserRole(user, role);
-    res.status(204).send();
+      await RBACService.unassignRole(user, role, req.token.user);
+      res.status(204).send();
+    } catch (error) {
+      if (error instanceof RbacError && error.code === 'ROLE_MANAGEMENT_LOCKOUT') {
+        sendError<UserErrorResponse>(res, error.status, error.code, error.message);
+        return;
+      }
+      this.logger.error('user.delete_role.failed', { userId, roleId }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
   }
 
   /**
    * POST /users/{id}/roles
-   * @summary Adds a role to a user
+   * @summary Adds a role to a user. Only someone who has every permission of the role may assign it.
    * @tags users - Operations of user controller
    * @param {integer} id.path.required - The id of the user
    * @param {AddRoleRequest} request.body.required
    * @operationId addUserRole
    * @security JWT
    * @return 204 - Success
+   * @return {ValidationResponse} 400 - Validation error
+   * @return {UserErrorResponse} 403 - The role grants permissions the requester does not have
    * @return {UserErrorResponse} 404 - User or role not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async addUserRole(req: RequestWithToken, res: Response): Promise<void> {
     const { id: rawUserId } = req.params;
     const userId = parseInt(rawUserId, 10);
     const { roleId } = req.body as AddRoleRequest;
 
-    const user = await User.findOne({ where: { id: userId } });
-    if (!user) {
-      sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
-      return;
-    }
-    const role = await Role.findOne({ where: { id: roleId } });
-    if (!role) {
-      sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
-      return;
-    }
+    try {
+      const user = await User.findOne(UserService.getOptions({ id: userId, allowPos: true }));
+      if (!user) {
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
+        return;
+      }
+      const role = await Role.findOne({ where: { id: roleId }, relations: { permissions: true } });
+      if (!role) {
+        sendError<UserErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
+        return;
+      }
 
-    await UserService.addUserRole(user, role);
-    res.status(204).send();
+      const beyond = await RBACService.permissionsBeyond(this.roleManager, req.token.roles, role);
+      if (beyond.length > 0) {
+        const missing = beyond.map((p) => `${p.action}:${p.relation}:${p.entity}`).join(', ');
+        sendError<UserErrorResponse>(res, 403, 'ROLE_ESCALATION', `Cannot assign a role with permissions you do not have: ${missing}.`);
+        return;
+      }
+
+      await RBACService.assignRole(user, role, req.token.user);
+      res.status(204).send();
+    } catch (error) {
+      this.logger.error('user.add_role.failed', { userId, roleId }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
   }
 
   /**

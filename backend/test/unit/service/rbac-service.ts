@@ -19,7 +19,9 @@
  */
 
 import { PermissionDefinition } from '../../../src/rbac/role-definitions';
-import RBACService from '../../../src/service/rbac-service';
+import RBACService, { RbacError } from '../../../src/service/rbac-service';
+import Permission from '../../../src/entity/rbac/permission';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import { expect } from 'chai';
 import PermissionRule from '../../../src/rbac/permission-rule';
 import { DataSource } from 'typeorm';
@@ -355,7 +357,7 @@ describe('RBACService', () => {
       const newRoleParams: UpdateRoleRequest = {
         name: 'New role',
       };
-      const role = await RBACService.createRole(newRoleParams);
+      const role = await RBACService.createRole(newRoleParams, ctx.users[0]);
       expect(role.name).to.equal(newRoleParams.name);
 
       const dbRole = await Role.findOne({ where: { id: role.id } });
@@ -374,7 +376,7 @@ describe('RBACService', () => {
       };
 
       const existingRole = ctx.roles.find((r) => !r.role.systemDefault).role;
-      const role = await RBACService.updateRole(existingRole.id, updateRoleRequest);
+      const role = await RBACService.updateRole(existingRole.id, updateRoleRequest, ctx.users[0]);
       expect(role.name).to.equal(updateRoleRequest.name);
 
       const dbRole = await Role.findOne({ where: { id: role.id } });
@@ -386,12 +388,12 @@ describe('RBACService', () => {
     });
     it('should throw when role does not exist', async () => {
       const roleId = ctx.roles.length + 1;
-      await expect(RBACService.updateRole(roleId, { name: 'yee' }))
+      await expect(RBACService.updateRole(roleId, { name: 'yee' }, ctx.users[0]))
         .to.eventually.be.rejectedWith('Role not found.');
     });
     it('should throw when role is system default', async () => {
       const roleId = ctx.roles.find((r) => r.role.systemDefault).role.id;
-      await expect(RBACService.updateRole(roleId, { name: 'yee' }))
+      await expect(RBACService.updateRole(roleId, { name: 'yee' }, ctx.users[0]))
         .to.eventually.be.rejectedWith('Cannot update system default role.');
     });
   });
@@ -406,19 +408,19 @@ describe('RBACService', () => {
       let dbRole = await Role.findOne({ where: { id: newRole.role.id } });
       expect(dbRole).to.not.be.null;
 
-      await RBACService.removeRole(newRole.role.id);
+      await RBACService.removeRole(newRole.role.id, ctx.users[0]);
 
       dbRole = await Role.findOne({ where: { id: newRole.role.id } });
       expect(dbRole).to.be.null;
     });
     it('should throw when role does not exist', async () => {
       const roleId = ctx.roles.length + 1;
-      await expect(RBACService.removeRole(roleId))
+      await expect(RBACService.removeRole(roleId, ctx.users[0]))
         .to.eventually.be.rejectedWith('Role not found.');
     });
     it('should throw when role is system default', async () => {
       const roleId = ctx.roles.find((r) => r.role.systemDefault).role.id;
-      await expect(RBACService.removeRole(roleId))
+      await expect(RBACService.removeRole(roleId, ctx.users[0]))
         .to.eventually.be.rejectedWith('Cannot delete system default role.');
     });
   });
@@ -434,7 +436,7 @@ describe('RBACService', () => {
       let dbRole = await Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
       expect(dbRole.permissions).to.be.lengthOf(0);
 
-      const permissions = await RBACService.addPermissions(dbRole.id, ctx.newRules);
+      const permissions = await RBACService.addPermissions(dbRole.id, ctx.newRules, ctx.users[0]);
       expect(permissions).to.be.lengthOf(ctx.newRules.length);
 
       dbRole = await Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
@@ -452,7 +454,7 @@ describe('RBACService', () => {
     });
     it('should throw when role does not exist', async () => {
       const roleId = ctx.roles.length + 1;
-      await expect(RBACService.addPermissions(roleId, ctx.newRules))
+      await expect(RBACService.addPermissions(roleId, ctx.newRules, ctx.users[0]))
         .to.eventually.be.rejectedWith('Role not found.');
     });
   });
@@ -468,7 +470,7 @@ describe('RBACService', () => {
       expect(dbRole.permissions).to.be.length(role.permissions.length);
 
       // PermissionRule is subset of Permission, so this call works
-      await RBACService.removePermission(role.id, permission);
+      await RBACService.removePermission(role.id, permission, ctx.users[0]);
 
       dbRole = await Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
       expect(dbRole).to.not.be.null;
@@ -482,18 +484,45 @@ describe('RBACService', () => {
       const roleId = ctx.roles.length + 1;
       const { role } = ctx.roles.filter((r) => !r.role.systemDefault)[1];
       const permission = role.permissions[0];
-      await expect(RBACService.removePermission(roleId, permission)).to.eventually.be.rejectedWith('Permission not found.');
+      await expect(RBACService.removePermission(roleId, permission, ctx.users[0])).to.eventually.be.rejectedWith('Role not found.');
     });
     it('should throw when permission does not exist', async () => {
       const { role } = ctx.roles.filter((r) => !r.role.systemDefault)[0];
       await expect(RBACService.removePermission(role.id, {
         entity: '39', action: 'Destroy', relation: 'all',
-      })).to.eventually.be.rejectedWith('Permission not found.');
+      }, ctx.users[0])).to.eventually.be.rejectedWith('Permission not found.');
     });
     it('should throw when deleting permission from systemDefault role', async () => {
       const { role } = ctx.roles.filter((r) => r.role.systemDefault)[0];
       const permission = role.permissions[0];
-      await expect(RBACService.removePermission(role.id, permission)).to.eventually.be.rejectedWith('Cannot change permissions of system default role.');
+      await expect(RBACService.removePermission(role.id, permission, ctx.users[0])).to.eventually.be.rejectedWith('Cannot delete permission from system default role.');
+    });
+  });
+
+  describe('#assignRole and #unassignRole', () => {
+    it('should assign and unassign a role and record both in the audit log', async () => {
+      const [actor, user] = ctx.users;
+      const role = await Role.save({ name: 'Assignable role' });
+
+      await RBACService.assignRole(user, role, actor);
+      expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.null;
+      await RBACService.unassignRole(user, role, actor);
+      expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.be.null;
+
+      const entries = await AuditLogEntry.find({ where: { entityType: AuditEntityType.ROLE, entityId: String(role.id) } });
+      expect(entries.map((e) => e.action).sort()).to.deep.equal([AuditAction.ROLE_ASSIGN, AuditAction.ROLE_UNASSIGN].sort());
+      await Role.remove(role);
+    });
+    it('should refuse to unassign the last holder of a role management permission', async () => {
+      const [actor, user] = ctx.users;
+      const role = await Role.save({ name: 'Only managers' });
+      await Permission.save({ roleId: role.id, entity: 'Role', action: 'update', relation: 'all', attributes: ['*'] });
+      await AssignedRole.save({ roleId: role.id, userId: user.id });
+
+      await expect(RBACService.unassignRole(user, role, actor))
+        .to.eventually.be.rejectedWith(RbacError, /Role:update/);
+      expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.null;
+      await Role.remove(role);
     });
   });
 

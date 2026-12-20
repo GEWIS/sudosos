@@ -104,6 +104,7 @@ import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticato
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
 import AuthenticationService from '../../../src/service/authentication-service';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import Permission from '../../../src/entity/rbac/permission';
 import Wrapped from '../../../src/entity/wrapped';
 import WrappedService from '../../../src/service/wrapped-service';
 import WrappedOrganMember from '../../../src/entity/wrapped/wrapped-organ-member';
@@ -3717,6 +3718,74 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send({ roleId: 1 });
         expect(res.status).to.equal(403);
+      });
+    });
+
+    it('should return an HTTP 400 VALIDATION_ERROR and assign nothing if the body has no roleId', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({});
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('VALIDATION_ERROR');
+        expect(await AssignedRole.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
+
+    it('should return an HTTP 404 if the user is deleted', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Role for deleted user', systemDefault: false } as Role);
+        await User.update(user.id, { deleted: true });
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ roleId: role.id });
+        expect(res.status).to.equal(404);
+        expect(res.body.code).to.equal('USER_NOT_FOUND');
+        expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.be.null;
+        await Role.remove(role);
+      });
+    });
+
+    it('should return an HTTP 403 ROLE_ESCALATION when the role grants more than the requester has', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (assigner: User, target: User) => {
+        const assignerRole = await Role.save({ name: 'Role assigners', systemDefault: false } as Role);
+        await Permission.save([{ roleId: assignerRole.id, entity: 'Roles', action: 'create', relation: 'all', attributes: ['*'] }]);
+        const powerful = await Role.save({ name: 'Powerful role', systemDefault: false } as Role);
+        await Permission.save([{ roleId: powerful.id, entity: 'Transfer', action: 'create', relation: 'all', attributes: ['*'] }]);
+
+        const token = await ctx.tokenHandler.signToken({
+          user: assigner, roles: [assignerRole.name], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+        }, 'nonce');
+
+        // Assigning the role to someone else, or to oneself, is refused alike.
+        for (const userId of [target.id, assigner.id]) {
+          const res = await request(ctx.app)
+            .post(`/users/${userId}/roles`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ roleId: powerful.id });
+          expect(res.status).to.equal(403);
+          expect(res.body.code).to.equal('ROLE_ESCALATION');
+          expect(await AssignedRole.findOne({ where: { userId, roleId: powerful.id } })).to.be.null;
+        }
+
+        // A role within the requester's own permissions can be assigned.
+        const res = await request(ctx.app)
+          .post(`/users/${target.id}/roles`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ roleId: assignerRole.id });
+        expect(res.status).to.equal(204);
+
+        const entry = await AuditLogEntry.findOne({
+          where: { action: AuditAction.ROLE_ASSIGN, entityId: String(assignerRole.id) },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.entityType).to.equal(AuditEntityType.ROLE);
+        expect(entry.actor.id).to.equal(assigner.id);
+        expect(entry.changes).to.deep.equal({ userId: target.id });
+
+        await Role.remove([assignerRole, powerful]);
       });
     });
   });

@@ -95,7 +95,7 @@ export interface UpdateInvoiceUserRequest {
 
 /**
  * @typedef {object} AddRoleRequest
- * @property {number} roleId.required - Role to add to the user.
+ * @property {integer} roleId.required - Role to add to the user.
  */
 export interface AddRoleRequest {
   roleId: number;
