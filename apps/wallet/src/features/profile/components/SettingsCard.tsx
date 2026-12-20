@@ -69,8 +69,9 @@ export function SettingsCard({ receipts, dataUse, password, theme, version }: Se
     'ivv-navy': t('theme.themes.ivv-navy'),
   };
   const consent = dataUse.consent;
+  const dataExport = dataUse.dataExport;
   const dataUseValue: ReactNode = !consent ? (
-    t('privacy.value')
+    t(dataExport ? 'privacy.valueWithExport' : 'privacy.value')
   ) : consent.state === 'loading' ? (
     <ValuePlaceholder />
   ) : (
@@ -112,7 +113,7 @@ export function SettingsCard({ receipts, dataUse, password, theme, version }: Se
         <div>
           <SettingsRow
             {...row('dataUse')}
-            disabled={consent?.state === 'loading'}
+            disabled={consent?.state === 'loading' || dataExport?.state === 'loading'}
             name={t(consent ? 'dataUse.name' : 'privacy.name')}
             value={dataUseValue}
           >

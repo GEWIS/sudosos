@@ -24,6 +24,7 @@ const onUseAutomaticTheme = fn();
 const onRetry = fn();
 const onRetryTheme = fn();
 const onRetryTerms = fn();
+const onDownloadData = fn();
 
 const switches = (own: boolean, chargedByOther: boolean, extra: Partial<EmailSwitch> = {}): EmailSwitch[] => [
   { type: 'own', checked: own, pending: false, failed: false, ...extra },
@@ -54,10 +55,19 @@ const unlockedTheme = {
   onUseAutomatic: onUseAutomaticTheme,
 };
 
+const exportReady = {
+  state: 'ready' as const,
+  pending: false,
+  failed: false,
+  downloaded: false,
+  onDownload: onDownloadData,
+};
+
 const memberSettings: SettingsCardProps = {
   receipts: { state: 'ready', setting: receiptsSetting(switches(true, false)), editable: true, onChoose },
   dataUse: {
     consent: consentOn,
+    dataExport: exportReady,
     terms: { state: 'ready', acceptance: { versionNumber: '1.0', acceptedAt: '2026-09-02T10:00:00Z' } },
     onRetryTerms,
   },
@@ -110,6 +120,8 @@ const meta: Meta<typeof SettingsCard> = {
     onUseAutomaticTheme.mockClear();
     onRetry.mockClear();
     onRetryTheme.mockClear();
+    onRetryTerms.mockClear();
+    onDownloadData.mockClear();
     await i18n.changeLanguage('en');
   },
 };
@@ -163,6 +175,7 @@ export const ReceiptsExpanded: Story = {
     await userEvent.click(row(canvasElement, 'Data use'));
     await waitFor(() => expect(canvas.queryByRole('radiogroup')).toBeNull());
     await expect(canvas.getByRole('switch', { name: /purchase history/ })).toBeChecked();
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Download my data' })).toBeVisible());
     await waitFor(() => expect(canvas.getByRole('link', { name: 'Read the terms' })).toBeVisible());
   },
 };
@@ -281,15 +294,71 @@ export const ReceiptsFailed: Story = {
 };
 
 export const PrivacyOnly: Story = {
-  name: 'Privacy row for an account without consent (laptop)',
+  name: 'Privacy row for an account without consent or export (laptop)',
   globals: { viewport: { value: 'desktop' } },
-  args: { receipts: memberSettings.receipts, dataUse: { consent: null, terms: null, onRetryTerms } },
+  args: { receipts: memberSettings.receipts, dataUse: { consent: null, dataExport: null, terms: null, onRetryTerms } },
   play: async ({ canvasElement }) => {
     const privacy = row(canvasElement, 'Privacy');
     await expect(privacy).toHaveAccessibleName('Privacy Request your data or close your account');
     await userEvent.click(privacy);
     await waitFor(() => expect(within(canvasElement).getByText(/Want a copy of your data/)).toBeVisible());
     await expect(within(canvasElement).queryByRole('switch')).toBeNull();
+    await expect(within(canvasElement).queryByRole('button', { name: 'Download my data' })).toBeNull();
+  },
+};
+
+export const PrivacyWithExport: Story = {
+  name: 'Privacy row with personal data export and no consent switch (laptop)',
+  globals: { viewport: { value: 'desktop' } },
+  args: { receipts: memberSettings.receipts, dataUse: { consent: null, dataExport: exportReady, terms: null, onRetryTerms } },
+  play: async ({ canvasElement }) => {
+    const privacy = row(canvasElement, 'Privacy');
+    await expect(privacy).toHaveAccessibleName('Privacy Download your data or close your account');
+    await userEvent.click(privacy);
+    const button = await within(canvasElement).findByRole('button', { name: 'Download my data' });
+    await waitFor(() => expect(button).toBeVisible());
+    await expect(within(canvasElement).queryByRole('switch')).toBeNull();
+    await userEvent.click(button);
+    await expect(onDownloadData).toHaveBeenCalledOnce();
+  },
+};
+
+export const DataExportDownloading: Story = {
+  name: 'Data use while personal data export is downloading',
+  globals: { viewport: { value: 'desktop' } },
+  args: { dataUse: { ...memberSettings.dataUse, dataExport: { ...exportReady, pending: true } } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(row(canvasElement, 'Data use'));
+    const button = await within(canvasElement).findByRole('button', { name: 'Download my data' });
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await expect(onDownloadData).not.toHaveBeenCalled();
+  },
+};
+
+export const DataExportDownloaded: Story = {
+  name: 'Data use right after personal data export finished',
+  globals: { viewport: { value: 'desktop' } },
+  args: { dataUse: { ...memberSettings.dataUse, dataExport: { ...exportReady, downloaded: true } } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(row(canvasElement, 'Data use'));
+    await waitFor(() =>
+      expect(within(canvasElement).getByRole('status')).toHaveTextContent('Your data has been downloaded.'),
+    );
+  },
+};
+
+export const DataExportFailed: Story = {
+  name: 'Data use when personal data export fails',
+  globals: { viewport: { value: 'desktop' } },
+  args: { dataUse: { ...memberSettings.dataUse, dataExport: { ...exportReady, failed: true } } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(row(canvasElement, 'Data use'));
+    await waitFor(() =>
+      expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+        'Your data could not be downloaded. Check your connection and try again.',
+      ),
+    );
   },
 };
 

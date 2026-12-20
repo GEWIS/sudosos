@@ -33,6 +33,7 @@ const buyer: PermissionEntry[] = [
   { action: 'delete', relation: 'own', resource: 'Authenticator', attributes: ['nfcCode'] },
   { action: 'get', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] },
   { action: 'update', relation: 'own', resource: 'UserNotificationPreference', attributes: ['*'] },
+  { action: 'get', relation: 'own', resource: 'UserDataExport', attributes: ['*'] },
 ];
 const consentGrant: PermissionEntry = {
   action: 'update',
@@ -96,6 +97,11 @@ function settingsFor(sections: ProfileSections, state: 'loading' | 'ready'): Set
       consent: sections.showConsent
         ? state === 'ready'
           ? { state, checked: true, pending: false, failed: false, confirming: false, onCheckedChange: fn(), onKeep: fn(), onStop: fn() }
+          : { state }
+        : null,
+      dataExport: sections.showDataExport
+        ? state === 'ready'
+          ? { state, pending: false, failed: false, downloaded: false, onDownload: fn() }
           : { state }
         : null,
       terms: sections.showTosRow ? (state === 'ready' ? { state, acceptance } : { state }) : null,
@@ -370,7 +376,7 @@ export const Failed: Story = {
     till: null,
     settings: {
       receipts: null,
-      dataUse: { consent: null, terms: null, onRetryTerms: fn() },
+      dataUse: { consent: null, dataExport: null, terms: null, onRetryTerms: fn() },
       password: null,
       theme: {
         state: 'ready',

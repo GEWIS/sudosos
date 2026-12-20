@@ -16,6 +16,7 @@ export interface ProfileSections {
   receiptsEditable: boolean;
   showPassword: boolean;
   showConsent: boolean;
+  showDataExport: boolean;
   showTosRow: boolean;
   showNickname: boolean;
 }
@@ -29,6 +30,7 @@ const ACCOUNT_KINDS: Record<string, AccountKind> = {
 };
 
 const TERMS_TYPES: ReadonlySet<string> = new Set(['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN']);
+const DATA_EXPORT_TYPES: ReadonlySet<string> = new Set(['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN']);
 
 export function profileSections(user: ProfileUser, permissions: readonly PermissionEntry[]): ProfileSections {
   const isMember = user.type === 'MEMBER';
@@ -44,6 +46,7 @@ export function profileSections(user: ProfileUser, permissions: readonly Permiss
     receiptsEditable: can(permissions, 'update', 'own', 'UserNotificationPreference', '*'),
     showPassword: accountKind === 'local' && can(permissions, 'update', 'own', 'Authenticator', 'password'),
     showConsent: TERMS_TYPES.has(user.type) && can(permissions, 'update', 'own', 'User', 'extensiveDataProcessing'),
+    showDataExport: DATA_EXPORT_TYPES.has(user.type) && can(permissions, 'get', 'own', 'UserDataExport', '*'),
     showTosRow: TERMS_TYPES.has(user.type) && user.tosRequired !== false && user.acceptedToS !== 'NOT_REQUIRED',
     showNickname: !!user.nickname?.trim(),
   };

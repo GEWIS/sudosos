@@ -14,6 +14,7 @@ import {
   type ProfileSections,
 } from '../hooks/profile-sections.pure';
 import { useConsentSwitch } from '../hooks/useConsentSwitch';
+import { useDataExport } from '../hooks/useDataExport';
 import { useEmailSwitches } from '../hooks/useEmailSwitches';
 import { usePasswordChange } from '../hooks/usePasswordChange';
 import { useThemeSetting } from '../hooks/useThemeSetting';
@@ -38,6 +39,7 @@ function Profile({ id }: { id: number }) {
   const till = useTillActions(id);
   const passwordChange = usePasswordChange(id);
   const theme = useThemeSetting(id);
+  const dataExport = useDataExport(id);
   const user = profile.data;
   const consent = useConsentSwitch(id, !!user?.extensiveDataProcessing, profile.dataUpdatedAt);
   const state = user ? 'ready' : profile.isError && !profile.isFetching ? 'failed' : 'loading';
@@ -96,6 +98,7 @@ function Profile({ id }: { id: number }) {
         dataUse: {
           terms,
           consent: !known || !sections.showConsent ? null : user ? { state: 'ready', ...consent } : { state: 'loading' },
+          dataExport: !known || !sections.showDataExport ? null : user ? { state: 'ready', ...dataExport } : { state: 'loading' },
           onRetryTerms: () => void tos.refetch(),
         },
         password: known && sections.showPassword ? { state: user ? 'ready' : 'loading', ...passwordChange } : null,

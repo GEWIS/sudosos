@@ -1,8 +1,11 @@
+import fs from 'node:fs/promises';
 import { test as base, expect } from '@playwright/test';
 import {
   ALWAYS,
   ALWAYS_SENT,
   CONSENT,
+  EXPORT_DOWNLOADED,
+  EXPORT_FAILED,
   FINANCIAL,
   longDate,
   NEVER,
@@ -223,8 +226,9 @@ test('S6: A GEWIS member sees no sign-in section', async ({ profile: p, page }) 
 
   await p.openSetting('Data use');
   const settings = p.card('My settings');
-  const exportCopy = settings.getByText(/^Want a copy of your data/);
+  const exportCopy = settings.getByText(/^Want to close your account\?/);
   const terms = settings.getByText(/^Terms of Service: version/);
+  await expect(p.downloadDataButton()).toBeVisible();
   await expect(terms).toBeVisible();
   const exportBox = (await exportCopy.boundingBox())!;
   const termsBox = (await terms.boundingBox())!;
@@ -368,6 +372,7 @@ test('S11: An invoice account sees only what applies to it', async ({ profile: p
   await p.openSetting('Privacy');
   const settings = p.card('My settings');
   await expect(settings).toContainText('Want a copy of your data, or close your account?');
+  await expect(p.downloadDataButton()).toHaveCount(0);
   await expect(page.getByRole('switch', { name: /purchase history/ })).toHaveCount(0);
   await expect(settings.getByText(/Terms of Service/)).toHaveCount(0);
   await expect(settings.getByRole('link', { name: 'Read the terms' })).toHaveCount(0);
@@ -589,4 +594,57 @@ test('S17: A receipts choice that only partly saves shows what was saved', async
 
   expect(await p.preference(anna, 'TransactionNotificationSelf')).toMatchObject({ enabled: true });
   expect(await p.preference(anna, 'TransactionNotificationChargedByOther')).toMatchObject({ enabled: false });
+});
+
+test('S18: A member downloads a copy of their personal data', async ({ profile: p, page }) => {
+  const user = await member(p);
+  await p.linkCard(anna, '04A1B2C3');
+  await p.signIn(user);
+  await p.openProfile();
+  await p.loaded();
+
+  let exportCalls = 0;
+  await page.route(`**/api/v1/users/${user.id}/export`, async (route) => {
+    exportCalls++;
+    if (exportCalls === 1) await route.fulfill({ status: 500, json: { message: 'Internal server error' } });
+    else await route.continue();
+  });
+
+  await p.openSetting('Data use');
+  const settings = p.card('My settings');
+  await expect(p.downloadDataButton()).toBeVisible();
+
+  expect((await p.triggerDataExport()).status()).toBe(500);
+  await expect(settings.getByRole('alert')).toHaveText(EXPORT_FAILED);
+  await expect(settings.getByRole('status')).toHaveText('');
+
+  const downloadPromise = page.waitForEvent('download');
+  const response = await p.triggerDataExport();
+  expect(response.status()).toBe(200);
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^sudosos-personal-data-\d{4}-\d{2}-\d{2}\.json$/);
+
+  const filePath = await download.path();
+  expect(filePath).not.toBeNull();
+  const raw = await fs.readFile(filePath!, 'utf8');
+  const parsed = JSON.parse(raw) as {
+    exportedAt: string;
+    user: { id: number; email: string; memberId: number };
+    authenticators: { pin: boolean; nfc: boolean; local: boolean; key: boolean; ldap: boolean };
+    balance: { amount: { amount: number } };
+    termsOfService: { status: string };
+    transactions: unknown[];
+    transfers: unknown[];
+  };
+  expect(parsed.exportedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  expect(parsed.user).toMatchObject({ id: user.id, email: anna, memberId: MEMBER_NUMBER });
+  expect(parsed.authenticators.nfc).toBe(true);
+  expect(raw).not.toContain('04A1B2C3');
+  expect(parsed.termsOfService.status).toBe('ACCEPTED');
+  expect(Array.isArray(parsed.transactions)).toBe(true);
+  expect(Array.isArray(parsed.transfers)).toBe(true);
+
+  await expect(settings.getByRole('alert')).toHaveCount(0);
+  await expect(settings.getByRole('status')).toHaveText(EXPORT_DOWNLOADED);
+  await p.proof('profile-s18-data-export');
 });

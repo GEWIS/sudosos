@@ -11,6 +11,7 @@ import {
   updateUserNotificationPreferenceMutation,
   updateUserPinMutation,
 } from '../generated/@tanstack/react-query.gen';
+import { getUserDataExport } from '../generated/sdk.gen';
 import type { BaseUserNotificationPreferenceResponse } from '../generated/types.gen';
 import { ApiError, unwrap } from '../http';
 import { refreshSessionToken } from '../restore-session';
@@ -126,6 +127,16 @@ export const setConsentOptions = (
     await refreshSessionClaims(session);
   },
 });
+
+export const exportUserDataOptions = (id: number) => ({
+  mutationFn: () => unwrap(getUserDataExport({ path: { id } })),
+  retry: false,
+  networkMode: 'always' as const,
+});
+
+export function useExportUserData(id: number) {
+  return useMutation(exportUserDataOptions(id));
+}
 
 export function useChangePin(id: number) {
   return useMutation(changePinOptions(useQueryClient(), id));

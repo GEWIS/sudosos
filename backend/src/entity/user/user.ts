@@ -111,6 +111,15 @@ export const NotifyDebtUserTypes: UserType[] = [
 ];
 
 /**
+ * User types that can export their personal data: the natural persons with an account
+ * they log in to. Organs, points of sale and integrations are not natural persons. Invoice
+ * users never log in, and their data is handled by the treasurer.
+ */
+export const DataExportUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN,
+];
+
+/**
  * All users that have made inactive administrative costs.
  */
 export const EligibleInactiveUsers: UserType[] = [

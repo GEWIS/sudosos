@@ -69,6 +69,7 @@
   "privacy": {
     "name": "Privacy",
     "value": "Gegevens opvragen of account sluiten",
+    "valueWithExport": "Gegevens downloaden of account sluiten",
     "consent": "SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken, zoals SudoSOS Wrapped en orgaanranglijsten.",
     "stopTitle": "Je aankoopgeschiedenis niet meer gebruiken?",
     "stopDescription": "Je SudoSOS Wrapped wordt verwijderd. Je kunt dit later weer aanzetten.",
@@ -78,6 +79,11 @@
     "readTerms": "Voorwaarden lezen",
     "termsFailed": "De voorwaarden konden niet worden geladen.",
     "data": "Wil je een kopie van je gegevens, of je account opheffen? Mail naar <mail>{{email}}</mail>. Een account kan alleen worden opgeheven als het saldo €0,00 is.",
+    "exportDescription": "Download een kopie van de persoonsgegevens die SudoSOS over je bewaart als JSON-bestand.",
+    "downloadData": "Mijn gegevens downloaden",
+    "exportDownloaded": "Je gegevens zijn gedownload.",
+    "exportFailed": "Je gegevens konden niet worden gedownload. Controleer je verbinding en probeer het opnieuw.",
+    "closeAccount": "Wil je je account opheffen? Mail naar <mail>{{email}}</mail>. Een account kan alleen worden opgeheven als het saldo €0,00 is.",
     "yourData": "Jouw gegevens",
     "statement": "Privacyverklaring"
   },

@@ -3,6 +3,7 @@ import {
   changePasswordOptions,
   changePinOptions,
   emailPreferencesOptions,
+  exportUserDataOptions,
   isNoCardLinked,
   pickEmailPreferences,
   preferencesQuery,
@@ -119,6 +120,36 @@ describe('profile writes', () => {
     await setEmailPreferenceOptions(client, 7).onSuccess();
     expect(client.getQueryState(prefsKey)?.isInvalidated).toBe(true);
     expect(client.getQueryState(userKey)?.isInvalidated).toBe(false);
+  });
+
+  it('exporting user data requests GET /users/:id/export, never retries, and throws ApiError on failure', async () => {
+    const payload = { exportedAt: '2026-12-20T10:00:00.000Z', user: { id: 7 } };
+    const exportSpy = vi.spyOn(sdk, 'getUserDataExport').mockResolvedValueOnce({
+      data: payload,
+      error: undefined,
+      request: new Request('http://localhost/api/v1/users/7/export'),
+      response: new Response(null, { status: 200 }),
+    } as never);
+    try {
+      const options = exportUserDataOptions(7);
+      expect(options.retry).toBe(false);
+      expect(options.networkMode).toBe('always');
+      expect(await options.mutationFn()).toEqual(payload);
+      expect(exportSpy).toHaveBeenCalledWith({ path: { id: 7 } });
+
+      exportSpy.mockResolvedValueOnce({
+        data: undefined,
+        error: { code: 'INVALID_USER_TYPE', message: 'Data export is not available for users of type INVOICE.' },
+        request: new Request('http://localhost/api/v1/users/7/export'),
+        response: new Response(null, { status: 400 }),
+      } as never);
+      await expect(options.mutationFn()).rejects.toMatchObject({
+        status: 400,
+        message: 'Data export is not available for users of type INVOICE.',
+      });
+    } finally {
+      exportSpy.mockRestore();
+    }
   });
 });
 

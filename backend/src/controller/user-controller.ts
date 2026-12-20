@@ -32,7 +32,7 @@ import { NotificationTypes } from '../notifications/notification-types';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import User, { LocalUserTypes, UserType } from '../entity/user/user';
+import User, { DataExportUserTypes, LocalUserTypes, UserType } from '../entity/user/user';
 import BaseUserRequest, {
   AddRoleRequest,
   CreateUserRequest,
@@ -75,8 +75,6 @@ import { updateNfcRequestSpecFactory } from './request/validators/update-nfc-req
 import UpdateNfcRequest from './request/update-nfc-request';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
-import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
-import { AuthenticatorStatusResponse } from './response/user-response';
 import UpdateKeyResponse from './response/update-key-response';
 import {
   AcceptTosErrorResponse,
@@ -99,6 +97,7 @@ import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import Role from '../entity/rbac/role';
 import WrappedService from '../service/wrapped-service';
+import UserDataExportService from '../service/user-data-export-service';
 import UserSettingsStore from '../user-settings/user-settings-store';
 import { PatchUserSettingsRequest } from './request/user-request';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
@@ -106,7 +105,6 @@ import { PatchOrganSettingsRequest } from './request/organ-settings-request';
 import { THEME_KEY_MAX_LENGTH, THEME_KEY_PATTERN } from '../entity/organ-setting';
 import TermsOfServiceService from '../service/terms-of-service-service';
 import BalanceService from '../service/balance-service';
-import { UserTosResponse } from './response/terms-of-service-response';
 
 export default class UserController extends BaseController {
   private logger: Logger = log4js.getLogger('UserController');
@@ -270,6 +268,14 @@ export default class UserController extends BaseController {
             req.token.roles, 'update', UserController.getRelation(req), 'User', UserController.getAttributes(req),
           ),
           handler: this.updateUser.bind(this),
+        },
+      },
+      '/:id(\\d+)/export': {
+        GET: {
+          policy: async (req) => this.roleManager.can(
+            req.token.roles, 'get', UserController.getRelation(req), 'UserDataExport', ['*'],
+          ),
+          handler: this.getUserDataExport.bind(this),
         },
       },
       '/:id(\\d+)/members': {
@@ -607,15 +613,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const [pin, nfc, local, key, ldap] = await Promise.all([
-        PinAuthenticator.exists({ where: { userId: id } }),
-        NfcAuthenticator.exists({ where: { userId: id } }),
-        LocalAuthenticator.exists({ where: { userId: id } }),
-        KeyAuthenticator.exists({ where: { userId: id } }),
-        LDAPAuthenticator.exists({ where: { userId: id } }),
-      ]);
-      const response: AuthenticatorStatusResponse = { pin, nfc, local, key, ldap };
-      res.status(200).json(response);
+      res.status(200).json(await UserService.getAuthenticatorStatus(id));
     } catch (error) {
       this.logger.error('user.get_authenticator_status.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1266,6 +1264,44 @@ export default class UserController extends BaseController {
   }
 
   /**
+   * GET /users/{id}/export
+   * @summary Export all personal data of a user (GDPR access request)
+   * @operationId getUserDataExport
+   * @tags users - Operations of user controller
+   * @param {integer} id.path.required - The id of the user
+   * @security JWT
+   * @return {UserDataExportResponse} 200 - All personal data of the user
+   * @return {UserErrorResponse} 400 - Data export is only available for members and local users
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getUserDataExport(req: RequestWithToken, res: Response): Promise<void> {
+    const parameters = req.params;
+    this.logger.trace('user.get_data_export', { id: parameters.id, by: req.token.user.id });
+
+    try {
+      const id = parseInt(parameters.id, 10);
+      const user = await User.findOne(UserService.getOptions({ id, allowDeleted: true }));
+      if (user == null) {
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
+        return;
+      }
+      if (!DataExportUserTypes.includes(user.type)) {
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', `Data export is not available for users of type ${user.type}.`);
+        return;
+      }
+
+      const roles = await this.roleManager.getRoles(user);
+      const response = await new UserDataExportService().getUserDataExport(user, roles);
+      this.logger.info('user.data_exported', { id, by: req.token.user.id });
+      res.json(response);
+    } catch (error) {
+      this.logger.error('user.get_data_export.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
    * GET /users/{id}/tos
    * @summary Get a user's terms of service status and acceptance history
    * @operationId getUserTos
@@ -1289,21 +1325,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const [status, currentVersion, acceptances] = await Promise.all([
-        TermsOfServiceService.getUserTosStatus(user),
-        TermsOfServiceService.getCurrentVersion(),
-        TermsOfServiceService.getAcceptances(id),
-      ]);
-
-      const response: UserTosResponse = {
-        status,
-        currentVersion,
-        acceptances: acceptances.map((acceptance) => ({
-          versionNumber: acceptance.versionNumber,
-          acceptedAt: acceptance.createdAt.toISOString(),
-        })),
-      };
-      res.json(response);
+      res.json(await TermsOfServiceService.getUserTosResponse(user));
     } catch (error) {
       this.logger.error('user.get_tos.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

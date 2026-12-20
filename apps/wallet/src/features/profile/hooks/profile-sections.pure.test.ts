@@ -24,6 +24,10 @@ const consenter: PermissionEntry[] = [
   ...buyer,
   { action: 'update', relation: 'own', resource: 'User', attributes: ['extensiveDataProcessing'] },
 ];
+const exporter: PermissionEntry[] = [
+  ...buyer,
+  { action: 'get', relation: 'own', resource: 'UserDataExport', attributes: ['*'] },
+];
 
 describe('profileSections', () => {
   it('shows a member their GEWIS number and never the SudoSOS id', () => {
@@ -66,6 +70,12 @@ describe('profileSections', () => {
 
   it.each(['INVOICE', 'ORGAN'])('gives a %s account the privacy copy only, even with every grant', (type) => {
     expect(profileSections({ id: 42, type }, superAdmin).showConsent).toBe(false);
+    expect(profileSections({ id: 42, type }, superAdmin).showDataExport).toBe(false);
+  });
+
+  it.each(['MEMBER', 'LOCAL_USER', 'LOCAL_ADMIN'])('offers personal data export for a %s account only with the grant', (type) => {
+    expect(profileSections({ id: 42, type }, exporter).showDataExport).toBe(true);
+    expect(profileSections({ id: 42, type }, buyer).showDataExport).toBe(false);
   });
 
   it('gives an invoice account no Password row and no terms line', () => {
@@ -127,9 +137,10 @@ describe('profileSectionsWhileLoading', () => {
   });
 
   it('predicts the same cards as the loaded page', () => {
-    expect(profileSectionsWhileLoading({ id: 42, type: 'MEMBER' }, consenter)).toMatchObject({
+    expect(profileSectionsWhileLoading({ id: 42, type: 'MEMBER' }, [...consenter, ...exporter])).toMatchObject({
       showPassword: false,
       showConsent: true,
+      showDataExport: true,
       showTill: true,
       showTosRow: true,
       showNickname: false,
@@ -137,6 +148,7 @@ describe('profileSectionsWhileLoading', () => {
     expect(profileSectionsWhileLoading({ id: 42, type: 'LOCAL_USER' }, localUser)).toMatchObject({
       showPassword: true,
       showConsent: true,
+      showDataExport: false,
     });
   });
 });

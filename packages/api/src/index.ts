@@ -170,11 +170,13 @@ export type {
   TransferResponse,
 } from './generated/types.gen';
 export {
+  exportUserDataOptions,
   isNoCardLinked,
   pickEmailPreferences,
   useChangePassword,
   useChangePin,
   useEmailPreferences,
+  useExportUserData,
   useProfile,
   useSetConsent,
   useSetEmailPreference,
@@ -191,6 +193,7 @@ export type {
   RoleWithPermissionsResponse,
   UpdateKeyResponse,
   UpdateUserRequest,
+  UserDataExportResponse,
   UserResponse,
   UserTosResponse,
   WaiveFinesRequest,
