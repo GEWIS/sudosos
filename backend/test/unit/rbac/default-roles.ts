@@ -23,7 +23,7 @@ import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import RBACService from '../../../src/service/rbac-service';
-import DefaultRoles from '../../../src/rbac/default-roles';
+import DefaultRoles, { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { expect } from 'chai';
 import Role from '../../../src/entity/rbac/role';
 import Permission from '../../../src/entity/rbac/permission';
@@ -189,6 +189,43 @@ describe('DefaultRoles', () => {
 
       dbRole = await Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
       expect(dbRole.userTypes).to.not.include(userType);
+    });
+    it('should not adopt a custom role that has the name of a default role', async () => {
+      // The Seller role has no user types, so it can be deleted without touching RoleUserType.
+      const name = SELLER_ROLE;
+      await Role.delete({ name });
+      const custom = await Role.save({ name, systemDefault: false });
+      await Permission.save({
+        roleId: custom.id, entity: 'Custom', action: 'get', relation: 'all', attributes: ['*'],
+      });
+
+      const roles = await DefaultRoles.synchronize();
+      expect(roles.map((r) => r.name)).to.not.include(name);
+
+      const dbRole = await Role.findOne({ where: { id: custom.id }, relations: { permissions: true } });
+      expect(dbRole.systemDefault).to.be.false;
+      expect(dbRole.permissions.map((p) => p.entity)).to.deep.equal(['Custom']);
+
+      // Once the custom role is renamed, the default role is created again.
+      await Role.update(custom.id, { name: `${name} (custom)` });
+      expect((await DefaultRoles.synchronize()).map((r) => r.name)).to.include(name);
+      await Role.delete(custom.id);
+    });
+    it('should update the attributes of a default permission in place', async () => {
+      const [role] = await DefaultRoles.synchronize();
+      const [permission] = role.permissions;
+      await Permission.update(
+        { roleId: role.id, entity: permission.entity, action: permission.action, relation: permission.relation },
+        { attributes: ['stale'] },
+      );
+
+      await DefaultRoles.synchronize();
+
+      const dbPermission = await Permission.findOne({ where: {
+        roleId: role.id, entity: permission.entity, action: permission.action, relation: permission.relation,
+      } });
+      expect(dbPermission).to.not.be.null;
+      expect(dbPermission.attributes).to.deep.equal(permission.attributes);
     });
   });
 
