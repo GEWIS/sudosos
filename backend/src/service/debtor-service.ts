@@ -288,12 +288,13 @@ export default class DebtorService extends WithManager {
 
       const notifications: { user: User, notificationOption: UserGotFinedOptions }[] = [];
 
-      // Create and save the fine information
-      const fines: Fine[] = (await Promise.all(balanceRecords.map(async (b): Promise<Fine | undefined> => {
+      // Create and save the fine information. Sequential: the transaction's manager runs one query at a time.
+      const fines: Fine[] = [];
+      /* eslint-disable no-await-in-loop */
+      for (const b of balanceRecords) {
         const amount = calculateFine(b.amount);
         // A balance above -5 euros yields no fine, so do not create a transfer, fine or notification for it.
-        if (amount.isZero()) return undefined;
-
+        if (amount.isZero()) continue;
         const previousFine = previousFineGroup?.fines.find((fine) => fine.userFineGroup.userId === b.id);
         const user = await manager.findOne(User, { where: { id: b.id }, relations: {
           currentFines: {
@@ -328,15 +329,16 @@ export default class DebtorService extends WithManager {
           DineroTransformer.Instance.from(b.amount.amount),
         ) });
 
-        return Object.assign(new Fine(), {
+        fines.push(Object.assign(new Fine(), {
           fineHandoutEvent,
           userFineGroup,
           amount,
           referenceBalance: DineroTransformer.Instance.from(b.amount.amount),
           previousFine,
           transfer,
-        });
-      }))).filter((f): f is Fine => f !== undefined);
+        }));
+      }
+      /* eslint-enable no-await-in-loop */
       return { fines: await manager.save(fines), fineHandoutEvent, notifications: notifications };
     });
 

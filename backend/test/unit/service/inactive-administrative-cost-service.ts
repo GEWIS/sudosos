@@ -492,6 +492,28 @@ describe('InactiveAdministrativeCostService', () => {
 
       expect(rootStubs.queueAdd.callCount).to.equal(users.length);
     });
+    it('should hand out nothing and notify nobody when one of the costs fails', async () => {
+      const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
+      const first = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, administrativeCostValue * 3);
+      const second = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, administrativeCostValue * 3);
+
+      await inUserContext([first, second], async () => {
+        const notifySpy = sandbox.spy(Notifier.getInstance(), 'notify');
+        const createTransfer = sandbox.stub(TransferService.prototype, 'createTransfer');
+        createTransfer.callThrough();
+        createTransfer.onSecondCall().rejects(new Error('Transfer failed'));
+
+        await expect(new InactiveAdministrativeCostService()
+          .handOutInactiveAdministrativeCost({ userIds: [first.id, second.id] }))
+          .to.eventually.be.rejectedWith('Transfer failed');
+        // Give any write still running for the other user the chance to land.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(await InactiveAdministrativeCost.count({ where: { fromId: In([first.id, second.id]) } })).to.equal(0);
+        expect((await new BalanceService().getBalance(first.id)).amount.amount).to.equal(administrativeCostValue * 3);
+        expect(notifySpy).to.not.have.been.called;
+      });
+    });
     it('should notify with the deducted amount and the balance after deduction', async () => {
       const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
       const startBalance = administrativeCostValue * 3;
