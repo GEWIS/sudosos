@@ -30,6 +30,8 @@ import User, { UserType } from '../../../src/entity/user/user';
 import QRService from '../../../src/service/qr-service';
 import { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 import type { Redis } from 'ioredis';
+import type { AddressInfo } from 'net';
+import { loopbackHost } from '../../helpers/network-helpers';
 
 // Bridges socket.io's callback-style flow (e.g. `clientSocket.on('event', () => done())`)
 // into Promises. Vitest hooks/tests must return a Promise — it doesn't support
@@ -55,6 +57,12 @@ describe('WebSocketService', () => {
   const getPort = (): number => {
     const server = WebSocketService.server;
     return (server?.address() as any)?.port;
+  };
+
+  // Not `localhost`: it can resolve to 127.0.0.1 and reach another worker's server.
+  const getUrl = (): string => {
+    const address = WebSocketService.server.address() as AddressInfo;
+    return `http://${loopbackHost(address)}:${address.port}`;
   };
 
   beforeAll(asPromise((done) => {
@@ -123,7 +131,7 @@ describe('WebSocketService', () => {
     const port = getPort();
 
     // Connect a client before each test and wait for connection
-    clientSocket = io(`http://localhost:${port}`, {
+    clientSocket = io(getUrl(), {
       reconnection: false,
       timeout: 5000,
       forceNew: true,
@@ -467,7 +475,7 @@ describe('WebSocketService', () => {
 
     it('should require authentication for registered rooms', asPromise((done) => {
       // Create unauthenticated client
-      const unauthenticatedClient = io(`http://localhost:${getPort()}`, {
+      const unauthenticatedClient = io(getUrl(), {
         query: {}, // No token
       });
 
@@ -493,7 +501,7 @@ describe('WebSocketService', () => {
 
       // This test requires authentication, so we'll test the error path
       // by trying to subscribe without proper auth setup
-      const testClient = io(`http://localhost:${getPort()}`, {
+      const testClient = io(getUrl(), {
         query: {},
         reconnection: false,
         timeout: 5000,
@@ -526,7 +534,7 @@ describe('WebSocketService', () => {
     const connectAs = (userId: number): Promise<any> => new Promise((resolve, reject) => {
       verifyTokenStub.resolves({ user: { id: userId }, roles: [] } as any);
       sinon.stub(User, 'findOne').resolves({ id: userId } as any);
-      const client = io(`http://localhost:${getPort()}`, {
+      const client = io(getUrl(), {
         auth: { token: 'test-token' },
         reconnection: false,
         timeout: 5000,
@@ -798,7 +806,7 @@ describe('WebSocketService', () => {
 
   describe('authentication handling', () => {
     it('should allow connection without token', asPromise((done) => {
-      const unauthenticatedClient = io(`http://localhost:${getPort()}`, {
+      const unauthenticatedClient = io(getUrl(), {
         query: {},
         reconnection: false,
         timeout: 5000,
@@ -821,7 +829,6 @@ describe('WebSocketService', () => {
     const tokenString = 'test-token';
 
     it('should allow authenticated client to subscribe when policy passes', asPromise((done) => {
-      const port = getPort();
       const token = { user: { id: 1 }, roles: [] } as any;
       verifyTokenStub.resolves(token);
 
@@ -832,7 +839,7 @@ describe('WebSocketService', () => {
         policy: async (context) => context.user.id === context.parsedRoom?.entityId,
       });
 
-      const authClient = io(`http://localhost:${port}`, {
+      const authClient = io(getUrl(), {
         auth: { token: tokenString },
         reconnection: false,
         timeout: 5000,
@@ -859,7 +866,6 @@ describe('WebSocketService', () => {
     }));
 
     it('should reject authenticated client subscribe when policy fails', asPromise((done) => {
-      const port = getPort();
       const token = { user: { id: 1 }, roles: [] } as any;
       verifyTokenStub.resolves(token);
 
@@ -870,7 +876,7 @@ describe('WebSocketService', () => {
         policy: async () => false,
       });
 
-      const authClient = io(`http://localhost:${port}`, {
+      const authClient = io(getUrl(), {
         auth: { token: tokenString },
         reconnection: false,
         timeout: 5000,
@@ -900,7 +906,6 @@ describe('WebSocketService', () => {
     }));
 
     it('should emit an error and not join the room when the subscribe policy throws', async () => {
-      const port = getPort();
       verifyTokenStub.resolves({ user: { id: 1 }, roles: [] } as any);
       const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
 
@@ -911,7 +916,7 @@ describe('WebSocketService', () => {
         },
       });
 
-      const authClient = io(`http://localhost:${port}`, {
+      const authClient = io(getUrl(), {
         auth: { token: tokenString },
         reconnection: false,
         timeout: 5000,
@@ -940,7 +945,6 @@ describe('WebSocketService', () => {
       ['deleted user', 20, null],
       ['inactive local admin', 21, { id: 21, type: UserType.LOCAL_ADMIN, active: false }],
     ])('should reject authentication on connect for %s', async (_label, userId, foundUser) => {
-      const port = getPort();
       verifyTokenStub.resolves({ user: { id: userId }, roles: [] } as any);
       const findUserStub = sinon.stub(User, 'findOne').resolves(foundUser as any);
 
@@ -949,7 +953,7 @@ describe('WebSocketService', () => {
         policy: async () => true,
       });
 
-      const authClient = io(`http://localhost:${port}`, {
+      const authClient = io(getUrl(), {
         auth: { token: tokenString },
         reconnection: false,
         timeout: 5000,
@@ -980,7 +984,6 @@ describe('WebSocketService', () => {
 
   describe('room revocation on emit', () => {
     it('should stop sending events to a socket whose role was removed after it joined', asPromise((done) => {
-      const port = getPort();
       const token = { user: { id: 1 }, roles: ['Watcher'] } as any;
       verifyTokenStub.resolves(token);
       const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
@@ -996,7 +999,7 @@ describe('WebSocketService', () => {
         guard: async () => true,
       });
 
-      const authClient = io(`http://localhost:${port}`, {
+      const authClient = io(getUrl(), {
         auth: { token: 'test-token' },
         reconnection: false,
         timeout: 5000,
@@ -1039,7 +1042,6 @@ describe('WebSocketService', () => {
     }));
 
     it('should refresh organ memberships on emit and keep sockets subscribed on transient errors', asPromise((done) => {
-      const port = getPort();
       const token = { user: { id: 2 }, roles: ['Seller'], organs: [{ id: 42 }] } as any;
       verifyTokenStub.resolves(token);
       const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 2 } as any);
@@ -1056,7 +1058,7 @@ describe('WebSocketService', () => {
         guard: async () => true,
       });
 
-      const authClient = io(`http://localhost:${port}`, {
+      const authClient = io(getUrl(), {
         auth: { token: 'test-token' },
         reconnection: false,
         timeout: 5000,
@@ -1106,7 +1108,6 @@ describe('WebSocketService', () => {
     }));
 
     it('should preserve per-socket posId claims while sharing fresh user auth across sockets', async () => {
-      const port = getPort();
       verifyTokenStub.withArgs('token-pos-1').resolves({
         user: { id: 5, firstName: 'Stale' },
         roles: ['Watcher'],
@@ -1147,7 +1148,7 @@ describe('WebSocketService', () => {
       });
 
       const connectClient = (tokenValue: string) => new Promise<any>((resolve, reject) => {
-        const client = io(`http://localhost:${port}`, {
+        const client = io(getUrl(), {
           auth: { token: tokenValue },
           reconnection: false,
           timeout: 5000,
@@ -1207,7 +1208,6 @@ describe('WebSocketService', () => {
         { id: 31, type: UserType.LOCAL_ADMIN, active: false },
       ],
     ])('should reject and remove %s from rooms on emit', async (_label, initialUser, updatedUser) => {
-      const port = getPort();
       const roomName = `user_state_revoke:${initialUser.id}:events`;
       const eventName = `user_state_revoke:${initialUser.id}:event`;
 
@@ -1224,7 +1224,7 @@ describe('WebSocketService', () => {
         guard: async () => true,
       });
 
-      const authClient = io(`http://localhost:${port}`, {
+      const authClient = io(getUrl(), {
         auth: { token: 'test-token' },
         reconnection: false,
         timeout: 5000,
