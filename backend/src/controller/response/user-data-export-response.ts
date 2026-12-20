@@ -131,7 +131,7 @@ export interface ExportedNotificationLogResponse {
  * @property {Array<TransactionResponse>} transactions.required - All purchases made by the user, newest first
  * @property {Array<ExportedMinimalTransactionResponse>} createdTransactions.required - Transactions the user charged for someone else, newest first (no buyer or products)
  * @property {Array<ExportedMinimalTransactionResponse>} sales.required - Sub-transactions credited to the user as container owner from someone else's purchase, newest first (no buyer or products)
- * @property {Array<TransferResponse>} transfers.required - All transfers from or to the user, newest first. The description of a manual transfer is replaced by `Redacted`, as is the reason of a payment request someone else marked as paid
+ * @property {Array<TransferResponse>} transfers.required - All transfers from or to the user, newest first. Free text typed by someone else is replaced by `Redacted`: manual transfer descriptions, the reason of a payment request someone else marked as paid, invoice `attention` and `description`, seller payout `reference`, and the reference suffix of seller payout transfer descriptions
  * @property {Array<PayoutRequestResponse>} payoutRequests.required - All payout requests made by the user
  * @property {Array<StripeDepositResponse>} deposits.required - All online deposits started by the user, including ones that never completed, newest first
  * @property {Array<BasePaymentRequestResponse>} paymentRequests.required - All payment requests for the user (including pending, expired, and cancelled), newest first. The description is replaced by `Redacted` when someone else created the request

@@ -269,7 +269,10 @@ describe('redactOtherUsers', () => {
           ...unlinked,
           invoice: {
             id: 8,
-            description: 'Invoice for the borrel',
+            addressee: 'Ada Lovelace',
+            attention: 'Attn: Alice',
+            reference: 'INV-8',
+            description: 'Invoice for the borrel with Bob',
             totalInclVat: amountInclVat,
             // Nested transfer whose links were not loaded: looks manual, so fails closed.
             transfer: { id: 9, amountInclVat, description: 'Invoice Transfer' },
@@ -283,9 +286,125 @@ describe('redactOtherUsers', () => {
     expect(result.transfers[0].description).to.equal(REDACTED_TEXT);
     expect(result.transfers[1].description).to.equal('Payout Request');
     expect(result.transfers[2].description).to.equal('Invoice Transfer');
-    const invoice = result.transfers[2].invoice as { description: string; transfer: { description: string } };
-    expect(invoice.description).to.equal('Invoice for the borrel');
+    const invoice = result.transfers[2].invoice as {
+      addressee: string;
+      attention: string;
+      reference: string;
+      description: string;
+      transfer: { description: string };
+    };
+    expect(invoice.addressee).to.equal('Ada Lovelace');
+    expect(invoice.reference).to.equal('INV-8');
+    expect(invoice.attention).to.equal(REDACTED_TEXT);
+    expect(invoice.description).to.equal(REDACTED_TEXT);
     expect(invoice.transfer.description).to.equal(REDACTED_TEXT);
+  });
+
+  it('redacts invoice attention/description and preserves empty strings and creditInvoice structure', async () => {
+    const lookup = sinon.stub().resolves(new Map<number, UserType>());
+    const amountInclVat = { amount: 200, currency: 'EUR', precision: 2 };
+
+    const payload = {
+      invoice: {
+        id: 1,
+        addressee: 'Ada Lovelace',
+        attention: '',
+        reference: 'INV-1',
+        description: '',
+        totalInclVat: amountInclVat,
+      },
+      creditInvoice: {
+        id: 2,
+        addressee: 'Ada Lovelace',
+        attention: 'c/o Bob',
+        reference: 'INV-2',
+        description: 'Refund discussed with Alice',
+        totalInclVat: amountInclVat,
+      },
+    };
+
+    const result = await redactOtherUsers(payload, SUBJECT_ID, lookup);
+
+    expect(result.invoice.attention).to.equal('');
+    expect(result.invoice.description).to.equal('');
+    expect(result.invoice.addressee).to.equal('Ada Lovelace');
+    expect(result.invoice.reference).to.equal('INV-1');
+    expect(result.creditInvoice.attention).to.equal(REDACTED_TEXT);
+    expect(result.creditInvoice.description).to.equal(REDACTED_TEXT);
+    expect(result.creditInvoice.addressee).to.equal('Ada Lovelace');
+    expect(result.creditInvoice.reference).to.equal('INV-2');
+  });
+
+  it('redacts seller payout reference and linked transfer description while ignoring banners', async () => {
+    const lookup = sinon.stub().resolves(new Map<number, UserType>());
+    const amountInclVat = { amount: 100, currency: 'EUR', precision: 2 };
+    const subject = { id: SUBJECT_ID, firstName: 'Ada', lastName: 'Lovelace' };
+    const unlinked = {
+      invoice: null as unknown, creditInvoice: null as unknown, deposit: null as unknown,
+      payoutRequest: null as unknown, sellerPayout: null as unknown, fine: null as unknown,
+      waivedFines: null as unknown, writeOff: null as unknown, inactiveAdministrativeCost: null as unknown,
+      terminalPayment: null as unknown, paymentRequest: null as unknown,
+    };
+
+    const payload = {
+      transfers: [
+        {
+          id: 1,
+          amountInclVat,
+          description: 'Seller payout: Q1 payout for Alice',
+          ...unlinked,
+          sellerPayout: {
+            id: 10,
+            requestedBy: subject,
+            startDate: '2026-01-01T00:00:00.000Z',
+            endDate: '2026-04-01T00:00:00.000Z',
+            reference: 'Q1 payout for Alice',
+          },
+        },
+        {
+          id: 2,
+          amountInclVat,
+          description: 'Seller payout: ',
+          ...unlinked,
+          sellerPayout: {
+            id: 11,
+            requestedBy: subject,
+            startDate: '2026-04-01T00:00:00.000Z',
+            endDate: '2026-07-01T00:00:00.000Z',
+            reference: '',
+          },
+        },
+        {
+          id: 3,
+          amountInclVat,
+          description: 'Dev seed seller payout for Alice',
+          ...unlinked,
+          sellerPayout: {
+            id: 12,
+            requestedBy: subject,
+            startDate: '2026-07-01T00:00:00.000Z',
+            endDate: '2026-10-01T00:00:00.000Z',
+            reference: 'Seed ref',
+          },
+        },
+      ],
+      banner: {
+        id: 20,
+        startDate: '2026-01-01T00:00:00.000Z',
+        endDate: '2026-02-01T00:00:00.000Z',
+        reference: 'Keep me',
+      },
+    };
+
+    const result = await redactOtherUsers(payload, SUBJECT_ID, lookup);
+
+    expect(result.transfers[0].description).to.equal(`Seller payout: ${REDACTED_TEXT}`);
+    expect((result.transfers[0].sellerPayout as { reference: string }).reference).to.equal(REDACTED_TEXT);
+    expect(result.transfers[1].description).to.equal('Seller payout: ');
+    expect((result.transfers[1].sellerPayout as { reference: string }).reference).to.equal('');
+    expect(result.transfers[2].description).to.equal(REDACTED_TEXT);
+    expect((result.transfers[2].sellerPayout as { reference: string }).reference).to.equal(REDACTED_TEXT);
+    expect(result.banner.reference).to.equal('Keep me');
   });
 
   it('fully redacts a fulfilment description on a transfer that looks manual', async () => {

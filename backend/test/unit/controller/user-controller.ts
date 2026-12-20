@@ -117,6 +117,7 @@ import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
 import PayoutRequestStatus, { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
+import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 import Invoice from '../../../src/entity/invoices/invoice';
 import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
@@ -4100,17 +4101,34 @@ describe('UserController', (): void => {
         toId: subject.id,
         transfer: invoiceTransfer,
         addressee: 'Subject Member',
+        attention: 'Attn: CanaryFirst',
         reference: 'INV-CANARY-1',
         street: 'Main St 1',
         postalCode: '5612AB',
         city: 'Eindhoven',
         country: 'NL',
-        description: 'Test invoice',
+        description: 'Invoice mentioning CanaryNick',
       }));
       await InvoiceStatus.save(Object.assign(new InvoiceStatus(), {
         invoice,
         changedBy: canary,
         state: InvoiceState.SENT,
+      }));
+
+      // Seller payout for subject with canary name in reference and transfer description.
+      const sellerPayoutTransfer = await Transfer.save(Object.assign(new Transfer(), {
+        from: subject,
+        fromId: subject.id,
+        amountInclVat: Dinero({ amount: 350 }),
+        description: 'Seller payout: Q1 payout for CanaryFirst',
+      }));
+      const sellerPayout = await SellerPayout.save(Object.assign(new SellerPayout(), {
+        requestedBy: subject,
+        transfer: sellerPayoutTransfer,
+        amount: Dinero({ amount: 350 }),
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-04-01T00:00:00.000Z'),
+        reference: 'Q1 payout for CanaryFirst',
       }));
 
       // Manual transfers in both directions.
@@ -4274,9 +4292,19 @@ describe('UserController', (): void => {
 
       const exportedInvoiceTransfer = body.transfers.find((t) => t.id === invoiceTransfer.id);
       expect(exportedInvoiceTransfer?.invoice?.currentState.changedBy).to.deep.equal(REDACTED_USER);
+      expect(exportedInvoiceTransfer?.invoice?.attention).to.equal(REDACTED_TEXT);
+      expect(exportedInvoiceTransfer?.invoice?.description).to.equal(REDACTED_TEXT);
+      expect(exportedInvoiceTransfer?.invoice?.addressee).to.equal('Subject Member');
+      expect(exportedInvoiceTransfer?.invoice?.reference).to.equal('INV-CANARY-1');
 
       // The linked invoice transfer keeps its system-generated description.
       expect(exportedInvoiceTransfer?.description).to.equal('Invoice transfer');
+
+      // Seller payout: reference and its copy in transfer.description are redacted.
+      const exportedSellerPayoutTransfer = body.transfers.find((t) => t.id === sellerPayoutTransfer.id);
+      expect(exportedSellerPayoutTransfer?.sellerPayout?.id).to.equal(sellerPayout.id);
+      expect(exportedSellerPayoutTransfer?.sellerPayout?.reference).to.equal(REDACTED_TEXT);
+      expect(exportedSellerPayoutTransfer?.description).to.equal(`Seller payout: ${REDACTED_TEXT}`);
 
       // Manual transfers: counterparty and admin-typed description are both redacted.
       const exportedFromCanary = body.transfers.find((t) => t.id === fromCanary.id);
@@ -4375,6 +4403,8 @@ describe('UserController', (): void => {
       await InvoiceStatus.delete({ invoice: { id: invoice.id } });
       await Invoice.delete({ id: invoice.id });
       await Transfer.delete({ id: invoiceTransfer.id });
+      await SellerPayout.delete({ id: sellerPayout.id });
+      await Transfer.delete({ id: sellerPayoutTransfer.id });
       await Transfer.delete({ id: fromCanary.id });
       await Transfer.delete({ id: toCanary.id });
       await Transfer.delete({ id: exportedPrTransfer.id });
