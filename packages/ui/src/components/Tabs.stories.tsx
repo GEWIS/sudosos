@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './Tabs';
 
 const meta: Meta<typeof Tabs> = {
@@ -58,12 +58,28 @@ export const Underline: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('tabs-indicator')).toBeInTheDocument();
+    const indicator = canvas.getByTestId('tabs-indicator');
+    const ledgerTab = canvas.getByRole('tab', { name: 'Ledger' });
+    await expect(indicator).toBeInTheDocument();
     await userEvent.click(canvas.getByRole('tab', { name: 'Permissions' }));
     await expect(canvas.getByText('Assigned RBAC roles and scopes.')).toBeVisible();
-    await userEvent.click(canvas.getByRole('tab', { name: 'Ledger' }));
+    await userEvent.click(ledgerTab);
     await expect(canvas.getByText('Financial history.')).toBeVisible();
+    await waitFor(
+      () => {
+        expect(indicator.style.transform).toBe(
+          `translate3d(${ledgerTab.offsetLeft}px, 0px, 0px)`,
+        );
+      },
+      { timeout: 3000 },
+    );
     await userEvent.click(canvas.getByRole('tab', { name: 'Overview' }));
     await expect(canvas.getByText('Member account summary.')).toBeVisible();
+    await waitFor(
+      () => {
+        expect(indicator.style.transform).toBe('translate3d(0px, 0px, 0px)');
+      },
+      { timeout: 3000 },
+    );
   },
 };
