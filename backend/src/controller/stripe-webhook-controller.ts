@@ -85,7 +85,7 @@ export default class StripeWebhookController extends BaseController {
    * @return {StripePublicKeyResponse} 200 - Public key and return URL
    */
   public async getStripePublicKey(req: Request, res: Response): Promise<void> {
-    this.logger.trace('stripe.get_public_key', { ip: req.ip });
+    this.logger.trace('stripe.get_public_key');
     const config = Config.get();
 
     const response: StripePublicKeyResponse = {

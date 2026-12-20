@@ -282,7 +282,7 @@ export default class InvoiceController extends BaseController {
    */
   public async createInvoice(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateInvoiceRequest;
-    this.logger.trace('invoice.create', { request: body });
+    this.logger.trace('invoice.create', { forId: body.forId, byId: body.byId });
 
     // handle request
     try {
@@ -334,7 +334,7 @@ export default class InvoiceController extends BaseController {
     const body = req.body as UpdateInvoiceRequest;
     const { id } = req.params;
     const invoiceId = parseInt(id, 10);
-    this.logger.trace('invoice.update', { id, request: body });
+    this.logger.trace('invoice.update', { id, byId: body.byId, state: body.state });
 
     try {
       // Default byId to token user id.
@@ -562,7 +562,7 @@ export default class InvoiceController extends BaseController {
     const { id } = req.params;
     const body = req.body as UpdateInvoiceUserRequest;
     const userId = parseInt(id, 10);
-    this.logger.trace('invoice_user.update', { id, request: body });
+    this.logger.trace('invoice_user.update', { id });
 
     try {
       const user = await User.findOne({ where: { id: userId, deleted: false } });

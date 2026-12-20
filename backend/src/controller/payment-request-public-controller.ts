@@ -94,7 +94,7 @@ export default class PaymentRequestPublicController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSinglePaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
-    this.logger.trace('payment_request.public_get', { id: req.params.id, ip: req.ip });
+    this.logger.trace('payment_request.public_get', { id: req.params.id });
 
     try {
       const service = new PaymentRequestService();
@@ -124,7 +124,7 @@ export default class PaymentRequestPublicController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentPublic(req: RequestWithToken, res: Response): Promise<void> {
-    this.logger.trace('payment_request.public_start_payment', { id: req.params.id, ip: req.ip });
+    this.logger.trace('payment_request.public_start_payment', { id: req.params.id });
 
     try {
       const service = new PaymentRequestService();

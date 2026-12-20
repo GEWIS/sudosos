@@ -97,7 +97,7 @@ export default class MemberAuthenticationSecureController extends BaseController
    */
   private async memberPINLogin(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as MemberAuthenticationPinRequest;
-    this.logger.trace('authentication.member_pin_login', { memberId: body.memberId });
+    this.logger.trace('authentication.member_pin_login');
 
     try {
       // Verify the caller is a POS user
