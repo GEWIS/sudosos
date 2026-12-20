@@ -468,6 +468,30 @@ describe('BannerController', async (): Promise<void> => {
       expect(pagination.count).to.equal(activeBanners.length);
       expect(banners.length).to.be.at.most(take);
     });
+    it('should return HTTP 400 for invalid pagination parameters', async () => {
+      const res = await request(ctx.app)
+        .get('/banners/active')
+        .query({ take: 'invalid' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_FILTER',
+        message: 'Invalid pagination parameters',
+      });
+    });
+    it('should return HTTP 400 for negative skip parameter', async () => {
+      const res = await request(ctx.app)
+        .get('/banners/active')
+        .query({ skip: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_FILTER',
+        message: 'Invalid pagination parameters',
+      });
+    });
   });
 
   describe('POST /banners', () => {
@@ -508,6 +532,63 @@ describe('BannerController', async (): Promise<void> => {
 
       // invalid code
       expect(res.status).to.equal(400);
+    });
+    it('should return an HTTP 400 if required fields are missing', async () => {
+      const count = await Banner.count();
+      const res = await request(ctx.app)
+        .post('/banners')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ active: true });
+
+      expect(res.status).to.equal(400);
+      expect(count).to.equal(await Banner.count());
+      expect(res.body.valid).to.be.false;
+      expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
+      const joinedErrors = (res.body.errors as string[]).join(' ');
+      expect(joinedErrors).to.include('name');
+      expect(joinedErrors).to.include('duration');
+      expect(joinedErrors).to.include('startDate');
+      expect(joinedErrors).to.include('endDate');
+    });
+    it('should return an HTTP 400 if name is omitted', async () => {
+      const count = await Banner.count();
+      const withoutName = { ...ctx.validBannerReq };
+      delete withoutName.name;
+      const res = await request(ctx.app)
+        .post('/banners')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(withoutName);
+
+      expect(res.status).to.equal(400);
+      expect(count).to.equal(await Banner.count());
+      expect(res.body.valid).to.be.false;
+      expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
+      expect((res.body.errors as string[]).join(' ')).to.include('name');
+    });
+    it('should return an HTTP 400 if duration is not an integer', async () => {
+      const count = await Banner.count();
+      const res = await request(ctx.app)
+        .post('/banners')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validBannerReq, duration: 10.5 });
+
+      expect(res.status).to.equal(400);
+      expect(count).to.equal(await Banner.count());
+      expect(res.body.valid).to.be.false;
+      expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
+      expect((res.body.errors as string[]).join(' ')).to.include('duration');
+    });
+    it('should allow omitting optional active field and default it to false', async () => {
+      const withoutActive = { ...ctx.validBannerReq };
+      delete withoutActive.active;
+      const res = await request(ctx.app)
+        .post('/banners')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(withoutActive);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.active).to.be.false;
+      await Banner.delete(res.body.id);
     });
     it('should return an HTTP 403 if not admin', async () => {
       // number of banners in the database

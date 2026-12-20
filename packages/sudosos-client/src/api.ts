@@ -738,13 +738,13 @@ export interface BannerRequest {
      * @type {string}
      * @memberof BannerRequest
      */
-    'name'?: string;
+    'name': string;
     /**
      * How long the banner should be shown (in seconds)
      * @type {number}
      * @memberof BannerRequest
      */
-    'duration'?: number;
+    'duration': number;
     /**
      * Whether the banner is active. Overrides start and end date
      * @type {boolean}
@@ -756,13 +756,13 @@ export interface BannerRequest {
      * @type {string}
      * @memberof BannerRequest
      */
-    'startDate'?: string;
+    'startDate': string;
     /**
      * The end date from which the banner should no longer be shown
      * @type {string}
      * @memberof BannerRequest
      */
-    'endDate'?: string;
+    'endDate': string;
 }
 /**
  * 
