@@ -162,8 +162,13 @@ export default class RoleManager {
     const organs = knownOrgans ?? await this.getUserOrgans(user);
     // If a user is part of an organ he gains seller rights.
     if (organs.length > 0) {
-      const sellerRole = await Role.findOne({ where: { name: SELLER_ROLE }, relations: { permissions: getPermissions } });
-      roles.push(sellerRole);
+      const sellerRole = await Role.findOne({
+        where: { name: SELLER_ROLE, systemDefault: true },
+        relations: { permissions: getPermissions },
+      });
+      if (sellerRole) {
+        roles.push(sellerRole);
+      }
     }
 
     return roles;

@@ -387,7 +387,7 @@ export default class TransactionService extends WithManager {
       return true;
     }
 
-    if (pos.cashierRoles.some((role) => role.name === SELLER_ROLE)) {
+    if (pos.cashierRoles.some((role) => role.systemDefault && role.name === SELLER_ROLE)) {
       const anyOrganMembership = await this.manager.findOne(OrganMembership, {
         where: { userId: user.id, organ: { deleted: false, type: UserType.ORGAN } },
       });

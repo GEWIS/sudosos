@@ -25,7 +25,6 @@ import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { ActionDefinition, AllowedAttribute } from '../../../src/rbac/role-definitions';
 import { SeededRole } from '../../seed/rbac-seeder';
 import { DataSource, EntityManager } from 'typeorm';
-import sinon from 'sinon';
 import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { UserFactory, ORGAN_USER } from '../../helpers/user-factory';
@@ -182,9 +181,10 @@ describe('RoleManager', (): void => {
     it('should use knownOrgans without re-querying organs', async () => {
       const [user] = await (await UserFactory()).clone(1);
       const [organ] = await (await UserFactory(await ORGAN_USER())).clone(1);
-      await new RbacSeeder().seed([{
+      const [seller] = await new RbacSeeder().seed([{
         name: SELLER_ROLE,
         permissions: {},
+        systemDefault: true,
         assignmentCheck: async () => false,
       }]);
       await OrganMembership.save(
@@ -202,6 +202,22 @@ describe('RoleManager', (): void => {
         expect(getUserOrgansSpy.called).to.be.false;
       } finally {
         getUserOrgansSpy.restore();
+        await Role.remove(seller.role);
+      }
+    });
+    it('should not grant a custom role named Seller or push null for organ members', async () => {
+      const [member] = await (await UserFactory()).clone(1);
+      const [organ] = await (await UserFactory(await ORGAN_USER())).clone(1);
+      await OrganMembership.save(
+        Object.assign(new OrganMembership(), { userId: member.id, organId: organ.id, index: 0 }),
+      );
+      const customSeller = await Role.save({ name: SELLER_ROLE, systemDefault: false });
+
+      try {
+        const roles = await ctx.manager.getRoles(member);
+        expect(roles).to.deep.equal([]);
+      } finally {
+        await Role.remove(customSeller);
       }
     });
   });

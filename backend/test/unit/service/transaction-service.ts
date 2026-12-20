@@ -39,20 +39,24 @@ import {
 import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import User, { UserType } from '../../../src/entity/user/user';
-import { createValidTransactionRequest, createValidTransactionRequestPOS, requestToTransaction } from '../../helpers/transaction-factory';
+import { createValidTransactionRequest, createValidTransactionRequestPOS, getPOSOwnedBy, requestToTransaction } from '../../helpers/transaction-factory';
 import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import { PointOfSaleWithContainersResponse } from '../../../src/controller/response/point-of-sale-response';
 import { toMySQLString } from '../../../src/helpers/timestamps';
+import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
-import { inUserContext, UserFactory } from '../../helpers/user-factory';
+import { inUserContext, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import { calculateBalance } from '../../helpers/balance';
 import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, TransactionSeeder, UserSeeder } from '../../seed';
 import { BaseTransactionResponse } from '../../../src/controller/response/transaction-response';
 import Container from '../../../src/entity/container/container';
+import Role from '../../../src/entity/rbac/role';
+import OrganMembership from '../../../src/entity/organ/organ-membership';
+import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -301,6 +305,68 @@ describe('TransactionService', (): void => {
         ],
       };
       expect((await new TransactionService().verifyTransaction(badToReq)).valid).to.be.false;
+    });
+    it('should only grant Seller cashier access for the system default Seller role', async () => {
+      await inUserContext(
+        (await UserFactory()).clone(3),
+        async (owner: User, member: User, buyer: User) => {
+          const [organ] = await (await UserFactory(await ORGAN_USER())).clone(1);
+          await OrganMembership.save(
+            Object.assign(new OrganMembership(), { userId: member.id, organId: organ.id, index: 0 }),
+          );
+
+          const pos = await getPOSOwnedBy(owner.id);
+          const posEntity = await PointOfSale.findOne({
+            where: { id: pos.id },
+            relations: { cashierRoles: true },
+          });
+          expect(posEntity).to.not.be.null;
+
+          const req = await createValidTransactionRequestPOS(buyer.id, owner.id, 1, pos);
+          req.createdBy = member.id;
+
+          const existingSeller = await Role.findOne({ where: { name: SELLER_ROLE } });
+          if (existingSeller) {
+            await Role.remove(existingSeller);
+          }
+
+          let customSeller: Role | undefined;
+          let systemSeller: Role | undefined;
+          try {
+            customSeller = await Role.save({ name: SELLER_ROLE, systemDefault: false });
+            posEntity.cashierRoles = [customSeller];
+            await posEntity.save();
+
+            const customResult = await new TransactionService().verifyTransaction(req, false, member);
+            expect(customResult.valid).to.be.false;
+            expect(customResult.reason).to.equal('NOT_POS_CASHIER');
+
+            posEntity.cashierRoles = [];
+            await posEntity.save();
+            await Role.remove(customSeller);
+            customSeller = undefined;
+
+            systemSeller = await Role.save({ name: SELLER_ROLE, systemDefault: true });
+            posEntity.cashierRoles = [systemSeller];
+            await posEntity.save();
+
+            const systemResult = await new TransactionService().verifyTransaction(req, false, member);
+            expect(systemResult.valid).to.be.true;
+          } finally {
+            posEntity.cashierRoles = [];
+            await posEntity.save();
+            if (customSeller) {
+              await Role.remove(customSeller);
+            }
+            if (systemSeller) {
+              await Role.remove(systemSeller);
+            }
+            if (existingSeller) {
+              await Role.save({ name: existingSeller.name, systemDefault: existingSeller.systemDefault });
+            }
+          }
+        },
+      );
     });
   });
 
