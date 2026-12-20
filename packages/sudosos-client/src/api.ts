@@ -7697,7 +7697,7 @@ export interface UserDataExportResponse {
      */
     'sales': Array<ExportedMinimalTransactionResponse>;
     /**
-     * All transfers from or to the user, newest first. The description of a manual transfer is replaced by `Redacted`, as is the reason of a payment request someone else marked as paid
+     * All transfers from or to the user, newest first. Free text typed by someone else is replaced by `Redacted`: manual transfer descriptions, the reason of a payment request someone else marked as paid, invoice `attention` and `description`, seller payout `reference`, and the reference suffix of seller payout transfer descriptions
      * @type {Array<TransferResponse>}
      * @memberof UserDataExportResponse
      */
