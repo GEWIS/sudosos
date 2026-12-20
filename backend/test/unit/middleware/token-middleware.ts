@@ -27,6 +27,7 @@ import TokenHandler from '../../../src/authentication/token-handler';
 import User from '../../../src/entity/user/user';
 import { generateKeys } from '../../helpers/crypto-helpers';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
+import ErrorMiddleware from '../../../src/middleware/error-middleware';
 import JsonWebToken from '../../../src/authentication/json-web-token';
 import RequestContextMiddleware from '../../../src/middleware/request-context-middleware';
 import { getRequestContext, RequestContext } from '../../../src/helpers/request-context';
@@ -325,6 +326,52 @@ describe('TokenMiddleware', (): void => {
         // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['resolveRefreshPayload'] = undefined;
       }
+    });
+  });
+  describe('refresh failures', () => {
+    it('should return 500 and omit Set-Authorization when signing the refreshed token fails', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['refreshFactor'] = 0;
+      const original = ctx.handler.refreshToken;
+      ctx.handler.refreshToken = async () => { throw new Error('Signing failed'); };
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(500);
+        expect(res.body).to.deep.equal({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error.',
+        });
+        expect(res.header['set-authorization']).to.not.exist;
+        expect(ctx.req).to.be.undefined;
+      } finally {
+        ctx.handler.refreshToken = original;
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['refreshFactor'] = 0.5;
+      }
+    });
+    it('should pass unexpected errors to the express error handler', async () => {
+      const app = express();
+      const middleware = new TokenMiddleware({
+        tokenHandler: ctx.handler,
+        refreshFactor: 0.5,
+        isUserDeleted: async () => false,
+      });
+      // Make the authentication itself reject, as an unexpected bug would.
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      middleware['authenticate'] = async () => { throw new Error('Unexpected'); };
+      app.use(middleware.getMiddleware());
+      app.use(new ErrorMiddleware().getMiddleware());
+
+      const res = await request(app)
+        .get('/')
+        .set('Authorization', `Bearer ${ctx.tokenString}`);
+      expect(res.status).to.equal(500);
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
   describe('role ids', () => {

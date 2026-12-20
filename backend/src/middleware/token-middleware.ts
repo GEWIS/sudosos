@@ -26,7 +26,7 @@
 
 import { v4 as uuid4 } from 'uuid';
 import log4js from 'log4js';
-import { RequestHandler, Response } from 'express';
+import { NextFunction, RequestHandler, Response } from 'express';
 import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
 import { RequestWithRawBody } from '../helpers/raw-body';
@@ -124,11 +124,27 @@ export default class TokenMiddleware {
 
   /**
    * Middleware handler for parsing and validating JWT tokens.
+   * Express 4 does not catch rejected promises from async middleware, so any
+   * unexpected error is passed to `next` instead of leaving the request hanging.
    * @param req - the express request to handle.
    * @param res - the express response object.
    * @param next - the express next function to continue processing of the request.
    */
-  public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
+  public async handle(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.authenticate(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Parses, validates and (if needed) refreshes the JWT token of the request.
+   * @param req - the express request to handle.
+   * @param res - the express response object.
+   * @param next - the express next function to continue processing of the request.
+   */
+  private async authenticate(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
     // Check that a token exist in the request headers.
     let tokenString = req.headers.authorization;
     if (!tokenString || !tokenString.startsWith('Bearer ')) {
@@ -138,7 +154,7 @@ export default class TokenMiddleware {
 
     // Validate the request token.
     try {
-      tokenString = tokenString.substr('Bearer '.length);
+      tokenString = tokenString.slice('Bearer '.length);
       req.token = await this.options.tokenHandler.verifyToken(tokenString);
     } catch {
       sendError<TokenErrorResponse>(res, 403, 'INVALID_TOKEN', 'Invalid token supplied.');
@@ -193,7 +209,14 @@ export default class TokenMiddleware {
         }
         resolvedPayload = refreshed;
       }
-      const newToken = await this.options.tokenHandler.refreshToken(tokenString, uuid4(), resolvedPayload);
+      let newToken: string;
+      try {
+        newToken = await this.options.tokenHandler.refreshToken(tokenString, uuid4(), resolvedPayload);
+      } catch (error) {
+        this.logger.error('token.refresh.failed', { userId: req.token.user.id }, error);
+        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+        return;
+      }
       if (resolvedPayload) {
         req.token = {
           ...resolvedPayload,

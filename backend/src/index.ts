@@ -43,6 +43,7 @@ import Swagger from './start/swagger';
 import TokenHandler from './authentication/token-handler';
 import TokenMiddleware from './middleware/token-middleware';
 import RequestContextMiddleware from './middleware/request-context-middleware';
+import ErrorMiddleware from './middleware/error-middleware';
 import AuthenticationController from './controller/authentication-controller';
 import AuthenticationService from './service/authentication-service';
 import UserService from './service/user-service';
@@ -365,6 +366,9 @@ export default async function createApp(): Promise<Application> {
     application.app.use('/v1/files', new SimpleFileController(options).getRouter());
     application.app.use('/v1/test', new TestController(options).getRouter());
   }
+
+  // Registered last, so that errors passed to next(err) by any router get a structured response.
+  application.app.use(new ErrorMiddleware().getMiddleware());
 
   webSocketService.initiateWebSocket(application.redisConnection);
 
