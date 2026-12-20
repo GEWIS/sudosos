@@ -380,7 +380,7 @@ export default class DebtorService extends WithManager {
    */
   public async deleteFine(id: number): Promise<Fine | undefined> {
     const fine = await this.manager.findOne(Fine, { where: { id }, relations: {
-      transfer: true,
+      transfer: { from: true, to: true },
 
       userFineGroup: {
         fines: true,
@@ -394,6 +394,8 @@ export default class DebtorService extends WithManager {
     // remove() clears the primary key, but callers still need to know which fine this was.
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
+    // Clear before the balance check below, which would otherwise still count the fine.
+    await TransferService.invalidateBalanceCaches(transfer, this.manager);
     if (userFineGroup.fines.length === 1) {
       await this.manager.remove(UserFineGroup, userFineGroup);
     }
@@ -417,7 +419,7 @@ export default class DebtorService extends WithManager {
   public async waiveFines(userId: number, params: WaiveFinesParams): Promise<UserFineGroup> {
     const user: User = await this.manager.findOne(User, {
       where: { id: userId },
-      relations: { currentFines: { fines: true, waivedTransfer: true } },
+      relations: { currentFines: { fines: true, waivedTransfer: { from: true, to: true } } },
     });
     if (user == null) throw new Error(`User with ID ${userId} does not exist`);
     if (user.currentFines == null) return;
@@ -431,6 +433,7 @@ export default class DebtorService extends WithManager {
     // If the fine is already partially waived, delete the old transfer
     if (userFineGroup.waivedTransfer) {
       await this.manager.remove(Transfer, userFineGroup.waivedTransfer);
+      await TransferService.invalidateBalanceCaches(userFineGroup.waivedTransfer, this.manager);
     }
 
     // Create the transfer for the waived amount
