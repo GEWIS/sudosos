@@ -32,7 +32,7 @@ import RBACService from '../service/rbac-service';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { CreatePermissionParams, UpdateRoleRequest } from './request/rbac-request';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import { InternalServerErrorResponse, RbacErrorResponse, sendError } from './response/error-response';
+import { InternalServerErrorResponse, RbacErrorResponse, rbacErrorStatus, sendError } from './response/error-response';
 import { asUserResponse } from '../service/user-service';
 import { PERMISSION_VOCABULARY } from '../rbac/permission-vocabulary';
 import PermissionVocabularyResponse from './response/rbac/permission-vocabulary-response';
@@ -66,7 +66,7 @@ export default class RbacController extends BaseController {
    */
   private handleWriteError(res: Response, error: unknown, logMessage: string, logContext: object = {}): void {
     if (isRbacWriteError(error)) {
-      sendError<RbacErrorResponse>(res, error.status, error.code, error.message);
+      sendError<RbacErrorResponse>(res, rbacErrorStatus(error.code), error.code, error.message);
       return;
     }
     this.logger.error(logMessage, logContext, error);

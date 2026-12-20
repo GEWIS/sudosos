@@ -278,8 +278,8 @@ export default class RBACService {
     manager: EntityManager, roleId: number, systemDefaultMessage: string, withPermissions = false,
   ): Promise<Role> {
     const role = await manager.findOne(Role, { where: { id: roleId }, relations: { permissions: withPermissions } });
-    if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.', 404);
-    if (role.systemDefault) throw new RbacError('SYSTEM_DEFAULT_ROLE', systemDefaultMessage, 400);
+    if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.');
+    if (role.systemDefault) throw new RbacError('SYSTEM_DEFAULT_ROLE', systemDefaultMessage);
     return role;
   }
 
@@ -294,16 +294,16 @@ export default class RBACService {
     manager: EntityManager, rawName: unknown, excludeRoleId?: number,
   ): Promise<string> {
     if (typeof rawName !== 'string' || rawName.trim().length === 0) {
-      throw new RbacError('INVALID_ROLE_NAME', 'Role name must be a non-empty string.', 400);
+      throw new RbacError('INVALID_ROLE_NAME', 'Role name must be a non-empty string.');
     }
     const name = rawName.trim();
     if (name.length > ROLE_NAME_MAX_LENGTH) {
-      throw new RbacError('INVALID_ROLE_NAME', `Role name must be at most ${ROLE_NAME_MAX_LENGTH} characters.`, 400);
+      throw new RbacError('INVALID_ROLE_NAME', `Role name must be at most ${ROLE_NAME_MAX_LENGTH} characters.`);
     }
 
     const lower = name.toLowerCase();
     if (DefaultRoles.definitions.some((d) => d.name.toLowerCase() === lower)) {
-      throw new RbacError('RESERVED_ROLE_NAME', `Role name "${name}" is reserved for a system default role.`, 400);
+      throw new RbacError('RESERVED_ROLE_NAME', `Role name "${name}" is reserved for a system default role.`);
     }
 
     // The unique index on role.name is case-insensitive in MariaDB, so compare the same way.
@@ -311,7 +311,7 @@ export default class RBACService {
       where: { name: Raw((alias) => `LOWER(${alias}) = :lower`, { lower }) },
     });
     if (existing && existing.id !== excludeRoleId) {
-      throw new RbacError('DUPLICATE_ROLE_NAME', `Role with name "${name}" already exists.`, 400);
+      throw new RbacError('DUPLICATE_ROLE_NAME', `Role with name "${name}" already exists.`);
     }
     return name;
   }
@@ -326,7 +326,7 @@ export default class RBACService {
    */
   public static validatePermissions(params: CreatePermissionParams[], existing: Permission[]): void {
     if (!Array.isArray(params)) {
-      throw new RbacError('INVALID_PERMISSION', 'Permissions must be a list.', 400);
+      throw new RbacError('INVALID_PERMISSION', 'Permissions must be a list.');
     }
 
     const isKeyPart = (v: unknown) => typeof v === 'string' && v.length > 0
@@ -334,30 +334,30 @@ export default class RBACService {
 
     params.forEach((p) => {
       if (!p || typeof p !== 'object' || Array.isArray(p)) {
-        throw new RbacError('INVALID_PERMISSION', `Permission must be an object: ${JSON.stringify(p)}`, 400);
+        throw new RbacError('INVALID_PERMISSION', `Permission must be an object: ${JSON.stringify(p)}`);
       }
       if (!isKeyPart(p.entity) || !isKeyPart(p.action) || !isKeyPart(p.relation)) {
-        throw new RbacError('INVALID_PERMISSION', `Entity, action and relation must be non-empty strings without surrounding whitespace of at most ${PERMISSION_FIELD_MAX_LENGTH} characters: ${JSON.stringify(p)}`, 400);
+        throw new RbacError('INVALID_PERMISSION', `Entity, action and relation must be non-empty strings without surrounding whitespace of at most ${PERMISSION_FIELD_MAX_LENGTH} characters: ${JSON.stringify(p)}`);
       }
       if (!Array.isArray(p.attributes) || p.attributes.length === 0
         || p.attributes.some((a) => typeof a !== 'string' || a.trim().length === 0)) {
-        throw new RbacError('INVALID_PERMISSION', `Attributes must be a non-empty list of non-empty strings: ${JSON.stringify(p)}`, 400);
+        throw new RbacError('INVALID_PERMISSION', `Attributes must be a non-empty list of non-empty strings: ${JSON.stringify(p)}`);
       }
       if (JSON.stringify(p.attributes).length > PERMISSION_FIELD_MAX_LENGTH) {
-        throw new RbacError('INVALID_PERMISSION', `Attributes must be at most ${PERMISSION_FIELD_MAX_LENGTH} characters when stored: ${JSON.stringify(p)}`, 400);
+        throw new RbacError('INVALID_PERMISSION', `Attributes must be at most ${PERMISSION_FIELD_MAX_LENGTH} characters when stored: ${JSON.stringify(p)}`);
       }
     });
 
     const duplicates = params.filter((p, index) => this.findPermission(existing, p)
       || this.findPermission(params.filter((_, i) => i !== index), p));
     if (duplicates.length > 0) {
-      throw new RbacError('DUPLICATE_PERMISSIONS', `The following permissions are duplicates. Another permission with the same entity, action and relation either already exists on the role or is in the request body: ${JSON.stringify(duplicates)}`, 400);
+      throw new RbacError('DUPLICATE_PERMISSIONS', `The following permissions are duplicates. Another permission with the same entity, action and relation either already exists on the role or is in the request body: ${JSON.stringify(duplicates)}`);
     }
 
     for (const permission of params) {
       const unknownPermissionReason = findUnknownPermissionReason(permission);
       if (unknownPermissionReason) {
-        throw new RbacError('UNKNOWN_PERMISSION', unknownPermissionReason, 400);
+        throw new RbacError('UNKNOWN_PERMISSION', unknownPermissionReason);
       }
     }
   }
@@ -427,7 +427,7 @@ export default class RBACService {
     ]);
     const lost = Array.from(before).filter((p) => !after.has(p));
     if (lost.length > 0) {
-      throw new RbacError('ROLE_MANAGEMENT_LOCKOUT', `This change would leave no custom role granting ${lost.join(', ')} to anyone.`, 409);
+      throw new RbacError('ROLE_MANAGEMENT_LOCKOUT', `This change would leave no custom role granting ${lost.join(', ')} to anyone.`);
     }
   }
 
@@ -568,7 +568,7 @@ export default class RBACService {
       const beyond = await this.permissionsBeyond(roleManager, actorRoles, permissions, manager);
       if (beyond.length > 0) {
         const missing = beyond.map((p) => `${p.action}:${p.relation}:${p.entity}`).join(', ');
-        throw new RbacError('ROLE_ESCALATION', `Cannot add permissions you do not have: ${missing}.`, 403);
+        throw new RbacError('ROLE_ESCALATION', `Cannot add permissions you do not have: ${missing}.`);
       }
 
       const rows = permissions.map(({ entity, action, relation, attributes }): DeepPartial<Permission> => ({
@@ -607,7 +607,7 @@ export default class RBACService {
       await this.findCustomRole(manager, roleId, 'Cannot delete permission from system default role.');
       const { entity, action, relation } = permissionRule;
       const match = await manager.findOne(Permission, { where: { roleId, entity, action, relation } });
-      if (!match) throw new RbacError('PERMISSION_NOT_FOUND', 'Permission not found.', 404);
+      if (!match) throw new RbacError('PERMISSION_NOT_FOUND', 'Permission not found.');
 
       await this.assertNoLockout(manager, {
         permission: {
@@ -655,14 +655,14 @@ export default class RBACService {
   ): Promise<void> {
     await this.inRbacTransaction(async (manager) => {
       const user = await manager.findOne(User, UserService.getOptions({ id: userId, allowPos: true }));
-      if (!user) throw new RbacError('USER_NOT_FOUND', 'User not found.', 404);
+      if (!user) throw new RbacError('USER_NOT_FOUND', 'User not found.');
 
       const role = await this.findCustomRole(manager, roleId, 'Cannot assign system default role.', true);
 
       const beyond = await this.permissionsBeyond(roleManager, actorRoles, role, manager);
       if (beyond.length > 0) {
         const missing = beyond.map((p) => `${p.action}:${p.relation}:${p.entity}`).join(', ');
-        throw new RbacError('ROLE_ESCALATION', `Cannot assign a role with permissions you do not have: ${missing}.`, 403);
+        throw new RbacError('ROLE_ESCALATION', `Cannot assign a role with permissions you do not have: ${missing}.`);
       }
 
       if (await manager.exists(AssignedRole, { where: { userId: user.id, roleId: role.id } })) return;
@@ -695,9 +695,9 @@ export default class RBACService {
   public static async unassignRoleFromUser(userId: number, roleId: number, actor: User): Promise<void> {
     await this.inRbacTransaction(async (manager) => {
       const user = await manager.findOne(User, { where: { id: userId } });
-      if (!user) throw new RbacError('USER_NOT_FOUND', 'User not found.', 404);
+      if (!user) throw new RbacError('USER_NOT_FOUND', 'User not found.');
       const role = await manager.findOne(Role, { where: { id: roleId } });
-      if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.', 404);
+      if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.');
       const assignment = await manager.findOne(AssignedRole, { where: { userId: user.id, roleId: role.id } });
       if (!assignment) return;
       await this.assertNoLockout(manager, { assignment: { roleId: role.id, userId: user.id } });

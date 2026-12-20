@@ -83,6 +83,7 @@ import {
   OpenDepositsErrorResponse,
   UpdateLocalErrorResponse,
   UserErrorResponse,
+  rbacErrorStatus,
   sendError,
 } from './response/error-response';
 import { randomBytes } from 'crypto';
@@ -2069,7 +2070,7 @@ export default class UserController extends BaseController {
       res.status(204).send();
     } catch (error) {
       if (isRbacAssignmentError(error)) {
-        sendError<UserErrorResponse>(res, error.status, error.code, error.message);
+        sendError<UserErrorResponse>(res, rbacErrorStatus(error.code), error.code, error.message);
         return;
       }
       this.logger.error('user.delete_role.failed', { userId, roleId }, error);
@@ -2101,7 +2102,7 @@ export default class UserController extends BaseController {
       res.status(204).send();
     } catch (error) {
       if (isRbacAssignmentError(error)) {
-        sendError<UserErrorResponse>(res, error.status, error.code, error.message);
+        sendError<UserErrorResponse>(res, rbacErrorStatus(error.code), error.code, error.message);
         return;
       }
       this.logger.error('user.add_role.failed', { userId, roleId }, error);
