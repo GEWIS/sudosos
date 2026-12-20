@@ -5078,7 +5078,7 @@ export interface ProductResponse {
      * @type {string}
      * @memberof ProductResponse
      */
-    'image'?: string | null;
+    'image': string | null;
     /**
      * The percentage of alcohol in this product.
      * @type {number}
@@ -30796,7 +30796,7 @@ export const VatGroupsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getVatDeclarationAmounts(year: number, period: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedVatGroupResponse>> {
+        async getVatDeclarationAmounts(year: number, period: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VatDeclarationResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getVatDeclarationAmounts(year, period, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['VatGroupsApi.getVatDeclarationAmounts']?.[index]?.url;
@@ -30863,7 +30863,7 @@ export const VatGroupsApiFactory = function (configuration?: Configuration, base
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getVatDeclarationAmounts(requestParameters: VatGroupsApiGetVatDeclarationAmountsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedVatGroupResponse> {
+        getVatDeclarationAmounts(requestParameters: VatGroupsApiGetVatDeclarationAmountsRequest, options?: RawAxiosRequestConfig): AxiosPromise<VatDeclarationResponse> {
             return localVarFp.getVatDeclarationAmounts(requestParameters.year, requestParameters.period, options).then((request) => request(axios, basePath));
         },
         /**
