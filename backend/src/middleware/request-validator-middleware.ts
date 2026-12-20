@@ -28,6 +28,7 @@ import { RequestHandler, Response } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { RequestWithToken } from './token-middleware';
 import { BodyValidator } from '../controller/policy';
+import { sendValidationError } from '../controller/response/validation-response';
 
 /**
  * This class is responsible for:
@@ -79,10 +80,7 @@ export default class RequestValidatorMiddleware {
       return;
     }
 
-    res.status(400).json({
-      valid: result.valid,
-      errors: result.GetErrorMessages(),
-    });
+    sendValidationError(res, result.GetErrorMessages());
   }
 
   /**
