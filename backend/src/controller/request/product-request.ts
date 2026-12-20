@@ -62,11 +62,11 @@ export type ProductRequest = UpdateProductParams | CreateProductParams;
 /**
  * API Request for creating a `product` entity.
  * @typedef {object} CreateProductRequest
- * @property {string} name.required - Name of the product
+ * @property {string} name.required - Name of the product, trimmed, at most 64 characters
  * @property {DineroObjectRequest} priceInclVat.required - Price of the product
  * @property {number} vat.required - VAT group ID of the product
  * @property {number} category.required  - Category of the product
- * @property {number} alcoholPercentage.required  - Alcohol percentage of the product in 2 decimals
+ * @property {number} alcoholPercentage.required  - Alcohol percentage of the product in 2 decimals, between 0 and 100
  * @property {boolean} featured - If product is featured
  * @property {boolean} preferred - If product is preferred
  * @property {boolean} priceList - If product is shown on narrowcasting screens
@@ -79,13 +79,13 @@ export interface CreateProductRequest extends BaseProductParams {
 /**
  * API Request for updating a `product` entity.
  * @typedef {object} UpdateProductRequest
- * @property {string} name.required - Name of the product
+ * @property {string} name.required - Name of the product, trimmed, at most 64 characters
  * @property {DineroObjectRequest} priceInclVat.required - Price of the product
  * @property {number} vat.required - VAT group ID of the product
  * @property {number} category.required  - Category of the product
- * @property {number} alcoholPercentage.required  - Alcohol percentage of the product in 2 decimals
- * @property {boolean} featured - If product is featured
- * @property {boolean} preferred - If product is required
- * @property {boolean} priceList - If product should be shown on narrowcasting screens
+ * @property {number} alcoholPercentage.required  - Alcohol percentage of the product in 2 decimals, between 0 and 100
+ * @property {boolean} featured - If product is featured. Omit to keep the current value.
+ * @property {boolean} preferred - If product is preferred. Omit to keep the current value.
+ * @property {boolean} priceList - If product should be shown on narrowcasting screens. Omit to keep the current value.
  */
 export type UpdateProductRequest = BaseProductParams;

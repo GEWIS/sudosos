@@ -546,6 +546,16 @@ describe('ContainerController', async (): Promise<void> => {
       const req = { ...containerRequest, name: '' };
       await expectError(req, 'Name: must be a non-zero length string.');
     });
+    it('should reject a whitespace-only Name', async () => {
+      const containerRequest = type === 'post' ? ctx.validContainerReq : ctx.validContainerUpdate;
+      const req = { ...containerRequest, name: '   ' };
+      await expectError(req, 'Name: must be a non-zero length string.');
+    });
+    it('should reject a Name longer than 64 characters', async () => {
+      const containerRequest = type === 'post' ? ctx.validContainerReq : ctx.validContainerUpdate;
+      const req = { ...containerRequest, name: 'a'.repeat(65) };
+      await expectError(req, 'Name: is too long.');
+    });
     if (type === 'post') {
       it('should validate that owner is an Organ', async () => {
         const owner = await User.findOne({ where: { deleted: false, type: UserType.MEMBER } });
@@ -607,6 +617,19 @@ describe('ContainerController', async (): Promise<void> => {
         stub.restore();
       }
       expect(await Container.count({ withDeleted: true })).to.equal(containerCount);
+    });
+    it('should store a trimmed name', async () => {
+      const res = await request(ctx.app)
+        .post('/containers')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validContainerReq, name: '  Trimmed container  ' });
+      expect(res.status).to.equal(200);
+      const container = res.body as ContainerWithProductsResponse;
+      expect(container.name).to.equal('Trimmed container');
+
+      // Cleanup
+      await ContainerRevision.delete({ containerId: container.id });
+      await Container.delete({ id: container.id });
     });
   });
   describe('PATCH /containers/:id', () => {
@@ -713,6 +736,14 @@ describe('ContainerController', async (): Promise<void> => {
       const after = await Container.findOne({ where: { id } });
       expect(after.currentRevision).to.equal(before.currentRevision);
       expect(await ContainerRevision.count({ where: { containerId: id } })).to.equal(revisionCount);
+    });
+    it('should store a trimmed name', async () => {
+      const res = await request(ctx.app)
+        .patch('/containers/1')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validContainerUpdate, name: '  Trimmed container  ' });
+      expect(res.status).to.equal(200);
+      expect((res.body as ContainerWithProductsResponse).name).to.equal('Trimmed container');
     });
     it('should return an HTTP 400 if the update is invalid', async () => {
       const inValidContainerUpdate: UpdateContainerRequest = {
