@@ -1,0 +1,283 @@
+{
+  "nav": "Catalog",
+  "title": "Catalog",
+  "breadcrumb": "Catalog",
+  "tabs": {
+    "products": "Products",
+    "containers": "Containers",
+    "categories": "Categories"
+  },
+  "actions": {
+    "newProduct": "New product",
+    "newContainer": "New container",
+    "newCategory": "New category",
+    "clearFilters": "Clear filters",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "save": "Save changes",
+    "saving": "Saving...",
+    "create": "Create",
+    "creating": "Creating...",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleting": "Deleting...",
+    "remove": "Remove",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "selfService": {
+    "editableOrgans": "You can manage catalog items for: {{organs}}",
+    "lockedNotice": "Catalog self-service is not enabled for your organ. Ask an administrator to enable it if you need to manage products or containers.",
+    "lockedItemNotice": "Catalog self-service is disabled for {{organ}}. Ask an administrator to enable it under Users."
+  },
+  "noAccess": {
+    "title": "No catalog permissions",
+    "description": "Your account does not have permission to view products, containers, or product categories."
+  },
+  "pagination": {
+    "summary": "Showing {{from}}-{{to}} of {{total}}",
+    "pageOf": "Page {{page}} of {{pages}}",
+    "rowsPerPage": "Rows per page"
+  },
+  "products": {
+    "searchLabel": "Search",
+    "searchPlaceholder": "Search by product name",
+    "ownerLabel": "Owner",
+    "allOwners": "All owners",
+    "categoryLabel": "Category",
+    "allCategories": "All categories",
+    "vatLabel": "VAT group",
+    "allVatGroups": "All VAT groups",
+    "flagLabel": "Flags",
+    "flags": {
+      "all": "All flags",
+      "featured": "Featured",
+      "preferred": "Preferred",
+      "priceList": "Price list",
+      "alcohol": "Alcoholic (18+)"
+    },
+    "columns": {
+      "image": "Image",
+      "name": "Name",
+      "owner": "Owner",
+      "category": "Category",
+      "priceInclVat": "Price incl. VAT",
+      "vat": "VAT",
+      "revision": "Revision"
+    },
+    "badges": {
+      "alcohol": "18+",
+      "featured": "Featured",
+      "preferred": "Preferred",
+      "priceList": "Price list",
+      "hiddenVat": "Hidden"
+    },
+    "emptyTitle": "No products found",
+    "emptyDescription": "No products match the current filters.",
+    "errorTitle": "Could not load products",
+    "errorDescription": "Check your connection and try again.",
+    "createDialog": {
+      "title": "New product",
+      "description": "Create a product owned by an organ. Ownership cannot be changed later."
+    },
+    "form": {
+      "cardTitle": "Product details",
+      "owner": "Owner",
+      "ownerPlaceholder": "Select an organ",
+      "ownerImmutable": "Ownership cannot be changed after creation.",
+      "name": "Name",
+      "namePlaceholder": "e.g. Craft Pilsner",
+      "priceInclVat": "Price incl. VAT (EUR)",
+      "priceExclPreview": "Excl. VAT preview: {{amount}}",
+      "vat": "VAT group",
+      "vatPlaceholder": "Select a VAT group",
+      "vatHiddenOption": "{{name}} ({{percentage}}%) - Hidden",
+      "vatOption": "{{name}} ({{percentage}}%)",
+      "category": "Category",
+      "categoryPlaceholder": "Select a category",
+      "categoryReadOnlyHint": "You do not have permission to list categories; the current category is preserved on save.",
+      "alcoholPercentage": "Alcohol percentage (%)",
+      "featured": "Featured",
+      "featuredHint": "Highlight this product in the till.",
+      "preferred": "Preferred",
+      "preferredHint": "Prioritize this product in quick views.",
+      "priceList": "Show on price list",
+      "priceListHint": "Include this product on printed or displayed price lists.",
+      "revisionNotice": "Saving creates revision v{{nextRevision}} and updates active containers and tills that include this product.",
+      "saved": "Product updated to revision v{{revision}}."
+    },
+    "summary": {
+      "cardTitle": "Summary",
+      "revision": "Revision",
+      "priceInclVat": "Price incl. VAT",
+      "priceExclVat": "Price excl. VAT",
+      "vat": "VAT group",
+      "alcohol": "Alcohol",
+      "created": "Created",
+      "updated": "Updated"
+    },
+    "image": {
+      "cardTitle": "Product image",
+      "alt": "Image of {{name}}",
+      "empty": "No image uploaded",
+      "requirements": "Square image (1:1 +/- 20%), at least 64x64 px, up to 10 MB (PNG, JPEG, WebP, or GIF).",
+      "upload": "Upload image",
+      "replace": "Replace image",
+      "uploading": "Uploading...",
+      "remove": "Remove image",
+      "removing": "Removing...",
+      "removeConfirmTitle": "Remove product image",
+      "removeConfirmBody": "Remove the current image from {{name}}? You can upload a new one later.",
+      "removeConfirmAction": "Remove image",
+      "uploaded": "Product image updated.",
+      "removed": "Product image removed.",
+      "errors": {
+        "unsupportedType": "Unsupported file type. Choose a PNG, JPEG, WebP, or GIF image.",
+        "tooLarge": "Image must be 10 MB or smaller.",
+        "tooSmall": "Image must be at least 64x64 pixels.",
+        "badAspectRatio": "Image must be square (1:1 aspect ratio, within +/- 20%).",
+        "unreadable": "Could not read image dimensions. Choose a valid image file.",
+        "uploadFailed": "Could not upload product image.",
+        "removeFailed": "Could not remove product image."
+      }
+    },
+    "delete": {
+      "cardTitle": "Delete product",
+      "description": "Soft-deleting removes this product from all active containers and tills while preserving historical transactions.",
+      "button": "Delete product",
+      "confirmTitle": "Delete {{name}}?",
+      "confirmBody": "This product will be removed from all active containers and points of sale. Historical sales receipts stay intact.",
+      "confirmAction": "Delete product",
+      "failed": "Could not delete product."
+    },
+    "detail": {
+      "notFoundTitle": "Product not found",
+      "notFoundDescription": "This product does not exist or has been deleted.",
+      "errorTitle": "Could not load product",
+      "errorDescription": "Check your connection and try again."
+    },
+    "validation": {
+      "ownerRequired": "Select an owning organ.",
+      "nameRequired": "Enter a product name.",
+      "nameTooLong": "Product name can be at most 64 characters.",
+      "priceInvalid": "Enter a valid non-negative euro amount (e.g. 2.50).",
+      "vatRequired": "Select a VAT group.",
+      "categoryRequired": "Select a category.",
+      "alcoholInvalid": "Enter a percentage between 0 and 100 (up to 2 decimals)."
+    }
+  },
+  "containers": {
+    "searchLabel": "Search",
+    "searchPlaceholder": "Search by container name",
+    "ownerLabel": "Owner",
+    "allOwners": "All owners",
+    "visibilityLabel": "Visibility",
+    "visibilities": {
+      "all": "All visibilities",
+      "public": "Public",
+      "private": "Private"
+    },
+    "columns": {
+      "name": "Name",
+      "owner": "Owner / seller",
+      "visibility": "Visibility",
+      "revision": "Revision",
+      "updated": "Updated"
+    },
+    "badges": {
+      "public": "Public",
+      "private": "Private"
+    },
+    "emptyTitle": "No containers found",
+    "emptyDescription": "No containers match the current filters.",
+    "errorTitle": "Could not load containers",
+    "errorDescription": "Check your connection and try again.",
+    "createDialog": {
+      "title": "New container",
+      "description": "Create a container for a seller organ. Revenue from sales goes to the container owner."
+    },
+    "form": {
+      "cardTitle": "Container settings",
+      "owner": "Owner / seller",
+      "ownerPlaceholder": "Select an organ",
+      "name": "Name",
+      "namePlaceholder": "e.g. Bar Drinks",
+      "publicLabel": "Public container",
+      "publicHint": "Allow this container to be reused across other organs' points of sale.",
+      "revisionNotice": "Saving creates revision v{{nextRevision}} and updates active points of sale that use this container.",
+      "saved": "Container updated to revision v{{revision}}."
+    },
+    "productsCard": {
+      "cardTitle": "Products in container",
+      "empty": "No products assigned to this container yet.",
+      "addLabel": "Add product",
+      "addPlaceholder": "Search products to add...",
+      "addAction": "Add",
+      "noMatches": "No matching products available to add.",
+      "noReadPermission": "You do not have permission to browse products to add new items.",
+      "crossOrganHint": "Products from any organ can be added; revenue always goes to the container owner."
+    },
+    "sellerCard": {
+      "cardTitle": "Seller and revenue",
+      "owner": "Container owner",
+      "revenueNotice": "Revenue from every sale in this container is credited to {{owner}}, regardless of who owns the individual products.",
+      "visibility": "Visibility",
+      "productCount": "Products",
+      "revision": "Revision"
+    },
+    "delete": {
+      "cardTitle": "Delete container",
+      "description": "Soft-deleting removes this container from all active points of sale while keeping historical transactions intact.",
+      "button": "Delete container",
+      "confirmTitle": "Delete {{name}}?",
+      "confirmBody": "This container will be removed from all active points of sale. Historical transactions stay intact.",
+      "confirmAction": "Delete container",
+      "failed": "Could not delete container."
+    },
+    "detail": {
+      "notFoundTitle": "Container not found",
+      "notFoundDescription": "This container does not exist or has been deleted.",
+      "errorTitle": "Could not load container",
+      "errorDescription": "Check your connection and try again."
+    },
+    "validation": {
+      "ownerRequired": "Select a seller organ.",
+      "nameRequired": "Enter a container name.",
+      "nameTooLong": "Container name can be at most 64 characters."
+    }
+  },
+  "categories": {
+    "searchLabel": "Search",
+    "searchPlaceholder": "Search by category name or path",
+    "columns": {
+      "name": "Category",
+      "path": "Full path",
+      "parent": "Parent",
+      "level": "Level",
+      "actions": "Actions"
+    },
+    "badges": {
+      "root": "Root",
+      "child": "Subcategory"
+    },
+    "noParent": "None (root category)",
+    "immutableNote": "Categories cannot be deleted because historical product revisions reference them.",
+    "emptyTitle": "No categories found",
+    "emptyDescription": "No product categories match your search.",
+    "errorTitle": "Could not load categories",
+    "errorDescription": "Check your connection and try again.",
+    "dialog": {
+      "createTitle": "New category",
+      "createDescription": "Create a root category or nest it under an existing parent category.",
+      "editTitle": "Edit category",
+      "editDescription": "Rename this category or move it to another parent (or promote it to root).",
+      "name": "Name",
+      "namePlaceholder": "e.g. Specialty beer",
+      "parent": "Parent category"
+    },
+    "validation": {
+      "nameRequired": "Enter a category name.",
+      "nameTooLong": "Category name can be at most 64 characters."
+    }
+  }
+}

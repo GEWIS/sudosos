@@ -1,0 +1,808 @@
+// @vitest-environment happy-dom
+import type {
+  ContainerResponse,
+  ContainerWithProductsResponse,
+  ProductCategoryResponse,
+  ProductResponse,
+  VatGroupResponse,
+} from '@sudosos/api';
+import { createSudososI18n } from '@sudosos/i18n';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { I18nextProvider } from 'react-i18next';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseCatalogSearch } from '../hooks/catalog.pure';
+import en from '../locales/en.json';
+import nl from '../locales/nl.json';
+import { CategoriesTabContent } from './CategoriesTabContent';
+import { ContainerDetailContent } from './ContainerDetailContent';
+import { ContainersTabContent } from './ContainersTabContent';
+import { ProductDetailContent } from './ProductDetailContent';
+import { ProductsTabContent } from './ProductsTabContent';
+
+const i18n = createSudososI18n({ en: { catalog: en }, nl: { catalog: nl } });
+
+const ORGANS = [{ id: 10, name: 'BAC', productSelfService: true }] as const;
+const VAT_GROUPS: readonly VatGroupResponse[] = [
+  { id: 1, name: 'High', percentage: 21, hidden: false, deleted: false },
+  { id: 2, name: 'Old', percentage: 6, hidden: true, deleted: false },
+];
+const CATEGORIES: readonly ProductCategoryResponse[] = [
+  { id: 1, name: 'Alcohol' },
+  { id: 2, name: 'Beer', parent: { id: 1, name: 'Alcohol' } },
+];
+const PRODUCT: ProductResponse = {
+  id: 1,
+  name: 'Pilsner',
+  revision: 1,
+  priceInclVat: { amount: 250, currency: 'EUR', precision: 2 },
+  priceExclVat: { amount: 207, currency: 'EUR', precision: 2 },
+  vat: { id: 2, percentage: 6, hidden: true },
+  category: { id: 2, name: 'Beer' },
+  owner: { id: 10, firstName: 'BAC', lastName: '' },
+  alcoholPercentage: 5,
+  featured: true,
+  preferred: true,
+  priceList: true,
+  image: 'pils.png',
+};
+const CONTAINER_SUMMARY: ContainerResponse = {
+  id: 4,
+  name: 'Bar',
+  revision: 1,
+  public: false,
+  owner: { id: 10, firstName: 'BAC', lastName: '' },
+  updatedAt: '2026-12-19T12:00:00.000Z',
+};
+const CONTAINER_DETAIL: ContainerWithProductsResponse = {
+  id: 4,
+  name: 'Bar',
+  revision: 1,
+  public: false,
+  owner: { id: 10, firstName: 'BAC', lastName: '' },
+  products: [PRODUCT],
+};
+
+function setInputValue(input: HTMLInputElement, value: string) {
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  descriptor?.set?.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+describe('Catalog tabs and detail components', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+    document.body.innerHTML = '';
+    vi.clearAllMocks();
+  });
+
+  async function renderInRouter(element: ReactNode) {
+    const rootRoute = createRootRoute({ component: () => <Outlet /> });
+    const routes = ['/catalog', '/catalog/products/$productId', '/catalog/containers/$containerId', '/users/$userId'].map(
+      (path) =>
+        createRoute({
+          getParentRoute: () => rootRoute,
+          path,
+          component: () => <>{element}</>,
+        }),
+    );
+    const router = createRouter({
+      routeTree: rootRoute.addChildren(routes),
+      history: createMemoryHistory({ initialEntries: ['/catalog'] }),
+    });
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <RouterProvider router={router} />
+        </I18nextProvider>,
+      );
+      await router.load();
+    });
+  }
+
+  it('ProductsTabContent handles search, clear filters, pagination, empty, and error states', async () => {
+    const onSearchChange = vi.fn();
+    const onClearFilters = vi.fn();
+    const onRetry = vi.fn();
+
+    await renderInRouter(
+      <ProductsTabContent
+        categories={CATEGORIES}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={ORGANS}
+        products={[PRODUCT]}
+        search={parseCatalogSearch({
+          q: 'Pils',
+          owner: '10',
+          category: '2',
+          vat: '1',
+          page: '2',
+          pageSize: '20',
+          flag: 'featured',
+        })}
+        showCategoryFilter
+        showOwnerFilter
+        state="loaded"
+        totalCount={45}
+        vatGroups={VAT_GROUPS}
+      />,
+    );
+
+    expect(host.textContent).toContain('Pilsner');
+    expect(host.textContent).toContain('Old (6%)');
+
+    const prevBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Previous');
+    const nextBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Next');
+    const clearBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Clear filters');
+    await act(async () => {
+      prevBtn?.click();
+      nextBtn?.click();
+      clearBtn?.click();
+    });
+    expect(onSearchChange).toHaveBeenCalledWith({ page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ page: 3 });
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+
+    const searchInput = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      setInputValue(searchInput, 'Cola');
+    });
+    expect(onSearchChange).toHaveBeenCalledWith({ q: 'Cola', page: 1 });
+
+    await renderInRouter(
+      <ProductsTabContent
+        categories={CATEGORIES}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={ORGANS}
+        products={[
+          {
+            ...PRODUCT,
+            vat: { id: 99, percentage: 15, hidden: false },
+            image: undefined,
+            alcoholPercentage: 0,
+          },
+        ]}
+        search={parseCatalogSearch({ q: 'Pils', page: '2', pageSize: '20', flag: 'featured' })}
+        showCategoryFilter
+        showOwnerFilter
+        state="loaded"
+        totalCount={45}
+        vatGroups={VAT_GROUPS}
+      />,
+    );
+    expect(host.textContent).toContain('15%');
+
+    async function pickOption(label: string, index: number) {
+      const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+      await act(async () => {
+        trigger.focus();
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      const options = document.querySelectorAll<HTMLElement>('[role="option"]');
+      await act(async () => {
+        options[index]?.click();
+      });
+    }
+
+    await pickOption('Owner', 0);
+    await pickOption('Category', 0);
+    await pickOption('VAT group', 0);
+    await pickOption('Flags', 0);
+    await pickOption('Rows per page', 1);
+
+    expect(onSearchChange).toHaveBeenCalledWith({ owner: undefined, page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ category: undefined, page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ vat: undefined, page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ pageSize: 50, page: 1 });
+
+    await renderInRouter(
+      <ProductsTabContent
+        categories={CATEGORIES}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={ORGANS}
+        products={[PRODUCT]}
+        search={parseCatalogSearch({})}
+        showCategoryFilter
+        showOwnerFilter
+        state="loaded"
+        totalCount={1}
+        vatGroups={VAT_GROUPS}
+      />,
+    );
+    await pickOption('Owner', 1);
+    await pickOption('Category', 1);
+    await pickOption('VAT group', 1);
+    await pickOption('Flags', 1);
+    expect(onSearchChange).toHaveBeenCalledWith({ owner: 10, page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ category: 1, page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ vat: 1, page: 1 });
+
+    await renderInRouter(
+      <ProductsTabContent
+        categories={[]}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={[]}
+        products={[]}
+        search={parseCatalogSearch({ q: 'empty' })}
+        showCategoryFilter={false}
+        showOwnerFilter={false}
+        state="loaded"
+        totalCount={0}
+        vatGroups={[]}
+      />,
+    );
+    expect(host.textContent).toContain('No products found');
+  });
+
+  it('ContainersTabContent handles loading, error, empty, search, and pagination', async () => {
+    const onSearchChange = vi.fn();
+    const onClearFilters = vi.fn();
+    const onRetry = vi.fn();
+
+    await renderInRouter(
+      <ContainersTabContent
+        containers={[]}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={ORGANS}
+        search={parseCatalogSearch({ tab: 'containers', q: 'missing' })}
+        showOwnerFilter
+        state="error"
+        totalCount={0}
+      />,
+    );
+
+    const retryBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Try again');
+    await act(async () => {
+      retryBtn?.click();
+    });
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    await renderInRouter(
+      <ContainersTabContent
+        containers={[CONTAINER_SUMMARY]}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={ORGANS}
+        search={parseCatalogSearch({ tab: 'containers', page: '2', pageSize: '20' })}
+        showOwnerFilter
+        state="loaded"
+        totalCount={45}
+      />,
+    );
+
+    expect(host.textContent).toContain('Bar');
+    expect(host.textContent).toContain('Private');
+    const prevBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Previous');
+    const nextBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Next');
+    await act(async () => {
+      prevBtn?.click();
+      nextBtn?.click();
+    });
+    expect(onSearchChange).toHaveBeenCalledWith({ page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ page: 3 });
+
+    const containerSearch = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      setInputValue(containerSearch, 'Drinks');
+    });
+    expect(onSearchChange).toHaveBeenCalledWith({ q: 'Drinks', page: 1 });
+
+    async function pickContainerOption(label: string, index: number) {
+      const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+      await act(async () => {
+        trigger.focus();
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      const options = document.querySelectorAll<HTMLElement>('[role="option"]');
+      await act(async () => {
+        options[index]?.click();
+      });
+    }
+
+    await pickContainerOption('Owner', 1);
+    await pickContainerOption('Visibility', 1);
+    await pickContainerOption('Rows per page', 1);
+
+    expect(onSearchChange).toHaveBeenCalledWith({ owner: 10, page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ visibility: 'public', page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ pageSize: 50, page: 1 });
+
+    await renderInRouter(
+      <ContainersTabContent
+        containers={[{ ...CONTAINER_SUMMARY, public: true, updatedAt: undefined }]}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={ORGANS}
+        search={parseCatalogSearch({
+          tab: 'containers',
+          q: 'bar',
+          owner: '10',
+          visibility: 'public',
+          page: '2',
+          pageSize: '20',
+        })}
+        showOwnerFilter
+        state="loaded"
+        totalCount={45}
+      />,
+    );
+    await pickContainerOption('Owner', 0);
+    await pickContainerOption('Visibility', 0);
+    expect(onSearchChange).toHaveBeenCalledWith({ owner: undefined, page: 1 });
+    expect(onSearchChange).toHaveBeenCalledWith({ visibility: 'all', page: 1 });
+    expect(host.textContent).toContain('Public');
+    const clearContainersBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Clear filters',
+    );
+    await act(async () => {
+      clearContainersBtn?.click();
+    });
+    expect(onClearFilters).toHaveBeenCalled();
+
+    await renderInRouter(
+      <ContainersTabContent
+        containers={[]}
+        onClearFilters={onClearFilters}
+        onRetry={onRetry}
+        onSearchChange={onSearchChange}
+        organs={ORGANS}
+        search={parseCatalogSearch({ tab: 'containers', q: 'x' })}
+        showOwnerFilter={false}
+        state="loaded"
+        totalCount={0}
+      />,
+    );
+    expect(host.textContent).toContain('No containers found');
+  });
+
+  it('CategoriesTabContent filters locally, invokes onEdit, and shows loading/error/empty states', async () => {
+    const onEdit = vi.fn();
+    const onRetry = vi.fn();
+    const onQueryChange = vi.fn();
+
+    await renderInRouter(
+      <CategoriesTabContent
+        canUpdate
+        categories={CATEGORIES}
+        onEditCategory={onEdit}
+        onQueryChange={onQueryChange}
+        onRetry={onRetry}
+        query="Beer"
+        state="loaded"
+      />,
+    );
+
+    const searchInput = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      setInputValue(searchInput, 'Alcohol');
+    });
+    expect(onQueryChange).toHaveBeenCalledWith('Alcohol');
+    expect(host.textContent).toContain('Alcohol / Beer');
+
+    const editBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Edit'),
+    );
+    await act(async () => {
+      editBtn?.click();
+    });
+    expect(onEdit).toHaveBeenCalledWith(CATEGORIES[1]);
+
+    await renderInRouter(
+      <CategoriesTabContent
+        canUpdate={false}
+        categories={[]}
+        onEditCategory={onEdit}
+        onQueryChange={onQueryChange}
+        onRetry={onRetry}
+        query=""
+        state="error"
+      />,
+    );
+    const retryBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Try again');
+    await act(async () => {
+      retryBtn?.click();
+    });
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    await renderInRouter(
+      <CategoriesTabContent
+        canUpdate={false}
+        categories={[]}
+        onEditCategory={onEdit}
+        onQueryChange={onQueryChange}
+        onRetry={onRetry}
+        query=""
+        state="loading"
+      />,
+    );
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+
+    await renderInRouter(
+      <CategoriesTabContent
+        canUpdate={false}
+        categories={[]}
+        onEditCategory={onEdit}
+        onQueryChange={onQueryChange}
+        onRetry={onRetry}
+        query=""
+        state="loaded"
+      />,
+    );
+    expect(host.textContent).toContain('No categories found');
+  });
+
+  it('ProductDetailContent submits edits, handles save/delete errors, and shows locked notice', async () => {
+    const onSave = vi
+      .fn()
+      .mockResolvedValueOnce({ ...PRODUCT, revision: 2, name: 'Pilsner 2' })
+      .mockRejectedValueOnce(new Error('Save failed'));
+    const onDelete = vi.fn().mockRejectedValueOnce(new Error('Delete failed')).mockResolvedValueOnce(undefined);
+
+    await renderInRouter(
+      <ProductDetailContent
+        canDelete
+        canEdit
+        canListCategories
+        canOpenUsers
+        categories={CATEGORIES}
+        isDeleting={false}
+        isRemovingImage={false}
+        isSaving={false}
+        isUploadingImage={false}
+        lockedOrganName={null}
+        onDelete={onDelete}
+        onRemoveImage={vi.fn()}
+        onRetry={vi.fn()}
+        onSave={onSave}
+        onUploadImage={vi.fn()}
+        product={PRODUCT}
+        state="loaded"
+        vatGroups={VAT_GROUPS}
+      />,
+    );
+
+    const nameInput = host.querySelector<HTMLInputElement>('input[name="name"]')!;
+    const form = host.querySelector('form')!;
+    await act(async () => {
+      setInputValue(nameInput, 'Pilsner 2');
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('Product updated to revision v2.');
+
+    await act(async () => {
+      setInputValue(nameInput, 'Pilsner 3');
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('Save failed');
+
+    const delBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Delete product'),
+    );
+    await act(async () => {
+      delBtn?.click();
+    });
+    const cancelDelBtn = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((b) => b.textContent === 'Cancel');
+    await act(async () => {
+      cancelDelBtn?.click();
+    });
+    await act(async () => {
+      delBtn?.click();
+    });
+    const confirmBtn = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((b) => b.textContent === 'Delete product');
+    await act(async () => {
+      confirmBtn?.click();
+    });
+    expect(host.textContent).toContain('Delete failed');
+
+    await renderInRouter(
+      <ProductDetailContent
+        canDelete={false}
+        canEdit={false}
+        canListCategories={false}
+        canOpenUsers={false}
+        categories={[]}
+        isDeleting={false}
+        isRemovingImage={false}
+        isSaving={false}
+        isUploadingImage={false}
+        lockedOrganName="BAC"
+        onDelete={onDelete}
+        onRemoveImage={vi.fn()}
+        onRetry={vi.fn()}
+        onSave={onSave}
+        onUploadImage={vi.fn()}
+        product={PRODUCT}
+        state="loaded"
+        vatGroups={[]}
+      />,
+    );
+    expect(host.textContent).toContain('Catalog self-service is disabled for BAC');
+
+    await renderInRouter(
+      <ProductDetailContent
+        canDelete
+        canEdit
+        canListCategories
+        canOpenUsers
+        categories={CATEGORIES}
+        isDeleting
+        isRemovingImage={false}
+        isSaving
+        isUploadingImage={false}
+        lockedOrganName={null}
+        onDelete={onDelete}
+        onRemoveImage={vi.fn()}
+        onRetry={vi.fn()}
+        onSave={onSave}
+        onUploadImage={vi.fn()}
+        product={{ ...PRODUCT, alcoholPercentage: 0 }}
+        state="loaded"
+        vatGroups={VAT_GROUPS}
+      />,
+    );
+    expect(host.textContent).toContain('Saving...');
+    const priceInput = host.querySelector<HTMLInputElement>('input[name="priceEuros"]')!;
+    const invalidForm = host.querySelector('form')!;
+    await act(async () => {
+      setInputValue(priceInput, 'not-a-price');
+      invalidForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('Enter a valid non-negative euro amount');
+    const switches = Array.from(host.querySelectorAll<HTMLButtonElement>('button[role="switch"]'));
+    await act(async () => {
+      for (const sw of switches) {
+        sw.click();
+      }
+    });
+
+    const onSaveNoCat = vi.fn().mockResolvedValue({ ...PRODUCT, revision: 2 });
+    await renderInRouter(
+      <ProductDetailContent
+        canDelete={false}
+        canEdit
+        canListCategories={false}
+        canOpenUsers={false}
+        categories={[]}
+        isDeleting={false}
+        isRemovingImage={false}
+        isSaving={false}
+        isUploadingImage={false}
+        lockedOrganName={null}
+        onDelete={onDelete}
+        onRemoveImage={vi.fn()}
+        onRetry={vi.fn()}
+        onSave={onSaveNoCat}
+        onUploadImage={vi.fn()}
+        product={PRODUCT}
+        state="loaded"
+        vatGroups={[]}
+      />,
+    );
+    const noCatName = host.querySelector<HTMLInputElement>('input[name="name"]')!;
+    const noCatForm = host.querySelector('form')!;
+    await act(async () => {
+      setInputValue(noCatName, 'Pilsner NoCat');
+      noCatForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(onSaveNoCat).toHaveBeenCalledWith(expect.objectContaining({ category: 2 }));
+  });
+
+  it('ContainerDetailContent saves edits, adds/removes products, and handles delete errors', async () => {
+    const secondProduct: ProductResponse = { ...PRODUCT, id: 2, name: 'Cola' };
+    const onSave = vi
+      .fn()
+      .mockResolvedValueOnce({ ...CONTAINER_DETAIL, revision: 2, name: 'Bar 2' })
+      .mockRejectedValueOnce(new Error('Container save boom'));
+    const onDelete = vi.fn().mockRejectedValueOnce(new Error('Container delete boom'));
+
+    await renderInRouter(
+      <ContainerDetailContent
+        availableProducts={[PRODUCT, secondProduct]}
+        canDelete
+        canEdit
+        canListProducts
+        canOpenUsers
+        container={CONTAINER_DETAIL}
+        isDeleting={false}
+        isSaving={false}
+        lockedOrganName={null}
+        onDelete={onDelete}
+        onProductSearchChange={vi.fn()}
+        onRetry={vi.fn()}
+        onSave={onSave}
+        productSearch=""
+        state="loaded"
+      />,
+    );
+
+    const addBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Add'),
+    );
+    await act(async () => {
+      addBtn?.click();
+    });
+
+    const removeBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Remove Pilsner"]');
+    await act(async () => {
+      removeBtn?.click();
+    });
+
+    const nameInput = host.querySelector<HTMLInputElement>('input[name="name"]')!;
+    const form = host.querySelector('form')!;
+    await act(async () => {
+      setInputValue(nameInput, 'Bar 2');
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(onSave).toHaveBeenCalledWith({ name: 'Bar 2', public: false, products: [2] });
+    expect(host.textContent).toContain('Container updated to revision v2.');
+
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('Container save boom');
+
+    const pickerSearch = host.querySelector<HTMLInputElement>('input[type="search"]');
+    if (pickerSearch) {
+      await act(async () => {
+        setInputValue(pickerSearch, 'Cola');
+      });
+    }
+    const pubSwitch = host.querySelector<HTMLButtonElement>('button[role="switch"]');
+    await act(async () => {
+      pubSwitch?.click();
+    });
+
+    const delBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Delete container'),
+    );
+    await act(async () => {
+      delBtn?.click();
+    });
+    const cancelContainerDel = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((b) => b.textContent === 'Cancel');
+    await act(async () => {
+      cancelContainerDel?.click();
+    });
+    await act(async () => {
+      delBtn?.click();
+    });
+    const confirmBtn = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((b) => b.textContent === 'Delete container');
+    await act(async () => {
+      confirmBtn?.click();
+    });
+    expect(host.textContent).toContain('Container delete boom');
+
+    await renderInRouter(
+      <ContainerDetailContent
+        availableProducts={[]}
+        canDelete={false}
+        canEdit={false}
+        canListProducts={false}
+        canOpenUsers={false}
+        container={{ ...CONTAINER_DETAIL, products: [] }}
+        isDeleting={false}
+        isSaving={false}
+        lockedOrganName="BAC"
+        onDelete={onDelete}
+        onProductSearchChange={vi.fn()}
+        onRetry={vi.fn()}
+        onSave={onSave}
+        productSearch=""
+        state="loaded"
+      />,
+    );
+    expect(host.textContent).toContain('Catalog self-service is disabled for BAC');
+
+    await renderInRouter(
+      <ContainerDetailContent
+        availableProducts={[]}
+        canDelete
+        canEdit
+        canListProducts={false}
+        canOpenUsers={false}
+        container={{ ...CONTAINER_DETAIL, revision: undefined, public: true }}
+        isDeleting
+        isSaving
+        lockedOrganName={null}
+        onDelete={onDelete}
+        onProductSearchChange={vi.fn()}
+        onRetry={vi.fn()}
+        onSave={onSave}
+        productSearch="nothing"
+        state="loaded"
+      />,
+    );
+    expect(host.textContent).toContain('You do not have permission to browse products');
+    expect(host.textContent).toContain('Saving...');
+
+    await renderInRouter(
+      <ContainerDetailContent
+        availableProducts={[]}
+        canDelete={false}
+        canEdit
+        canListProducts
+        canOpenUsers
+        container={{ ...CONTAINER_DETAIL, products: [] }}
+        isDeleting={false}
+        isSaving={false}
+        lockedOrganName={null}
+        onDelete={onDelete}
+        onProductSearchChange={vi.fn()}
+        onRetry={vi.fn()}
+        onSave={onSave}
+        productSearch="nomatch"
+        state="loaded"
+      />,
+    );
+    expect(host.textContent).toContain('No matching products available to add.');
+    const emptyContName = host.querySelector<HTMLInputElement>('input[name="name"]')!;
+    const emptyContForm = host.querySelector('form')!;
+    await act(async () => {
+      setInputValue(emptyContName, '   ');
+      emptyContForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(host.textContent).toContain('Enter a container name.');
+
+    await renderInRouter(
+      <ContainerDetailContent
+        availableProducts={[]}
+        canDelete={false}
+        canEdit={false}
+        canListProducts={false}
+        canOpenUsers={false}
+        container={{ ...CONTAINER_DETAIL, products: [PRODUCT] }}
+        isDeleting={false}
+        isSaving={false}
+        lockedOrganName={null}
+        onDelete={onDelete}
+        onProductSearchChange={vi.fn()}
+        onRetry={vi.fn()}
+        onSave={onSave}
+        productSearch=""
+        state="loaded"
+      />,
+    );
+    expect(host.textContent).toContain('Pilsner');
+  });
+});
