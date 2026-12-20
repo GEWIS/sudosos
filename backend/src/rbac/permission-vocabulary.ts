@@ -106,6 +106,7 @@ export const PERMISSION_VOCABULARY: readonly PermissionVocabularyEntry[] = [
   { entity: 'Product', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
   { entity: 'Product', action: 'update', relations: ['own', 'organ', 'all'], attributes: [] },
   { entity: 'ProductCategory', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'ProductCategory', action: 'delete', relations: ['all'], attributes: [] },
   { entity: 'ProductCategory', action: 'get', relations: ['all'], attributes: [] },
   { entity: 'ProductCategory', action: 'update', relations: ['all'], attributes: [] },
   { entity: 'Role', action: 'create', relations: ['all'], attributes: [] },

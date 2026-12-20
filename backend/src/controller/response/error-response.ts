@@ -356,13 +356,15 @@ export type PointOfSaleErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} ProductCategoryErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_PRODUCT_CATEGORY,PRODUCT_CATEGORY_NOT_FOUND - Reason the product category operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_PRODUCT_CATEGORY,PRODUCT_CATEGORY_NOT_FOUND,PRODUCT_CATEGORY_HAS_CHILDREN,PRODUCT_CATEGORY_IN_USE - Reason the product category operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type ProductCategoryErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'INVALID_PRODUCT_CATEGORY'
 | 'PRODUCT_CATEGORY_NOT_FOUND'
+| 'PRODUCT_CATEGORY_HAS_CHILDREN'
+| 'PRODUCT_CATEGORY_IN_USE'
 >;
 
 /**
