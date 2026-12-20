@@ -68,6 +68,7 @@ import { asDate, asNumber } from '../helpers/validators';
 import { maxPagination, PaginationParameters } from '../helpers/pagination';
 import { toMySQLString, utcToDate } from '../helpers/timestamps';
 import WithManager from '../database/with-manager';
+import { afterCommit } from '../subscriber/after-commit-subscriber';
 import ProductService from './product-service';
 import { convertToPositional } from '../helpers/params';
 import {
@@ -1202,13 +1203,16 @@ export default class TransactionService extends WithManager {
       await this.manager.update(User, savedTransaction.from.id, { inactiveNotificationSend: false });
     }
 
-    // Emit WebSocket event for transaction creation (fire-and-forget to not block transaction flow).
+    // Announce the transaction only once it is committed, so listeners never see one that is rolled back
+    // or cannot be read yet. The response is built now, with this manager, which can already see it.
     // A terminal payment links its final transaction only after creation, so it cannot be paid by terminal yet.
     const transactionResponse = await this.asTransactionResponse(savedTransaction, context.totalCost, context, false);
     if (transactionResponse) {
-      void WebSocketService.emitTransactionCreated(transactionResponse).catch((error) => {
-        // Log error but don't fail transaction creation if WebSocket emission fails
-        log4js.getLogger('TransactionService').error('Failed to emit transaction created event:', error);
+      await afterCommit(this.manager, () => {
+        // Fire-and-forget: a failed emission must not fail transaction creation.
+        void WebSocketService.emitTransactionCreated(transactionResponse).catch((error) => {
+          log4js.getLogger('TransactionService').error('Failed to emit transaction created event:', error);
+        });
       });
     }
 

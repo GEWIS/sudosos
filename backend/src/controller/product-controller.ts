@@ -395,14 +395,16 @@ export default class ProductController extends BaseController {
           return;
         }
         const previousImage = product.image?.downloadName ?? null;
-        const uploaded = await this.fileService.uploadEntityImage(
-          product, validation.pass, req.token.user,
-        );
-        await new AuditService().logCommitted(req.token.user, {
-          action: AuditAction.PRODUCT_UPDATE,
-          entityType: AuditEntityType.PRODUCT,
-          entityId: productId,
-          changes: AuditService.diff({ image: previousImage }, { image: uploaded.downloadName }),
+        await AppDataSource.transaction(async (manager) => {
+          const uploaded = await this.fileService.uploadEntityImage(
+            product, validation.pass, req.token.user, manager,
+          );
+          await new AuditService(manager).log(req.token.user, {
+            action: AuditAction.PRODUCT_UPDATE,
+            entityType: AuditEntityType.PRODUCT,
+            entityId: productId,
+            changes: AuditService.diff({ image: previousImage }, { image: uploaded.downloadName }),
+          });
         });
         res.status(204).send();
       } else {
@@ -443,15 +445,17 @@ export default class ProductController extends BaseController {
 
       if (product.image) {
         const oldImage = product.image;
-        // Clear the foreign key first because Product.image uses onDelete: RESTRICT.
-        product.image = null;
-        await product.save();
-        await this.fileService.deleteEntityFile(oldImage);
-        await new AuditService().logCommitted(req.token.user, {
-          action: AuditAction.PRODUCT_UPDATE,
-          entityType: AuditEntityType.PRODUCT,
-          entityId: productId,
-          changes: AuditService.diff({ image: oldImage.downloadName }, { image: null }),
+        await AppDataSource.transaction(async (manager) => {
+          // Clear the foreign key first because Product.image uses onDelete: RESTRICT.
+          product.image = null;
+          await manager.save(product);
+          await this.fileService.deleteEntityFile(oldImage, manager);
+          await new AuditService(manager).log(req.token.user, {
+            action: AuditAction.PRODUCT_UPDATE,
+            entityType: AuditEntityType.PRODUCT,
+            entityId: productId,
+            changes: AuditService.diff({ image: oldImage.downloadName }, { image: null }),
+          });
         });
       }
 
