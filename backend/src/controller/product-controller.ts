@@ -284,6 +284,7 @@ export default class ProductController extends BaseController {
         const previous = await manager.findOne(ProductRevision, {
           where: { productId, revision: product.currentRevision },
           relations: { vat: true, category: true },
+          withDeleted: true,
         });
         const updated = await ProductService.updateProduct(params, manager);
         if (!updated) throw new Error('Could not update product.');

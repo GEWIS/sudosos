@@ -43,6 +43,7 @@ import {
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { ProductResponse } from '../../../src/controller/response/product-response';
 import Product from '../../../src/entity/product/product';
+import ProductCategory from '../../../src/entity/product/product-category';
 import ProductController from '../../../src/controller/product-controller';
 import ProductService from '../../../src/service/product-service';
 import { DineroObjectRequest } from '../../../src/controller/request/dinero-request';
@@ -504,6 +505,13 @@ describe('ProductController', async (): Promise<void> => {
     });
     it('should verify Category', async () => {
       await expectError(buildReq({ category: -1 }), '-1 is an invalid product category.');
+    });
+    it('should reject a deleted Category', async () => {
+      const deleted = await ProductCategory.save(Object.assign(new ProductCategory(), {
+        name: `Deleted category ${type}`,
+      }));
+      await ProductCategory.softRemove(deleted);
+      await expectError(buildReq({ category: deleted.id }), `${deleted.id} is an invalid product category.`);
     });
     it('should verify Price', async () => {
       await expectError(buildReq({
