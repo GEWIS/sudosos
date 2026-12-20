@@ -49,6 +49,7 @@ describe('WebSocketService', () => {
   let webSocketService: WebSocketService;
   let verifyTokenStub: sinon.SinonStub;
   let roleCanStub: sinon.SinonStub;
+  let getRolesStub: sinon.SinonStub;
 
   const getPort = (): number => {
     const server = WebSocketService.server;
@@ -74,8 +75,9 @@ describe('WebSocketService', () => {
     // Create mock token handler and role manager
     verifyTokenStub = sinon.stub().resolves(undefined);
     roleCanStub = sinon.stub().resolves(true);
+    getRolesStub = sinon.stub().resolves([]);
     const mockTokenHandler = { verifyToken: verifyTokenStub } as unknown as TokenHandler;
-    const mockRoleManager = { can: roleCanStub } as unknown as RoleManager;
+    const mockRoleManager = { can: roleCanStub, getRoles: getRolesStub } as unknown as RoleManager;
 
     // Initialize WebSocket service
     webSocketService = new WebSocketService({
@@ -882,6 +884,67 @@ describe('WebSocketService', () => {
         });
 
         authClient.emit('subscribe', 'auth_test:1:denied');
+      });
+
+      authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
+    }));
+  });
+
+  describe('room revocation on emit', () => {
+    it('should stop sending events to a socket whose role was removed after it joined', asPromise((done) => {
+      const port = getPort();
+      const token = { user: { id: 1 }, roles: ['Watcher'] } as any;
+      verifyTokenStub.resolves(token);
+      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+      getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
+
+      webSocketService.registerRoom({
+        pattern: 'revoke_test:{id}:events',
+        policy: async (context) => context.token.roles.includes('Watcher'),
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register('revoke_test:event', {
+        resolver: () => [{ roomName: 'revoke_test:1:events', entityId: 1 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(`http://localhost:${port}`, {
+        auth: { token: 'test-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      let received = 0;
+      authClient.on('revoke_test:event', () => { received += 1; });
+
+      const cleanup = (err?: Error) => {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        getRolesStub.resolves([]);
+        done(err);
+      };
+
+      authClient.once('connect', () => {
+        authClient.emit('subscribe', 'revoke_test:1:events');
+        setTimeout(async () => {
+          try {
+            await webSocketService.emit('revoke_test:event', { n: 1 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+
+            // The role is removed; the token the socket connected with still names it.
+            getRolesStub.resolves([]);
+            await webSocketService.emit('revoke_test:event', { n: 2 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+
+            const sockets = await WebSocketService.io.in('revoke_test:1:events').fetchSockets();
+            expect(sockets).to.have.length(0);
+            cleanup();
+          } catch (e: any) {
+            cleanup(e);
+          }
+        }, 100);
       });
 
       authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));

@@ -454,17 +454,8 @@ export default class WebSocketService {
         return;
       }
 
-      // Parse room for context
-      const parsedRoom = parseRoom(room);
-      const context: WebSocketRequestContext = {
-        user: socketData.user,
-        token: socketData.token,
-        room,
-        parsedRoom: parsedRoom || undefined,
-      };
-
       // Check policy
-      const authorized = await registration.policy(context);
+      const authorized = await this.isAuthorizedForRoom(socketData as SocketData, room, registration);
       if (!authorized) {
         this.logger.warn('websocket.room_subscription_rejected', {
           clientId: client.id, userId: socketData.user.id, room, reason: 'policy',
@@ -585,9 +576,96 @@ export default class WebSocketService {
     }
 
     this.logger.trace('websocket.emit', { eventType, rooms: Array.from(roomsToEmit) });
-    roomsToEmit.forEach(room => {
+    const contexts = new Map<number, Promise<SocketData | null>>();
+    for (const room of roomsToEmit) {
+      await this.emitToRoom(room, eventType, eventData, contexts);
+    }
+  }
+
+  /**
+   * The socket's user and token with the user's current roles, or null when the
+   * user no longer exists or is deleted. Room policies check this instead of the
+   * token the socket connected with, so a role that was removed or deleted after
+   * the socket connected no longer grants access.
+   * @param socketData - the data of an authenticated socket.
+   */
+  private async currentSocketData(socketData: SocketData): Promise<SocketData | null> {
+    const user = await User.findOne(UserService.getOptions({ id: socketData.user.id, allowPos: true }));
+    if (!user) return null;
+    const roles = (await this.roleManager.getRoles(user)).filter((r) => r);
+    return {
+      user,
+      token: { ...socketData.token, roles: roles.map((r) => r.name), roleIds: roles.map((r) => r.id) },
+    };
+  }
+
+  /**
+   * Check a room's policy for a socket against the socket user's current roles.
+   * @param socketData - the data of an authenticated socket.
+   * @param room - the room name.
+   * @param registration - the room's registration.
+   * @param current - the current data of the socket's user, when already resolved.
+   */
+  private async isAuthorizedForRoom(
+    socketData: SocketData,
+    room: string,
+    registration: RoomRegistration,
+    current?: Promise<SocketData | null>,
+  ): Promise<boolean> {
+    if (!registration.policy) return true;
+    const fresh = await (current ?? this.currentSocketData(socketData));
+    if (!fresh) return false;
+    const context: WebSocketRequestContext = {
+      user: fresh.user,
+      token: fresh.token,
+      room,
+      parsedRoom: parseRoom(room) || undefined,
+    };
+    return registration.policy(context);
+  }
+
+  /**
+   * Emit an event to a room. For a room with a policy, the policy is checked
+   * again for every socket in it, because a socket joins once but its user's
+   * roles can change afterwards. A socket that no longer passes is removed from
+   * the room instead of receiving the event.
+   * @param room - the room name.
+   * @param eventType - the event type.
+   * @param eventData - the event data.
+   * @param contexts - the current data per user id, shared between rooms of one emit.
+   */
+  private async emitToRoom<T>(
+    room: string, eventType: string, eventData: T, contexts: Map<number, Promise<SocketData | null>>,
+  ): Promise<void> {
+    const registration = this.roomPolicyRegistry.findRegistration(room);
+    if (!registration?.policy) {
       this.io.to(room).emit(eventType, eventData);
-    });
+      return;
+    }
+
+    const sockets = await this.io.in(room).fetchSockets();
+    await Promise.all(sockets.map(async (socket) => {
+      const socketData = socket.data as Partial<SocketData>;
+      let authorized = false;
+      if (socketData.user && socketData.token) {
+        const userId = socketData.user.id;
+        if (!contexts.has(userId)) contexts.set(userId, this.currentSocketData(socketData as SocketData));
+        try {
+          authorized = await this.isAuthorizedForRoom(
+            socketData as SocketData, room, registration, contexts.get(userId),
+          );
+        } catch (error) {
+          this.logger.error('websocket.emit.policy_failed', { room, clientId: socket.id }, error);
+        }
+      }
+
+      if (authorized) {
+        socket.emit(eventType, eventData);
+      } else {
+        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: socketData.user?.id, room });
+        void socket.leave(room);
+      }
+    }));
   }
 
   /**
