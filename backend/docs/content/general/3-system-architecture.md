@@ -103,7 +103,9 @@ A failed insert answers 500 and leaves nothing changed. That covers:
 
 - invoices: create, update, delete (`InvoiceService`)
 - seller payouts: create, update, delete (`SellerPayoutService`)
-- write-offs: create (`WriteOffService`, including closing the user)
+- payout requests: create, status update (`PayoutRequestService`, which takes a manager argument)
+- write-offs: create (`WriteOffService`, including closing the user; the service opens
+  the transaction itself, after resolving open Stripe deposits)
 - transactions: update, delete (`TransactionService`)
 - transfers: create, delete (`TransferService`)
 - fines: deleting a fine or a fine handout, waiving fines (`DebtorService`)
@@ -133,7 +135,6 @@ after the mutation has committed. A failed insert there is logged at error level
 and the request still succeeds, because a 500 for a change that did happen would
 invite a retry that repeats it. That covers:
 
-- payout requests: create, status update (`PayoutRequestService` is static)
 - fine handouts: `DebtorService.handOutFines` commits its own transaction and
   emails the fined users before the entry can be written
 
@@ -148,6 +149,7 @@ Money is not “best effort”. SudoSOS relies on a few hard guarantees:
 - **Database transactions**: money-changing operations are executed atomically. If part of the operation fails, none of it is committed.
   - A transaction's manager runs one query at a time, so writes through it are sequential, never `Promise.all`.
   - Side effects that others can observe, such as WebSocket events or removing a replaced file, wait for the outermost commit through `afterCommit` (`src/subscriber/after-commit-subscriber.ts`), and are dropped on rollback.
+  - No Stripe call happens while a transaction or row lock is open. Services call Stripe first and then save in a short transaction (`StripeService.createStripePaymentIntent`), or resolve Stripe state before opening one (`UserService.resolveOpenDeposits`). An intent whose records fail to save is cancelled at Stripe.
 - **Historical truth via revisions**: products, containers, and points of sale are revisioned. Past purchases must keep referencing the revisions that were current at the time.
 - **Balance cache**: balances are stored in the `balance` table and updated from transactions and transfers. Treat it as a cache; the event tables are the real history.
 - **Soft deletion**: most entities are not hard-deleted, because financial history must remain auditable.
