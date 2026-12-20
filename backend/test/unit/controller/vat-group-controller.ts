@@ -227,6 +227,24 @@ describe('VatGroupController', () => {
         expect(g.deleted).to.equal(deleted);
       });
     });
+    it('should filter on VAT group hidden', async () => {
+      for (const hidden of [true, false]) {
+        const expected = ctx.vatGroups.filter((g) => g.hidden === hidden).length;
+        expect(expected).to.be.greaterThan(0);
+
+        const res = await request(ctx.app)
+          .get('/vatgroups')
+          .query({ hidden, take: 100 })
+          .set('Authorization', `Bearer ${ctx.token}`);
+
+        expect(res.status).to.equal(200);
+        const vatGroups = res.body.records as VatGroup[];
+        expect(vatGroups.length).to.equal(expected);
+        vatGroups.forEach((g) => {
+          expect(g.hidden).to.equal(hidden);
+        });
+      }
+    });
   });
 
   describe('POST /vatgroups', () => {
