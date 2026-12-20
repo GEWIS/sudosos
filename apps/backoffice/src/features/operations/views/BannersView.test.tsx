@@ -537,6 +537,38 @@ describe('BannersView', () => {
     act(() => cancel.at(-1)?.click());
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it('hides image upload for update-only roles and skips PATCH on create-only image retry', async () => {
+    mocks.can.mockImplementation((action: string) => action === 'get' || action === 'update');
+    render(<BannersView />);
+    act(() => buttonByText('Edit', rowByName('Lunch deal'))?.click());
+    const editDialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(editDialog.querySelector('#banner-image')).toBeNull();
+    act(() => buttonByText('Cancel', editDialog)?.click());
+
+    mocks.can.mockImplementation((action: string) => action === 'get' || action === 'create');
+    render(<BannersView />);
+    act(() => buttonByText('New banner', host)?.click());
+    const createDialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+    setInputValue(createDialog().querySelector<HTMLInputElement>('#banner-name')!, 'Create only');
+    setInputValue(createDialog().querySelector<HTMLInputElement>('#banner-start')!, '2099-01-01T10:00');
+    setInputValue(createDialog().querySelector<HTMLInputElement>('#banner-end')!, '2099-01-02T10:00');
+    act(() => buttonByText('Pick image', createDialog())?.click());
+
+    mocks.createMutateAsync.mockResolvedValueOnce({ ...BANNERS[0], id: 9, name: 'Create only' });
+    mocks.uploadMutateAsync.mockRejectedValueOnce(new Error('Image rejected'));
+    const form = createDialog().querySelector('form') as HTMLFormElement;
+    act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await flushMicrotasks();
+    expect(createDialog().textContent).toContain('Image rejected');
+
+    mocks.uploadMutateAsync.mockResolvedValueOnce(undefined);
+    act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await flushMicrotasks();
+    expect(mocks.updateMutateAsync).not.toHaveBeenCalled();
+    expect(mocks.uploadMutateAsync).toHaveBeenLastCalledWith({ id: 9, file: expect.any(File) });
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
 });
 
 describe('operations routes', () => {
@@ -551,9 +583,16 @@ describe('operations routes', () => {
       item.isAllowed({
         user: { id: 1, type: 'LOCAL_ADMIN' },
         token: 'tok',
-        can: (_action, _relation, resource) => resource === 'Banner',
+        can: (action, _relation, resource) => action === 'get' && resource === 'Banner',
       }),
     ).toBe(true);
+    expect(
+      item.isAllowed({
+        user: { id: 1, type: 'LOCAL_USER' },
+        token: 'tok',
+        can: (_action, _relation, resource) => resource === 'Maintenance',
+      }),
+    ).toBe(false);
     expect(
       item.isAllowed({
         user: { id: 1, type: 'MEMBER' },

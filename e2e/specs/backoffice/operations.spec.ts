@@ -325,7 +325,10 @@ test.describe('backoffice/operations banners', () => {
         await route.fulfill({
           status: 400,
           contentType: 'application/json',
-          body: JSON.stringify('Image aspect ratio must be 8:1 (+/- 20%).'),
+          body: JSON.stringify({
+            code: 'INVALID_UPLOAD',
+            message: 'Image aspect ratio must be 8:1 (+/- 20%).',
+          }),
         });
       });
       await driver.dialog().locator('#banner-image').setInputFiles(validFile);
@@ -347,15 +350,15 @@ test.describe('backoffice/operations banners', () => {
 
       await row.getByRole('button', { name: 'Edit' }).click();
       await driver.dialog().locator('#banner-image').setInputFiles(wrongAspectFile);
-      await expect(driver.dialog().getByText(/aspect ratio must be 8:1/)).toBeVisible();
+      await expect(driver.dialog().getByRole('alert')).toContainText(/aspect ratio must be 8:1/);
       await driver.dialog().locator('#banner-image').setInputFiles(tooSmallFile);
-      await expect(driver.dialog().getByText(/at least 512x64px/)).toBeVisible();
+      await expect(driver.dialog().getByRole('alert')).toContainText(/at least 512x64px/);
       await driver.dialog().locator('#banner-image').setInputFiles({
         name: 'banner.bmp',
         mimeType: 'image/bmp',
         buffer: VALID_IMAGE,
       });
-      await expect(driver.dialog().getByText(/Unsupported image format/)).toBeVisible();
+      await expect(driver.dialog().getByRole('alert')).toContainText(/Unsupported image format/);
       expect((await scenario.inspectBanners({ name: `${prefix}future` })).banners[0]!.image).toBe(firstImage);
 
       const token = await storedToken(page);
@@ -363,13 +366,17 @@ test.describe('backoffice/operations banners', () => {
       form.append('file', imageBlob(WRONG_ASPECT_IMAGE), 'wrong.png');
       const badUpload = await api(`/banners/${target.id}/image`, token, { method: 'POST', body: form });
       expect(badUpload.status).toBe(400);
-      expect(await badUpload.text()).toContain('aspect ratio');
+      expect(await badUpload.json()).toMatchObject({
+        code: 'INVALID_UPLOAD',
+        message: expect.stringContaining('aspect ratio'),
+      });
       expect((await scenario.inspectBanners({ name: `${prefix}future` })).banners[0]!.image).toBe(firstImage);
 
       const missingForm = new FormData();
       missingForm.append('file', imageBlob(VALID_IMAGE), 'valid.png');
       const missing = await api('/banners/9999999/image', token, { method: 'POST', body: missingForm });
       expect(missing.status).toBe(404);
+      expect(await missing.json()).toMatchObject({ code: 'BANNER_NOT_FOUND' });
     } finally {
       await scenario.cleanupBanners(prefix);
     }

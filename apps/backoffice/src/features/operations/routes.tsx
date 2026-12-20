@@ -1,4 +1,3 @@
-import { canOpenOperations } from '@sudosos/api';
 import { createRoute } from '@tanstack/react-router';
 import { Image as ImageIcon } from 'lucide-react';
 import type {
@@ -18,7 +17,7 @@ export const navItems: readonly BackofficeNavItem[] = [
     to: '/operations/banners',
     labelKey: 'operations.banners.nav',
     icon: ImageIcon,
-    isAllowed: ({ can }) => canOpenOperations(can),
+    isAllowed: ({ can }) => can('get', 'all', 'Banner', '*'),
   },
 ];
 

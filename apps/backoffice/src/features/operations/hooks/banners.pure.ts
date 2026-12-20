@@ -5,6 +5,16 @@ export const DEFAULT_BANNER_TAKE = 25;
 
 export type BannerDateStatus = 'scheduled' | 'current' | 'expired' | 'unknown';
 export type BannerField = 'name' | 'duration' | 'active' | 'startDate' | 'endDate';
+export type BannerValidationKey =
+  | 'nameRequired'
+  | 'durationInvalid'
+  | 'startDateRequired'
+  | 'startDateInvalid'
+  | 'endDateRequired'
+  | 'endDateInvalid'
+  | 'endDateBeforeStart'
+  | 'endDateInPast';
+export type BannerValidationErrors = Partial<Record<BannerField, BannerValidationKey>>;
 export type BannerFieldErrors = Partial<Record<BannerField, string>>;
 
 export interface BannerFormValues {
@@ -22,6 +32,24 @@ export interface BannerListSearch {
   take: number;
   skip: number;
 }
+
+export type BannerImageValidationResult =
+  | { valid: true }
+  | {
+      valid: false;
+      code: 'imageUnsupportedFormat';
+      params: { format: string; allowed: string };
+    }
+  | {
+      valid: false;
+      code: 'imageTooSmall';
+      params: { minWidth: number; minHeight: number; width: number; height: number };
+    }
+  | {
+      valid: false;
+      code: 'imageWrongAspect';
+      params: { ratio: string; tolerance: number };
+    };
 
 export const BANNER_IMAGE_REQUIREMENTS = {
   allowedFormats: ['png', 'jpeg', 'webp', 'gif'] as const,
@@ -98,7 +126,9 @@ export function parseBannerForm(
     endDate: string;
   },
   now: Date = new Date(),
-): { success: true; data: BannerFormValues } | { success: false; fieldErrors: BannerFieldErrors } {
+):
+  | { success: true; data: BannerFormValues }
+  | { success: false; fieldErrors: BannerValidationErrors } {
   const duration =
     typeof input.duration === 'number'
       ? input.duration
@@ -108,37 +138,45 @@ export function parseBannerForm(
 
   const schema = z
     .object({
-      name: z.string().trim().min(1, 'Name is required.'),
+      name: z.string().trim().min(1, 'nameRequired'),
       duration: z
-        .number({ error: 'Duration must be a positive whole number of seconds.' })
-        .int('Duration must be a positive whole number of seconds.')
-        .positive('Duration must be a positive whole number of seconds.'),
+        .number({ error: 'durationInvalid' })
+        .int('durationInvalid')
+        .positive('durationInvalid'),
       active: z.boolean(),
-      startDate: z.string().min(1, 'Start date is required.'),
-      endDate: z.string().min(1, 'End date is required.'),
+      startDate: z.string().min(1, 'startDateRequired'),
+      endDate: z.string().min(1, 'endDateRequired'),
     })
     .superRefine((value, ctx) => {
       const start = parseTime(value.startDate);
       const end = parseTime(value.endDate);
       if (value.startDate.length > 0 && !Number.isFinite(start)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['startDate'], message: 'Start date is invalid.' });
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['startDate'],
+          message: 'startDateInvalid',
+        });
       }
       if (value.endDate.length > 0 && !Number.isFinite(end)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endDate'], message: 'End date is invalid.' });
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['endDate'],
+          message: 'endDateInvalid',
+        });
       }
       if (Number.isFinite(start) && Number.isFinite(end)) {
         if (end <= start) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['endDate'],
-            message: 'End date must be after the start date.',
+            message: 'endDateBeforeStart',
           });
         }
         if (end <= now.getTime()) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['endDate'],
-            message: 'End date cannot be in the past.',
+            message: 'endDateInPast',
           });
         }
       }
@@ -165,7 +203,7 @@ export function parseBannerForm(
     };
   }
 
-  const fieldErrors: BannerFieldErrors = {};
+  const fieldErrors: BannerValidationErrors = {};
   for (const issue of result.error.issues) {
     const field = issue.path[0];
     if (
@@ -176,7 +214,7 @@ export function parseBannerForm(
         field === 'endDate') &&
       fieldErrors[field] === undefined
     ) {
-      fieldErrors[field] = issue.message;
+      fieldErrors[field] = issue.message as BannerValidationKey;
     }
   }
   return { success: false, fieldErrors };
@@ -243,14 +281,16 @@ export function validateBannerImageCandidate(candidate: {
   type: string;
   width: number;
   height: number;
-}): { valid: true } | { valid: false; reason: string } {
+}): BannerImageValidationResult {
   const format = MIME_TO_FORMAT[candidate.type] ?? 'unknown';
-  if (
-    !BANNER_IMAGE_REQUIREMENTS.allowedFormats.some((allowed) => allowed === format)
-  ) {
+  if (!BANNER_IMAGE_REQUIREMENTS.allowedFormats.some((allowed) => allowed === format)) {
     return {
       valid: false,
-      reason: `Unsupported image format (${format}). Allowed formats: ${BANNER_IMAGE_REQUIREMENTS.allowedFormats.join(', ')}.`,
+      code: 'imageUnsupportedFormat',
+      params: {
+        format,
+        allowed: BANNER_IMAGE_REQUIREMENTS.allowedFormats.join(', '),
+      },
     };
   }
   if (
@@ -259,7 +299,13 @@ export function validateBannerImageCandidate(candidate: {
   ) {
     return {
       valid: false,
-      reason: `Image resolution must be at least ${BANNER_IMAGE_REQUIREMENTS.minWidth}x${BANNER_IMAGE_REQUIREMENTS.minHeight}px (received ${candidate.width}x${candidate.height}px).`,
+      code: 'imageTooSmall',
+      params: {
+        minWidth: BANNER_IMAGE_REQUIREMENTS.minWidth,
+        minHeight: BANNER_IMAGE_REQUIREMENTS.minHeight,
+        width: candidate.width,
+        height: candidate.height,
+      },
     };
   }
   const ratio = candidate.width / candidate.height;
@@ -269,14 +315,30 @@ export function validateBannerImageCandidate(candidate: {
   if (ratioDiff > BANNER_IMAGE_REQUIREMENTS.aspectRatioTolerance) {
     return {
       valid: false,
-      reason: `Image aspect ratio must be ${BANNER_IMAGE_REQUIREMENTS.aspectRatioLabel} (+/- ${Math.round(BANNER_IMAGE_REQUIREMENTS.aspectRatioTolerance * 100)}%).`,
+      code: 'imageWrongAspect',
+      params: {
+        ratio: BANNER_IMAGE_REQUIREMENTS.aspectRatioLabel,
+        tolerance: Math.round(BANNER_IMAGE_REQUIREMENTS.aspectRatioTolerance * 100),
+      },
     };
   }
   return { valid: true };
 }
 
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown, fallback = 'Request failed.'): string {
   if (typeof error === 'string' && error.length > 0) return error;
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'details' in error &&
+    typeof error.details === 'object' &&
+    error.details !== null &&
+    'message' in error.details &&
+    typeof error.details.message === 'string' &&
+    error.details.message.length > 0
+  ) {
+    return error.details.message;
+  }
   if (
     typeof error === 'object' &&
     error !== null &&
@@ -286,10 +348,13 @@ function errorMessage(error: unknown): string {
   ) {
     return error.message;
   }
-  return 'Request failed.';
+  return fallback;
 }
 
-export function parseBannerRequestError(error: unknown): {
+export function parseBannerRequestError(
+  error: unknown,
+  fallback = 'Request failed.',
+): {
   messages: string[];
   fieldErrors: BannerFieldErrors;
 } {
@@ -298,13 +363,10 @@ export function parseBannerRequestError(error: unknown): {
     raw = error.details;
   }
   const candidates =
-    typeof raw === 'object' &&
-    raw !== null &&
-    'errors' in raw &&
-    Array.isArray(raw.errors)
+    typeof raw === 'object' && raw !== null && 'errors' in raw && Array.isArray(raw.errors)
       ? raw.errors.filter((item): item is string => typeof item === 'string')
-      : [errorMessage(error)];
-  const messages = candidates.length > 0 ? candidates : [errorMessage(error)];
+      : [errorMessage(error, fallback)];
+  const messages = candidates.length > 0 ? candidates : [errorMessage(error, fallback)];
   const fieldErrors: BannerFieldErrors = {};
   for (const message of messages) {
     const match = /^(name|duration|active|startDate|endDate):\s*(.*)$/i.exec(message);
@@ -315,6 +377,6 @@ export function parseBannerRequestError(error: unknown): {
   return { messages, fieldErrors };
 }
 
-export function parseBannerImageError(error: unknown): string {
-  return errorMessage(error);
+export function parseBannerImageError(error: unknown, fallback = 'Request failed.'): string {
+  return errorMessage(error, fallback);
 }

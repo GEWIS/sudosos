@@ -196,6 +196,7 @@ export const ReadOnly: Story = {
     await expect(canvas.queryByRole('button', { name: 'New banner' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Edit' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Delete' })).toBeNull();
+    await expect(canvas.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
   },
 };
 

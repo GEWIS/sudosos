@@ -66,19 +66,19 @@ describe('banner form validation', () => {
     const invalid = parseBannerForm({ ...valid, name: ' ', duration: 1.5 }, NOW);
     expect(invalid.success).toBe(false);
     if (invalid.success) return;
-    expect(invalid.fieldErrors.name).toBe('Name is required.');
-    expect(invalid.fieldErrors.duration).toContain('positive whole number');
+    expect(invalid.fieldErrors.name).toBe('nameRequired');
+    expect(invalid.fieldErrors.duration).toBe('durationInvalid');
 
     const badStart = parseBannerForm({ ...valid, startDate: 'not-a-date' }, NOW);
     expect(badStart.success).toBe(false);
     if (!badStart.success) {
-      expect(badStart.fieldErrors.startDate).toBe('Start date is invalid.');
+      expect(badStart.fieldErrors.startDate).toBe('startDateInvalid');
     }
 
     const badEnd = parseBannerForm({ ...valid, endDate: 'not-a-date' }, NOW);
     expect(badEnd.success).toBe(false);
     if (!badEnd.success) {
-      expect(badEnd.fieldErrors.endDate).toBe('End date is invalid.');
+      expect(badEnd.fieldErrors.endDate).toBe('endDateInvalid');
     }
 
     const stringDuration = parseBannerForm({ ...valid, duration: '12' }, NOW);
@@ -90,7 +90,7 @@ describe('banner form validation', () => {
     const emptyDuration = parseBannerForm({ ...valid, duration: '' }, NOW);
     expect(emptyDuration.success).toBe(false);
     if (!emptyDuration.success) {
-      expect(emptyDuration.fieldErrors.duration).toContain('positive whole number');
+      expect(emptyDuration.fieldErrors.duration).toBe('durationInvalid');
     }
 
     const expired = parseBannerForm(
@@ -99,7 +99,7 @@ describe('banner form validation', () => {
     );
     expect(expired.success).toBe(false);
     if (!expired.success) {
-      expect(expired.fieldErrors.endDate).toBe('End date cannot be in the past.');
+      expect(expired.fieldErrors.endDate).toBe('endDateInPast');
     }
 
     const reversed = parseBannerForm(
@@ -108,7 +108,7 @@ describe('banner form validation', () => {
     );
     expect(reversed.success).toBe(false);
     if (!reversed.success) {
-      expect(reversed.fieldErrors.endDate).toBe('End date must be after the start date.');
+      expect(reversed.fieldErrors.endDate).toBe('endDateBeforeStart');
     }
   });
 
@@ -174,9 +174,18 @@ describe('banner image pre-check', () => {
   });
 
   it('rejects wrong format, format sniffed from type, small size and aspect ratio', () => {
-    expect(validateBannerImageCandidate({ type: 'image/bmp', width: 1024, height: 128 })).toMatchObject({ valid: false });
-    expect(validateBannerImageCandidate({ type: 'image/png', width: 511, height: 64 })).toMatchObject({ valid: false });
-    expect(validateBannerImageCandidate({ type: 'image/png', width: 639, height: 100 }).valid).toBe(false);
+    expect(validateBannerImageCandidate({ type: 'image/bmp', width: 1024, height: 128 })).toMatchObject({
+      valid: false,
+      code: 'imageUnsupportedFormat',
+    });
+    expect(validateBannerImageCandidate({ type: 'image/png', width: 511, height: 64 })).toMatchObject({
+      valid: false,
+      code: 'imageTooSmall',
+    });
+    expect(validateBannerImageCandidate({ type: 'image/png', width: 639, height: 100 })).toMatchObject({
+      valid: false,
+      code: 'imageWrongAspect',
+    });
     expect(validateBannerImageCandidate({ type: 'image/png', width: 960, height: 100 }).valid).toBe(true);
     expect(validateBannerImageCandidate({ type: 'image/png', width: 961, height: 100 }).valid).toBe(false);
   });
@@ -196,10 +205,14 @@ describe('banner error parsing', () => {
     });
   });
 
-  it('keeps plain-string image errors separate and readable', () => {
-    expect(parseBannerImageError({ status: 400, message: 'Image aspect ratio must be 8:1 (+/- 20%).' })).toBe(
-      'Image aspect ratio must be 8:1 (+/- 20%).',
-    );
+  it('keeps structured BannerErrorResponse and plain-string image errors readable', () => {
+    expect(
+      parseBannerImageError({
+        status: 400,
+        message: 'Bad Request',
+        details: { code: 'INVALID_UPLOAD', message: 'Image aspect ratio must be 8:1 (+/- 20%).' },
+      }),
+    ).toBe('Image aspect ratio must be 8:1 (+/- 20%).');
     expect(parseBannerImageError({ status: 404, message: 'Banner not found' })).toBe('Banner not found');
     expect(parseBannerRequestError({ message: 'Boom' })).toEqual({ messages: ['Boom'], fieldErrors: {} });
     expect(parseBannerRequestError({ details: { valid: false, errors: [] } })).toEqual({

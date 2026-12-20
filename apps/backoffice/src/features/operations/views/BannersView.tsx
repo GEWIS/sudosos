@@ -37,9 +37,25 @@ import {
   toBannerRequestBody,
   toBannerSearchParams,
   toLocalDateTimeInput,
+  type BannerField,
   type BannerFieldErrors,
   type BannerListSearch,
+  type BannerValidationErrors,
 } from '../hooks/banners.pure';
+
+function translateFieldErrors(
+  errors: BannerValidationErrors,
+  t: (key: string) => string,
+): BannerFieldErrors {
+  const translated: BannerFieldErrors = {};
+  for (const [field, code] of Object.entries(errors) as [
+    BannerField,
+    BannerValidationErrors[BannerField],
+  ][]) {
+    if (code) translated[field] = t(`operations.banners.validation.${code}`);
+  }
+  return translated;
+}
 
 function BannersAdmin() {
   const { t } = useTranslation();
@@ -52,10 +68,15 @@ function BannersAdmin() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [enlarged, setEnlarged] = useState<BannerResponse | null>(null);
 
+  const canCreate = session.can('create', 'all', 'Banner', '*');
+  const canEdit = session.can('update', 'all', 'Banner', '*');
+  const canDelete = session.can('delete', 'all', 'Banner', '*');
+
   const params: BannerListParams = toBannerListParams(search);
   const bannersQuery = useBanners(params);
   const deleteMutation = useDeleteBanner();
   const records = bannersQuery.data?.records ?? [];
+  const fallbackError = t('operations.banners.errors.requestFailed');
 
   const updateSearch = (patch: Partial<BannerListSearch>) => {
     const next = parseBannerListSearch({
@@ -73,7 +94,7 @@ function BannersAdmin() {
       await deleteMutation.mutateAsync(deleting.id);
       setDeleting(null);
     } catch (error) {
-      setDeleteError(parseBannerImageError(error));
+      setDeleteError(parseBannerImageError(error, fallbackError));
     }
   };
 
@@ -87,11 +108,13 @@ function BannersAdmin() {
     <>
       <BannersContent
         banners={records}
-        canCreate={session.can('create', 'all', 'Banner', '*')}
-        canDelete={session.can('delete', 'all', 'Banner', '*')}
-        canEdit={session.can('update', 'all', 'Banner', '*')}
+        canCreate={canCreate}
+        canDelete={canDelete}
+        canEdit={canEdit}
         deletingId={deleteMutation.isPending ? deleting?.id : undefined}
-        error={bannersQuery.isError ? parseBannerImageError(bannersQuery.error) : null}
+        error={
+          bannersQuery.isError ? parseBannerImageError(bannersQuery.error, fallbackError) : null
+        }
         fetching={bannersQuery.isFetching}
         onDelete={(banner) => {
           setDeleteError(null);
@@ -112,16 +135,20 @@ function BannersAdmin() {
         <BannerFormDialog
           key={dialog.banner?.id ?? 'new'}
           banner={dialog.banner}
+          canEdit={canEdit}
+          canUploadImage={canCreate}
           open
           onClose={() => setDialog(null)}
         />
       ) : null}
 
-      <Dialog open={enlarged !== null} onOpenChange={(next) => { if (!next) setEnlarged(null); }}>
-        <DialogContent
-          className="max-w-5xl"
-          closeLabel={t('operations.banners.actions.close')}
-        >
+      <Dialog
+        open={enlarged !== null}
+        onOpenChange={(next) => {
+          if (!next) setEnlarged(null);
+        }}
+      >
+        <DialogContent className="max-w-5xl" closeLabel={t('operations.banners.actions.close')}>
           <DialogHeader>
             <DialogTitle>{enlarged?.name}</DialogTitle>
             <DialogDescription>{t('operations.banners.actions.imagePreview')}</DialogDescription>
@@ -136,12 +163,19 @@ function BannersAdmin() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={deleting !== null} onOpenChange={(next) => { if (!next && !deleteMutation.isPending) setDeleting(null); }}>
+      <Dialog
+        open={deleting !== null}
+        onOpenChange={(next) => {
+          if (!next && !deleteMutation.isPending) setDeleting(null);
+        }}
+      >
         <DialogContent closeLabel={t('operations.banners.form.cancel')}>
           <DialogHeader>
             <DialogTitle>{t('operations.banners.actions.deleteTitle')}</DialogTitle>
             <DialogDescription>
-              {deleting ? `${deleting.name}: ${t('operations.banners.actions.confirmDelete')}` : ''}
+              {deleting
+                ? `${deleting.name}: ${t('operations.banners.actions.confirmDelete')}`
+                : ''}
             </DialogDescription>
           </DialogHeader>
           {deleteError ? <Alert variant="destructive">{deleteError}</Alert> : null}
@@ -169,10 +203,14 @@ function BannersAdmin() {
 
 function BannerFormDialog({
   banner,
+  canEdit,
+  canUploadImage,
   open,
   onClose,
 }: {
   banner?: BannerResponse;
+  canEdit: boolean;
+  canUploadImage: boolean;
   open: boolean;
   onClose: () => void;
 }) {
@@ -204,6 +242,7 @@ function BannerFormDialog({
   const previewQuery = useBanner(previewBannerId);
   const existingBanner = banner ?? previewQuery.data;
   const existingImage = bannerImageUrl(existingBanner?.image);
+  const fallbackError = t('operations.banners.errors.requestFailed');
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -211,7 +250,7 @@ function BannerFormDialog({
     setImageError(null);
     const parsed = parseBannerForm({ name, duration, active, startDate, endDate });
     if (!parsed.success) {
-      setFieldErrors(parsed.fieldErrors);
+      setFieldErrors(translateFieldErrors(parsed.fieldErrors, t));
       return;
     }
     setFieldErrors({});
@@ -221,7 +260,9 @@ function BannerFormDialog({
     let savedId: number;
     try {
       if (targetId !== undefined) {
-        await updateMutation.mutateAsync({ id: targetId, body });
+        if (banner !== undefined || canEdit) {
+          await updateMutation.mutateAsync({ id: targetId, body });
+        }
         savedId = targetId;
       } else {
         const created = await createMutation.mutateAsync(body);
@@ -230,18 +271,18 @@ function BannerFormDialog({
         setPreviewBannerId(created.id);
       }
     } catch (error) {
-      const parsedError = parseBannerRequestError(error);
+      const parsedError = parseBannerRequestError(error, fallbackError);
       setFieldErrors(parsedError.fieldErrors);
       setServerError(parsedError.messages.join(' '));
       setSaving(false);
       return;
     }
 
-    if (imageFile) {
+    if (canUploadImage && imageFile) {
       try {
         await uploadMutation.mutateAsync({ id: savedId, file: imageFile });
       } catch (error) {
-        setImageError(parseBannerImageError(error));
+        setImageError(parseBannerImageError(error, fallbackError));
         setSaving(false);
         return;
       }
@@ -251,7 +292,12 @@ function BannerFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         closeLabel={t('operations.banners.form.cancel')}
@@ -264,9 +310,17 @@ function BannerFormDialog({
           </DialogTitle>
           <DialogDescription>{t('operations.banners.form.posHelp')}</DialogDescription>
         </DialogHeader>
-        <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+        <form
+          className="flex flex-col gap-4"
+          noValidate
+          onSubmit={(event) => void onSubmit(event)}
+        >
           {serverError ? <Alert variant="destructive">{serverError}</Alert> : null}
-          <FormField error={fieldErrors.name} id="banner-name" label={t('operations.banners.form.name')}>
+          <FormField
+            error={fieldErrors.name}
+            id="banner-name"
+            label={t('operations.banners.form.name')}
+          >
             <Input
               aria-invalid={fieldErrors.name ? true : undefined}
               id="banner-name"
@@ -323,24 +377,28 @@ function BannerFormDialog({
               value={endDate}
             />
           </FormField>
-          <BannerImageField
-            description={t('operations.banners.form.imageHint')}
-            enlargeLabel={t('operations.banners.actions.enlarge', {
-              name: existingBanner?.name || name || t('operations.banners.form.image'),
-            })}
-            error={imageError}
-            existingUrl={existingImage}
-            id="banner-image"
-            label={t('operations.banners.form.image')}
-            onEnlarge={setEnlargedUrl}
-            onFileChange={(file) => {
-              setImageError(null);
-              setImageFile(file);
-            }}
-          />
+          {canUploadImage ? (
+            <BannerImageField
+              description={t('operations.banners.form.imageHint')}
+              enlargeLabel={t('operations.banners.actions.enlarge', {
+                name: existingBanner?.name || name || t('operations.banners.form.image'),
+              })}
+              error={imageError}
+              existingUrl={existingImage}
+              id="banner-image"
+              label={t('operations.banners.form.image')}
+              onEnlarge={setEnlargedUrl}
+              onFileChange={(file) => {
+                setImageError(null);
+                setImageFile(file);
+              }}
+            />
+          ) : null}
           <Dialog
             open={enlargedUrl !== null}
-            onOpenChange={(next) => { if (!next) setEnlargedUrl(null); }}
+            onOpenChange={(next) => {
+              if (!next) setEnlargedUrl(null);
+            }}
           >
             <DialogContent
               className="max-w-5xl"
@@ -348,7 +406,9 @@ function BannerFormDialog({
             >
               <DialogHeader>
                 <DialogTitle>{t('operations.banners.form.image')}</DialogTitle>
-                <DialogDescription>{t('operations.banners.actions.imagePreview')}</DialogDescription>
+                <DialogDescription>
+                  {t('operations.banners.actions.imagePreview')}
+                </DialogDescription>
               </DialogHeader>
               {enlargedUrl ? (
                 <img

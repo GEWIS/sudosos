@@ -45,11 +45,25 @@
       "startDate": "Start date",
       "endDate": "End date",
       "image": "Image",
-      "imageHint": "PNG, JPEG, WebP or GIF; at least 512×64px; aspect ratio 8:1 (±20%).",
+      "imageHint": "PNG, JPEG, WebP or GIF; at least 512x64px; aspect ratio 8:1 (+/- 20%).",
       "posHelp": "A banner appears in the POS only when it is active, within its start/end window, and has an image.",
       "save": "Save",
       "saving": "Saving...",
       "cancel": "Cancel"
+    },
+    "validation": {
+      "nameRequired": "Name is required.",
+      "durationInvalid": "Duration must be a positive whole number of seconds.",
+      "startDateRequired": "Start date is required.",
+      "startDateInvalid": "Start date is invalid.",
+      "endDateRequired": "End date is required.",
+      "endDateInvalid": "End date is invalid.",
+      "endDateBeforeStart": "End date must be after the start date.",
+      "endDateInPast": "End date cannot be in the past.",
+      "imageDecodeFailed": "File is not a valid or supported image.",
+      "imageUnsupportedFormat": "Unsupported image format ({{format}}). Allowed formats: {{allowed}}.",
+      "imageTooSmall": "Image resolution must be at least {{minWidth}}x{{minHeight}}px (received {{width}}x{{height}}px).",
+      "imageWrongAspect": "Image aspect ratio must be {{ratio}} (+/- {{tolerance}}%)."
     },
     "actions": {
       "edit": "Edit",
@@ -63,7 +77,8 @@
       "close": "Close"
     },
     "errors": {
-      "load": "Could not load banners."
+      "load": "Could not load banners.",
+      "requestFailed": "Request failed."
     }
   }
 }

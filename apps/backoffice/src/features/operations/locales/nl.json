@@ -45,11 +45,25 @@
       "startDate": "Startdatum",
       "endDate": "Einddatum",
       "image": "Afbeelding",
-      "imageHint": "PNG, JPEG, WebP of GIF; minimaal 512×64px; beeldverhouding 8:1 (±20%).",
+      "imageHint": "PNG, JPEG, WebP of GIF; minimaal 512x64px; beeldverhouding 8:1 (+/- 20%).",
       "posHelp": "Een banner verschijnt alleen in de POS als deze actief is, binnen het start/eind-venster valt en een afbeelding heeft.",
       "save": "Opslaan",
       "saving": "Opslaan...",
       "cancel": "Annuleren"
+    },
+    "validation": {
+      "nameRequired": "Naam is verplicht.",
+      "durationInvalid": "Duur moet een positief geheel aantal seconden zijn.",
+      "startDateRequired": "Startdatum is verplicht.",
+      "startDateInvalid": "Startdatum is ongeldig.",
+      "endDateRequired": "Einddatum is verplicht.",
+      "endDateInvalid": "Einddatum is ongeldig.",
+      "endDateBeforeStart": "Einddatum moet na de startdatum liggen.",
+      "endDateInPast": "Einddatum mag niet in het verleden liggen.",
+      "imageDecodeFailed": "Bestand is geen geldige of ondersteunde afbeelding.",
+      "imageUnsupportedFormat": "Niet-ondersteund afbeeldingsformaat ({{format}}). Toegestaan: {{allowed}}.",
+      "imageTooSmall": "Afbeelding moet minimaal {{minWidth}}x{{minHeight}}px zijn (ontvangen: {{width}}x{{height}}px).",
+      "imageWrongAspect": "Beeldverhouding moet {{ratio}} zijn (+/- {{tolerance}}%)."
     },
     "actions": {
       "edit": "Bewerken",
@@ -63,7 +77,8 @@
       "close": "Sluiten"
     },
     "errors": {
-      "load": "Banners konden niet worden geladen."
+      "load": "Banners konden niet worden geladen.",
+      "requestFailed": "Verzoek mislukt."
     }
   }
 }

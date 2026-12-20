@@ -53,7 +53,10 @@ export interface BannersContentProps {
   canDelete: boolean;
 }
 
-const statusVariant: Record<BannerDateStatus, 'default' | 'success' | 'warning' | 'destructive' | 'neutral'> = {
+const statusVariant: Record<
+  BannerDateStatus,
+  'default' | 'success' | 'warning' | 'destructive' | 'neutral'
+> = {
   scheduled: 'default',
   current: 'success',
   expired: 'destructive',
@@ -62,9 +65,14 @@ const statusVariant: Record<BannerDateStatus, 'default' | 'success' | 'warning' 
 
 const SKELETON_ROWS = [0, 1, 2] as const;
 
-function formatDate(value: string): string {
+function formatDate(value: string, locale: string): string {
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString() : value;
+  if (!Number.isFinite(date.getTime())) return value;
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Europe/Amsterdam',
+  }).format(date);
 }
 
 export function BannersContent({
@@ -86,9 +94,11 @@ export function BannersContent({
   canEdit,
   canDelete,
 }: BannersContentProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useId();
-  const from = pagination && pagination.count > 0 ? Math.min(pagination.skip + 1, pagination.count) : 0;
+  const showActionsColumn = canEdit || canDelete;
+  const from =
+    pagination && pagination.count > 0 ? Math.min(pagination.skip + 1, pagination.count) : 0;
   const to = pagination ? Math.min(pagination.skip + pagination.take, pagination.count) : 0;
 
   const columns: DataTableProps<BannerResponse, unknown>['columns'] = [
@@ -100,7 +110,7 @@ export function BannersContent({
         if (!banner.image) {
           return (
             <span className="flex h-12 w-24 items-center justify-center rounded bg-muted text-xs text-muted-foreground">
-              —
+              -
             </span>
           );
         }
@@ -155,9 +165,9 @@ export function BannersContent({
       id: 'dates',
       header: t('operations.banners.table.dates'),
       cell: ({ row }) => (
-        <div className="text-xs">
-          <div>{formatDate(row.original.startDate)}</div>
-          <div>{formatDate(row.original.endDate)}</div>
+        <div className="whitespace-nowrap text-xs tabular-nums">
+          <div>{formatDate(row.original.startDate, i18n.language)}</div>
+          <div>{formatDate(row.original.endDate, i18n.language)}</div>
         </div>
       ),
     },
@@ -167,53 +177,78 @@ export function BannersContent({
       cell: ({ row }) => {
         const status = bannerDateStatus(row.original.startDate, row.original.endDate);
         return (
-          <Badge variant={statusVariant[status]}>
-            {t(`operations.banners.badges.${status}`)}
-          </Badge>
+          <Badge variant={statusVariant[status]}>{t(`operations.banners.badges.${status}`)}</Badge>
         );
       },
     },
-    {
-      id: 'actions',
-      header: t('operations.banners.table.actions'),
-      cell: ({ row }) => {
-        const banner = row.original;
-        if (!canEdit && !canDelete) return null;
-        return (
-          <div className="flex gap-2">
-            {canEdit ? (
-              <Button size="sm" variant="outline" onClick={() => onEdit(banner)}>
-                {t('operations.banners.actions.edit')}
-              </Button>
-            ) : null}
-            {canDelete ? (
-              <Button
-                disabled={deletingId === banner.id}
-                size="sm"
-                variant="destructive"
-                onClick={() => onDelete(banner)}
-              >
-                {t('operations.banners.actions.delete')}
-              </Button>
-            ) : null}
-          </div>
-        );
-      },
-    },
+    ...(showActionsColumn
+      ? [
+          {
+            id: 'actions',
+            header: t('operations.banners.table.actions'),
+            cell: ({ row }: { row: { original: BannerResponse } }) => {
+              const banner = row.original;
+              return (
+                <div className="flex gap-2">
+                  {canEdit ? (
+                    <Button size="sm" variant="outline" onClick={() => onEdit(banner)}>
+                      {t('operations.banners.actions.edit')}
+                    </Button>
+                  ) : null}
+                  {canDelete ? (
+                    <Button
+                      disabled={deletingId === banner.id}
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => onDelete(banner)}
+                    >
+                      {t('operations.banners.actions.delete')}
+                    </Button>
+                  ) : null}
+                </div>
+              );
+            },
+          },
+        ]
+      : []),
   ];
 
   const skeletonColumns = [
     { key: 'image', label: t('operations.banners.table.image'), width: 'w-24', cellHeight: 'h-12' },
     { key: 'name', label: t('operations.banners.table.name'), width: 'w-40', cellHeight: 'h-5' },
-    { key: 'duration', label: t('operations.banners.table.duration'), width: 'w-10', cellHeight: 'h-5' },
-    { key: 'active', label: t('operations.banners.table.active'), width: 'w-16', cellHeight: 'h-5' },
+    {
+      key: 'duration',
+      label: t('operations.banners.table.duration'),
+      width: 'w-10',
+      cellHeight: 'h-5',
+    },
+    {
+      key: 'active',
+      label: t('operations.banners.table.active'),
+      width: 'w-16',
+      cellHeight: 'h-5',
+    },
     { key: 'dates', label: t('operations.banners.table.dates'), width: 'w-40', cellHeight: 'h-8' },
-    { key: 'dateStatus', label: t('operations.banners.table.dateStatus'), width: 'w-20', cellHeight: 'h-5' },
-    { key: 'actions', label: t('operations.banners.table.actions'), width: 'w-32', cellHeight: 'h-8' },
+    {
+      key: 'dateStatus',
+      label: t('operations.banners.table.dateStatus'),
+      width: 'w-20',
+      cellHeight: 'h-5',
+    },
+    ...(showActionsColumn
+      ? [
+          {
+            key: 'actions',
+            label: t('operations.banners.table.actions'),
+            width: 'w-32',
+            cellHeight: 'h-8',
+          },
+        ]
+      : []),
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         actions={
           canCreate ? (
@@ -226,7 +261,7 @@ export function BannersContent({
       />
 
       <Card data-testid="banners-filters-card">
-        <CardContent className="pt-6">
+        <CardContent className="p-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${id}-active`} id={`${id}-active-label`}>
@@ -279,7 +314,9 @@ export function BannersContent({
                 {t('operations.banners.filters.order')}
               </Label>
               <Select
-                onValueChange={(value) => onSearchChange({ order: value === 'ASC' ? 'ASC' : 'DESC' })}
+                onValueChange={(value) =>
+                  onSearchChange({ order: value === 'ASC' ? 'ASC' : 'DESC' })
+                }
                 value={search.order}
               >
                 <SelectTrigger aria-labelledby={`${id}-order-label`} id={`${id}-order`}>
@@ -295,72 +332,81 @@ export function BannersContent({
         </CardContent>
       </Card>
 
-      <p aria-live="polite" className="h-4 text-xs text-muted-foreground">
-        {fetching && state === 'loaded' ? t('operations.banners.refreshing') : null}
-      </p>
-
       <Card className="overflow-hidden" data-testid="banners-table-card">
-        <CardContent className="flex min-h-[40rem] flex-col justify-between p-0">
-          {state === 'loading' ? (
-            <div className="w-full overflow-x-auto" data-testid="banners-loading-table">
-              <table aria-busy="true" className="w-full caption-bottom text-sm">
-                <thead className="border-b border-border bg-muted/50">
-                  <tr>
-                    {skeletonColumns.map((column) => (
-                      <th
-                        key={column.key}
-                        className="h-10 px-4 text-left align-middle font-medium text-muted-foreground"
-                      >
-                        {column.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border bg-card">
-                  {SKELETON_ROWS.map((rowIndex) => (
-                    <tr key={rowIndex}>
+        <CardContent className="flex flex-col justify-between p-0">
+          <div className="min-h-0 overflow-auto lg:h-[calc(100vh-22rem)] lg:min-h-[20rem]">
+            {state === 'loading' ? (
+              <div className="w-full" data-testid="banners-loading-table">
+                <table aria-busy="true" className="w-full caption-bottom text-sm">
+                  <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
+                    <tr>
                       {skeletonColumns.map((column) => (
-                        <td key={column.key} className="p-4 align-middle">
-                          <Skeleton className={`${column.cellHeight} ${column.width}`} />
-                        </td>
+                        <th
+                          key={column.key}
+                          className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground"
+                        >
+                          {column.label}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : state === 'error' ? (
-            <div
-              className="flex flex-1 flex-col items-start justify-center gap-4 p-6"
-              data-testid="banners-error-state"
-            >
-              <Alert className="w-full" title={t('operations.banners.errors.load')} variant="destructive">
-                {error || null}
-              </Alert>
-              <Button onClick={onRetry} type="button" variant="outline">
-                {t('operations.banners.retry')}
-              </Button>
-            </div>
-          ) : (
-            <DataTable
-              className="rounded-none border-0"
-              columns={columns}
-              data={banners}
-              emptyMessage={t('operations.banners.table.empty')}
-            />
-          )}
+                  </thead>
+                  <tbody className="divide-y divide-border bg-card">
+                    {SKELETON_ROWS.map((rowIndex) => (
+                      <tr key={rowIndex}>
+                        {skeletonColumns.map((column) => (
+                          <td key={column.key} className="px-4 py-2.5 align-middle">
+                            <Skeleton className={`${column.cellHeight} ${column.width}`} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : state === 'error' ? (
+              <div
+                className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6"
+                data-testid="banners-error-state"
+              >
+                <Alert
+                  className="w-full"
+                  title={t('operations.banners.errors.load')}
+                  variant="destructive"
+                >
+                  {error || null}
+                </Alert>
+                <Button onClick={onRetry} type="button" variant="outline">
+                  {t('operations.banners.retry')}
+                </Button>
+              </div>
+            ) : (
+              <DataTable
+                className="overflow-visible rounded-none border-0"
+                columns={columns}
+                data={banners}
+                dense
+                emptyMessage={t('operations.banners.table.empty')}
+                stickyHeader
+              />
+            )}
+          </div>
 
           <div
-            className="flex items-center justify-end gap-3 border-t border-border px-6 py-4 text-sm"
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3 text-sm"
             data-testid="banners-pagination"
           >
-            {state === 'loading' ? (
-              <Skeleton className="h-5 w-40" />
-            ) : (
-              <span className="tabular-nums text-muted-foreground">
-                {pagination ? `${from}–${to} / ${pagination.count}` : ''}
+            <div className="flex items-center gap-3">
+              {state === 'loading' ? (
+                <Skeleton className="h-5 w-40" />
+              ) : (
+                <span className="tabular-nums text-muted-foreground">
+                  {pagination ? `${from}-${to} / ${pagination.count}` : ''}
+                </span>
+              )}
+              <span aria-live="polite" className="text-xs text-muted-foreground">
+                {fetching && state === 'loaded' ? t('operations.banners.refreshing') : null}
               </span>
-            )}
+            </div>
             <div className="flex items-center gap-2">
               <Button
                 disabled={state !== 'loaded' || search.skip === 0}

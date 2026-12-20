@@ -1,6 +1,10 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, FormField, Input } from '@sudosos/ui';
-import { validateBannerImageCandidate } from '../hooks/banners.pure';
+import {
+  validateBannerImageCandidate,
+  type BannerImageValidationResult,
+} from '../hooks/banners.pure';
 
 export interface BannerImageFieldProps {
   id: string;
@@ -13,7 +17,11 @@ export interface BannerImageFieldProps {
   onFileChange: (file: File | null) => void;
 }
 
-async function validateImageFile(file: File) {
+type DecodedImageValidation =
+  | BannerImageValidationResult
+  | { valid: false; code: 'imageDecodeFailed' };
+
+async function validateImageFile(file: File): Promise<DecodedImageValidation> {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
@@ -25,7 +33,7 @@ async function validateImageFile(file: File) {
       height: image.naturalHeight,
     });
   } catch {
-    return { valid: false as const, reason: 'File is not a valid or supported image.' };
+    return { valid: false, code: 'imageDecodeFailed' };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -50,6 +58,7 @@ export function BannerImageField({
   onEnlarge,
   onFileChange,
 }: BannerImageFieldProps) {
+  const { t } = useTranslation();
   const [localError, setLocalError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
@@ -60,7 +69,11 @@ export function BannerImageField({
     if (!file) return;
     const validation = await validateImageFile(file);
     if (!validation.valid) {
-      setLocalError(validation.reason);
+      setLocalError(
+        validation.code === 'imageDecodeFailed'
+          ? t('operations.banners.validation.imageDecodeFailed')
+          : t(`operations.banners.validation.${validation.code}`, validation.params),
+      );
       return;
     }
     setPreview(await readPreview(file));

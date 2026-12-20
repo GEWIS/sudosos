@@ -24,7 +24,7 @@ function FieldHarness({ onFileChange = fn() }: Partial<Pick<BannerImageFieldProp
   return (
     <div className="flex flex-col gap-2">
       <BannerImageField
-        description="PNG, JPEG, WebP or GIF; at least 512×64px; aspect ratio 8:1 (±20%)."
+        description="PNG, JPEG, WebP or GIF; at least 512x64px; aspect ratio 8:1 (+/- 20%)."
         id="story-banner-image"
         label="Image"
         onFileChange={(next) => {
@@ -57,7 +57,7 @@ type Story = StoryObj<typeof BannerImageField>;
 
 export const A11y: Story = {
   args: {
-    description: 'PNG, JPEG, WebP or GIF; at least 512×64px; aspect ratio 8:1 (±20%).',
+    description: 'PNG, JPEG, WebP or GIF; at least 512x64px; aspect ratio 8:1 (+/- 20%).',
     id: 'story-banner-image',
     label: 'Image',
     onFileChange: fn(),
@@ -96,7 +96,7 @@ export const RejectsInvalidImage: Story = {
 export const EnlargeExistingImage: Story = {
   render: () => (
     <BannerImageField
-      description="PNG, JPEG, WebP or GIF; at least 512×64px; aspect ratio 8:1 (±20%)."
+      description="PNG, JPEG, WebP or GIF; at least 512x64px; aspect ratio 8:1 (+/- 20%)."
       enlargeLabel="Enlarge current banner"
       existingUrl="/static/banners/current.png"
       id="story-banner-image"
