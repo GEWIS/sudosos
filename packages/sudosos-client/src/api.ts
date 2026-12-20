@@ -5268,7 +5268,7 @@ export const QRStatusResponseStatusEnum = {
 export type QRStatusResponseStatusEnum = typeof QRStatusResponseStatusEnum[keyof typeof QRStatusResponseStatusEnum];
 
 /**
- * 
+ * `VALIDATION_ERROR` comes from the request body validation and is a `ValidationResponse`, which also carries `valid` and `errors`.
  * @export
  * @interface RbacErrorResponse
  */
@@ -5288,6 +5288,7 @@ export interface RbacErrorResponse {
 }
 
 export const RbacErrorResponseCodeEnum = {
+    ValidationError: 'VALIDATION_ERROR',
     RoleNotFound: 'ROLE_NOT_FOUND',
     PermissionNotFound: 'PERMISSION_NOT_FOUND',
     SystemDefaultRole: 'SYSTEM_DEFAULT_ROLE',
@@ -7777,7 +7778,7 @@ export interface UserDataExportResponse {
     'notifications': Array<ExportedNotificationLogResponse>;
 }
 /**
- * 
+ * `VALIDATION_ERROR` comes from request body validation and is a `ValidationResponse`, which also carries `valid` and `errors`.
  * @export
  * @interface UserErrorResponse
  */
@@ -7797,6 +7798,7 @@ export interface UserErrorResponse {
 }
 
 export const UserErrorResponseCodeEnum = {
+    ValidationError: 'VALIDATION_ERROR',
     InvalidFilter: 'INVALID_FILTER',
     UnknownUserType: 'UNKNOWN_USER_TYPE',
     UserNotFound: 'USER_NOT_FOUND',
@@ -8271,11 +8273,23 @@ export interface UserWithIndex {
     'index': number;
 }
 /**
- * 
+ * A request body that failed validation. Carries the same `code` and `message` as an `ErrorResponse`, so clients can match every 400 on `code`.
  * @export
  * @interface ValidationResponse
  */
 export interface ValidationResponse {
+    /**
+     * Machine-readable error code
+     * @type {string}
+     * @memberof ValidationResponse
+     */
+    'code': ValidationResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ValidationResponse
+     */
+    'message': string;
     /**
      * Whether the request passed validation.
      * @type {boolean}
@@ -8289,6 +8303,13 @@ export interface ValidationResponse {
      */
     'errors': Array<string>;
 }
+
+export const ValidationResponseCodeEnum = {
+    ValidationError: 'VALIDATION_ERROR'
+} as const;
+
+export type ValidationResponseCodeEnum = typeof ValidationResponseCodeEnum[keyof typeof ValidationResponseCodeEnum];
+
 /**
  * API Response for a complete VAT declaration — one result table for a given year and period, containing one {@link VatDeclarationRow} per VAT group.
  * @export
