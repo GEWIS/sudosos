@@ -28,7 +28,7 @@ import QRAuthenticator, { QRAuthenticatorStatus } from '../entity/authenticator/
 import User from '../entity/user/user';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
-import log4js from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 
 export default class QRService extends WithManager {
   /**
@@ -47,8 +47,7 @@ export default class QRService extends WithManager {
       // Soft-deleted points of sale are not joined.
       return qr?.pointOfSale ? qr : null;
     } catch (error) {
-      const logger = log4js.getLogger('QRService');
-      logger.error('qr_authenticator.get.failed', error);
+      getConfiguredLogger('QRService').error('qr_authenticator.get.failed', error);
       return null;
     }
   }

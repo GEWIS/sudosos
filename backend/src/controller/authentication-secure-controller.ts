@@ -67,7 +67,7 @@ import {
  * @promote
  */
 export default class AuthenticationSecureController extends BaseController {
-  private logger: Logger = log4js.getLogger('AuthenticationController');
+  private logger: Logger = log4js.getLogger('AuthenticationSecureController');
 
   /**
    * Reference to the token handler of the application.

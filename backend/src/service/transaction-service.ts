@@ -44,7 +44,7 @@ import {
 } from '../helpers/revision-to-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import WebSocketService from './websocket-service';
-import log4js from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 import {
   SubTransactionRequest,
   SubTransactionRowRequest,
@@ -1227,7 +1227,7 @@ export default class TransactionService extends WithManager {
       await afterCommit(this.manager, () => {
         // Fire-and-forget: a failed emission must not fail transaction creation.
         void WebSocketService.emitTransactionCreated(transactionResponse).catch((error) => {
-          log4js.getLogger('TransactionService').error('Failed to emit transaction created event:', error);
+          getConfiguredLogger('TransactionService').error('transaction.emit_created.failed', error);
         });
       });
     }

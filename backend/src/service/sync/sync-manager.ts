@@ -39,10 +39,11 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
 
   protected readonly services: S[];
 
-  protected logger: Logger = log4js.getLogger('SyncManager');
+  protected logger: Logger;
 
   constructor(services: S[]) {
     super();
+    this.logger = log4js.getLogger(this.constructor.name);
     this.configureLogger(this.logger);
     this.services = services;
   }

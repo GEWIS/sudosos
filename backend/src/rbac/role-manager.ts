@@ -27,7 +27,8 @@
 import User, { UserType } from '../entity/user/user';
 import AssignedRole from '../entity/rbac/assigned-role';
 import Role from '../entity/rbac/role';
-import log4js, { Logger } from 'log4js';
+import { Logger } from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 import Permission from '../entity/rbac/permission';
 import { EntityManager, In } from 'typeorm';
 import OrganMembership from '../entity/organ/organ-membership';
@@ -44,7 +45,7 @@ export default class RoleManager {
   private logger: Logger;
 
   constructor() {
-    this.logger = log4js.getLogger('RoleManager');
+    this.logger = getConfiguredLogger('RoleManager');
   }
 
   public async initialize() {

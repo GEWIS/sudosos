@@ -38,10 +38,8 @@ import Pdf from '../entity/file/pdf-file';
 import { AppDataSource } from '../database/database';
 import { EntityManager } from 'typeorm';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
-import log4js from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 import Config from '../config';
-
-const logger = log4js.getLogger('FileService');
 
 /**
  *  Possible storage methods that can be used
@@ -244,10 +242,9 @@ export default class FileService {
       try {
         await this.fileStorage.deleteFile(nextImage);
       } catch (cleanupError) {
-        logger.warn('Failed to clean up uploaded entity image after database error', {
+        getConfiguredLogger('FileService').warn('file.upload_entity_image.cleanup_failed', {
           location: nextImage.location,
-          cleanupError,
-        });
+        }, cleanupError);
       }
       throw error;
     }
@@ -260,10 +257,9 @@ export default class FileService {
         try {
           await this.removeFile(old);
         } catch (cleanupError) {
-          logger.warn('Failed to remove replaced entity image from storage', {
+          getConfiguredLogger('FileService').warn('file.upload_entity_image.remove_old_failed', {
             location: old.location,
-            cleanupError,
-          });
+          }, cleanupError);
         }
       });
     }
@@ -286,10 +282,9 @@ export default class FileService {
       try {
         await this.removeFile(entityFile);
       } catch (cleanupError) {
-        logger.warn('Failed to remove entity file from storage after database deletion', {
+        getConfiguredLogger('FileService').warn('file.delete_entity_file.remove_failed', {
           location: entityFile.location,
-          cleanupError,
-        });
+        }, cleanupError);
       }
     });
   }

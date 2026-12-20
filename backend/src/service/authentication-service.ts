@@ -25,7 +25,6 @@
 import bcrypt from 'bcrypt';
 // @ts-ignore
 import { filter } from 'ldap-escape';
-import log4js, { Logger } from 'log4js';
 import { EntityManager, FindOptionsRelations, FindOptionsWhere, In, LessThanOrEqual, MoreThan } from 'typeorm';
 import { randomBytes } from 'crypto';
 import OrganSettingsStore, { OrganBranding } from '../organ-settings/organ-settings-store';
@@ -50,7 +49,7 @@ import WithManager, { runInTransaction } from '../database/with-manager';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
 import Config from '../config';
-import { applyConfiguredLogLevel } from '../helpers/logging';
+import { getConfiguredLogger } from '../helpers/logging';
 import TermsOfServiceService from './terms-of-service-service';
 import { DeletedUserError } from '../errors';
 
@@ -200,8 +199,7 @@ export default class AuthenticationService extends WithManager {
       }
     } catch (error) {
       // Log error but don't throw
-      const logger = log4js.getLogger('AuthenticationService');
-      logger.warn('authentication.migrate_pin.failed', error);
+      getConfiguredLogger('AuthenticationService').warn('authentication.migrate_pin.failed', error);
     }
   }
 
@@ -398,8 +396,7 @@ export default class AuthenticationService extends WithManager {
    */
   public async LDAPAuthentication(uid: string, password: string,
     onNewUser: (ADUser: LDAPUser) => Promise<User>): Promise<User | undefined> {
-    const logger: Logger = log4js.getLogger('LDAP');
-    applyConfiguredLogLevel(logger);
+    const logger = getConfiguredLogger('AuthenticationService');
 
     const ldapSettings = getLDAPSettings();
     const client = await getLDAPConnection();
@@ -708,8 +705,7 @@ export default class AuthenticationService extends WithManager {
     // Save in background without awaiting
     this.manager.save(User, user).catch((error) => {
       // Log error but don't block
-      const logger: Logger = log4js.getLogger('AuthenticationService');
-      logger.error('authentication.save_last_seen.failed', error);
+      getConfiguredLogger('AuthenticationService').error('authentication.save_last_seen.failed', error);
     });
 
     const [froles, organs] = await Promise.all([

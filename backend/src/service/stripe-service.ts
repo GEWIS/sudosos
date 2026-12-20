@@ -128,6 +128,7 @@ export default class StripeService extends WithManager {
     super(manager);
     this.stripe = stripe ?? StripeFactory.create();
     this.logger = log4js.getLogger('StripeService');
+    this.configureLogger(this.logger);
   }
 
   /**

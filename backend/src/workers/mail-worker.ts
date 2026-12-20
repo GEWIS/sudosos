@@ -20,6 +20,7 @@
 import createSMTPTransporter from '../mailer/transporter';
 import type { Mail, SendMailOptions } from 'nodemailer';
 import log4js from 'log4js';
+import { applyConfiguredLogLevel } from '../helpers/logging';
 import { ConnectionOptions, Job, Worker } from 'bullmq';
 import Redis from 'ioredis';
 
@@ -82,6 +83,7 @@ export const handleJobFailed = (
 };
 
 export const startMailWorker = (redisConnection: Redis) => {
+  applyConfiguredLogLevel(logger);
   const worker = new Worker<SendMailOptions>(
     'mail-queue',
     (job) => processMailJob(job),
