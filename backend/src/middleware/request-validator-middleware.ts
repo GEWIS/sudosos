@@ -24,7 +24,7 @@
  * @module internal/middleware
  */
 
-import { RequestHandler, Response } from 'express';
+import { NextFunction, RequestHandler, Response } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { RequestWithToken } from './token-middleware';
 import { BodyValidator } from '../controller/policy';
@@ -64,17 +64,26 @@ export default class RequestValidatorMiddleware {
 
   /**
    * Middleware handler for validating request models.
+   * Synchronous on purpose: Express 4 does not catch rejected promises, so any
+   * unexpected error is passed to `next` instead.
    * @param req - the express request to handle.
    * @param res - the express response object.
    * @param next - the express next function to continue processing of the request.
    */
-  public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
-    const result = this.specification.validateModel(
-      this.validator.modelName,
-      req.body,
-      this.validator.allowBlankTarget,
-      !this.validator.allowExtraProperties,
-    );
+  public handle(req: RequestWithToken, res: Response, next: NextFunction): void {
+    let result: ReturnType<SwaggerSpecification['validateModel']>;
+    try {
+      result = this.specification.validateModel(
+        this.validator.modelName,
+        req.body,
+        this.validator.allowBlankTarget,
+        !this.validator.allowExtraProperties,
+      );
+    } catch (error) {
+      next(error);
+      return;
+    }
+
     if (result.valid) {
       next();
       return;

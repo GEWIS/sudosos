@@ -24,7 +24,7 @@
  * @module internal/middleware
  */
 
-import { RequestHandler, Response } from 'express';
+import { NextFunction, RequestHandler, Response } from 'express';
 import { RequestWithToken } from './token-middleware';
 import { TermsOfServiceStatus } from '../entity/user/user';
 import ServerSettingsStore from '../server-settings/server-settings-store';
@@ -78,11 +78,27 @@ export default class RestrictionMiddleware {
 
   /**
    * Middleware handler for enforcing restrictions on tokens.
+   * Express 4 does not catch rejected promises from async middleware, so any
+   * unexpected error is passed to `next` instead of leaving the request hanging.
    * @param req - the express request to handle.
    * @param res - the express response object.
    * @param next - the express next function to continue processing of the request.
    */
-  public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
+  public async handle(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.enforce(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Enforces the maintenance mode and token restrictions of this endpoint.
+   * @param req - the express request to handle.
+   * @param res - the express response object.
+   * @param next - the express next function to continue processing of the request.
+   */
+  private async enforce(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
     const { lesser, own, acceptedTOS, availableDuringMaintenance } = this.restrictionsImpl();
 
     try {

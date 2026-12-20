@@ -471,6 +471,13 @@ export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVI
 export type AuditErrorResponse = ErrorResponse<'INVALID_FILTER'>;
 
 /**
+ * Sent by the global error middleware when the request body cannot be read
+ * (too large, unsupported encoding, aborted, ...). Not documented as a Swagger
+ * schema, since it is not specific to any route.
+ */
+export type RequestBodyErrorResponse = ErrorResponse<'PAYLOAD_TOO_LARGE' | 'INVALID_REQUEST_BODY'>;
+
+/**
  * Send a structured `{ code, message }` JSON error response.
  * Pass a narrower `ErrorResponse` subtype as `T` to type-check `code` against that response's enum.
  */
