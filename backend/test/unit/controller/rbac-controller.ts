@@ -1057,4 +1057,17 @@ describe('RbacController', async (): Promise<void> => {
       }
     });
   });
+
+  describe('validation error response', () => {
+    it('should answer a body validation error with code VALIDATION_ERROR', async () => {
+      const res = await request(ctx.app)
+        .post('/rbac/roles')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({});
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('VALIDATION_ERROR');
+      expect(res.body.valid).to.be.false;
+      expect(res.body.errors).to.be.an('array').that.is.not.empty;
+    });
+  });
 });

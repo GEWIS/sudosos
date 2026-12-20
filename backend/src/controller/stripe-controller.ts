@@ -33,6 +33,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import StripeService from '../service/stripe-service';
 import { StripeRequest } from './request/stripe-request';
 import { StripeDepositLimitResponse, StripePaymentIntentResponse } from './response/stripe-response';
+import { sendValidationError } from './response/validation-response';
 import {
   IdempotencyKeyErrorResponse,
   InternalServerErrorResponse,
@@ -140,13 +141,13 @@ export default class StripeController extends BaseController {
     const request: StripeRequest = req.body;
     if (!Number.isSafeInteger(request.amount?.amount) || request.amount.currency !== Dinero.defaultCurrency
       || request.amount.precision !== Dinero.defaultPrecision) {
-      res.status(400).json({ valid: false, errors: ['Invalid amount, currency or precision.'] });
+      sendValidationError(res, ['Invalid amount, currency or precision.']);
       return;
     }
 
     const idempotencyKey = req.get('Idempotency-Key');
     if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
-      res.status(400).json({ valid: false, errors: ['Invalid Idempotency-Key header.'] });
+      sendValidationError(res, ['Invalid Idempotency-Key header.']);
       return;
     }
 

@@ -27,6 +27,7 @@
 import { RequestHandler, Response } from 'express';
 import { RequestWithToken } from './token-middleware';
 import { BodyValidator } from '../controller/policy';
+import { sendValidationError } from '../controller/response/validation-response';
 import AsyncValidatorRegistry from './async-validator-registry';
 import { isFail, validateSpecification } from '../helpers/specification-validation';
 
@@ -94,7 +95,7 @@ export default class AsyncValidatorMiddleware {
       const target = entry.buildTarget ? entry.buildTarget(req) : req.body;
       const result = await validateSpecification(target, spec);
       if (isFail(result)) {
-        res.status(400).json({ valid: false, errors: [String(result.fail.value)] });
+        sendValidationError(res, [String(result.fail.value)]);
         return;
       }
 
