@@ -204,7 +204,7 @@ export default class PayoutRequestController extends BaseController {
    */
   public async createPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as PayoutRequestRequest;
-    this.logger.trace('payout_request.create', { request: body });
+    this.logger.trace('payout_request.create', { forId: body.forId });
 
     if (!body.amount || !Number.isInteger(body.amount.amount) || body.amount.amount <= 0) {
       sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_AMOUNT', 'Amount must be a positive number of cents.');

@@ -103,7 +103,7 @@ export default class RootController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllBanners(req: Request, res: Response): Promise<void> {
-    this.logger.trace('banner.list_public', { ip: req.ip });
+    this.logger.trace('banner.list_public');
 
     let take;
     let skip;
@@ -141,7 +141,7 @@ export default class RootController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async ping(req: Request, res: Response): Promise<void> {
-    this.logger.trace('root.ping', { ip: req.ip });
+    this.logger.trace('root.ping');
 
     try {
       const maintenanceMode = ServerSettingsStore.getInstance().getSetting('maintenanceMode') as boolean;

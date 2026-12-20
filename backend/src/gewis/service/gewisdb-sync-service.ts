@@ -93,18 +93,18 @@ export default class GewisDBSyncService extends UserSyncService {
     const expired = new Date() > expirationDate;
 
     if (expired) {
-      this.logger.log('gewisdb_sync.member_expired', { memberId: memberUser.memberId });
+      this.logger.info('gewisdb_sync.member_expired', { userId: memberUser.userId });
       return false;
     }
 
     if (dbMember.deleted) {
-      this.logger.log('gewisdb_sync.member_deleted', { memberId: memberUser.memberId });
+      this.logger.info('gewisdb_sync.member_deleted', { userId: memberUser.userId });
       return false;
     }
 
     const update = webResponseToUpdate(dbMember);
     if (GewisDBSyncService.isUpdateNeeded(memberUser, update)) {
-      this.logger.log('gewisdb_sync.update_user', { memberId: memberUser.memberId, id: memberUser.userId });
+      this.logger.info('gewisdb_sync.update_user', { userId: memberUser.userId });
       const user = memberUser.user;
       user.firstName = update.firstName;
       user.lastName = update.lastName;

@@ -177,7 +177,7 @@ export default class AuthenticationController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async getJWTPublicKey(req: Request, res: Response): Promise<void> {
-    this.logger.trace('authentication.get_jwt_public_key', { ip: req.ip });
+    this.logger.trace('authentication.get_jwt_public_key');
 
     try {
       const publicKey = this.tokenHandler.getOptions().publicKey;
@@ -240,7 +240,7 @@ export default class AuthenticationController extends BaseController {
    * @return {AuthProvidersResponse} 200 - Enabled authentication providers
    */
   public async getProviders(req: Request, res: Response): Promise<void> {
-    this.logger.trace('authentication.providers', { ip: req.ip });
+    this.logger.trace('authentication.providers');
     const response: AuthProvidersResponse = {
       ldap: Config.get().ldap.enabled,
     };

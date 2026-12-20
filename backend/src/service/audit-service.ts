@@ -185,7 +185,7 @@ export default class AuditService extends WithManager {
     this.logger.audit(event.action, {
       entityType: event.entityType,
       entityId: event.entityId,
-      actorName: entry.actorName,
+      actorId: actor.id,
       auditLogEntryId: entry.id,
     });
 
