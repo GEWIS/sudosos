@@ -34,6 +34,10 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import BannerSeeder from '../../seed/banner-seeder';
 import TermsOfServiceService, { TermsOfService } from '../../../src/service/terms-of-service-service';
 import { TermsOfServiceResponse } from '../../../src/controller/response/terms-of-service-response';
+import express from 'express';
+import Redis from 'ioredis';
+import { AppDataSource } from '../../../src/database/database';
+import HealthService, { READINESS_CHECK_TIMEOUT_MS } from '../../../src/service/health-service';
 
 const { expect, request } = chai;
 
@@ -148,19 +152,21 @@ describe('RootController', async (): Promise<void> => {
       // Cleanup
       await ServerSettingsStore.getInstance().setSetting('maintenanceMode', false);
     });
-    it('should return an HTTP 500 if database error', async () => {
-      const stub = sinon.stub(ServerSettingsStore.prototype, 'getSettingFromDatabase')
+    it('should return an HTTP 200 without querying the database', async () => {
+      const instanceStub = sinon.stub(ServerSettingsStore.prototype, 'getSettingFromDatabase')
+        .throws(new Error('Mock database error'));
+      const staticStub = sinon.stub(ServerSettingsStore, 'getSettingFromDatabase')
         .throws(new Error('Mock database error'));
 
       const res = await request(ctx.app)
         .get('/ping');
 
-      expect(res.status).to.equal(500);
-      expect(res.body).to.deep.equal({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'Internal server error.',
-      });
-      stub.restore();
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ maintenanceMode: false });
+      expect(instanceStub).to.not.be.called;
+      expect(staticStub).to.not.be.called;
+      instanceStub.restore();
+      staticStub.restore();
     });
     it('should return an HTTP 500 if something is wrong', async function () {
       // This is how to stub live routes...
@@ -183,6 +189,64 @@ describe('RootController', async (): Promise<void> => {
       expect(res.body).to.equal('Internal server error.');
       // @ts-ignore
       stub.restore();
+    });
+  });
+
+  describe('GET /ready', () => {
+    afterEach(() => {
+      sinon.restore();
+    });
+
+    const appWithRedis = (redis?: Redis) => {
+      const app = express();
+      app.use('', new RootController({ specification: ctx.specification, roleManager: ctx.roleManager }, redis).getRouter());
+      return app;
+    };
+
+    it('should return an HTTP 200 if the database is up and Redis is disabled', async () => {
+      const res = await request(ctx.app)
+        .get('/ready');
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ ready: true, database: 'up', redis: 'disabled' });
+      expect(ctx.specification.validateModel('ReadinessResponse', res.body, false, true).valid).to.be.true;
+    });
+    it('should return an HTTP 200 if the database and Redis are up', async () => {
+      const redis = { status: 'ready', ping: sinon.stub().resolves('PONG') } as unknown as Redis;
+
+      const res = await request(appWithRedis(redis))
+        .get('/ready');
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ ready: true, database: 'up', redis: 'up' });
+    });
+    it('should return an HTTP 503 if the database is down', async () => {
+      sinon.stub(AppDataSource, 'query').rejects(new Error('Mock database error'));
+
+      const res = await request(ctx.app)
+        .get('/ready');
+      expect(res.status).to.equal(503);
+      expect(res.body).to.deep.equal({ ready: false, database: 'down', redis: 'disabled' });
+      expect(ctx.specification.validateModel('ReadinessResponse', res.body, false, true).valid).to.be.true;
+    });
+    it('should return an HTTP 503 without pinging if the Redis connection is not ready', async () => {
+      const ping = sinon.stub().resolves('PONG');
+      const redis = { status: 'reconnecting', ping } as unknown as Redis;
+
+      const res = await request(appWithRedis(redis))
+        .get('/ready');
+      expect(res.status).to.equal(503);
+      expect(res.body).to.deep.equal({ ready: false, database: 'up', redis: 'down' });
+      expect(ping).to.not.be.called;
+    });
+    it('should report Redis as down if it does not answer in time', async () => {
+      // A real database round-trip on MariaDB can outlast the faked timeout, so keep the database check in-process.
+      sinon.stub(AppDataSource, 'query').resolves([]);
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const redis = { status: 'ready', ping: () => new Promise(() => undefined) } as unknown as Redis;
+
+      const pending = HealthService.getReadiness(redis);
+      await clock.tickAsync(READINESS_CHECK_TIMEOUT_MS);
+
+      expect(await pending).to.deep.equal({ ready: false, database: 'up', redis: 'down' });
     });
   });
 
