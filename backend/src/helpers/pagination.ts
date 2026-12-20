@@ -100,7 +100,7 @@ export function parseRequestPagination(req: Request): { take: number, skip: numb
     if (!Number.isNaN(parsedTake) && parsedTake >= 0) take = Math.min(parsedTake, maxTake);
   }
 
-  // Parse and validate the take URL parameter
+  // Parse and validate the skip URL parameter
   if (urlParams.skip != null && typeof urlParams.skip !== 'object') {
     const parsedSkip = parseInt(urlParams.skip, 10);
     if (!Number.isNaN(parsedSkip) && parsedSkip >= 0) skip = parsedSkip;

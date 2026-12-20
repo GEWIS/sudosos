@@ -351,7 +351,7 @@ describe('BalanceController', (): void => {
       expect(body.records.map((b) => b.id)).to.deep.equalInAnyOrder(users.map((u) => u.id));
     });
     it('should correctly order balance results on id', async () => {
-      await Promise.all(Object.values(OrderingDirection).map(async (orderDirection: OrderingDirection) => {
+      await Promise.all(['ASC', 'DESC', 'asc', 'desc'].map(async (orderDirection) => {
         const res = await request(ctx.app)
           .get('/balances/all')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -363,7 +363,7 @@ describe('BalanceController', (): void => {
       }));
     });
     it('should correctly order balance results on amount', async () => {
-      await Promise.all(Object.values(OrderingDirection).map(async (orderDirection: OrderingDirection) => {
+      await Promise.all(['ASC', 'DESC', 'asc', 'desc'].map(async (orderDirection) => {
         const res = await request(ctx.app)
           .get('/balances/all')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
