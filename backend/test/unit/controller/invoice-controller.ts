@@ -516,7 +516,7 @@ describe('InvoiceController', async () => {
         expect(res.status).to.equal(200);
         const body = res.body as InvoiceResponse;
         expect(body.creditTransfer).to.not.be.undefined;
-        expect(body.creditTransfer.amount.amount).to.equal(total);
+        expect(body.creditTransfer.amountInclVat.amount).to.equal(total);
       });
     });
     it('should not include creditTransfer in the response for a non-deleted invoice', async () => {

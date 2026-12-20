@@ -181,7 +181,6 @@ export function asUserResponse(
     ofAge: user.ofAge,
     canGoIntoDebt: user.canGoIntoDebt,
     memberId: user.memberUser?.memberId,
-    gewisId: user.memberUser?.memberId, // Deprecated: kept for backward compatibility
     pos: user.pointOfSale ? PointOfSaleService.toBaseInfoResponse(user.pointOfSale) : undefined,
     expiryDate: user.expiryDate ? user.expiryDate.toISOString() : null,
     productSelfService: user.productSelfService,

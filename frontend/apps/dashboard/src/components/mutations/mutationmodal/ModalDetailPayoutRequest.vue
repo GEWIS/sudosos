@@ -54,7 +54,7 @@ onMounted(async () => {
     await router.replace('/error');
     return;
   }
-  payoutAmount.value = props.payoutRequest.amount;
+  payoutAmount.value = props.payoutRequest.amountInclVat;
   toFirstName.value = props.payoutRequest.from.firstName;
   toLastName.value = props.payoutRequest.from.lastName;
   description.value = props.payoutRequest.description;

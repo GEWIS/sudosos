@@ -84,7 +84,6 @@ import ServerSettingsStore from './server-settings/server-settings-store';
 import SellerPayoutController from './controller/seller-payout-controller';
 import { ISettings } from './entity/server-setting';
 import ServerSettingsController from './controller/server-settings-controller';
-import TransactionSummaryController from './controller/transaction-summary-controller';
 import SyncController from './controller/sync-controller';
 import getAppLogger from './helpers/logging';
 import WebSocketService from './service/websocket-service';
@@ -343,9 +342,6 @@ export default async function createApp(): Promise<Application> {
   application.app.use('/v1/products', new ProductController(options).getRouter());
   application.app.use('/v1/productcategories', new ProductCategoryController(options).getRouter());
   application.app.use('/v1/pointsofsale', new PointOfSaleController(options).getRouter());
-  // Controller with more specific endpoints should go before generic controllers, otherwise
-  // the specific endpoints all return 405 (somehow).
-  application.app.use('/v1/transactions/summary', new TransactionSummaryController(options).getRouter());
   application.app.use('/v1/transactions', new TransactionController(options).getRouter());
   application.app.use('/v1/transfers', new TransferController(options).getRouter());
   application.app.use('/v1/inactive-administrative-costs', new InactiveAdministrativeCostController(options).getRouter());

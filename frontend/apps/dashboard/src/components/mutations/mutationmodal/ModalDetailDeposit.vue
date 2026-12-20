@@ -18,7 +18,7 @@
       </Column>
       <Column class="p-1" field="totalPriceInclVat" footer-class="font-bold" :header="t('common.amount')">
         <template #body="">
-          {{ formatPrice(depositInfo.amount) }}
+          {{ formatPrice(depositInfo.amountInclVat) }}
         </template>
       </Column>
     </DataTable>

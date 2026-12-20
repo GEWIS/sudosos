@@ -55,7 +55,7 @@ onMounted(async () => {
     await router.replace('/error');
     return;
   }
-  waivedAmount.value = props.waivedFines.amount;
+  waivedAmount.value = props.waivedFines.amountInclVat;
   toFirstName.value = props.waivedFines.to.firstName;
   toLastName.value = props.waivedFines.to.lastName;
   description.value = props.waivedFines.description;

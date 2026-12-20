@@ -921,7 +921,7 @@ describe('InvoiceService', () => {
 
           const response = InvoiceService.asBaseInvoiceResponse(deletedInvoice);
           expect(response.creditTransfer).to.not.be.undefined;
-          expect(response.creditTransfer.amount.amount).to.equal(originalAmount);
+          expect(response.creditTransfer.amountInclVat.amount).to.equal(originalAmount);
         },
       );
     });

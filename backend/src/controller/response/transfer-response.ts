@@ -52,7 +52,6 @@ export interface TransferTerminalPaymentResponse {
  * @typedef {allOf|BaseResponse} TransferResponse
  * @property {string} description.required - Description of the transfer
  * @property {DineroObjectResponse} amountInclVat.required - Amount of money being transferred
- * @property {DineroObjectResponse} amount.required - (@deprecated) Amount of money being transferred
  * @property {BaseUserResponse} from - from which user the money is being transferred
  * @property {BaseUserResponse} to - to which user the money is being transferred.
  * @property {BaseInvoiceResponse} invoice - invoice belonging to this transfer - json:{"nullable":true}
@@ -70,10 +69,6 @@ export interface TransferTerminalPaymentResponse {
  */
 export interface TransferResponse extends BaseResponse {
   amountInclVat: DineroObjectResponse;
-  /**
-   * @deprecated
-   */
-  amount: DineroObjectResponse;
   description: string;
   from: BaseUserResponse;
   to: BaseUserResponse;
