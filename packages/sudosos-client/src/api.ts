@@ -225,7 +225,14 @@ export const AuditLogEntryResponseActionEnum = {
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
     VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update'
+    VoucherGroupUpdate: 'voucher_group.update',
+    RoleCreate: 'role.create',
+    RoleUpdate: 'role.update',
+    RoleDelete: 'role.delete',
+    RoleAddPermissions: 'role.add_permissions',
+    RoleDeletePermission: 'role.delete_permission',
+    RoleAssign: 'role.assign',
+    RoleUnassign: 'role.unassign'
 } as const;
 
 export type AuditLogEntryResponseActionEnum = typeof AuditLogEntryResponseActionEnum[keyof typeof AuditLogEntryResponseActionEnum];
@@ -243,7 +250,8 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup'
+    VoucherGroup: 'VoucherGroup',
+    Role: 'Role'
 } as const;
 
 export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEntityTypeEnum[keyof typeof AuditLogEntryResponseEntityTypeEnum];
@@ -2582,7 +2590,14 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
     VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update'
+    VoucherGroupUpdate: 'voucher_group.update',
+    RoleCreate: 'role.create',
+    RoleUpdate: 'role.update',
+    RoleDelete: 'role.delete',
+    RoleAddPermissions: 'role.add_permissions',
+    RoleDeletePermission: 'role.delete_permission',
+    RoleAssign: 'role.assign',
+    RoleUnassign: 'role.unassign'
 } as const;
 
 export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
@@ -2600,7 +2615,8 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup'
+    VoucherGroup: 'VoucherGroup',
+    Role: 'Role'
 } as const;
 
 export type ExportedAuditLogEntryResponseEntityTypeEnum = typeof ExportedAuditLogEntryResponseEntityTypeEnum[keyof typeof ExportedAuditLogEntryResponseEntityTypeEnum];
@@ -5275,7 +5291,13 @@ export const RbacErrorResponseCodeEnum = {
     RoleNotFound: 'ROLE_NOT_FOUND',
     PermissionNotFound: 'PERMISSION_NOT_FOUND',
     SystemDefaultRole: 'SYSTEM_DEFAULT_ROLE',
-    DuplicatePermissions: 'DUPLICATE_PERMISSIONS'
+    DuplicatePermissions: 'DUPLICATE_PERMISSIONS',
+    InvalidRoleName: 'INVALID_ROLE_NAME',
+    DuplicateRoleName: 'DUPLICATE_ROLE_NAME',
+    ReservedRoleName: 'RESERVED_ROLE_NAME',
+    InvalidPermission: 'INVALID_PERMISSION',
+    RoleEscalation: 'ROLE_ESCALATION',
+    RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT'
 } as const;
 
 export type RbacErrorResponseCodeEnum = typeof RbacErrorResponseCodeEnum[keyof typeof RbacErrorResponseCodeEnum];
@@ -7779,6 +7801,7 @@ export const UserErrorResponseCodeEnum = {
     UnknownUserType: 'UNKNOWN_USER_TYPE',
     UserNotFound: 'USER_NOT_FOUND',
     RoleNotFound: 'ROLE_NOT_FOUND',
+    SystemDefaultRole: 'SYSTEM_DEFAULT_ROLE',
     NoSavedNfc: 'NO_SAVED_NFC',
     NfcNotFound: 'NFC_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',
@@ -7797,7 +7820,9 @@ export const UserErrorResponseCodeEnum = {
     UserAlreadyHasType: 'USER_ALREADY_HAS_TYPE',
     MissingEmail: 'MISSING_EMAIL',
     MissingMemberId: 'MISSING_MEMBER_ID',
-    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
+    RoleEscalation: 'ROLE_ESCALATION',
+    RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT'
 } as const;
 
 export type UserErrorResponseCodeEnum = typeof UserErrorResponseCodeEnum[keyof typeof UserErrorResponseCodeEnum];
@@ -9041,14 +9066,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup'}
+     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9142,7 +9167,14 @@ export const GetAllAuditLogEntriesActionEnum = {
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
     VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update'
+    VoucherGroupUpdate: 'voucher_group.update',
+    RoleCreate: 'role.create',
+    RoleUpdate: 'role.update',
+    RoleDelete: 'role.delete',
+    RoleAddPermissions: 'role.add_permissions',
+    RoleDeletePermission: 'role.delete_permission',
+    RoleAssign: 'role.assign',
+    RoleUnassign: 'role.unassign'
 } as const;
 export type GetAllAuditLogEntriesActionEnum = typeof GetAllAuditLogEntriesActionEnum[keyof typeof GetAllAuditLogEntriesActionEnum];
 /**
@@ -9162,7 +9194,8 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup'
+    VoucherGroup: 'VoucherGroup',
+    Role: 'Role'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
 
@@ -20198,7 +20231,7 @@ export const RbacApiAxiosParamCreator = function (configuration?: Configuration)
     return {
         /**
          * 
-         * @summary Add new permissions to an existing role
+         * @summary Add new permissions to an existing role. A permission is identified by its entity, action and relation; adding one that the role already has is refused, never merged. Only permissions the requester already has may be added.
          * @param {number} id The ID of the role which should get the new permissions
          * @param {Array<CreatePermissionParams>} createPermissionParams The permissions that need to be added
          * @param {*} [options] Override http request option.
@@ -20534,7 +20567,7 @@ export const RbacApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Add new permissions to an existing role
+         * @summary Add new permissions to an existing role. A permission is identified by its entity, action and relation; adding one that the role already has is refused, never merged. Only permissions the requester already has may be added.
          * @param {number} id The ID of the role which should get the new permissions
          * @param {Array<CreatePermissionParams>} createPermissionParams The permissions that need to be added
          * @param {*} [options] Override http request option.
@@ -20569,7 +20602,7 @@ export const RbacApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deletePermission(id: number, entity: string, action: string, relation: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deletePermission(id: number, entity: string, action: string, relation: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deletePermission(id, entity, action, relation, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['RbacApi.deletePermission']?.[index]?.url;
@@ -20582,7 +20615,7 @@ export const RbacApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deleteRole(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deleteRole(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deleteRole(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['RbacApi.deleteRole']?.[index]?.url;
@@ -20652,7 +20685,7 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
     return {
         /**
          * 
-         * @summary Add new permissions to an existing role
+         * @summary Add new permissions to an existing role. A permission is identified by its entity, action and relation; adding one that the role already has is refused, never merged. Only permissions the requester already has may be added.
          * @param {RbacApiAddPermissionsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -20677,7 +20710,7 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deletePermission(requestParameters: RbacApiDeletePermissionRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deletePermission(requestParameters: RbacApiDeletePermissionRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deletePermission(requestParameters.id, requestParameters.entity, requestParameters.action, requestParameters.relation, options).then((request) => request(axios, basePath));
         },
         /**
@@ -20687,7 +20720,7 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteRole(requestParameters: RbacApiDeleteRoleRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deleteRole(requestParameters: RbacApiDeleteRoleRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deleteRole(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -20874,7 +20907,7 @@ export interface RbacApiUpdateRoleRequest {
 export class RbacApi extends BaseAPI {
     /**
      * 
-     * @summary Add new permissions to an existing role
+     * @summary Add new permissions to an existing role. A permission is identified by its entity, action and relation; adding one that the role already has is refused, never merged. Only permissions the requester already has may be added.
      * @param {RbacApiAddPermissionsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -25654,7 +25687,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Adds a role to a user
+         * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
          * @param {number} id The id of the user
          * @param {AddRoleRequest} addRoleRequest 
          * @param {*} [options] Override http request option.
@@ -27673,7 +27706,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Adds a role to a user
+         * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
          * @param {number} id The id of the user
          * @param {AddRoleRequest} addRoleRequest 
          * @param {*} [options] Override http request option.
@@ -28308,7 +28341,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
-         * @summary Adds a role to a user
+         * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
          * @param {UsersApiAddUserRoleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -29902,7 +29935,7 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Adds a role to a user
+     * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
      * @param {UsersApiAddUserRoleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
