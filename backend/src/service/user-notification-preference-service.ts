@@ -22,7 +22,7 @@
 import WithManager from '../database/with-manager';
 import { asBoolean, asNumber } from '../helpers/validators';
 import { RequestWithToken } from '../middleware/token-middleware';
-import { FindManyOptions, FindOptionsRelations, In } from 'typeorm';
+import { FindManyOptions, FindOptionsRelations, In, Not } from 'typeorm';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
 import QueryFilter from '../helpers/query-filter';
 import User from '../entity/user/user';
@@ -209,14 +209,22 @@ export default class UserNotificationPreferenceService extends WithManager {
     return this.manager.findOne(UserNotificationPreference, options);
   }
 
-  /** Insert missing combinations without overwriting choices made during another read or the nightly sync. */
+  /** Reconcile a user's rows with current types and channels without overwriting choices. */
   private async ensureUserPreferences(userId: number): Promise<void> {
+    const validTypes = Object.values(NotificationTypes);
+    const validChannels = Object.values(NotificationChannels);
     const existing = await this.manager.find(UserNotificationPreference, {
-      select: { type: true, channel: true }, where: { userId },
+      select: { id: true, type: true, channel: true }, where: { userId },
     });
+    const staleIds = existing
+      .filter(row => !validTypes.includes(row.type) || !validChannels.includes(row.channel))
+      .map(row => row.id);
+    if (staleIds.length) {
+      await this.manager.delete(UserNotificationPreference, { id: In(staleIds) });
+    }
     const missing: Partial<UserNotificationPreference>[] = [];
-    for (const type of Object.values(NotificationTypes)) {
-      for (const channel of Object.values(NotificationChannels)) {
+    for (const type of validTypes) {
+      for (const channel of validChannels) {
         if (!existing.some(row => row.type === type && row.channel === channel)) {
           missing.push({ userId, type, channel, enabled: false });
         }
@@ -228,8 +236,10 @@ export default class UserNotificationPreferenceService extends WithManager {
     }
   }
 
-  /** Backfill users who have not opened their notification preferences. */
+  /** Backfill users who have not opened their notification preferences and drop rows of removed types or channels. */
   public async syncAllUserNotificationPreferences(): Promise<void> {
+    await this.manager.delete(UserNotificationPreference, { type: Not(In(Object.values(NotificationTypes))) });
+    await this.manager.delete(UserNotificationPreference, { channel: Not(In(Object.values(NotificationChannels))) });
     const users = await this.manager.find(User, { select: { id: true } });
     for (const user of users) {
       await this.ensureUserPreferences(user.id);
