@@ -46,6 +46,7 @@ import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
 import DefaultRoles from '../rbac/default-roles';
+import { findUnknownPermissionReason } from '../rbac/permission-vocabulary';
 import type RoleManager from '../rbac/role-manager';
 import Config from '../config';
 
@@ -84,6 +85,7 @@ export const RBAC_ERROR_CODES = [
   'DUPLICATE_ROLE_NAME',
   'RESERVED_ROLE_NAME',
   'INVALID_PERMISSION',
+  'UNKNOWN_PERMISSION',
   'ROLE_ESCALATION',
   'ROLE_MANAGEMENT_LOCKOUT',
 ] as const;
@@ -377,8 +379,8 @@ export default class RBACService {
    * @param params - the permissions as the client sent them.
    * @param existing - the permissions the role already has.
    * @throws RbacError when a permission is malformed, does not fit its columns,
-   * or has the key (entity, action, relation) of an existing permission or of
-   * another permission in the request.
+   * has the key (entity, action, relation) of an existing permission or of
+   * another permission in the request, or is outside the permission vocabulary.
    */
   public static validatePermissions(params: CreatePermissionParams[], existing: Permission[]): void {
     if (!Array.isArray(params)) {
@@ -408,6 +410,13 @@ export default class RBACService {
       || this.findPermission(params.filter((_, i) => i !== index), p));
     if (duplicates.length > 0) {
       throw new RbacError('DUPLICATE_PERMISSIONS', `The following permissions are duplicates. Another permission with the same entity, action and relation either already exists on the role or is in the request body: ${JSON.stringify(duplicates)}`, 400);
+    }
+
+    for (const permission of params) {
+      const unknownPermissionReason = findUnknownPermissionReason(permission);
+      if (unknownPermissionReason) {
+        throw new RbacError('UNKNOWN_PERMISSION', unknownPermissionReason, 400);
+      }
     }
   }
 

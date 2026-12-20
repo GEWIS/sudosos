@@ -24,6 +24,8 @@
  * @module rbac
  */
 
+import type PermissionRule from './permission-rule';
+
 /**
  * A resource and action pair that some access check asks `RoleManager.can` about.
  *
@@ -184,4 +186,30 @@ export const PERMISSION_VOCABULARY: readonly PermissionVocabularyEntry[] = [
  */
 export function findVocabularyEntry(entity: string, action: string): PermissionVocabularyEntry | undefined {
   return PERMISSION_VOCABULARY.find((e) => e.entity === entity && e.action === action);
+}
+
+/**
+ * Checks a requested permission against the permission vocabulary: the
+ * (entity, action) pair must be listed, the relation must be one of the
+ * relations listed for that pair, and every attribute other than '*' must be
+ * one of the named attributes listed for that pair.
+ * @param permission - The permission to check.
+ * @returns A message naming the offending permission, or undefined when the permission is known.
+ */
+export function findUnknownPermissionReason(permission: PermissionRule): string | undefined {
+  const { entity, action, relation, attributes } = permission;
+  const name = `${entity}/${action}/${relation}`;
+
+  const entry = findVocabularyEntry(entity, action);
+  if (!entry) {
+    return `Unknown permission ${name}: action "${action}" on entity "${entity}" is not in the permission vocabulary.`;
+  }
+  if (!entry.relations.includes(relation)) {
+    return `Unknown permission ${name}: relation "${relation}" is not allowed for action "${action}" on entity "${entity}". Allowed relations: ${entry.relations.join(', ')}.`;
+  }
+  const unknownAttribute = attributes.find((attribute) => attribute !== '*' && !entry.attributes.includes(attribute));
+  if (unknownAttribute !== undefined) {
+    return `Unknown permission ${name}: attribute "${unknownAttribute}" is not allowed for action "${action}" on entity "${entity}". Allowed attributes: ${['*', ...entry.attributes].join(', ')}.`;
+  }
+  return undefined;
 }

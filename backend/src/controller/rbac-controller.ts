@@ -338,7 +338,7 @@ export default class RbacController extends BaseController {
    * @param {integer} id.path.required - The ID of the role which should get the new permissions
    * @param {Array.<CreatePermissionParams>} request.body.required - The permissions that need to be added
    * @return {Array.<PermissionResponse>} 200 - The created permissions
-   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or an invalid or duplicate permission
+   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or an invalid, duplicate, or unknown (`UNKNOWN_PERMISSION`) permission
    * @return {RbacErrorResponse} 403 - One or more permissions exceed what the requester holds
    * @return {RbacErrorResponse} 404 - Role not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
