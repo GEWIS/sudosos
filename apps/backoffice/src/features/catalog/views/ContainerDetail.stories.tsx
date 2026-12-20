@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import {
   ContainerDetailContent,
   type ContainerDetailContentProps,
@@ -32,6 +32,21 @@ const PRODUCT: ProductResponse = {
   owner: { id: 10, firstName: 'BAC', lastName: '' },
   alcoholPercentage: 5.2,
   featured: true,
+  preferred: false,
+  priceList: true,
+};
+
+const SECOND_PRODUCT: ProductResponse = {
+  id: 2,
+  name: 'Orange Soda',
+  revision: 1,
+  priceInclVat: { amount: 150, currency: 'EUR', precision: 2 },
+  priceExclVat: { amount: 138, currency: 'EUR', precision: 2 },
+  vat: { id: 1, percentage: 9, hidden: false },
+  category: { id: 3, name: 'Soft drinks' },
+  owner: { id: 11, firstName: 'Board', lastName: '' },
+  alcoholPercentage: 0,
+  featured: false,
   preferred: false,
   priceList: true,
 };
@@ -88,7 +103,7 @@ const onRetry = fn();
 const defaultArgs: ContainerDetailContentProps = {
   state: 'loaded',
   container: CONTAINER,
-  availableProducts: [PRODUCT],
+  availableProducts: [PRODUCT, SECOND_PRODUCT],
   productSearch: '',
   onProductSearchChange: fn(),
   canEdit: true,
@@ -165,6 +180,37 @@ export const Loaded: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Joint Borrel', level: 1 })).toBeVisible();
     await expect(canvas.getByText(/credited to BAC/)).toBeVisible();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Add product' }));
+    const dialog = await within(document.body).findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByText('Orange Soda')).toBeVisible());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add Orange Soda' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull());
+    await expect(canvas.getByText('Orange Soda')).toBeVisible();
+  },
+};
+
+export const EmptyProducts: Story = {
+  args: {
+    container: { ...CONTAINER, public: false, products: [] },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('No products assigned to this container yet.')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Add product' })).toBeVisible();
+  },
+};
+
+export const ReadOnlyLocked: Story = {
+  args: {
+    canEdit: false,
+    canDelete: false,
+    lockedOrganName: 'BAC',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Catalog self-service is disabled for BAC/)).toBeVisible();
   },
 };
 

@@ -197,8 +197,23 @@ describe('Catalog tabs and detail components', () => {
     );
     expect(host.textContent).toContain('15%');
 
+    function findSelectTrigger(label: string): HTMLButtonElement {
+      const direct = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+      if (direct) return direct;
+      const labelEl = Array.from(host.querySelectorAll('label')).find(
+        (el) => el.textContent?.trim() === label,
+      );
+      if (labelEl?.id) {
+        const labelled = host.querySelector<HTMLButtonElement>(
+          `button[aria-labelledby="${labelEl.id}"]`,
+        );
+        if (labelled) return labelled;
+      }
+      throw new Error(`Select trigger not found for label: ${label}`);
+    }
+
     async function pickOption(label: string, index: number) {
-      const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+      const trigger = findSelectTrigger(label);
       await act(async () => {
         trigger.focus();
         trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -320,7 +335,15 @@ describe('Catalog tabs and detail components', () => {
     expect(onSearchChange).toHaveBeenCalledWith({ q: 'Drinks', page: 1 });
 
     async function pickContainerOption(label: string, index: number) {
-      const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+      const direct = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+      const labelEl = Array.from(host.querySelectorAll('label')).find(
+        (el) => el.textContent?.trim() === label,
+      );
+      const trigger =
+        direct ??
+        (labelEl?.id
+          ? host.querySelector<HTMLButtonElement>(`button[aria-labelledby="${labelEl.id}"]`)
+          : null)!;
       await act(async () => {
         trigger.focus();
         trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -410,7 +433,8 @@ describe('Catalog tabs and detail components', () => {
       setInputValue(searchInput, 'Alcohol');
     });
     expect(onQueryChange).toHaveBeenCalledWith('Alcohol');
-    expect(host.textContent).toContain('Alcohol / Beer');
+    expect(host.textContent).toContain('Beer');
+    expect(host.textContent).toContain('Alcohol');
 
     const editBtn = Array.from(host.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Edit'),
@@ -501,7 +525,7 @@ describe('Catalog tabs and detail components', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain('Product updated to revision v2.');
+    expect(host.textContent).toContain('Product saved.');
 
     await act(async () => {
       setInputValue(nameInput, 'Pilsner 3');
@@ -653,11 +677,32 @@ describe('Catalog tabs and detail components', () => {
       />,
     );
 
-    const addBtn = Array.from(host.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Add'),
+    const openAddDialogBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Add product',
     );
     await act(async () => {
+      openAddDialogBtn?.click();
+    });
+
+    const pickerSearch = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="search"]');
+    if (pickerSearch) {
+      await act(async () => {
+        setInputValue(pickerSearch, 'Cola');
+      });
+    }
+
+    const addBtn = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((b) => b.textContent === 'Add');
+    await act(async () => {
       addBtn?.click();
+    });
+
+    const doneBtn = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((b) => b.textContent === 'Done');
+    await act(async () => {
+      doneBtn?.click();
     });
 
     const removeBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Remove Pilsner"]');
@@ -672,19 +717,13 @@ describe('Catalog tabs and detail components', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(onSave).toHaveBeenCalledWith({ name: 'Bar 2', public: false, products: [2] });
-    expect(host.textContent).toContain('Container updated to revision v2.');
+    expect(host.textContent).toContain('Container saved.');
 
     await act(async () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(host.textContent).toContain('Container save boom');
 
-    const pickerSearch = host.querySelector<HTMLInputElement>('input[type="search"]');
-    if (pickerSearch) {
-      await act(async () => {
-        setInputValue(pickerSearch, 'Cola');
-      });
-    }
     const pubSwitch = host.querySelector<HTMLButtonElement>('button[role="switch"]');
     await act(async () => {
       pubSwitch?.click();
@@ -775,7 +814,21 @@ describe('Catalog tabs and detail components', () => {
         state="loaded"
       />,
     );
-    expect(host.textContent).toContain('No matching products available to add.');
+    const openEmptyPickerBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Add product',
+    );
+    await act(async () => {
+      openEmptyPickerBtn?.click();
+    });
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      'No matching products available to add.',
+    );
+    const closeEmptyPickerBtn = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((b) => b.textContent === 'Done');
+    await act(async () => {
+      closeEmptyPickerBtn?.click();
+    });
     const emptyContName = host.querySelector<HTMLInputElement>('input[name="name"]')!;
     const emptyContForm = host.querySelector('form')!;
     await act(async () => {

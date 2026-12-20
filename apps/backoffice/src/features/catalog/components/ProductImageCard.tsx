@@ -7,11 +7,12 @@ import {
   CardTitle,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@sudosos/ui';
-import { ImageOff, Trash2, Upload } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ALLOWED_PRODUCT_IMAGE_MIMES,
@@ -29,6 +30,14 @@ export interface ProductImageCardProps {
   isRemoving: boolean;
   onUpload: (file: File) => Promise<void>;
   onRemove: () => Promise<void>;
+  footer?: ReactNode;
+}
+
+function productMonogram(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  if (words.length === 1) return words[0]!.charAt(0).toUpperCase();
+  return `${words[0]!.charAt(0)}${words[1]!.charAt(0)}`.toUpperCase();
 }
 
 function readImageDimensions(file: File): Promise<{ width: number; height: number } | null> {
@@ -57,6 +66,7 @@ export function ProductImageCard({
   isRemoving,
   onUpload,
   onRemove,
+  footer,
 }: ProductImageCardProps) {
   const { t } = useTranslation();
   const inputId = useId();
@@ -116,8 +126,8 @@ export function ProductImageCard({
         <CardHeader className="pb-3">
           <CardTitle>{t('catalog.products.image.cardTitle')}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-muted/30">
+        <CardContent className="space-y-3.5 pb-5">
+          <div className="mx-auto flex aspect-square w-full max-w-[13.5rem] items-center justify-center overflow-hidden rounded-xl bg-muted/35">
             {src ? (
               <img
                 alt={t('catalog.products.image.alt', { name: productName })}
@@ -125,25 +135,38 @@ export function ProductImageCard({
                 src={src}
               />
             ) : (
-              <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                <ImageOff aria-hidden="true" className="size-8" />
-                <span className="text-sm">{t('catalog.products.image.empty')}</span>
+              <div className="flex flex-col items-center gap-1.5 px-4 text-center">
+                <span
+                  aria-hidden="true"
+                  className="select-none text-3xl font-semibold tracking-tight text-muted-foreground/80"
+                >
+                  {productMonogram(productName)}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {t('catalog.products.image.empty')}
+                </span>
               </div>
             )}
           </div>
 
-          {errorText ? <Alert variant="destructive">{errorText}</Alert> : null}
-          {statusText ? (
-            <Alert role="status" variant="success">
-              {statusText}
+          {errorText ? (
+            <Alert className="p-3 text-xs" variant="destructive">
+              {errorText}
             </Alert>
           ) : null}
 
+          {statusText ? (
+            <p
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-success"
+              role="status"
+            >
+              <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
+              {statusText}
+            </p>
+          ) : null}
+
           {canManageImage ? (
-            <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                {t('catalog.products.image.requirements')}
-              </p>
+            <div className="space-y-2">
               <input
                 accept={ALLOWED_PRODUCT_IMAGE_MIMES.join(',')}
                 aria-hidden="true"
@@ -158,7 +181,7 @@ export function ProductImageCard({
                 tabIndex={-1}
                 type="file"
               />
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   disabled={isUploading || isRemoving}
                   onClick={() => fileInputRef.current?.click()}
@@ -166,7 +189,6 @@ export function ProductImageCard({
                   type="button"
                   variant="outline"
                 >
-                  <Upload aria-hidden="true" className="size-4" />
                   {isUploading
                     ? t('catalog.products.image.uploading')
                     : src
@@ -175,21 +197,26 @@ export function ProductImageCard({
                 </Button>
                 {src ? (
                   <Button
+                    className="text-destructive hover:bg-destructive-bg hover:text-destructive"
                     disabled={isUploading || isRemoving}
                     onClick={() => setConfirmRemoveOpen(true)}
                     size="sm"
                     type="button"
-                    variant="destructive"
+                    variant="ghost"
                   >
-                    <Trash2 aria-hidden="true" className="size-4" />
                     {isRemoving
                       ? t('catalog.products.image.removing')
                       : t('catalog.products.image.remove')}
                   </Button>
                 ) : null}
               </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {t('catalog.products.image.requirements')}
+              </p>
             </div>
           ) : null}
+
+          {footer}
         </CardContent>
       </Card>
 
@@ -197,12 +224,13 @@ export function ProductImageCard({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('catalog.products.image.removeConfirmTitle')}</DialogTitle>
+            <DialogDescription>
+              {t('catalog.products.image.removeConfirmBody', { name: productName })}
+            </DialogDescription>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            {t('catalog.products.image.removeConfirmBody', { name: productName })}
-          </p>
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
             <Button
+              disabled={isRemoving}
               onClick={() => setConfirmRemoveOpen(false)}
               type="button"
               variant="outline"

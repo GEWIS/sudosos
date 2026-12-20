@@ -276,7 +276,7 @@ test.describe('backoffice/catalog', () => {
 
     await page.getByLabel('Price incl. VAT (EUR)').fill('2.75');
     await driver.button('Save changes').click();
-    await expect(page.getByText('Product updated to revision v2.')).toBeVisible();
+    await expect(page.getByText('Product saved.')).toBeVisible();
 
     const afterCascade = await scenario.inspectCatalog({
       productId: seed.products.pilsner.id,
@@ -417,9 +417,19 @@ test.describe('backoffice/catalog', () => {
     await expect(page.getByText(new RegExp(`credited to ${seed.organA.firstName}`))).toBeVisible();
     await driver.saveProofScreenshot('backoffice-catalog-s4-container-detail.png');
 
+    await driver.button('Add product').click();
+    const addDialog = driver.dialog();
+    await expect(addDialog).toBeVisible();
+    await addDialog.getByRole('searchbox').fill(seed.products.cola.name);
+    await addDialog
+      .getByRole('button', { name: `Add ${seed.products.cola.name}`, exact: true })
+      .click();
+    await addDialog.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(driver.itemLink(seed.products.cola.name)).toBeVisible();
+
     await page.getByLabel('Name').fill('S4 Joint Menu Updated');
     await driver.button('Save changes').click();
-    await expect(page.getByText('Container updated to revision v2.')).toBeVisible();
+    await expect(page.getByText('Container saved.')).toBeVisible();
     await expect(driver.heading('S4 Joint Menu Updated', { level: 1 })).toBeVisible();
 
     await driver.button('Delete container').click();
@@ -454,11 +464,9 @@ test.describe('backoffice/catalog', () => {
     const traffic = driver.recordCatalogApiTraffic();
     await driver.openCatalog('?tab=categories');
 
-    await expect(
-      page.getByText(
-        `${seed.categories.rootAlcohol.name} / ${seed.categories.beer.name} / ${seed.categories.darkBeer.name}`,
-      ),
-    ).toBeVisible();
+    await expect(driver.tableRow(seed.categories.darkBeer.name)).toContainText(
+      seed.categories.beer.name,
+    );
 
     await driver.button('New category').click();
     const createDialog = driver.dialog();
@@ -469,11 +477,7 @@ test.describe('backoffice/catalog', () => {
     );
     await createDialog.getByRole('button', { name: 'Create' }).click();
 
-    await expect(
-      page.getByText(
-        `${seed.categories.rootAlcohol.name} / ${seed.categories.beer.name} / ${seed.categories.darkBeer.name} / S5 Stout`,
-      ),
-    ).toBeVisible();
+    await expect(driver.tableRow('S5 Stout')).toContainText(seed.categories.darkBeer.name);
     await driver.saveProofScreenshot('backoffice-catalog-s5-categories.png');
 
     await driver
@@ -494,10 +498,7 @@ test.describe('backoffice/catalog', () => {
     await editDialog.getByLabel('Name').fill('S5 Craft Beer');
     await editDialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(
-      page.getByText(
-        `${seed.categories.rootAlcohol.name} / S5 Craft Beer / ${seed.categories.darkBeer.name}`,
-        { exact: true },
-      ),
+      page.getByRole('row', { name: new RegExp(`${seed.categories.darkBeer.name}.*S5 Craft Beer`) }),
     ).toBeVisible();
     expect(traffic.responses.filter((res) => res.status === 403)).toEqual([]);
   });
