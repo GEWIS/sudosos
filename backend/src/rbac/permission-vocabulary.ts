@@ -1,0 +1,187 @@
+/**
+ *  SudoSOS back-end API service.
+ *  Copyright (C) 2026 Study association GEWIS
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU Affero General Public License as published
+ *  by the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU Affero General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Affero General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ *  @license
+ */
+
+/**
+ * This is the module page of the rbac permission vocabulary.
+ *
+ * @module rbac
+ */
+
+/**
+ * A resource and action pair that some access check asks `RoleManager.can` about.
+ *
+ * - `relations` lists every relation a check can pass for this pair. `all` is always listed,
+ *   because `RoleManager.can` adds it to every check.
+ * - `attributes` lists the named attributes a check asks for, besides the wildcard `*`.
+ *   It is empty when every check for this pair asks only for `['*']`. A permission that
+ *   grants a field list instead of `*` can only ever satisfy a check that asks for those fields.
+ */
+export interface PermissionVocabularyEntry {
+  entity: string;
+  action: string;
+  relations: readonly string[];
+  attributes: readonly string[];
+}
+
+/**
+ * Every `(entity, action)` pair the code checks with `RoleManager.can`, sorted by entity
+ * and then by action. A permission outside this list can never grant access.
+ *
+ * Keep it in sync with the policies: `test/unit/rbac/permission-vocabulary.ts` scans every
+ * `.can(` call under `src/` and fails on a checked pair that is missing here, and on an
+ * entry that no call checks. It also checks relations and attributes that a call passes as
+ * literals. What dynamic helpers return is not checked: the relations of helpers such as
+ * `UserController.getRelation`, and the `User` `update` attributes, which are the fields of
+ * `UpdateUserRequest` (`UserController.getAttributes`). Update those here by hand when such
+ * a helper or request changes.
+ */
+export const PERMISSION_VOCABULARY: readonly PermissionVocabularyEntry[] = [
+  { entity: 'AuditLog', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'Authenticator', action: 'delete', relations: ['own', 'organ', 'all'], attributes: ['nfcCode'] },
+  { entity: 'Authenticator', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  {
+    entity: 'Authenticator',
+    action: 'update',
+    relations: ['own', 'organ', 'all'],
+    attributes: ['key', 'nfcCode', 'password', 'pin'],
+  },
+  { entity: 'Balance', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Banner', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'Banner', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'Banner', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'Banner', action: 'update', relations: ['all'], attributes: [] },
+  { entity: 'Container', action: 'create', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Container', action: 'delete', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Container', action: 'get', relations: ['own', 'organ', 'public', 'all'], attributes: [] },
+  { entity: 'Container', action: 'update', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Fine', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'Fine', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'Fine', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'Fine', action: 'notify', relations: ['all'], attributes: [] },
+  { entity: 'InactiveAdministrativeCost', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'InactiveAdministrativeCost', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'InactiveAdministrativeCost', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'InactiveAdministrativeCost', action: 'notify', relations: ['all'], attributes: [] },
+  { entity: 'Invoice', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'Invoice', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'Invoice', action: 'get', relations: ['own', 'all'], attributes: [] },
+  { entity: 'Invoice', action: 'update', relations: ['all'], attributes: [] },
+  { entity: 'Maintenance', action: 'override', relations: ['all'], attributes: [] },
+  { entity: 'Maintenance', action: 'update', relations: ['all'], attributes: [] },
+  { entity: 'OrganSetting', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'OrganSetting', action: 'update', relations: ['all'], attributes: [] },
+  { entity: 'PaymentRequest', action: 'create', relations: ['own', 'all'], attributes: [] },
+  { entity: 'PaymentRequest', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'PaymentRequest', action: 'update', relations: ['own', 'all'], attributes: [] },
+  { entity: 'PayoutRequest', action: 'create', relations: ['own', 'all'], attributes: [] },
+  { entity: 'PayoutRequest', action: 'get', relations: ['own', 'all'], attributes: [] },
+  { entity: 'PayoutRequest', action: 'update', relations: ['own', 'all'], attributes: [] },
+  { entity: 'Permission', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'Permission', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'PointOfSale', action: 'create', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'PointOfSale', action: 'delete', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'PointOfSale', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'PointOfSale', action: 'update', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Product', action: 'create', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Product', action: 'delete', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Product', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Product', action: 'update', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'ProductCategory', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'ProductCategory', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'ProductCategory', action: 'update', relations: ['all'], attributes: [] },
+  { entity: 'Role', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'Role', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'Role', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'Role', action: 'update', relations: ['all'], attributes: [] },
+  { entity: 'Roles', action: 'create', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Roles', action: 'delete', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Roles', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'SellerPayout', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'SellerPayout', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'SellerPayout', action: 'get', relations: ['organ', 'all'], attributes: [] },
+  { entity: 'SellerPayout', action: 'update', relations: ['all'], attributes: [] },
+  { entity: 'ServerSettings', action: 'update', relations: ['all'], attributes: ['wrappedEnabled'] },
+  { entity: 'SimpleFile', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'SimpleFile', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'SimpleFile', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'StripeDeposit', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'TerminalPayment', action: 'cancel', relations: ['own', 'all'], attributes: [] },
+  { entity: 'TerminalPayment', action: 'create', relations: ['own', 'all'], attributes: [] },
+  { entity: 'TerminalPayment', action: 'get', relations: ['own', 'all'], attributes: [] },
+  { entity: 'TermsOfService', action: 'get', relations: ['own', 'all'], attributes: [] },
+  { entity: 'Transaction', action: 'create', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Transaction', action: 'delete', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Transaction', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Transaction', action: 'update', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Transfer', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'Transfer', action: 'delete', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Transfer', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'User', action: 'acceptToS', relations: ['own', 'all'], attributes: [] },
+  { entity: 'User', action: 'authenticate', relations: ['own', 'organ', 'all'], attributes: ['pointOfSale'] },
+  { entity: 'User', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'User', action: 'delete', relations: ['own', 'organ', 'all'], attributes: [] },
+  {
+    entity: 'User',
+    action: 'get',
+    relations: ['own', 'organ', 'all'],
+    attributes: ['email', 'firstName', 'id', 'lastName', 'settings'],
+  },
+  {
+    entity: 'User',
+    action: 'update',
+    relations: ['own', 'organ', 'all'],
+    attributes: [
+      'active',
+      'canGoIntoDebt',
+      'deleted',
+      'email',
+      'expiryDate',
+      'extensiveDataProcessing',
+      'firstName',
+      'inactiveNotificationSend',
+      'lastName',
+      'nickname',
+      'ofAge',
+      'productSelfService',
+      'settings',
+      'type',
+    ],
+  },
+  { entity: 'UserDataExport', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'UserNotificationPreference', action: 'get', relations: ['own', 'all'], attributes: [] },
+  { entity: 'UserNotificationPreference', action: 'update', relations: ['own', 'all'], attributes: [] },
+  { entity: 'VatGroup', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'VatGroup', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'VatGroup', action: 'update', relations: ['all'], attributes: [] },
+  { entity: 'Wrapped', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'Wrapped', action: 'update', relations: ['own', 'organ', 'all'], attributes: [] },
+  { entity: 'WriteOff', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'WriteOff', action: 'get', relations: ['all'], attributes: [] },
+];
+
+/**
+ * Finds the vocabulary entry for the given entity and action.
+ * @param entity - The entity the permission is about.
+ * @param action - The action on that entity.
+ * @returns The entry, or `undefined` when no access check asks about this pair.
+ */
+export function findVocabularyEntry(entity: string, action: string): PermissionVocabularyEntry | undefined {
+  return PERMISSION_VOCABULARY.find((e) => e.entity === entity && e.action === action);
+}
