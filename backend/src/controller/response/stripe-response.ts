@@ -28,7 +28,6 @@ import BaseResponse from './base-response';
 import { DineroObjectResponse } from './dinero-response';
 import { StripePaymentIntentState } from '../../entity/stripe/stripe-payment-intent-status';
 import { BaseUserResponse } from './user-response';
-import { ErrorResponse } from './error-response';
 
 /**
  * @typedef {object} StripePublicKeyResponse
@@ -53,13 +52,6 @@ export interface StripePaymentIntentResponse extends BaseResponse {
   stripeId: string;
   clientSecret: string;
 }
-
-/**
- * @typedef {object} StripeDepositLimitResponse
- * @property {string} code.required - enum:AMOUNT_TOO_LOW,AMOUNT_TOO_HIGH - Violated top-up limit
- * @property {string} message.required - Description of the limit violation
- */
-export type StripeDepositLimitResponse = ErrorResponse<'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH'>;
 
 /**
  * @typedef {object} StripeDepositReceiptResponse

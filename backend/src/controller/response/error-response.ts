@@ -480,6 +480,13 @@ export type AuditErrorResponse = ErrorResponse<'INVALID_FILTER'>;
 export type RequestBodyErrorResponse = ErrorResponse<'PAYLOAD_TOO_LARGE' | 'INVALID_REQUEST_BODY'>;
 
 /**
+ * @typedef {object} StripeDepositLimitResponse
+ * @property {string} code.required - enum:AMOUNT_TOO_LOW,AMOUNT_TOO_HIGH - Violated top-up limit
+ * @property {string} message.required - Description of the limit violation
+ */
+export type StripeDepositLimitResponse = ErrorResponse<'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH'>;
+
+/**
  * Send a structured `{ code, message }` JSON error response.
  * Pass a narrower `ErrorResponse` subtype as `T` to type-check `code` against that response's enum.
  */
