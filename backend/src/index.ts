@@ -277,11 +277,6 @@ export default async function createApp(): Promise<Application> {
     next();
   });
 
-  application.app.use('/v1', new RootController({
-    specification: application.specification,
-    roleManager: application.roleManager,
-  }).getRouter());
-
   // Product images
   if (config.app.isDevelopment) {
     application.app.use('/static/products', express.static('data/products'));
@@ -300,6 +295,10 @@ export default async function createApp(): Promise<Application> {
     specification: application.specification,
     roleManager: application.roleManager,
   };
+
+  application.redisConnection = await initRedisConnection(logger);
+
+  application.app.use('/v1', new RootController(options, application.redisConnection).getRouter());
   if (config.stripe.enabled) {
     application.app.use('/v1/stripe', new StripeWebhookController(options).getRouter());
     application.app.use('/v1/payment-requests-public', new PaymentRequestPublicController(options).getRouter());
@@ -328,8 +327,6 @@ export default async function createApp(): Promise<Application> {
     roleManager: application.roleManager,
   });
   application.webSocketService = webSocketService;
-
-  application.redisConnection = await initRedisConnection(logger);
 
   application.mailer = new Mailer(application.redisConnection);
 

@@ -101,18 +101,22 @@ export default class RestrictionMiddleware {
   private async enforce(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
     const { lesser, own, acceptedTOS, availableDuringMaintenance } = this.restrictionsImpl();
 
-    try {
-      const maintenance = await ServerSettingsStore.getSettingFromDatabase('maintenanceMode') as ISettings['maintenanceMode'];
-      if (maintenance && !availableDuringMaintenance && !req.token?.overrideMaintenance) {
-        sendError<RestrictionErrorResponse>(
-          res, 503, 'MAINTENANCE_MODE', 'Service is in maintenance mode. Please try again later.',
-        );
+    // Endpoints available during maintenance skip the lookup, so probes like
+    // GET /ping keep answering when the database is down.
+    if (!availableDuringMaintenance) {
+      try {
+        const maintenance = await ServerSettingsStore.getSettingFromDatabase('maintenanceMode') as ISettings['maintenanceMode'];
+        if (maintenance && !req.token?.overrideMaintenance) {
+          sendError<RestrictionErrorResponse>(
+            res, 503, 'MAINTENANCE_MODE', 'Service is in maintenance mode. Please try again later.',
+          );
+          return;
+        }
+      } catch (e) {
+        log4js.getLogger('RestrictionMiddleware').error(e);
+        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
         return;
       }
-    } catch (e) {
-      log4js.getLogger('RestrictionMiddleware').error(e);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-      return;
     }
 
     // No token middleware has been processed before, so skip the restrictions below this snippet

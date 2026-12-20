@@ -31,9 +31,11 @@ import Policy from './policy';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import BannerService from '../service/banner-service';
 import ServerSettingsStore from '../server-settings/server-settings-store';
-import { ServerStatusResponse } from './response/server-status-response';
+import { ReadinessResponse, ServerStatusResponse } from './response/server-status-response';
 import { InternalServerErrorResponse, RootErrorResponse, sendError } from './response/error-response';
 import TermsOfServiceService from '../service/terms-of-service-service';
+import HealthService from '../service/health-service';
+import Redis from 'ioredis';
 
 export default class RootController extends BaseController {
   /**
@@ -41,13 +43,17 @@ export default class RootController extends BaseController {
    */
   private logger: Logger = log4js.getLogger('RootController');
 
+  private readonly redisConnection: Redis | undefined;
+
   /**
    * Creates a new root controller instance.
    * @param options - The options passed to the base controller.
+   * @param redisConnection - The shared Redis connection, if the server runs with Redis.
    */
-  public constructor(options: BaseControllerOptions) {
+  public constructor(options: BaseControllerOptions, redisConnection?: Redis) {
     super(options);
     this.configureLogger(this.logger);
+    this.redisConnection = redisConnection;
   }
 
   /**
@@ -59,6 +65,13 @@ export default class RootController extends BaseController {
         GET: {
           policy: async () => Promise.resolve(true),
           handler: this.ping.bind(this),
+          restrictions: { availableDuringMaintenance: true },
+        },
+      },
+      '/ready': {
+        GET: {
+          policy: async () => Promise.resolve(true),
+          handler: this.ready.bind(this),
           restrictions: { availableDuringMaintenance: true },
         },
       },
@@ -117,6 +130,8 @@ export default class RootController extends BaseController {
     }
   }
 
+  // Answers from memory so a database outage does not fail the liveness probe.
+  // `maintenanceMode` can lag behind a change made through another instance.
   /**
    * GET /ping
    * @summary Get the current status of the backend
@@ -129,14 +144,32 @@ export default class RootController extends BaseController {
     this.logger.trace('root.ping', { ip: req.ip });
 
     try {
-      const store = ServerSettingsStore.getInstance();
-      const maintenanceMode = await store.getSettingFromDatabase('maintenanceMode');
+      const maintenanceMode = ServerSettingsStore.getInstance().getSetting('maintenanceMode') as boolean;
       res.status(200).json({
         maintenanceMode,
       } as ServerStatusResponse);
     } catch (e) {
+      this.logger.error('root.ping.failed', e);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
+  }
+
+  /**
+   * GET /ready
+   * @summary Check whether the backend can handle requests
+   * @operationId ready
+   * @tags root - Operations of the root controller
+   * @return {ReadinessResponse} 200 - The database and Redis are reachable
+   * @return {ReadinessResponse} 503 - The database or Redis is unreachable
+   */
+  public async ready(req: Request, res: Response): Promise<void> {
+    this.logger.trace('root.ready', { ip: req.ip });
+
+    const readiness = await HealthService.getReadiness(this.redisConnection);
+    if (!readiness.ready) {
+      this.logger.warn('root.ready.not_ready', { database: readiness.database, redis: readiness.redis });
+    }
+    res.status(readiness.ready ? 200 : 503).json(readiness as ReadinessResponse);
   }
 
   /**
