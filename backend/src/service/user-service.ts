@@ -520,13 +520,13 @@ export default class UserService {
     const user = await manager.findOne(User, options);
     if (!user) return undefined;
 
-    const balance = await new BalanceService(manager).getBalance(userId);
-    const isZero = balance.amount.amount === 0;
-    if (deleted && !isZero) {
-      throw new Error('Cannot delete user with non-zero balance.');
-    }
-
     if (deleted) {
+      const balance = await new BalanceService(manager).getBalance(userId);
+      const isZero = balance.amount.amount === 0;
+      if (!isZero) {
+        throw new Error('Cannot delete user with non-zero balance.');
+      }
+
       const openDeposits = await StripeService.getOpenStripeDeposits(userId, manager);
       // Only reach Stripe when needed: servers without Stripe settings can still delete users.
       const payable = openDeposits.length > 0

@@ -37,6 +37,9 @@ import log4js, { Logger } from 'log4js';
 import { UserSyncService } from './user-sync-service';
 import Config from '../../../config';
 import Role from '../../../entity/rbac/role';
+import BalanceService from '../../balance-service';
+import UserService from '../../user-service';
+import { OpenDepositsError } from '../../../errors';
 
 export default class LdapSyncService extends UserSyncService {
 
@@ -118,16 +121,28 @@ export default class LdapSyncService extends UserSyncService {
     // For members, we only remove the authenticator.
     if (user.type === UserType.MEMBER) return;
 
-    // For organs and integrations, we set the user to deleted and inactive.
-    // TODO: closing organ active with non-zero balance?
-    user.deleted = true;
-    user.active = false;
-    
+    const currentBalance = await new BalanceService(this.manager).getBalance(user.id);
+    const shouldDelete = currentBalance.amount.amount === 0;
+    if (!shouldDelete) {
+      this.logger.warn('ldap_sync.down.non_zero_balance', {
+        id: user.id,
+        balance: currentBalance.amount.amount,
+      });
+    }
+
     if (!isDryRun) {
       if (user.type === UserType.ORGAN) {
         await this.manager.delete(OrganMembership, { organId: user.id });
       }
-      await this.manager.save(user);
+      try {
+        await UserService.closeUser(user.id, shouldDelete, this.manager);
+      } catch (e) {
+        if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
+        // An open deposit blocks deletion; deactivate the account so it cannot
+        // keep being used while the deposit settles.
+        this.logger.warn('ldap_sync.down.open_deposits', { id: user.id, depositIds: e.depositIds });
+        await UserService.closeUser(user.id, false, this.manager);
+      }
     }
   }
 
