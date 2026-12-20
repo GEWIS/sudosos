@@ -27,7 +27,7 @@ import sinon from 'sinon';
 import Stripe from 'stripe';
 import TokenHandler from '../../../src/authentication/token-handler';
 import TerminalPaymentController from '../../../src/controller/terminal-payment-controller';
-import { STRIPE_API_VERSION, StripePaymentTerminal } from '../../../src/service/stripe-service';
+import { StripePaymentTerminal } from '../../../src/service/stripe-service';
 import TerminalPaymentService from '../../../src/service/terminal-payment-service';
 import Database from '../../../src/database/database';
 import TerminalPayment, { TerminalPaymentState } from '../../../src/entity/transactions/terminal/terminal-payment';
@@ -40,6 +40,7 @@ import RoleManager from '../../../src/rbac/role-manager';
 import Swagger from '../../../src/start/swagger';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
+import { stubStripeClient } from '../../helpers/stripe-helpers';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import TerminalPaymentSeeder from '../../seed/ledger/terminal-payment-seeder';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
@@ -97,8 +98,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
   let paymentIntentsCreateStub: sinon.SinonStub;
   let paymentIntentsCancelStub: sinon.SinonStub;
   let readersProcessIntentStub: sinon.SinonStub;
-  let readersCancelActionStub: sinon.SinonStub;
-  let readersListStub: sinon.SinonStub;
 
   beforeAll(async () => {
     originalStripeKey = process.env.STRIPE_PRIVATE_KEY;
@@ -241,36 +240,18 @@ describe('TerminalPaymentController', async (): Promise<void> => {
   });
 
   beforeEach(() => {
-    // Stub the underlying Stripe API methods at the resource prototype level
-    // so that no real HTTP calls are made by the StripeService. A throwaway
-    // Stripe instance is used purely to reach the resource prototypes; the
-    // stubs apply to every Stripe instance (including the one inside the
-    // StripeService that TerminalPaymentService owns).
-    const sampleStripe = new Stripe('sk_test_dummy', {
-      apiVersion: STRIPE_API_VERSION,
-    });
-    paymentIntentsCreateStub = sinon
-      .stub(Object.getPrototypeOf(sampleStripe.paymentIntents), 'create')
+    const stripe = stubStripeClient();
+    paymentIntentsCreateStub = stripe.paymentIntentsCreate
       .resolves({ id: FAKE_PAYMENT_INTENT, client_secret: 'cs_fake' } as any);
-    paymentIntentsCancelStub = sinon
-      .stub(Object.getPrototypeOf(sampleStripe.paymentIntents), 'cancel')
+    paymentIntentsCancelStub = stripe.paymentIntentsCancel
       .resolves({ id: FAKE_PAYMENT_INTENT, status: 'canceled' } as any);
-    readersProcessIntentStub = sinon
-      .stub(
-        Object.getPrototypeOf(sampleStripe.terminal.readers),
-        'processPaymentIntent',
-      )
+    readersProcessIntentStub = stripe.readersProcessPaymentIntent
       .resolves({ id: FAKE_READER_ID } as any);
-    readersCancelActionStub = sinon
-      .stub(
-        Object.getPrototypeOf(sampleStripe.terminal.readers),
-        'cancelAction',
-      )
+    stripe.readersCancelAction
       .resolves({ id: FAKE_READER_ID } as any);
-    readersListStub = sinon
-      .stub(Object.getPrototypeOf(sampleStripe.terminal.readers), 'list')
+    stripe.readersList
       .resolves({ data: FAKE_READERS } as any);
-    stubs.push(paymentIntentsCreateStub, paymentIntentsCancelStub, readersProcessIntentStub, readersCancelActionStub, readersListStub);
+    stubs.push(stripe.factory);
   });
 
   afterEach(() => {
