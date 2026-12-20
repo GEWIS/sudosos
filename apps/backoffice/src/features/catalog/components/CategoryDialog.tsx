@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@sudosos/ui';
+import { LoaderCircle } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -107,15 +108,18 @@ function CategoryDialogForm({
   }
 
   return (
-    <form className="space-y-4" onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}>
-      {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
-
+    <form
+      className="flex flex-col gap-4"
+      noValidate
+      onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}
+    >
       <FormField
         error={translateError(form.formState.errors.name?.message)}
         id={`${id}-name`}
         label={t('catalog.categories.dialog.name')}
       >
         <Input
+          className="h-9"
           maxLength={64}
           placeholder={t('catalog.categories.dialog.namePlaceholder')}
           {...form.register('name')}
@@ -131,6 +135,7 @@ function CategoryDialogForm({
             <Select onValueChange={field.onChange} value={field.value}>
               <SelectTrigger
                 aria-label={t('catalog.categories.dialog.parent')}
+                className="h-9"
                 id={`${id}-parent`}
               >
                 <SelectValue />
@@ -148,11 +153,16 @@ function CategoryDialogForm({
         />
       </div>
 
-      <div className="flex justify-end gap-2 pt-2">
+      {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
+
+      <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
         <Button onClick={onClose} type="button" variant="outline">
           {t('catalog.actions.cancel')}
         </Button>
-        <Button disabled={isPending} type="submit">
+        <Button aria-busy={isPending || undefined} disabled={isPending} type="submit">
+          {isPending ? (
+            <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+          ) : null}
           {editingCategory
             ? isPending
               ? t('catalog.actions.saving')

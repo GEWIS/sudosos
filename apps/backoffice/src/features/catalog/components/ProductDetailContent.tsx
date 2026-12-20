@@ -15,13 +15,13 @@ import {
   CardTitle,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
+  EmptyState,
   FormField,
   Input,
   Label,
-  Money,
-  PageHeader,
   Select,
   SelectContent,
   SelectItem,
@@ -32,7 +32,7 @@ import {
   formatMoney,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, Trash2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -74,6 +74,153 @@ export interface ProductDetailContentProps {
   onRetry: () => void;
 }
 
+function ProductSwitchRow({
+  id,
+  label,
+  hint,
+  checked,
+  disabled,
+  onCheckedChange,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  disabled: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2.5 last:pb-0">
+      <div className="space-y-0.5">
+        <Label className={disabled ? 'cursor-not-allowed' : 'cursor-pointer'} htmlFor={id}>
+          {label}
+        </Label>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </div>
+      <Switch
+        checked={checked}
+        disabled={disabled}
+        id={id}
+        onCheckedChange={onCheckedChange}
+      />
+    </div>
+  );
+}
+
+export function ProductDetailSkeleton() {
+  const { t } = useTranslation();
+
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4" data-testid="product-detail-skeleton">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
+          <span className="sr-only">{t('catalog.products.form.cardTitle')}</span>
+          <Skeleton className="block h-[1lh] w-52" />
+        </h1>
+        <Skeleton className="h-4 w-8 rounded" />
+      </header>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle>{t('catalog.products.form.cardTitle')}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 pb-5">
+            <div className="grid gap-6 md:grid-cols-2 md:items-start">
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <Skeleton className="h-4 w-16 rounded" />
+                  <Skeleton className="h-9 w-full rounded-lg" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Skeleton className="h-4 w-32 rounded" />
+                  <Skeleton className="h-9 w-full rounded-lg" />
+                  <Skeleton className="h-3.5 w-36 rounded" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Skeleton className="h-4 w-20 rounded" />
+                  <Skeleton className="h-9 w-full rounded-lg" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Skeleton className="h-4 w-20 rounded" />
+                  <Skeleton className="h-9 w-full rounded-lg" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Skeleton className="h-4 w-36 rounded" />
+                  <Skeleton className="h-9 w-full rounded-lg" />
+                </div>
+              </div>
+
+              <div className="flex flex-col divide-y divide-border/60 border-t border-border pt-4 md:border-t-0 md:border-l md:border-border/70 md:pt-0 md:pl-6">
+                <div className="space-y-1.5 pb-3">
+                  <Skeleton className="h-3.5 w-12 rounded" />
+                  <Skeleton className="h-4 w-24 rounded" />
+                  <Skeleton className="h-3.5 w-48 rounded" />
+                </div>
+                <div className="flex items-start justify-between gap-4 py-2.5">
+                  <div className="space-y-1">
+                    <Skeleton className="h-4 w-20 rounded" />
+                    <Skeleton className="h-3.5 w-40 rounded" />
+                  </div>
+                  <Skeleton className="h-6 w-11 rounded-full" />
+                </div>
+                <div className="flex items-start justify-between gap-4 py-2.5">
+                  <div className="space-y-1">
+                    <Skeleton className="h-4 w-20 rounded" />
+                    <Skeleton className="h-3.5 w-44 rounded" />
+                  </div>
+                  <Skeleton className="h-6 w-11 rounded-full" />
+                </div>
+                <div className="flex items-start justify-between gap-4 py-2.5 pb-0">
+                  <div className="space-y-1">
+                    <Skeleton className="h-4 w-28 rounded" />
+                    <Skeleton className="h-3.5 w-48 rounded" />
+                  </div>
+                  <Skeleton className="h-6 w-11 rounded-full" />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+              <Skeleton className="h-9 w-28 rounded-lg" />
+              <Skeleton className="h-3.5 w-64 rounded" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <aside className="lg:sticky lg:top-6">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle>{t('catalog.products.image.cardTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3.5 pb-5">
+              <Skeleton className="mx-auto aspect-square w-full max-w-[13.5rem] rounded-xl" />
+              <div className="space-y-2">
+                <Skeleton className="h-8 w-28 rounded-lg" />
+                <Skeleton className="h-7 w-full rounded" />
+              </div>
+              <div className="space-y-1.5 border-t border-border/70 pt-3.5">
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-16 rounded" />
+                  <Skeleton className="h-3.5 w-8 rounded" />
+                </div>
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-14 rounded" />
+                  <Skeleton className="h-3.5 w-28 rounded" />
+                </div>
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-16 rounded" />
+                  <Skeleton className="h-3.5 w-28 rounded" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
 function ProductEditForm({
   product,
   categories,
@@ -82,6 +229,7 @@ function ProductEditForm({
   canListCategories,
   canOpenUsers,
   isSaving,
+  savedRevision,
   onSave,
 }: {
   product: ProductResponse;
@@ -91,6 +239,7 @@ function ProductEditForm({
   canListCategories: boolean;
   canOpenUsers: boolean;
   isSaving: boolean;
+  savedRevision: number | null;
   onSave: (body: UpdateProductRequest) => Promise<ProductResponse>;
 }) {
   const { t, i18n } = useTranslation();
@@ -170,232 +319,266 @@ function ProductEditForm({
       <CardHeader className="pb-3">
         <CardTitle>{t('catalog.products.form.cardTitle')}</CardTitle>
       </CardHeader>
-      <CardContent>
-        <form className="space-y-4" onSubmit={(event) => void form.handleSubmit(handleSubmit)(event)}>
+      <CardContent className="pb-5">
+        <form
+          className="space-y-4"
+          noValidate
+          onSubmit={(event) => void form.handleSubmit(handleSubmit)(event)}
+        >
           {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
 
-          <div className="space-y-1">
-            <Label>{t('catalog.products.form.owner')}</Label>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              {canOpenUsers ? (
-                <Link
-                  className="font-medium text-foreground underline-offset-4 hover:text-accent-text hover:underline"
-                  params={{ userId: String(product.owner.id) }}
-                  to="/users/$userId"
-                >
-                  {ownerName}
-                </Link>
-              ) : (
-                <span className="font-medium text-foreground">{ownerName}</span>
-              )}
-              <span className="text-xs text-muted-foreground">
-                {t('catalog.products.form.ownerImmutable')}
-              </span>
-            </div>
-          </div>
-
-          <FormField
-            error={translateError(form.formState.errors.name?.message)}
-            id={`${id}-name`}
-            label={t('catalog.products.form.name')}
-          >
-            <Input disabled={!canEdit} maxLength={64} {...form.register('name')} />
-          </FormField>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField
-              description={
-                exclCents !== null
-                  ? t('catalog.products.form.priceExclPreview', {
-                      amount: formatMoney(exclCents, i18n.language),
-                    })
-                  : undefined
-              }
-              error={translateError(form.formState.errors.priceEuros?.message)}
-              id={`${id}-price`}
-              label={t('catalog.products.form.priceInclVat')}
-            >
-              <Input disabled={!canEdit} inputMode="decimal" {...form.register('priceEuros')} />
-            </FormField>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-vat`}>{t('catalog.products.form.vat')}</Label>
-              {vatOptions.length > 0 ? (
-                <Controller
-                  control={form.control}
-                  name="vatId"
-                  render={({ field }) => (
-                    <Select
-                      disabled={!canEdit}
-                      onValueChange={field.onChange}
-                      value={field.value}
-                    >
-                      <SelectTrigger aria-label={t('catalog.products.form.vat')} id={`${id}-vat`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {vatOptions.map(({ group, isHiddenCurrent }) => (
-                          <SelectItem key={group.id} value={String(group.id)}>
-                            {isHiddenCurrent
-                              ? t('catalog.products.form.vatHiddenOption', {
-                                  name: group.name,
-                                  percentage: group.percentage,
-                                })
-                              : t('catalog.products.form.vatOption', {
-                                  name: group.name,
-                                  percentage: group.percentage,
-                                })}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
+          <div className="grid gap-6 md:grid-cols-2 md:items-start">
+            <div className="flex flex-col gap-3">
+              <FormField
+                className="gap-1"
+                error={translateError(form.formState.errors.name?.message)}
+                id={`${id}-name`}
+                label={t('catalog.products.form.name')}
+              >
+                <Input
+                  className="h-9"
+                  disabled={!canEdit}
+                  maxLength={64}
+                  {...form.register('name')}
                 />
-              ) : (
-                <Input disabled id={`${id}-vat`} value={`${product.vat.percentage}%`} />
-              )}
-              {form.formState.errors.vatId?.message ? (
-                <p className="text-xs text-destructive">
-                  {translateError(form.formState.errors.vatId.message)}
-                </p>
-              ) : null}
-            </div>
-          </div>
+              </FormField>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-category`}>{t('catalog.products.form.category')}</Label>
-              {canListCategories && categoryTree.length > 0 ? (
-                <Controller
-                  control={form.control}
-                  name="categoryId"
-                  render={({ field }) => (
-                    <Select
-                      disabled={!canEdit}
-                      onValueChange={field.onChange}
-                      value={field.value}
-                    >
-                      <SelectTrigger
-                        aria-label={t('catalog.products.form.category')}
-                        id={`${id}-category`}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {categoryTree.map((node) => (
-                          <SelectItem key={node.category.id} value={String(node.category.id)}>
-                            {node.path}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
+              <FormField
+                className="gap-1"
+                description={
+                  exclCents !== null
+                    ? t('catalog.products.form.priceExclPreview', {
+                        amount: formatMoney(exclCents, i18n.language),
+                      })
+                    : undefined
+                }
+                error={translateError(form.formState.errors.priceEuros?.message)}
+                id={`${id}-price`}
+                label={t('catalog.products.form.priceInclVat')}
+              >
+                <Input
+                  className="h-9 tabular-nums"
+                  disabled={!canEdit}
+                  inputMode="decimal"
+                  {...form.register('priceEuros')}
                 />
-              ) : (
-                <Input disabled id={`${id}-category`} value={product.category.name} />
-              )}
-              {!canListCategories ? (
+              </FormField>
+
+              <div className="flex flex-col gap-1">
+                {vatOptions.length > 0 ? (
+                  <>
+                    <Label htmlFor={`${id}-vat`}>{t('catalog.products.form.vat')}</Label>
+                    <Controller
+                      control={form.control}
+                      name="vatId"
+                      render={({ field }) => (
+                        <Select
+                          disabled={!canEdit}
+                          onValueChange={field.onChange}
+                          value={field.value}
+                        >
+                          <SelectTrigger
+                            aria-label={t('catalog.products.form.vat')}
+                            className="h-9"
+                            id={`${id}-vat`}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {vatOptions.map(({ group, isHiddenCurrent }) => (
+                              <SelectItem key={group.id} value={String(group.id)}>
+                                {isHiddenCurrent
+                                  ? t('catalog.products.form.vatHiddenOption', {
+                                      name: group.name,
+                                      percentage: group.percentage,
+                                    })
+                                  : t('catalog.products.form.vatOption', {
+                                      name: group.name,
+                                      percentage: group.percentage,
+                                    })}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <span className="text-sm font-medium leading-none text-foreground">
+                      {t('catalog.products.form.vat')}
+                    </span>
+                    <p className="flex min-h-9 items-center text-sm tabular-nums text-muted-foreground">
+                      {`${product.vat.percentage}%`}
+                    </p>
+                  </>
+                )}
+                {form.formState.errors.vatId?.message ? (
+                  <p className="text-xs text-destructive">
+                    {translateError(form.formState.errors.vatId.message)}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                {canListCategories && categoryTree.length > 0 ? (
+                  <>
+                    <Label htmlFor={`${id}-category`}>
+                      {t('catalog.products.form.category')}
+                    </Label>
+                    <Controller
+                      control={form.control}
+                      name="categoryId"
+                      render={({ field }) => (
+                        <Select
+                          disabled={!canEdit}
+                          onValueChange={field.onChange}
+                          value={field.value}
+                        >
+                          <SelectTrigger
+                            aria-label={t('catalog.products.form.category')}
+                            className="h-9"
+                            id={`${id}-category`}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {categoryTree.map((node) => (
+                              <SelectItem
+                                key={node.category.id}
+                                value={String(node.category.id)}
+                              >
+                                {node.path}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <span className="text-sm font-medium leading-none text-foreground">
+                      {t('catalog.products.form.category')}
+                    </span>
+                    <p className="flex min-h-9 items-center text-sm text-foreground">
+                      {product.category.name}
+                    </p>
+                    {!canListCategories ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t('catalog.products.form.categoryReadOnlyHint')}
+                      </p>
+                    ) : null}
+                  </>
+                )}
+                {form.formState.errors.categoryId?.message ? (
+                  <p className="text-xs text-destructive">
+                    {translateError(form.formState.errors.categoryId.message)}
+                  </p>
+                ) : null}
+              </div>
+
+              <FormField
+                className="gap-1"
+                error={translateError(form.formState.errors.alcoholPercentage?.message)}
+                id={`${id}-alcohol`}
+                label={t('catalog.products.form.alcoholPercentage')}
+              >
+                <Input
+                  className="h-9 tabular-nums"
+                  disabled={!canEdit}
+                  inputMode="decimal"
+                  {...form.register('alcoholPercentage')}
+                />
+              </FormField>
+            </div>
+
+            <div className="flex flex-col divide-y divide-border/60 border-t border-border pt-4 md:border-t-0 md:border-l md:border-border/70 md:pt-0 md:pl-6">
+              <div className="space-y-1 pb-3">
+                <span className="block text-xs font-medium text-muted-foreground">
+                  {t('catalog.products.form.owner')}
+                </span>
+                <div className="text-sm font-medium text-foreground">
+                  {canOpenUsers ? (
+                    <Link
+                      className="underline-offset-4 transition-colors hover:text-accent-text hover:underline"
+                      params={{ userId: String(product.owner.id) }}
+                      to="/users/$userId"
+                    >
+                      {ownerName}
+                    </Link>
+                  ) : (
+                    <span>{ownerName}</span>
+                  )}
+                </div>
                 <p className="text-xs text-muted-foreground">
-                  {t('catalog.products.form.categoryReadOnlyHint')}
+                  {t('catalog.products.form.ownerImmutable')}
                 </p>
-              ) : null}
-              {form.formState.errors.categoryId?.message ? (
-                <p className="text-xs text-destructive">
-                  {translateError(form.formState.errors.categoryId.message)}
-                </p>
-              ) : null}
-            </div>
+              </div>
 
-            <FormField
-              error={translateError(form.formState.errors.alcoholPercentage?.message)}
-              id={`${id}-alcohol`}
-              label={t('catalog.products.form.alcoholPercentage')}
-            >
-              <Input
-                disabled={!canEdit}
-                inputMode="decimal"
-                {...form.register('alcoholPercentage')}
-              />
-            </FormField>
-          </div>
-
-          <div className="divide-y divide-border rounded-xl border border-border">
-            <Controller
-              control={form.control}
-              name="featured"
-              render={({ field }) => (
-                <div className="flex items-center justify-between gap-4 p-3">
-                  <div>
-                    <Label htmlFor={`${id}-featured`}>{t('catalog.products.form.featured')}</Label>
-                    <p className="text-xs text-muted-foreground">
-                      {t('catalog.products.form.featuredHint')}
-                    </p>
-                  </div>
-                  <Switch
+              <Controller
+                control={form.control}
+                name="featured"
+                render={({ field }) => (
+                  <ProductSwitchRow
                     checked={field.value}
                     disabled={!canEdit}
+                    hint={t('catalog.products.form.featuredHint')}
                     id={`${id}-featured`}
+                    label={t('catalog.products.form.featured')}
                     onCheckedChange={field.onChange}
                   />
-                </div>
-              )}
-            />
-            <Controller
-              control={form.control}
-              name="preferred"
-              render={({ field }) => (
-                <div className="flex items-center justify-between gap-4 p-3">
-                  <div>
-                    <Label htmlFor={`${id}-preferred`}>
-                      {t('catalog.products.form.preferred')}
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      {t('catalog.products.form.preferredHint')}
-                    </p>
-                  </div>
-                  <Switch
+                )}
+              />
+              <Controller
+                control={form.control}
+                name="preferred"
+                render={({ field }) => (
+                  <ProductSwitchRow
                     checked={field.value}
                     disabled={!canEdit}
+                    hint={t('catalog.products.form.preferredHint')}
                     id={`${id}-preferred`}
+                    label={t('catalog.products.form.preferred')}
                     onCheckedChange={field.onChange}
                   />
-                </div>
-              )}
-            />
-            <Controller
-              control={form.control}
-              name="priceList"
-              render={({ field }) => (
-                <div className="flex items-center justify-between gap-4 p-3">
-                  <div>
-                    <Label htmlFor={`${id}-priceList`}>
-                      {t('catalog.products.form.priceList')}
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      {t('catalog.products.form.priceListHint')}
-                    </p>
-                  </div>
-                  <Switch
+                )}
+              />
+              <Controller
+                control={form.control}
+                name="priceList"
+                render={({ field }) => (
+                  <ProductSwitchRow
                     checked={field.value}
                     disabled={!canEdit}
+                    hint={t('catalog.products.form.priceListHint')}
                     id={`${id}-priceList`}
+                    label={t('catalog.products.form.priceList')}
                     onCheckedChange={field.onChange}
                   />
-                </div>
-              )}
-            />
+                )}
+              />
+            </div>
           </div>
 
           {canEdit ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <p className="text-xs text-muted-foreground">
-                {t('catalog.products.form.revisionNotice', {
-                  nextRevision: product.revision + 1,
-                })}
-              </p>
-              <Button disabled={!form.formState.isDirty || isSaving} type="submit">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+              <Button className="h-9" disabled={!form.formState.isDirty || isSaving} type="submit">
                 {isSaving ? t('catalog.actions.saving') : t('catalog.actions.save')}
               </Button>
+              {savedRevision !== null && !form.formState.isDirty ? (
+                <p
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-success"
+                  role="status"
+                >
+                  <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+                  {t('catalog.products.form.saved')}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {t('catalog.products.form.revisionNotice')}
+                </p>
+              )}
             </div>
           ) : null}
         </form>
@@ -436,8 +619,6 @@ export function ProductDetailContent({
     return updated;
   }
 
-  const vatRecord = product ? vatGroups.find((group) => group.id === product.vat.id) : undefined;
-
   async function handleConfirmDelete() {
     setDeleteError(null);
     try {
@@ -450,64 +631,23 @@ export function ProductDetailContent({
   }
 
   return (
-    <div className="space-y-6" data-testid="catalog-product-detail">
+    <div className="flex flex-col gap-3" data-testid="catalog-product-detail">
       <div>
         <Link
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+          className="group inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           search={{ tab: 'products' }}
           to="/catalog"
         >
-          <ArrowLeft aria-hidden="true" className="size-4" />
+          <ArrowLeft
+            aria-hidden="true"
+            className="size-4 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none"
+          />
           {t('catalog.breadcrumb')}
         </Link>
       </div>
 
       {state === 'loading' ? (
-        <div aria-busy="true" className="space-y-6">
-          <Skeleton className="h-10 w-64 rounded-lg" />
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle>{t('catalog.products.form.cardTitle')}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <Skeleton className="h-10 w-full rounded-lg" />
-                <Skeleton className="h-10 w-full rounded-lg" />
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Skeleton className="h-10 w-full rounded-lg" />
-                  <Skeleton className="h-10 w-full rounded-lg" />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Skeleton className="h-10 w-full rounded-lg" />
-                  <Skeleton className="h-10 w-full rounded-lg" />
-                </div>
-                <Skeleton className="h-36 w-full rounded-xl" />
-              </CardContent>
-            </Card>
-            <div className="space-y-6">
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle>{t('catalog.products.image.cardTitle')}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <Skeleton className="aspect-square w-full rounded-xl" />
-                  <Skeleton className="h-9 w-36 rounded-lg" />
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle>{t('catalog.products.summary.cardTitle')}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2.5">
-                  <Skeleton className="h-5 w-full rounded" />
-                  <Skeleton className="h-5 w-full rounded" />
-                  <Skeleton className="h-5 w-full rounded" />
-                  <Skeleton className="h-5 w-full rounded" />
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </div>
+        <ProductDetailSkeleton />
       ) : state === 'error' ? (
         <Alert title={t('catalog.products.detail.errorTitle')} variant="destructive">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -518,27 +658,39 @@ export function ProductDetailContent({
           </div>
         </Alert>
       ) : state === 'not-found' || !product ? (
-        <Alert title={t('catalog.products.detail.notFoundTitle')} variant="info">
-          {t('catalog.products.detail.notFoundDescription')}
-        </Alert>
+        <EmptyState
+          action={
+            <Button asChild size="sm" variant="outline">
+              <Link search={{ tab: 'products' }} to="/catalog">
+                {t('catalog.breadcrumb')}
+              </Link>
+            </Button>
+          }
+          description={t('catalog.products.detail.notFoundDescription')}
+          title={t('catalog.products.detail.notFoundTitle')}
+        />
       ) : (
-        <>
-          <PageHeader title={product.name} />
+        <div className="flex flex-col gap-4">
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
+              {product.name}
+            </h1>
+            {product.alcoholPercentage > 0 ? (
+              <Badge className="tracking-[0.01em]" variant="warning">
+                {t('catalog.products.badges.alcohol')}
+              </Badge>
+            ) : null}
+          </header>
 
           {lockedOrganName && !canEdit ? (
-            <Alert variant="info">
+            <Alert className="px-3.5 py-2.5 text-xs" variant="info">
               {t('catalog.selfService.lockedItemNotice', { organ: lockedOrganName })}
             </Alert>
           ) : null}
 
           {deleteError ? <Alert variant="destructive">{deleteError}</Alert> : null}
-          {savedRevision !== null ? (
-            <Alert role="status" variant="success">
-              {t('catalog.products.form.saved', { revision: savedRevision })}
-            </Alert>
-          ) : null}
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
             <ProductEditForm
               canEdit={canEdit}
               canListCategories={canListCategories}
@@ -548,12 +700,52 @@ export function ProductDetailContent({
               key={`${product.id}-${product.revision}`}
               onSave={handleSave}
               product={product}
+              savedRevision={savedRevision}
               vatGroups={vatGroups}
             />
 
-            <div className="space-y-6 lg:sticky lg:top-20 lg:self-start">
+            <aside className="lg:sticky lg:top-6">
               <ProductImageCard
                 canManageImage={canEdit}
+                footer={
+                  <>
+                    <dl className="space-y-1.5 border-t border-border/70 pt-3.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-muted-foreground">
+                          {t('catalog.products.summary.created')}
+                        </dt>
+                        <dd className="tabular-nums text-muted-foreground">
+                          {formatCatalogDate(product.createdAt, i18n.language, true)}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-muted-foreground">
+                          {t('catalog.products.summary.updated')}
+                        </dt>
+                        <dd className="tabular-nums text-muted-foreground">
+                          {formatCatalogDate(product.updatedAt, i18n.language, true)}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {canDelete ? (
+                      <div className="space-y-2.5 border-t border-border/70 pt-3.5">
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          {t('catalog.products.delete.description')}
+                        </p>
+                        <Button
+                          disabled={isDeleting}
+                          onClick={() => setDeleteDialogOpen(true)}
+                          size="sm"
+                          type="button"
+                          variant="destructive"
+                        >
+                          {t('catalog.products.delete.button')}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </>
+                }
                 imageFilename={product.image}
                 isRemoving={isRemovingImage}
                 isUploading={isUploadingImage}
@@ -561,108 +753,7 @@ export function ProductDetailContent({
                 onUpload={onUploadImage}
                 productName={product.name}
               />
-
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle>{t('catalog.products.summary.cardTitle')}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <dl className="space-y-2.5 text-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-muted-foreground">
-                        {t('catalog.products.summary.revision')}
-                      </dt>
-                      <dd className="font-medium tabular-nums">v{product.revision}</dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-muted-foreground">
-                        {t('catalog.products.summary.priceInclVat')}
-                      </dt>
-                      <dd className="font-medium">
-                        <Money cents={product.priceInclVat.amount} locale={i18n.language} />
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-muted-foreground">
-                        {t('catalog.products.summary.priceExclVat')}
-                      </dt>
-                      <dd>
-                        <Money cents={product.priceExclVat.amount} locale={i18n.language} />
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-muted-foreground">
-                        {t('catalog.products.summary.vat')}
-                      </dt>
-                      <dd className="flex items-center gap-1.5 tabular-nums">
-                        <span>
-                          {vatRecord
-                            ? `${vatRecord.name} (${vatRecord.percentage}%)`
-                            : `${product.vat.percentage}%`}
-                        </span>
-                        {product.vat.hidden ? (
-                          <Badge variant="outline">
-                            {t('catalog.products.badges.hiddenVat')}
-                          </Badge>
-                        ) : null}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-muted-foreground">
-                        {t('catalog.products.summary.alcohol')}
-                      </dt>
-                      <dd className="flex items-center gap-1.5 tabular-nums">
-                        <span>{product.alcoholPercentage}%</span>
-                        {product.alcoholPercentage > 0 ? (
-                          <Badge variant="warning">
-                            {t('catalog.products.badges.alcohol')}
-                          </Badge>
-                        ) : null}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-muted-foreground">
-                        {t('catalog.products.summary.created')}
-                      </dt>
-                      <dd className="text-xs text-muted-foreground">
-                        {formatCatalogDate(product.createdAt, i18n.language, true)}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-muted-foreground">
-                        {t('catalog.products.summary.updated')}
-                      </dt>
-                      <dd className="text-xs text-muted-foreground">
-                        {formatCatalogDate(product.updatedAt, i18n.language, true)}
-                      </dd>
-                    </div>
-                  </dl>
-                </CardContent>
-              </Card>
-
-              {canDelete ? (
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle>{t('catalog.products.delete.cardTitle')}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <p className="text-sm text-muted-foreground">
-                      {t('catalog.products.delete.description')}
-                    </p>
-                    <Button
-                      disabled={isDeleting}
-                      onClick={() => setDeleteDialogOpen(true)}
-                      size="sm"
-                      type="button"
-                      variant="destructive"
-                    >
-                      <Trash2 aria-hidden="true" className="size-4" />
-                      {t('catalog.products.delete.button')}
-                    </Button>
-                  </CardContent>
-                </Card>
-              ) : null}
-            </div>
+            </aside>
           </div>
 
           <Dialog onOpenChange={setDeleteDialogOpen} open={deleteDialogOpen}>
@@ -671,12 +762,11 @@ export function ProductDetailContent({
                 <DialogTitle>
                   {t('catalog.products.delete.confirmTitle', { name: product.name })}
                 </DialogTitle>
+                <DialogDescription>{t('catalog.products.delete.confirmBody')}</DialogDescription>
               </DialogHeader>
-              <p className="text-sm text-muted-foreground">
-                {t('catalog.products.delete.confirmBody')}
-              </p>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
                 <Button
+                  disabled={isDeleting}
                   onClick={() => setDeleteDialogOpen(false)}
                   type="button"
                   variant="outline"
@@ -696,7 +786,7 @@ export function ProductDetailContent({
               </div>
             </DialogContent>
           </Dialog>
-        </>
+        </div>
       )}
     </div>
   );

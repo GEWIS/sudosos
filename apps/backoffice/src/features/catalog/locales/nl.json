@@ -41,7 +41,7 @@
   },
   "products": {
     "searchLabel": "Zoeken",
-    "searchPlaceholder": "Zoek op productnaam",
+    "searchPlaceholder": "Zoek producten...",
     "ownerLabel": "Eigenaar",
     "allOwners": "Alle eigenaren",
     "categoryLabel": "Categorie",
@@ -103,8 +103,8 @@
       "preferredHint": "Toon dit product met voorrang in snelle overzichten.",
       "priceList": "Toon op prijslijst",
       "priceListHint": "Neem dit product op in geprinte of getoonde prijslijsten.",
-      "revisionNotice": "Opslaan maakt revisie v{{nextRevision}} aan en werkt actieve containers en kassa's met dit product bij.",
-      "saved": "Product bijgewerkt naar revisie v{{revision}}."
+      "revisionNotice": "Wijzigingen worden automatisch bijgewerkt in actieve containers en kassa's.",
+      "saved": "Product opgeslagen."
     },
     "summary": {
       "cardTitle": "Overzicht",
@@ -120,7 +120,7 @@
       "cardTitle": "Productafbeelding",
       "alt": "Afbeelding van {{name}}",
       "empty": "Geen afbeelding geupload",
-      "requirements": "Vierkante afbeelding (1:1 +/- 20%), minimaal 64x64 px, maximaal 10 MB (PNG, JPEG, WebP of GIF).",
+      "requirements": "1:1 vierkant, min. 64x64 px, max. 10 MB (PNG, JPEG, WebP, GIF).",
       "upload": "Afbeelding uploaden",
       "replace": "Afbeelding vervangen",
       "uploading": "Uploaden...",
@@ -168,7 +168,7 @@
   },
   "containers": {
     "searchLabel": "Zoeken",
-    "searchPlaceholder": "Zoek op containernaam",
+    "searchPlaceholder": "Zoek containers...",
     "ownerLabel": "Eigenaar",
     "allOwners": "Alle eigenaren",
     "visibilityLabel": "Zichtbaarheid",
@@ -204,8 +204,11 @@
       "namePlaceholder": "bijv. Bar Drank",
       "publicLabel": "Openbare container",
       "publicHint": "Sta toe dat deze container op kassa's van andere organen wordt hergebruikt.",
-      "revisionNotice": "Opslaan maakt revisie v{{nextRevision}} aan en werkt actieve kassa's met deze container bij.",
-      "saved": "Container bijgewerkt naar revisie v{{revision}}."
+      "revisionNotice": "Wijzigingen worden automatisch bijgewerkt in actieve kassa's.",
+      "saved": "Container opgeslagen."
+    },
+    "products": {
+      "doneButton": "Klaar"
     },
     "productsCard": {
       "cardTitle": "Producten in container",
@@ -248,7 +251,7 @@
   },
   "categories": {
     "searchLabel": "Zoeken",
-    "searchPlaceholder": "Zoek op categorienaam of pad",
+    "searchPlaceholder": "Zoek categorieen...",
     "columns": {
       "name": "Categorie",
       "path": "Volledig pad",
@@ -261,7 +264,7 @@
       "child": "Subcategorie"
     },
     "noParent": "Geen (hoofdcategorie)",
-    "immutableNote": "Categorieen kunnen niet worden verwijderd omdat historische productrevisies ernaar verwijzen.",
+    "immutableNote": "Categorieen kunnen niet worden verwijderd omdat historische producten ernaar verwijzen.",
     "emptyTitle": "Geen categorieen gevonden",
     "emptyDescription": "Er komen geen productcategorieen overeen met je zoekopdracht.",
     "errorTitle": "Categorieen konden niet worden geladen",

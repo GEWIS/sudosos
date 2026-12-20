@@ -17,8 +17,8 @@ import {
   Skeleton,
   type ColumnDef,
 } from '@sudosos/ui';
-import { Link } from '@tanstack/react-router';
-import { Search } from 'lucide-react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { ChevronRight, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -42,9 +42,10 @@ export interface ContainersTabContentProps {
   onSearchChange: (patch: Partial<CatalogSearch>) => void;
   onClearFilters: () => void;
   onRetry: () => void;
+  onSelectContainer?: (containerId: number) => void;
 }
 
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5] as const;
+const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const ALL_VALUE = '__all__';
 
 export function ContainersTabContent({
@@ -57,11 +58,24 @@ export function ContainersTabContent({
   onSearchChange,
   onClearFilters,
   onRetry,
+  onSelectContainer,
 }: ContainersTabContentProps) {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const id = useId();
   const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
   const showClear = hasActiveContainerFilters(search);
+
+  function handleSelectContainer(containerId: number) {
+    if (onSelectContainer) {
+      onSelectContainer(containerId);
+      return;
+    }
+    void navigate({
+      to: '/catalog/containers/$containerId',
+      params: { containerId: String(containerId) },
+    });
+  }
 
   const columns: ColumnDef<ContainerResponse>[] = [
     {
@@ -71,7 +85,21 @@ export function ContainersTabContent({
         const container = row.original;
         return (
           <Link
-            className="font-medium text-foreground underline-offset-4 transition-colors duration-100 hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+            className="font-medium text-foreground underline-offset-4 transition-colors duration-100 group-hover:text-accent-text hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+            onClick={(event) => {
+              if (!onSelectContainer) return;
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                event.button !== 0
+              ) {
+                return;
+              }
+              event.preventDefault();
+              onSelectContainer(container.id);
+            }}
             params={{ containerId: String(container.id) }}
             to="/catalog/containers/$containerId"
           >
@@ -84,7 +112,7 @@ export function ContainersTabContent({
       id: 'owner',
       header: t('catalog.containers.columns.owner'),
       cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">
+        <span className="whitespace-nowrap text-muted-foreground">
           {organDisplayName(row.original.owner)}
         </span>
       ),
@@ -94,21 +122,12 @@ export function ContainersTabContent({
       header: t('catalog.containers.columns.visibility'),
       cell: ({ row }) =>
         row.original.public ? (
-          <Badge variant="success">{t('catalog.containers.badges.public')}</Badge>
+          <Badge variant="neutral">{t('catalog.containers.badges.public')}</Badge>
         ) : (
-          <Badge variant="secondary">{t('catalog.containers.badges.private')}</Badge>
+          <span className="whitespace-nowrap text-muted-foreground">
+            {t('catalog.containers.badges.private')}
+          </span>
         ),
-    },
-    {
-      id: 'revision',
-      header: () => (
-        <span className="block text-right">{t('catalog.containers.columns.revision')}</span>
-      ),
-      cell: ({ row }) => (
-        <span className="block text-right text-sm text-muted-foreground tabular-nums">
-          v{row.original.revision ?? 1}
-        </span>
-      ),
     },
     {
       id: 'updated',
@@ -116,193 +135,294 @@ export function ContainersTabContent({
         <span className="block text-right">{t('catalog.containers.columns.updated')}</span>
       ),
       cell: ({ row }) => (
-        <span className="block text-right text-sm text-muted-foreground">
-          {formatCatalogDate(row.original.updatedAt, i18n.language)}
-        </span>
+        <div className="flex items-center justify-end gap-2">
+          <span className="whitespace-nowrap tabular-nums text-muted-foreground">
+            {formatCatalogDate(row.original.updatedAt, i18n.language)}
+          </span>
+          <ChevronRight
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground/50 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none motion-reduce:transform-none"
+          />
+        </div>
       ),
     },
   ];
+
+  const filterGridClass = showOwnerFilter
+    ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end'
+    : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] lg:items-end';
 
   const from = totalCount === 0 ? 0 : (search.page - 1) * search.pageSize + 1;
   const to = Math.min(totalCount, search.page * search.pageSize);
 
   return (
-    <Card>
-      <CardContent className="space-y-4 pt-6">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor={`${id}-search`}>{t('catalog.containers.searchLabel')}</Label>
-            <div className="relative">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                className="pl-9"
-                id={`${id}-search`}
-                onChange={(event) => onSearchChange({ q: event.target.value, page: 1 })}
-                placeholder={t('catalog.containers.searchPlaceholder')}
-                type="search"
-                value={search.q}
-              />
+    <>
+      <Card data-testid="catalog-containers-filters">
+        <CardContent className="p-4">
+          <div className={filterGridClass}>
+            <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
+              <Label htmlFor={`${id}-search`}>{t('catalog.containers.searchLabel')}</Label>
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  className="pl-9"
+                  id={`${id}-search`}
+                  onChange={(event) => onSearchChange({ q: event.target.value, page: 1 })}
+                  placeholder={t('catalog.containers.searchPlaceholder')}
+                  type="search"
+                  value={search.q}
+                />
+              </div>
             </div>
-          </div>
 
-          {showOwnerFilter ? (
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-owner`}>{t('catalog.containers.ownerLabel')}</Label>
+            {showOwnerFilter ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`${id}-owner`} id={`${id}-owner-label`}>
+                  {t('catalog.containers.ownerLabel')}
+                </Label>
+                <Select
+                  onValueChange={(value) =>
+                    onSearchChange({
+                      owner: value === ALL_VALUE ? undefined : Number.parseInt(value, 10),
+                      page: 1,
+                    })
+                  }
+                  value={search.owner !== undefined ? String(search.owner) : ALL_VALUE}
+                >
+                  <SelectTrigger aria-labelledby={`${id}-owner-label`} id={`${id}-owner`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_VALUE}>{t('catalog.containers.allOwners')}</SelectItem>
+                    {organs.map((organ) => (
+                      <SelectItem key={organ.id} value={String(organ.id)}>
+                        {organ.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${id}-visibility`} id={`${id}-visibility-label`}>
+                {t('catalog.containers.visibilityLabel')}
+              </Label>
               <Select
                 onValueChange={(value) =>
-                  onSearchChange({
-                    owner: value === ALL_VALUE ? undefined : Number.parseInt(value, 10),
-                    page: 1,
-                  })
+                  onSearchChange({ visibility: value as ContainerVisibilityFilter, page: 1 })
                 }
-                value={search.owner !== undefined ? String(search.owner) : ALL_VALUE}
+                value={search.visibility}
               >
-                <SelectTrigger aria-label={t('catalog.containers.ownerLabel')} id={`${id}-owner`}>
+                <SelectTrigger aria-labelledby={`${id}-visibility-label`} id={`${id}-visibility`}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL_VALUE}>{t('catalog.containers.allOwners')}</SelectItem>
-                  {organs.map((organ) => (
-                    <SelectItem key={organ.id} value={String(organ.id)}>
-                      {organ.name}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="all">{t('catalog.containers.visibilities.all')}</SelectItem>
+                  <SelectItem value="public">
+                    {t('catalog.containers.visibilities.public')}
+                  </SelectItem>
+                  <SelectItem value="private">
+                    {t('catalog.containers.visibilities.private')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
-          ) : null}
 
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-visibility`}>{t('catalog.containers.visibilityLabel')}</Label>
-            <Select
-              onValueChange={(value) =>
-                onSearchChange({ visibility: value as ContainerVisibilityFilter, page: 1 })
-              }
-              value={search.visibility}
-            >
-              <SelectTrigger
-                aria-label={t('catalog.containers.visibilityLabel')}
-                id={`${id}-visibility`}
+            <div className="flex h-10 items-center justify-end sm:col-span-2 lg:col-span-1">
+              <Button
+                className={
+                  showClear
+                    ? 'shrink-0 whitespace-nowrap'
+                    : 'shrink-0 whitespace-nowrap border border-transparent'
+                }
+                disabled={!showClear}
+                onClick={onClearFilters}
+                size="sm"
+                type="button"
+                variant={showClear ? 'outline' : 'ghost'}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t('catalog.containers.visibilities.all')}</SelectItem>
-                <SelectItem value="public">{t('catalog.containers.visibilities.public')}</SelectItem>
-                <SelectItem value="private">
-                  {t('catalog.containers.visibilities.private')}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        {showClear ? (
-          <div className="flex justify-end">
-            <Button onClick={onClearFilters} size="sm" type="button" variant="ghost">
-              {t('catalog.actions.clearFilters')}
-            </Button>
-          </div>
-        ) : null}
-
-        <div className="min-h-[30rem]" data-testid="catalog-containers-body">
-          {state === 'loading' ? (
-            <div aria-busy="true" className="space-y-2">
-              <Skeleton className="h-10 w-full rounded-lg" />
-              {SKELETON_ROWS.map((row) => (
-                <Skeleton className="h-12 w-full rounded-lg" key={row} />
-              ))}
+                {t('catalog.actions.clearFilters')}
+              </Button>
             </div>
-          ) : state === 'error' ? (
-            <Alert title={t('catalog.containers.errorTitle')} variant="destructive">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span>{t('catalog.containers.errorDescription')}</span>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden" data-testid="catalog-containers-card">
+        <CardContent className="flex flex-col justify-between p-0">
+          <div
+            className="min-h-0 overflow-auto lg:h-[calc(100vh-27rem)] lg:min-h-[20rem]"
+            data-testid="catalog-containers-body"
+          >
+            {state === 'loading' ? (
+              <div
+                aria-busy="true"
+                className="w-full"
+                data-testid="catalog-containers-loading-table"
+              >
+                <table className="w-full caption-bottom text-sm">
+                  <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
+                    <tr>
+                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                        {t('catalog.containers.columns.name')}
+                      </th>
+                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                        {t('catalog.containers.columns.owner')}
+                      </th>
+                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                        {t('catalog.containers.columns.visibility')}
+                      </th>
+                      <th className="h-9 whitespace-nowrap px-4 text-right align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                        {t('catalog.containers.columns.updated')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border bg-card">
+                    {SKELETON_ROWS.map((rowIndex) => (
+                      <tr key={rowIndex}>
+                        <td className="px-4 py-2.5 align-middle">
+                          <Skeleton className="h-5 w-40" />
+                        </td>
+                        <td className="px-4 py-2.5 align-middle">
+                          <Skeleton className="h-5 w-24" />
+                        </td>
+                        <td className="px-4 py-2.5 align-middle">
+                          <Skeleton className="h-5 w-16" />
+                        </td>
+                        <td className="px-4 py-2.5 align-middle">
+                          <div className="flex justify-end">
+                            <Skeleton className="h-5 w-24" />
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : state === 'error' ? (
+              <div
+                className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6"
+                data-testid="catalog-containers-error"
+              >
+                <Alert
+                  className="w-full"
+                  title={t('catalog.containers.errorTitle')}
+                  variant="destructive"
+                >
+                  {t('catalog.containers.errorDescription')}
+                </Alert>
                 <Button onClick={onRetry} size="sm" type="button" variant="outline">
                   {t('catalog.actions.retry')}
                 </Button>
               </div>
-            </Alert>
-          ) : containers.length === 0 ? (
-            <EmptyState
-              action={
-                showClear ? (
-                  <Button onClick={onClearFilters} size="sm" type="button" variant="outline">
-                    {t('catalog.actions.clearFilters')}
-                  </Button>
-                ) : undefined
-              }
-              description={t('catalog.containers.emptyDescription')}
-              title={t('catalog.containers.emptyTitle')}
-            />
-          ) : (
-            <DataTable columns={columns} data={[...containers]} />
-          )}
-        </div>
+            ) : containers.length === 0 ? (
+              <div className="flex h-full min-h-56 items-center justify-center p-6">
+                <EmptyState
+                  action={
+                    showClear ? (
+                      <Button onClick={onClearFilters} size="sm" type="button" variant="outline">
+                        {t('catalog.actions.clearFilters')}
+                      </Button>
+                    ) : undefined
+                  }
+                  description={t('catalog.containers.emptyDescription')}
+                  title={t('catalog.containers.emptyTitle')}
+                />
+              </div>
+            ) : (
+              <DataTable
+                className="overflow-visible rounded-none border-0"
+                columns={columns}
+                data={[...containers]}
+                dense
+                onRowClick={(container) => handleSelectContainer(container.id)}
+                stickyHeader
+              />
+            )}
+          </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-sm text-muted-foreground">
-          <span>
-            {t('catalog.pagination.summary', {
-              from,
-              to,
-              total: totalCount,
-            })}
-          </span>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <Label className="text-xs text-muted-foreground" htmlFor={`${id}-page-size`}>
-                {t('catalog.pagination.rowsPerPage')}
-              </Label>
-              <Select
-                onValueChange={(value) =>
-                  onSearchChange({ pageSize: Number.parseInt(value, 10), page: 1 })
-                }
-                value={String(search.pageSize)}
-              >
-                <SelectTrigger
-                  aria-label={t('catalog.pagination.rowsPerPage')}
-                  className="h-8 w-20"
-                  id={`${id}-page-size`}
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3"
+            data-testid="catalog-containers-pagination"
+          >
+            <div className="flex flex-wrap items-center gap-4">
+              {state === 'loading' ? (
+                <Skeleton className="h-5 w-40" />
+              ) : (
+                <p className="text-sm tabular-nums text-muted-foreground">
+                  {t('catalog.pagination.summary', {
+                    from,
+                    to,
+                    total: totalCount,
+                  })}
+                </p>
+              )}
+              <div className="flex items-center gap-2">
+                <Label
+                  className="text-sm font-normal whitespace-nowrap text-muted-foreground"
+                  htmlFor={`${id}-page-size`}
+                  id={`${id}-page-size-label`}
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CATALOG_PAGE_SIZE_OPTIONS.map((size) => (
-                    <SelectItem key={size} value={String(size)}>
-                      {size}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                  {t('catalog.pagination.rowsPerPage')}
+                </Label>
+                <Select
+                  onValueChange={(value) =>
+                    onSearchChange({ pageSize: Number.parseInt(value, 10), page: 1 })
+                  }
+                  value={String(search.pageSize)}
+                >
+                  <SelectTrigger
+                    aria-labelledby={`${id}-page-size-label`}
+                    className="h-8 w-[4.5rem] tabular-nums"
+                    id={`${id}-page-size`}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CATALOG_PAGE_SIZE_OPTIONS.map((size) => (
+                      <SelectItem key={size} value={String(size)}>
+                        {size}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <span className="tabular-nums">
-              {t('catalog.pagination.pageOf', { page: search.page, pages: totalPages })}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Button
-                disabled={search.page <= 1}
-                onClick={() => onSearchChange({ page: Math.max(1, search.page - 1) })}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {t('catalog.actions.previous')}
-              </Button>
-              <Button
-                disabled={search.page >= totalPages}
-                onClick={() => onSearchChange({ page: Math.min(totalPages, search.page + 1) })}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {t('catalog.actions.next')}
-              </Button>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm tabular-nums text-muted-foreground">
+                {t('catalog.pagination.pageOf', { page: search.page, pages: totalPages })}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  className="tabular-nums hover:shadow-xs"
+                  disabled={state !== 'loaded' || search.page <= 1}
+                  onClick={() => onSearchChange({ page: Math.max(1, search.page - 1) })}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {t('catalog.actions.previous')}
+                </Button>
+                <Button
+                  className="tabular-nums hover:shadow-xs"
+                  disabled={state !== 'loaded' || search.page >= totalPages}
+                  onClick={() => onSearchChange({ page: Math.min(totalPages, search.page + 1) })}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {t('catalog.actions.next')}
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </>
   );
 }

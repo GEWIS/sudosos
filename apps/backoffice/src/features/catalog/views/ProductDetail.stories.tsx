@@ -169,7 +169,28 @@ export const Loaded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Craft Pilsner', level: 1 })).toBeVisible();
+    await expect(canvas.getByText('18+')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Upload image' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Delete product' })).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: 'Summary' })).toBeNull();
+  },
+};
+
+export const ReadOnlyLocked: Story = {
+  args: {
+    product: { ...PRODUCT, alcoholPercentage: 0 },
+    canEdit: false,
+    canDelete: false,
+    canListCategories: false,
+    lockedOrganName: 'BAC',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('heading', { name: 'Craft Pilsner', level: 1 })).toBeVisible();
+    await expect(canvas.queryByText('18+')).toBeNull();
+    await expect(canvas.getByText(/Catalog self-service is disabled for BAC/)).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Save changes' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Delete product' })).toBeNull();
   },
 };
 

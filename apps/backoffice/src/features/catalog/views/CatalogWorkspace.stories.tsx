@@ -125,7 +125,7 @@ function StoryRouter({ children }: { children: ReactNode }) {
 
   return (
     <I18nextProvider i18n={i18n}>
-      <div className="mx-auto max-w-6xl p-6">
+      <div className="mx-auto max-w-[90rem] p-6">
         <RouterProvider router={router} />
       </div>
     </I18nextProvider>
@@ -142,6 +142,8 @@ const onOpenCreateProduct = fn();
 const onOpenCreateContainer = fn();
 const onOpenCreateCategory = fn();
 const onOpenEditCategory = fn();
+const onSelectProduct = fn();
+const onSelectContainer = fn();
 
 const defaultArgs: CatalogWorkspaceContentProps = {
   availableTabs: ['products', 'containers', 'categories'],
@@ -174,13 +176,16 @@ const defaultArgs: CatalogWorkspaceContentProps = {
   onOpenCreateContainer,
   onOpenCreateCategory,
   onOpenEditCategory,
+  onSelectProduct,
+  onSelectContainer,
 };
 
 function StabilitySwapHarness(args: CatalogWorkspaceContentProps) {
   const [loaded, setLoaded] = useState(false);
   return (
-    <div className="space-y-4">
+    <div>
       <button
+        className="sr-only"
         data-testid="toggle-loaded"
         onClick={() => setLoaded(true)}
         type="button"
@@ -207,6 +212,8 @@ const meta: Meta<typeof CatalogWorkspaceContent> = {
       </StoryRouter>
     ),
   ],
+  parameters: { layout: 'fullscreen' },
+  globals: { viewport: { value: 'desktop' } },
   args: defaultArgs,
   beforeEach: async () => {
     onTabChange.mockClear();
@@ -215,6 +222,8 @@ const meta: Meta<typeof CatalogWorkspaceContent> = {
     onRetryProducts.mockClear();
     onRetryContainers.mockClear();
     onRetryCategories.mockClear();
+    onSelectProduct.mockClear();
+    onSelectContainer.mockClear();
     await i18n.changeLanguage('en');
   },
 };
@@ -227,7 +236,11 @@ export const Loading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Catalog', level: 1 })).toBeVisible();
-    await expect(canvas.getByTestId('catalog-products-body')).toBeVisible();
+    await expect(canvas.getByTestId('catalog-products-loading-table')).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    await expect(canvas.getByRole('columnheader', { name: 'Name' })).toBeVisible();
   },
 };
 
@@ -253,8 +266,35 @@ export const Loaded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('link', { name: 'Craft Pilsner' })).toBeVisible();
+    await expect(canvas.getByText('18+')).toBeVisible();
+    await expect(canvas.getByText('Featured / Price list')).toBeVisible();
     await expect(canvas.getByRole('link', { name: 'Cola' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'New product' })).toBeVisible();
+  },
+};
+
+export const SelfServiceEditable: Story = {
+  args: {
+    selfServiceNotice: { kind: 'editable', organNames: ['BAC'] },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('catalog-self-service-status')).toHaveTextContent(
+      'You can manage catalog items for: BAC',
+    );
+  },
+};
+
+export const SelfServiceLocked: Story = {
+  args: {
+    selfServiceNotice: { kind: 'locked' },
+    canCreateProduct: false,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'Catalog self-service is not enabled for your organ',
+    );
   },
 };
 
@@ -263,6 +303,7 @@ export const ContainersTab: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('link', { name: 'Bar Drinks' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Private Stash' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'New container' })).toBeVisible();
   },
 };
@@ -271,8 +312,22 @@ export const CategoriesTreeTab: Story = {
   args: { activeTab: 'categories', search: parseCatalogSearch({ tab: 'categories' }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Alcohol / Beer / Dark beers')).toBeVisible();
+    await expect(canvas.getByText('Soft drinks')).toBeVisible();
+    await expect(canvas.getByText('Dark beers')).toBeVisible();
+    await expect(canvas.getAllByText('Alcohol')).toHaveLength(2);
     await expect(canvas.getByRole('button', { name: 'New category' })).toBeVisible();
+  },
+};
+
+export const CategoriesFilteredTab: Story = {
+  args: {
+    activeTab: 'categories',
+    search: parseCatalogSearch({ tab: 'categories', q: 'Dark' }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Dark beers')).toBeVisible();
+    await expect(canvas.getByText('Alcohol / Beer')).toBeVisible();
   },
 };
 
@@ -280,9 +335,13 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <StabilitySwapHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('catalog-products-loading-table')).toBeVisible();
+
     const headingBefore = canvas
       .getByRole('heading', { name: 'Catalog', level: 1 })
       .getBoundingClientRect();
+    const filtersBefore = canvas.getByTestId('catalog-products-filters').getBoundingClientRect();
+    const cardBefore = canvas.getByTestId('catalog-products-card').getBoundingClientRect();
     const bodyBefore = canvas.getByTestId('catalog-products-body').getBoundingClientRect();
 
     await userEvent.click(canvas.getByTestId('toggle-loaded'));
@@ -291,10 +350,21 @@ export const LoadingToLoadedStability: Story = {
     const headingAfter = canvas
       .getByRole('heading', { name: 'Catalog', level: 1 })
       .getBoundingClientRect();
+    const filtersAfter = canvas.getByTestId('catalog-products-filters').getBoundingClientRect();
+    const cardAfter = canvas.getByTestId('catalog-products-card').getBoundingClientRect();
     const bodyAfter = canvas.getByTestId('catalog-products-body').getBoundingClientRect();
 
+    await expect(headingAfter.left).toBeCloseTo(headingBefore.left, 0);
     await expect(headingAfter.top).toBeCloseTo(headingBefore.top, 0);
     await expect(headingAfter.height).toBeCloseTo(headingBefore.height, 0);
+    await expect(filtersAfter.left).toBeCloseTo(filtersBefore.left, 0);
+    await expect(filtersAfter.top).toBeCloseTo(filtersBefore.top, 0);
+    await expect(filtersAfter.width).toBeCloseTo(filtersBefore.width, 0);
+    await expect(filtersAfter.height).toBeCloseTo(filtersBefore.height, 0);
+    await expect(cardAfter.left).toBeCloseTo(cardBefore.left, 0);
+    await expect(cardAfter.top).toBeCloseTo(cardBefore.top, 0);
+    await expect(cardAfter.width).toBeCloseTo(cardBefore.width, 0);
+    await expect(cardAfter.height).toBeCloseTo(cardBefore.height, 0);
     await expect(bodyAfter.top).toBeCloseTo(bodyBefore.top, 0);
     await expect(bodyAfter.width).toBeCloseTo(bodyBefore.width, 0);
     await expect(bodyAfter.height).toBeCloseTo(bodyBefore.height, 0);

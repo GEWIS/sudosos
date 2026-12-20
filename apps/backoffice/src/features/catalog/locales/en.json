@@ -41,7 +41,7 @@
   },
   "products": {
     "searchLabel": "Search",
-    "searchPlaceholder": "Search by product name",
+    "searchPlaceholder": "Search products...",
     "ownerLabel": "Owner",
     "allOwners": "All owners",
     "categoryLabel": "Category",
@@ -103,8 +103,8 @@
       "preferredHint": "Prioritize this product in quick views.",
       "priceList": "Show on price list",
       "priceListHint": "Include this product on printed or displayed price lists.",
-      "revisionNotice": "Saving creates revision v{{nextRevision}} and updates active containers and tills that include this product.",
-      "saved": "Product updated to revision v{{revision}}."
+      "revisionNotice": "Changes update active containers and tills automatically.",
+      "saved": "Product saved."
     },
     "summary": {
       "cardTitle": "Summary",
@@ -120,7 +120,7 @@
       "cardTitle": "Product image",
       "alt": "Image of {{name}}",
       "empty": "No image uploaded",
-      "requirements": "Square image (1:1 +/- 20%), at least 64x64 px, up to 10 MB (PNG, JPEG, WebP, or GIF).",
+      "requirements": "1:1 square, min 64x64 px, max 10 MB (PNG, JPEG, WebP, GIF).",
       "upload": "Upload image",
       "replace": "Replace image",
       "uploading": "Uploading...",
@@ -168,7 +168,7 @@
   },
   "containers": {
     "searchLabel": "Search",
-    "searchPlaceholder": "Search by container name",
+    "searchPlaceholder": "Search containers...",
     "ownerLabel": "Owner",
     "allOwners": "All owners",
     "visibilityLabel": "Visibility",
@@ -204,8 +204,11 @@
       "namePlaceholder": "e.g. Bar Drinks",
       "publicLabel": "Public container",
       "publicHint": "Allow this container to be reused across other organs' points of sale.",
-      "revisionNotice": "Saving creates revision v{{nextRevision}} and updates active points of sale that use this container.",
-      "saved": "Container updated to revision v{{revision}}."
+      "revisionNotice": "Changes update active points of sale automatically.",
+      "saved": "Container saved."
+    },
+    "products": {
+      "doneButton": "Done"
     },
     "productsCard": {
       "cardTitle": "Products in container",
@@ -248,7 +251,7 @@
   },
   "categories": {
     "searchLabel": "Search",
-    "searchPlaceholder": "Search by category name or path",
+    "searchPlaceholder": "Search categories...",
     "columns": {
       "name": "Category",
       "path": "Full path",
@@ -261,7 +264,7 @@
       "child": "Subcategory"
     },
     "noParent": "None (root category)",
-    "immutableNote": "Categories cannot be deleted because historical product revisions reference them.",
+    "immutableNote": "Categories cannot be deleted because historical products reference them.",
     "emptyTitle": "No categories found",
     "emptyDescription": "No product categories match your search.",
     "errorTitle": "Could not load categories",

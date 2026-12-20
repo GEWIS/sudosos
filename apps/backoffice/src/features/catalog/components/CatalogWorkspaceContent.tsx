@@ -55,6 +55,8 @@ export interface CatalogWorkspaceContentProps {
   onOpenCreateContainer: () => void;
   onOpenCreateCategory: () => void;
   onOpenEditCategory: (category: ProductCategoryResponse) => void;
+  onSelectProduct?: (productId: number) => void;
+  onSelectContainer?: (containerId: number) => void;
 }
 
 export function CatalogWorkspaceContent({
@@ -88,6 +90,8 @@ export function CatalogWorkspaceContent({
   onOpenCreateContainer,
   onOpenCreateCategory,
   onOpenEditCategory,
+  onSelectProduct,
+  onSelectContainer,
 }: CatalogWorkspaceContentProps) {
   const { t } = useTranslation();
 
@@ -116,16 +120,10 @@ export function CatalogWorkspaceContent({
   }
 
   return (
-    <div className="space-y-6" data-testid="catalog-workspace">
+    <div className="flex flex-col gap-4" data-testid="catalog-workspace">
       <PageHeader actions={headerAction} title={t('catalog.title')} />
 
-      {selfServiceNotice?.kind === 'editable' ? (
-        <Alert variant="info">
-          {t('catalog.selfService.editableOrgans', {
-            organs: selfServiceNotice.organNames.join(', '),
-          })}
-        </Alert>
-      ) : selfServiceNotice?.kind === 'locked' ? (
+      {selfServiceNotice?.kind === 'locked' ? (
         <Alert variant="info">{t('catalog.selfService.lockedNotice')}</Alert>
       ) : null}
 
@@ -138,22 +136,36 @@ export function CatalogWorkspaceContent({
         <Tabs
           onValueChange={(value) => onTabChange(value as CatalogTab)}
           value={activeTab}
+          variant="underline"
         >
-          <TabsList>
-            {availableTabs.map((tab) => (
-              <TabsTrigger key={tab} value={tab}>
-                {t(`catalog.tabs.${tab}`)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border">
+            <TabsList className="-mb-px w-auto border-b-0">
+              {availableTabs.map((tab) => (
+                <TabsTrigger key={tab} value={tab}>
+                  {t(`catalog.tabs.${tab}`)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {selfServiceNotice?.kind === 'editable' ? (
+              <p
+                className="pb-2 text-xs text-muted-foreground sm:pb-0"
+                data-testid="catalog-self-service-status"
+              >
+                {t('catalog.selfService.editableOrgans', {
+                  organs: selfServiceNotice.organNames.join(', '),
+                })}
+              </p>
+            ) : null}
+          </div>
 
           {availableTabs.includes('products') ? (
-            <TabsContent value="products">
+            <TabsContent className="mt-4 flex flex-col gap-4" value="products">
               <ProductsTabContent
                 categories={categories}
                 onClearFilters={onClearFilters}
                 onRetry={onRetryProducts}
                 onSearchChange={onSearchChange}
+                onSelectProduct={onSelectProduct}
                 organs={organs}
                 products={products}
                 search={search}
@@ -167,12 +179,13 @@ export function CatalogWorkspaceContent({
           ) : null}
 
           {availableTabs.includes('containers') ? (
-            <TabsContent value="containers">
+            <TabsContent className="mt-4 flex flex-col gap-4" value="containers">
               <ContainersTabContent
                 containers={containers}
                 onClearFilters={onClearFilters}
                 onRetry={onRetryContainers}
                 onSearchChange={onSearchChange}
+                onSelectContainer={onSelectContainer}
                 organs={organs}
                 search={search}
                 showOwnerFilter={showOwnerFilter}
@@ -183,7 +196,7 @@ export function CatalogWorkspaceContent({
           ) : null}
 
           {availableTabs.includes('categories') ? (
-            <TabsContent value="categories">
+            <TabsContent className="mt-4 flex flex-col gap-4" value="categories">
               <CategoriesTabContent
                 canUpdate={canUpdateCategory}
                 categories={categories}
