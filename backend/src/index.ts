@@ -332,7 +332,6 @@ export default async function createApp(): Promise<Application> {
 
   application.tasks = [];
 
-  // REMOVE LATER
   application.app.use('/v1/rbac', new RbacController(options).getRouter());
   application.app.use('/v1/authentication', new AuthenticationSecureController(options, tokenHandler).getRouter());
   application.app.use('/v1/authentication/qr', new AuthenticationQRController(options, tokenHandler).getRouter());
