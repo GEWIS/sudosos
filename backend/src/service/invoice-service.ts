@@ -103,7 +103,7 @@ export function parseInvoiceFilterParameters(req: RequestWithToken): InvoiceFilt
     toId: asNumber(req.query.toId),
     invoiceId: asNumber(req.query.invoiceId),
     latestState: asInvoiceState(req.query.currentState),
-    returnInvoiceEntries: asBoolean(req.query.returnInvoiceEntries),
+    returnInvoiceEntries: asBoolean(req.query.returnEntries),
     fromDate: asDate(req.query.fromDate),
     tillDate: asDate(req.query.tillDate),
     description: typeof req.query.description === 'string' ? req.query.description : undefined,
@@ -323,8 +323,8 @@ export default class InvoiceService extends WithManager {
 
     if (amount) await this.manager.update(Transfer, { id: base.transfer.id }, { amountInclVat: DineroTransformer.Instance.from(amount.amount) });
     await this.manager.update(Invoice, { id: base.id }, { ...props, date: props.date ? new Date(props.date) : undefined });
-    // The stored PDF is frozen and every prop is printed on it, so mark it stale to re-render it on the next request.
-    if (base.pdf && Object.keys(props).length > 0) await this.manager.update(InvoicePdf, { id: base.pdf.id }, { hash: '' });
+    // The stored PDF is frozen and the amount and every prop are printed on it, so mark it stale to re-render it on the next request.
+    if (base.pdf && (amount || Object.keys(props).length > 0)) await this.manager.update(InvoicePdf, { id: base.pdf.id }, { hash: '' });
     // Return the newly updated Invoice.
 
     const options = InvoiceService.getOptions({ invoiceId: base.id, returnInvoiceEntries: true });

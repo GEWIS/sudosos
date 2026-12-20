@@ -262,6 +262,21 @@ describe('InvoiceController', async () => {
       expect(pagination.count).to.equal(invoiceCount);
       expect(invoices.length).to.be.at.most(take);
     });
+    it('should only return invoice entries when returnEntries is true', async () => {
+      const withEntries = await request(ctx.app)
+        .get('/invoices')
+        .query({ returnEntries: true })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(withEntries.status).to.equal(200);
+      expect(withEntries.body.records.length).to.be.greaterThan(0);
+      withEntries.body.records.forEach((i: InvoiceResponse) => expect(i.invoiceEntries).to.be.an('array'));
+
+      const withoutEntries = await request(ctx.app)
+        .get('/invoices')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(withoutEntries.status).to.equal(200);
+      withoutEntries.body.records.forEach((i: InvoiceResponse) => expect(i.invoiceEntries).to.be.undefined);
+    });
   });
   async function testValidationOnRoute(type:any, route: string) {
     async function expectError(req: CreateInvoiceRequest, error: string) {
