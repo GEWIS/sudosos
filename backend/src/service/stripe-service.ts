@@ -374,6 +374,24 @@ export default class StripeService extends WithManager {
   }
 
   /**
+   * Take a write lock on a payment intent's row for the rest of the open
+   * transaction, so webhook deliveries and cancellations for one intent run one
+   * after another. Call it before any other read in the transaction, see
+   * `lockUsers` in helpers/lock-users. Does nothing on SQLite, which has no row locks.
+   * @param where - The Stripe id of the intent, or the id of the terminal payment it belongs to.
+   */
+  public async lockPaymentIntent(where: { stripeId: string } | { terminalPaymentId: number }): Promise<void> {
+    if (Config.get().database.isSqlite) return;
+    const query = this.manager.createQueryBuilder(StripePaymentIntent, 'pi').setLock('pessimistic_write');
+    if ('stripeId' in where) {
+      await query.where('pi.stripeId = :stripeId', { stripeId: where.stripeId }).getOne();
+    } else {
+      await query.innerJoin('pi.terminalPayment', 'tp')
+        .where('tp.id = :id', { id: where.terminalPaymentId }).getOne();
+    }
+  }
+
+  /**
    * Create a Stripe Payment Intent and save it to the database, together with whatever `link`
    * saves with it, in one transaction.
    *

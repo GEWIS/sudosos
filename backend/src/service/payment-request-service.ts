@@ -29,6 +29,7 @@
  * @module stripe/payment-request-service
  */
 
+import log4js from 'log4js';
 import { Dinero } from 'dinero.js';
 import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
 import PaymentRequest from '../entity/payment-request/payment-request';
@@ -565,6 +566,18 @@ export default class PaymentRequestService extends WithManager {
       fromId: undefined,
     }, request);
 
-    return this.markPaid(request);
+    try {
+      return await this.markPaid(request);
+    } catch (error) {
+      // The money was received, so keep the credit even when the request was
+      // cancelled in the meantime; only its state stays out of sync.
+      if (!(error instanceof IllegalPaymentRequestTransitionError)) throw error;
+      log4js.getLogger('PaymentRequestService').error(
+        'payment_request.settle.illegal_transition',
+        { paymentRequestId: request.id, stripeId: paymentIntent.stripeId },
+        error,
+      );
+      return request;
+    }
   }
 }
