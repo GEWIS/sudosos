@@ -52,6 +52,7 @@ import { NotImplementedError, PdfError } from '../errors';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { PdfUrlResponse } from './response/simple-file-response';
+import { sendValidationError } from './response/validation-response';
 import InvoicePdfService from '../service/pdf/invoice-pdf-service';
 import {
   InternalServerErrorResponse,
@@ -402,7 +403,7 @@ export default class InvoiceController extends BaseController {
         return;
       }
       if (InvoiceService.isState(existing, InvoiceState.DELETED)) {
-        res.status(400).json({ valid: false, errors: [INVOICE_IS_DELETED().value] });
+        sendValidationError(res, [INVOICE_IS_DELETED().value]);
         return;
       }
 

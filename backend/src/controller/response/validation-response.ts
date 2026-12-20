@@ -23,12 +23,35 @@
  * @module
  */
 
+import { Response } from 'express';
+
 /**
+ * A request body that failed validation. Carries the same `code` and `message`
+ * as an `ErrorResponse`, so clients can match every 400 on `code`.
  * @typedef {object} ValidationResponse
+ * @property {string} code.required - enum:VALIDATION_ERROR - Machine-readable error code
+ * @property {string} message.required - Human-readable error message
  * @property {boolean} valid.required - Whether the request passed validation.
  * @property {Array<string>} errors.required - List of validation error messages.
  */
 export interface ValidationResponse {
+  code: 'VALIDATION_ERROR';
+  message: string;
   valid: boolean;
   errors: string[];
+}
+
+/**
+ * Send a 400 {@link ValidationResponse} for the given error messages.
+ * @param res - the express response.
+ * @param errors - the validation error messages.
+ */
+export function sendValidationError(res: Response, errors: string[]): void {
+  const body: ValidationResponse = {
+    code: 'VALIDATION_ERROR',
+    message: errors.join(' '),
+    valid: false,
+    errors,
+  };
+  res.status(400).json(body);
 }
