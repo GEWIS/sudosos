@@ -544,6 +544,49 @@ describe('LdapSyncService', () => {
             sinon.match.any,
           )).to.be.false;
         });
+        it('should record the AD group of matched roles and clear it once the group is no longer matched', async () => {
+          const managedRole = await Role.save(Object.assign(new Role(), { name: 'LDAP synced role' }));
+          const unmatchedRole = await Role.save(Object.assign(new Role(), { name: 'Local only role' }));
+          const systemRole = await Role.save(Object.assign(new Role(), {
+            name: 'LDAP system default role',
+            systemDefault: true,
+          }));
+          try {
+            mockAdService.getLDAPGroups.resolves([
+              { cn: managedRole.name, objectGUID: 'guid1' },
+              { cn: systemRole.name, objectGUID: 'guid2' },
+            ]);
+            // @ts-ignore
+            await ldapSyncService.fetchUserRoles();
+
+            expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.equal(managedRole.name);
+            expect((await Role.findOne({ where: { id: unmatchedRole.id } })).ldapGroup).to.be.null;
+            expect((await Role.findOne({ where: { id: systemRole.id } })).ldapGroup).to.be.null;
+
+            mockAdService.getLDAPGroups.resolves([]);
+            // @ts-ignore
+            await ldapSyncService.fetchUserRoles();
+
+            expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.be.null;
+          } finally {
+            await Role.remove([managedRole, unmatchedRole, systemRole]);
+          }
+        });
+        it('should keep the recorded AD groups when the AD groups cannot be fetched', async () => {
+          const managedRole = await Role.save(Object.assign(new Role(), {
+            name: 'LDAP synced role',
+            ldapGroup: 'LDAP synced role',
+          }));
+          try {
+            mockAdService.getLDAPGroups.resolves(undefined);
+            // @ts-ignore
+            await ldapSyncService.fetchUserRoles();
+
+            expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.equal(managedRole.name);
+          } finally {
+            await Role.remove(managedRole);
+          }
+        });
       });
       describe('fetchServiceAccounts function', () => {
         it('should create accounts for new service accounts', async () => {

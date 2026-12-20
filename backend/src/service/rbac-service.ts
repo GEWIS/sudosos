@@ -228,6 +228,7 @@ export default class RBACService {
       name: role.name,
       systemDefault: role.systemDefault,
       userTypes: role.userTypes ?? [],
+      ldapGroup: role.ldapGroup ?? null,
       // Map every entity permission to response
       permissions: role.permissions ? this.asPermissionResponse(role.permissions) : undefined,
     };
@@ -556,6 +557,9 @@ export default class RBACService {
       const role = await this.findCustomRole(manager, roleId, 'Cannot update system default role.');
       const name = await this.validateRoleName(manager, params.name, roleId);
       const changes = AuditService.diff({ name: role.name }, { name });
+      if (role.name !== name) {
+        role.ldapGroup = null;
+      }
       role.name = name;
       await manager.save(role);
       await new AuditService(manager).log(actor, {

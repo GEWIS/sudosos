@@ -92,6 +92,13 @@ export default class Role extends BaseEntity {
   @Column({ default: false })
   public systemDefault: boolean;
 
+  /**
+   * The `cn` of the AD group whose membership the LDAP sync applies to this role.
+   * Set and cleared by every LDAP role sync run; null for roles the sync does not manage.
+   */
+  @Column({ type: 'varchar', length: 255, nullable: true, default: null })
+  public ldapGroup: string | null;
+
   @OneToMany(() => RoleUserType, (r) => r.role, { eager: true })
   public roleUserTypes: RoleUserType[];
 

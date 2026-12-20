@@ -30,12 +30,13 @@ import { Client } from 'ldapts';
 import ADService from '../../ad-service';
 import LDAPAuthenticator from '../../../entity/authenticator/ldap-authenticator';
 import RoleManager from '../../../rbac/role-manager';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { getLDAPConnection, LDAPGroup, LDAPUser } from '../../../helpers/ad';
 import RBACService from '../../rbac-service';
 import log4js, { Logger } from 'log4js';
 import { UserSyncService } from './user-sync-service';
 import Config from '../../../config';
+import Role from '../../../entity/rbac/role';
 
 export default class LdapSyncService extends UserSyncService {
 
@@ -160,6 +161,9 @@ export default class LdapSyncService extends UserSyncService {
    *
    * If an AD user has a role but no account yet, the account is created.
    *
+   * Every matched role gets `ldapGroup` set to the group's CN; roles that are no longer
+   * matched get it cleared. Nothing is marked or cleared when the AD groups could not be fetched.
+   *
    * @private
    */
   private async fetchUserRoles(): Promise<void> {
@@ -187,9 +191,33 @@ export default class LdapSyncService extends UserSyncService {
 
     const localRoles = roles.filter(ldapRole => dbRoleNames.has(ldapRole.cn));
     this.logger.trace('ldap_sync.fetch_roles.found', { count: localRoles.length });
+    await this.updateRoleLdapGroups(dbRoles, new Set(localRoles.map((ldapRole) => ldapRole.cn)));
     for (const ldapRole of localRoles) {
       this.logger.trace('ldap_sync.update_role', { role: ldapRole.cn });
       await this.adService.updateRoleMembership(this.ldapClient, ldapRole, this.roleManager);
+    }
+  }
+
+  /**
+   * Sets `ldapGroup` on every role whose name is a matched AD group CN,
+   * and clears it on every other role that still has one.
+   * @param dbRoles - All roles in the database.
+   * @param matchedGroups - The CNs of the fetched AD groups that match a role name.
+   * @private
+   */
+  private async updateRoleLdapGroups(dbRoles: Role[], matchedGroups: Set<string>): Promise<void> {
+    for (const role of dbRoles) {
+      if (!role.systemDefault && matchedGroups.has(role.name) && role.ldapGroup !== role.name) {
+        await this.manager.update(Role, { name: role.name, systemDefault: false }, { ldapGroup: role.name });
+      }
+    }
+
+    const staleRoleIds = dbRoles
+      .filter((role) => role.ldapGroup != null && (role.systemDefault || !matchedGroups.has(role.name)))
+      .map((role) => role.id);
+    if (staleRoleIds.length > 0) {
+      this.logger.trace('ldap_sync.clear_role_ldap_group', { roleIds: staleRoleIds });
+      await this.manager.update(Role, { id: In(staleRoleIds) }, { ldapGroup: null });
     }
   }
 
