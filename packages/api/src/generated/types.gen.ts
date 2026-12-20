@@ -149,11 +149,11 @@ export type BannerRequest = {
     /**
      * Name/label of the banner
      */
-    name?: string;
+    name: string;
     /**
      * How long the banner should be shown (in seconds)
      */
-    duration?: number;
+    duration: number;
     /**
      * Whether the banner is active. Overrides start and end date
      */
@@ -161,11 +161,11 @@ export type BannerRequest = {
     /**
      * The starting date from which the advertisement should be shown
      */
-    startDate?: string;
+    startDate: string;
     /**
      * The end date from which the banner should no longer be shown
      */
-    endDate?: string;
+    endDate: string;
 };
 
 /**
@@ -1759,7 +1759,7 @@ export type UserErrorResponse = {
     /**
      * Reason the user operation was rejected
      */
-    code: 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'MISSING_FILTER' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED';
     /**
      * Human-readable error message
      */
@@ -2653,67 +2653,6 @@ export type UserTosResponse = {
      * All TOS versions the user has accepted.
      */
     acceptances: Array<UserTosAcceptanceResponse>;
-};
-
-export type TransactionFilterParameters = {
-    transactionId?: Array<number>;
-    fromId?: number;
-    createdById?: number;
-    toId?: number;
-    exclusiveToId?: boolean;
-    pointOfSaleId?: number;
-    pointOfSaleRevision?: number;
-    containerId?: number;
-    containerRevision?: number;
-    productId?: number;
-    productRevision?: number;
-    fromDate?: string;
-    tillDate?: string;
-    invoiceId?: number;
-};
-
-export type TransactionReportVatEntryResponse = {
-    vat: BaseVatGroupResponse;
-    totalInclVat: DineroObjectResponse;
-    totalExclVat: DineroObjectResponse;
-};
-
-export type TransactionReportCategoryEntryResponse = {
-    category: ProductCategoryResponse;
-    totalInclVat: DineroObjectResponse;
-    totalExclVat: DineroObjectResponse;
-};
-
-export type TransactionReportEntryResponse = {
-    /**
-     * The amount of times this product is in the report
-     */
-    count: number;
-    product: BaseProductResponse;
-    totalInclVat: DineroObjectResponse;
-    totalExclVat: DineroObjectResponse;
-};
-
-export type TransactionReportDataResponse = {
-    /**
-     * The entries grouped by product
-     */
-    entries: Array<TransactionReportEntryResponse>;
-    /**
-     * The entries grouped by category
-     */
-    categories: Array<TransactionReportCategoryEntryResponse>;
-    /**
-     * The entries grouped by vat
-     */
-    vat: Array<TransactionReportVatEntryResponse>;
-};
-
-export type TransactionReportResponse = {
-    parameters: TransactionFilterParameters;
-    data: TransactionReportDataResponse;
-    totalExclVat: DineroObjectResponse;
-    totalInclVat: DineroObjectResponse;
 };
 
 export type BaseTransactionResponse = BaseResponse & {
@@ -4448,6 +4387,10 @@ export type GetActiveData = {
 };
 
 export type GetActiveErrors = {
+    /**
+     * Validation error
+     */
+    400: BannerErrorResponse;
     /**
      * Internal server error
      */
@@ -10554,65 +10497,6 @@ export type GetUsersProcessingDepositsResponses = {
 };
 
 export type GetUsersProcessingDepositsResponse = GetUsersProcessingDepositsResponses[keyof GetUsersProcessingDepositsResponses];
-
-export type GetUsersTransactionsReportData = {
-    body?: never;
-    path: {
-        /**
-         * The id of the user to get the transaction report from
-         */
-        id: number;
-    };
-    query?: {
-        /**
-         * Start date for selected transactions (inclusive)
-         */
-        fromDate?: string;
-        /**
-         * End date for selected transactions (exclusive)
-         */
-        tillDate?: string;
-        /**
-         * From-user for selected transactions
-         */
-        fromId?: number;
-        /**
-         * To-user for selected transactions
-         */
-        toId?: number;
-        /**
-         * If all sub-transactions should be to the toId user, default true
-         */
-        exclusiveToId?: boolean;
-    };
-    url: '/users/{id}/transactions/report';
-};
-
-export type GetUsersTransactionsReportErrors = {
-    /**
-     * Validation error or missing filter
-     */
-    400: UserErrorResponse;
-    /**
-     * User not found error.
-     */
-    404: UserErrorResponse;
-    /**
-     * Internal server error
-     */
-    500: InternalServerErrorResponse;
-};
-
-export type GetUsersTransactionsReportError = GetUsersTransactionsReportErrors[keyof GetUsersTransactionsReportErrors];
-
-export type GetUsersTransactionsReportResponses = {
-    /**
-     * The transaction report of the user
-     */
-    200: Array<TransactionReportResponse>;
-};
-
-export type GetUsersTransactionsReportResponse = GetUsersTransactionsReportResponses[keyof GetUsersTransactionsReportResponses];
 
 export type WaiveUserFinesData = {
     /**
