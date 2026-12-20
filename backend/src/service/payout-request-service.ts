@@ -70,7 +70,7 @@ export function parseGetPayoutRequestsFilters(req: RequestWithToken): PayoutRequ
       parsedStatus = req.query.status;
     }
     parsedStatus.forEach((status) => {
-      if (!statuses.includes(status as PayoutRequestState)) throw TypeError('status is not of type PayoutRequestState');
+      if (!statuses.includes(status as PayoutRequestState)) throw new TypeError('status is not of type PayoutRequestState');
     });
     parsedStatus = parsedStatus as PayoutRequestState[];
   } else {
@@ -202,32 +202,32 @@ export default class PayoutRequestService {
     const currentStates = payoutRequest.payoutRequestStatus.map((s) => s.state as PayoutRequestState);
     const allStatuses = Object.values(PayoutRequestState);
 
-    if (!allStatuses.includes(state)) throw Error(`unknown status: ${state}.`);
-    if (currentStates.includes(state)) throw Error(`status ${state} already exists.`);
+    if (!allStatuses.includes(state)) throw new Error(`unknown status: ${state}.`);
+    if (currentStates.includes(state)) throw new Error(`status ${state} already exists.`);
 
     switch (state) {
       case PayoutRequestState.APPROVED:
         if (currentStates.includes(PayoutRequestState.DENIED)) {
-          throw Error(`status ${PayoutRequestState.DENIED} already exists.`);
+          throw new Error(`status ${PayoutRequestState.DENIED} already exists.`);
         }
         if (currentStates.includes(PayoutRequestState.CANCELLED)) {
-          throw Error(`status ${PayoutRequestState.CANCELLED} already exists.`);
+          throw new Error(`status ${PayoutRequestState.CANCELLED} already exists.`);
         }
         break;
       case PayoutRequestState.DENIED:
         if (currentStates.includes(PayoutRequestState.APPROVED)) {
-          throw Error(`status ${PayoutRequestState.APPROVED} already exists.`);
+          throw new Error(`status ${PayoutRequestState.APPROVED} already exists.`);
         }
         if (currentStates.includes(PayoutRequestState.CANCELLED)) {
-          throw Error(`status ${PayoutRequestState.CANCELLED} already exists.`);
+          throw new Error(`status ${PayoutRequestState.CANCELLED} already exists.`);
         }
         break;
       case PayoutRequestState.CANCELLED:
         if (currentStates.includes(PayoutRequestState.APPROVED)) {
-          throw Error(`status ${PayoutRequestState.APPROVED} already exists.`);
+          throw new Error(`status ${PayoutRequestState.APPROVED} already exists.`);
         }
         if (currentStates.includes(PayoutRequestState.DENIED)) {
-          throw Error(`status ${PayoutRequestState.DENIED} already exists.`);
+          throw new Error(`status ${PayoutRequestState.DENIED} already exists.`);
         }
         break;
       default:
@@ -261,7 +261,7 @@ export default class PayoutRequestService {
         },
       });
 
-      if (payoutRequest == null) throw Error(`PayoutRequest with ID ${id} does not exist`);
+      if (payoutRequest == null) throw new Error(`PayoutRequest with ID ${id} does not exist`);
 
       await PayoutRequestService.canUpdateStatus(id, state, m);
 
