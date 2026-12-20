@@ -22,7 +22,7 @@ import {
   Label,
   Switch,
 } from '@sudosos/ui';
-import { ArrowLeftRight, CheckCircle2, Trash2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -88,7 +88,6 @@ function SwitchSettingRow({
   hint,
   checked,
   disabled,
-  fullWidth = false,
   onCheckedChange,
 }: {
   id: string;
@@ -96,14 +95,13 @@ function SwitchSettingRow({
   hint?: string;
   checked: boolean;
   disabled: boolean;
-  fullWidth?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) {
-  const alignmentClass = fullWidth ? 'items-start sm:col-span-2' : 'items-center';
+  const alignmentClass = hint ? 'items-start' : 'items-center';
   const interactiveClass = disabled ? 'opacity-70' : '';
 
   return (
-    <div className={`flex justify-between gap-4 py-1.5 ${alignmentClass} ${interactiveClass}`}>
+    <div className={`flex justify-between gap-4 py-2 first:pt-0 last:pb-0 ${alignmentClass} ${interactiveClass}`}>
       <div className="space-y-0.5">
         <Label className={disabled ? 'cursor-not-allowed' : 'cursor-pointer'} htmlFor={id}>
           {label}
@@ -236,12 +234,9 @@ function ProfileSettingsForm({
 
   return (
     <form className="space-y-4" noValidate onSubmit={(event) => void handleSubmit(event)}>
-      <div
-        className={
-          isLocal ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'
-        }
-      >
-        {canUpdateField('firstName') ? (
+      <div className="grid gap-6 md:grid-cols-2 md:items-start">
+        <div className="flex flex-col gap-3">
+          {canUpdateField('firstName') ? (
           <FormField
             className="gap-1"
             error={errors.firstName}
@@ -356,48 +351,48 @@ function ProfileSettingsForm({
             />
           )
         ) : null}
-      </div>
+        </div>
 
-      <div className="grid gap-x-8 gap-y-1 border-t border-border pt-3 sm:grid-cols-2">
-        <SwitchSettingRow
-          checked={values.active}
-          disabled={!canUpdateField('active') || updateUser.isPending}
-          id={`${baseId}-active`}
-          label={t('users.overview.active')}
-          onCheckedChange={(checked) => setField('active', checked)}
-        />
-        <SwitchSettingRow
-          checked={values.ofAge}
-          disabled={!canUpdateField('ofAge') || updateUser.isPending}
-          id={`${baseId}-ofAge`}
-          label={t('users.overview.ofAge')}
-          onCheckedChange={(checked) => setField('ofAge', checked)}
-        />
-        <SwitchSettingRow
-          checked={values.canGoIntoDebt}
-          disabled={!canUpdateField('canGoIntoDebt') || updateUser.isPending}
-          id={`${baseId}-canGoIntoDebt`}
-          label={t('users.overview.canGoIntoDebt')}
-          onCheckedChange={(checked) => setField('canGoIntoDebt', checked)}
-        />
-        <SwitchSettingRow
-          checked={values.extensiveDataProcessing}
-          disabled={!canUpdateField('extensiveDataProcessing') || updateUser.isPending}
-          id={`${baseId}-extensiveDataProcessing`}
-          label={t('users.overview.extensiveDataProcessing')}
-          onCheckedChange={(checked) => setField('extensiveDataProcessing', checked)}
-        />
-        {isOrgan ? (
+        <div className="flex flex-col divide-y divide-border/60 border-t border-border pt-4 md:border-t-0 md:border-l md:border-border/70 md:pt-0 md:pl-6">
           <SwitchSettingRow
-            checked={values.productSelfService}
-            disabled={!canUpdateField('productSelfService') || updateUser.isPending}
-            fullWidth
-            hint={t('users.overview.productSelfServiceHint')}
-            id={`${baseId}-productSelfService`}
-            label={t('users.overview.productSelfService')}
-            onCheckedChange={(checked) => setField('productSelfService', checked)}
+            checked={values.active}
+            disabled={!canUpdateField('active') || updateUser.isPending}
+            id={`${baseId}-active`}
+            label={t('users.overview.active')}
+            onCheckedChange={(checked) => setField('active', checked)}
           />
-        ) : null}
+          <SwitchSettingRow
+            checked={values.ofAge}
+            disabled={!canUpdateField('ofAge') || updateUser.isPending}
+            id={`${baseId}-ofAge`}
+            label={t('users.overview.ofAge')}
+            onCheckedChange={(checked) => setField('ofAge', checked)}
+          />
+          <SwitchSettingRow
+            checked={values.canGoIntoDebt}
+            disabled={!canUpdateField('canGoIntoDebt') || updateUser.isPending}
+            id={`${baseId}-canGoIntoDebt`}
+            label={t('users.overview.canGoIntoDebt')}
+            onCheckedChange={(checked) => setField('canGoIntoDebt', checked)}
+          />
+          <SwitchSettingRow
+            checked={values.extensiveDataProcessing}
+            disabled={!canUpdateField('extensiveDataProcessing') || updateUser.isPending}
+            id={`${baseId}-extensiveDataProcessing`}
+            label={t('users.overview.extensiveDataProcessing')}
+            onCheckedChange={(checked) => setField('extensiveDataProcessing', checked)}
+          />
+          {isOrgan ? (
+            <SwitchSettingRow
+              checked={values.productSelfService}
+              disabled={!canUpdateField('productSelfService') || updateUser.isPending}
+              hint={t('users.overview.productSelfServiceHint')}
+              id={`${baseId}-productSelfService`}
+              label={t('users.overview.productSelfService')}
+              onCheckedChange={(checked) => setField('productSelfService', checked)}
+            />
+          ) : null}
+        </div>
       </div>
 
       {showConsentWarning ? (
@@ -523,15 +518,13 @@ export function UserOverviewTab({
     }
   }
 
-  const showBothActions = showConvertAction && canDelete;
-
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader className="pt-4 pb-3">
+        <CardHeader className="pb-3">
           <CardTitle>{t('users.overview.profileTitle')}</CardTitle>
         </CardHeader>
-        <CardContent className="pb-4">
+        <CardContent className="pb-5">
           <ProfileSettingsForm
             canUpdateField={canUpdateField}
             key={formKey}
@@ -544,45 +537,22 @@ export function UserOverviewTab({
 
       {showActionsCard ? (
         <Card>
-          <CardHeader className="pt-4 pb-3">
+          <CardHeader className="pb-3">
             <CardTitle>{t('users.overview.actionsTitle')}</CardTitle>
           </CardHeader>
-          <CardContent className="pb-4">
-            <div
-              className={
-                showBothActions
-                  ? 'grid gap-4 md:grid-cols-2 md:gap-0 md:divide-x md:divide-border/70'
-                  : 'grid gap-4'
-              }
-            >
-              {showConvertAction ? (
-                <div className={showBothActions ? 'flex flex-col gap-1.5 md:pr-5' : 'flex flex-col gap-1.5'}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
-                      <ArrowLeftRight
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-muted-foreground"
-                      />
-                      {t('users.actions.convertType')}
-                    </p>
-                    <Button
-                      disabled={convertBlockReason !== null || patchUserType.isPending}
-                      onClick={() => {
-                        setConvertSucceeded(false);
-                        setConvertDialogOpen(true);
-                      }}
-                      size="sm"
-                      variant="outline"
-                    >
-                      {convertButtonLabel}
-                    </Button>
-                  </div>
-                  {convertBlockReason ? (
-                    <p className="text-xs text-muted-foreground">{convertBlockReason}</p>
-                  ) : null}
+          <CardContent className="divide-y divide-border/70 pb-5">
+            {showConvertAction ? (
+              <div className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-foreground">
+                    {t('users.actions.convertType')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {convertBlockReason ?? t('users.overview.convertHint')}
+                  </p>
                   {convertSucceeded ? (
                     <p
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-success"
+                      className="inline-flex items-center gap-1.5 pt-0.5 text-xs font-medium text-success"
                       role="status"
                     >
                       <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
@@ -590,30 +560,42 @@ export function UserOverviewTab({
                     </p>
                   ) : null}
                 </div>
-              ) : null}
+                <Button
+                  className="shrink-0 self-start sm:self-center"
+                  disabled={convertBlockReason !== null || patchUserType.isPending}
+                  onClick={() => {
+                    setConvertSucceeded(false);
+                    setConvertDialogOpen(true);
+                  }}
+                  size="sm"
+                  variant="outline"
+                >
+                  {convertButtonLabel}
+                </Button>
+              </div>
+            ) : null}
 
-              {canDelete ? (
-                <div className={showBothActions ? 'flex flex-col gap-1.5 md:pl-5' : 'flex flex-col gap-1.5'}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="inline-flex items-center gap-2 text-sm font-semibold text-destructive">
-                      <Trash2 aria-hidden="true" className="size-4 shrink-0" />
-                      {t('users.actions.deleteAccount')}
-                    </p>
-                    <Button
-                      disabled={deleteBlockReason !== null || deleteUser.isPending}
-                      onClick={() => setDeleteDialogOpen(true)}
-                      size="sm"
-                      variant="destructive"
-                    >
-                      {t('users.actions.deleteAccount')}
-                    </Button>
-                  </div>
-                  {deleteBlockReason ? (
-                    <p className="text-xs text-muted-foreground">{deleteBlockReason}</p>
-                  ) : null}
+            {canDelete ? (
+              <div className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-foreground">
+                    {t('users.overview.deleteRowTitle')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {deleteBlockReason ?? t('users.overview.deleteHint')}
+                  </p>
                 </div>
-              ) : null}
-            </div>
+                <Button
+                  className="shrink-0 self-start sm:self-center"
+                  disabled={deleteBlockReason !== null || deleteUser.isPending}
+                  onClick={() => setDeleteDialogOpen(true)}
+                  size="sm"
+                  variant="destructive"
+                >
+                  {t('users.actions.deleteAccount')}
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

@@ -807,6 +807,7 @@ test.describe('backoffice/users', () => {
     await expect(driver.finesSection()).toBeVisible();
     await expect(driver.finesSection()).toContainText(moneyPattern(500));
 
+    await driver.saveProofScreenshot('backoffice-users-s7-overview.png');
     await driver.button('Waive fines').click();
     const firstDialog = driver.waiveFinesDialog();
     await expect(firstDialog).toBeVisible();
@@ -828,10 +829,12 @@ test.describe('backoffice/users', () => {
     await expect(driver.finesSection()).toContainText(moneyPattern(300));
 
     await driver.openTab('Ledger');
+    await expect(driver.balanceSection()).toHaveCount(0);
     await expect(
       driver.ledgerEntryButton('Fines waived').filter({ hasText: moneyPattern(200) }),
     ).toBeVisible();
 
+    await driver.openTab('Overview');
     await driver.button('Waive fines').click();
     const secondDialog = driver.waiveFinesDialog();
     await expect(secondDialog).toBeVisible();
@@ -854,6 +857,7 @@ test.describe('backoffice/users', () => {
     await expect(driver.balanceAmount()).toHaveText(moneyPattern(-500));
     await expect(driver.finesSection()).toHaveCount(0);
 
+    await driver.openTab('Ledger');
     const waivedEntries = driver.ledgerEntryButton('Fines waived');
     await expect(waivedEntries).toHaveCount(1);
     await expect(waivedEntries.first()).toContainText(moneyPattern(500));
@@ -930,8 +934,10 @@ test.describe('backoffice/users', () => {
     expect(driver.pathname()).toBe(`/backoffice/users/${memberOne.user.id}`);
 
     await driver.openTab('Access & credentials');
+    await expect(driver.balanceSection()).toHaveCount(0);
     await expect(driver.button('Set local password')).toHaveCount(0);
     await expect(driver.tabPanel().getByText('Seller', { exact: true })).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-users-s8-access.png');
 
     await driver.openUser(localOne.user.id);
     await expect(driver.heading('S8Local One', { level: 1 })).toBeVisible();

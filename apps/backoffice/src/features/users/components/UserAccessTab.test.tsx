@@ -510,14 +510,30 @@ describe('UserAccessTab Roles card', () => {
     expect(harness.host?.textContent).toContain('No roles assigned.');
 
     mocks.useUserRoles.mockReturnValue({
-      data: sampleRoles,
+      data: [
+        ...sampleRoles,
+        {
+          id: 3,
+          name: 'Member default',
+          systemDefault: true,
+          userTypes: ['MEMBER', 'CUSTOM_TYPE'],
+          permissions: [],
+        },
+      ],
       isPending: false,
       isError: false,
       refetch,
     });
     render(<UserAccessTab relation="all" user={memberUser} />);
+    expect(harness.host?.querySelector('table')).not.toBeNull();
+    expect(harness.host?.textContent).toContain('Role');
+    expect(harness.host?.textContent).toContain('Source');
     expect(harness.host?.textContent).toContain('User');
+    expect(harness.host?.textContent).toContain('Default');
     expect(harness.host?.textContent).toContain('SudoSOS - Admin');
+    expect(harness.host?.textContent).toContain('Assigned');
+    expect(harness.host?.textContent).toContain('Member default');
+    expect(harness.host?.textContent).toContain('Default (Member, CUSTOM_TYPE)');
   });
 
   it('hides Access control link without write role grants and hides Roles card without read grant', () => {
