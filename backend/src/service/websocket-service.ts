@@ -93,6 +93,8 @@ export default class WebSocketService {
 
   private connectionHandlerRegistered: boolean = false;
 
+  private subClient: Redis | undefined;
+
   /**
    * Creates a new WebSocketService instance.
    * @param options - The service options.
@@ -163,6 +165,11 @@ export default class WebSocketService {
    */
   private setupAdapter(redisConnection: Redis): void {
     const subClient = redisConnection.duplicate();
+    // Without a listener, an 'error' event (e.g. a Redis disconnect) crashes the process.
+    subClient.on('error', (err: Error) => {
+      this.logger.error('websocket.redis_sub_client_error', err);
+    });
+    this.subClient = subClient;
     this.io.adapter(createAdapter(redisConnection, subClient));
     this.logger.info('websocket.redis_adapter_initialized');
   }
@@ -797,6 +804,14 @@ export default class WebSocketService {
    * @returns Promise that resolves when the server is closed.
    */
   public async close(): Promise<void> {
+    await this.closeServer();
+    if (this.subClient) {
+      await this.subClient.quit();
+      this.subClient = undefined;
+    }
+  }
+
+  private async closeServer(): Promise<void> {
     return new Promise<void>((resolve) => {
       if (!this.server.listening) {
         resolve();

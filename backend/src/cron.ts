@@ -44,6 +44,7 @@ import { applyConfiguredLogLevel } from './helpers/logging';
 import Redis from 'ioredis';
 import Mailer from './mailer';
 import { initRedisConnection } from './helpers/redis-connection';
+import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 
 class CronApplication {
   logger: Logger;
@@ -56,8 +57,15 @@ class CronApplication {
 
   redisConnection: Redis | undefined;
 
+  mailer: Mailer;
+
   public async stop(): Promise<void> {
+    this.logger.info('cron.stopping');
     this.tasks.forEach((task) => task.stop());
+    // The mail queue uses the shared Redis connection, so close it before quitting it.
+    if (this.mailer) {
+      await this.mailer.close();
+    }
     if (this.redisConnection) {
       await this.redisConnection.quit();
     }
@@ -66,7 +74,7 @@ class CronApplication {
   }
 }
 
-async function createCronTasks(): Promise<void> {
+async function createCronTasks(): Promise<CronApplication> {
   const config = Config.get();
   const application = new CronApplication();
   application.connection = await Database.initialize();
@@ -84,7 +92,7 @@ async function createCronTasks(): Promise<void> {
 
   application.redisConnection = await initRedisConnection(logger);
 
-  new Mailer(application.redisConnection);
+  application.mailer = new Mailer(application.redisConnection);
 
   // Initialize database-stored settings
   const store = ServerSettingsStore.getInstance();
@@ -182,13 +190,17 @@ async function createCronTasks(): Promise<void> {
   }
 
   application.logger.info('cron.tasks_registered');
+  return application;
 }
 
 if (require.main === module) {
   // Only execute the application directly if this is the main execution file.
-  createCronTasks().catch((e) => {
+  createCronTasks().then((application) => {
+    registerShutdownHandlers(() => application.stop(), application.logger);
+  }).catch((e) => {
     const logger = log4js.getLogger('cron');
     logger.level = process.env.LOG_LEVEL ?? 'info';
     logger.fatal('cron.start_failed', e);
+    process.exit(1);
   });
 }

@@ -99,6 +99,7 @@ import TermsOfServiceController from './controller/terms-of-service-controller';
 import Config from './config';
 import { applyConfiguredLogLevel } from './helpers/logging';
 import { initRedisConnection } from './helpers/redis-connection';
+import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 import TerminalPaymentController from './controller/terminal-payment-controller';
 import AuditController from './controller/audit-controller';
 
@@ -123,6 +124,8 @@ export class Application {
 
   redisConnection: Redis | undefined;
 
+  mailer: Mailer;
+
   public async stop(): Promise<void> {
     this.logger.info('application.stopping');
     await util.promisify(this.server.close).bind(this.server)();
@@ -130,7 +133,11 @@ export class Application {
       await this.webSocketService.close();
     }
     this.tasks.forEach((task) => task.stop());
-    this.workers.forEach((worker) => worker.close());
+    // BullMQ handles use the shared Redis connection, so close them before quitting it.
+    await Promise.all(this.workers.map((worker) => worker.close()));
+    if (this.mailer) {
+      await this.mailer.close();
+    }
     if (this.redisConnection) {
       await this.redisConnection.quit();
     }
@@ -324,7 +331,7 @@ export default async function createApp(): Promise<Application> {
 
   application.redisConnection = await initRedisConnection(logger);
 
-  new Mailer(application.redisConnection);
+  application.mailer = new Mailer(application.redisConnection);
 
   application.tasks = [];
 
@@ -385,9 +392,12 @@ export default async function createApp(): Promise<Application> {
 
 if (require.main === module) {
   // Only execute the application directly if this is the main execution file.
-  createApp().catch((e) => {
+  createApp().then((application) => {
+    registerShutdownHandlers(() => application.stop(), application.logger);
+  }).catch((e) => {
     const logger = log4js.getLogger('index');
     logger.level = process.env.LOG_LEVEL ?? 'info';
     logger.fatal('application.start_failed', e);
+    process.exit(1);
   });
 }
