@@ -22,7 +22,6 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import UserNotificationPreferenceService, {
-  MandatoryNotificationPreferenceError,
   parseUserNotificationPreferenceFilters,
   UserNotificationPreferenceFilterParams,
 } from '../service/user-notification-preference-service';
@@ -40,6 +39,7 @@ import {
   sendError,
 } from './response/error-response';
 import { asNumber } from '../helpers/validators';
+import { MandatoryNotificationPreferenceError } from '../errors';
 
 /**
  * This is the module page of the notification-service.

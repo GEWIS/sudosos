@@ -37,7 +37,6 @@ import PaymentRequestService from './payment-request-service';
 import TerminalPaymentService from './terminal-payment-service';
 import { ConflictingPaymentIntentStateError } from '../errors';
 
-
 export default class StripeWebhookService extends WithManager {
   private stripe: Stripe;
 

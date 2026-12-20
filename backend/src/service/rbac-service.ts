@@ -49,6 +49,7 @@ import DefaultRoles from '../rbac/default-roles';
 import { findUnknownPermissionReason } from '../rbac/permission-vocabulary';
 import type RoleManager from '../rbac/role-manager';
 import Config from '../config';
+import { RbacError } from '../errors';
 
 /**
  * Longest role name the `role.name` column (varchar(255)) holds.
@@ -75,66 +76,6 @@ export const ROLE_MANAGEMENT_PERMISSIONS: ReadonlyArray<Pick<PermissionRule, 'en
   { entity: 'Roles', action: 'create' },
   { entity: 'Roles', action: 'delete' },
 ];
-
-export const RBAC_ERROR_CODES = [
-  'ROLE_NOT_FOUND',
-  'PERMISSION_NOT_FOUND',
-  'SYSTEM_DEFAULT_ROLE',
-  'DUPLICATE_PERMISSIONS',
-  'INVALID_ROLE_NAME',
-  'DUPLICATE_ROLE_NAME',
-  'RESERVED_ROLE_NAME',
-  'INVALID_PERMISSION',
-  'UNKNOWN_PERMISSION',
-  'ROLE_ESCALATION',
-  'ROLE_MANAGEMENT_LOCKOUT',
-] as const;
-
-export type RbacErrorCode = typeof RBAC_ERROR_CODES[number];
-
-export const RBAC_ASSIGNMENT_ERROR_CODES = [
-  'USER_NOT_FOUND',
-  'ROLE_NOT_FOUND',
-  'SYSTEM_DEFAULT_ROLE',
-  'ROLE_ESCALATION',
-  'ROLE_MANAGEMENT_LOCKOUT',
-] as const;
-
-export type RbacAssignmentErrorCode = typeof RBAC_ASSIGNMENT_ERROR_CODES[number];
-
-const rbacErrorCodeSet = new Set<string>(RBAC_ERROR_CODES);
-const rbacAssignmentErrorCodeSet = new Set<string>(RBAC_ASSIGNMENT_ERROR_CODES);
-
-/**
- * A rejected RBAC write. Carries the machine-readable code and HTTP status the
- * controller answers with.
- */
-export class RbacError<Code extends string = RbacErrorCode | RbacAssignmentErrorCode> extends Error {
-  public constructor(
-    public readonly code: Code,
-    message: string,
-    public readonly status: 400 | 403 | 404 | 409,
-  ) {
-    super(message);
-    this.name = 'RbacError';
-  }
-}
-
-/**
- * Narrow an unknown error to an {@link RbacError} carrying a code valid for
- * {@link RbacErrorResponse}.
- */
-export function isRbacWriteError(error: unknown): error is RbacError<RbacErrorCode> {
-  return error instanceof RbacError && rbacErrorCodeSet.has(error.code);
-}
-
-/**
- * Narrow an unknown error to an {@link RbacError} carrying a code valid for
- * role-assignment endpoints on `UserController`.
- */
-export function isRbacAssignmentError(error: unknown): error is RbacError<RbacAssignmentErrorCode> {
-  return error instanceof RbacError && rbacAssignmentErrorCodeSet.has(error.code);
-}
 
 /**
  * What a pending change takes away, for {@link RBACService.assertNoLockout}.

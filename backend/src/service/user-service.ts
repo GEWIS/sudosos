@@ -48,7 +48,6 @@ import {
   FinancialMutationCursor,
   financialMutationCursorExists,
   FinancialMutationType,
-  UnknownFinancialMutationCursorError,
 } from '../helpers/financial-mutation-cursor';
 import { AcceptTosRequest } from '../controller/request/accept-tos-request';
 import AuthenticationService from './authentication-service';
@@ -70,7 +69,7 @@ import { AppDataSource } from '../database/database';
 import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
 import Config from '../config';
-import { OpenDepositsError } from '../errors';
+import { OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
 
 /**
  * Parameters used to filter on Get Users functions.

@@ -25,9 +25,8 @@ import UserService, {
   AcceptTosResult, FinancialMutationKind, FinancialMutationsFilterParams, parseGetUsersFilters,
   parseGetFinancialMutationsFilters, asUserResponse,
 } from '../../../src/service/user-service';
-import {
-  decodeFinancialMutationCursor, encodeFinancialMutationCursor, UnknownFinancialMutationCursorError,
-} from '../../../src/helpers/financial-mutation-cursor';
+import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
+import { OpenDepositsError, UnknownFinancialMutationCursorError } from '../../../src/errors';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
@@ -64,7 +63,6 @@ import { StripeFactory } from '../../../src/service/stripe-service';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
-import { OpenDepositsError } from '../../../src/errors';
 
 describe('UserService', async (): Promise<void> => {
   let ctx: {

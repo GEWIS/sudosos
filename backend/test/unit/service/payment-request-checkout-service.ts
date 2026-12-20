@@ -27,13 +27,14 @@ import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
-import PaymentRequestService, { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../../../src/service/payment-request-service';
+import PaymentRequestService from '../../../src/service/payment-request-service';
 import PaymentRequestCheckoutService from '../../../src/service/payment-request-checkout-service';
 import { StripeFactory } from '../../../src/service/stripe-service';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../../../src/errors';
 
 describe('PaymentRequestCheckoutService', async (): Promise<void> => {
   let ctx: {

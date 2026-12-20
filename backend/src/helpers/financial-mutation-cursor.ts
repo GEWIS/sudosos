@@ -39,12 +39,6 @@ export interface FinancialMutationCursor {
   id: number;
 }
 
-export class UnknownFinancialMutationCursorError extends Error {
-  constructor() {
-    super('Unknown cursor.');
-  }
-}
-
 const CURSOR_PATTERN = /^(transaction|transfer):([1-9]\d*)$/;
 const MAX_CURSOR_ID = 0x7fffffff;
 

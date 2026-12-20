@@ -26,6 +26,19 @@
 
 export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent-state-error';
 export { DeletedUserError } from './deleted-user-error';
+export { IllegalPaymentRequestTransitionError } from './illegal-payment-request-transition-error';
+export { InvalidPaymentRequestBeneficiaryError } from './invalid-payment-request-beneficiary-error';
+export { MandatoryNotificationPreferenceError } from './mandatory-notification-preference-error';
 export { NotImplementedError } from './not-implemented-error';
 export { OpenDepositsError } from './open-deposits-error';
 export { PdfError } from './pdf-error';
+export {
+  isRbacAssignmentError,
+  isRbacWriteError,
+  RBAC_ASSIGNMENT_ERROR_CODES,
+  RBAC_ERROR_CODES,
+  RbacError,
+} from './rbac-error';
+export type { RbacAssignmentErrorCode, RbacErrorCode } from './rbac-error';
+export { TerminalPaidTransactionError } from './terminal-paid-transaction-error';
+export { UnknownFinancialMutationCursorError } from './unknown-financial-mutation-cursor-error';

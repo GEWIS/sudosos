@@ -41,7 +41,7 @@ import BaseUserRequest, {
   UpdateUserRequest,
 } from './request/user-request';
 import { maxPagination, parseRequestPagination, toResponse } from '../helpers/pagination';
-import { decodeFinancialMutationCursor, UnknownFinancialMutationCursorError } from '../helpers/financial-mutation-cursor';
+import { decodeFinancialMutationCursor } from '../helpers/financial-mutation-cursor';
 import ProductService, { parseGetProductFilters } from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
 import TransactionService, { parseGetTransactionsFilters } from '../service/transaction-service';
@@ -50,7 +50,7 @@ import TransferService, { parseGetTransferFilters } from '../service/transfer-se
 import PaymentRequestService, { parseGetPaymentRequestsFilters } from '../service/payment-request-service';
 import AuthenticationService from '../service/authentication-service';
 import TokenHandler from '../authentication/token-handler';
-import RBACService, { isRbacAssignmentError } from '../service/rbac-service';
+import RBACService from '../service/rbac-service';
 import { updatePinRequestSpecFactory } from './request/validators/update-pin-request-spec';
 import UpdatePinRequest from './request/update-pin-request';
 import UserService, {
@@ -94,7 +94,7 @@ import ReportService, { BuyerReportService, SalesReportService } from '../servic
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
-import { OpenDepositsError, PdfError } from '../errors';
+import { isRbacAssignmentError, OpenDepositsError, PdfError, UnknownFinancialMutationCursorError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import WrappedService from '../service/wrapped-service';
