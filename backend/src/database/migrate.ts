@@ -42,9 +42,9 @@ export default async function migrate() {
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
   try {
-    application.logger.log('database.migrations.started');
+    application.logger.info('database.migrations.started');
     await application.connection.runMigrations({ transaction: 'all' });
-    application.logger.log('database.migrations.finished');
+    application.logger.info('database.migrations.finished');
   } finally {
     await application.connection.destroy();
   }

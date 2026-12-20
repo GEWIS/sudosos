@@ -314,7 +314,7 @@ export default class DebtorController extends BaseController {
 
       res.json(DebtorService.asFineHandoutEventResponse(event));
     } catch (error) {
-      this.logger.error('Could not return fine handout event:', error);
+      this.logger.error('fine.handout.response_failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
@@ -410,7 +410,7 @@ export default class DebtorController extends BaseController {
       await new DebtorService().sendDebtNotifications({ userIds: body.userIds });
       res.status(204).send();
     } catch (error) {
-      this.logger.error('Could not send debt notification emails:', error);
+      this.logger.error('fine.notify_debt.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
