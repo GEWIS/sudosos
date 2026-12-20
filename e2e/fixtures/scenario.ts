@@ -463,7 +463,172 @@ export const scenario = {
     if (prefix) args.push('--prefix', prefix);
     return runScenario<{ ok: true; prefix: string; deleted: Array<{ id: number; name: string }> }>(args);
   },
+
+  arrangeCatalogOrgan(params: { name: string; selfService?: boolean; deleted?: boolean }) {
+    const args = ['arrange-catalog-organ', '--name', params.name];
+    if (params.selfService) args.push('--self-service');
+    if (params.deleted) args.push('--deleted');
+    return runScenario<ArrangedCatalogOrganResult>(args);
+  },
+
+  arrangeVatGroup(params: {
+    name: string;
+    percentage: number;
+    hidden?: boolean;
+    deleted?: boolean;
+  }) {
+    const args = [
+      'arrange-vat-group',
+      '--name',
+      params.name,
+      '--percentage',
+      String(params.percentage),
+    ];
+    if (params.hidden) args.push('--hidden');
+    if (params.deleted) args.push('--deleted');
+    return runScenario<ArrangedVatGroupResult>(args);
+  },
+
+  arrangeProductCategory(params: { name: string; parentName?: string }) {
+    const args = ['arrange-product-category', '--name', params.name];
+    if (params.parentName) args.push('--parent-name', params.parentName);
+    return runScenario<ArrangedProductCategoryResult>(args);
+  },
+
+  arrangeProduct(params: {
+    name: string;
+    organName: string;
+    priceCents: number;
+    vatName: string;
+    categoryName: string;
+    alcohol?: number;
+    featured?: boolean;
+    preferred?: boolean;
+    priceList?: boolean;
+  }) {
+    const args = [
+      'arrange-product',
+      '--name',
+      params.name,
+      '--organ-name',
+      params.organName,
+      '--price-cents',
+      String(params.priceCents),
+      '--vat-name',
+      params.vatName,
+      '--category-name',
+      params.categoryName,
+    ];
+    if (params.alcohol !== undefined) args.push('--alcohol', String(params.alcohol));
+    if (params.featured) args.push('--featured');
+    if (params.preferred) args.push('--preferred');
+    if (params.priceList) args.push('--price-list');
+    return runScenario<ArrangedProductResult>(args);
+  },
+
+  arrangeContainer(params: {
+    name: string;
+    organName: string;
+    isPublic?: boolean;
+    productIds?: readonly number[];
+  }) {
+    const args = ['arrange-container', '--name', params.name, '--organ-name', params.organName];
+    if (params.isPublic) args.push('--public');
+    for (const id of params.productIds ?? []) {
+      args.push('--product-id', String(id));
+    }
+    return runScenario<ArrangedContainerResult>(args);
+  },
+
+  inspectCatalog(params: { productId?: number; containerId?: number; categoryId?: number }) {
+    const args = ['inspect-catalog'];
+    if (params.productId !== undefined) args.push('--product-id', String(params.productId));
+    if (params.containerId !== undefined) args.push('--container-id', String(params.containerId));
+    if (params.categoryId !== undefined) args.push('--category-id', String(params.categoryId));
+    return runScenario<InspectedCatalogResult>(args);
+  },
 };
+
+export interface ArrangedCatalogOrganResult {
+  ok: true;
+  organ: {
+    id: number;
+    firstName: string;
+    active: boolean;
+    deleted: boolean;
+    productSelfService: boolean;
+  };
+}
+
+export interface ArrangedVatGroupResult {
+  ok: true;
+  vatGroup: {
+    id: number;
+    name: string;
+    percentage: number;
+    hidden: boolean;
+    deleted: boolean;
+  };
+}
+
+export interface ArrangedProductCategoryResult {
+  ok: true;
+  category: {
+    id: number;
+    name: string;
+    parentId: number | null;
+  };
+}
+
+export interface ArrangedProductResult {
+  ok: true;
+  product: {
+    id: number;
+    name: string;
+    revision: number;
+    priceInclVat: { amount: number };
+    priceExclVat: { amount: number };
+    image?: string | null;
+  };
+}
+
+export interface ArrangedContainerResult {
+  ok: true;
+  container: {
+    id: number;
+    name: string;
+    revision: number;
+    public: boolean;
+  };
+}
+
+export interface InspectedCatalogResult {
+  ok: true;
+  baseFileCount: number;
+  product?: {
+    id: number;
+    currentRevision: number;
+    deletedAt: string | null;
+    ownerId: number;
+    image: string | null;
+    auditActions: string[];
+  } | null;
+  container?: {
+    id: number;
+    currentRevision: number;
+    deletedAt: string | null;
+    public: boolean;
+    ownerId: number;
+    productIds: number[];
+    productRevisions: Array<{ id: number; revision: number; amount: number }>;
+    auditActions: string[];
+  } | null;
+  category?: {
+    id: number;
+    name: string;
+    parentId: number | null;
+  } | null;
+}
 
 export interface LocalLoginResponse {
   token: string;
