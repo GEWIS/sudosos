@@ -20460,10 +20460,12 @@ export const RbacApiAxiosParamCreator = function (configuration?: Configuration)
          * 
          * @summary Get all users linked to a specific role
          * @param {number} id The ID of the role that the users are linked to
+         * @param {number} [take] How many users the endpoint should return
+         * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getRoleUsers: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getRoleUsers: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getRoleUsers', 'id', id)
             const localVarPath = `/rbac/roles/{id}/users`
@@ -20482,6 +20484,14 @@ export const RbacApiAxiosParamCreator = function (configuration?: Configuration)
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
 
 
     
@@ -20658,11 +20668,13 @@ export const RbacApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get all users linked to a specific role
          * @param {number} id The ID of the role that the users are linked to
+         * @param {number} [take] How many users the endpoint should return
+         * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getRoleUsers(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getRoleUsers(id, options);
+        async getRoleUsers(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getRoleUsers(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['RbacApi.getRoleUsers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -20761,7 +20773,7 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
          * @throws {RequiredError}
          */
         getRoleUsers(requestParameters: RbacApiGetRoleUsersRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserResponse> {
-            return localVarFp.getRoleUsers(requestParameters.id, options).then((request) => request(axios, basePath));
+            return localVarFp.getRoleUsers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -20882,6 +20894,20 @@ export interface RbacApiGetRoleUsersRequest {
      * @memberof RbacApiGetRoleUsers
      */
     readonly id: number
+
+    /**
+     * How many users the endpoint should return
+     * @type {number}
+     * @memberof RbacApiGetRoleUsers
+     */
+    readonly take?: number
+
+    /**
+     * How many users should be skipped (for pagination)
+     * @type {number}
+     * @memberof RbacApiGetRoleUsers
+     */
+    readonly skip?: number
 }
 
 /**
@@ -20994,7 +21020,7 @@ export class RbacApi extends BaseAPI {
      * @memberof RbacApi
      */
     public getRoleUsers(requestParameters: RbacApiGetRoleUsersRequest, options?: RawAxiosRequestConfig) {
-        return RbacApiFp(this.configuration).getRoleUsers(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+        return RbacApiFp(this.configuration).getRoleUsers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
