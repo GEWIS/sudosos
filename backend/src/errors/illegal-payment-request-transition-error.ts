@@ -25,12 +25,14 @@
  * @module internal/errors
  */
 
+import { InvalidStateTransitionError } from './invalid-state-transition-error';
+
 /**
  * Thrown when a state transition on a PaymentRequest is illegal — e.g.
  * cancelling an already-paid request, or starting payment on a cancelled
  * or expired one.
  */
-export class IllegalPaymentRequestTransitionError extends Error {
+export class IllegalPaymentRequestTransitionError extends InvalidStateTransitionError {
   public constructor(reason: string) {
     super(`Illegal PaymentRequest transition: ${reason}`);
     this.name = 'IllegalPaymentRequestTransitionError';

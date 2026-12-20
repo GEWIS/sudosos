@@ -25,6 +25,7 @@ import { EntityManager, In } from 'typeorm';
 import { TermsOfServiceResponse, UserTosResponse } from '../controller/response/terms-of-service-response';
 import User, { TermsOfServiceStatus } from '../entity/user/user';
 import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance';
+import { NotFoundError } from '../errors';
 
 /**
  * This is the module page of the terms-of-service-service.
@@ -203,14 +204,14 @@ export default class TermsOfServiceService {
   public static async getTermsOfService(version: string): Promise<TermsOfService> {
     // Check whether the version string is safe (no path traversal)
     if (/[/\\]|\.\./.test(version)) {
-      throw new Error(`Terms of service version v${version} not found`);
+      throw new NotFoundError(`Terms of service version v${version} not found`);
     }
     const filePath = path.join(TOS_DIR, `${version}.md`);
     let raw: string;
     try {
       raw = await fs.readFile(filePath, 'utf-8');
     } catch {
-      throw new Error(`Terms of service version v${version} not found`);
+      throw new NotFoundError(`Terms of service version v${version} not found`);
     }
     const { date, content } = TermsOfServiceService.parseFrontmatter(raw, version);
     return { versionNumber: version, date, content };

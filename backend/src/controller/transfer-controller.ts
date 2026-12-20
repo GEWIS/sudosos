@@ -34,7 +34,7 @@ import TransferRequest from './request/transfer-request';
 import Transfer from '../entity/transactions/transfer';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import userTokenInOrgan from '../helpers/token-helper';
-import { PdfError } from '../errors';
+import { ConflictError, NotFoundError, PdfError } from '../errors';
 import TransferPdfService from '../service/pdf/transfer-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
@@ -363,9 +363,9 @@ export default class TransferController extends BaseController {
 
       res.status(204).send();
     } catch (error) {
-      if (error.message === 'Transfer not found') {
+      if (error instanceof NotFoundError) {
         sendError<TransferErrorResponse>(res, 404, 'TRANSFER_NOT_FOUND', 'Transfer not found.');
-      } else if (error.message === 'Cannot delete transfer because it is referenced by another entity') {
+      } else if (error instanceof ConflictError) {
         sendError<TransferErrorResponse>(res, 400, 'TRANSFER_REFERENCED', 'Cannot delete transfer because it is referenced by another entity.');
       } else {
         this.logger.error('transfer.delete.failed', error);

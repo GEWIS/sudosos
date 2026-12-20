@@ -34,6 +34,7 @@ import {
   sendError,
   TermsOfServiceErrorResponse,
 } from './response/error-response';
+import { NotFoundError } from '../errors';
 
 export default class TermsOfServiceController extends BaseController {
   /**
@@ -87,7 +88,7 @@ export default class TermsOfServiceController extends BaseController {
       const tos = await TermsOfServiceService.getTermsOfService(String(version));
       res.json(TermsOfServiceService.asTermsOfServiceResponse(tos));
     } catch (error) {
-      if (error instanceof Error && error.message.includes('not found')) {
+      if (error instanceof NotFoundError) {
         sendError<TermsOfServiceErrorResponse>(res, 404, 'TOS_NOT_FOUND', error.message);
         return;
       }

@@ -29,6 +29,7 @@ import { TermsOfServiceResponse } from '../../../src/controller/response/terms-o
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
+import { NotFoundError } from '../../../src/errors';
 
 const { expect, request } = chai;
 
@@ -122,7 +123,7 @@ describe('TermsOfServiceController', () => {
 
     it('should return 404 when the requested version does not exist', async () => {
       const stub = sinon.stub(TermsOfServiceService, 'getTermsOfService')
-        .rejects(new Error("Terms of service version v'99.9' not found"));
+        .rejects(new NotFoundError("Terms of service version v'99.9' not found"));
       stubs.push(stub);
 
       const res = await request(ctx.app)

@@ -44,6 +44,7 @@ import TransactionService from '../service/transaction-service';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { TransactionNotificationOptions } from '../notifications/notification-options';
 import Config from '../config';
+import { NoNotificationChannelError } from '../errors';
 
 /**
  * TypeORM tracks savepoint nesting on every query runner, but leaves it out of the interface.
@@ -183,8 +184,8 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
         ),
       });
     } catch (e) {
-      // "No channel found" is expected when user doesn't have notification enabled
-      if (e instanceof Error && e.message === 'No channel found to send for.') {
+      // Expected when the user has no notification channel enabled.
+      if (e instanceof NoNotificationChannelError) {
         return;
       }
       getConfiguredLogger('TransactionSubscriber').error('transaction_subscriber.receipt_failed', e);
