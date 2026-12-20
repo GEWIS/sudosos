@@ -113,6 +113,8 @@ A failed insert answers 500 and leaves nothing changed. That covers:
   point of sale revisions it propagates to)
 - containers: create, update, delete (`ContainerService`, including the new point of
   sale revisions it propagates to)
+- product images: upload, delete (`FileService`; the replaced or deleted file is
+  removed from storage only after commit)
 
 This only holds if every query the service makes goes through that manager, reads
 included. On MariaDB a read on another connection does not see the transaction's
@@ -132,7 +134,6 @@ and the request still succeeds, because a 500 for a change that did happen would
 invite a retry that repeats it. That covers:
 
 - payout requests: create, status update (`PayoutRequestService` is static)
-- product images: upload, delete (`ProductController`, because file storage is outside the database transaction)
 - fine handouts: `DebtorService.handOutFines` commits its own transaction and
   emails the fined users before the entry can be written
 
@@ -146,6 +147,7 @@ Money is not “best effort”. SudoSOS relies on a few hard guarantees:
 
 - **Database transactions**: money-changing operations are executed atomically. If part of the operation fails, none of it is committed.
   - A transaction's manager runs one query at a time, so writes through it are sequential, never `Promise.all`.
+  - Side effects that others can observe, such as WebSocket events or removing a replaced file, wait for the outermost commit through `afterCommit` (`src/subscriber/after-commit-subscriber.ts`), and are dropped on rollback.
 - **Historical truth via revisions**: products, containers, and points of sale are revisioned. Past purchases must keep referencing the revisions that were current at the time.
 - **Balance cache**: balances are stored in the `balance` table and updated from transactions and transfers. Treat it as a cache; the event tables are the real history.
 - **Soft deletion**: most entities are not hard-deleted, because financial history must remain auditable.
