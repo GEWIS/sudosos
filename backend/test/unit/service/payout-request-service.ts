@@ -20,6 +20,7 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import User from '../../../src/entity/user/user';
 import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
@@ -30,6 +31,7 @@ import PayoutRequestRequest from '../../../src/controller/request/payout-request
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
+import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 
 describe('PayoutRequestService', () => {
@@ -399,6 +401,23 @@ describe('PayoutRequestService', () => {
         },
       });
       expect(payoutRequestRaw.transfer).to.not.be.undefined;
+    });
+
+    it('should save no APPROVED status when the payout transfer cannot be created', async () => {
+      const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[6];
+      const user = ctx.users[1];
+      const stub = sinon.stub(TransferService.prototype, 'createTransfer').rejects(new Error('Transfer failed'));
+
+      try {
+        await expect(PayoutRequestService.updateStatus(id, PayoutRequestState.APPROVED, user))
+          .to.eventually.be.rejectedWith('Transfer failed');
+      } finally {
+        stub.restore();
+      }
+
+      const payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id);
+      expect(payoutRequest.payoutRequestStatus.map((s) => s.state)).to.not.include(PayoutRequestState.APPROVED);
+      expect(payoutRequest.approvedBy).to.be.null;
     });
 
     it('should throw error if cannot update to status', async () => {

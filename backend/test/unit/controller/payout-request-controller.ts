@@ -493,7 +493,7 @@ describe('PayoutRequestController', () => {
       expect(await PayoutRequest.count()).to.equal(countBefore + 1);
     });
 
-    it('should still answer 200 when the audit entry fails to record', async () => {
+    it('should save nothing when the audit entry fails to record', async () => {
       const countBefore = await PayoutRequest.count();
       const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
       try {
@@ -501,11 +501,11 @@ describe('PayoutRequestController', () => {
           .post('/payoutrequests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(ctx.validPayoutRequestRequest);
-        expect(res.status).to.equal(200);
+        expect(res.status).to.equal(500);
       } finally {
         stub.restore();
       }
-      expect(await PayoutRequest.count()).to.equal(countBefore + 1);
+      expect(await PayoutRequest.count()).to.equal(countBefore);
     });
 
     it('should return 400 if the amount is not positive', async () => {

@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import chai from 'chai';
 import sinon from 'sinon';
 
@@ -31,6 +31,7 @@ import PaymentRequestService, { IllegalPaymentRequestTransitionError, InvalidPay
 import PaymentRequestCheckoutService from '../../../src/service/payment-request-checkout-service';
 import { StripeFactory } from '../../../src/service/stripe-service';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 
@@ -46,6 +47,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
 
   let createStripeFactoryStub: sinon.SinonStub;
   let paymentIntentsCreateStub: sinon.SinonStub;
+  let paymentIntentsCancelStub: sinon.SinonStub;
 
   beforeAll(async () => {
     const connection = await Database.initialize();
@@ -89,8 +91,9 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       id: `pi_${Math.random().toString(36).slice(2)}`,
       client_secret: 'secret_test',
     });
+    paymentIntentsCancelStub = sinon.stub().resolves({ status: 'canceled' });
     createStripeFactoryStub = sinon.stub(StripeFactory, 'create').returns({
-      paymentIntents: { create: paymentIntentsCreateStub },
+      paymentIntents: { create: paymentIntentsCreateStub, cancel: paymentIntentsCancelStub },
     } as any);
   });
 
@@ -124,6 +127,30 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       });
       expect(attempt).to.not.equal(null);
       expect(attempt!.paymentIntent.stripeId).to.equal(intentId);
+    });
+
+    it('saves no intent and cancels it at Stripe when the attempt cannot be recorded', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      paymentIntentsCreateStub.resolves({ id: 'pi_unrecorded', client_secret: 'secret_test' });
+      const subscriber: EntitySubscriberInterface = {
+        listenTo: () => PaymentRequestAttempt,
+        beforeInsert: () => { throw new Error('Attempt insert failed'); },
+      };
+      ctx.connection.subscribers.push(subscriber);
+
+      try {
+        await expect(ctx.checkoutService.startPayment(request)).to.eventually.be.rejectedWith('Attempt insert failed');
+      } finally {
+        ctx.connection.subscribers.splice(ctx.connection.subscribers.indexOf(subscriber), 1);
+      }
+
+      expect(await StripePaymentIntent.countBy({ stripeId: 'pi_unrecorded' })).to.equal(0);
+      expect(paymentIntentsCancelStub).to.have.been.calledOnceWith('pi_unrecorded');
     });
 
     it('rejects a request that is not PENDING', async () => {
