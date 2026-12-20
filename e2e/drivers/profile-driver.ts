@@ -45,6 +45,9 @@ export const PASSWORD_CHANGED = 'Your password has changed.';
 export const CONSENT =
   'Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.';
 export const STOP_CONSENT = 'Stop using your purchase history?';
+export const DOWNLOAD_DATA = 'Download my data';
+export const EXPORT_DOWNLOADED = 'Your data has been downloaded.';
+export const EXPORT_FAILED = 'Your data could not be downloaded. Check your connection and try again.';
 
 function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -345,6 +348,21 @@ export class ProfileDriver extends WalletSessionDriver {
       action(),
     ]);
     await expect(this.tab.getByRole('radiogroup', { name: 'Colour theme' })).not.toHaveAttribute('aria-busy');
+    return response;
+  }
+
+  downloadDataButton() {
+    return this.card('My settings').getByRole('button', { name: DOWNLOAD_DATA, exact: true });
+  }
+
+  async triggerDataExport(): Promise<Response> {
+    const [response] = await Promise.all([
+      this.tab.waitForResponse(
+        (res) => res.request().method() === 'GET' && /\/api\/v1\/users\/\d+\/export$/.test(new URL(res.url()).pathname),
+      ),
+      this.downloadDataButton().click(),
+    ]);
+    await expect(this.downloadDataButton()).not.toHaveAttribute('aria-busy');
     return response;
   }
 
