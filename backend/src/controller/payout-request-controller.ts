@@ -68,6 +68,7 @@ export default class PayoutRequestController extends BaseController {
           handler: this.returnAllPayoutRequests.bind(this),
         },
         POST: {
+          body: { modelName: 'PayoutRequestRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', PayoutRequestController.postRelation(req), 'PayoutRequest', ['*']),
           handler: this.createPayoutRequest.bind(this),
         },
@@ -88,6 +89,7 @@ export default class PayoutRequestController extends BaseController {
       },
       '/:id(\\d+)/status': {
         POST: {
+          body: { modelName: 'PayoutRequestStatusRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
           handler: this.updatePayoutRequestStatus.bind(this),
         },
@@ -195,6 +197,7 @@ export default class PayoutRequestController extends BaseController {
    * @param {PayoutRequestRequest} request.body.required - New payout request
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The created payout request.
+   * @return {ValidationResponse} 400 - Validation error
    * @return {PayoutRequestErrorResponse} 400 - Validation error or user does not exist
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -240,6 +243,7 @@ export default class PayoutRequestController extends BaseController {
    * @param {PayoutRequestStatusRequest} request.body.required - New state of payout request
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The updated payout request
+   * @return {ValidationResponse} 400 - Validation error
    * @return {PayoutRequestErrorResponse} 400 - Validation error
    * @return {PayoutRequestErrorResponse} 403 - Forbidden state change
    * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id

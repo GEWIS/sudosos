@@ -412,6 +412,19 @@ describe('VatGroupController', () => {
         message: 'Invalid VAT group.',
       });
     });
+    it('should return HTTP 400 VALIDATION_ERROR if a required field is missing', async () => {
+      const { id } = ctx.vatGroups[1];
+      const { hidden, ...body } = ctx.validUpdateVatGroupReq;
+
+      const res = await request(ctx.app)
+        .patch(`/vatgroups/${id}`)
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send(body);
+
+      expect(hidden).to.not.be.undefined;
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('VALIDATION_ERROR');
+    });
     it('should return HTTP 400 if changing percentage', async () => {
       const { id } = ctx.vatGroups[0];
 
