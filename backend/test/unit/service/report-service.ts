@@ -25,6 +25,7 @@ import User from '../../../src/entity/user/user';
 import ReportService, { BuyerReportService, ReportParameters, SalesReportService } from '../../../src/service/report-service';
 import { expect } from 'chai';
 import TransactionService from '../../../src/service/transaction-service';
+import Container from '../../../src/entity/container/container';
 import { Report } from '../../../src/entity/report/report';
 import { TransactionSeeder, UserSeeder } from '../../seed';
 
@@ -353,6 +354,30 @@ describe('ReportService', () => {
         const report = await new SalesReportService().getReport(parameters);
         const response = ReportService.reportToResponse(report) as any;
         expect(response.transactionCount).to.equal(created.transactions.length);
+      });
+    });
+
+    it('reportToResponse should include public and revision for soft-deleted containers', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const transaction = (await createTransactions(debtor.id, creditor.id, 1)).transactions[0];
+        const loaded = await new TransactionService().getSingleTransaction(transaction.tId);
+        const { container } = loaded.subTransactions[0].container;
+        await Container.getRepository().softDelete(container.id);
+
+        try {
+          const report = await new SalesReportService().getReport({
+            fromDate: new Date(2000, 0, 0),
+            tillDate: new Date(2050, 0, 0),
+            forId: creditor.id,
+          });
+          const response = ReportService.reportToResponse(report);
+          const entry = response.data.containers.find((c) => c.container.id === container.id);
+          expect(entry).to.exist;
+          expect(entry.container.public).to.equal(container.public);
+          expect(entry.container.revision).to.equal(loaded.subTransactions[0].container.revision);
+        } finally {
+          await Container.getRepository().restore(container.id);
+        }
       });
     });
   });

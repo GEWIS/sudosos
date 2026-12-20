@@ -210,7 +210,7 @@ export default class ProductController extends BaseController {
    * @tags products - Operations of product controller
    * @param {CreateProductRequest} request.body.required - The product which should be created
    * @security JWT
-   * @return {ProductResponse} 200 - The created product entity
+   * @return {ProductResponse} 201 - The created product entity
    * @return {ValidationResponse} 400 - Validation error
    * @return {ProductErrorResponse} 404 - Product owner not found
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -243,7 +243,7 @@ export default class ProductController extends BaseController {
         return;
       }
 
-      res.json(ProductService.revisionToResponse(revision));
+      res.status(201).json(ProductService.revisionToResponse(revision));
     } catch (error) {
       this.logger.error('product.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -467,7 +467,7 @@ export default class ProductController extends BaseController {
    * @tags products - Operations of products controller
    * @param {integer} id.path.required - The id of the product which should be deleted
    * @security JWT
-   * @return {string} 204 - Success
+   * @return 204 - Success
    * @return {ProductErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */

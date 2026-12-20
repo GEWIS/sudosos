@@ -299,11 +299,20 @@ export default abstract class ReportService extends WithManager {
       .groupBy('containerRevision.containerId')
       .getRawAndEntities();
 
+    // The grouped query cannot select the container itself; re-load the revisions with it
+    // so the response can include the container's `public` flag.
+    const revisions = data.entities.length === 0 ? [] : await this.manager.find(ContainerRevision, {
+      where: data.entities.map((c) => ({ containerId: c.containerId, revision: c.revision })),
+      relations: { container: true },
+      withDeleted: true,
+    });
+    const byContainerId = new Map(revisions.map((r) => [r.containerId, r]));
+
     return data.entities.map((container, index) => {
       const totalInclVat = asDinero(data.raw[index].total_incl_vat);
       const totalExclVat = asDinero(data.raw[index].total_excl_vat);
       return {
-        container,
+        container: byContainerId.get(container.containerId),
         totalExclVat,
         totalInclVat,
       };

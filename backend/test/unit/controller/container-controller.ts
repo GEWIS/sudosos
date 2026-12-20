@@ -583,7 +583,7 @@ describe('ContainerController', async (): Promise<void> => {
         .post('/containers')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validContainerReq);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const body = res.body as ContainerWithProductsResponse;
       containerProductsEq(ctx.validContainerReq, body);
 
@@ -623,7 +623,7 @@ describe('ContainerController', async (): Promise<void> => {
         .post('/containers')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validContainerReq, name: '  Trimmed container  ' });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const container = res.body as ContainerWithProductsResponse;
       expect(container.name).to.equal('Trimmed container');
 
@@ -1013,7 +1013,7 @@ describe('ContainerController', async (): Promise<void> => {
           ownerId: ctx.selfServiceOrgan.id,
         } as CreateContainerRequest);
 
-      expect(createRes.status).to.equal(200);
+      expect(createRes.status).to.equal(201);
       expect(await Container.count()).to.equal(containerCount + 1);
       const container = createRes.body as ContainerResponse;
 

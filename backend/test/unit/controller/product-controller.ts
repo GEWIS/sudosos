@@ -438,7 +438,7 @@ describe('ProductController', async (): Promise<void> => {
           name: 'Zero Alcohol Soda',
           alcoholPercentage: 0,
         });
-      expect(createRes.status).to.equal(200);
+      expect(createRes.status).to.equal(201);
       const nonAlcoholicProduct = createRes.body as ProductResponse;
 
       try {
@@ -531,7 +531,7 @@ describe('ProductController', async (): Promise<void> => {
       testValidationOnRoute('post', '/products');
     });
 
-    it('should store the given product in the database and return an HTTP 200 and the product if admin', async () => {
+    it('should store the given product in the database and return an HTTP 201 and the product if admin', async () => {
       const productCount = await Product.count();
       const res = await request(ctx.app)
         .post('/products')
@@ -545,7 +545,7 @@ describe('ProductController', async (): Promise<void> => {
       });
       expect(databaseProduct).to.exist;
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(ctx.specification.validateModel(
         'ProductResponse',
         res.body,
@@ -564,7 +564,7 @@ describe('ProductController', async (): Promise<void> => {
         .post('/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validCreateProductReq, name: '  Trimmed product  ' });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const product = res.body as ProductResponse;
       expect(product.name).to.equal('Trimmed product');
 
@@ -577,7 +577,7 @@ describe('ProductController', async (): Promise<void> => {
         .post('/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validCreateProductReq);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const product = res.body as ProductResponse;
 
       const entry = await AuditLogEntry.findOne({
@@ -1482,7 +1482,7 @@ describe('ProductController', async (): Promise<void> => {
           ownerId: ctx.selfServiceOrgan.id,
         } as CreateProductRequest);
 
-      expect(createRes.status).to.equal(200);
+      expect(createRes.status).to.equal(201);
       expect(await Product.count()).to.equal(productCount + 1);
       const product = createRes.body as ProductResponse;
 

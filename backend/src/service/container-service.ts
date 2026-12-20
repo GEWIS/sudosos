@@ -122,6 +122,8 @@ export default class ContainerService {
     return {
       id: revision.containerId,
       name: revision.name,
+      revision: revision.revision,
+      public: revision.container.public,
     };
   }
 
