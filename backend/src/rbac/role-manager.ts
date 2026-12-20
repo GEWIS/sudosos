@@ -82,8 +82,6 @@ export default class RoleManager {
     attributes: AllowedAttribute[],
     manager?: EntityManager,
   ): Promise<boolean> {
-    if (Config.get().app.isDevelopment) return true;
-
     // Convert roles to array if a single role is given.
     let rolesArray: string[];
     if (typeof roles === 'string') {

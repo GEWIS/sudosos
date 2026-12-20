@@ -34,6 +34,7 @@ import RoleUserType from '../entity/rbac/role-user-type';
 import PermissionRule from './permission-rule';
 import log4js from 'log4js';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+import { PERMISSION_VOCABULARY } from './permission-vocabulary';
 
 export const SELLER_ROLE = 'Seller';
 
@@ -44,12 +45,20 @@ interface DefaultRole {
 }
 
 const star = new Set(['*']);
-const admin = {
-  get: { own: star, all: star },
-  update: { own: star, all: star },
-  create: { own: star, all: star },
-  delete: { own: star, all: star },
-};
+
+/**
+ * Every permission that some access check asks about, with all attributes. Deriving it from
+ * the vocabulary keeps Super admin complete when a check is added, and free of permissions
+ * that nothing checks.
+ */
+function everyCheckedPermission(): PermissionDefinition {
+  const definition: PermissionDefinition = {};
+  PERMISSION_VOCABULARY.forEach(({ entity, action, relations }) => {
+    definition[entity] ??= {};
+    definition[entity][action] = Object.fromEntries(relations.map((relation) => [relation, star]));
+  });
+  return definition;
+}
 
 /**
  * Static class defining all default roles present in SudoSOS.
@@ -143,9 +152,6 @@ export default class DefaultRoles {
       name: 'Invoice',
       userTypes: [UserType.INVOICE],
       permissions: {
-        Balance: {
-          update: { own: star },
-        },
         Invoice: {
           get: { own: star },
         },
@@ -161,11 +167,8 @@ export default class DefaultRoles {
         Transaction: {
           create: { all: star },
         },
-        Balance: {
-          update: { own: star },
-        },
         StripeDeposit: {
-          create: { own: star, all: star },
+          create: { all: star },
         },
         User: {
           acceptToS: { own: star },
@@ -181,9 +184,7 @@ export default class DefaultRoles {
       permissions: {
         User: {
           // Explicitly list allowed attributes to exclude sensitive fields such as email.
-          get: { all: new Set(['id', 'memberId', 'firstName', 'lastName', 'nickname', 'active',
-            'deleted', 'type', 'tosRequired', 'extensiveDataProcessing',
-            'ofAge', 'canGoIntoDebt']) },
+          get: { all: new Set(['id', 'firstName', 'lastName']) },
         },
         Balance: {
           get: { all: star },
@@ -212,62 +213,7 @@ export default class DefaultRoles {
     }, {
       name: 'Super admin',
       userTypes: [UserType.LOCAL_ADMIN],
-      permissions: {
-        Maintenance: {
-          override: { all: star },
-          update: { all: star },
-        },
-        AuditLog: {
-          get: { all: star },
-        },
-        Authenticator: admin,
-        Balance: admin,
-        Banner: admin,
-        Container: admin,
-        Invoice: admin,
-        Fine: {
-          ...admin,
-          notify: { all: star },
-        },
-        PayoutRequest: admin,
-        PaymentRequest: admin,
-        SellerPayout: admin,
-        TerminalPayment: {
-          ...admin,
-          cancel: { all: star },
-        },
-        OrganSetting: admin,
-        Permission: admin,
-        PointOfSale: admin,
-        ProductCategory: admin,
-        Product: admin,
-        Role: admin,
-        Transaction: admin,
-        Transfer: admin,
-        Roles: admin,
-        ServerSettings: admin,
-        User: {
-          ...admin,
-          acceptToS: { own: star },
-          authenticate: { all: star },
-        },
-        VatGroup: admin,
-        WriteOff: admin,
-        InactiveAdministrativeCost: {
-          ...admin,
-          notify: { all: star },
-        },
-        Wrapped: {
-          get: { own: star },
-          update: { own: star },
-          override: { all: star },
-        },
-        UserNotificationPreference: admin,
-        TermsOfService: admin,
-        UserDataExport: {
-          get: { all: star },
-        },
-      },
+      permissions: everyCheckedPermission(),
     }, {
       name: SELLER_ROLE,
       userTypes: [],

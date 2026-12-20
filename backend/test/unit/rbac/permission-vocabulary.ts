@@ -27,6 +27,7 @@ import express, { Application } from 'express';
 import { DataSource } from 'typeorm';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import {
+  findUnknownPermissionReason,
   findVocabularyEntry,
   PERMISSION_VOCABULARY,
   PermissionVocabularyEntry,
@@ -38,6 +39,7 @@ import Swagger from '../../../src/start/swagger';
 import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
 import DefaultRoles from '../../../src/rbac/default-roles';
+import RBACService from '../../../src/service/rbac-service';
 import User, { UserType } from '../../../src/entity/user/user';
 import TokenHandler from '../../../src/authentication/token-handler';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -246,6 +248,26 @@ describe('PermissionVocabulary', () => {
     it('should return undefined for a pair that no call checks', () => {
       expect(findVocabularyEntry('User', 'Get')).to.be.undefined;
       expect(findVocabularyEntry('Users', 'get')).to.be.undefined;
+    });
+  });
+
+  describe('DefaultRoles', () => {
+    it('should only grant permissions that some access check asks about', () => {
+      const unknown = DefaultRoles.definitions.flatMap((role) => RBACService.definitionToRules(role.permissions)
+        .map((rule) => findUnknownPermissionReason(rule))
+        .filter((reason) => reason !== undefined)
+        .map((reason) => `${role.name}: ${reason}`));
+      expect(unknown).to.deep.equal([]);
+    });
+
+    it('should grant Super admin every permission in the vocabulary', () => {
+      const superAdmin = DefaultRoles.definitions.find((role) => role.name === 'Super admin');
+      const rules = RBACService.definitionToRules(superAdmin.permissions);
+      const missing = PERMISSION_VOCABULARY.flatMap((entry) => entry.relations
+        .filter((relation) => !rules.some((r) => r.entity === entry.entity && r.action === entry.action
+          && r.relation === relation && r.attributes.includes('*')))
+        .map((relation) => `${entry.entity}/${entry.action}/${relation}`));
+      expect(missing).to.deep.equal([]);
     });
   });
 

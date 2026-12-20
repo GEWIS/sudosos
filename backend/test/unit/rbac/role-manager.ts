@@ -33,6 +33,7 @@ import { RbacSeeder } from '../../seed';
 import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import User from '../../../src/entity/user/user';
+import Config from '../../../src/config';
 
 describe('RoleManager', (): void => {
   let ctx: {
@@ -148,6 +149,15 @@ describe('RoleManager', (): void => {
     it('should return true for no attributes when a permission matches', async () => {
       const r = ctx.manager.can(['Role1'], 'create', 'own', 'Entity1', []);
       await expect(r).to.eventually.be.true;
+    });
+    it('should enforce permissions in development too', async () => {
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({ ...original, app: { ...original.app, isDevelopment: true } });
+      try {
+        await expect(ctx.manager.can(['Role1'], 'delete', 'own', 'Entity1', [])).to.eventually.be.false;
+      } finally {
+        stub.restore();
+      }
     });
   });
 
