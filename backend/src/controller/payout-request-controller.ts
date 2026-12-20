@@ -43,6 +43,7 @@ import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } fr
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { AppDataSource } from '../database/database';
 
 /**
  * Controller for the `/payoutrequests` endpoints in the
@@ -223,13 +224,15 @@ export default class PayoutRequestController extends BaseController {
         return;
       }
 
-      const payoutRequest = await PayoutRequestService.createPayoutRequest(body, user);
-      // PayoutRequestService is static and cannot join a transaction; see AuditService.logCommitted.
-      await new AuditService().logCommitted(req.token.user, {
-        action: AuditAction.PAYOUT_REQUEST_CREATE,
-        entityType: AuditEntityType.PAYOUT_REQUEST,
-        entityId: payoutRequest.id,
-        changes: { forId: body.forId, amount: body.amount },
+      const payoutRequest = await AppDataSource.transaction(async (manager) => {
+        const created = await PayoutRequestService.createPayoutRequest(body, user, manager);
+        await new AuditService(manager).log(req.token.user, {
+          action: AuditAction.PAYOUT_REQUEST_CREATE,
+          entityType: AuditEntityType.PAYOUT_REQUEST,
+          entityId: created.id,
+          changes: { forId: body.forId, amount: body.amount },
+        });
+        return created;
       });
 
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(payoutRequest));
@@ -309,13 +312,15 @@ export default class PayoutRequestController extends BaseController {
 
     // Execute
     try {
-      const updatedPayoutRequest = await PayoutRequestService.updateStatus(id, body.state, req.token.user);
-      // PayoutRequestService is static and cannot join a transaction; see AuditService.logCommitted.
-      await new AuditService().logCommitted(req.token.user, {
-        action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS,
-        entityType: AuditEntityType.PAYOUT_REQUEST,
-        entityId: id,
-        changes: AuditService.diff({ state: previousState }, { state: body.state }),
+      const updatedPayoutRequest = await AppDataSource.transaction(async (manager) => {
+        const updated = await PayoutRequestService.updateStatus(id, body.state, req.token.user, manager);
+        await new AuditService(manager).log(req.token.user, {
+          action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS,
+          entityType: AuditEntityType.PAYOUT_REQUEST,
+          entityId: id,
+          changes: AuditService.diff({ state: previousState }, { state: body.state }),
+        });
+        return updated;
       });
 
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(updatedPayoutRequest));
