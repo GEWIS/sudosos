@@ -438,6 +438,27 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(403);
     });
 
+    it("should not let a forId in the body grant own access to someone else's payout request", async () => {
+      const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.localUser.id)[0];
+      const can = sinon.stub(RoleManager.prototype, 'can').callThrough();
+      can.withArgs(sinon.match.any, 'get', 'own', 'PayoutRequest', ['*']).resolves(true);
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/payoutrequests/${id}`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ forId: ctx.localUser.id });
+        expect(res.status).to.equal(403);
+        const pdf = await request(ctx.app)
+          .get(`/payoutrequests/${id}/pdf`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ forId: ctx.localUser.id });
+        expect(pdf.status).to.equal(403);
+      } finally {
+        can.restore();
+      }
+    });
+
     it('should return 404 if payout request does not exist', async () => {
       const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
       const res = await request(ctx.app)

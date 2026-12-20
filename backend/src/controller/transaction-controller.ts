@@ -135,7 +135,11 @@ export default class TransactionController extends BaseController {
         },
         PATCH: {
           body: { modelName: 'TransactionRequest' },
-          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await TransactionController.postRelation(req), 'Transaction', ['*']),
+          // The caller must be allowed to edit both the existing transaction and the transaction it becomes.
+          policy: async (req) => (
+            await this.roleManager.can(req.token.roles, 'update', await TransactionController.getRelation(req), 'Transaction', ['*'])
+            && this.roleManager.can(req.token.roles, 'update', await TransactionController.postRelation(req), 'Transaction', ['*'])
+          ),
           handler: this.updateTransaction.bind(this),
         },
         DELETE: {
