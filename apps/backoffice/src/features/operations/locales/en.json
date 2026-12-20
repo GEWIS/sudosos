@@ -6,7 +6,6 @@
     "retry": "Retry",
     "noAccessTitle": "No access to banners",
     "noAccess": "Your account does not have permission to view banners.",
-    "permissionWarning": "Your account may not have permission to manage banners.",
     "new": "New banner",
     "filters": {
       "active": "Active",

@@ -177,7 +177,6 @@ function BannerFormDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const session = useSession();
   const createMutation = useCreateBanner();
   const updateMutation = useUpdateBanner();
   const uploadMutation = useUploadBannerImage();
@@ -360,9 +359,6 @@ function BannerFormDialog({
               ) : null}
             </DialogContent>
           </Dialog>
-          {!session.can('create', 'all', 'Banner', '*') && !banner ? (
-            <Alert variant="warning">{t('operations.banners.permissionWarning')}</Alert>
-          ) : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
               {t('operations.banners.form.cancel')}

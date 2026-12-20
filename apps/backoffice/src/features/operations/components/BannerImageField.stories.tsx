@@ -37,6 +37,8 @@ function FieldHarness({ onFileChange = fn() }: Partial<Pick<BannerImageFieldProp
   );
 }
 
+const enlargeExisting = fn();
+
 const meta: Meta<typeof BannerImageField> = {
   title: 'Backoffice/Operations/BannerImageField',
   component: BannerImageField,
@@ -77,5 +79,35 @@ export const RejectsWrongAspect: Story = {
     await userEvent.upload(input, fileFromBase64(WRONG_ASPECT_PNG, 'wrong.png'));
     await expect(await canvas.findByText(/aspect ratio must be 8:1/)).toBeVisible();
     await expect(await canvas.findByText('Selected: none')).toBeVisible();
+  },
+};
+
+export const RejectsInvalidImage: Story = {
+  play: async ({ canvas }) => {
+    const input = canvas.getByLabelText('Image');
+    await userEvent.upload(
+      input,
+      new File(['not an image'], 'broken.png', { type: 'image/png' }),
+    );
+    await expect(await canvas.findByText('File is not a valid or supported image.')).toBeVisible();
+  },
+};
+
+export const EnlargeExistingImage: Story = {
+  render: () => (
+    <BannerImageField
+      description="PNG, JPEG, WebP or GIF; at least 512×64px; aspect ratio 8:1 (±20%)."
+      enlargeLabel="Enlarge current banner"
+      existingUrl="/static/banners/current.png"
+      id="story-banner-image"
+      label="Image"
+      onEnlarge={enlargeExisting}
+      onFileChange={fn()}
+    />
+  ),
+  play: async ({ canvas }) => {
+    enlargeExisting.mockClear();
+    await userEvent.click(canvas.getByRole('button', { name: 'Enlarge current banner' }));
+    await expect(enlargeExisting).toHaveBeenCalledWith('/static/banners/current.png');
   },
 };

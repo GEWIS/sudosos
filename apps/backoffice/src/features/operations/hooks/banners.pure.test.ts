@@ -69,6 +69,30 @@ describe('banner form validation', () => {
     expect(invalid.fieldErrors.name).toBe('Name is required.');
     expect(invalid.fieldErrors.duration).toContain('positive whole number');
 
+    const badStart = parseBannerForm({ ...valid, startDate: 'not-a-date' }, NOW);
+    expect(badStart.success).toBe(false);
+    if (!badStart.success) {
+      expect(badStart.fieldErrors.startDate).toBe('Start date is invalid.');
+    }
+
+    const badEnd = parseBannerForm({ ...valid, endDate: 'not-a-date' }, NOW);
+    expect(badEnd.success).toBe(false);
+    if (!badEnd.success) {
+      expect(badEnd.fieldErrors.endDate).toBe('End date is invalid.');
+    }
+
+    const stringDuration = parseBannerForm({ ...valid, duration: '12' }, NOW);
+    expect(stringDuration.success).toBe(true);
+    if (stringDuration.success) {
+      expect(stringDuration.data.duration).toBe(12);
+    }
+
+    const emptyDuration = parseBannerForm({ ...valid, duration: '' }, NOW);
+    expect(emptyDuration.success).toBe(false);
+    if (!emptyDuration.success) {
+      expect(emptyDuration.fieldErrors.duration).toContain('positive whole number');
+    }
+
     const expired = parseBannerForm(
       { ...valid, startDate: '2026-12-16T10:00', endDate: '2026-12-17T10:00' },
       NOW,
@@ -93,6 +117,7 @@ describe('banner form validation', () => {
     expect(toIsoFromLocalDateTime(toLocalDateTimeInput(iso))).toBe(iso);
     expect(toIsoFromLocalDateTime('')).toBeNull();
     expect(toIsoFromLocalDateTime('not-a-date')).toBeNull();
+    expect(toLocalDateTimeInput('not-a-date')).toBe('');
   });
 });
 
@@ -177,5 +202,22 @@ describe('banner error parsing', () => {
     );
     expect(parseBannerImageError({ status: 404, message: 'Banner not found' })).toBe('Banner not found');
     expect(parseBannerRequestError({ message: 'Boom' })).toEqual({ messages: ['Boom'], fieldErrors: {} });
+    expect(parseBannerRequestError({ details: { valid: false, errors: [] } })).toEqual({
+      messages: ['Request failed.'],
+      fieldErrors: {},
+    });
+    expect(
+      parseBannerRequestError({
+        details: {
+          valid: false,
+          errors: ['name:', 'name: First error.', 'name: Second error.', 42],
+        },
+      }),
+    ).toEqual({
+      messages: ['name:', 'name: First error.', 'name: Second error.'],
+      fieldErrors: { name: 'name:' },
+    });
+    expect(parseBannerImageError('raw failure')).toBe('raw failure');
+    expect(parseBannerImageError(undefined)).toBe('Request failed.');
   });
 });

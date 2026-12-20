@@ -156,6 +156,15 @@ export const Failed: Story = {
   },
 };
 
+export const FailedWithoutDetail: Story = {
+  args: { state: 'error', banners: [], pagination: undefined, error: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('alert')).toHaveTextContent('Could not load banners.');
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  },
+};
+
 export const Loaded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -187,6 +196,48 @@ export const ReadOnly: Story = {
     await expect(canvas.queryByRole('button', { name: 'New banner' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Edit' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Delete' })).toBeNull();
+  },
+};
+
+export const DeleteOnly: Story = {
+  args: { canCreate: false, canEdit: false, canDelete: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('button', { name: 'Edit' })).toBeNull();
+    await expect(canvas.getAllByRole('button', { name: 'Delete' })).toHaveLength(3);
+  },
+};
+
+export const EditOnly: Story = {
+  args: { canCreate: false, canEdit: true, canDelete: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('button', { name: 'Delete' })).toBeNull();
+    await expect(canvas.getAllByRole('button', { name: 'Edit' })).toHaveLength(3);
+  },
+};
+
+export const InvalidDatesAndMissingImage: Story = {
+  args: {
+    banners: [
+      ...banners,
+      {
+        id: 4,
+        name: 'Broken dates',
+        duration: 5,
+        active: false,
+        startDate: 'not-a-date',
+        endDate: 'also-not-a-date',
+        createdAt: '2026-01-01T10:00:00.000Z',
+        updatedAt: '2026-01-01T10:00:00.000Z',
+      },
+    ],
+    pagination: { take: 25, skip: 0, count: banners.length + 1 },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('not-a-date')).toBeInTheDocument();
+    await expect(canvas.getByText('Unknown')).toBeInTheDocument();
   },
 };
 

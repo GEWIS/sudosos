@@ -153,19 +153,14 @@ export function parseBannerForm(
   });
 
   if (result.success) {
-    const startDate = toIsoFromLocalDateTime(result.data.startDate);
-    const endDate = toIsoFromLocalDateTime(result.data.endDate);
-    if (!startDate || !endDate) {
-      return { success: false, fieldErrors: { endDate: 'Dates are invalid.' } };
-    }
     return {
       success: true,
       data: {
         name: result.data.name.trim(),
         duration: result.data.duration,
         active: result.data.active,
-        startDate,
-        endDate,
+        startDate: new Date(result.data.startDate).toISOString(),
+        endDate: new Date(result.data.endDate).toISOString(),
       },
     };
   }

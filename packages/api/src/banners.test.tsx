@@ -1,4 +1,7 @@
-import { QueryObserver } from '@tanstack/react-query';
+// @vitest-environment happy-dom
+import { QueryObserver, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApiClient } from './client-setup';
 import {
@@ -11,13 +14,24 @@ import {
   invalidateBannerQueries,
   updateBanner,
   uploadBannerImage,
+  useBanner,
+  useBanners,
+  useCreateBanner,
+  useDeleteBanner,
+  useUpdateBanner,
+  useUploadBannerImage,
+  type BannerRequest,
+  type BannerResponse,
+  type PaginatedBannerResponse,
 } from './domains/banners';
+import type { ApiError } from './http';
 import {
   getActiveQueryKey,
   getAllBannersQueryKey,
   getBannerQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import { createSudososQueryClient } from './query-client';
+import { SudososApiProvider } from './session';
 
 const calls: Array<{ url: string; method: string; body?: unknown }> = [];
 
@@ -91,6 +105,17 @@ describe('banners API domain', () => {
     expect(new URL(calls[0]!.url).pathname).toBe('/banners/7');
   });
 
+  it('rejects detail queries without an id and omits them from fetching', async () => {
+    respond(200, {});
+    const options = bannerDetailOptions(undefined);
+    expect(options.enabled).toBe(false);
+    expect(options.queryKey).toEqual(getBannerQueryKey({ path: { id: 0 } }));
+    await expect(options.queryFn!({} as never)).rejects.toMatchObject({
+      status: 0,
+      message: 'Missing banner id',
+    });
+  });
+
   it('sends full bodies for create and update', async () => {
     const banner = {
       id: 3,
@@ -161,5 +186,137 @@ describe('banners API domain', () => {
     expect(bannerImageUrl('a b.png')).toBe('/static/banners/a%20b.png');
     expect(bannerImageUrl(undefined)).toBeNull();
     expect(bannerImageUrl('')).toBeNull();
+  });
+});
+
+describe('banners React hooks', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    configureApiClient({ baseUrl: 'http://api.test' });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it('fetches banner list and detail through the hooks', async () => {
+    respond(200, { _pagination: { take: 25, skip: 0, count: 1 }, records: [] });
+    let listState!: UseQueryResult<PaginatedBannerResponse, ApiError>;
+    let detailState!: UseQueryResult<BannerResponse, ApiError>;
+
+    function Probe() {
+      listState = useBanners({ active: true });
+      detailState = useBanner(7);
+      return null;
+    }
+
+    act(() => {
+      root.render(
+        <SudososApiProvider baseUrl="http://api.test" queryClient={createSudososQueryClient()}>
+          <Probe />
+        </SudososApiProvider>,
+      );
+    });
+
+    await vi.waitFor(() => {
+      expect(listState.data?.records).toEqual([]);
+      expect(detailState.isSuccess || detailState.isError).toBe(true);
+    });
+    expect(calls.some((call) => new URL(call.url).pathname === '/banners')).toBe(true);
+    expect(calls.some((call) => new URL(call.url).pathname === '/banners/7')).toBe(true);
+  });
+
+  it('runs every mutation hook against its endpoint and invalidates banner queries', async () => {
+    respond(200, {
+      id: 3,
+      name: 'Lunch',
+      duration: 10,
+      active: true,
+      startDate: '2026-12-18T10:00:00.000Z',
+      endDate: '2026-12-19T10:00:00.000Z',
+    });
+    const client = createSudososQueryClient();
+    let hooks!: {
+      createBanner: UseMutationResult<BannerResponse, ApiError, BannerRequest>;
+      updateBanner: UseMutationResult<BannerResponse, ApiError, { id: number; body: BannerRequest }>;
+      deleteBanner: UseMutationResult<void, ApiError, number>;
+      uploadImage: UseMutationResult<void, ApiError, { id: number; file: Blob | File }>;
+    };
+
+    function Probe() {
+      hooks = {
+        createBanner: useCreateBanner(),
+        updateBanner: useUpdateBanner(),
+        deleteBanner: useDeleteBanner(),
+        uploadImage: useUploadBannerImage(),
+      };
+      return null;
+    }
+
+    act(() => {
+      root.render(
+        <SudososApiProvider baseUrl="http://api.test" queryClient={client}>
+          <Probe />
+        </SudososApiProvider>,
+      );
+    });
+
+    const listKey = getAllBannersQueryKey();
+    const activeKey = getActiveQueryKey();
+    const detailKey = getBannerQueryKey({ path: { id: 3 } });
+    const resetCache = () => {
+      for (const key of [listKey, activeKey, detailKey]) client.setQueryData(key, {});
+    };
+    const body = {
+      name: 'Lunch',
+      duration: 10,
+      active: true,
+      startDate: '2026-12-18T10:00:00.000Z',
+      endDate: '2026-12-19T10:00:00.000Z',
+    };
+
+    resetCache();
+    await act(async () => {
+      await hooks.createBanner.mutateAsync(body);
+    });
+    expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(activeKey)?.isInvalidated).toBe(true);
+
+    resetCache();
+    await act(async () => {
+      await hooks.updateBanner.mutateAsync({ id: 3, body });
+    });
+    expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true);
+
+    resetCache();
+    await act(async () => {
+      await hooks.uploadImage.mutateAsync({
+        id: 3,
+        file: new File(['image'], 'banner.png', { type: 'image/png' }),
+      });
+    });
+    expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true);
+
+    resetCache();
+    await act(async () => {
+      await hooks.deleteBanner.mutateAsync(3);
+    });
+    expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true);
+
+    expect(calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
+      'POST /banners',
+      'PATCH /banners/3',
+      'POST /banners/3/image',
+      'DELETE /banners/3',
+    ]);
   });
 });
