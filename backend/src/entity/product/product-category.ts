@@ -32,11 +32,20 @@
  * ### Usage
  * - Reports group revenue and purchases by category, so categorisation drives financial
  *   breakdowns (see {@link internal/reports!ReportService | ReportService}).
- * - Category `name` is unique and capped at 64 characters.
+ * - Category `name` is capped at 64 characters and unique among categories that are not
+ *   deleted. {@link catalogue/product-categories!ProductCategoryService | ProductCategoryService}
+ *   enforces this, not the database, so a deleted category's name can be used again.
  *
  * Unlike containers and points of sale, `ProductCategory` is **not revisioned**; the category
  * table itself is mutable. Historical transactions reference the category indirectly, via the
  * {@link catalogue/products!ProductRevision | ProductRevision} that was in effect at the time.
+ *
+ * ### Deletion
+ * Categories are soft-deleted through `deletedAt`, so old product revisions, reports and
+ * wrapped statistics keep their category. A category can only be deleted when no category
+ * that is not deleted has it as parent, and no product that is not deleted uses it in its
+ * current revision. Queries that read history must use `withDeleted`, or rows in deleted
+ * categories drop out.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/productCategories).
  *
@@ -45,7 +54,7 @@
  */
 
 import {
-  Entity, Column, ManyToOne, OneToMany, JoinColumn,
+  Entity, Column, DeleteDateColumn, ManyToOne, OneToMany, JoinColumn,
 } from 'typeorm';
 import BaseEntity from '../base-entity';
 
@@ -54,16 +63,18 @@ import BaseEntity from '../base-entity';
  * Categories form a parent-pointer tree via `parentId`, so each row may reference a parent
  * category and root categories have `parent: null`.
  * @typedef {BaseEntity} ProductCategory
- * @property {string} name.required - The unique name of the productCategory.
+ * @property {string} name.required - The name of the productCategory, unique among categories that are not deleted.
  */
 @Entity()
 export default class ProductCategory extends BaseEntity {
   @Column({
-    unique: true,
     length: 64,
     nullable: false,
   })
   public name: string;
+
+  @DeleteDateColumn()
+  public readonly deletedAt: Date | null;
 
   @OneToMany(() => ProductCategory, (category) => category.parent)
   public children: ProductCategory[];

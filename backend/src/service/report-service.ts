@@ -225,7 +225,9 @@ export default abstract class ReportService extends WithManager {
      * @returns {Promise<ReportCategoryEntry[]>} - The category report
      */
   public async getCategoryEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportCategoryEntry[]> {
+    // withDeleted: sales stay in the report after their category is deleted.
     const query = this.manager.createQueryBuilder(ProductCategory, 'productCategory')
+      .withDeleted()
       .innerJoin(ProductRevision, 'productRevision', 'productRevision.category = productCategory.id')
       .innerJoin(VatGroup, 'vatGroup', 'vatGroup.id = productRevision.vat')
       .innerJoin(SubTransactionRow, 'subTransactionRow', 'subTransactionRow.productProductId = productRevision.productId AND subTransactionRow.productRevision = productRevision.revision')

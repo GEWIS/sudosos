@@ -147,6 +147,7 @@ import { FineReferenceBalance1797900000000 } from '../migrations/1797900000000-f
 import { StripeDepositIdempotencyKey1798000000000 } from '../migrations/1798000000000-stripe-deposit-idempotency-key';
 import { DropProductCategoryClosure1798100000000 } from '../migrations/1798100000000-drop-product-category-closure';
 import { RoleLdapGroup1798200000000 } from '../migrations/1798200000000-role-ldap-group';
+import { ProductCategorySoftDelete1798300000000 } from '../migrations/1798300000000-product-category-soft-delete';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -218,6 +219,7 @@ function getDataSourceOptions(): DataSourceOptions {
       StripeDepositIdempotencyKey1798000000000,
       DropProductCategoryClosure1798100000000,
       RoleLdapGroup1798200000000,
+      ProductCategorySoftDelete1798300000000,
     ],
     extra: {
       authPlugins: {

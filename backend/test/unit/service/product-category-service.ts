@@ -24,8 +24,13 @@ import { SwaggerSpecification } from 'swagger-model-validator';
 import { expect } from 'chai';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
+import dinero from 'dinero.js';
 import ProductCategory from '../../../src/entity/product/product-category';
-import ProductCategoryService from '../../../src/service/product-category-service';
+import ProductCategoryService, { ProductCategoryDeleteError } from '../../../src/service/product-category-service';
+import Product from '../../../src/entity/product/product';
+import ProductRevision from '../../../src/entity/product/product-revision';
+import User, { UserType } from '../../../src/entity/user/user';
+import VatGroup from '../../../src/entity/vat-group';
 import ProductCategoryRequest from '../../../src/controller/request/product-category-request';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
@@ -351,30 +356,140 @@ describe('ProductCategoryService', async (): Promise<void> => {
     });
   });
   describe('deleteProductCategory function', async (): Promise<void> => {
-    it('should be able to delete a productCategory', async () => {
-      const category = ctx.categories.find((c) => c.parent != null);
-      const res: ProductCategory = await ProductCategoryService
-        .deleteProductCategory(category.id);
+    let owner: User;
+    let vat: VatGroup;
 
-      expect(res).to.not.be.null;
+    beforeAll(async () => {
+      owner = await User.save({
+        firstName: 'Category owner', type: UserType.ORGAN, active: true, tosRequired: false,
+      } as User);
+      vat = await VatGroup.save(Object.assign(new VatGroup(), {
+        name: 'Category VAT', percentage: 21, deleted: false, hidden: false,
+      }));
+    });
+
+    let counter = 0;
+    const createCategory = async (parent: ProductCategory | null = null) => {
+      counter += 1;
+      return ProductCategory.save(Object.assign(new ProductCategory(), { name: `Deletable ${counter}`, parent }));
+    };
+
+    const createProduct = async (categories: ProductCategory[]) => {
+      const product = await Product.save(Object.assign(new Product(), { owner, currentRevision: categories.length }));
+      await ProductRevision.save(categories.map((category, index) => Object.assign(new ProductRevision(), {
+        product,
+        revision: index + 1,
+        name: `Product ${product.id}-${index + 1}`,
+        category,
+        vat,
+        priceInclVat: dinero({ amount: 100 }),
+        alcoholPercentage: 0,
+        featured: false,
+        preferred: false,
+        priceList: false,
+      })));
+      return product;
+    };
+
+    const expectDeleteError = async (id: number, code: string) => {
+      const error = await ProductCategoryService.deleteProductCategory(id).catch((e) => e);
+      expect(error).to.be.instanceOf(ProductCategoryDeleteError);
+      expect(error.code).to.equal(code);
+    };
+
+    it('should soft delete a productCategory and keep its row', async () => {
+      const category = await createCategory();
+
+      const res = await ProductCategoryService.deleteProductCategory(category.id);
       expect(res.id).to.equal(category.id);
-      expect(res.name).to.equal(category.name);
 
-      // Cleanup
-      await ctx.connection.manager.save(ProductCategory, category);
+      expect(await ProductCategory.findOne({ where: { id: category.id } })).to.be.null;
+      const stored = await ProductCategory.findOne({ where: { id: category.id }, withDeleted: true });
+      expect(stored.name).to.equal(category.name);
+      expect(stored.deletedAt).to.be.instanceOf(Date);
+
+      const response = ProductCategoryService.asProductCategoryResponse(stored);
+      expect(response.deletedAt).to.equal(stored.deletedAt.toISOString());
+      expect(ctx.specification.validateModel('ProductCategoryResponse', response, false, true).valid).to.be.true;
+    });
+    it('should exclude deleted productCategories from getProductCategories', async () => {
+      const category = await createCategory();
+      await ProductCategoryService.deleteProductCategory(category.id);
+
+      const [byId] = await ProductCategoryService.getProductCategories({ id: category.id });
+      expect(byId).to.be.empty;
+      const [all, count] = await ProductCategoryService.getProductCategories();
+      expect(all.map((c) => c.id)).to.not.include(category.id);
+      expect(count).to.equal(all.length);
     });
     it('should not be able to delete a productCategory with children', async () => {
-      const category = ctx.categories.find((c) => c.parent == null);
-      const res: ProductCategory = await ProductCategoryService
-        .deleteProductCategory(category.id);
+      const parent = await createCategory();
+      await createCategory(parent);
 
-      expect(res).to.be.null;
+      await expectDeleteError(parent.id, 'PRODUCT_CATEGORY_HAS_CHILDREN');
     });
-    it('should not be able to delete an invalid productCategory id', async () => {
-      const res: ProductCategory = await ProductCategoryService
-        .deleteProductCategory(ctx.categories.length + 1);
+    it('should treat a parent of only deleted children as a deletable leaf', async () => {
+      const parent = await createCategory();
+      const child = await createCategory(parent);
+      await ProductCategoryService.deleteProductCategory(child.id);
 
-      expect(res).to.be.null;
+      const [leafs] = await ProductCategoryService.getProductCategories({ onlyLeaf: true });
+      expect(leafs.map((c) => c.id)).to.include(parent.id);
+
+      await ProductCategoryService.deleteProductCategory(parent.id);
+      expect(await ProductCategory.findOne({ where: { id: parent.id } })).to.be.null;
+    });
+    it('should not be able to delete a productCategory used by the current revision of a product', async () => {
+      const category = await createCategory();
+      await createProduct([await createCategory(), category]);
+
+      await expectDeleteError(category.id, 'PRODUCT_CATEGORY_IN_USE');
+    });
+    it('should delete a productCategory used only by old product revisions', async () => {
+      const category = await createCategory();
+      const product = await createProduct([category, await createCategory()]);
+
+      await ProductCategoryService.deleteProductCategory(category.id);
+
+      const oldRevision = await ProductRevision.findOne({
+        where: { productId: product.id, revision: 1 },
+        relations: { category: true },
+        withDeleted: true,
+      });
+      expect(oldRevision.category.id).to.equal(category.id);
+      expect(oldRevision.category.deletedAt).to.be.instanceOf(Date);
+    });
+    it('should delete a productCategory used only by deleted products', async () => {
+      const category = await createCategory();
+      const product = await createProduct([category]);
+      await Product.softRemove(product);
+
+      await ProductCategoryService.deleteProductCategory(category.id);
+      expect(await ProductCategory.findOne({ where: { id: category.id } })).to.be.null;
+    });
+    it('should not be able to delete an invalid or already deleted productCategory id', async () => {
+      await expectDeleteError(999999, 'PRODUCT_CATEGORY_NOT_FOUND');
+
+      const category = await createCategory();
+      await ProductCategoryService.deleteProductCategory(category.id);
+      await expectDeleteError(category.id, 'PRODUCT_CATEGORY_NOT_FOUND');
+    });
+    it('should allow reusing the name of a deleted productCategory', async () => {
+      const category = await createCategory();
+      await ProductCategoryService.deleteProductCategory(category.id);
+
+      expect(await ProductCategoryService.verifyProductCategory({ name: category.name })).to.be.true;
+      const recreated = await ProductCategoryService.postProductCategory({ name: category.name });
+      expect(recreated.id).to.not.equal(category.id);
+      expect(recreated.name).to.equal(category.name);
+    });
+    it('should not accept a deleted productCategory as parent', async () => {
+      const parent = await createCategory();
+      await ProductCategoryService.deleteProductCategory(parent.id);
+
+      expect(await ProductCategoryService.verifyProductCategory({
+        name: 'Child of deleted', parentCategoryId: parent.id,
+      })).to.be.false;
     });
   });
 });
