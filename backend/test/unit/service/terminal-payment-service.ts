@@ -479,6 +479,7 @@ describe('TerminalPaymentService', () => {
       // Sanity checks
       expect(valid).to.be.true;
       expect(context).to.not.be.undefined;
+      const intentsBefore = await StripePaymentIntent.countBy({ stripeId: FAKE_PAYMENT_INTENT });
       const promise = service.createTerminalPayment(
         {
           ...req,
@@ -492,6 +493,9 @@ describe('TerminalPaymentService', () => {
 
       // Error message differs per database (SQLite vs MariaDB), so only check that it rejects.
       await expect(promise).to.eventually.be.rejected;
+      // Stripe is called before anything is saved, so the unsaved intent is cancelled again.
+      expect(paymentIntentsCancelStub).to.be.calledOnceWith(FAKE_PAYMENT_INTENT);
+      expect(await StripePaymentIntent.countBy({ stripeId: FAKE_PAYMENT_INTENT })).to.equal(intentsBefore);
     });
 
     it('should throw if the transaction service yields no transaction entity', async () => {
@@ -575,6 +579,24 @@ describe('TerminalPaymentService', () => {
       );
       // The intent should never have been sent to a reader
       expect(readersProcessIntentStub).to.not.have.been.called;
+    });
+
+    it('should not record the reader when Stripe fails to start the payment', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(ctxTerminalPayment).to.not.be.undefined;
+      readersProcessIntentStub.rejects(new Error('Reader offline'));
+
+      const service = new TerminalPaymentService();
+      const promise = service.startTerminalPayment(ctxTerminalPayment!.id, {
+        stripeTerminalId: FAKE_READER_ID,
+      });
+
+      await expect(promise).to.eventually.be.rejectedWith('Reader offline');
+      const dbTerminalPayment = await service.getTerminalPayment(ctxTerminalPayment!.id);
+      expect(dbTerminalPayment!.processedByTerminal).to.be.null;
+      expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CREATED);
     });
   });
 
@@ -1141,6 +1163,23 @@ describe('TerminalPaymentService', () => {
       expect(readersCancelActionStub).to.not.have.been.called;
       expect(paymentIntentsCancelStub).to.not.have.been.called;
     });
+    it('should leave the terminal payment untouched when Stripe fails to cancel', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.PROCESSING,
+      );
+      expect(ctxTerminalPayment).to.not.be.undefined;
+      paymentIntentsCancelStub.rejects(new Error('Stripe is down'));
+
+      const service = new TerminalPaymentService();
+      const promise = service.cancelTerminalPayment(ctxTerminalPayment!.id);
+
+      await expect(promise).to.eventually.be.rejectedWith('Stripe is down');
+      const dbTerminalPayment = await service.getTerminalPayment(ctxTerminalPayment!.id);
+      expect(dbTerminalPayment!.temporaryTransaction).to.not.be.null;
+      expect(dbTerminalPayment!.stripePaymentIntent.cancelledWithAPI).to.equal(false);
+      expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.PROCESSING);
+    });
+
     it('should throw when terminal payment does not exist', async () => {
       const id = ctx.terminalPayments.length + 100;
 

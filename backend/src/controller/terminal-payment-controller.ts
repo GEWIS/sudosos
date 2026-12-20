@@ -30,9 +30,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { CreateTerminalPaymentRequest, ProcessTerminalPaymentRequest } from './request/terminal-payment-request';
-import { AppDataSource } from '../database/database';
 import TerminalPaymentService from '../service/terminal-payment-service';
-import { TerminalPaymentResponse } from './response/terminal-payment-response';
 import StripeService from '../service/stripe-service';
 import { asNumber } from '../helpers/validators';
 import { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
@@ -143,13 +141,9 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      let result: TerminalPaymentResponse;
-
-      await AppDataSource.transaction(async (manager) => {
-        const service = new TerminalPaymentService(manager);
-        const terminalPayment = await service.createTerminalPayment(request, context);
-        result = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment, context);
-      });
+      // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
+      const terminalPayment = await new TerminalPaymentService().createTerminalPayment(request, context);
+      const result = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment, context);
 
       res.status(200).json(result);
     } catch (error) {
@@ -261,9 +255,8 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      await AppDataSource.transaction(async (manager) => {
-        await new TerminalPaymentService(manager).startTerminalPayment(id, request);
-      });
+      // Not wrapped in a transaction: the service calls Stripe, which must not hold a database lock.
+      await service.startTerminalPayment(id, request);
       void this.emitStateChange(id);
       res.status(204).send();
     } catch (error) {
@@ -309,9 +302,8 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      await AppDataSource.transaction(async (manager) => {
-        terminalPayment = await new TerminalPaymentService(manager).cancelTerminalPayment(id);
-      });
+      // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
+      terminalPayment = await service.cancelTerminalPayment(id);
 
       const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       void this.emitStateChange(id);

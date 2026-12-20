@@ -44,7 +44,7 @@ import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import BalanceResponse from '../controller/response/balance-response';
 import { StripeRequest } from '../controller/request/stripe-request';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import Config from '../config';
 import { STRIPE_API_VERSION } from './stripe-api-version';
 import { AppDataSource } from '../database/database';
@@ -374,25 +374,60 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Create a Stripe Payment Intent and save it to the database
+   * Create a Stripe Payment Intent and save it to the database, together with whatever `link`
+   * saves with it, in one transaction.
+   *
+   * Stripe is called before that transaction opens, so no pooled connection or row lock waits
+   * on the network. Call this outside a transaction for the same reason. If the save fails,
+   * the intent is cancelled at Stripe: nobody received its client secret, and it must not stay
+   * payable without a record that settles it.
    * @param user For whom the payment intent is for
    * @param amount The amount to be deposited/paid using Stripe
    * @param paymentMethod The payment method to use: 'digital' for an online
    * deposit (automatic payment methods) or 'terminal' for a card-present
    * payment captured automatically by a Stripe Terminal.
    * @param metadata Optional extra metadata to attach to the payment intent
-   * @returns The saved {@link StripePaymentIntent} and the Stripe client secret
-   * (nullable for terminal payments).
+   * @param link Optional work that saves the records the intent belongs to, run with the
+   * transaction's manager right after the intent is saved
+   * @returns The saved {@link StripePaymentIntent}, the Stripe client secret
+   * (nullable for terminal payments), and what `link` returned.
    */
-  public async createStripePaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>): Promise<{
-    stripePaymentIntent: StripePaymentIntent,
-    clientSecret: string | null,
-  }> {
+  public async createStripePaymentIntent<T = undefined>(
+    user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
+    link?: (manager: EntityManager, stripePaymentIntent: StripePaymentIntent) => Promise<T>,
+  ): Promise<{
+      stripePaymentIntent: StripePaymentIntent,
+      clientSecret: string | null,
+      linked: T | undefined,
+    }> {
     const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata);
-    const stripePaymentIntent = await this.manager.save(StripePaymentIntent, {
-      stripeId: paymentIntent.id, amount, paymentIntentStatuses: [],
-    });
-    return { stripePaymentIntent, clientSecret: paymentIntent.client_secret };
+    try {
+      const saved = await runInTransaction(this.manager, async (manager) => {
+        const stripePaymentIntent = await StripeService.savePaymentIntent(manager, paymentIntent.id, amount);
+        const linked = link ? await link(manager, stripePaymentIntent) : undefined;
+        return { stripePaymentIntent, linked };
+      });
+      return { ...saved, clientSecret: paymentIntent.client_secret };
+    } catch (error) {
+      await this.cancelUnsavedPaymentIntent(paymentIntent.id);
+      throw error;
+    }
+  }
+
+  private static savePaymentIntent(manager: EntityManager, stripeId: string, amount: Dinero): Promise<StripePaymentIntent> {
+    return manager.save(StripePaymentIntent, { stripeId, amount, paymentIntentStatuses: [] });
+  }
+
+  /**
+   * Cancel a payment intent at Stripe that has no record in the database, so it cannot be paid.
+   * Best effort: a failure is logged, as the intent was never shown to anyone.
+   */
+  private async cancelUnsavedPaymentIntent(stripeId: string): Promise<void> {
+    try {
+      await this.stripe.paymentIntents.cancel(stripeId);
+    } catch (error) {
+      this.logger.warn('stripe.payment_intent.cancel_unsaved_failed', { stripeId, error });
+    }
   }
 
   private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>) {
@@ -451,23 +486,25 @@ export default class StripeService extends WithManager {
     user: User, amount: Dinero, metadata?: Record<string, any>, idempotencyKey?: string,
   ): Promise<{ deposit: StripeDeposit, clientSecret: string }> {
     // The key is not passed on to Stripe, which replays a saved 500 for the same key for a day.
-    // An intent whose deposit fails to save is never shown to the client, so it cannot be paid.
     const storedKey = idempotencyKey === undefined ? null : StripeService.hashIdempotencyKey(idempotencyKey);
-    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital', metadata);
     // Webhooks must only see a committed wallet intent together with its recipient.
-    const deposit = await this.manager.transaction(async (manager) => {
-      const stripePaymentIntent = await manager.save(StripePaymentIntent, {
-        stripeId: paymentIntent.id, amount, paymentIntentStatuses: [],
-      });
-      return manager.save(StripeDeposit, { stripePaymentIntent, to: user, idempotencyKey: storedKey });
-    });
-    return { deposit, clientSecret: paymentIntent.client_secret };
+    const { linked, clientSecret } = await this.createStripePaymentIntent(
+      user, amount, 'digital', metadata,
+      (manager, stripePaymentIntent) => manager.save(StripeDeposit, { stripePaymentIntent, to: user, idempotencyKey: storedKey }),
+    );
+    // A digital intent always has a client secret: requestPaymentIntent checks it.
+    return { deposit: linked, clientSecret: clientSecret! };
   }
 
   /**
    * Start a deposit for the user after checking the top-up limits, one start per user at a time.
    * Open deposits count against the balance cap (see {@link getReservedDepositAmount}), so
    * concurrent starts cannot together pass it.
+   *
+   * The limits are checked under a lock on the user, both before the payment intent is created
+   * at Stripe and again when the deposit is saved. The lock is not held across the Stripe call,
+   * so no pooled connection or row lock waits on the network. If the second check refuses, the
+   * new intent is cancelled at Stripe.
    *
    * With an idempotency key, a repeat returns the deposit and client secret of the first start
    * without checking the limits again. A repeat with another amount is refused.
@@ -481,7 +518,8 @@ export default class StripeService extends WithManager {
     type StartStep = StartStripeDepositResult | { replay: StripeDeposit };
     const storedKey = idempotencyKey === undefined ? undefined : StripeService.hashIdempotencyKey(idempotencyKey);
 
-    const start = async (manager: EntityManager, lockRows: boolean): Promise<StartStep> => {
+    /** Why this start must not create a new deposit, or undefined when it may. */
+    const check = async (manager: EntityManager, lockRows: boolean): Promise<StartStep | undefined> => {
       if (lockRows) {
         // Serialise deposit starts for this user across processes.
         const lockedUser = await manager.createQueryBuilder(User, 'u').setLock('pessimistic_write')
@@ -505,18 +543,46 @@ export default class StripeService extends WithManager {
       const balance = await new BalanceService(manager).getBalance(user.id);
       if (!StripeService.validateStripeRequestMinimumAmount(balance, request)) return { error: 'AMOUNT_TOO_LOW' };
 
-      const scoped = new StripeService(manager, this.stripe);
-      const reserved = await scoped.getReservedDepositAmount(user.id);
+      const reserved = await new StripeService(manager, this.stripe).getReservedDepositAmount(user.id);
       if (!StripeService.validateStripeRequestMaximumAmount(balance, request, reserved)) {
         return { error: 'AMOUNT_TOO_HIGH' };
       }
-
-      return scoped.createStripeDeposit(user, amount, undefined, idempotencyKey);
+      return undefined;
     };
 
-    const step = await StripeService.withDepositLock(user.id, () => (Config.get().database.isSqlite
-      ? start(this.manager, false)
-      : this.manager.transaction((manager) => start(manager, true))));
+    const locked = <T>(work: (manager: EntityManager, lockRows: boolean) => Promise<T>): Promise<T> => (
+      Config.get().database.isSqlite
+        ? work(this.manager, false)
+        : this.manager.transaction((manager) => work(manager, true)));
+
+    const step = await StripeService.withDepositLock(user.id, async (): Promise<StartStep> => {
+      // Check first, so a refused start creates no intent at Stripe.
+      const refused = await locked(check);
+      if (refused) return refused;
+
+      const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital');
+
+      // Check again: another process may have started a deposit while Stripe was called.
+      let saved: StartStep;
+      try {
+        saved = await locked(async (manager, lockRows) => {
+          const refusedNow = await check(manager, lockRows);
+          if (refusedNow) return refusedNow;
+          // Webhooks must only see a committed wallet intent together with its recipient.
+          // On SQLite the checks run outside a transaction, so open one just for the saves.
+          const deposit = await runInTransaction(manager, async (m) => {
+            const stripePaymentIntent = await StripeService.savePaymentIntent(m, paymentIntent.id, amount);
+            return m.save(StripeDeposit, { stripePaymentIntent, to: user, idempotencyKey: storedKey ?? null });
+          });
+          return { deposit, clientSecret: paymentIntent.client_secret };
+        });
+      } catch (error) {
+        await this.cancelUnsavedPaymentIntent(paymentIntent.id);
+        throw error;
+      }
+      if (!('deposit' in saved)) await this.cancelUnsavedPaymentIntent(paymentIntent.id);
+      return saved;
+    });
 
     if ('replay' in step) {
       // Retrieve outside the DB transaction so Stripe I/O does not hold a pooled connection or row lock.

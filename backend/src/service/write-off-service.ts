@@ -27,8 +27,8 @@
 import WriteOff from '../entity/transactions/write-off';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import TransferService from './transfer-service';
-import StripeService from './stripe-service';
-import { OpenDepositsError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import {
   BaseWriteOffResponse,
   WriteOffResponse,
@@ -162,22 +162,27 @@ export default class WriteOffService extends WithManager {
   }
 
   /**
-   * Creates a write-off for the given user and closes the account, in one database transaction.
+   * Creates a write-off for the given user and closes the account, in one database transaction,
+   * together with the audit entry for it.
    * Open Stripe deposits are resolved before starting the write transaction so Stripe network
    * I/O does not hold a database lock and payable deposits abort before creating a write-off.
-   * If any step fails, nothing is saved.
+   * Call this outside a transaction for the same reason. If any step fails, nothing is saved.
    * @param user - The user to create the write-off for
+   * @param actor - The user creating the write-off, recorded in the audit log
+   * @throws OpenDepositsError if a deposit to the user is processing or paid.
    */
-  public async createWriteOffAndCloseUser(user: User): Promise<WriteOff> {
-    const openDeposits = await StripeService.getOpenStripeDeposits(user.id, this.manager);
-    if (openDeposits.length > 0) {
-      const payable = await new StripeService(this.manager).cancelOpenStripeDeposits(openDeposits);
-      if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
-    }
+  public async createWriteOffAndCloseUser(user: User, actor: User): Promise<WriteOff> {
+    const resolvedDepositIds = await UserService.resolveOpenDeposits(user.id);
 
     return this.manager.transaction(async (manager) => {
       const writeOff = await new WriteOffService(manager).createWriteOff(user);
-      await UserService.closeUser(user.id, true, manager);
+      await UserService.closeUser(user.id, true, manager, resolvedDepositIds);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.WRITE_OFF_CREATE,
+        entityType: AuditEntityType.WRITE_OFF,
+        entityId: writeOff.id,
+        changes: { toId: user.id, amount: writeOff.amount.toObject() },
+      });
       return writeOff;
     });
   }
