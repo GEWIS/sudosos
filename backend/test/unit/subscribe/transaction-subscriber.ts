@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource, Not } from 'typeorm';
+import { DataSource, InsertEvent, Not } from 'typeorm';
 import User, {
   NotifyDebtUserTypes,
   TermsOfServiceStatus,
@@ -62,6 +62,7 @@ import {
 } from '../../../src/controller/request/user-notification-preference-request';
 import { createValidTransactionRequest } from '../../helpers/transaction-factory';
 import Redis from 'ioredis';
+import TransactionSubscriber from '../../../src/subscriber/transaction-subscriber';
 
 describe('TransactionSubscriber', () => {
   let ctx: {
@@ -697,6 +698,18 @@ describe('TransactionSubscriber', () => {
       await (new TransactionService()).createTransaction(transactionRequest, verification.context);
 
       expect(rootStubs.queueAdd).to.not.be.called;
+    });
+    it('should reload the buyer when the inserted entity has no sub transactions loaded', async () => {
+      const existing = ctx.transactions[0];
+      // An entity without relations forces the subscriber to reload it from the database.
+      // The reload used to omit `from`, so reading `entity.from.id` threw a TypeError.
+      const event = {
+        entity: { id: existing.id } as Transaction,
+        manager: ctx.connection.manager,
+        metadata: { discriminatorValue: 'Transaction' },
+      } as unknown as InsertEvent<Transaction>;
+
+      await expect(new TransactionSubscriber().afterInsert(event)).to.eventually.be.fulfilled;
     });
   });
 });
