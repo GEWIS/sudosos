@@ -499,16 +499,25 @@ describe('ProductController', async (): Promise<void> => {
     it('should verify Alcohol', async () => {
       await expectError(buildReq({ alcoholPercentage: -1 }), 'Alcohol percentage must be non-negative');
     });
+    it('should reject an alcohol percentage above 100', async () => {
+      await expectError(buildReq({ alcoholPercentage: 100.01 }), 'Alcohol percentage must be at most 100');
+    });
     it('should verify Category', async () => {
       await expectError(buildReq({ category: -1 }), '-1 is an invalid product category.');
     });
     it('should verify Price', async () => {
       await expectError(buildReq({
         priceInclVat: { amount: -72, currency: 'EUR', precision: 2 },
-      }), 'Price must be greater than zero');
+      }), 'Price must be non-negative');
     });
     it('should verify Name', async () => {
       await expectError(buildReq({ name: '' }), 'must be a non-zero length string.');
+    });
+    it('should reject a whitespace-only Name', async () => {
+      await expectError(buildReq({ name: '   ' }), 'Name: must be a non-zero length string.');
+    });
+    it('should reject a Name longer than 64 characters', async () => {
+      await expectError(buildReq({ name: 'a'.repeat(65) }), 'Name: is too long.');
     });
     it('should verify Vat group', async () => {
       await expectError(buildReq({ vat: 9999999 }), '');
@@ -545,6 +554,19 @@ describe('ProductController', async (): Promise<void> => {
       ).valid).to.be.true;
 
       const product = res.body as ProductResponse;
+
+      // Cleanup
+      await ProductRevision.delete({ productId: product.id, revision: product.revision });
+      await Product.delete({ id: product.id });
+    });
+    it('should store a trimmed name', async () => {
+      const res = await request(ctx.app)
+        .post('/products')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validCreateProductReq, name: '  Trimmed product  ' });
+      expect(res.status).to.equal(200);
+      const product = res.body as ProductResponse;
+      expect(product.name).to.equal('Trimmed product');
 
       // Cleanup
       await ProductRevision.delete({ productId: product.id, revision: product.revision });
@@ -742,6 +764,41 @@ describe('ProductController', async (): Promise<void> => {
         false,
         true,
       ).valid).to.be.true;
+    });
+    it('should store a trimmed name', async () => {
+      const res = await request(ctx.app)
+        .patch('/products/1')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validProductReq, name: `  ${'a'.repeat(64)}  ` });
+      expect(res.status).to.equal(200);
+      expect((res.body as ProductResponse).name).to.equal('a'.repeat(64));
+    });
+    it('should keep featured, preferred and priceList when they are omitted', async () => {
+      const setRes = await request(ctx.app)
+        .patch('/products/1')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validProductReq, featured: true, preferred: true, priceList: true });
+      expect(setRes.status).to.equal(200);
+
+      const { featured: _f, preferred: _p, priceList: _l, ...withoutFlags } = ctx.validProductReq; // eslint-disable-line @typescript-eslint/naming-convention
+      const res = await request(ctx.app)
+        .patch('/products/1')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...withoutFlags, name: 'Flags kept' });
+      expect(res.status).to.equal(200);
+      const body = res.body as ProductResponse;
+      expect(body.name).to.equal('Flags kept');
+      expect(body.featured).to.be.true;
+      expect(body.preferred).to.be.true;
+      expect(body.priceList).to.be.true;
+
+      const clearRes = await request(ctx.app)
+        .patch('/products/1')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...withoutFlags, featured: false });
+      expect(clearRes.status).to.equal(200);
+      expect((clearRes.body as ProductResponse).featured).to.be.false;
+      expect((clearRes.body as ProductResponse).preferred).to.be.true;
     });
     it('should record only the changed fields in the audit log', async () => {
       const product = ctx.products[1];

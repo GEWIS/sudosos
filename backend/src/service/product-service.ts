@@ -289,11 +289,19 @@ export default class ProductService {
       const base = await m.findOne(Product, { where: { id: update.id } });
       const product = { ...base };
 
+      // The display flags are optional in the request: an omitted flag keeps its current value.
+      const previous = base.currentRevision
+        ? await m.findOne(ProductRevision, { where: { productId: base.id, revision: base.currentRevision } })
+        : null;
+
       // Set base product, then the oldest settings and then the newest.
       const productRevision: ProductRevision = Object.assign(new ProductRevision(), {
         product,
         // Apply the update.
         ...update,
+        featured: update.featured ?? previous?.featured ?? false,
+        preferred: update.preferred ?? previous?.preferred ?? false,
+        priceList: update.priceList ?? previous?.priceList ?? false,
         // Increment revision.
         revision: base.currentRevision ? base.currentRevision + 1 : 1,
         // Fix dinero

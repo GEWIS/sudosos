@@ -59,7 +59,7 @@ export type ContainerParams = UpdateContainerParams | CreateContainerParams;
 /**
  * API Request for creating a `container` entity.
  * @typedef {object} CreateContainerRequest
- * @property {string} name.required - Name of the container
+ * @property {string} name.required - Name of the container, trimmed, at most 64 characters
  * @property {Array<integer>} products.required -
  *    IDs or requests of the products to add to the container
  * @property {boolean} public.required - Whether the container is public or not
@@ -72,7 +72,7 @@ export interface CreateContainerRequest extends BaseContainerParams {
 /**
  * API Request for updating a `container` entity.
  * @typedef {object} UpdateContainerRequest
- * @property {string} name.required - Name of the container
+ * @property {string} name.required - Name of the container, trimmed, at most 64 characters
  * @property {Array<integer>} products.required -
  *    IDs or requests of the products to add to the container
  * @property {boolean} public.required - Whether the container is public or not

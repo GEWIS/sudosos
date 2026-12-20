@@ -223,6 +223,7 @@ export default class ProductController extends BaseController {
     try {
       const request: CreateProductParams = {
         ...body,
+        name: body.name.trim(),
         ownerId: body.ownerId ?? req.token.user.id,
       };
 
@@ -272,6 +273,7 @@ export default class ProductController extends BaseController {
     try {
       const params: UpdateProductParams = {
         ...body,
+        name: body.name.trim(),
         id: productId,
       };
 

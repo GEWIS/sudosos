@@ -258,6 +258,7 @@ export default class ContainerController extends BaseController {
     try {
       const request: CreateContainerParams = {
         ...body,
+        name: body.name.trim(),
         ownerId: body.ownerId,
       };
 
@@ -353,6 +354,7 @@ export default class ContainerController extends BaseController {
     try {
       const request: UpdateContainerParams = {
         ...body,
+        name: body.name.trim(),
         id: containerId,
       };
 
