@@ -29,7 +29,7 @@ import { RequestWithToken } from './token-middleware';
 import { TermsOfServiceStatus } from '../entity/user/user';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
-import log4js from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 import {
   InternalServerErrorResponse,
   RestrictionErrorResponse,
@@ -113,7 +113,7 @@ export default class RestrictionMiddleware {
           return;
         }
       } catch (e) {
-        log4js.getLogger('RestrictionMiddleware').error(e);
+        getConfiguredLogger('RestrictionMiddleware').error('restriction.check.failed', e);
         sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
         return;
       }

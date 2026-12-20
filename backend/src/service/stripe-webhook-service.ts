@@ -47,6 +47,7 @@ export default class StripeWebhookService extends WithManager {
     super(manager);
     this.stripe = StripeFactory.create();
     this.logger = log4js.getLogger('StripeWebhookService');
+    this.configureLogger(this.logger);
   }
 
   /**

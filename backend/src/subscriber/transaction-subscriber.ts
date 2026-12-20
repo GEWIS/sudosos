@@ -39,7 +39,7 @@ import BalanceService from '../service/balance-service';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { UserDebtNotificationOptions } from '../notifications';
-import log4js from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 import TransactionService from '../service/transaction-service';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { TransactionNotificationOptions } from '../notifications/notification-options';
@@ -107,7 +107,7 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
     try {
       await this.sendNotifications(manager, transactionId);
     } catch (e) {
-      log4js.getLogger('Transaction').error('transaction.notify.failed', e);
+      getConfiguredLogger('TransactionSubscriber').error('transaction_subscriber.notify_failed', e);
     }
   }
 
@@ -122,7 +122,7 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
 
     const user = await manager.findOne(User, { where: { id: entity.from.id } });
     if (!user) {
-      log4js.getLogger('Transaction').error(`User not found for transaction ${entity.id}`);
+      getConfiguredLogger('TransactionSubscriber').error('transaction_subscriber.user_not_found', { transactionId: entity.id });
       return;
     }
 
@@ -164,7 +164,7 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
         ),
       });
     } catch (e) {
-      log4js.getLogger('Transaction').error(e);
+      getConfiguredLogger('TransactionSubscriber').error('transaction_subscriber.debt_notification_failed', e);
     }
   }
 
@@ -187,7 +187,7 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
       if (e instanceof Error && e.message === 'No channel found to send for.') {
         return;
       }
-      log4js.getLogger('Transaction').error(e);
+      getConfiguredLogger('TransactionSubscriber').error('transaction_subscriber.receipt_failed', e);
     }
   }
 

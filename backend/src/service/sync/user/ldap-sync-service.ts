@@ -55,7 +55,7 @@ export default class LdapSyncService extends UserSyncService {
 
   private readonly createClient: () => Promise<Client | undefined>;
 
-  private logger: Logger = log4js.getLogger('AdSyncService');
+  private logger: Logger = log4js.getLogger('LdapSyncService');
 
   constructor(
     roleManager: RoleManager,

@@ -40,7 +40,6 @@ import UserNotificationPreferenceService from './service/user-notification-prefe
 import WrappedService from './service/wrapped-service';
 import UserExpiryService from './service/user-expiry-service';
 import Config from './config';
-import { applyConfiguredLogLevel } from './helpers/logging';
 import Redis from 'ioredis';
 import Mailer from './mailer';
 import { initRedisConnection } from './helpers/redis-connection';
@@ -77,13 +76,11 @@ class CronApplication {
 async function createCronTasks(): Promise<CronApplication> {
   const config = Config.get();
   const application = new CronApplication();
-  application.connection = await Database.initialize();
-  application.logger = log4js.getLogger('Application');
-  applyConfiguredLogLevel(application.logger);
+  application.logger = getAppLogger('Application');
   application.logger.info('cron.starting');
+  application.connection = await Database.initialize();
 
   const logger = getAppLogger('Console (cron)');
-  applyConfiguredLogLevel(logger);
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
   // Set up monetary value configuration.

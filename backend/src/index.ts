@@ -96,7 +96,6 @@ import Mailer from './mailer';
 import Redis from 'ioredis';
 import TermsOfServiceController from './controller/terms-of-service-controller';
 import Config from './config';
-import { applyConfiguredLogLevel } from './helpers/logging';
 import { initRedisConnection } from './helpers/redis-connection';
 import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 import TerminalPaymentController from './controller/terminal-payment-controller';
@@ -233,8 +232,7 @@ export default async function createApp(): Promise<Application> {
   application.connection = await Database.initialize();
 
   // Silent in-dependency logs unless really wanted by the environment.
-  const logger = log4js.getLogger('Console');
-  applyConfiguredLogLevel(logger);
+  const logger = getAppLogger('Console');
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
   // Set up monetary value configuration.
@@ -295,7 +293,7 @@ export default async function createApp(): Promise<Application> {
     roleManager: application.roleManager,
   };
 
-  application.redisConnection = await initRedisConnection(logger);
+  application.redisConnection = await initRedisConnection(application.logger);
 
   application.app.use('/v1', new RootController(options, application.redisConnection).getRouter());
   if (config.stripe.enabled) {
@@ -376,7 +374,7 @@ export default async function createApp(): Promise<Application> {
     : [];
 
   // Start express application.
-  logger.info('application.listening', { port: config.app.httpPort });
+  application.logger.info('application.listening', { port: config.app.httpPort });
   application.server = application.app.listen(config.app.httpPort);
   application.logger.info('application.started');
   return application;

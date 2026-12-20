@@ -24,25 +24,22 @@
  * @module internal/database
  */
 
-import log4js from 'log4js';
 import dinero, { Currency } from 'dinero.js';
 import Database from './database';
 import { Application } from '../index';
 import Config from '../config';
-import { applyConfiguredLogLevel } from '../helpers/logging';
+import getAppLogger from '../helpers/logging';
 
 export default async function createApp() {
   const config = Config.get();
   const application = new Application();
-  application.logger = log4js.getLogger('Seeder');
-  applyConfiguredLogLevel(application.logger);
+  application.logger = getAppLogger('Seeder');
   application.logger.info('database.schema_sync.starting');
 
   application.connection = await Database.initialize();
 
   // Silent in-dependency logs unless really wanted by the environment.
-  const logger = log4js.getLogger('Console');
-  applyConfiguredLogLevel(logger);
+  const logger = getAppLogger('Console');
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
   // Set up monetary value configuration.
