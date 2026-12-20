@@ -24,12 +24,16 @@
  * @module internal/errors
  */
 
+export { ConfigurationError } from './configuration-error';
 export { ConflictError } from './conflict-error';
 export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent-state-error';
 export { DeletedUserError } from './deleted-user-error';
+export { ExternalServiceError } from './external-service-error';
 export { IllegalPaymentRequestTransitionError } from './illegal-payment-request-transition-error';
+export { InvalidInputError } from './invalid-input-error';
 export { InvalidPaymentRequestBeneficiaryError } from './invalid-payment-request-beneficiary-error';
 export { InvalidStateTransitionError } from './invalid-state-transition-error';
+export { InvariantViolationError } from './invariant-violation-error';
 export { MandatoryNotificationPreferenceError } from './mandatory-notification-preference-error';
 export { NoNotificationChannelError } from './no-notification-channel-error';
 export { NotFoundError } from './not-found-error';

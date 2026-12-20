@@ -24,11 +24,13 @@
  * @module internal/errors
  */
 
+import { ConflictError } from './conflict-error';
+
 /**
  * Thrown when a payment intent would get a final state (succeeded or cancelled)
  * while it already has the other one.
  */
-export class ConflictingPaymentIntentStateError extends Error {
+export class ConflictingPaymentIntentStateError extends ConflictError {
   constructor(message?: string) {
     super(message);
     this.name = 'ConflictingPaymentIntentStateError';
