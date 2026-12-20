@@ -4936,7 +4936,9 @@ export interface ProductCategoryErrorResponse {
 export const ProductCategoryErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     InvalidProductCategory: 'INVALID_PRODUCT_CATEGORY',
-    ProductCategoryNotFound: 'PRODUCT_CATEGORY_NOT_FOUND'
+    ProductCategoryNotFound: 'PRODUCT_CATEGORY_NOT_FOUND',
+    ProductCategoryHasChildren: 'PRODUCT_CATEGORY_HAS_CHILDREN',
+    ProductCategoryInUse: 'PRODUCT_CATEGORY_IN_USE'
 } as const;
 
 export type ProductCategoryErrorResponseCodeEnum = typeof ProductCategoryErrorResponseCodeEnum[keyof typeof ProductCategoryErrorResponseCodeEnum];
@@ -5002,6 +5004,12 @@ export interface ProductCategoryResponse {
      * @memberof ProductCategoryResponse
      */
     'parent'?: ProductCategoryResponse;
+    /**
+     * When the category was deleted, or omitted if it is not deleted. Deleted categories still show up through old product revisions and reports.
+     * @type {string}
+     * @memberof ProductCategoryResponse
+     */
+    'deletedAt'?: string;
 }
 /**
  * 
@@ -19026,6 +19034,44 @@ export const ProductCategoriesApiAxiosParamCreator = function (configuration?: C
             };
         },
         /**
+         * A category can only be deleted when it has no child categories and no product uses it in its current revision. Old product revisions and reports keep the category.
+         * @summary (Soft) delete the given productcategory. Cannot be undone.
+         * @param {number} id The id of the productcategory which should be deleted
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteProductCategory: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('deleteProductCategory', 'id', id)
+            const localVarPath = `/productcategories/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * 
          * @summary Returns all existing productcategories
          * @param {boolean} [onlyRoot] Whether to return only root categories
@@ -19185,6 +19231,19 @@ export const ProductCategoriesApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
+         * A category can only be deleted when it has no child categories and no product uses it in its current revision. Old product revisions and reports keep the category.
+         * @summary (Soft) delete the given productcategory. Cannot be undone.
+         * @param {number} id The id of the productcategory which should be deleted
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deleteProductCategory(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteProductCategory(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ProductCategoriesApi.deleteProductCategory']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
          * 
          * @summary Returns all existing productcategories
          * @param {boolean} [onlyRoot] Whether to return only root categories
@@ -19248,6 +19307,16 @@ export const ProductCategoriesApiFactory = function (configuration?: Configurati
             return localVarFp.createProductCategory(requestParameters.productCategoryRequest, options).then((request) => request(axios, basePath));
         },
         /**
+         * A category can only be deleted when it has no child categories and no product uses it in its current revision. Old product revisions and reports keep the category.
+         * @summary (Soft) delete the given productcategory. Cannot be undone.
+         * @param {ProductCategoriesApiDeleteProductCategoryRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteProductCategory(requestParameters: ProductCategoriesApiDeleteProductCategoryRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.deleteProductCategory(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
          * 
          * @summary Returns all existing productcategories
          * @param {ProductCategoriesApiGetAllProductCategoriesRequest} requestParameters Request parameters.
@@ -19292,6 +19361,20 @@ export interface ProductCategoriesApiCreateProductCategoryRequest {
      * @memberof ProductCategoriesApiCreateProductCategory
      */
     readonly productCategoryRequest: ProductCategoryRequest
+}
+
+/**
+ * Request parameters for deleteProductCategory operation in ProductCategoriesApi.
+ * @export
+ * @interface ProductCategoriesApiDeleteProductCategoryRequest
+ */
+export interface ProductCategoriesApiDeleteProductCategoryRequest {
+    /**
+     * The id of the productcategory which should be deleted
+     * @type {number}
+     * @memberof ProductCategoriesApiDeleteProductCategory
+     */
+    readonly id: number
 }
 
 /**
@@ -19381,6 +19464,18 @@ export class ProductCategoriesApi extends BaseAPI {
      */
     public createProductCategory(requestParameters: ProductCategoriesApiCreateProductCategoryRequest, options?: RawAxiosRequestConfig) {
         return ProductCategoriesApiFp(this.configuration).createProductCategory(requestParameters.productCategoryRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * A category can only be deleted when it has no child categories and no product uses it in its current revision. Old product revisions and reports keep the category.
+     * @summary (Soft) delete the given productcategory. Cannot be undone.
+     * @param {ProductCategoriesApiDeleteProductCategoryRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ProductCategoriesApi
+     */
+    public deleteProductCategory(requestParameters: ProductCategoriesApiDeleteProductCategoryRequest, options?: RawAxiosRequestConfig) {
+        return ProductCategoriesApiFp(this.configuration).deleteProductCategory(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
