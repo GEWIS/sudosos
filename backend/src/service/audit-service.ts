@@ -208,10 +208,11 @@ export default class AuditService extends WithManager {
     try {
       return await this.log(actor, event);
     } catch (error) {
-      this.logger.error(
-        `${event.action} on ${event.entityType} ${event.entityId ?? '(no id)'} committed, but its audit entry failed to record:`,
-        error,
-      );
+      this.logger.error('audit.log_committed.failed', {
+        action: event.action,
+        entityType: event.entityType,
+        entityId: event.entityId,
+      }, error);
       return undefined;
     }
   }

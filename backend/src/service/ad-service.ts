@@ -224,7 +224,7 @@ export default class ADService extends WithManager {
       });
       return searchEntries.map((e) => (e as any) as T);
     } catch (error) {
-      ADService.getLogger().error(error);
+      ADService.getLogger().error('ad.get_ldap_groups.failed', error);
       return undefined;
     }
   }

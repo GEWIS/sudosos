@@ -102,7 +102,7 @@ export default class AuditController extends BaseController {
         entries.map(AuditService.asAuditLogEntryResponse), count, { take, skip },
       ));
     } catch (error) {
-      this.logger.error('Could not return audit log entries:', error);
+      this.logger.error('audit_log.list.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
