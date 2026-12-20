@@ -4898,11 +4898,11 @@ export interface ProductCategoryRequest {
      */
     'name': string;
     /**
-     * ID of the parent product category
+     * ID of the parent product category; pass null to make it a root category
      * @type {number}
      * @memberof ProductCategoryRequest
      */
-    'parentCategoryId'?: number;
+    'parentCategoryId'?: number | null;
 }
 /**
  * 
@@ -18944,8 +18944,8 @@ export const ProductCategoriesApiAxiosParamCreator = function (configuration?: C
         /**
          * 
          * @summary Update an existing productcategory.
-         * @param {number} id The id of the productcategory which should be returned
-         * @param {ProductCategoryRequest} productCategoryRequest The productcategory which should be created
+         * @param {number} id The id of the productcategory which should be updated
+         * @param {ProductCategoryRequest} productCategoryRequest The updated productcategory values
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -19040,8 +19040,8 @@ export const ProductCategoriesApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Update an existing productcategory.
-         * @param {number} id The id of the productcategory which should be returned
-         * @param {ProductCategoryRequest} productCategoryRequest The productcategory which should be created
+         * @param {number} id The id of the productcategory which should be updated
+         * @param {ProductCategoryRequest} productCategoryRequest The updated productcategory values
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -19174,14 +19174,14 @@ export interface ProductCategoriesApiGetSingleProductCategoryRequest {
  */
 export interface ProductCategoriesApiUpdateProductCategoryRequest {
     /**
-     * The id of the productcategory which should be returned
+     * The id of the productcategory which should be updated
      * @type {number}
      * @memberof ProductCategoriesApiUpdateProductCategory
      */
     readonly id: number
 
     /**
-     * The productcategory which should be created
+     * The updated productcategory values
      * @type {ProductCategoryRequest}
      * @memberof ProductCategoriesApiUpdateProductCategory
      */

@@ -30,8 +30,8 @@ import ProductCategory from '../../entity/product/product-category';
  * API Request for creating or updating a `product category` entity.
  * @typedef {object} ProductCategoryRequest
  * @property {string} name.required - Name/label of the productCategory
- * @property {integer} parentCategoryId - ID of the parent product category
+ * @property {integer|null} parentCategoryId - ID of the parent product category; pass null to make it a root category
  */
 export default interface ProductCategoryRequest extends Pick<ProductCategory, 'name'> {
-  parentCategoryId?: number,
+  parentCategoryId?: number | null,
 }

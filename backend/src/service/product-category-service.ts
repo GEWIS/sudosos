@@ -115,15 +115,18 @@ export default class ProductCategoryService extends WithManager {
   public static async postProductCategory(
     request: ProductCategoryRequest,
   ): Promise<ProductCategory> {
-    const parentCategory = request.parentCategoryId
+    const parentCategory = request.parentCategoryId != null
       ? await ProductCategory.findOne({ where: { id: request.parentCategoryId } })
-      : undefined;
+      : null;
 
     const category = new ProductCategory();
-    category.name = request.name;
-    category.parent = parentCategory;
+    category.name = request.name != null ? request.name.trim() : request.name;
+    category.parent = parentCategory ?? null;
     await ProductCategory.save(category);
-    return category;
+    return ProductCategory.findOne({
+      where: { id: category.id },
+      relations: { parent: true },
+    });
   }
 
   /**
@@ -134,11 +137,30 @@ export default class ProductCategoryService extends WithManager {
   public static async patchProductCategory(
     id: number, request: ProductCategoryRequest,
   ): Promise<ProductCategory> {
-    const category = await ProductCategory.findOne({ where: { id } });
+    const category = await ProductCategory.findOne({
+      where: { id },
+      relations: { parent: true },
+    });
     if (!category) return null;
-    const productCategory = Object.assign(category, request);
-    await ProductCategory.save(productCategory);
-    return productCategory;
+
+    category.name = request.name != null ? request.name.trim() : request.name;
+
+    if ('parentCategoryId' in request && request.parentCategoryId !== undefined) {
+      if (request.parentCategoryId === null) {
+        category.parent = null;
+      } else {
+        const parentCategory = await ProductCategory.findOne({
+          where: { id: request.parentCategoryId },
+        });
+        category.parent = parentCategory ?? null;
+      }
+    }
+
+    await ProductCategory.save(category);
+    return ProductCategory.findOne({
+      where: { id: category.id },
+      relations: { parent: true },
+    });
   }
 
   /**
@@ -155,18 +177,61 @@ export default class ProductCategoryService extends WithManager {
   }
 
   /**
-   * Verifies whether the productCategory request translates to a valid productCategory
+   * Verifies whether the productCategory request translates to a valid productCategory.
    * @param {ProductCategoryRequest.model} request
    * - the productCategory request to verify
+   * @param {number} excludeId
+   * - optional category id being updated (excluded from uniqueness and checked for cycles)
    * @returns {boolean} - whether productCategory is ok or not
    */
-  public static async verifyProductCategory(request: ProductCategoryRequest):
-  Promise<boolean> {
-    return request.name != null && request.name !== ''
-        && request.name.length <= 64
-        && !(await ProductCategory.findOne({ where: { name: request.name } }))
-        && !!(request.parentCategoryId !== undefined
-          ? await ProductCategory.findOne({ where: { id: request.parentCategoryId } })
-          : true);
+  public static async verifyProductCategory(
+    request: ProductCategoryRequest,
+    excludeId?: number,
+  ): Promise<boolean> {
+    const trimmedName = typeof request.name === 'string' ? request.name.trim() : '';
+    if (trimmedName.length === 0 || trimmedName.length > 64) {
+      return false;
+    }
+
+    const existing = await ProductCategory.findOne({ where: { name: trimmedName } });
+    if (existing && existing.id !== excludeId) {
+      return false;
+    }
+
+    if (request.parentCategoryId !== undefined && request.parentCategoryId !== null) {
+      if (excludeId !== undefined && request.parentCategoryId === excludeId) {
+        return false;
+      }
+
+      const parent = await ProductCategory.findOne({
+        where: { id: request.parentCategoryId },
+        relations: { parent: true },
+      });
+      if (!parent) {
+        return false;
+      }
+
+      if (excludeId !== undefined) {
+        const visited = new Set<number>([parent.id]);
+        let ancestor = parent.parent;
+        while (ancestor) {
+          if (ancestor.id === excludeId) {
+            return false;
+          }
+          if (visited.has(ancestor.id)) {
+            break;
+          }
+          visited.add(ancestor.id);
+          // eslint-disable-next-line no-await-in-loop
+          const loaded = await ProductCategory.findOne({
+            where: { id: ancestor.id },
+            relations: { parent: true },
+          });
+          ancestor = loaded?.parent ?? null;
+        }
+      }
+    }
+
+    return true;
   }
 }

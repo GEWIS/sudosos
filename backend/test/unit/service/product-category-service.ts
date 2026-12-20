@@ -200,6 +200,30 @@ describe('ProductCategoryService', async (): Promise<void> => {
       // Cleanup
       await ctx.connection.manager.getRepository(ProductCategory).delete(c2.id);
     });
+    it('should trim whitespace and create a 3-level nested hierarchy', async () => {
+      const alcohol = await ProductCategoryService.postProductCategory({ name: '  Alcohol  ' });
+      const beer = await ProductCategoryService.postProductCategory({
+        name: '  Beer  ',
+        parentCategoryId: alcohol.id,
+      });
+      const darkBeers = await ProductCategoryService.postProductCategory({
+        name: '  Dark beers  ',
+        parentCategoryId: beer.id,
+      });
+
+      try {
+        expect(alcohol.name).to.equal('Alcohol');
+        expect(alcohol.parent).to.be.null;
+        expect(beer.name).to.equal('Beer');
+        expect(beer.parent?.id).to.equal(alcohol.id);
+        expect(darkBeers.name).to.equal('Dark beers');
+        expect(darkBeers.parent?.id).to.equal(beer.id);
+      } finally {
+        await ctx.connection.manager.getRepository(ProductCategory).delete(darkBeers.id);
+        await ctx.connection.manager.getRepository(ProductCategory).delete(beer.id);
+        await ctx.connection.manager.getRepository(ProductCategory).delete(alcohol.id);
+      }
+    });
     it('should not be able to create an invalid productCategory', async () => {
       const c1: ProductCategoryRequest = { name: null };
       const promise = ProductCategoryService.postProductCategory(c1);
@@ -233,6 +257,97 @@ describe('ProductCategoryService', async (): Promise<void> => {
       const c2: ProductCategory = await ProductCategoryService
         .patchProductCategory(ctx.categories.length + 1, c1);
       expect(c2).to.be.null;
+    });
+    it('should rename, reparent, and promote a category to root while returning parent', async () => {
+      const alcohol = await ProductCategoryService.postProductCategory({ name: 'SvcAlcohol' });
+      const drinks = await ProductCategoryService.postProductCategory({ name: 'SvcDrinks' });
+      const beer = await ProductCategoryService.postProductCategory({
+        name: 'SvcBeer',
+        parentCategoryId: alcohol.id,
+      });
+
+      try {
+        // Rename without parentCategoryId preserves existing parent
+        const renamed = await ProductCategoryService.patchProductCategory(beer.id, {
+          name: '  SvcCraftBeer  ',
+        });
+        expect(renamed.name).to.equal('SvcCraftBeer');
+        expect(renamed.parent?.id).to.equal(alcohol.id);
+
+        // Keep same name while reparenting
+        const reparented = await ProductCategoryService.patchProductCategory(beer.id, {
+          name: 'SvcCraftBeer',
+          parentCategoryId: drinks.id,
+        });
+        expect(reparented.name).to.equal('SvcCraftBeer');
+        expect(reparented.parent?.id).to.equal(drinks.id);
+
+        // Promote to root with parentCategoryId: null
+        const promoted = await ProductCategoryService.patchProductCategory(beer.id, {
+          name: 'SvcCraftBeer',
+          parentCategoryId: null,
+        });
+        expect(promoted.name).to.equal('SvcCraftBeer');
+        expect(promoted.parent).to.be.null;
+      } finally {
+        await ctx.connection.manager.getRepository(ProductCategory).delete(beer.id);
+        await ctx.connection.manager.getRepository(ProductCategory).delete(drinks.id);
+        await ctx.connection.manager.getRepository(ProductCategory).delete(alcohol.id);
+      }
+    });
+  });
+  describe('verifyProductCategory function', async (): Promise<void> => {
+    it('should reject empty, whitespace-only, or too-long names', async () => {
+      expect(await ProductCategoryService.verifyProductCategory({ name: '' })).to.be.false;
+      expect(await ProductCategoryService.verifyProductCategory({ name: '   \t\n ' })).to.be.false;
+      expect(await ProductCategoryService.verifyProductCategory({ name: 'a'.repeat(65) })).to.be.false;
+      expect(await ProductCategoryService.verifyProductCategory({ name: `  ${'a'.repeat(64)}  ` })).to.be.true;
+    });
+    it('should allow keeping own name on update and reject duplicates of another category', async () => {
+      const catA = ctx.categories[0];
+      const catB = ctx.categories[1];
+
+      expect(await ProductCategoryService.verifyProductCategory({ name: catA.name }, catA.id)).to.be.true;
+      expect(await ProductCategoryService.verifyProductCategory({ name: `  ${catA.name}  ` }, catA.id)).to.be.true;
+      expect(await ProductCategoryService.verifyProductCategory({ name: catB.name }, catA.id)).to.be.false;
+      expect(await ProductCategoryService.verifyProductCategory({ name: catA.name })).to.be.false;
+    });
+    it('should reject self-parenting and indirect ancestor cycles', async () => {
+      const alcohol = await ProductCategoryService.postProductCategory({ name: 'CycleAlcohol' });
+      const beer = await ProductCategoryService.postProductCategory({
+        name: 'CycleBeer',
+        parentCategoryId: alcohol.id,
+      });
+      const darkBeers = await ProductCategoryService.postProductCategory({
+        name: 'CycleDarkBeers',
+        parentCategoryId: beer.id,
+      });
+
+      try {
+        expect(await ProductCategoryService.verifyProductCategory(
+          { name: alcohol.name, parentCategoryId: alcohol.id },
+          alcohol.id,
+        )).to.be.false;
+
+        expect(await ProductCategoryService.verifyProductCategory(
+          { name: alcohol.name, parentCategoryId: beer.id },
+          alcohol.id,
+        )).to.be.false;
+
+        expect(await ProductCategoryService.verifyProductCategory(
+          { name: alcohol.name, parentCategoryId: darkBeers.id },
+          alcohol.id,
+        )).to.be.false;
+
+        expect(await ProductCategoryService.verifyProductCategory(
+          { name: darkBeers.name, parentCategoryId: null },
+          darkBeers.id,
+        )).to.be.true;
+      } finally {
+        await ctx.connection.manager.getRepository(ProductCategory).delete(darkBeers.id);
+        await ctx.connection.manager.getRepository(ProductCategory).delete(beer.id);
+        await ctx.connection.manager.getRepository(ProductCategory).delete(alcohol.id);
+      }
     });
   });
   describe('deleteProductCategory function', async (): Promise<void> => {
