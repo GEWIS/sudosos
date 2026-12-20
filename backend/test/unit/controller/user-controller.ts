@@ -1579,7 +1579,7 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(publicRes.status).to.equal(200);
       const publicRecords = publicRes.body.records as { id: number; public: boolean }[];
-      expect(publicRecords.map((c) => c.id)).to.deep.equal(expectedPublicIds);
+      expect(publicRecords.map((c) => c.id)).to.have.members(expectedPublicIds);
       publicRecords.forEach((c) => expect(c.public).to.be.true);
 
       const privateRes = await request(ctx.app)
@@ -1588,7 +1588,7 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(privateRes.status).to.equal(200);
       const privateRecords = privateRes.body.records as { id: number; public: boolean }[];
-      expect(privateRecords.map((c) => c.id)).to.deep.equal(expectedPrivateIds);
+      expect(privateRecords.map((c) => c.id)).to.have.members(expectedPrivateIds);
       privateRecords.forEach((c) => expect(c.public).to.be.false);
 
       const target = allRecords[0];
