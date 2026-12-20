@@ -341,13 +341,23 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
    * @return {PaginatedContainerResponse} 200 - All containers of the requested Point of Sale
+   * @return {PointOfSaleErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPointOfSaleContainers(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('point_of_sale.get_containers', { id });
 
-    const { take, skip } = parseRequestPagination(req);
+    let take;
+    let skip;
+    try {
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<PointOfSaleErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
 
     // Handle request
     try {
