@@ -53,6 +53,7 @@ import PaymentRequest from '../entity/payment-request/payment-request';
 import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
+import { ConflictError, NotFoundError } from '../errors';
 
 export interface TransferFilterParameters {
   id?: number;
@@ -506,11 +507,11 @@ export default class TransferService extends WithManager {
     });
 
     if (!transfer) {
-      throw new Error('Transfer not found');
+      throw new NotFoundError('Transfer not found');
     }
 
     if (transfer.paymentRequest || transfer.terminalPayment || transfer.payoutRequest || transfer.sellerPayout || transfer.deposit || transfer.invoice || transfer.creditInvoice || transfer.fine || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
-      throw new Error('Cannot delete transfer because it is referenced by another entity');
+      throw new ConflictError('Cannot delete transfer because it is referenced by another entity');
     }
 
     await this.manager.delete(Transfer, id);

@@ -32,6 +32,7 @@ import User from '../entity/user/user';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
 import NotificationLog from '../entity/notifications/notification-log';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+import { NoNotificationChannelError } from '../errors';
 
 /**
  * This is the module page of the notifier.
@@ -96,7 +97,7 @@ export default class Notifier {
 
     if (channelsToUse.length === 0) {
       await this.noChannelLog(user, payload.type);
-      throw new Error('No channel found to send for.');
+      throw new NoNotificationChannelError('No channel found to send for.');
     }
 
     await Promise.allSettled(

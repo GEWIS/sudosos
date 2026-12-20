@@ -50,6 +50,7 @@ import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { AppDataSource } from '../database/database';
 import { runInTransaction } from '../database/with-manager';
 import Config from '../config';
+import { InvalidStateTransitionError, NotFoundError } from '../errors';
 
 export interface PayoutRequestFilters {
   id?: number | number[],
@@ -192,8 +193,12 @@ export default class PayoutRequestService {
    * Verify that the status of the payout request with given id can be changed to the given state
    * @param id
    * @param state
+<<<<<<< HEAD
    * @param manager - The manager to read the current statuses with
    * @throws Error with message what precondition has failed
+=======
+   * @throws {InvalidStateTransitionError} if the payout request cannot move to the given state
+>>>>>>> c0c200a5c (refactor(backend): add shared domain errors and drop string-matched error handling)
    */
   public static async canUpdateStatus(
     id: number, state: PayoutRequestState, manager: EntityManager = AppDataSource.manager,
@@ -202,32 +207,32 @@ export default class PayoutRequestService {
     const currentStates = payoutRequest.payoutRequestStatus.map((s) => s.state as PayoutRequestState);
     const allStatuses = Object.values(PayoutRequestState);
 
-    if (!allStatuses.includes(state)) throw new Error(`unknown status: ${state}.`);
-    if (currentStates.includes(state)) throw new Error(`status ${state} already exists.`);
+    if (!allStatuses.includes(state)) throw new InvalidStateTransitionError(`unknown status: ${state}.`);
+    if (currentStates.includes(state)) throw new InvalidStateTransitionError(`status ${state} already exists.`);
 
     switch (state) {
       case PayoutRequestState.APPROVED:
         if (currentStates.includes(PayoutRequestState.DENIED)) {
-          throw new Error(`status ${PayoutRequestState.DENIED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.DENIED} already exists.`);
         }
         if (currentStates.includes(PayoutRequestState.CANCELLED)) {
-          throw new Error(`status ${PayoutRequestState.CANCELLED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.CANCELLED} already exists.`);
         }
         break;
       case PayoutRequestState.DENIED:
         if (currentStates.includes(PayoutRequestState.APPROVED)) {
-          throw new Error(`status ${PayoutRequestState.APPROVED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.APPROVED} already exists.`);
         }
         if (currentStates.includes(PayoutRequestState.CANCELLED)) {
-          throw new Error(`status ${PayoutRequestState.CANCELLED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.CANCELLED} already exists.`);
         }
         break;
       case PayoutRequestState.CANCELLED:
         if (currentStates.includes(PayoutRequestState.APPROVED)) {
-          throw new Error(`status ${PayoutRequestState.APPROVED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.APPROVED} already exists.`);
         }
         if (currentStates.includes(PayoutRequestState.DENIED)) {
-          throw new Error(`status ${PayoutRequestState.DENIED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.DENIED} already exists.`);
         }
         break;
       default:
@@ -261,7 +266,7 @@ export default class PayoutRequestService {
         },
       });
 
-      if (payoutRequest == null) throw new Error(`PayoutRequest with ID ${id} does not exist`);
+      if (payoutRequest == null) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
 
       await PayoutRequestService.canUpdateStatus(id, state, m);
 
