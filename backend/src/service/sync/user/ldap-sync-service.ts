@@ -155,7 +155,8 @@ export default class LdapSyncService extends UserSyncService {
 
   /**
    * Adds local users to roles based on AD membership.
-   * Roles are matched using the CN of the AD group.
+   * Roles are matched using the CN of the AD group. System default roles are
+   * never synced.
    *
    * If an AD user has a role but no account yet, the account is created.
    *
@@ -171,9 +172,15 @@ export default class LdapSyncService extends UserSyncService {
     }
 
     const [dbRoles] = await RBACService.getRoles();
-    const dbRoleNames = new Set(dbRoles.map((r) => r.name));
+    // System default roles come from user types and organs, never from AD groups.
+    const systemRoleNames = new Set(dbRoles.filter((r) => r.systemDefault).map((r) => r.name));
+    const dbRoleNames = new Set(dbRoles.filter((r) => !r.systemDefault).map((r) => r.name));
 
-    const nonLocalRoles = roles.filter(ldapRole => !dbRoleNames.has(ldapRole.cn));
+    roles.filter((ldapRole) => systemRoleNames.has(ldapRole.cn)).forEach((ldapRole) => {
+      this.logger.warn('ldap_sync.role_is_system_default', { role: ldapRole.cn });
+    });
+
+    const nonLocalRoles = roles.filter(ldapRole => !dbRoleNames.has(ldapRole.cn) && !systemRoleNames.has(ldapRole.cn));
     nonLocalRoles.forEach(ldapRole => {
       this.logger.warn('ldap_sync.role_missing_locally', { role: ldapRole.cn });
     });

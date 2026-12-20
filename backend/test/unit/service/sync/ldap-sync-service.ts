@@ -514,6 +514,36 @@ describe('LdapSyncService', () => {
           expect(mockAdService.updateRoleMembership.calledWith(sinon.match.any, rolesMock[1] as unknown as LDAPResponse, sinon.match.any)).to.be.true;
           expect(mockAdService.updateRoleMembership.calledWith(sinon.match.any, rolesMock[2] as unknown as LDAPResponse, sinon.match.any)).to.be.false;
         });
+        it('should skip system default roles even when an AD group matches their name', async () => {
+          const rolesMock = [
+            { cn: 'customRole', objectGUID: 'guid1' },
+            { cn: 'MEMBER', objectGUID: 'guid2' },
+          ];
+
+          const roles: Role[] = [
+            { name: 'customRole', systemDefault: false } as unknown as Role,
+            { name: 'MEMBER', systemDefault: true } as unknown as Role,
+          ];
+
+          const stub = sinon.stub(RBACService, 'getRoles');
+          stub.resolves([roles, roles.length]);
+          stubs.push(stub);
+
+          mockAdService.getLDAPGroups.resolves(rolesMock);
+          // @ts-ignore
+          await ldapSyncService.fetchUserRoles();
+
+          expect(mockAdService.updateRoleMembership.calledOnceWith(
+            sinon.match.any,
+            rolesMock[0] as unknown as LDAPResponse,
+            sinon.match.any,
+          )).to.be.true;
+          expect(mockAdService.updateRoleMembership.calledWith(
+            sinon.match.any,
+            rolesMock[1] as unknown as LDAPResponse,
+            sinon.match.any,
+          )).to.be.false;
+        });
       });
       describe('fetchServiceAccounts function', () => {
         it('should create accounts for new service accounts', async () => {
