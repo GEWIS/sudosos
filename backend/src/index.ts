@@ -24,6 +24,7 @@
  * @module internal/application
  */
 
+import helmet from 'helmet';
 import 'reflect-metadata';
 import * as http from 'http';
 import * as util from 'util';
@@ -241,14 +242,25 @@ export default async function createApp(): Promise<Application> {
   application.app = express();
   // Registered first, so that requests rejected by later middleware are correlatable too.
   application.app.use(new RequestContextMiddleware().getMiddleware());
-  application.specification = await Swagger.initialize(application.app);
-  application.app.use(json({
-    verify: extractRawBody,
+  application.app.use(helmet({
+    // Product images and banners are loaded by the dashboard and POS from another origin.
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    // A development server has no HTTPS, so upgraded requests for the Swagger UI would fail.
+    contentSecurityPolicy: config.app.isDevelopment
+      ? { directives: { upgradeInsecureRequests: null } }
+      : undefined,
   }));
+  application.specification = await Swagger.initialize(application.app);
+  // Only Stripe needs the unparsed body, to verify the webhook signature. A body parsed
+  // here is skipped by the general JSON parser below.
+  application.app.use('/v1/stripe/webhook', json({ verify: extractRawBody }));
+  application.app.use(json());
   application.app.use(fileUpload({
     limits: {
       fileSize: MAX_UPLOAD_FILE_SIZE,
     },
+    // Without this, an oversized file is cut off at the limit and handled as if complete.
+    abortOnLimit: true,
   }));
 
   application.app.use((req, res, next) => {
