@@ -69,7 +69,7 @@ import { AppDataSource } from '../database/database';
 import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
 import Config from '../config';
-import { OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
+import { ConflictError, InvalidInputError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
 
 /**
  * Parameters used to filter on Get Users functions.
@@ -139,7 +139,7 @@ function asFinancialMutationKinds(input: unknown): FinancialMutationKind[] | und
   const values = Array.isArray(input) ? input : [input];
   const invalid = values.filter((v) => !FINANCIAL_MUTATION_KINDS.includes(v as FinancialMutationKind));
   if (invalid.length > 0) {
-    throw new Error(`Invalid kind '${invalid.join(', ')}'. Must be one of: ${FINANCIAL_MUTATION_KINDS.join(', ')}`);
+    throw new InvalidInputError(`Invalid kind '${invalid.join(', ')}'. Must be one of: ${FINANCIAL_MUTATION_KINDS.join(', ')}`);
   }
   return Array.from(new Set(values as FinancialMutationKind[]));
 }
@@ -531,7 +531,7 @@ export default class UserService {
    * @param deleted - Whether the user is being deleted or not.
    * @param manager - Entity manager to use, e.g. the manager of a running transaction.
    * @param resolvedDepositIds - Open deposits that {@link resolveOpenDeposits} resolved.
-   * @throws Error if the user has a non-zero balance and is being deleted.
+   * @throws {ConflictError} if the user has a non-zero balance and is being deleted.
    * @throws OpenDepositsError if the user is being deleted while a deposit to them is still open.
    * @returns {Promise<void>} - A promise that resolves when the user account has been closed.
    */
@@ -553,7 +553,7 @@ export default class UserService {
       const balance = await new BalanceService(manager).getBalance(userId);
       const isZero = balance.amount.amount === 0;
       if (!isZero) {
-        throw new Error('Cannot delete user with non-zero balance.');
+        throw new ConflictError('Cannot delete user with non-zero balance.');
       }
 
       const unresolved = (await StripeService.getOpenStripeDeposits(userId, manager))

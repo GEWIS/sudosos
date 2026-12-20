@@ -58,6 +58,7 @@ import {
 } from '../notifications/notification-options';
 import { InactiveAdministrativeCostReport } from '../entity/report/inactive-administrative-cost-report';
 import VatGroup from '../entity/vat-group';
+import { ConfigurationError } from '../errors';
 
 const ADMINISTRATIVE_COST_NOTIFY_YEARS = 2;
 const ADMINISTRATIVE_COST_HANDOUT_YEARS = 3;
@@ -437,7 +438,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as ISettings['highVatGroupId'];
     const vatGroup = await this.manager.findOne(VatGroup, { where: { id } });
     if (vatGroup) return vatGroup;
-    else throw new Error('High vat group not found');
+    else throw new ConfigurationError('High vat group not found');
   }
 
   /**

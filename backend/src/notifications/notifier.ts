@@ -32,7 +32,7 @@ import User from '../entity/user/user';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
 import NotificationLog from '../entity/notifications/notification-log';
 import { applyConfiguredLogLevel } from '../helpers/logging';
-import { NoNotificationChannelError } from '../errors';
+import { NoNotificationChannelError, NotFoundError } from '../errors';
 
 /**
  * This is the module page of the notifier.
@@ -79,7 +79,7 @@ export default class Notifier {
     const user = await User.findOne({ where: { id: payload.userId } });
 
     if (!user) {
-      throw new Error('Could not find user');
+      throw new NotFoundError('Could not find user');
     }
 
     const channelPrefs = new Set<string>();

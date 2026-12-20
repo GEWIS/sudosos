@@ -53,7 +53,7 @@ import PaymentRequest from '../entity/payment-request/payment-request';
 import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
-import { ConflictError, NotFoundError } from '../errors';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors';
 
 export interface TransferFilterParameters {
   id?: number;
@@ -121,7 +121,7 @@ export interface TransferAggregateFilterParameters {
 export function parseGetTransferFilters(req: RequestWithToken): TransferFilterParameters {
   const { category } = req.query;
   if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new Error(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
+    throw new InvalidInputError(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
   }
   return {
     id: asNumber(req.query.id),
@@ -145,7 +145,7 @@ export function parseGetTransferSummaryFilters(req: RequestWithToken): Omit<Tran
 export function parseGetTransferAggregateFilters(req: RequestWithToken): TransferAggregateFilterParameters {
   const { category } = req.query;
   if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new Error(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
+    throw new InvalidInputError(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
   }
   return {
     fromId: asNumber(req.query.fromId),
@@ -379,7 +379,7 @@ export default class TransferService extends WithManager {
         return query.innerJoin(`${alias}.deposit`, 'deposit').andWhere(`${alias}.paymentRequestId IS NULL`);
       default: {
         const rel = map[category];
-        if (!rel) throw new Error(`Unsupported transfer category: ${category}`);
+        if (!rel) throw new InvalidInputError(`Unsupported transfer category: ${category}`);
         return query.innerJoin(`${alias}.${rel}`, rel);
       }
     }
@@ -484,7 +484,8 @@ export default class TransferService extends WithManager {
    * Hard deletes a manual transfer.
    * @param id - the id of the transfer to delete.
    * @returns the deleted transfer, with its from and to users loaded.
-   * @throws Error when the transfer does not exist or another entity references it.
+   * @throws {NotFoundError} when the transfer does not exist.
+   * @throws {ConflictError} when another entity references the transfer.
    */
   public async deleteTransfer(id: number): Promise<Transfer> {
     const transfer = await this.manager.findOne(Transfer, {

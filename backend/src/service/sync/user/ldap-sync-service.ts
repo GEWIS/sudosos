@@ -39,7 +39,7 @@ import Config from '../../../config';
 import Role from '../../../entity/rbac/role';
 import BalanceService from '../../balance-service';
 import UserService from '../../user-service';
-import { OpenDepositsError } from '../../../errors';
+import { ConfigurationError, OpenDepositsError } from '../../../errors';
 
 export default class LdapSyncService extends UserSyncService {
 
@@ -63,7 +63,7 @@ export default class LdapSyncService extends UserSyncService {
     manager?: EntityManager,
     createClient: () => Promise<Client | undefined> = getLDAPConnection,
   ) {
-    if (!Config.get().ldap.enabled) throw new Error('LDAP is not enabled');
+    if (!Config.get().ldap.enabled) throw new ConfigurationError('LDAP is not enabled');
 
     super(manager);
     this.configureLogger(this.logger);

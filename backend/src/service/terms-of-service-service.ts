@@ -25,7 +25,7 @@ import { EntityManager, In } from 'typeorm';
 import { TermsOfServiceResponse, UserTosResponse } from '../controller/response/terms-of-service-response';
 import User, { TermsOfServiceStatus } from '../entity/user/user';
 import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance';
-import { NotFoundError } from '../errors';
+import { ConfigurationError, NotFoundError } from '../errors';
 
 /**
  * This is the module page of the terms-of-service-service.
@@ -50,7 +50,7 @@ export default class TermsOfServiceService {
   public static async getCurrentVersion(): Promise<string> {
     const versions = await TermsOfServiceService.listVersions();
     if (versions.length === 0) {
-      throw new Error('No terms of service versions found');
+      throw new ConfigurationError('No terms of service versions found');
     }
     return versions[versions.length - 1];
   }
@@ -165,11 +165,11 @@ export default class TermsOfServiceService {
   private static parseFrontmatter(raw: string, version: string): { date: Date; content: string } {
     const { data, content } = matter(raw);
     if (!(data.date instanceof Date) && typeof data.date !== 'string') {
-      throw new Error(`Terms of service version v${version} has a missing or invalid frontmatter date`);
+      throw new ConfigurationError(`Terms of service version v${version} has a missing or invalid frontmatter date`);
     }
     const date = data.date instanceof Date ? data.date : new Date(data.date);
     if (Number.isNaN(date.getTime())) {
-      throw new Error(`Terms of service version v${version} has a missing or invalid frontmatter date`);
+      throw new ConfigurationError(`Terms of service version v${version} has a missing or invalid frontmatter date`);
     }
     return { date, content };
   }

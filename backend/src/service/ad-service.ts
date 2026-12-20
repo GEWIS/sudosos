@@ -36,6 +36,7 @@ import WithManager from '../database/with-manager';
 import Gewis from '../gewis/gewis';
 import Config from '../config';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+import { NotFoundError } from '../errors';
 
 export default class ADService extends WithManager {
   private static loggerInstance: Logger | undefined;
@@ -146,7 +147,7 @@ export default class ADService extends WithManager {
     const auth = await LDAPAuthenticator.findOne({ where: { UUID: sharedAccount.objectGUID }, relations: {
       user: true,
     } });
-    if (!auth) throw new Error('No authenticator found for shared account');
+    if (!auth) throw new NotFoundError('No authenticator found for shared account');
 
     // Get all the members of the shared account from AD
     const ldapMembers = (await this.getLDAPGroupMembers(client, sharedAccount.dn))

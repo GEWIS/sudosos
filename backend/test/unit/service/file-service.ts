@@ -181,7 +181,7 @@ describe('FileService', async (): Promise<void> => {
         await ctx.fileService.uploadSimpleFile(ctx.users[0], uploadedFile, simpleFileParams);
         assert(false, 'Expected FileService.uploadSimpleFile to have thrown an error');
       } catch (e) {
-        expect(e.message).to.equal(`Error: ${error.message}`);
+        expect(e).to.equal(error);
       }
 
       expect(await BaseFile.count()).to.equal(filesBefore);
@@ -211,7 +211,7 @@ describe('FileService', async (): Promise<void> => {
         await ctx.fileService.uploadSimpleFile(ctx.users[0], uploadedFile, simpleFileParams);
         assert(false, 'Expected FileService.uploadSimpleFile to have thrown an error');
       } catch (e) {
-        expect(e.message).to.equal(`Error: ${error.message}`);
+        expect(e).to.equal(error);
       }
 
       expect(await BaseFile.count()).to.equal(filesBefore);

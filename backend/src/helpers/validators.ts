@@ -30,6 +30,7 @@ import { UserType } from '../entity/user/user';
 import { Dinero } from 'dinero.js';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import { ReturnFileType } from './pdf';
+import { InvalidInputError } from '../errors';
 
 /**
  * Returns whether the given object is a number
@@ -66,11 +67,11 @@ export function isDate(date: any, canBeUndefined?: boolean): boolean {
  * Converts the input to a string.
  * @param input - The input which should be converted.
  * @returns The string value, or undefined if omitted or empty.
- * @throws TypeError - If the input is not a string.
+ * @throws {InvalidInputError} - If the input is not a string.
  */
 export function asString(input: any): string | undefined {
   if (input === undefined || input === '') return undefined;
-  if (typeof input !== 'string') throw new TypeError(`Input '${input}' is not a string.`);
+  if (typeof input !== 'string') throw new InvalidInputError(`Input '${input}' is not a string.`);
   return input;
 }
 
@@ -78,10 +79,10 @@ export function asString(input: any): string | undefined {
  * Converts the input to a number.
  * @param input - The input which should be converted.
  * @returns The parsed integer.
- * @throws TypeError - If the input is not a valid integer.
+ * @throws {InvalidInputError} - If the input is not a valid integer.
  */
 export function asNumber(input: any): number | undefined {
-  if (!isNumber(input, true)) throw new TypeError(`Input '${input}' is not a number.`);
+  if (!isNumber(input, true)) throw new InvalidInputError(`Input '${input}' is not a number.`);
   return (input !== undefined ? Number(input) : undefined);
 }
 
@@ -89,13 +90,13 @@ export function asNumber(input: any): number | undefined {
  * Converts the input to a Dinero object.
  * @param input - The input which should be converted.
  * @returns The parsed dinero object.
- * @throws TypeError - If the input is not a valid integer.
+ * @throws {InvalidInputError} - If the input is not a valid integer.
  */
 export function asDinero(input: any): Dinero | undefined {
   const parsed = asNumber(input);
   if (parsed === undefined) return undefined;
   if (!Number.isSafeInteger(parsed)) {
-    throw new TypeError(`Input '${input}' is not a valid integer.`);
+    throw new InvalidInputError(`Input '${input}' is not a valid integer.`);
   }
   return DineroTransformer.Instance.from(parsed);
 }
@@ -117,10 +118,10 @@ export function asBoolean(input: any): boolean | undefined {
  * Converts the input to a Date object.
  * @param input - The input which should be converted.
  * @returns The parsed Date object.
- * @throws TypeError - If the input is not a valid date.
+ * @throws {InvalidInputError} - If the input is not a valid date.
  */
 export function asDate(input: any): Date | undefined {
-  if (!isDate(input, true)) throw new TypeError(`Input '${input}' is not a date.`);
+  if (!isDate(input, true)) throw new InvalidInputError(`Input '${input}' is not a date.`);
   return (input ? new Date(input) : undefined);
 }
 
@@ -128,13 +129,13 @@ export function asDate(input: any): Date | undefined {
  * Converts the input to a InvoiceState
  * @param input - The input which should be converted.
  * @returns The parsed InvoiceState.
- * @throws TypeError - If the input is not a valid InvoiceState
+ * @throws {InvalidInputError} - If the input is not a valid InvoiceState
  */
 export function asInvoiceState(input: any): InvoiceState | undefined {
   if (!input) return undefined;
   const state: InvoiceState = InvoiceState[input as keyof typeof InvoiceState];
   if (state === undefined) {
-    throw new TypeError(`Input '${input}' is not a valid InvoiceState.`);
+    throw new InvalidInputError(`Input '${input}' is not a valid InvoiceState.`);
   }
   return state;
 }
@@ -143,12 +144,12 @@ export function asInvoiceState(input: any): InvoiceState | undefined {
  * Converts the input to an VatDeclarationPeriod
  * @param input - The input which should be converted.
  * @returns VatDeclarationPeriod - The parsed VatDeclarationPeriod.
- * @throws TypeError - If the input is not a valid VatDeclarationPeriod
+ * @throws {InvalidInputError} - If the input is not a valid VatDeclarationPeriod
  */
 export function asVatDeclarationPeriod(input: any): VatDeclarationPeriod | undefined {
   if (!input) return undefined;
   if (!Object.values(VatDeclarationPeriod).includes(input)) {
-    throw new TypeError(`Input '${input}' is not a valid VatDeclarationPeriod.`);
+    throw new InvalidInputError(`Input '${input}' is not a valid VatDeclarationPeriod.`);
   }
   return input;
 }
@@ -157,7 +158,7 @@ export function asVatDeclarationPeriod(input: any): VatDeclarationPeriod | undef
  * Converts the input to a UserType
  * @param input - The input which should be converted.
  * @returns The parsed UserType as a number representation.
- * @throws TypeError - If the input is not a valid UserType
+ * @throws {InvalidInputError} - If the input is not a valid UserType
  */
 export function asUserType(input: any): UserType | undefined {
   if (input === undefined || input === null) return undefined;
@@ -169,7 +170,7 @@ export function asUserType(input: any): UserType | undefined {
 
   // Check if input is a valid userType
   if (!Object.values(UserType).includes(input)) {
-    throw new TypeError(`Input '${input}' is not a valid UserType.`);
+    throw new InvalidInputError(`Input '${input}' is not a valid UserType.`);
   }
 
   return input;
@@ -178,7 +179,7 @@ export function asUserType(input: any): UserType | undefined {
 /**
  * Converts the input to a list of UserTypes
  * @param input
- * @throws TypeError - If the input is not a valid UserType
+ * @throws {InvalidInputError} - If the input is not a valid UserType
  */
 export function asArrayOfUserTypes(input: any): UserType[] | undefined {
   if (!input) return undefined;
@@ -200,13 +201,13 @@ export function asArrayOfNumbers(input: any): number[] | undefined {
 /**
  * Converts the input to a list of dates
  * @param input
- * @throws TypeError - If array contains one or more invalid or undefined dates
+ * @throws {InvalidInputError} - If array contains one or more invalid or undefined dates
  */
 export function asArrayOfDates(input: any): Date[] | undefined {
   if (!input) return undefined;
   if (!Array.isArray(input)) input = [input];
   const dates = input.map((i: any[]) => asDate(i));
-  if (dates.some((d: (Date | undefined)[]) => d === undefined)) throw new TypeError('Array contains invalid date');
+  if (dates.some((d: (Date | undefined)[]) => d === undefined)) throw new InvalidInputError('Array contains invalid date');
   return dates;
 }
 
@@ -214,8 +215,8 @@ export function asArrayOfDates(input: any): Date[] | undefined {
  * Converts the inputs to a from and till date
  * @param fromDate
  * @param tillDate
- * @throws Error - If tillDate is before fromDate
- * @throws TypeError - If any of the inputs is not a valid date
+ * @throws {InvalidInputError} - If tillDate is before fromDate
+ * @throws {InvalidInputError} - If any of the inputs is not a valid date
  */
 export function asFromAndTillDate(fromDate: any, tillDate: any): { fromDate: Date, tillDate: Date } {
   const filters = {
@@ -223,7 +224,7 @@ export function asFromAndTillDate(fromDate: any, tillDate: any): { fromDate: Dat
     tillDate: asDate(tillDate),
   };
   if (filters.fromDate >= filters.tillDate) {
-    throw new Error('tillDate must be after fromDate');
+    throw new InvalidInputError('tillDate must be after fromDate');
   }
 
   return filters;
@@ -234,14 +235,14 @@ export function asFromAndTillDate(fromDate: any, tillDate: any): { fromDate: Dat
  * given.
  * @param input - The input which should be converted.
  * @returns The parsed ReturnFileType.
- * @throws TypeError - If the input is not a valid ReturnFileType
+ * @throws {InvalidInputError} - If the input is not a valid ReturnFileType
  */
 export function asReturnFileType(input: any): ReturnFileType {
   if (input === undefined || input === null || input === '') return ReturnFileType.PDF;
-  if (typeof input !== 'string') throw new TypeError(`Input '${input}' is not a valid ReturnFileType.`);
+  if (typeof input !== 'string') throw new InvalidInputError(`Input '${input}' is not a valid ReturnFileType.`);
   const upper = input.toUpperCase();
   if (Object.values(ReturnFileType).includes(upper as ReturnFileType)) {
     return upper as ReturnFileType;
   }
-  throw new TypeError(`Input '${input}' is not a valid ReturnFileType.`);
+  throw new InvalidInputError(`Input '${input}' is not a valid ReturnFileType.`);
 }

@@ -53,6 +53,7 @@ import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './
 import AuditService from '../service/audit-service';
 import { AppDataSource } from '../database/database';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { InvariantViolationError } from '../errors';
 
 /**
  * The fields of a product revision recorded in the audit log when a product is updated.
@@ -288,7 +289,7 @@ export default class ProductController extends BaseController {
           withDeleted: true,
         });
         const updated = await ProductService.updateProduct(params, manager);
-        if (!updated) throw new Error('Could not update product.');
+        if (!updated) throw new InvariantViolationError('Could not update product.');
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PRODUCT_UPDATE,
           entityType: AuditEntityType.PRODUCT,

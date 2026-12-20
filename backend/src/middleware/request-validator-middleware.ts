@@ -29,6 +29,7 @@ import { SwaggerSpecification } from 'swagger-model-validator';
 import { RequestWithToken } from './token-middleware';
 import { BodyValidator } from '../controller/policy';
 import { sendValidationError } from '../controller/response/validation-response';
+import { ConfigurationError } from '../errors';
 
 /**
  * This class is responsible for:
@@ -55,10 +56,10 @@ export default class RequestValidatorMiddleware {
     this.validator = validator;
 
     // Edge case if there are no models.
-    if (!specification.components?.schemas) throw new Error(`Model '${validator.modelName}' not defined.`);
+    if (!specification.components?.schemas) throw new ConfigurationError(`Model '${validator.modelName}' not defined.`);
 
     if (!specification.components.schemas[validator.modelName]) {
-      throw new Error(`Model '${validator.modelName}' not defined.`);
+      throw new ConfigurationError(`Model '${validator.modelName}' not defined.`);
     }
   }
 

@@ -58,6 +58,7 @@ import AuthenticationService from './authentication-service';
 import ContainerRevision from '../entity/container/container-revision';
 import UserService from './user-service';
 import { runInTransaction } from '../database/with-manager';
+import { InvalidInputError, NotFoundError } from '../errors';
 
 /**
  * Define product filtering parameters used to filter query results.
@@ -136,12 +137,12 @@ export function parseGetProductFilters(
   const { includeOwnerId = true } = options;
 
   if (req.query.productRevision !== undefined && req.query.productId === undefined) {
-    throw new Error('Cannot filter on a revision, when there is no id given');
+    throw new InvalidInputError('Cannot filter on a revision, when there is no id given');
   }
 
   const productRevision = asNumber(req.query.productRevision);
   if (productRevision !== undefined && !Number.isSafeInteger(productRevision)) {
-    throw new TypeError(`Input '${req.query.productRevision}' is not an integer.`);
+    throw new InvalidInputError(`Input '${req.query.productRevision}' is not an integer.`);
   }
 
   const filters: ProductFilterParameters = {
@@ -390,7 +391,7 @@ export default class ProductService {
       const options = await this.getOptions({ productId, returnContainers: true });
       const productRevision = await m.findOne(ProductRevision, options);
       if (productRevision == null) {
-        throw new Error('Product not found!');
+        throw new NotFoundError('Product not found!');
       }
 
       const { containers } = productRevision;

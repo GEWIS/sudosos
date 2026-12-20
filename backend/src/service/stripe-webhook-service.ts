@@ -35,7 +35,7 @@ import Config from '../config';
 import StripeService, { StripeFactory } from './stripe-service';
 import PaymentRequestService from './payment-request-service';
 import TerminalPaymentService from './terminal-payment-service';
-import { ConflictingPaymentIntentStateError } from '../errors';
+import { ConfigurationError, ConflictError, ConflictingPaymentIntentStateError, NotFoundError } from '../errors';
 
 export default class StripeWebhookService extends WithManager {
   private stripe: Stripe;
@@ -59,7 +59,7 @@ export default class StripeWebhookService extends WithManager {
   ): Promise<Stripe.Event> {
     const webhookSecret = Config.get().stripe.webhookSecret;
     if (!webhookSecret) {
-      throw new Error('STRIPE_WEBHOOK_SECRET environment variable is not set.');
+      throw new ConfigurationError('STRIPE_WEBHOOK_SECRET environment variable is not set.');
     }
 
     return this.stripe.webhooks.constructEvent(body, signature, webhookSecret);
@@ -94,7 +94,7 @@ export default class StripeWebhookService extends WithManager {
       relations: { deposit: { transfer: true }, paymentRequestAttempt: { paymentRequest: true }, terminalPayment: true },
     });
     if (!paymentIntent) {
-      throw new Error(`PaymentIntent with id "${paymentIntentId}" not found.`);
+      throw new NotFoundError(`PaymentIntent with id "${paymentIntentId}" not found.`);
     }
 
     const states = paymentIntent.paymentIntentStatuses?.map((status) => status.state) ?? [];
@@ -102,7 +102,7 @@ export default class StripeWebhookService extends WithManager {
       StripePaymentIntentState.SUCCEEDED,
       StripePaymentIntentState.CANCELLED,
     ];
-    if (states.includes(state)) throw new Error(`Status ${state} already exists.`);
+    if (states.includes(state)) throw new ConflictError(`Status ${state} already exists.`);
     if (mutuallyExclusiveStates.includes(state)) {
       const forbiddenStates = [...mutuallyExclusiveStates];
       forbiddenStates.splice(forbiddenStates.indexOf(state), 1);
@@ -279,7 +279,7 @@ export default class StripeWebhookService extends WithManager {
       ?? (event.data.object as Stripe.PaymentIntent)?.id;
     try {
       if (!paymentIntent) {
-        throw new Error(`Could not find payment intent with ID "${stripeId}"`);
+        throw new NotFoundError(`Could not find payment intent with ID "${stripeId}"`);
       }
 
       switch (event.type) {
@@ -297,7 +297,7 @@ export default class StripeWebhookService extends WithManager {
             // Older settlements could save the transfer before its link. A matching
             // description is enough to flag a possible credit, never to claim it.
             if (await this.manager.existsBy(Transfer, { description: paymentIntent.stripeId })) {
-              throw new Error(`Deposit ${paymentIntent.deposit.id} needs reconciliation: a transfer already references ${paymentIntent.stripeId}.`);
+              throw new ConflictError(`Deposit ${paymentIntent.deposit.id} needs reconciliation: a transfer already references ${paymentIntent.stripeId}.`);
             }
             await new StripeService(this.manager).handleStripeDepositPaid(paymentIntent);
             break;

@@ -39,7 +39,7 @@ import { EntityManager } from 'typeorm';
 import Notifier, { MembershipExpiryNotificationOptions } from '../../notifications';
 import { NotificationTypes } from '../../notifications/notification-types';
 import Config from '../../config';
-import { OpenDepositsError } from '../../errors';
+import { ExternalServiceError, NotFoundError, OpenDepositsError } from '../../errors';
 
 export default class GewisDBSyncService extends UserSyncService {
 
@@ -74,7 +74,7 @@ export default class GewisDBSyncService extends UserSyncService {
     const ping = await this.pinger.healthGet().then(health => health.data);
     const ready = ping.sync_paused === false && ping.healthy === true;
     if (!ready) {
-      throw new Error('GEWISDB is not ready for syncing');
+      throw new ExternalServiceError('GEWISDB is not ready for syncing');
     }
   }
 
@@ -83,7 +83,7 @@ export default class GewisDBSyncService extends UserSyncService {
       user: true,
     } });
     if (!memberUser) {
-      throw new Error('Member User not found.');
+      throw new NotFoundError('Member User not found.');
     }
 
     const dbMember = await this.api.membersLidnrGet(memberUser.memberId).then(member => member.data.data);

@@ -43,6 +43,7 @@ import { asDate, asNumber } from '../helpers/validators';
 import { SalesReportService } from './report-service';
 import WithManager from '../database/with-manager';
 import SellerPayoutPdf from '../entity/file/seller-payout-pdf';
+import { NotFoundError } from '../errors';
 
 export interface SellerPayoutFilterParameters {
   sellerPayoutId?: number;
@@ -116,7 +117,7 @@ export default class SellerPayoutService extends WithManager {
     const requestedBy = await this.manager.getRepository(User)
       .findOne({ where: { id: params.requestedById } });
     if (!requestedBy) {
-      throw new Error(`User with ID "${params.requestedById}" not found.`);
+      throw new NotFoundError(`User with ID "${params.requestedById}" not found.`);
     }
 
     const transfer = await new TransferService(this.manager).createTransfer({
@@ -147,7 +148,7 @@ export default class SellerPayoutService extends WithManager {
   public async updateSellerPayout(id: number, params: UpdateSellerPayoutRequest): Promise<SellerPayout> {
     let [[payout]] = await this.getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
     if (!payout) {
-      throw new Error(`Payout with ID "${id}" not found.`);
+      throw new NotFoundError(`Payout with ID "${id}" not found.`);
     }
 
     const { amount: amountReq, ...rest } = params;
@@ -175,7 +176,7 @@ export default class SellerPayoutService extends WithManager {
   public async deleteSellerPayout(id: number) {
     const [[payout]] = await this.getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
     if (!payout) {
-      throw new Error(`Payout with ID "${id}" not found.`);
+      throw new NotFoundError(`Payout with ID "${id}" not found.`);
     }
 
     await this.manager.remove(payout);

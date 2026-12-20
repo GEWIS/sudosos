@@ -50,7 +50,7 @@ import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { AppDataSource } from '../database/database';
 import { runInTransaction } from '../database/with-manager';
 import Config from '../config';
-import { InvalidStateTransitionError, NotFoundError } from '../errors';
+import { InvalidInputError, InvalidStateTransitionError, NotFoundError } from '../errors';
 
 export interface PayoutRequestFilters {
   id?: number | number[],
@@ -71,7 +71,7 @@ export function parseGetPayoutRequestsFilters(req: RequestWithToken): PayoutRequ
       parsedStatus = req.query.status;
     }
     parsedStatus.forEach((status) => {
-      if (!statuses.includes(status as PayoutRequestState)) throw new TypeError('status is not of type PayoutRequestState');
+      if (!statuses.includes(status as PayoutRequestState)) throw new InvalidInputError('status is not of type PayoutRequestState');
     });
     parsedStatus = parsedStatus as PayoutRequestState[];
   } else {
@@ -193,12 +193,8 @@ export default class PayoutRequestService {
    * Verify that the status of the payout request with given id can be changed to the given state
    * @param id
    * @param state
-<<<<<<< HEAD
    * @param manager - The manager to read the current statuses with
-   * @throws Error with message what precondition has failed
-=======
    * @throws {InvalidStateTransitionError} if the payout request cannot move to the given state
->>>>>>> c0c200a5c (refactor(backend): add shared domain errors and drop string-matched error handling)
    */
   public static async canUpdateStatus(
     id: number, state: PayoutRequestState, manager: EntityManager = AppDataSource.manager,

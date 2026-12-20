@@ -65,6 +65,7 @@ import Container from '../../../src/entity/container/container';
 import Role from '../../../src/entity/rbac/role';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
+import { InvalidInputError } from '../../../src/errors';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -772,7 +773,7 @@ describe('TransactionService', (): void => {
 
       expect(() => parseGetTransactionsFilters({
         query: { transactionId: ['1', 'abc'] },
-      } as unknown as RequestWithToken)).to.throw(TypeError);
+      } as unknown as RequestWithToken)).to.throw(InvalidInputError);
     });
 
     it('should filter on point of sale', async () => {

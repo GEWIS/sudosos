@@ -20,6 +20,7 @@
 
 import dotenv from 'dotenv';
 import log4js from 'log4js';
+import { ConfigurationError } from './errors';
 
 dotenv.config();
 
@@ -186,13 +187,13 @@ export default class Config {
     const rawLogFormat = getOptionalString('LOG_FORMAT')
       ?? (nodeEnv === 'production' ? 'json' : 'pretty');
     if (!VALID_LOG_FORMATS.includes(rawLogFormat)) {
-      throw new Error(`Unsupported LOG_FORMAT: '${rawLogFormat}'. Must be one of: ${VALID_LOG_FORMATS.join(', ')}`);
+      throw new ConfigurationError(`Unsupported LOG_FORMAT: '${rawLogFormat}'. Must be one of: ${VALID_LOG_FORMATS.join(', ')}`);
     }
     const logFormat = rawLogFormat as LogFormat;
 
     const rawConnection = getOptionalString('TYPEORM_CONNECTION') ?? 'better-sqlite3';
     if (!VALID_DATABASE_CONNECTIONS.includes(rawConnection)) {
-      throw new Error(`Unsupported TYPEORM_CONNECTION: '${rawConnection}'. Must be one of: ${VALID_DATABASE_CONNECTIONS.join(', ')}`);
+      throw new ConfigurationError(`Unsupported TYPEORM_CONNECTION: '${rawConnection}'. Must be one of: ${VALID_DATABASE_CONNECTIONS.join(', ')}`);
     }
     const databaseConnection = rawConnection as DatabaseConnection;
     const isSqlite = databaseConnection === 'better-sqlite3';
@@ -240,7 +241,7 @@ export default class Config {
 
     const databaseName = getOptionalString('TYPEORM_DATABASE') ?? (isSqlite ? 'local.sqlite' : undefined);
     if (databaseName == null) {
-      throw new Error('TYPEORM_DATABASE environment variable is not set.');
+      throw new ConfigurationError('TYPEORM_DATABASE environment variable is not set.');
     }
 
     this.app = {
@@ -356,7 +357,7 @@ export default class Config {
       storageMethod: (() => {
         const raw = getOptionalString('FILE_STORAGE_METHOD') ?? 'disk';
         if (!VALID_STORAGE_METHODS.includes(raw)) {
-          throw new Error(`Unsupported FILE_STORAGE_METHOD: '${raw}'. Must be one of: ${VALID_STORAGE_METHODS.join(', ')}`);
+          throw new ConfigurationError(`Unsupported FILE_STORAGE_METHOD: '${raw}'. Must be one of: ${VALID_STORAGE_METHODS.join(', ')}`);
         }
         return raw as StorageMethod;
       })(),

@@ -30,6 +30,7 @@ import User from '../entity/user/user';
 import fs from 'fs';
 import path from 'path';
 import Config from '../config';
+import { InvalidInputError } from '../errors';
 
 interface TemplateFields {
   subject: string;
@@ -79,7 +80,7 @@ export default class MailBodyGenerator<T> {
       case Language.ENGLISH:
         return `Dear ${to.firstName}`;
       default:
-        throw new Error(`Unknown language: "${this.language}"`);
+        throw new InvalidInputError(`Unknown language: "${this.language}"`);
     }
   }
 
@@ -92,7 +93,7 @@ SudoSOS`;
         return `Kind regards,
 SudoSOS`;
       default:
-        throw new Error(`Unknown language: "${this.language}"`);
+        throw new InvalidInputError(`Unknown language: "${this.language}"`);
     }
   }
 
