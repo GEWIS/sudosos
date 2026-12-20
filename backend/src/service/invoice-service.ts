@@ -338,13 +338,13 @@ export default class InvoiceService extends WithManager {
   async removeSubTransactionInvoice(invoice: Invoice) {
     invoice.subTransactionRows = [];
     const subTransactionRows = await this.manager.find(SubTransactionRow, { where: { invoice: { id: invoice.id } } });
-    const promises: Promise<any>[] = [this.manager.save(Invoice, invoice)];
-    subTransactionRows.forEach((tSubRow) => {
-      const row = tSubRow;
+    // Sequential: one manager, possibly a transaction's, runs one query at a time.
+    await this.manager.save(Invoice, invoice);
+    for (const row of subTransactionRows) {
       row.invoice = null;
-      promises.push(this.manager.save(SubTransactionRow, row));
-    });
-    return Promise.all(promises);
+      // eslint-disable-next-line no-await-in-loop
+      await this.manager.save(SubTransactionRow, row);
+    }
   }
 
   /**
@@ -354,17 +354,12 @@ export default class InvoiceService extends WithManager {
    */
   async setSubTransactionInvoice(invoice: Invoice,
     subTransactions: SubTransaction[]) {
-    const promises: Promise<any>[] = [];
-
-    subTransactions.forEach((tSub) => {
-      tSub.subTransactionRows.forEach((tSubRow) => {
-        const row = tSubRow;
-        row.invoice = invoice;
-        promises.push(this.manager.save(SubTransactionRow, row));
-      });
-    });
-
-    await Promise.all(promises);
+    // Sequential: one manager, possibly a transaction's, runs one query at a time.
+    for (const row of subTransactions.flatMap((tSub) => tSub.subTransactionRows)) {
+      row.invoice = invoice;
+      // eslint-disable-next-line no-await-in-loop
+      await this.manager.save(SubTransactionRow, row);
+    }
   }
 
   /**

@@ -18,7 +18,7 @@
  *  @license
  */
 
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import UserService from './user-service';
 import { FindManyOptions, FindOptionsRelations, In } from 'typeorm';
 import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
@@ -297,26 +297,30 @@ export default class InactiveAdministrativeCostService extends WithManager {
    */
   public async handOutInactiveAdministrativeCost(users: HandoutInactiveAdministrativeCostsRequest)
     : Promise<InactiveAdministrativeCost[]> {
-    return Promise.all(users.userIds.map(async (u) => {
-      const req: CreateInactiveAdministrativeCostRequest = { forId: u };
+    const handedOut = await runInTransaction(this.manager, async (manager) => {
+      const service = new InactiveAdministrativeCostService(manager);
+      const result: { cost: InactiveAdministrativeCost, userId: number, balance: Dinero }[] = [];
+      // Sequential: a transaction's manager runs one query at a time.
+      for (const userId of users.userIds) {
+        /* eslint-disable no-await-in-loop */
+        const cost = await service.createInactiveAdministrativeCost({ forId: userId });
+        const balance = await new BalanceService(manager).getBalance(userId);
+        /* eslint-enable no-await-in-loop */
+        result.push({ cost, userId, balance: dinero({ amount: balance.amount.amount }) });
+      }
+      return result;
+    });
 
-      const inactiveAdministrativeCost = await this.createInactiveAdministrativeCost(req);
-
-      const user = await this.manager.findOne(User, { where: { id: u } });
-      const balance = await new BalanceService(this.manager).getBalance(user.id);
-      const currentUserBalance = dinero({ amount: balance.amount.amount });
-
+    for (const { cost, userId, balance } of handedOut) {
+      // eslint-disable-next-line no-await-in-loop
       await Notifier.getInstance().notify({
         type: NotificationTypes.UserGotInactiveAdministrativeCost,
-        userId: user.id,
-        params: new UserGotInactiveAdministrativeCostOptions(
-          inactiveAdministrativeCost.amount,
-          currentUserBalance,
-        ),
+        userId,
+        params: new UserGotInactiveAdministrativeCostOptions(cost.amount, balance),
       });
+    }
 
-      return inactiveAdministrativeCost;
-    }));
+    return handedOut.map(({ cost }) => cost);
   }
 
   /**
@@ -333,8 +337,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
       const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
       const monetaryAmount = this.getDeductionAmount(dinero(userBalanceResponse.amount));
 
-      user.inactiveNotificationSend = true;
-      await user.save();
+      await this.manager.update(User, { id: user.id }, { inactiveNotificationSend: true });
 
       const currentUserBalance = dinero({ amount: userBalanceResponse.amount.amount });
 
