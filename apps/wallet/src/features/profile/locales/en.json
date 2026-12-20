@@ -69,6 +69,7 @@
   "privacy": {
     "name": "Privacy",
     "value": "Request your data or close your account",
+    "valueWithExport": "Download your data or close your account",
     "consent": "Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.",
     "stopTitle": "Stop using your purchase history?",
     "stopDescription": "Your SudoSOS Wrapped will be deleted. You can turn this on again later.",
@@ -78,6 +79,11 @@
     "readTerms": "Read the terms",
     "termsFailed": "The terms could not be loaded.",
     "data": "Want a copy of your data, or close your account? Email <mail>{{email}}</mail>. An account can only be closed when its balance is €0.00.",
+    "exportDescription": "Download a copy of the personal data SudoSOS holds about you as a JSON file.",
+    "downloadData": "Download my data",
+    "exportDownloaded": "Your data has been downloaded.",
+    "exportFailed": "Your data could not be downloaded. Check your connection and try again.",
+    "closeAccount": "Want to close your account? Email <mail>{{email}}</mail>. An account can only be closed when its balance is €0.00.",
     "yourData": "Your data",
     "statement": "Privacy statement"
   },

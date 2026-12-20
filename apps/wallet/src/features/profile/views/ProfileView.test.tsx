@@ -97,6 +97,7 @@ const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
 
 const buyer: PermissionEntry[] = [
   { action: 'get', relation: 'own', resource: 'User', attributes: ['*'] },
+  { action: 'get', relation: 'own', resource: 'UserDataExport', attributes: ['*'] },
   { action: 'update', relation: 'own', resource: 'User', attributes: ['settings'] },
   { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['pin'] },
   { action: 'delete', relation: 'own', resource: 'Authenticator', attributes: ['nfcCode'] },
@@ -360,7 +361,7 @@ it('tells a local account holder without an email address what they miss', () =>
   expect(text()).toContain('No email address on file. You will not get receipts or reminders until one is added.');
 });
 
-it('S11: gives an invoice account a Privacy row without consent, terms or password', () => {
+it('S11: gives an invoice account a Privacy row without consent, data export, terms or password', () => {
   loaded({ ...local, type: 'INVOICE', tosRequired: false, acceptedToS: 'NOT_REQUIRED', expiryDate: null });
   hooks.tos.mockReturnValue({ data: { ...accepted, status: 'NOT_REQUIRED' }, isPending: false, isError: false });
   render();
@@ -369,6 +370,7 @@ it('S11: gives an invoice account a Privacy row without consent, terms or passwo
   expect(rowValue('Privacy')).toBe('Request your data or close your account');
   const panel = openRow('Privacy');
   expect(panel?.textContent).toContain('Want a copy of your data, or close your account?');
+  expect(buttonIn(panel!, 'Download my data')).toBeUndefined();
   expect(panel?.textContent).not.toContain('Terms of Service');
   expect(panel?.querySelector('[role=switch]')).toBeNull();
 });
@@ -380,20 +382,22 @@ function follows(earlier: Node | null | undefined, later: Node | null | undefine
 const paragraphWith = (scope: ParentNode | null | undefined, start: string) =>
   [...(scope?.querySelectorAll('p') ?? [])].find((item) => item.textContent?.startsWith(start));
 
-it('puts the consent switch first in Data use, then the export and closure copy, and the terms line last', () => {
+it('puts the consent switch first in Data use, then the data export and closure copy, and the terms line last', () => {
   loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
   render();
   expect(rowValue('Data use')).toBe('Wrapped and statistics on');
   const panel = openRow('Data use');
   const consent = panel?.querySelector('[role=switch]');
-  const data = paragraphWith(panel, 'Want a copy of your data');
+  const downloadButton = buttonIn(panel!, 'Download my data');
+  const closeCopy = paragraphWith(panel, 'Want to close your account?');
   const terms = paragraphWith(panel, 'Terms of Service: version 1.0');
   const readTerms = panel?.querySelector('a[href="/terms"]');
-  expect(follows(consent, data)).toBe(true);
-  expect(follows(data, terms)).toBe(true);
+  expect(follows(consent, downloadButton)).toBe(true);
+  expect(follows(downloadButton, closeCopy)).toBe(true);
+  expect(follows(closeCopy, terms)).toBe(true);
   expect(follows(terms, readTerms)).toBe(true);
   expect(terms?.closest('.text-muted-foreground')).not.toBeNull();
-  expect(data?.className).not.toContain('text-muted-foreground');
+  expect(closeCopy?.className).not.toContain('text-muted-foreground');
 });
 
 it('keeps a failed terms read inside the Data use row, and retries only the terms', () => {
@@ -405,7 +409,7 @@ it('keeps a failed terms read inside the Data use row, and retries only the term
   render();
   const panel = openRow('Data use');
   const failed = paragraphWith(panel, 'The terms could not be loaded.');
-  expect(follows(paragraphWith(panel, 'Want a copy of your data'), failed)).toBe(true);
+  expect(follows(paragraphWith(panel, 'Want to close your account?'), failed)).toBe(true);
   expect(panel?.querySelector('a[href="/terms"]')?.textContent).toBe('Read the terms');
   act(() => buttonIn(panel!, 'Try again')?.click());
   expect(termsRefetch).toHaveBeenCalledOnce();
@@ -914,12 +918,109 @@ it('S8: gives a member with the grant the consent switch with the terms wording'
   expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true');
 });
 
-it.each(['INVOICE', 'ORGAN'])('S11: gives a %s account no consent switch, even with the grant', (type) => {
+it.each(['INVOICE', 'ORGAN'])('S11: gives a %s account no consent switch or data export, even with the grant', (type) => {
   loaded({ ...local, type, tosRequired: false, acceptedToS: 'NOT_REQUIRED', expiryDate: null }, [...buyer, consentGrant]);
   render();
   const panel = openRow('Privacy');
   expect(consentSwitch()).toBeUndefined();
+  expect(buttonIn(panel!, 'Download my data')).toBeUndefined();
   expect(panel?.textContent).toContain('Want a copy of your data, or close your account?');
+});
+
+it("S18: downloads the member's personal data as a JSON file, ignores repeat clicks while pending, and revokes the previous URL", async () => {
+  loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
+  const payload = { exportedAt: '2026-12-20T09:00:00.000Z', user: { id: MEMBER_ID, email: member.email } };
+  let finishFirst!: () => void;
+  api.mockImplementationOnce(
+    () => new Promise((resolve) => { finishFirst = () => resolve(respond(200, payload)); }),
+  );
+  api.mockImplementationOnce(async () => respond(200, { ...payload, exportedAt: '2026-12-21T09:00:00.000Z' }));
+  let blobIndex = 0;
+  const blobs: Blob[] = [];
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+    blobs.push(blob as Blob);
+    return `blob:test-${++blobIndex}`;
+  });
+  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const downloads: { href: string; download: string }[] = [];
+  const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    downloads.push({ href: this.href, download: this.download });
+  });
+
+  try {
+    render();
+    const panel = openRow('Data use')!;
+    const downloadButton = () => buttonIn(panel, 'Download my data')!;
+    act(() => downloadButton().click());
+    expect(downloadButton().getAttribute('aria-busy')).toBe('true');
+    expect(downloadButton().getAttribute('aria-disabled')).toBe('true');
+    await vi.waitFor(() => expect(requests('GET', `/users/${MEMBER_ID}/export`)).toHaveLength(1));
+    await act(async () => downloadButton().click());
+    expect(requests('GET', `/users/${MEMBER_ID}/export`)).toHaveLength(1);
+
+    await act(async () => finishFirst());
+    await vi.waitFor(() => expect(panel.querySelector('[role=status]')?.textContent).toBe('Your data has been downloaded.'));
+    expect(downloadButton().getAttribute('aria-busy')).toBeNull();
+    expect(downloads).toEqual([{ href: 'blob:test-1', download: 'sudosos-personal-data-2026-12-20.json' }]);
+    expect(JSON.parse(await blobs[0]!.text())).toEqual(payload);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    await act(async () => downloadButton().click());
+    await vi.waitFor(() => expect(downloads).toHaveLength(2));
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:test-1');
+    expect(downloads[1]).toEqual({ href: 'blob:test-2', download: 'sudosos-personal-data-2026-12-21.json' });
+  } finally {
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+    anchorClick.mockRestore();
+  }
+});
+
+it('S18: shows an error when downloading personal data fails, and clears it on a retry that succeeds', async () => {
+  loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
+  api.mockImplementationOnce(async () => respond(500, { message: 'Internal server error' }));
+  api.mockImplementationOnce(async () => respond(200, { exportedAt: '2026-12-20T09:00:00.000Z', user: member }));
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:retry');
+  const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+  try {
+    render();
+    const panel = openRow('Data use')!;
+    await act(async () => buttonIn(panel, 'Download my data')?.click());
+    await vi.waitFor(() =>
+      expect(panel.querySelector('[role=alert]')?.textContent).toBe(
+        'Your data could not be downloaded. Check your connection and try again.',
+      ),
+    );
+    expect(panel.querySelector('[role=status]')?.textContent).toBe('');
+
+    await act(async () => buttonIn(panel, 'Download my data')?.click());
+    await vi.waitFor(() => expect(panel.querySelector('[role=status]')?.textContent).toBe('Your data has been downloaded.'));
+    expect(panel.querySelector('[role=alert]')).toBeNull();
+  } finally {
+    createObjectURL.mockRestore();
+    anchorClick.mockRestore();
+  }
+});
+
+it('hides the personal data export button without the UserDataExport grant', () => {
+  loaded(
+    { ...member, extensiveDataProcessing: true },
+    [...buyer.filter((entry) => entry.resource !== 'UserDataExport'), consentGrant],
+  );
+  render();
+  const panel = openRow('Data use')!;
+  expect(buttonIn(panel, 'Download my data')).toBeUndefined();
+  expect(panel.textContent).toContain('Want a copy of your data, or close your account?');
+});
+
+it('shows the Privacy row with data export copy when consent is not granted but data export is', () => {
+  loaded({ ...member, extensiveDataProcessing: true }, buyer);
+  render();
+  expect(rowValue('Privacy')).toBe('Download your data or close your account');
+  const panel = openRow('Privacy')!;
+  expect(consentSwitch()).toBeUndefined();
+  expect(buttonIn(panel, 'Download my data')).toBeDefined();
 });
 
 it('offers no consent switch without the grant', () => {

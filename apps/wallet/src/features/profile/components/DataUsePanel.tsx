@@ -1,8 +1,10 @@
-import { Button, cn, Skeleton } from '@sudosos/ui';
+import { Alert, Button, cn, Skeleton } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
+import { LoaderCircle } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
 import { contactAddresses } from '../../../lib/contact-addresses';
 import { formatLongDate, type TosAcceptance } from '../hooks/profile-sections.pure';
+import type { DataExportControl } from '../hooks/useDataExport';
 import { ConsentSwitch, type ConsentSwitchProps } from './ConsentSwitch';
 import { ExternalLink, MailLink } from './MailLink';
 import { textLinkClass } from './profile-styles';
@@ -10,25 +12,49 @@ import { textLinkClass } from './profile-styles';
 export const PRIVACY_STATEMENT_URL = 'https://gewis.nl/association/regulations/privacy-statement';
 
 export type TermsState = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; acceptance: TosAcceptance };
+export type DataExportProps = { state: 'loading' } | ({ state: 'ready' } & DataExportControl);
 
 export interface DataUsePanelProps {
   terms: TermsState | null;
   consent: ConsentSwitchProps | null;
+  dataExport: DataExportProps | null;
   onRetryTerms: () => void;
 }
 
-export function DataUsePanel({ terms, consent, onRetryTerms }: DataUsePanelProps) {
+export function DataUsePanel({ terms, consent, dataExport, onRetryTerms }: DataUsePanelProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   const { privacy } = contactAddresses();
 
   return (
     <div className="grid gap-4">
       {consent ? <ConsentSwitch {...consent} /> : null}
-      <div className={cn('grid gap-1', consent && 'border-t border-border pt-4')}>
-        <p className="font-medium">{t('privacy.yourData')}</p>
-        <p className="leading-6">
-          <Trans t={t} i18nKey="privacy.data" values={{ email: privacy }} components={{ mail: <MailLink email={privacy} /> }} />
-        </p>
+      <div className={cn('grid justify-items-start gap-3', consent && 'border-t border-border pt-4')}>
+        <div className="grid gap-1">
+          <p className="font-medium">{t('privacy.yourData')}</p>
+          <p className="leading-6">
+            {dataExport ? (
+              t('privacy.exportDescription')
+            ) : (
+              <Trans
+                t={t}
+                i18nKey="privacy.data"
+                values={{ email: privacy }}
+                components={{ mail: <MailLink email={privacy} /> }}
+              />
+            )}
+          </p>
+        </div>
+        {dataExport ? <DataExportAction dataExport={dataExport} /> : null}
+        {dataExport ? (
+          <p className="leading-6">
+            <Trans
+              t={t}
+              i18nKey="privacy.closeAccount"
+              values={{ email: privacy }}
+              components={{ mail: <MailLink email={privacy} /> }}
+            />
+          </p>
+        ) : null}
       </div>
       <div className="grid justify-items-start text-sm leading-5 text-muted-foreground">
         {terms ? <TermsLine terms={terms} onRetry={onRetryTerms} /> : null}
@@ -42,6 +68,43 @@ export function DataUsePanel({ terms, consent, onRetryTerms }: DataUsePanelProps
             {t('privacy.statement')}
           </ExternalLink>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function DataExportAction({ dataExport }: { dataExport: DataExportProps }) {
+  const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
+  if (dataExport.state === 'loading') {
+    return (
+      <Button className="h-11" disabled variant="outline">
+        {t('privacy.downloadData')}
+      </Button>
+    );
+  }
+  return (
+    <div className="w-full">
+      <Button
+        aria-busy={dataExport.pending || undefined}
+        aria-disabled={dataExport.pending || undefined}
+        className="h-11 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+        onClick={dataExport.pending ? undefined : dataExport.onDownload}
+        variant="outline"
+      >
+        {dataExport.pending ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : null}
+        {t('privacy.downloadData')}
+      </Button>
+      {dataExport.failed ? (
+        <Alert className="mt-3" variant="destructive">
+          {t('privacy.exportFailed')}
+        </Alert>
+      ) : null}
+      <div role="status">
+        {dataExport.downloaded ? (
+          <Alert className="mt-3" role="none" variant="success">
+            {t('privacy.exportDownloaded')}
+          </Alert>
+        ) : null}
       </div>
     </div>
   );
