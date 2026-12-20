@@ -560,6 +560,7 @@ export default class UserController extends BaseController {
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
    * @return {PaginatedUserResponse} 200 - A list of all users
+   * @return {UserErrorResponse} 400 - Validation error
    * @return {UserErrorResponse} 404 - Nonexistent usertype
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */

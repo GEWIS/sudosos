@@ -328,7 +328,7 @@ export default class TerminalPaymentController extends BaseController {
   * @operationId getStripeTerminals
   * @tags terminalPayments - Operations of the Terminal Payment Controller
   * @security JWT
-  * @return {Array.<StripePaymentTerminalResponse[]>} 200 - Stripe Terminals
+  * @return {Array.<StripePaymentTerminalResponse>} 200 - Stripe Terminals
   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
   */
   public async getStripeTerminals(req: RequestWithToken, res: Response): Promise<void> {

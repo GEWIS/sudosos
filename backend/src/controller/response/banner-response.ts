@@ -29,7 +29,7 @@ import { PaginationResult } from '../../helpers/pagination';
  * API Response for the `banner` entity.
  * @typedef {allOf|BaseResponse} BannerResponse
  * @property {string} name.required - Name/label of the banner
- * @property {string} image - Location of the image
+ * @property {string} image - Location of the image - json:{"nullable":true}
  * @property {number} duration.required - How long the banner should be shown (in seconds)
  * @property {boolean} active.required - Whether the banner is active. Overrides start and end date
  * @property {string} startDate.required - The starting date from which the banner should be shown

@@ -45,7 +45,7 @@ export interface ReportEntryResponse {
  * @typedef {allOf|ReportEntryResponse} ReportProductEntryResponse
  * @property {integer} count.required - count
  * @property {BaseProductResponse} product.required - product
- * @property {string} image - image (nullable)
+ * @property {string} image - image - json:{"nullable":true}
  */
 export interface ReportProductEntryResponse extends ReportEntryResponse {
   count: number,
