@@ -69,7 +69,7 @@ import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import Fine from '../entity/fine/fine';
 import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import UserFineGroup from '../entity/fine/userFineGroup';
-import { TransactionSubscriber, TransferSubscriber } from '../subscriber';
+import { AfterCommitSubscriber, TransactionSubscriber, TransferSubscriber } from '../subscriber';
 import InvoicePdf from '../entity/file/invoice-pdf';
 import PayoutRequestPdf from '../entity/file/payout-request-pdf';
 import Role from '../entity/rbac/role';
@@ -301,6 +301,7 @@ function getDataSourceOptions(): DataSourceOptions {
       AuditLogEntry,
     ],
     subscribers: [
+      AfterCommitSubscriber,
       TransactionSubscriber,
       TransferSubscriber,
     ],
