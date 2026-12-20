@@ -31,6 +31,7 @@ import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/u
 import MemberUser from '../../../src/entity/user/member-user';
 import BalanceService from '../../../src/service/balance-service';
 import Product from '../../../src/entity/product/product';
+import ProductService from '../../../src/service/product-service';
 import Transaction from '../../../src/entity/transactions/transaction';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Database, { AppDataSource } from '../../../src/database/database';
@@ -1458,6 +1459,48 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
+    it('should filter user products by alcoholic query parameter', async () => {
+      const created = await ProductService.createProduct({
+        alcoholPercentage: 0,
+        category: 1,
+        vat: 1,
+        name: 'User Zero Alcohol Drink',
+        featured: false,
+        preferred: false,
+        priceList: true,
+        ownerId: 1,
+        priceInclVat: {
+          amount: 100,
+          currency: 'EUR',
+          precision: 2,
+        },
+      });
+
+      try {
+        const alcRes = await request(ctx.app)
+          .get('/users/1/products')
+          .query({ alcoholic: 'true', take: 500 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(alcRes.status).to.equal(200);
+        const alcRecords = alcRes.body.records as { id: number; alcoholPercentage: number }[];
+        expect(alcRecords.length).to.be.greaterThan(0);
+        alcRecords.forEach((p) => expect(p.alcoholPercentage).to.be.greaterThan(0));
+        expect(alcRecords.some((p) => p.id === created.productId)).to.be.false;
+
+        const nonAlcRes = await request(ctx.app)
+          .get('/users/1/products')
+          .query({ alcoholic: 'false', take: 500 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(nonAlcRes.status).to.equal(200);
+        const nonAlcRecords = nonAlcRes.body.records as { id: number; alcoholPercentage: number }[];
+        expect(nonAlcRecords.length).to.be.greaterThan(0);
+        nonAlcRecords.forEach((p) => expect(p.alcoholPercentage).to.equal(0));
+        expect(nonAlcRecords.some((p) => p.id === created.productId)).to.be.true;
+      } finally {
+        await ProductRevision.delete({ productId: created.productId });
+        await Product.delete({ id: created.productId });
+      }
+    });
   });
 
   describe('GET /users/:id/containers', () => {
@@ -1502,6 +1545,39 @@ describe('UserController', (): void => {
         .get('/users/1234/containers')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
+    });
+    it('should filter user containers by containerName and public and return 400 on invalid filters', async () => {
+      const allRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(allRes.status).to.equal(200);
+      const allRecords = allRes.body.records as { id: number; name: string; public: boolean }[];
+      expect(allRecords.length).to.be.greaterThan(0);
+
+      const publicRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .query({ public: 'true', ownerId: 'ignored-invalid-id' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(publicRes.status).to.equal(200);
+      (publicRes.body.records as { public: boolean }[]).forEach((c) => expect(c.public).to.be.true);
+
+      const target = allRecords[0];
+      const needle = target.name.slice(1, Math.min(target.name.length, 6));
+      const nameRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .query({ containerName: needle })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(nameRes.status).to.equal(200);
+      const nameRecords = nameRes.body.records as { id: number; name: string }[];
+      expect(nameRecords.some((c) => c.id === target.id)).to.be.true;
+      nameRecords.forEach((c) => expect(c.name.toLowerCase()).to.include(needle.toLowerCase()));
+
+      const badRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .query({ containerName: ['a', 'b'] })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badRes.status).to.equal(400);
+      expect(badRes.body.code).to.equal('INVALID_FILTER');
     });
   });
 

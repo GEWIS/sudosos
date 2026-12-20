@@ -29,7 +29,7 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import ContainerService from '../service/container-service';
+import ContainerService, { parseGetContainerFilters } from '../service/container-service';
 import ContainerRevision from '../entity/container/container-revision';
 import Container from '../entity/container/container';
 import { asNumber } from '../helpers/validators';
@@ -117,19 +117,33 @@ export default class ContainerController extends BaseController {
    * @security JWT
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
+   * @param {integer} ownerId.query - Filter by container owner ID
+   * @param {string} containerName.query - Filter by partial match on container name
+   * @param {boolean} public.query - Filter by public visibility
    * @return {PaginatedContainerResponse} 200 - All existing containers
+   * @return {ContainerErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllContainers(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('container.list', { filters: body });
+    let filters;
+    let take;
+    let skip;
+    try {
+      filters = parseGetContainerFilters(req);
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<ContainerErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
 
-    const { take, skip } = parseRequestPagination(req);
+    this.logger.trace('container.list', { filters });
 
     // Handle request
     try {
       const [revisions, count] = await ContainerService.getContainers(
-        {}, { take, skip },
+        filters, { take, skip },
       );
       const records = revisions.map((r) => ContainerService.revisionToResponse(r));
       res.json(toResponse(records, count, { take, skip }));
@@ -246,19 +260,35 @@ export default class ContainerController extends BaseController {
    * @security JWT
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
+   * @param {integer} ownerId.query - Filter by container owner ID
+   * @param {string} containerName.query - Filter by partial match on container name
    * @return {PaginatedContainerResponse} 200 - All existing public containers
+   * @return {ContainerErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getPublicContainers(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('container.list_public', { filters: body });
+    let filters;
+    let take;
+    let skip;
+    try {
+      filters = {
+        ...parseGetContainerFilters(req, { includePublic: false }),
+        public: true,
+      };
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<ContainerErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
 
-    const { take, skip } = parseRequestPagination(req);
+    this.logger.trace('container.list_public', { filters });
 
     // Handle request
     try {
       const [revisions, count] = await ContainerService.getContainers(
-        { public: true }, { take, skip },
+        filters, { take, skip },
       );
       const records = revisions.map((r) => ContainerService.revisionToResponse(r));
       res.json(toResponse(records, count, { take, skip }));

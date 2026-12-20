@@ -376,6 +376,57 @@ describe('ProductController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(infinityRevision.status).to.equal(400);
       expect(infinityRevision.body.code).to.equal('INVALID_FILTER');
+
+      const badTake = await request(ctx.app)
+        .get('/products')
+        .query({ take: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badTake.status).to.equal(400);
+      expect(badTake.body.code).to.equal('INVALID_FILTER');
+
+      const badSkip = await request(ctx.app)
+        .get('/products')
+        .query({ skip: 'abc' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badSkip.status).to.equal(400);
+      expect(badSkip.body.code).to.equal('INVALID_FILTER');
+    });
+    it('should filter products by alcoholic boolean query parameter', async () => {
+      const createRes = await request(ctx.app)
+        .post('/products')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          ...ctx.validCreateProductReq,
+          name: 'Zero Alcohol Soda',
+          alcoholPercentage: 0,
+        });
+      expect(createRes.status).to.equal(200);
+      const nonAlcoholicProduct = createRes.body as ProductResponse;
+
+      try {
+        const alcoholicRes = await request(ctx.app)
+          .get('/products')
+          .query({ alcoholic: 'true', take: 500 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(alcoholicRes.status).to.equal(200);
+        const alcoholicRecords = alcoholicRes.body.records as ProductResponse[];
+        expect(alcoholicRecords.length).to.be.greaterThan(0);
+        alcoholicRecords.forEach((p) => expect(p.alcoholPercentage).to.be.greaterThan(0));
+        expect(alcoholicRecords.some((p) => p.id === nonAlcoholicProduct.id)).to.be.false;
+
+        const nonAlcoholicRes = await request(ctx.app)
+          .get('/products')
+          .query({ alcoholic: 'false', take: 500 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(nonAlcoholicRes.status).to.equal(200);
+        const nonAlcoholicRecords = nonAlcoholicRes.body.records as ProductResponse[];
+        expect(nonAlcoholicRecords.length).to.be.greaterThan(0);
+        nonAlcoholicRecords.forEach((p) => expect(p.alcoholPercentage).to.equal(0));
+        expect(nonAlcoholicRecords.some((p) => p.id === nonAlcoholicProduct.id)).to.be.true;
+      } finally {
+        await ProductRevision.delete({ productId: nonAlcoholicProduct.id });
+        await Product.delete({ id: nonAlcoholicProduct.id });
+      }
     });
   });
 

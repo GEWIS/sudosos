@@ -163,6 +163,7 @@ export default class ProductController extends BaseController {
    * @param {string} productName.query - Filter by partial match on product name
    * @param {integer} priceInclVat.query - Filter by exact price including VAT in minor units
    * @param {number} alcoholPercentage.query - Filter by alcohol percentage
+   * @param {boolean} alcoholic.query - Filter by whether the product contains alcohol (alcoholPercentage > 0)
    * @param {boolean} featured.query - Filter by featured status
    * @param {boolean} preferred.query - Filter by preferred status
    * @param {boolean} priceList.query - Filter by narrowcasting price list visibility

@@ -44,7 +44,7 @@ import { decodeFinancialMutationCursor, UnknownFinancialMutationCursorError } fr
 import ProductService, { parseGetProductFilters } from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
 import TransactionService, { parseGetTransactionsFilters } from '../service/transaction-service';
-import ContainerService from '../service/container-service';
+import ContainerService, { parseGetContainerFilters } from '../service/container-service';
 import TransferService, { parseGetTransferFilters } from '../service/transfer-service';
 import PaymentRequestService, { parseGetPaymentRequestsFilters } from '../service/payment-request-service';
 import AuthenticationService from '../service/authentication-service';
@@ -1326,6 +1326,7 @@ export default class UserController extends BaseController {
    * @param {string} productName.query - Filter by partial match on product name
    * @param {integer} priceInclVat.query - Filter by exact price including VAT in minor units
    * @param {number} alcoholPercentage.query - Filter by alcohol percentage
+   * @param {boolean} alcoholic.query - Filter by whether the product contains alcohol (alcoholPercentage > 0)
    * @param {boolean} featured.query - Filter by featured status
    * @param {boolean} preferred.query - Filter by preferred status
    * @param {boolean} priceList.query - Filter by narrowcasting price list visibility
@@ -1379,6 +1380,8 @@ export default class UserController extends BaseController {
    * @security JWT
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
+   * @param {string} containerName.query - Filter by partial match on container name
+   * @param {boolean} public.query - Filter by public visibility
    * @return {PaginatedContainerResponse} 200 - All users updated containers
    * @return {UserErrorResponse} 400 - Validation error
    * @return {UserErrorResponse} 404 - Not found error
@@ -1388,9 +1391,11 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_containers', { id });
 
+    let filters;
     let take;
     let skip;
     try {
+      filters = parseGetContainerFilters(req, { includeOwnerId: false });
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
@@ -1410,7 +1415,7 @@ export default class UserController extends BaseController {
       }
 
       const [revisions, count] = await ContainerService
-        .getContainers({}, { take, skip }, user);
+        .getContainers(filters, { take, skip }, user);
       const records = revisions.map((r) => ContainerService.revisionToResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {

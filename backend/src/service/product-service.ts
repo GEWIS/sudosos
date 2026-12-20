@@ -25,11 +25,16 @@
  */
 
 import {
+  And,
+  Equal,
   FindManyOptions,
   FindOptionsRelations,
-  FindOptionsWhere, In, IsNull,
+  FindOptionsWhere,
+  In,
+  IsNull,
+  LessThanOrEqual,
+  MoreThan,
   Raw,
-
 } from 'typeorm';
 import { Dinero, DineroObject } from 'dinero.js';
 import {
@@ -93,6 +98,10 @@ export interface ProductFilterParameters {
    */
   alcoholPercentage?: number;
   /**
+   * Filter by whether the product contains alcohol (alcoholPercentage > 0).
+   */
+  alcoholic?: boolean;
+  /**
    * Filter on featured products
    */
   featured?: boolean;
@@ -143,6 +152,7 @@ export function parseGetProductFilters(
     productName: asString(req.query.productName),
     priceInclVat: asDinero(req.query.priceInclVat),
     alcoholPercentage: asNumber(req.query.alcoholPercentage),
+    alcoholic: asBoolean(req.query.alcoholic),
     featured: asBoolean(req.query.featured),
     preferred: asBoolean(req.query.preferred),
     priceList: asBoolean(req.query.priceList),
@@ -424,6 +434,13 @@ export default class ProductService {
         owner,
       },
     };
+
+    if (params.alcoholic !== undefined) {
+      const alcoholCondition = params.alcoholic ? MoreThan(0) : LessThanOrEqual(0);
+      where.alcoholPercentage = where.alcoholPercentage !== undefined
+        ? And(Equal(where.alcoholPercentage as number), alcoholCondition)
+        : alcoholCondition;
+    }
 
     const options: FindManyOptions<ProductRevision> = {
       where,

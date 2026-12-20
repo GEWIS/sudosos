@@ -29,7 +29,8 @@ import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
-import ContainerService from '../../../src/service/container-service';
+import ContainerService, { parseGetContainerFilters } from '../../../src/service/container-service';
+import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import Container from '../../../src/entity/container/container';
 import { ContainerResponse } from '../../../src/controller/response/container-response';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
@@ -252,6 +253,73 @@ describe('ContainerService', async (): Promise<void> => {
 
       // Cleanup
       await OrganMembership.delete({ user: { id: owner1.id } });
+    });
+    it('should filter containers by public visibility', async () => {
+      const [allRevs] = await ContainerService.getContainers();
+      const [publicRevs] = await ContainerService.getContainers({ public: true });
+      const [privateRevs] = await ContainerService.getContainers({ public: false });
+
+      expect(publicRevs).to.not.be.empty;
+      expect(privateRevs).to.not.be.empty;
+      publicRevs.forEach((r) => expect(r.container.public).to.be.true);
+      privateRevs.forEach((r) => expect(r.container.public).to.be.false);
+      expect(publicRevs.length + privateRevs.length).to.equal(allRevs.length);
+    });
+    it('should filter containers by partial containerName', async () => {
+      const [allRevs] = await ContainerService.getContainers();
+      const targetRev = allRevs.find((r) => r.name.length >= 4);
+      const needle = targetRev.name.slice(1, Math.min(targetRev.name.length, 5));
+
+      const [revisions] = await ContainerService.getContainers({ containerName: needle });
+      const expected = allRevs.filter((r) => r.name.toLowerCase().includes(needle.toLowerCase()));
+
+      expect(revisions.map((r) => r.containerId))
+        .to.deep.equalInAnyOrder(expected.map((r) => r.containerId));
+    });
+    it('should return empty results when ownerId is 0', async () => {
+      const [revisions] = await ContainerService.getContainers({ ownerId: 0 });
+      expect(revisions).to.be.empty;
+    });
+    it('should parse container query filters correctly in parseGetContainerFilters', () => {
+      const emptyReq = { query: {} } as unknown as RequestWithToken;
+      const emptyFilters = parseGetContainerFilters(emptyReq);
+      expect(emptyFilters.ownerId).to.be.undefined;
+      expect(emptyFilters.containerName).to.be.undefined;
+      expect(emptyFilters.public).to.be.undefined;
+
+      const req = {
+        query: {
+          ownerId: '3',
+          containerName: 'Drinks',
+          public: 'true',
+        },
+      } as unknown as RequestWithToken;
+      const parsed = parseGetContainerFilters(req);
+      expect(parsed.ownerId).to.equal(3);
+      expect(parsed.containerName).to.equal('Drinks');
+      expect(parsed.public).to.be.true;
+
+      const withoutOwner = parseGetContainerFilters({
+        query: { ownerId: 'not-a-number', containerName: 'Drinks', public: 'false' },
+      } as unknown as RequestWithToken, { includeOwnerId: false });
+      expect(withoutOwner.ownerId).to.be.undefined;
+      expect(withoutOwner.containerName).to.equal('Drinks');
+      expect(withoutOwner.public).to.be.false;
+
+      const withoutPublic = parseGetContainerFilters({
+        query: { ownerId: '3', containerName: 'Drinks', public: 'false' },
+      } as unknown as RequestWithToken, { includePublic: false });
+      expect(withoutPublic.ownerId).to.equal(3);
+      expect(withoutPublic.containerName).to.equal('Drinks');
+      expect(withoutPublic.public).to.be.undefined;
+
+      expect(() => parseGetContainerFilters({
+        query: { ownerId: 'invalid' },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
+
+      expect(() => parseGetContainerFilters({
+        query: { containerName: ['a', 'b'] },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
     });
   });
 

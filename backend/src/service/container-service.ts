@@ -35,6 +35,8 @@ import ContainerRevision from '../entity/container/container-revision';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import ProductRevision from '../entity/product/product-revision';
 import { PaginationParameters } from '../helpers/pagination';
+import { RequestWithToken } from '../middleware/token-middleware';
+import { asBoolean, asNumber, asString } from '../helpers/validators';
 import { CreateContainerParams, UpdateContainerParams } from '../controller/request/container-request';
 import User from '../entity/user/user';
 import { UpdatePointOfSaleParams } from '../controller/request/point-of-sale-request';
@@ -75,6 +77,10 @@ export interface ContainerFilterParameters {
    */
   containerRevision?: number;
   /**
+   * Filter based on a partial match of the container name.
+   */
+  containerName?: string;
+  /**
    * Filter based on container owner.
    */
   ownerId?: number;
@@ -85,6 +91,24 @@ export interface ContainerFilterParameters {
   returnProducts?: boolean;
   productId?: number;
   returnPointsOfSale?: boolean;
+}
+
+/**
+ * Parse container filter parameters from the query string of an HTTP GET request.
+ */
+export function parseGetContainerFilters(
+  req: RequestWithToken,
+  options: { includeOwnerId?: boolean; includePublic?: boolean } = {},
+): ContainerFilterParameters {
+  const { includeOwnerId = true, includePublic = true } = options;
+
+  const filters: ContainerFilterParameters = {
+    ownerId: includeOwnerId ? asNumber(req.query.ownerId) : undefined,
+    containerName: asString(req.query.containerName),
+    public: includePublic ? asBoolean(req.query.public) : undefined,
+  };
+
+  return filters;
 }
 
 /**
@@ -311,6 +335,7 @@ export default class ContainerService {
   public static async getOptions(params: ContainerFilterParameters, user?: User): Promise<FindManyOptions<ContainerRevision>> {
     const filterMapping: FilterMapping = {
       containerId: 'containerId',
+      containerName: '%name%',
     };
 
     const relations: FindOptionsRelations<ContainerRevision> = {
@@ -337,7 +362,7 @@ export default class ContainerService {
     if (user) {
       const organIds = (await new AuthenticationService().getMemberAuthenticators(user)).map((u) => u.id);
       owner = { id: In(organIds) };
-    } else if (params.ownerId) {
+    } else if (params.ownerId !== undefined) {
       owner = { id: params.ownerId };
     }
 
@@ -357,6 +382,7 @@ export default class ContainerService {
       container: {
         deletedAt: IsNull(),
         owner,
+        ...(params.public !== undefined ? { public: params.public } : {}),
       },
       products: {
         product: {
