@@ -28,6 +28,7 @@
  * @module stripe/payment-request
  */
 
+import { withSqliteTransactionLock } from '../helpers/database';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import Dinero from 'dinero.js';
@@ -426,7 +427,7 @@ export default class PaymentRequestController extends BaseController {
         sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
-      const updated = await AppDataSource.manager.transaction(async (manager) => {
+      const updated = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
         const result = await new PaymentRequestService(manager).markFulfilledExternally(request, body.reason, req.token.user);
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PAYMENT_REQUEST_MARK_FULFILLED,
@@ -435,7 +436,7 @@ export default class PaymentRequestController extends BaseController {
           changes: { reason: body.reason },
         });
         return result;
-      });
+      }));
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(updated));
     } catch (e) {
       if (e instanceof IllegalPaymentRequestTransitionError) {

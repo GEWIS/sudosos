@@ -22,6 +22,8 @@
  * @module write-offs
  */
 
+import UserService from '../service/user-service';
+import { runWithLockedUsers } from '../helpers/lock-users';
 import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import log4js, { Logger } from 'log4js';
@@ -169,7 +171,7 @@ export default class WriteOffController extends BaseController {
    * @param {WriteOffRequest} request.body.required - New write off
    * @security JWT
    * @return {WriteOffResponse} 200 - The created write off.
-   * @return {WriteOffErrorResponse} 400 - Validation error
+   * @return {WriteOffErrorResponse} 400 - Validation error, or the user's balance is not negative (`USER_HAS_BALANCE`)
    * @return {WriteOffErrorResponse} 404 - User not found
    * @return {OpenDepositsErrorResponse} 409 - A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
@@ -185,15 +187,19 @@ export default class WriteOffController extends BaseController {
         return;
       }
 
-      const balance = await new BalanceService().getBalance(user.id);
-      if (balance.amount.amount > 0) {
+      // Resolve deposits at Stripe before the user is locked; closing checks again inside the lock.
+      const resolvedDepositIds = await UserService.resolveOpenDeposits(user.id);
+
+      const writeOff = await runWithLockedUsers([user.id], async (manager) => {
+        const balance = await new BalanceService(manager).getBalance(user.id);
+        if (balance.amount.amount >= 0) return undefined;
+
+        return new WriteOffService(manager).createWriteOffAndCloseUser(user, req.token.user, resolvedDepositIds);
+      });
+      if (!writeOff) {
         sendError<WriteOffErrorResponse>(res, 400, 'USER_HAS_BALANCE', 'User has balance, cannot create write off.');
         return;
       }
-
-      // Not wrapped in a transaction: the service resolves open deposits at Stripe first,
-      // then writes the write-off, the closed account and the audit entry in one of its own.
-      const writeOff = await new WriteOffService().createWriteOffAndCloseUser(user, req.token.user);
 
       res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {

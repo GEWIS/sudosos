@@ -24,6 +24,7 @@
  * @module invoicing
  */
 
+import { withSqliteTransactionLock } from '../helpers/database';
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
@@ -296,7 +297,7 @@ export default class InvoiceController extends BaseController {
         description: body.description ?? '',
       };
 
-      const invoice: Invoice = await AppDataSource.manager.transaction(async (manager) => {
+      const invoice: Invoice = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
         const created = await new InvoiceService(manager).createInvoice(params);
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.INVOICE_CREATE,
@@ -304,7 +305,7 @@ export default class InvoiceController extends BaseController {
           entityId: created.id,
         });
         return created;
-      });
+      }));
       res.json(InvoiceService.asInvoiceResponse(invoice));
     } catch (error) {
       if (error instanceof NotImplementedError) {
@@ -407,7 +408,7 @@ export default class InvoiceController extends BaseController {
         return;
       }
 
-      const invoice = await AppDataSource.manager.transaction(async (manager) => {
+      const invoice = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
         const deleted = await new InvoiceService(manager).deleteInvoice(invoiceId, req.token.user.id);
         if (deleted) {
           await new AuditService(manager).log(req.token.user, {
@@ -417,7 +418,7 @@ export default class InvoiceController extends BaseController {
           });
         }
         return deleted;
-      });
+      }));
       if (!invoice) {
         sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
         return;

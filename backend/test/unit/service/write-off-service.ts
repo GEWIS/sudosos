@@ -120,6 +120,13 @@ describe('WriteOffService', () => {
         await expect(func()).to.be.rejectedWith('User has balance, cannot create write off');
       });
     });
+    it('should error when user has a zero balance', async () => {
+      await inUserContext([await (await UserFactory()).get()], async (user: User) => {
+        await expect((new WriteOffService()).createWriteOffAndCloseUser(user, user))
+          .to.be.rejectedWith('User has balance, cannot create write off');
+        expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
+      });
+    });
     it('should error and save nothing if HIGH VAT is not set', async () => {
       const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId');
       await ServerSettingsStore.getInstance().setSetting('highVatGroupId', -1);

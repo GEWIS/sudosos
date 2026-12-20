@@ -51,7 +51,7 @@ import VatGroup from '../entity/vat-group';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import Transfer from '../entity/transactions/transfer';
 import { ISettings } from '../entity/server-setting';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 
 export interface WriteOffFilterParameters {
   /**
@@ -132,7 +132,7 @@ export default class WriteOffService extends WithManager {
    */
   private async createWriteOff(user: User): Promise<WriteOff> {
     const balance = await new BalanceService(this.manager).getBalance(user.id);
-    if (balance.amount.amount > 0) {
+    if (balance.amount.amount >= 0) {
       throw new Error('User has balance, cannot create write off');
     }
 
@@ -166,17 +166,22 @@ export default class WriteOffService extends WithManager {
    * together with the audit entry for it.
    * Open Stripe deposits are resolved before starting the write transaction so Stripe network
    * I/O does not hold a database lock and payable deposits abort before creating a write-off.
-   * Call this outside a transaction for the same reason. If any step fails, nothing is saved.
+   * Callers that check the balance first should resolve deposits outside, then run both the
+   * check and this call inside one transaction that locks the user (passing `resolvedDepositIds`).
+   * If any step fails, nothing is saved.
    * @param user - The user to create the write-off for
    * @param actor - The user creating the write-off, recorded in the audit log
+   * @param resolvedDepositIds - Open deposits already resolved outside a transaction via {@link UserService.resolveOpenDeposits}
    * @throws OpenDepositsError if a deposit to the user is processing or paid.
    */
-  public async createWriteOffAndCloseUser(user: User, actor: User): Promise<WriteOff> {
-    const resolvedDepositIds = await UserService.resolveOpenDeposits(user.id);
+  public async createWriteOffAndCloseUser(
+    user: User, actor: User, resolvedDepositIds?: number[],
+  ): Promise<WriteOff> {
+    const resolved = resolvedDepositIds ?? await UserService.resolveOpenDeposits(user.id);
 
-    return this.manager.transaction(async (manager) => {
+    return runInTransaction(this.manager, async (manager) => {
       const writeOff = await new WriteOffService(manager).createWriteOff(user);
-      await UserService.closeUser(user.id, true, manager, resolvedDepositIds);
+      await UserService.closeUser(user.id, true, manager, resolved);
       await new AuditService(manager).log(actor, {
         action: AuditAction.WRITE_OFF_CREATE,
         entityType: AuditEntityType.WRITE_OFF,

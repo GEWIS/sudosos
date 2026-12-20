@@ -18,7 +18,12 @@
  *  @license
  */
 
-import WithManager, { runInTransaction } from '../database/with-manager';
+import log4js from 'log4js';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import AuditService from './audit-service';
+import { withSqliteTransactionLock } from '../helpers/database';
+import { lockUsers } from '../helpers/lock-users';
+import WithManager from '../database/with-manager';
 import UserService from './user-service';
 import { FindManyOptions, FindOptionsRelations, In } from 'typeorm';
 import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
@@ -253,11 +258,14 @@ export default class InactiveAdministrativeCostService extends WithManager {
     : Promise<InactiveAdministrativeCost> {
     const { forId } = inactiveAdministrativeCostRequest;
 
-    // Calculate reduction amount
     const user = await this.manager.findOne(User, { where: { id: forId } });
+    if (!user) throw new Error(`User ${forId} does not exist.`);
     const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
-    const monetaryAmount = this.getDeductionAmount(dinero(userBalanceResponse.amount));
+    return this.deduct(user, this.getDeductionAmount(dinero(userBalanceResponse.amount)));
+  }
 
+  private async deduct(user: User, monetaryAmount: number): Promise<InactiveAdministrativeCost> {
+    const forId = user.id;
     const amount: DineroObjectRequest = {
       amount: monetaryAmount,
       currency: 'EUR',
@@ -292,35 +300,56 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   /**
-   * Email all users with the given ids. These user will get notified that an administrative cost has been deducted from their account.
-   * @param users
+   * Deduct the administrative cost from each given user in one database transaction that
+   * locks them, with an audit entry per cost, then email the users that were charged.
+   * Users with nothing to deduct are skipped, and each user is charged at most once.
+   * @param users - The users to charge
+   * @param actor - The user handing out the costs, for the audit log
    */
-  public async handOutInactiveAdministrativeCost(users: HandoutInactiveAdministrativeCostsRequest)
+  public async handOutInactiveAdministrativeCost(users: HandoutInactiveAdministrativeCostsRequest, actor: User)
     : Promise<InactiveAdministrativeCost[]> {
-    const handedOut = await runInTransaction(this.manager, async (manager) => {
+    const userIds = [...new Set(users.userIds)];
+    const costs = await withSqliteTransactionLock(() => this.manager.transaction(async (manager) => {
+      await lockUsers(manager, userIds);
       const service = new InactiveAdministrativeCostService(manager);
-      const result: { cost: InactiveAdministrativeCost, userId: number, balance: Dinero }[] = [];
-      // Sequential: a transaction's manager runs one query at a time.
-      for (const userId of users.userIds) {
-        /* eslint-disable no-await-in-loop */
-        const cost = await service.createInactiveAdministrativeCost({ forId: userId });
-        const balance = await new BalanceService(manager).getBalance(userId);
-        /* eslint-enable no-await-in-loop */
-        result.push({ cost, userId, balance: dinero({ amount: balance.amount.amount }) });
+      const created: InactiveAdministrativeCost[] = [];
+      for (const userId of userIds) {
+        const user = await manager.findOne(User, { where: { id: userId } });
+        if (!user) throw new Error(`User ${userId} does not exist.`);
+        const balance = await new BalanceService(manager).getBalance(user.id);
+        const deduction = service.getDeductionAmount(dinero(balance.amount));
+        if (deduction <= 0) continue;
+
+        const cost = await service.deduct(user, deduction);
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_CREATE,
+          entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
+          entityId: cost.id,
+          changes: { forId: user.id, amount: cost.amount.toObject() },
+        });
+        created.push(cost);
       }
-      return result;
-    });
+      return created;
+    }));
 
-    for (const { cost, userId, balance } of handedOut) {
-      // eslint-disable-next-line no-await-in-loop
-      await Notifier.getInstance().notify({
-        type: NotificationTypes.UserGotInactiveAdministrativeCost,
-        userId,
-        params: new UserGotInactiveAdministrativeCostOptions(cost.amount, balance),
-      });
+    // The costs are committed by now, so a failed email must not fail the handout.
+    for (const cost of costs) {
+      try {
+        const balance = await new BalanceService(this.manager).getBalance(cost.fromId);
+        await Notifier.getInstance().notify({
+          type: NotificationTypes.UserGotInactiveAdministrativeCost,
+          userId: cost.fromId,
+          params: new UserGotInactiveAdministrativeCostOptions(
+            cost.amount,
+            dinero({ amount: balance.amount.amount }),
+          ),
+        });
+      } catch (error) {
+        log4js.getLogger('InactiveAdministrativeCostService')
+          .error('inactive_administrative_cost.handout.notify_failed', { userId: cost.fromId }, error);
+      }
     }
-
-    return handedOut.map(({ cost }) => cost);
+    return costs;
   }
 
   /**

@@ -4346,10 +4346,12 @@ describe('UserController', (): void => {
         expiresAt: new Date(Date.now() + 86400_000),
         description: 'Top up collected by CanaryFirst',
       }));
-      await new PaymentRequestService(AppDataSource.manager).markFulfilledExternally(
-        paymentRequest,
-        'cash handed to CanaryFirst',
-        canary,
+      await AppDataSource.manager.transaction(
+        (manager) => new PaymentRequestService(manager).markFulfilledExternally(
+          paymentRequest,
+          'cash handed to CanaryFirst',
+          canary,
+        ),
       );
       // Unpaid (cancelled and pending) payment requests for subject created by canary.
       const cancelledPr = await PaymentRequest.save(Object.assign(new PaymentRequest(), {

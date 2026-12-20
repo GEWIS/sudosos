@@ -29,6 +29,7 @@
  * @module stripe/payment-request-service
  */
 
+import Config from '../config';
 import log4js from 'log4js';
 import { Dinero } from 'dinero.js';
 import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
@@ -466,6 +467,28 @@ export default class PaymentRequestService extends WithManager {
    *   `fulfilledBy` so the audit trail shows who flipped the request.
    */
   public async markFulfilledExternally(
+    request: PaymentRequest,
+    reason: string,
+    actor: User,
+  ): Promise<PaymentRequest> {
+    const current = await this.findForUpdate(request.id);
+    if (!current) throw new Error(`PaymentRequest ${request.id} not found.`);
+    return this.fulfillExternally(current, reason, actor);
+  }
+
+  /**
+   * Read a payment request with a write lock for the rest of the open transaction.
+   * A locking read sees settlements committed by concurrent requests or Stripe
+   * webhooks, and holds them off until this transaction ends.
+   */
+  private async findForUpdate(id: string): Promise<PaymentRequest | null> {
+    return this.manager.findOne(PaymentRequest, {
+      where: { id },
+      ...(Config.get().database.isSqlite ? {} : { lock: { mode: 'pessimistic_write' as const } }),
+    });
+  }
+
+  private async fulfillExternally(
     request: PaymentRequest,
     reason: string,
     actor: User,

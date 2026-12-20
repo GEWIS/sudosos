@@ -24,6 +24,7 @@
  * @module users
  */
 
+import { runWithLockedUsers } from '../helpers/lock-users';
 import { Response } from 'express';
 import validator from 'validator';
 import log4js, { Logger } from 'log4js';
@@ -1152,18 +1153,20 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const balance = await new BalanceService().getBalance(id);
-      if (balance.amount.amount !== 0) {
+      // Resolve deposits at Stripe before the user is locked; closing checks again inside the lock.
+      const resolvedDepositIds = await UserService.resolveOpenDeposits(id);
+
+      const deleted = await runWithLockedUsers([id], async (manager) => {
+        const balance = await new BalanceService(manager).getBalance(id);
+        if (balance.amount.amount !== 0) return false;
+        await UserService.closeUser(id, true, manager, resolvedDepositIds);
+        await manager.delete(NfcAuthenticator, id);
+        return true;
+      });
+      if (!deleted) {
         sendError<UserErrorResponse>(res, 400, 'NON_ZERO_BALANCE', 'Cannot delete user with non-zero balance.');
         return;
       }
-
-      // Resolve deposits at Stripe before the transaction, so no database lock waits on the network.
-      const resolvedDepositIds = await UserService.resolveOpenDeposits(id);
-      await AppDataSource.manager.transaction(async (manager) => {
-        await UserService.closeUser(id, true, manager, resolvedDepositIds);
-        await manager.delete(NfcAuthenticator, id);
-      });
       res.status(204).send();
     } catch (error) {
       if (error instanceof OpenDepositsError) {
