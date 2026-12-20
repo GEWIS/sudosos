@@ -1,6 +1,6 @@
 # SudoSOS — Claude Code Guidelines
 
-**Last updated:** 2026-10-02
+**Last updated:** 2026-12-21
 
 **Monorepo layout:**
 - `backend/` — Express API, TypeORM, RBAC, TypeScript.
@@ -75,7 +75,7 @@ When asked to "go over PR feedback" or "handle PR comments":
    - **Nitpick but correct** → apply if trivial, skip if noisy.
    - **Out of scope** → skip (pre-existing patterns unrelated to this PR).
 4. **Apply fixes into the correct original commits** — do NOT create a new `fix: apply PR review feedback` commit. Instead, amend the commit where the issue was introduced. A PR should read as a clean story; review feedback is rewriting that story, not appending errata. See [Commit history philosophy](#commit-history-philosophy) below.
-5. **Verify**: `pnpm backend:lint && pnpm --filter sudosos-backend exec tsc --noEmit` (backend) or `pnpm frontend:lint && pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend).
+5. **Verify**: `pnpm backend:lint && pnpm --filter sudosos-backend exec tsc --noEmit && pnpm --filter sudosos-backend ratchet` (backend) or `pnpm frontend:lint && pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend).
 6. **Force-push** with `--force-with-lease` to the remote branch.
 7. **Resolve every Copilot thread** via `gh api graphql` (`resolveReviewThread` mutation) — addressed, hallucinated, or skipped. Do **not** use `add_reply_to_pull_request_comment` for Copilot threads — resolve only, no reply. Do **not** reply to human reviewer comments either: list for the user which comments were addressed and how, so they can reply in their own words (see [AI Contribution Policy](#ai-contribution-policy)). The maintainer resolves their own threads.
 
@@ -149,6 +149,8 @@ pnpm install              # root only, once (or via pnpm bootstrap)
 pnpm backend:test          # backend full suite
 pnpm backend:lint          # backend eslint
 pnpm backend:build         # backend tsc
+pnpm --filter sudosos-backend ratchet          # compare tech-debt counts with backend/cli/metric-ratchet.json
+pnpm --filter sudosos-backend ratchet:update   # lower the baseline after removing debt
 pnpm frontend:lint         # all frontend workspaces
 pnpm frontend:build        # client + libs + apps, in topo order
 pnpm generate:client       # regenerate @gewis/sudosos-client from the current backend swagger
@@ -169,6 +171,7 @@ Before committing:
 - [ ] Check for cascading import cleanup when removing an export (e.g., removing `UserType` from a named import may leave `User` unused too).
 - [ ] Watch for duplicate import statements from the same module.
 - [ ] Type-check: `pnpm --filter sudosos-backend exec tsc --noEmit` (backend) or `pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend apps — swap the filter for `@sudosos/point-of-sale` as needed).
+- [ ] Backend: run `pnpm --filter sudosos-backend ratchet`. CI fails if a tech-debt count goes **up** and also if it goes **down** without a baseline update. If you removed debt (for example, moved a raw `User` lookup onto `UserService.getOptions()`), run `ratchet:update` and commit the new `metric-ratchet.json` in the same commit. If two open PRs both lower a count, the one that merges second has to rebase and run `ratchet:update` again.
 
 ---
 
