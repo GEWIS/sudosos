@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import bodyParser from 'body-parser';
@@ -611,7 +611,7 @@ describe('ProductService', async (): Promise<void> => {
       await ProductRevision.delete({ productId: product.id });
       await Product.delete({ id: product.id });
     });
-    it('should propagate to containers when a second update bumps the revision before the first propagates', async () => {
+    it('should propagate to containers that are more than one product revision behind', async () => {
       const containerRevisions = await ContainerRevision.find({
         relations: { products: true },
         withDeleted: true,
@@ -645,27 +645,14 @@ describe('ProductService', async (): Promise<void> => {
         },
       });
 
-      const original = ProductService.propagateProductUpdate.bind(ProductService);
-      let releaseA: () => void;
-      const gate = new Promise<void>((r) => { releaseA = r; });
-      let signalReached: () => void;
-      const reached = new Promise<void>((r) => { signalReached = r; });
-
-      // Pause the first propagation until the second update has fully completed.
+      // Skip the propagation of the first update, so the containers end up two product revisions behind.
       const stub = sinon.stub(ProductService, 'propagateProductUpdate');
       stub.callThrough();
-      stub.onFirstCall().callsFake(async (id: number) => {
-        signalReached();
-        await gate;
-        return original(id);
-      });
+      stub.onFirstCall().resolves();
 
       try {
-        const updateA = ProductService.updateProduct(update('Interleaved Product A'));
-        await reached;
+        await ProductService.updateProduct(update('Interleaved Product A'));
         await ProductService.updateProduct(update('Interleaved Product B'));
-        releaseA();
-        await updateA;
       } finally {
         stub.restore();
       }
@@ -679,7 +666,7 @@ describe('ProductService', async (): Promise<void> => {
       const productInContainer = currentContainer.products.find((p) => p.productId === product.productId);
       expect(productInContainer.revision).to.eq(base.currentRevision);
       expect(productInContainer.name).to.eq('Interleaved Product B');
-      // We update here by only 1 revision as we immediately get both product updates
+      // Only the second update propagated, so the container got one new revision
       expect(currentContainer.revision).to.eq(oldContainerRevisionNumber + 1);
       expect(currentContainer.products.map((p) => p.productId))
         .to.deep.equalInAnyOrder(containerRevision.products
@@ -843,6 +830,115 @@ describe('ProductService', async (): Promise<void> => {
     });
   });
 
+  describe('transactions', () => {
+    it('should roll back the product and container revisions when the point of sale propagation fails', async () => {
+      const ownerId = (await User.findOne({ where: { deleted: false } })).id;
+      const productRevision = await ProductService.createProduct({
+        alcoholPercentage: 0,
+        category: 1,
+        vat: 1,
+        name: 'Rollback product',
+        ownerId,
+        featured: false,
+        preferred: false,
+        priceList: false,
+        priceInclVat: { amount: 50, currency: 'EUR', precision: 2 },
+      });
+      const containerRev = await ContainerService.createContainer({
+        name: 'Rollback container', ownerId, products: [productRevision.productId], public: true,
+      });
+      const pos = await PointOfSaleService.createPointOfSale({
+        containers: [containerRev.containerId], name: 'Rollback POS', useAuthentication: true, ownerId,
+      });
+
+      const productBefore = await Product.findOne({ where: { id: productRevision.productId } });
+      const containerBefore = await Container.findOne({ where: { id: containerRev.containerId } });
+      const posBefore = await PointOfSale.findOne({ where: { id: pos.pointOfSaleId } });
+
+      // The second hop of the propagation fails.
+      const stub = sinon.stub(PointOfSaleService, 'updatePointOfSale').rejects(new Error('propagation failed'));
+      try {
+        await expect(ProductService.updateProduct({
+          id: productRevision.productId,
+          alcoholPercentage: 0,
+          category: 1,
+          vat: 1,
+          name: 'Rollback product update',
+          featured: false,
+          preferred: false,
+          priceList: false,
+          priceInclVat: { amount: 60, currency: 'EUR', precision: 2 },
+        })).to.eventually.be.rejectedWith('propagation failed');
+      } finally {
+        stub.restore();
+      }
+
+      const productAfter = await Product.findOne({ where: { id: productRevision.productId } });
+      const containerAfter = await Container.findOne({ where: { id: containerRev.containerId } });
+      const posAfter = await PointOfSale.findOne({ where: { id: pos.pointOfSaleId } });
+      expect(productAfter.currentRevision).to.equal(productBefore.currentRevision);
+      expect(containerAfter.currentRevision).to.equal(containerBefore.currentRevision);
+      expect(posAfter.currentRevision).to.equal(posBefore.currentRevision);
+      expect(await ProductRevision.count({ where: { productId: productRevision.productId } }))
+        .to.equal(productBefore.currentRevision);
+      expect(await ContainerRevision.count({ where: { containerId: containerRev.containerId } }))
+        .to.equal(containerBefore.currentRevision);
+
+      // Cleanup
+      await PointOfSaleRevision.delete({ pointOfSaleId: pos.pointOfSaleId });
+      await PointOfSale.delete({ id: pos.pointOfSaleId });
+      await ContainerRevision.delete({ containerId: containerRev.containerId });
+      await Container.delete({ id: containerRev.containerId });
+      await ProductRevision.delete({ productId: productRevision.productId });
+      await Product.delete({ id: productRevision.productId });
+    });
+    it('should not delete the product or revise any container when a later propagation fails', async () => {
+      const ownerId = (await User.findOne({ where: { deleted: false } })).id;
+      const productRevision = await ProductService.createProduct({
+        alcoholPercentage: 0,
+        category: 1,
+        vat: 1,
+        name: 'Rollback delete product',
+        ownerId,
+        featured: false,
+        preferred: false,
+        priceList: false,
+        priceInclVat: { amount: 50, currency: 'EUR', precision: 2 },
+      });
+      const containerA = await ContainerService.createContainer({
+        name: 'Rollback container A', ownerId, products: [productRevision.productId], public: true,
+      });
+      const containerB = await ContainerService.createContainer({
+        name: 'Rollback container B', ownerId, products: [productRevision.productId], public: true,
+      });
+
+      // The first container is revised, the second fails.
+      const stub = sinon.stub(ContainerService, 'updateContainer');
+      stub.callThrough();
+      stub.onSecondCall().rejects(new Error('propagation failed'));
+      try {
+        await expect(ProductService.deleteProduct(productRevision.productId))
+          .to.eventually.be.rejectedWith('propagation failed');
+      } finally {
+        stub.restore();
+      }
+      expect(stub.callCount).to.equal(2);
+
+      const dbProduct = await Product.findOne({ where: { id: productRevision.productId }, withDeleted: true });
+      expect(dbProduct.deletedAt).to.be.null;
+      for (const container of [containerA, containerB]) {
+        const base = await Container.findOne({ where: { id: container.containerId } });
+        expect(base.currentRevision).to.equal(container.revision);
+      }
+
+      // Cleanup
+      await ContainerRevision.delete({ containerId: In([containerA.containerId, containerB.containerId]) });
+      await Container.delete({ id: In([containerA.containerId, containerB.containerId]) });
+      await ProductRevision.delete({ productId: productRevision.productId });
+      await Product.delete({ id: productRevision.productId });
+    });
+  });
+
   describe('deleteProduct function', () => {
     it('should soft delete product and propagate to containers', async () => {
       const stub = sinon.stub(ContainerService, 'updateContainer').callsFake(async (params): Promise<ContainerRevision> => {
@@ -878,14 +974,16 @@ describe('ProductService', async (): Promise<void> => {
       for (let i = 0; i < stub.callCount; i += 1) {
         const call = stub.getCall(i);
         const container = containerRevisions[i];
-        expect(call.args).to.deep.equalInAnyOrder([{
+        // The second argument is the manager of the delete's transaction.
+        expect(call.args[1]).to.be.instanceOf(EntityManager);
+        expect(call.args[0]).to.deep.equalInAnyOrder({
           id: container.containerId,
           name: container.name,
           public: container.container.public,
           products: container.products
             .filter((p) => p.productId !== product.id)
             .map((p) => p.productId),
-        }]);
+        });
       }
       // Revert state
       await dbProduct.recover();

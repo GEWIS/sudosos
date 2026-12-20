@@ -205,6 +205,9 @@ export async function createValidTransactionRequest(byId: number, toId: number) 
 export async function createTransactionRequest(debtorId: number,
   creditorId: number, transactionCount: number) {
   const transactions: TransactionRequest[] = [];
+  // Create the seller's POS once, before the requests run in parallel: creating it runs
+  // in a database transaction, and SQLite cannot run two transactions at once.
+  await getPOSOwnedBy(creditorId);
   await Promise.all(Array(transactionCount).fill(0, 0).map(async () => {
     const t = await createValidTransactionRequest(
       debtorId, creditorId,
