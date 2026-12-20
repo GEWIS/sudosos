@@ -32,6 +32,8 @@ import JsonWebToken from '../authentication/json-web-token';
 import { RequestWithRawBody } from '../helpers/raw-body';
 import { setRequestActor } from '../helpers/request-context';
 import User, { UserType } from '../entity/user/user';
+import Role from '../entity/rbac/role';
+import { In } from 'typeorm';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 import {
   InternalServerErrorResponse,
@@ -64,6 +66,12 @@ export interface MiddlewareOptions {
    * Returning `null` rejects the request instead of issuing a refreshed token.
    */
   resolveRefreshPayload?: (token: JsonWebToken) => Promise<JsonWebToken | null>;
+  /**
+   * Returns the current names of the roles with the given ids, leaving out roles
+   * that no longer exist. Used to resolve the roles of tokens that carry
+   * {@link JsonWebToken.roleIds}. Defaults to a database lookup.
+   */
+  resolveRoleNames?: (roleIds: number[]) => Promise<string[]>;
 }
 
 /**
@@ -105,6 +113,11 @@ export default class TokenMiddleware {
           { id: userId, active: false, type: UserType.LOCAL_ADMIN },
         ],
       })),
+      resolveRoleNames: options.resolveRoleNames ?? (async (roleIds) => {
+        if (roleIds.length === 0) return [];
+        const roles = await Role.find({ where: { id: In(roleIds) }, select: { id: true, name: true } });
+        return roles.map((r) => r.name);
+      }),
     };
     applyConfiguredLogLevel(this.logger);
   }
@@ -144,6 +157,19 @@ export default class TokenMiddleware {
       return;
     }
     setRequestActor(req.token.user.id);
+
+    // Permission checks match roles by name. Resolve the names from the role ids
+    // in the token, so a deleted role stops counting at once and a role that
+    // reuses its name does not inherit the token.
+    if (Array.isArray(req.token.roleIds)) {
+      try {
+        req.token = { ...req.token, roles: await this.options.resolveRoleNames(req.token.roleIds) };
+      } catch (error) {
+        this.logger.error('token.resolve_roles.failed', { userId: req.token.user.id }, error);
+        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+        return;
+      }
+    }
 
     // Refresh the token if needed.
     // There is no need to check if now is after the expiry, as verification would've failed.

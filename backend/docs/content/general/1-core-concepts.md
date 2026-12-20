@@ -137,6 +137,8 @@ Role writes are guarded on the server (`RBACService` in `src/service/rbac-servic
 - A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to an active user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`).
 - Every role, permission and assignment write is recorded in the audit log with entity type `Role`.
 
+Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middleware replaces the role names with the current names of those ids on every request, so a deleted role stops counting at once and a new role never inherits a token through a reused name.
+
 ## Deletion and audit trail
 
 SudoSOS keeps financial history. Deletion is therefore conservative:
