@@ -401,6 +401,19 @@ describe('RBACService', () => {
       // Cleanup
       await Role.update(role.id, { name: existingRole.name });
     });
+    it('should clear ldapGroup when renaming an LDAP-managed role', async () => {
+      const managedRole = await Role.save(Object.assign(new Role(), {
+        name: 'LDAP managed rename role',
+        ldapGroup: 'LDAP managed rename role',
+      }));
+      try {
+        const updated = await RBACService.updateRole(managedRole.id, { name: 'Renamed local role' }, ctx.users[0]);
+        expect(updated.name).to.equal('Renamed local role');
+        expect(updated.ldapGroup).to.be.null;
+      } finally {
+        await Role.delete(managedRole.id);
+      }
+    });
     it('should throw when role does not exist', async () => {
       const roleId = ctx.roles.length + 1;
       await expect(RBACService.updateRole(roleId, { name: 'yee' }, ctx.users[0]))

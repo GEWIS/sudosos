@@ -163,6 +163,32 @@ describe('RbacController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
       expect(res.body).to.not.be.empty;
     });
+    it('should return the AD group of roles managed by the LDAP sync', async () => {
+      const managedRole = await Role.save(Object.assign(new Role(), {
+        name: 'LDAP managed role',
+        ldapGroup: 'LDAP managed role',
+      }));
+      try {
+        const res = await request(ctx.app)
+          .get('/rbac/roles')
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect(ctx.specification.validateModel(
+          'Array.<RoleResponse.model>',
+          res.body,
+          false,
+          true,
+        ).valid).to.be.true;
+
+        const roles = res.body as RoleResponse[];
+        expect(roles.find((r) => r.id === managedRole.id).ldapGroup).to.equal('LDAP managed role');
+        const unmanagedRoles = roles.filter((r) => r.id !== managedRole.id);
+        expect(unmanagedRoles).to.not.be.empty;
+        unmanagedRoles.forEach((r) => expect(r.ldapGroup).to.be.null);
+      } finally {
+        await Role.remove(managedRole);
+      }
+    });
   });
 
   describe('GET /rbac/roles/{id}', () => {
@@ -209,6 +235,37 @@ describe('RbacController', async (): Promise<void> => {
 
       expect(res.status).to.equal(200);
       expect(res.body).to.not.be.empty;
+    });
+    it('should return a null AD group for a role the LDAP sync does not manage', async () => {
+      const actualRole = ctx.roles[0];
+      const res = await request(ctx.app)
+        .get(`/rbac/roles/${actualRole.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect((res.body as RoleResponse).ldapGroup).to.be.null;
+    });
+    it('should return the AD group of a role managed by the LDAP sync', async () => {
+      const managedRole = await Role.save(Object.assign(new Role(), {
+        name: 'LDAP managed role',
+        ldapGroup: 'LDAP managed role',
+      }));
+      try {
+        const res = await request(ctx.app)
+          .get(`/rbac/roles/${managedRole.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(ctx.specification.validateModel(
+          'RoleWithPermissionsResponse',
+          res.body,
+          false,
+          true,
+        ).valid).to.be.true;
+        expect((res.body as RoleResponse).ldapGroup).to.equal('LDAP managed role');
+      } finally {
+        await Role.remove(managedRole);
+      }
     });
     it('should return an HTTP 404 if role does not exist', async () => {
       const id = ctx.roles.length + 1;
