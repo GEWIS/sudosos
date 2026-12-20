@@ -888,6 +888,7 @@ describe('UserService', async (): Promise<void> => {
       expect(result).to.not.be.undefined;
       expect(result.deleted).to.be.false;
       expect(result.active).to.be.false;
+      expect(getBalanceStub.called).to.be.false;
 
       const updatedUser = await User.findOne({ where: { id: user.id } });
       expect(updatedUser.active).to.be.false;

@@ -39,6 +39,9 @@ import { INTEGRATION_USER, inUserContext, ORGAN_USER, UserFactory } from '../../
 import ADService from '../../../../src/service/ad-service';
 import RBACService from '../../../../src/service/rbac-service';
 import Role from '../../../../src/entity/rbac/role';
+import BalanceService from '../../../../src/service/balance-service';
+import UserService from '../../../../src/service/user-service';
+import { OpenDepositsError } from '../../../../src/errors';
 
 export function stubGroupSearch(stub: sinon.SinonStub, baseDN: string, returns: any, stubs: sinon.SinonStub[]) {
   stub.withArgs(baseDN, {
@@ -355,7 +358,7 @@ describe('LdapSyncService', () => {
           },
         );
       });
-      it('should set INTEGRATION and ORGAN users to deleted and inactive', async () => {
+      it('should set INTEGRATION and ORGAN users with zero balance to deleted and inactive', async () => {
         await inUserContext(
           await (await UserFactory(await ORGAN_USER())).clone(1),
           async (organ: User) => {
@@ -383,10 +386,118 @@ describe('LdapSyncService', () => {
             const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
             expect(dbUser.deleted).to.be.true;
             expect(dbUser.active).to.be.false;
+            expect(dbUser.canGoIntoDebt).to.be.false;
             const membership = await AppDataSource.manager.findOne(OrganMembership, {
               where: { organId: organ.id, userId: member.id },
             });
             expect(membership).to.be.null;
+          },
+        );
+      });
+
+      it('should deactivate ORGAN user with positive balance without deleting', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
+            await addLDAPAuthenticator(UUID, organ);
+            await AppDataSource.manager.update(User, organ.id, { active: true, canGoIntoDebt: true });
+
+            const [member] = await (await UserFactory()).clone(1);
+            await AppDataSource.manager.save(OrganMembership, {
+              userId: member.id,
+              organId: organ.id,
+              index: 0,
+            });
+
+            const balanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
+              .resolves({ amount: { amount: 500, currency: 'EUR', precision: 2 } } as any);
+            stubs.push(balanceStub);
+
+            await ldapSyncService.down(organ);
+
+            expect(await LDAPAuthenticator.findOne({ where: { UUID } })).to.be.null;
+            expect(await AppDataSource.manager.findOne(OrganMembership, {
+              where: { organId: organ.id, userId: member.id },
+            })).to.be.null;
+
+            const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
+            expect(dbUser.deleted).to.be.false;
+            expect(dbUser.active).to.be.false;
+            expect(dbUser.canGoIntoDebt).to.be.false;
+          },
+        );
+      });
+
+      it('should deactivate ORGAN user with negative balance without deleting', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
+            await addLDAPAuthenticator(UUID, organ);
+            await AppDataSource.manager.update(User, organ.id, { active: true, canGoIntoDebt: true });
+
+            const balanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
+              .resolves({ amount: { amount: -250, currency: 'EUR', precision: 2 } } as any);
+            stubs.push(balanceStub);
+
+            await ldapSyncService.down(organ);
+
+            const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
+            expect(dbUser.deleted).to.be.false;
+            expect(dbUser.active).to.be.false;
+            expect(dbUser.canGoIntoDebt).to.be.false;
+          },
+        );
+      });
+
+      it('should soft-delete a deactivated ORGAN user on a subsequent down once balance is zero', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
+            await addLDAPAuthenticator(UUID, organ);
+            await AppDataSource.manager.update(User, organ.id, { active: true, canGoIntoDebt: true });
+
+            const balanceStub = sinon.stub(BalanceService.prototype, 'getBalance');
+            stubs.push(balanceStub);
+            balanceStub.resolves({ amount: { amount: 100, currency: 'EUR', precision: 2 } } as any);
+
+            await ldapSyncService.down(organ);
+            let dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
+            expect(dbUser.deleted).to.be.false;
+            expect(dbUser.active).to.be.false;
+
+            balanceStub.resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
+            await ldapSyncService.down(dbUser);
+            dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
+            expect(dbUser.deleted).to.be.true;
+            expect(dbUser.active).to.be.false;
+            expect(dbUser.canGoIntoDebt).to.be.false;
+          },
+        );
+      });
+
+      it('should deactivate ORGAN user with zero balance when an open deposit blocks deletion', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
+            await addLDAPAuthenticator(UUID, organ);
+
+            const balanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
+              .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
+            stubs.push(balanceStub);
+
+            const closeUserStub = sinon.stub(UserService, 'closeUser');
+            stubs.push(closeUserStub);
+            closeUserStub.withArgs(organ.id, true, sinon.match.any).rejects(new OpenDepositsError([42]));
+            closeUserStub.withArgs(organ.id, false, sinon.match.any).resolves(organ);
+
+            await ldapSyncService.down(organ);
+
+            expect(closeUserStub.calledWithExactly(organ.id, true, AppDataSource.manager)).to.be.true;
+            expect(closeUserStub.calledWithExactly(organ.id, false, AppDataSource.manager)).to.be.true;
           },
         );
       });
@@ -431,6 +542,9 @@ describe('LdapSyncService', () => {
             await ldapSyncService.down(organ, true);
             const auth = await LDAPAuthenticator.findOne({ where: { UUID } });
             expect(auth).to.not.be.null;
+
+            expect(organ.deleted).to.eq(originalDeleted);
+            expect(organ.active).to.eq(originalActive);
 
             const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
             expect(dbUser.deleted).to.eq(originalDeleted);
