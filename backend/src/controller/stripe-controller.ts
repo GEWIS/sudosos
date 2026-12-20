@@ -32,12 +32,13 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import StripeService from '../service/stripe-service';
 import { StripeRequest } from './request/stripe-request';
-import { StripeDepositLimitResponse, StripePaymentIntentResponse } from './response/stripe-response';
+import { StripePaymentIntentResponse } from './response/stripe-response';
 import { sendValidationError } from './response/validation-response';
 import {
   IdempotencyKeyErrorResponse,
   InternalServerErrorResponse,
   sendError,
+  StripeDepositLimitResponse,
   StripeErrorResponse,
 } from './response/error-response';
 
