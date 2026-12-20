@@ -130,21 +130,21 @@ export default class ProductController extends BaseController {
         },
         PATCH: {
           body: { modelName: 'UpdateProductRequest' },
-          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ProductController.getRelation(req), 'Product', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ProductController.mutateRelation(req), 'Product', ['*']),
           handler: this.updateProduct.bind(this),
         },
         DELETE: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await ProductController.getRelation(req), 'Product', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await ProductController.mutateRelation(req), 'Product', ['*']),
           handler: this.deleteProduct.bind(this),
         },
       },
       '/:id(\\d+)/image': {
         POST: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ProductController.getRelation(req), 'Product', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ProductController.mutateRelation(req), 'Product', ['*']),
           handler: this.updateProductImage.bind(this),
         },
         DELETE: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ProductController.getRelation(req), 'Product', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ProductController.mutateRelation(req), 'Product', ['*']),
           handler: this.deleteProductImage.bind(this),
         },
       },
@@ -507,27 +507,29 @@ export default class ProductController extends BaseController {
 
   /**
    * Function to determine which credentials are needed to post product
-   *    'all' if user is not connected to product
-   *    'organ' if user is connected to product via an organ that allows product self-service
-   *    'own' if user is connected to product
+   *    'all' if user is not connected to the owner
+   *    'organ' if the owner is an organ of the user that allows product self-service
+   *    'own' if the owner is the user itself
+   * The owner defaults to the requesting user, as in {@link createProduct}.
    * @param req - Request with CreateProductRequest as body
    * @return whether product is connected to user token
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
     const request = req.body as CreateProductRequest;
-    if (request.ownerId && userTokenInOrgan(req, request.ownerId)) {
-      const owner = await User.findOne({ where: { id: request.ownerId } });
+    const ownerId = request.ownerId ?? req.token.user.id;
+    if (ownerId === req.token.user.id) return 'own';
+    if (userTokenInOrgan(req, ownerId)) {
+      const owner = await User.findOne({ where: { id: ownerId } });
       if (owner?.productSelfService) return 'organ';
     }
-    if (request.ownerId && request.ownerId === req.token.user.id) return 'own';
     return 'all';
   }
 
   /**
    * Function to determine which credentials are needed to get product
-   *    'all' if user is not connected to product
-   *    'organ' if user is connected to product via an organ that allows product self-service
-   *    'own' if user is connected to product
+   *    'all' if user is not connected to product, or the product does not exist
+   *    'organ' if user is a member of the organ that owns the product
+   *    'own' if user owns the product
    * @param req - Request with product id as param
    * @return whether product is connected to user token
    */
@@ -536,8 +538,30 @@ export default class ProductController extends BaseController {
     const product = await Product.findOne({ where: { id: productId }, relations: {
       owner: true,
     } });
-    if (product && product.owner.id === req.token.user.id) return 'own';
-    if (product && userTokenInOrgan(req, product.owner.id) && product.owner.productSelfService) return 'organ';
+    if (!product) return 'all';
+    if (product.owner.id === req.token.user.id) return 'own';
+    if (userTokenInOrgan(req, product.owner.id)) return 'organ';
+    return 'all';
+  }
+
+  /**
+   * Function to determine which credentials are needed to update or delete product
+   *    'all' if user is not connected to product
+   *    'organ' if user is connected to product via an organ that allows product self-service,
+   *            or if the product does not exist (or is soft deleted), so the handler can return 404
+   *    'own' if user owns the product
+   * @param req - Request with product id as param
+   * @return whether product is connected to user token
+   */
+  static async mutateRelation(req: RequestWithToken): Promise<string> {
+    const productId = asNumber(req.params.id);
+    const product = await Product.findOne({ where: { id: productId }, relations: {
+      owner: true,
+    } });
+    // Nothing to protect: let anyone with organ-level rights through, so they get a 404 instead of a 403.
+    if (!product) return 'organ';
+    if (product.owner.id === req.token.user.id) return 'own';
+    if (userTokenInOrgan(req, product.owner.id) && product.owner.productSelfService) return 'organ';
     return 'all';
   }
 }
