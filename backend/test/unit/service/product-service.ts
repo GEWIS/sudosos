@@ -51,6 +51,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import sinon from 'sinon';
 import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, UserSeeder } from '../../seed';
+import { InvalidInputError } from '../../../src/errors';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -432,15 +433,15 @@ describe('ProductService', async (): Promise<void> => {
 
       expect(() => parseGetProductFilters({
         query: { productName: ['a', 'b'] },
-      } as unknown as RequestWithToken)).to.throw(TypeError);
+      } as unknown as RequestWithToken)).to.throw(InvalidInputError);
 
       expect(() => parseGetProductFilters({
         query: { productId: '1', productRevision: 'Infinity' },
-      } as unknown as RequestWithToken)).to.throw(TypeError);
+      } as unknown as RequestWithToken)).to.throw(InvalidInputError);
 
       expect(() => parseGetProductFilters({
         query: { productId: '1', productRevision: '1.5' },
-      } as unknown as RequestWithToken)).to.throw(TypeError);
+      } as unknown as RequestWithToken)).to.throw(InvalidInputError);
 
       const withoutOwner = parseGetProductFilters({
         query: { ownerId: 'not-a-number', productName: 'Pils' },

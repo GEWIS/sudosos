@@ -95,7 +95,7 @@ import ReportService, { BuyerReportService, SalesReportService } from '../servic
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
-import { isRbacAssignmentError, OpenDepositsError, PdfError, UnknownFinancialMutationCursorError } from '../errors';
+import { InvalidInputError, isRbacAssignmentError, OpenDepositsError, PdfError, UnknownFinancialMutationCursorError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import WrappedService from '../service/wrapped-service';
@@ -1924,7 +1924,7 @@ export default class UserController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
       if (req.query.cursor !== undefined) {
-        if (req.query.skip !== undefined) throw new Error('Cannot combine cursor and skip.');
+        if (req.query.skip !== undefined) throw new InvalidInputError('Cannot combine cursor and skip.');
         cursor = decodeFinancialMutationCursor(req.query.cursor);
       }
     } catch (e) {

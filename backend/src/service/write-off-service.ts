@@ -29,6 +29,7 @@ import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import TransferService from './transfer-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { ConfigurationError, ConflictError } from '../errors';
 import {
   BaseWriteOffResponse,
   WriteOffResponse,
@@ -123,7 +124,7 @@ export default class WriteOffService extends WithManager {
     const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as ISettings['highVatGroupId'];
     const vatGroup = await this.manager.findOne(VatGroup, { where: { id } });
     if (vatGroup) return vatGroup;
-    else throw new Error('High vat group not found');
+    else throw new ConfigurationError('High vat group not found');
   }
 
   /**
@@ -133,7 +134,7 @@ export default class WriteOffService extends WithManager {
   private async createWriteOff(user: User): Promise<WriteOff> {
     const balance = await new BalanceService(this.manager).getBalance(user.id);
     if (balance.amount.amount >= 0) {
-      throw new Error('User has balance, cannot create write off');
+      throw new ConflictError('User has balance, cannot create write off');
     }
 
     const amount = DineroTransformer.Instance.from(balance.amount.amount * -1);

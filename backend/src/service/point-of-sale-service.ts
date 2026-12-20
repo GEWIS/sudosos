@@ -48,6 +48,7 @@ import RBACService from './rbac-service';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import UserService from './user-service';
 import { runInTransaction } from '../database/with-manager';
+import { NotFoundError } from '../errors';
 
 /**
  * Define point of sale filtering parameters used to filter query results.
@@ -275,7 +276,7 @@ export default class PointOfSaleService {
   public static async deletePointOfSale(pointOfSaleId: number): Promise<void> {
     const pointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId } });
     if (pointOfSale == null) {
-      throw new Error('Point of sale not found');
+      throw new NotFoundError('Point of sale not found');
     }
     await PointOfSale.softRemove(pointOfSale);
   }

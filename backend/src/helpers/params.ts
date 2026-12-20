@@ -18,6 +18,8 @@
  *  @license
  */
 
+import { InvariantViolationError } from '../errors';
+
 /**
  * Converts SQL with :named parameters and a params object
  * to SQL with positional (?) placeholders and a matching array.
@@ -31,7 +33,7 @@ export function convertToPositional<T extends Record<string, unknown>>(
   // `:...name` is TypeORM's array spread: one placeholder per element.
   const newSql = sql.replace(/:(\.\.\.)?(\w+)/g, (_match, spread, name) => {
     if (!(name in params)) {
-      throw new Error(`Missing param: ${name}`);
+      throw new InvariantViolationError(`Missing param: ${name}`);
     }
     const value = params[name];
     if (!spread) {

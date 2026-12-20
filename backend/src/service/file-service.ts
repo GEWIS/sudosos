@@ -40,6 +40,7 @@ import { EntityManager } from 'typeorm';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 import { getConfiguredLogger } from '../helpers/logging';
 import Config from '../config';
+import { ConfigurationError, InvalidInputError } from '../errors';
 
 /**
  *  Possible storage methods that can be used
@@ -62,7 +63,7 @@ export default class FileService {
         this.fileStorage = new DiskStorage(workdir ?? SIMPLE_FILE_LOCATION);
         break;
       default:
-        throw new TypeError(`Unknown file storage method: ${configuredStorageMethod}`);
+        throw new ConfigurationError(`Unknown file storage method: ${configuredStorageMethod}`);
     }
   }
 
@@ -75,7 +76,7 @@ export default class FileService {
       location = await this.fileStorage.saveFile(file.downloadName, fileData);
     } catch (error) {
       await BaseFile.delete(file.id);
-      throw new Error(error);
+      throw error;
     }
 
     // eslint-disable-next-line no-param-reassign
@@ -86,7 +87,7 @@ export default class FileService {
     } catch (error) {
       await this.fileStorage.deleteFile(file);
       await BaseFile.delete(file.id);
-      throw new Error(error);
+      throw error;
     }
 
     return file;
@@ -216,7 +217,7 @@ export default class FileService {
     } else if (entity instanceof Banner) {
       ImageType = BannerImage;
     } else {
-      throw new Error('Given entity is not a Product or a Banner');
+      throw new InvalidInputError('Given entity is not a Product or a Banner');
     }
 
     const old = entity.image;

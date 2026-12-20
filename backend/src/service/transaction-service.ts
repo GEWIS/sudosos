@@ -76,7 +76,7 @@ import {
 } from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
-import { TerminalPaidTransactionError } from '../errors';
+import { InvalidInputError, TerminalPaidTransactionError } from '../errors';
 
 export interface TransactionFilterParameters {
   transactionId?: number | number[],
@@ -120,7 +120,7 @@ export function parseGetTransactionsFilters(req: RequestWithToken): TransactionF
   if ((req.query.pointOfSaleRevision && !req.query.pointOfSaleId)
     || (req.query.containerRevision && !req.query.containerId)
     || (req.query.productRevision && !req.query.productId)) {
-    throw new Error('Cannot filter on a revision, when there is no id given');
+    throw new InvalidInputError('Cannot filter on a revision, when there is no id given');
   }
 
   const filters: TransactionFilterParameters = {

@@ -46,6 +46,7 @@ import { getTerminalPaymentRelation } from './websocket/terminal-payment-relatio
 import RoleManager from '../rbac/role-manager';
 import Config from '../config';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+import { ConfigurationError } from '../errors';
 
 const SYSTEM_ROOM = 'system';
 
@@ -110,11 +111,11 @@ export default class WebSocketService {
   /**
    * Gets the singleton instance of WebSocketService.
    * @returns The WebSocketService instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static getInstance(): WebSocketService {
     if (!this.instance) {
-      throw new Error('WebSocketService has not been initialized. Create an instance first using: new WebSocketService({ tokenHandler, roleManager })');
+      throw new ConfigurationError('WebSocketService has not been initialized. Create an instance first using: new WebSocketService({ tokenHandler, roleManager })');
     }
     return this.instance;
   }
@@ -122,7 +123,7 @@ export default class WebSocketService {
   /**
    * Static getter for backward compatibility with tests.
    * @returns The Socket.IO server instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static get io(): Server {
     return this.getInstance().io;
@@ -131,7 +132,7 @@ export default class WebSocketService {
   /**
    * Static getter for backward compatibility with tests.
    * @returns The logger instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static get logger(): log4js.Logger {
     return this.getInstance().logger;
@@ -140,7 +141,7 @@ export default class WebSocketService {
   /**
    * Static getter for backward compatibility with tests.
    * @returns The HTTP server instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static get server(): ReturnType<typeof createServer> {
     return this.getInstance().server;
@@ -149,7 +150,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility with tests.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static initiateWebSocket(redisConnection?: Redis): void {
     this.getInstance().initiateWebSocket(redisConnection);
@@ -334,7 +335,7 @@ export default class WebSocketService {
 
     if (config.app.isProduction) {
       if (!redisConnection) {
-        throw new Error('Redis connection is required for WebSocket adapter in production');
+        throw new ConfigurationError('Redis connection is required for WebSocket adapter in production');
       }
       this.setupAdapter(redisConnection);
     }
@@ -766,7 +767,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static async emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): Promise<void> {
     await this.getInstance().emitQRConfirmed(qr, token);
@@ -775,7 +776,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static emitMaintenanceMode(enabled: boolean): void {
     this.getInstance().emitMaintenanceMode(enabled);
@@ -784,7 +785,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static async emitTransactionCreated(transaction: TransactionResponse): Promise<void> {
     await this.getInstance().emitTransactionCreated(transaction);
@@ -793,7 +794,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static async emitTerminalPaymentUpdated(terminalPayment: TerminalPaymentResponse): Promise<void> {
     await this.getInstance().emitTerminalPaymentUpdated(terminalPayment);
@@ -847,7 +848,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static async close(): Promise<void> {
     await this.getInstance().close();

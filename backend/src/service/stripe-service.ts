@@ -49,6 +49,7 @@ import Config from '../config';
 import { STRIPE_API_VERSION } from './stripe-api-version';
 import { AppDataSource } from '../database/database';
 import BalanceService from './balance-service';
+import { ConfigurationError, ConflictError, ExternalServiceError, InvariantViolationError } from '../errors';
 
 export { STRIPE_API_VERSION };
 
@@ -98,12 +99,12 @@ export class StripeFactory {
   /**
    * Create a configured Stripe SDK client using the private key from the
    * application config.
-   * @throws Error when the `STRIPE_PRIVATE_KEY` environment variable is not set.
+   * @throws {ConfigurationError} when the `STRIPE_PRIVATE_KEY` environment variable is not set.
    */
   public static create(): Stripe {
     const config = Config.get();
     if (!config.stripe.privateKey) {
-      throw new Error('STRIPE_PRIVATE_KEY environment variable is not set.');
+      throw new ConfigurationError('STRIPE_PRIVATE_KEY environment variable is not set.');
     }
 
     return new Stripe(config.stripe.privateKey, {
@@ -466,7 +467,7 @@ export default class StripeService extends WithManager {
         },
       });
       if (!paymentIntent.client_secret?.trim()) {
-        throw new Error('Stripe did not return a usable client secret.');
+        throw new ExternalServiceError('Stripe did not return a usable client secret.');
       }
     } else if (paymentMethod === 'terminal') {
       paymentIntent = await this.stripe.paymentIntents.create({
@@ -544,7 +545,7 @@ export default class StripeService extends WithManager {
         const lockedUser = await manager.createQueryBuilder(User, 'u').setLock('pessimistic_write')
           .where('u.id = :id', { id: user.id }).getOne();
         if (!lockedUser || lockedUser.deleted) {
-          throw new Error('Cannot start deposit for deleted user.');
+          throw new ConflictError('Cannot start deposit for deleted user.');
         }
       }
 
@@ -606,7 +607,7 @@ export default class StripeService extends WithManager {
     if ('replay' in step) {
       // Retrieve outside the DB transaction so Stripe I/O does not hold a pooled connection or row lock.
       const intent = await this.stripe.paymentIntents.retrieve(step.replay.stripePaymentIntent.stripeId);
-      if (!intent.client_secret?.trim()) throw new Error('Stripe did not return a usable client secret.');
+      if (!intent.client_secret?.trim()) throw new ExternalServiceError('Stripe did not return a usable client secret.');
       return { deposit: step.replay, clientSecret: intent.client_secret };
     }
 
@@ -638,8 +639,8 @@ export default class StripeService extends WithManager {
    * @param paymentIntent Stripe PaymentIntent that has been successfully paid
    */
   public async handleStripeDepositPaid(paymentIntent: StripePaymentIntent) {
-    if (!paymentIntent.deposit) throw new Error('Given paymentIntent does not have a deposit');
-    if (paymentIntent.deposit.transfer) throw new Error('Given paymentIntent\'s deposit already has a transfer attached');
+    if (!paymentIntent.deposit) throw new InvariantViolationError('Given paymentIntent does not have a deposit');
+    if (paymentIntent.deposit.transfer) throw new ConflictError('Given paymentIntent\'s deposit already has a transfer attached');
 
     const transfer = await new TransferService(this.manager).createTransfer({
       amount: paymentIntent.amount.toObject(),
@@ -650,7 +651,7 @@ export default class StripeService extends WithManager {
 
     // Another delivery may have settled the deposit since we read it. Roll back the losing transfer.
     const { affected } = await this.manager.update(StripeDeposit, { id: paymentIntent.deposit.id, transfer: IsNull() }, { transfer });
-    if (affected !== 1) throw new Error('Deposit already settled');
+    if (affected !== 1) throw new ConflictError('Deposit already settled');
     paymentIntent.deposit.transfer = transfer;
 
     // Closure cancels unpaid deposits and waits for paying ones, but a payment can still race it.

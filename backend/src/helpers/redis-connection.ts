@@ -27,6 +27,7 @@
 import Redis from 'ioredis';
 import { Logger } from 'log4js';
 import Config from '../config';
+import { ExternalServiceError } from '../errors';
 
 /**
  * Try to connect to Redis. If it is unreachable in non-production environments,
@@ -79,7 +80,7 @@ export async function initRedisConnection(logger: Logger): Promise<Redis | undef
     }
 
     if (config.app.isProduction) {
-      throw new Error(
+      throw new ExternalServiceError(
         `Redis is required in production but could not be reached: ${err instanceof Error ? err.message : String(err)}`,
       );
     }

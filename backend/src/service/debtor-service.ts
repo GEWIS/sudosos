@@ -117,6 +117,7 @@ import WithManager from '../database/with-manager';
 import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
+import { InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
 
 export interface CalculateFinesParams {
   userTypes?: UserType[];
@@ -229,7 +230,7 @@ export default class DebtorService extends WithManager {
    * have a negative balance (the first date determines the size of the fine).
    */
   public async calculateFinesOnDate({ userTypes, userIds, referenceDates }: CalculateFinesParams): Promise<UserToFineResponse[]> {
-    if (referenceDates.length === 0) throw new Error('No reference dates given.');
+    if (referenceDates.length === 0) throw new InvalidInputError('No reference dates given.');
 
     const balances = await Promise.all(referenceDates.map((date) => new BalanceService().getBalances({
       maxBalance: DineroTransformer.Instance.from(-500),
@@ -361,10 +362,10 @@ export default class DebtorService extends WithManager {
    * Throws an Error if the 'fines' relation is not loaded on the provided fine handout event.
    * @param fineHandoutEvent - The fine handout event to delete
    * @returns the fines that were deleted.
-   * @throws Error if the 'fines' relation is not loaded
+   * @throws {InvariantViolationError} if the 'fines' relation is not loaded
    */
   public async deleteFineHandout(fineHandoutEvent: FineHandoutEvent): Promise<Fine[]> {
-    if (!Array.isArray(fineHandoutEvent.fines)) throw new Error('fine relation not loaded');
+    if (!Array.isArray(fineHandoutEvent.fines)) throw new InvariantViolationError('fine relation not loaded');
 
     const deleted: Fine[] = [];
     for (const fine of fineHandoutEvent.fines) {
@@ -423,14 +424,14 @@ export default class DebtorService extends WithManager {
       where: { id: userId },
       relations: { currentFines: { fines: true, waivedTransfer: { from: true, to: true } } },
     });
-    if (user == null) throw new Error(`User with ID ${userId} does not exist`);
+    if (user == null) throw new NotFoundError(`User with ID ${userId} does not exist`);
     if (user.currentFines == null) return;
 
     const userFineGroup = user.currentFines;
     const amount = userFineGroup.fines.reduce((sum, f) => sum.add(f.amount), dinero({ amount: 0 }));
 
-    if (params.amount.amount <= 0) throw new Error('Amount to waive cannot be zero or negative.');
-    if (params.amount.amount > amount.getAmount()) throw new Error('Amount to waive cannot be greater than the total amount of fines.');
+    if (params.amount.amount <= 0) throw new InvalidInputError('Amount to waive cannot be zero or negative.');
+    if (params.amount.amount > amount.getAmount()) throw new InvalidInputError('Amount to waive cannot be greater than the total amount of fines.');
 
     // If the fine is already partially waived, delete the old transfer
     if (userFineGroup.waivedTransfer) {
@@ -472,7 +473,7 @@ export default class DebtorService extends WithManager {
     await Promise.all(fines.map(async (f) => {
       const user = await this.manager.findOne(User, { where: { id: f.id } });
       const balance = f.balances[0];
-      if (balance == null) throw new Error('Missing balance');
+      if (balance == null) throw new InvariantViolationError('Missing balance');
 
       return Notifier.getInstance().notify({
         type: NotificationTypes.UserWillGetFined,
@@ -529,7 +530,7 @@ export default class DebtorService extends WithManager {
     });
 
     transfers.forEach((transfer) => {
-      if (transfer.fine != null && transfer.waivedFines != null) throw new Error('Transfer has both fine and waived fine');
+      if (transfer.fine != null && transfer.waivedFines != null) throw new InvariantViolationError('Transfer has both fine and waived fine');
       if (transfer.fine != null) {
         handedOut = handedOut.add(transfer.fine.amount);
         count.count++;

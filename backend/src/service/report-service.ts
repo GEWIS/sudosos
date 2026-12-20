@@ -63,6 +63,7 @@ import {
   SalesReport,
 } from '../entity/report/report';
 import WithManager from '../database/with-manager';
+import { InvariantViolationError } from '../errors';
 
 export interface ReportParameters {
   fromDate: Date,
@@ -339,7 +340,7 @@ export default abstract class ReportService extends WithManager {
     const data = await this.addSubTransactionRowFilter(query, forId, fromDate, tillDate)
       .getRawAndEntities();
 
-    if (data.raw.length > 1) throw new Error('Multiple results when getting totals');
+    if (data.raw.length > 1) throw new InvariantViolationError('Multiple results when getting totals');
 
     const totalExclVat = asDinero(data.raw[0].total_excl_vat || 0);
     const totalInclVat = asDinero(data.raw[0].total_incl_vat || 0);

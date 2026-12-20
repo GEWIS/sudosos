@@ -28,6 +28,7 @@ import { Repository } from 'typeorm';
 import ServerSetting, { ISettings } from '../entity/server-setting';
 import SettingsDefaults from './setting-defaults';
 import { AppDataSource } from '../database/database';
+import { ConfigurationError, InvariantViolationError, NotFoundError } from '../errors';
 
 /**
  * Store of global server settings, which are key-value pairs stored in the database.
@@ -65,7 +66,7 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   }
 
   private isInitialized() {
-    if (!this._initialized) throw new Error('ServerSettingsStore has not been initialized.');
+    if (!this._initialized) throw new ConfigurationError('ServerSettingsStore has not been initialized.');
   }
 
   /**
@@ -73,7 +74,7 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
    */
   public async initialize() {
     if (this._initialized) {
-      throw new Error('ServerSettingsStore already initialized!');
+      throw new InvariantViolationError('ServerSettingsStore already initialized!');
     }
 
     const settings = await this.repo.find();
@@ -98,7 +99,7 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
     Object.keys(SettingsDefaults).forEach((key) => {
       const setting = settings.find((s) => s.key === key);
       // Sanity check
-      if (!setting) throw new Error(`Setting "${key}" missing during initialization`);
+      if (!setting) throw new ConfigurationError(`Setting "${key}" missing during initialization`);
       map.set(setting.key, setting.value);
     });
 
@@ -116,7 +117,7 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   public getSetting(key: T): ISettings[T] {
     this.isInitialized();
     if (this.settings[key] === undefined) {
-      throw new Error(`Setting with key "${key}" does not exist.`);
+      throw new NotFoundError(`Setting with key "${key}" does not exist.`);
     }
     return this.settings[key];
   }
@@ -130,7 +131,7 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
     this.isInitialized();
     const value = await ServerSettingsStore.getSettingFromDatabase(key);
     if (value == null) {
-      throw new Error(`Setting with key "${key}" does not exist.`);
+      throw new NotFoundError(`Setting with key "${key}" does not exist.`);
     }
     this.settings[key] = value;
     return value;
@@ -156,7 +157,7 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
     this.isInitialized();
     const setting = await this.repo.findOne({ where: { key } });
     if (!setting) {
-      throw new Error(`Setting with key "${key}" does not exist.`);
+      throw new NotFoundError(`Setting with key "${key}" does not exist.`);
     }
     setting!.value = value;
     this.settings[key] = value;

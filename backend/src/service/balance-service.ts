@@ -38,6 +38,7 @@ import { UserType } from '../entity/user/user';
 import WithManager from '../database/with-manager';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
 import Config from '../config';
+import { InvalidInputError, InvariantViolationError } from '../errors';
 
 export enum BalanceOrderColumn {
   ID = 'id',
@@ -70,12 +71,12 @@ export interface GetBalanceParameters extends UpdateBalanceParameters {
  * Converts the input to an VatDeclarationPeriod
  * @param input - The input which should be converted.
  * @returns VatDeclarationPeriod - The parsed VatDeclarationPeriod.
- * @throws TypeError - If the input is not a valid VatDeclarationPeriod
+ * @throws {InvalidInputError} - If the input is not a valid VatDeclarationPeriod
  */
 export function asBalanceOrderColumn(input: any): BalanceOrderColumn | undefined {
   if (!input) return undefined;
   if (!Object.values(BalanceOrderColumn).includes(input)) {
-    throw new TypeError(`Input '${input}' is not a valid BalanceOrderColumn.`);
+    throw new InvalidInputError(`Input '${input}' is not a valid BalanceOrderColumn.`);
   }
   return input;
 }
@@ -396,7 +397,7 @@ export default class BalanceService extends WithManager {
     // transaction sees its own uncommitted transfers and transactions.
     const balances = await manager.query(recordsQuery, parameters);
     if (balances.length > 0 && balances[0].amount === undefined) {
-      throw new Error('No balance returned');
+      throw new InvariantViolationError('No balance returned');
     }
     const count = take || skip ?
       (await manager.query(query, parameters)).length

@@ -56,7 +56,7 @@ import {
   PaymentRequestErrorResponse,
   sendError,
 } from './response/error-response';
-import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../errors';
+import { IllegalPaymentRequestTransitionError, InvalidInputError, InvalidPaymentRequestBeneficiaryError } from '../errors';
 
 export default class PaymentRequestController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestController');
@@ -269,7 +269,7 @@ export default class PaymentRequestController extends BaseController {
     let expiresAt: Date;
     try {
       expiresAt = new Date(body.expiresAt);
-      if (Number.isNaN(expiresAt.getTime())) throw new Error('Invalid expiresAt');
+      if (Number.isNaN(expiresAt.getTime())) throw new InvalidInputError('Invalid expiresAt');
     } catch {
       sendError<PaymentRequestErrorResponse>(
         res, 400, 'INVALID_EXPIRES_AT', 'Invalid expiresAt; must be a valid ISO-8601 timestamp.',

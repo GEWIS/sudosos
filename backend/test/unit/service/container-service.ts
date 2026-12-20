@@ -50,6 +50,7 @@ import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import sinon from 'sinon';
 
 import { ContainerSeeder, PointOfSaleSeeder, UserSeeder } from '../../seed';
+import { InvalidInputError } from '../../../src/errors';
 
 /**
  * Test if all the container responses are part of the container set array.
@@ -316,11 +317,11 @@ describe('ContainerService', async (): Promise<void> => {
 
       expect(() => parseGetContainerFilters({
         query: { ownerId: 'invalid' },
-      } as unknown as RequestWithToken)).to.throw(TypeError);
+      } as unknown as RequestWithToken)).to.throw(InvalidInputError);
 
       expect(() => parseGetContainerFilters({
         query: { containerName: ['a', 'b'] },
-      } as unknown as RequestWithToken)).to.throw(TypeError);
+      } as unknown as RequestWithToken)).to.throw(InvalidInputError);
     });
   });
 

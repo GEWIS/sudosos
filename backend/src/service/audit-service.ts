@@ -36,6 +36,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { asDate, asNumber } from '../helpers/validators';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 import QueryFilter from '../helpers/query-filter';
+import { InvalidInputError } from '../errors';
 
 /**
  * A financial mutation to record.
@@ -78,13 +79,13 @@ export interface AuditLogFilterParameters {
 export function parseAuditLogFilterParameters(req: RequestWithToken): AuditLogFilterParameters {
   const { action, entityType, entityId } = req.query;
   if (action !== undefined && !Object.values(AuditAction).includes(action as AuditAction)) {
-    throw new Error(`Invalid action '${action}'. Must be one of: ${Object.values(AuditAction).join(', ')}`);
+    throw new InvalidInputError(`Invalid action '${action}'. Must be one of: ${Object.values(AuditAction).join(', ')}`);
   }
   if (entityType !== undefined && !Object.values(AuditEntityType).includes(entityType as AuditEntityType)) {
-    throw new Error(`Invalid entityType '${entityType}'. Must be one of: ${Object.values(AuditEntityType).join(', ')}`);
+    throw new InvalidInputError(`Invalid entityType '${entityType}'. Must be one of: ${Object.values(AuditEntityType).join(', ')}`);
   }
   if (entityId !== undefined && (typeof entityId !== 'string' || entityId.length === 0 || entityId.length > 64)) {
-    throw new Error('Invalid entityId. Must be a single non-empty value of at most 64 characters.');
+    throw new InvalidInputError('Invalid entityId. Must be a single non-empty value of at most 64 characters.');
   }
   return {
     actorId: asNumber(req.query.actorId),

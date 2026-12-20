@@ -49,6 +49,7 @@ import User from '../entity/user/user';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
+import { InvariantViolationError } from '../errors';
 
 /**
  * The fields of a container revision recorded in the audit log when a container is updated.
@@ -368,7 +369,7 @@ export default class ContainerController extends BaseController {
           relations: { container: true, products: true },
         });
         const updated = await ContainerService.updateContainer(request, manager);
-        if (!updated) throw new Error('Could not update container.');
+        if (!updated) throw new InvariantViolationError('Could not update container.');
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.CONTAINER_UPDATE,
           entityType: AuditEntityType.CONTAINER,

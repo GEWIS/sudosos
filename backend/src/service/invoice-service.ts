@@ -67,6 +67,7 @@ import WithManager from '../database/with-manager';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
 import InvoicePdf from '../entity/file/invoice-pdf';
+import { ConflictError, InvalidInputError, InvalidStateTransitionError, InvariantViolationError, NotFoundError } from '../errors';
 
 export interface InvoiceFilterParameters {
   /**
@@ -220,7 +221,7 @@ export default class InvoiceService extends WithManager {
     const [baseTransactions] = await new TransactionService(this.manager).getTransactions({ transactionId });
 
     baseTransactions.forEach((t) => {
-      if (t.from.id !== forId) throw new Error(`Transaction from ${t.from.id} not from user ${forId}`);
+      if (t.from.id !== forId) throw new InvalidInputError(`Transaction from ${t.from.id} not from user ${forId}`);
     });
 
     const transferRequest: TransferRequest = {
@@ -255,7 +256,7 @@ export default class InvoiceService extends WithManager {
     if (!invoice) return undefined;
 
     if (InvoiceService.isState(invoice, InvoiceState.DELETED)) {
-      throw new Error(`Invoice ${invoiceId} is already deleted`);
+      throw new InvalidStateTransitionError(`Invoice ${invoiceId} is already deleted`);
     }
 
     // Extract amount from transfer
@@ -271,7 +272,7 @@ export default class InvoiceService extends WithManager {
 
     await new TransferService(this.manager).postTransfer(undoTransfer).then(async (response) => {
       const transfer = await this.manager.findOne(Transfer, { where: { id: response.id } });
-      if (!transfer) throw new Error('Transfer not found during deletion of invoice, aborting');
+      if (!transfer) throw new InvariantViolationError('Transfer not found during deletion of invoice, aborting');
       invoice.creditTransfer = transfer;
     });
 
@@ -421,7 +422,7 @@ export default class InvoiceService extends WithManager {
     transactions.forEach((t) => {
       t.subTransactions.forEach((tSub) => {
         tSub.subTransactionRows.forEach((tSubRow) => {
-          if (tSubRow.invoice) throw new Error('Transaction already invoiced');
+          if (tSubRow.invoice) throw new ConflictError('Transaction already invoiced');
         });
       });
     });
@@ -472,7 +473,7 @@ export default class InvoiceService extends WithManager {
       where: { id: In(transactionIDs) },
       relations: TransactionService.getRelations({ includeInvoice: true }),
     });
-    if (transactions.length !== transactionIDs.length) throw new Error('Transaction not found');
+    if (transactions.length !== transactionIDs.length) throw new NotFoundError('Transaction not found');
 
     await this.checkIfInvoiced(transactions);
 
