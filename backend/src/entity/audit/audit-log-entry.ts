@@ -29,8 +29,10 @@ import BaseEntity from '../base-entity';
 import User from '../user/user';
 
 /**
- * The kinds of object a financial mutation can be recorded against. Used to look
- * up everything that has happened to one invoice, payout or product.
+ * The kinds of object a financial or access-control mutation can be recorded
+ * against. Used to look up everything that has happened to one invoice, payout,
+ * product or role. Role assignments are recorded against the role, with the
+ * user in `changes`.
  */
 export enum AuditEntityType {
   INVOICE = 'Invoice',
@@ -40,16 +42,18 @@ export enum AuditEntityType {
   TRANSACTION = 'Transaction',
   TRANSFER = 'Transfer',
   PRODUCT = 'Product',
+  CONTAINER = 'Container',
   FINE = 'Fine',
   FINE_HANDOUT_EVENT = 'FineHandoutEvent',
   USER_FINE_GROUP = 'UserFineGroup',
   PAYMENT_REQUEST = 'PaymentRequest',
   INACTIVE_ADMINISTRATIVE_COST = 'InactiveAdministrativeCost',
   VOUCHER_GROUP = 'VoucherGroup',
+  ROLE = 'Role',
 }
 
 /**
- * The recorded financial mutations. The value doubles as the message of the
+ * The recorded financial and access-control mutations. The value doubles as the message of the
  * matching log line, so that a row in this table and a line in the logs can be
  * found by the same string.
  */
@@ -70,6 +74,9 @@ export enum AuditAction {
   PRODUCT_CREATE = 'product.create',
   PRODUCT_UPDATE = 'product.update',
   PRODUCT_DELETE = 'product.delete',
+  CONTAINER_CREATE = 'container.create',
+  CONTAINER_UPDATE = 'container.update',
+  CONTAINER_DELETE = 'container.delete',
   FINE_HANDOUT = 'fine.handout',
   FINE_DELETE = 'fine.delete',
   FINE_HANDOUT_DELETE = 'fine.delete_handout',
@@ -81,6 +88,13 @@ export enum AuditAction {
   INACTIVE_ADMINISTRATIVE_COST_DELETE = 'inactive_administrative_cost.delete',
   VOUCHER_GROUP_CREATE = 'voucher_group.create',
   VOUCHER_GROUP_UPDATE = 'voucher_group.update',
+  ROLE_CREATE = 'role.create',
+  ROLE_UPDATE = 'role.update',
+  ROLE_DELETE = 'role.delete',
+  ROLE_ADD_PERMISSIONS = 'role.add_permissions',
+  ROLE_DELETE_PERMISSION = 'role.delete_permission',
+  ROLE_ASSIGN = 'role.assign',
+  ROLE_UNASSIGN = 'role.unassign',
 }
 
 /**

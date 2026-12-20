@@ -461,14 +461,16 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
-   * Get a list of all organs this user is a member of.
+   * Get a list of all organs this user is a member of, plus the user itself.
+   * Deleted and non-organ entries are left out, as in RoleManager.getUserOrgans.
    * @param user
    */
   public async getMemberAuthenticators(user: User): Promise<User[]> {
     const users = (await this.manager.find(OrganMembership, { where: { user: { id: user.id } }, relations: {
       organ: true,
     } }))
-      .map((auth) => auth.organ);
+      .map((auth) => auth.organ)
+      .filter((organ) => organ.type === UserType.ORGAN && !organ.deleted);
 
     users.push(user);
     return users;

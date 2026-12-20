@@ -24,7 +24,7 @@
  * @module catalogue/point-of-sale
  */
 
-import { FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
+import { EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
 import {
   BasePointOfSaleInfoResponse,
   BasePointOfSaleResponse,
@@ -47,6 +47,7 @@ import Role from '../entity/rbac/role';
 import RBACService from './rbac-service';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import UserService from './user-service';
+import { runInTransaction } from '../database/with-manager';
 
 /**
  * Define point of sale filtering parameters used to filter query results.
@@ -186,73 +187,85 @@ export default class PointOfSaleService {
   }
 
   /**
-   * Updates a PointOfSale
+   * Updates a PointOfSale by creating a new revision with the current revisions of its containers.
+   *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
    * @param update - The update to apply
+   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async updatePointOfSale(update: UpdatePointOfSaleParams): Promise<PointOfSaleRevision> {
-    const base = await PointOfSale.findOne({ where: { id: update.id } });
-    const containers = await Container.findBy({
-      id: In(update.containers),
+  public static async updatePointOfSale(update: UpdatePointOfSaleParams, manager?: EntityManager): Promise<PointOfSaleRevision> {
+    return runInTransaction(manager, async (m) => {
+      const base = await m.findOne(PointOfSale, { where: { id: update.id } });
+      const containers = await m.findBy(Container, {
+        id: In(update.containers),
+      });
+
+      const containerIds: { revision: number, container: { id: number } }[] = (
+        containers.map((container) => (
+          ({ revision: container.currentRevision, container: { id: container.id } }))));
+      const containerRevisions: ContainerRevision[] = containerIds.length > 0
+        ? await m.find(ContainerRevision, { where: containerIds })
+        : [];
+      const pointOfSaleRevision: PointOfSaleRevision = Object.assign(new PointOfSaleRevision(), {
+        pointOfSale: base,
+        containers: containerRevisions,
+        name: update.name,
+        // Increment revision.
+        revision: base.currentRevision ? base.currentRevision + 1 : 1,
+        useAuthentication: update.useAuthentication,
+      });
+
+      // First save revision.
+      await m.save(pointOfSaleRevision);
+
+      // Set roles
+      if (Array.isArray(update.cashierRoleIds)) {
+        base.cashierRoles = await m.find(Role, { where: { id: In(update.cashierRoleIds) } });
+      }
+      // Increment current revision.
+      base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
+      await m.save(base);
+
+      const options = await this.getOptions({ pointOfSaleId: base.id, returnContainers: true, returnProducts: true });
+      return m.findOne(PointOfSaleRevision, { ...options });
     });
-
-    const containerIds: { revision: number, container: { id: number } }[] = (
-      containers.map((container) => (
-        ({ revision: container.currentRevision, container: { id: container.id } }))));
-    const containerRevisions: ContainerRevision[] = containerIds.length > 0 ? await ContainerRevision.find({ where: containerIds }) : [];
-    const pointOfSaleRevision: PointOfSaleRevision = Object.assign(new PointOfSaleRevision(), {
-      pointOfSale: base,
-      containers: containerRevisions,
-      name: update.name,
-      // Increment revision.
-      revision: base.currentRevision ? base.currentRevision + 1 : 1,
-      useAuthentication: update.useAuthentication,
-    });
-
-    // First save revision.
-    await PointOfSaleRevision.save(pointOfSaleRevision);
-
-    // Set roles
-    if (Array.isArray(update.cashierRoleIds)) {
-      base.cashierRoles = await Role.find({ where: { id: In(update.cashierRoleIds) } });
-    }
-    // Increment current revision.
-    // eslint-disable-next-line no-param-reassign
-    base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
-    await PointOfSale.save(base);
-
-    const options = await this.getOptions({ pointOfSaleId: base.id, returnContainers: true, returnProducts: true });
-    return PointOfSaleRevision.findOne({ ...options });
   }
 
   /**
-   * Creates a new PointOfSale
+   * Creates a new PointOfSale, together with the user it acts as.
    *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
    * @param posRequest - The POS to be created.
+   * @param manager - The manager of the caller's transaction, if any.
+   * @returns The first revision of the POS, or undefined if the owner does not exist.
    */
-  public static async createPointOfSale(posRequest: CreatePointOfSaleParams): Promise<PointOfSaleRevision | undefined> {
-    const owner = await User.findOne(UserService.getOptions({ id: posRequest.ownerId }));
+  public static async createPointOfSale(
+    posRequest: CreatePointOfSaleParams, manager?: EntityManager,
+  ): Promise<PointOfSaleRevision | undefined> {
+    return runInTransaction(manager, async (m) => {
+      const owner = await m.findOne(User, UserService.getOptions({ id: posRequest.ownerId }));
 
-    if (!owner) return undefined;
+      if (!owner) return undefined;
 
-    const posUser = await User.save({
-      firstName: 'Point of Sale',
-      type: UserType.POINT_OF_SALE,
-      active: true,
-      tosRequired: false,
+      const posUser = await m.save(User, {
+        firstName: 'Point of Sale',
+        type: UserType.POINT_OF_SALE,
+        active: true,
+        tosRequired: false,
+      });
+      const base = Object.assign(new PointOfSale(), {
+        owner,
+        user: posUser,
+      });
+
+      // Save the base and update.
+      await m.save(base);
+      const update: UpdatePointOfSaleParams = {
+        ...posRequest,
+        id: base.id,
+      };
+      return this.updatePointOfSale(update, m);
     });
-    const base = Object.assign(new PointOfSale(), {
-      owner,
-      user: posUser,
-    });
-
-    // Save the base and update.
-    await base.save();
-    const update: UpdatePointOfSaleParams = {
-      ...posRequest,
-      id: base.id,
-    };
-    return this.updatePointOfSale(update);
-
   }
 
   /**

@@ -212,6 +212,9 @@ export const AuditLogEntryResponseActionEnum = {
     ProductCreate: 'product.create',
     ProductUpdate: 'product.update',
     ProductDelete: 'product.delete',
+    ContainerCreate: 'container.create',
+    ContainerUpdate: 'container.update',
+    ContainerDelete: 'container.delete',
     FineHandout: 'fine.handout',
     FineDelete: 'fine.delete',
     FineDeleteHandout: 'fine.delete_handout',
@@ -222,7 +225,14 @@ export const AuditLogEntryResponseActionEnum = {
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
     VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update'
+    VoucherGroupUpdate: 'voucher_group.update',
+    RoleCreate: 'role.create',
+    RoleUpdate: 'role.update',
+    RoleDelete: 'role.delete',
+    RoleAddPermissions: 'role.add_permissions',
+    RoleDeletePermission: 'role.delete_permission',
+    RoleAssign: 'role.assign',
+    RoleUnassign: 'role.unassign'
 } as const;
 
 export type AuditLogEntryResponseActionEnum = typeof AuditLogEntryResponseActionEnum[keyof typeof AuditLogEntryResponseActionEnum];
@@ -234,12 +244,14 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     Transaction: 'Transaction',
     Transfer: 'Transfer',
     Product: 'Product',
+    Container: 'Container',
     Fine: 'Fine',
     FineHandoutEvent: 'FineHandoutEvent',
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup'
+    VoucherGroup: 'VoucherGroup',
+    Role: 'Role'
 } as const;
 
 export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEntityTypeEnum[keyof typeof AuditLogEntryResponseEntityTypeEnum];
@@ -872,13 +884,13 @@ export interface BaseContainerResponse {
      * @type {boolean}
      * @memberof BaseContainerResponse
      */
-    'public'?: boolean;
+    'public': boolean;
     /**
      * The container revision.
      * @type {number}
      * @memberof BaseContainerResponse
      */
-    'revision'?: number;
+    'revision': number;
 }
 /**
  * 
@@ -1806,13 +1818,13 @@ export interface ContainerResponse {
      * @type {boolean}
      * @memberof ContainerResponse
      */
-    'public'?: boolean;
+    'public': boolean;
     /**
      * The container revision.
      * @type {number}
      * @memberof ContainerResponse
      */
-    'revision'?: number;
+    'revision': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1966,13 +1978,13 @@ export interface ContainerWithProductsResponse {
      * @type {boolean}
      * @memberof ContainerWithProductsResponse
      */
-    'public'?: boolean;
+    'public': boolean;
     /**
      * The container revision.
      * @type {number}
      * @memberof ContainerWithProductsResponse
      */
-    'revision'?: number;
+    'revision': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1993,7 +2005,7 @@ export interface ContainerWithProductsResponse {
  */
 export interface CreateContainerRequest {
     /**
-     * Name of the container
+     * Name of the container, trimmed, at most 64 characters
      * @type {string}
      * @memberof CreateContainerRequest
      */
@@ -2221,7 +2233,7 @@ export interface CreatePointOfSaleRequest {
  */
 export interface CreateProductRequest {
     /**
-     * Name of the product
+     * Name of the product, trimmed, at most 64 characters
      * @type {string}
      * @memberof CreateProductRequest
      */
@@ -2245,7 +2257,7 @@ export interface CreateProductRequest {
      */
     'category': number;
     /**
-     * Alcohol percentage of the product in 2 decimals
+     * Alcohol percentage of the product in 2 decimals, between 0 and 100
      * @type {number}
      * @memberof CreateProductRequest
      */
@@ -2565,6 +2577,9 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     ProductCreate: 'product.create',
     ProductUpdate: 'product.update',
     ProductDelete: 'product.delete',
+    ContainerCreate: 'container.create',
+    ContainerUpdate: 'container.update',
+    ContainerDelete: 'container.delete',
     FineHandout: 'fine.handout',
     FineDelete: 'fine.delete',
     FineDeleteHandout: 'fine.delete_handout',
@@ -2575,7 +2590,14 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
     VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update'
+    VoucherGroupUpdate: 'voucher_group.update',
+    RoleCreate: 'role.create',
+    RoleUpdate: 'role.update',
+    RoleDelete: 'role.delete',
+    RoleAddPermissions: 'role.add_permissions',
+    RoleDeletePermission: 'role.delete_permission',
+    RoleAssign: 'role.assign',
+    RoleUnassign: 'role.unassign'
 } as const;
 
 export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
@@ -2587,12 +2609,14 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     Transaction: 'Transaction',
     Transfer: 'Transfer',
     Product: 'Product',
+    Container: 'Container',
     Fine: 'Fine',
     FineHandoutEvent: 'FineHandoutEvent',
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup'
+    VoucherGroup: 'VoucherGroup',
+    Role: 'Role'
 } as const;
 
 export type ExportedAuditLogEntryResponseEntityTypeEnum = typeof ExportedAuditLogEntryResponseEntityTypeEnum[keyof typeof ExportedAuditLogEntryResponseEntityTypeEnum];
@@ -5050,11 +5074,11 @@ export interface ProductResponse {
      */
     'priceExclVat': DineroObjectResponse;
     /**
-     * The URL to the picture representing this product.
+     * The file name of the picture representing this product, or null if it has none
      * @type {string}
      * @memberof ProductResponse
      */
-    'image'?: string;
+    'image'?: string | null;
     /**
      * The percentage of alcohol in this product.
      * @type {number}
@@ -5267,7 +5291,13 @@ export const RbacErrorResponseCodeEnum = {
     RoleNotFound: 'ROLE_NOT_FOUND',
     PermissionNotFound: 'PERMISSION_NOT_FOUND',
     SystemDefaultRole: 'SYSTEM_DEFAULT_ROLE',
-    DuplicatePermissions: 'DUPLICATE_PERMISSIONS'
+    DuplicatePermissions: 'DUPLICATE_PERMISSIONS',
+    InvalidRoleName: 'INVALID_ROLE_NAME',
+    DuplicateRoleName: 'DUPLICATE_ROLE_NAME',
+    ReservedRoleName: 'RESERVED_ROLE_NAME',
+    InvalidPermission: 'INVALID_PERMISSION',
+    RoleEscalation: 'ROLE_ESCALATION',
+    RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT'
 } as const;
 
 export type RbacErrorResponseCodeEnum = typeof RbacErrorResponseCodeEnum[keyof typeof RbacErrorResponseCodeEnum];
@@ -7142,7 +7172,7 @@ export interface TransferTerminalPaymentResponse {
  */
 export interface UpdateContainerRequest {
     /**
-     * Name of the container
+     * Name of the container, trimmed, at most 64 characters
      * @type {string}
      * @memberof UpdateContainerRequest
      */
@@ -7428,7 +7458,7 @@ export interface UpdatePointOfSaleRequest {
  */
 export interface UpdateProductRequest {
     /**
-     * Name of the product
+     * Name of the product, trimmed, at most 64 characters
      * @type {string}
      * @memberof UpdateProductRequest
      */
@@ -7452,25 +7482,25 @@ export interface UpdateProductRequest {
      */
     'category': number;
     /**
-     * Alcohol percentage of the product in 2 decimals
+     * Alcohol percentage of the product in 2 decimals, between 0 and 100
      * @type {number}
      * @memberof UpdateProductRequest
      */
     'alcoholPercentage': number;
     /**
-     * If product is featured
+     * If product is featured. Omit to keep the current value.
      * @type {boolean}
      * @memberof UpdateProductRequest
      */
     'featured'?: boolean;
     /**
-     * If product is required
+     * If product is preferred. Omit to keep the current value.
      * @type {boolean}
      * @memberof UpdateProductRequest
      */
     'preferred'?: boolean;
     /**
-     * If product should be shown on narrowcasting screens
+     * If product should be shown on narrowcasting screens. Omit to keep the current value.
      * @type {boolean}
      * @memberof UpdateProductRequest
      */
@@ -7698,7 +7728,7 @@ export interface UserDataExportResponse {
      */
     'sales': Array<ExportedMinimalTransactionResponse>;
     /**
-     * All transfers from or to the user, newest first. The description of a manual transfer is replaced by `Redacted`, as is the reason of a payment request someone else marked as paid
+     * All transfers from or to the user, newest first. Free text typed by someone else is replaced by `Redacted`: manual transfer descriptions, the reason of a payment request someone else marked as paid, invoice `attention` and `description`, seller payout `reference`, and the reference suffix of seller payout transfer descriptions
      * @type {Array<TransferResponse>}
      * @memberof UserDataExportResponse
      */
@@ -7771,6 +7801,7 @@ export const UserErrorResponseCodeEnum = {
     UnknownUserType: 'UNKNOWN_USER_TYPE',
     UserNotFound: 'USER_NOT_FOUND',
     RoleNotFound: 'ROLE_NOT_FOUND',
+    SystemDefaultRole: 'SYSTEM_DEFAULT_ROLE',
     NoSavedNfc: 'NO_SAVED_NFC',
     NfcNotFound: 'NFC_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',
@@ -7789,7 +7820,9 @@ export const UserErrorResponseCodeEnum = {
     UserAlreadyHasType: 'USER_ALREADY_HAS_TYPE',
     MissingEmail: 'MISSING_EMAIL',
     MissingMemberId: 'MISSING_MEMBER_ID',
-    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
+    RoleEscalation: 'ROLE_ESCALATION',
+    RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT'
 } as const;
 
 export type UserErrorResponseCodeEnum = typeof UserErrorResponseCodeEnum[keyof typeof UserErrorResponseCodeEnum];
@@ -9033,14 +9066,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup'}
+     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9121,6 +9154,9 @@ export const GetAllAuditLogEntriesActionEnum = {
     ProductCreate: 'product.create',
     ProductUpdate: 'product.update',
     ProductDelete: 'product.delete',
+    ContainerCreate: 'container.create',
+    ContainerUpdate: 'container.update',
+    ContainerDelete: 'container.delete',
     FineHandout: 'fine.handout',
     FineDelete: 'fine.delete',
     FineDeleteHandout: 'fine.delete_handout',
@@ -9131,7 +9167,14 @@ export const GetAllAuditLogEntriesActionEnum = {
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
     VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update'
+    VoucherGroupUpdate: 'voucher_group.update',
+    RoleCreate: 'role.create',
+    RoleUpdate: 'role.update',
+    RoleDelete: 'role.delete',
+    RoleAddPermissions: 'role.add_permissions',
+    RoleDeletePermission: 'role.delete_permission',
+    RoleAssign: 'role.assign',
+    RoleUnassign: 'role.unassign'
 } as const;
 export type GetAllAuditLogEntriesActionEnum = typeof GetAllAuditLogEntriesActionEnum[keyof typeof GetAllAuditLogEntriesActionEnum];
 /**
@@ -9145,12 +9188,14 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     Transaction: 'Transaction',
     Transfer: 'Transfer',
     Product: 'Product',
+    Container: 'Container',
     Fine: 'Fine',
     FineHandoutEvent: 'FineHandoutEvent',
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup'
+    VoucherGroup: 'VoucherGroup',
+    Role: 'Role'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
 
@@ -12637,7 +12682,7 @@ export const ContainersApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deleteContainer(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deleteContainer(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deleteContainer(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ContainersApi.deleteContainer']?.[index]?.url;
@@ -12743,7 +12788,7 @@ export const ContainersApiFactory = function (configuration?: Configuration, bas
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteContainer(requestParameters: ContainersApiDeleteContainerRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deleteContainer(requestParameters: ContainersApiDeleteContainerRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deleteContainer(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -19704,7 +19749,7 @@ export const ProductsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deleteProduct(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deleteProduct(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deleteProduct(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ProductsApi.deleteProduct']?.[index]?.url;
@@ -19818,7 +19863,7 @@ export const ProductsApiFactory = function (configuration?: Configuration, baseP
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteProduct(requestParameters: ProductsApiDeleteProductRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deleteProduct(requestParameters: ProductsApiDeleteProductRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deleteProduct(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -20186,7 +20231,7 @@ export const RbacApiAxiosParamCreator = function (configuration?: Configuration)
     return {
         /**
          * 
-         * @summary Add new permissions to an existing role
+         * @summary Add new permissions to an existing role. A permission is identified by its entity, action and relation; adding one that the role already has is refused, never merged. Only permissions the requester already has may be added.
          * @param {number} id The ID of the role which should get the new permissions
          * @param {Array<CreatePermissionParams>} createPermissionParams The permissions that need to be added
          * @param {*} [options] Override http request option.
@@ -20522,7 +20567,7 @@ export const RbacApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Add new permissions to an existing role
+         * @summary Add new permissions to an existing role. A permission is identified by its entity, action and relation; adding one that the role already has is refused, never merged. Only permissions the requester already has may be added.
          * @param {number} id The ID of the role which should get the new permissions
          * @param {Array<CreatePermissionParams>} createPermissionParams The permissions that need to be added
          * @param {*} [options] Override http request option.
@@ -20557,7 +20602,7 @@ export const RbacApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deletePermission(id: number, entity: string, action: string, relation: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deletePermission(id: number, entity: string, action: string, relation: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deletePermission(id, entity, action, relation, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['RbacApi.deletePermission']?.[index]?.url;
@@ -20570,7 +20615,7 @@ export const RbacApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deleteRole(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deleteRole(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deleteRole(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['RbacApi.deleteRole']?.[index]?.url;
@@ -20640,7 +20685,7 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
     return {
         /**
          * 
-         * @summary Add new permissions to an existing role
+         * @summary Add new permissions to an existing role. A permission is identified by its entity, action and relation; adding one that the role already has is refused, never merged. Only permissions the requester already has may be added.
          * @param {RbacApiAddPermissionsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -20665,7 +20710,7 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deletePermission(requestParameters: RbacApiDeletePermissionRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deletePermission(requestParameters: RbacApiDeletePermissionRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deletePermission(requestParameters.id, requestParameters.entity, requestParameters.action, requestParameters.relation, options).then((request) => request(axios, basePath));
         },
         /**
@@ -20675,7 +20720,7 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteRole(requestParameters: RbacApiDeleteRoleRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deleteRole(requestParameters: RbacApiDeleteRoleRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deleteRole(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -20862,7 +20907,7 @@ export interface RbacApiUpdateRoleRequest {
 export class RbacApi extends BaseAPI {
     /**
      * 
-     * @summary Add new permissions to an existing role
+     * @summary Add new permissions to an existing role. A permission is identified by its entity, action and relation; adding one that the role already has is refused, never merged. Only permissions the requester already has may be added.
      * @param {RbacApiAddPermissionsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -25642,7 +25687,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Adds a role to a user
+         * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
          * @param {number} id The id of the user
          * @param {AddRoleRequest} addRoleRequest 
          * @param {*} [options] Override http request option.
@@ -27661,7 +27706,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Adds a role to a user
+         * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
          * @param {number} id The id of the user
          * @param {AddRoleRequest} addRoleRequest 
          * @param {*} [options] Override http request option.
@@ -28296,7 +28341,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
-         * @summary Adds a role to a user
+         * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
          * @param {UsersApiAddUserRoleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -29890,7 +29935,7 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Adds a role to a user
+     * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
      * @param {UsersApiAddUserRoleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -30495,13 +30540,14 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
          * @param {number} [vatGroupId] ID of the VAT group
          * @param {string} [name] Name of the VAT group
          * @param {number} [percentage] VAT percentage
-         * @param {boolean} [deleted] Whether the VAT groups should be hidden if zero
-         * @param {number} [take] How many transactions the endpoint should return
-         * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {boolean} [deleted] Filter on whether the VAT group is soft-deleted
+         * @param {boolean} [hidden] Filter on whether the VAT group is hidden
+         * @param {number} [take] How many VAT groups the endpoint should return
+         * @param {number} [skip] How many VAT groups should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllVatGroups: async (vatGroupId?: number, name?: string, percentage?: number, deleted?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllVatGroups: async (vatGroupId?: number, name?: string, percentage?: number, deleted?: boolean, hidden?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/vatgroups`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -30532,6 +30578,10 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
 
             if (deleted !== undefined) {
                 localVarQueryParameter['deleted'] = deleted;
+            }
+
+            if (hidden !== undefined) {
+                localVarQueryParameter['hidden'] = hidden;
             }
 
             if (take !== undefined) {
@@ -30712,14 +30762,15 @@ export const VatGroupsApiFp = function(configuration?: Configuration) {
          * @param {number} [vatGroupId] ID of the VAT group
          * @param {string} [name] Name of the VAT group
          * @param {number} [percentage] VAT percentage
-         * @param {boolean} [deleted] Whether the VAT groups should be hidden if zero
-         * @param {number} [take] How many transactions the endpoint should return
-         * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {boolean} [deleted] Filter on whether the VAT group is soft-deleted
+         * @param {boolean} [hidden] Filter on whether the VAT group is hidden
+         * @param {number} [take] How many VAT groups the endpoint should return
+         * @param {number} [skip] How many VAT groups should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllVatGroups(vatGroupId?: number, name?: string, percentage?: number, deleted?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedVatGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllVatGroups(vatGroupId, name, percentage, deleted, take, skip, options);
+        async getAllVatGroups(vatGroupId?: number, name?: string, percentage?: number, deleted?: boolean, hidden?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedVatGroupResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllVatGroups(vatGroupId, name, percentage, deleted, hidden, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['VatGroupsApi.getAllVatGroups']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -30793,7 +30844,7 @@ export const VatGroupsApiFactory = function (configuration?: Configuration, base
          * @throws {RequiredError}
          */
         getAllVatGroups(requestParameters: VatGroupsApiGetAllVatGroupsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedVatGroupResponse> {
-            return localVarFp.getAllVatGroups(requestParameters.vatGroupId, requestParameters.name, requestParameters.percentage, requestParameters.deleted, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllVatGroups(requestParameters.vatGroupId, requestParameters.name, requestParameters.percentage, requestParameters.deleted, requestParameters.hidden, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -30870,21 +30921,28 @@ export interface VatGroupsApiGetAllVatGroupsRequest {
     readonly percentage?: number
 
     /**
-     * Whether the VAT groups should be hidden if zero
+     * Filter on whether the VAT group is soft-deleted
      * @type {boolean}
      * @memberof VatGroupsApiGetAllVatGroups
      */
     readonly deleted?: boolean
 
     /**
-     * How many transactions the endpoint should return
+     * Filter on whether the VAT group is hidden
+     * @type {boolean}
+     * @memberof VatGroupsApiGetAllVatGroups
+     */
+    readonly hidden?: boolean
+
+    /**
+     * How many VAT groups the endpoint should return
      * @type {number}
      * @memberof VatGroupsApiGetAllVatGroups
      */
     readonly take?: number
 
     /**
-     * How many transactions should be skipped (for pagination)
+     * How many VAT groups should be skipped (for pagination)
      * @type {number}
      * @memberof VatGroupsApiGetAllVatGroups
      */
@@ -30975,7 +31033,7 @@ export class VatGroupsApi extends BaseAPI {
      * @memberof VatGroupsApi
      */
     public getAllVatGroups(requestParameters: VatGroupsApiGetAllVatGroupsRequest = {}, options?: RawAxiosRequestConfig) {
-        return VatGroupsApiFp(this.configuration).getAllVatGroups(requestParameters.vatGroupId, requestParameters.name, requestParameters.percentage, requestParameters.deleted, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return VatGroupsApiFp(this.configuration).getAllVatGroups(requestParameters.vatGroupId, requestParameters.name, requestParameters.percentage, requestParameters.deleted, requestParameters.hidden, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

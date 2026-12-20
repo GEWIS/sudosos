@@ -173,7 +173,7 @@ export type BannerRequest = {
  */
 export type CreateContainerRequest = {
     /**
-     * Name of the container
+     * Name of the container, trimmed, at most 64 characters
      */
     name: string;
     /**
@@ -195,7 +195,7 @@ export type CreateContainerRequest = {
  */
 export type UpdateContainerRequest = {
     /**
-     * Name of the container
+     * Name of the container, trimmed, at most 64 characters
      */
     name: string;
     /**
@@ -549,7 +549,7 @@ export type ProductCategoryRequest = {
  */
 export type CreateProductRequest = {
     /**
-     * Name of the product
+     * Name of the product, trimmed, at most 64 characters
      */
     name: string;
     priceInclVat: DineroObjectRequest;
@@ -562,7 +562,7 @@ export type CreateProductRequest = {
      */
     category: number;
     /**
-     * Alcohol percentage of the product in 2 decimals
+     * Alcohol percentage of the product in 2 decimals, between 0 and 100
      */
     alcoholPercentage: number;
     /**
@@ -588,7 +588,7 @@ export type CreateProductRequest = {
  */
 export type UpdateProductRequest = {
     /**
-     * Name of the product
+     * Name of the product, trimmed, at most 64 characters
      */
     name: string;
     priceInclVat: DineroObjectRequest;
@@ -601,19 +601,19 @@ export type UpdateProductRequest = {
      */
     category: number;
     /**
-     * Alcohol percentage of the product in 2 decimals
+     * Alcohol percentage of the product in 2 decimals, between 0 and 100
      */
     alcoholPercentage: number;
     /**
-     * If product is featured
+     * If product is featured. Omit to keep the current value.
      */
     featured?: boolean;
     /**
-     * If product is required
+     * If product is preferred. Omit to keep the current value.
      */
     preferred?: boolean;
     /**
-     * If product should be shown on narrowcasting screens
+     * If product should be shown on narrowcasting screens. Omit to keep the current value.
      */
     priceList?: boolean;
 };
@@ -967,11 +967,11 @@ export type AuditLogEntryResponse = BaseResponse & {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup';
+    entityType: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role';
     /**
      * The id of the object that was mutated
      */
@@ -1235,11 +1235,11 @@ export type BaseContainerResponse = BaseResponse & {
     /**
      * Public status of the container.
      */
-    public?: boolean;
+    public: boolean;
     /**
      * The container revision.
      */
-    revision?: number;
+    revision: number;
 };
 
 /**
@@ -1737,7 +1737,7 @@ export type RbacErrorResponse = {
     /**
      * Reason the RBAC operation was rejected
      */
-    code: 'ROLE_NOT_FOUND' | 'PERMISSION_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'DUPLICATE_PERMISSIONS';
+    code: 'ROLE_NOT_FOUND' | 'PERMISSION_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'DUPLICATE_PERMISSIONS' | 'INVALID_ROLE_NAME' | 'DUPLICATE_ROLE_NAME' | 'RESERVED_ROLE_NAME' | 'INVALID_PERMISSION' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT';
     /**
      * Human-readable error message
      */
@@ -1759,7 +1759,7 @@ export type UserErrorResponse = {
     /**
      * Reason the user operation was rejected
      */
-    code: 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT';
     /**
      * Human-readable error message
      */
@@ -2343,9 +2343,9 @@ export type ProductResponse = BaseProductResponse & {
     category: ProductCategoryResponse;
     priceExclVat: DineroObjectResponse;
     /**
-     * The URL to the picture representing this product.
+     * The file name of the picture representing this product, or null if it has none
      */
-    image?: string;
+    image?: string | null;
     /**
      * The percentage of alcohol in this product.
      */
@@ -2812,11 +2812,11 @@ export type ExportedAuditLogEntryResponse = {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup';
+    entityType: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role';
     /**
      * The id of the object that was mutated
      */
@@ -2928,7 +2928,7 @@ export type UserDataExportResponse = {
      */
     sales: Array<ExportedMinimalTransactionResponse>;
     /**
-     * All transfers from or to the user, newest first. The description of a manual transfer is replaced by `Redacted`, as is the reason of a payment request someone else marked as paid
+     * All transfers from or to the user, newest first. Free text typed by someone else is replaced by `Redacted`: manual transfer descriptions, the reason of a payment request someone else marked as paid, invoice `attention` and `description`, seller payout `reference`, and the reference suffix of seller payout transfer descriptions
      */
     transfers: Array<TransferResponse>;
     /**
@@ -3512,11 +3512,11 @@ export type GetAllAuditLogEntriesData = {
         /**
          * Filter on the recorded mutation
          */
-        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update';
+        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
         /**
          * Filter on the kind of object that was mutated
          */
-        entityType?: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup';
+        entityType?: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role';
         /**
          * Filter on the id of the object that was mutated
          */
@@ -4642,7 +4642,7 @@ export type CreateContainerResponses = {
     /**
      * The created container entity
      */
-    200: ContainerWithProductsResponse;
+    201: ContainerWithProductsResponse;
 };
 
 export type CreateContainerResponse = CreateContainerResponses[keyof CreateContainerResponses];
@@ -4676,7 +4676,7 @@ export type DeleteContainerResponses = {
     /**
      * Success
      */
-    204: string;
+    204: void;
 };
 
 export type DeleteContainerResponse = DeleteContainerResponses[keyof DeleteContainerResponses];
@@ -7159,7 +7159,7 @@ export type CreateProductResponses = {
     /**
      * The created product entity
      */
-    200: ProductResponse;
+    201: ProductResponse;
 };
 
 export type CreateProductResponse = CreateProductResponses[keyof CreateProductResponses];
@@ -7193,7 +7193,7 @@ export type DeleteProductResponses = {
     /**
      * Success
      */
-    204: string;
+    204: void;
 };
 
 export type DeleteProductResponse = DeleteProductResponses[keyof DeleteProductResponses];
@@ -7385,9 +7385,9 @@ export type CreateRoleData = {
 
 export type CreateRoleErrors = {
     /**
-     * Validation error
+     * Validation error, or the name is invalid, taken or reserved
      */
-    400: ValidationResponse;
+    400: RbacErrorResponse;
     /**
      * Internal server error
      */
@@ -7419,13 +7419,17 @@ export type DeleteRoleData = {
 
 export type DeleteRoleErrors = {
     /**
-     * Validation error
+     * Cannot delete a system default role
      */
     400: RbacErrorResponse;
     /**
      * Role not found error
      */
     404: RbacErrorResponse;
+    /**
+     * Deleting the role would leave nobody able to manage roles
+     */
+    409: RbacErrorResponse;
     /**
      * Internal server error
      */
@@ -7438,7 +7442,7 @@ export type DeleteRoleResponses = {
     /**
      * Success
      */
-    204: string;
+    204: void;
 };
 
 export type DeleteRoleResponse = DeleteRoleResponses[keyof DeleteRoleResponses];
@@ -7494,7 +7498,7 @@ export type UpdateRoleData = {
 
 export type UpdateRoleErrors = {
     /**
-     * Validation error
+     * Validation error, a system default role, or the name is invalid, taken or reserved
      */
     400: RbacErrorResponse;
     /**
@@ -7511,7 +7515,7 @@ export type UpdateRoleError = UpdateRoleErrors[keyof UpdateRoleErrors];
 
 export type UpdateRoleResponses = {
     /**
-     * The created role
+     * The updated role
      */
     200: RoleResponse;
 };
@@ -7569,9 +7573,13 @@ export type AddPermissionsData = {
 
 export type AddPermissionsErrors = {
     /**
-     * Validation error
+     * Validation error, a system default role, or an invalid or duplicate permission
      */
     400: RbacErrorResponse;
+    /**
+     * One or more permissions exceed what the requester holds
+     */
+    403: RbacErrorResponse;
     /**
      * Role not found error
      */
@@ -7627,6 +7635,10 @@ export type DeletePermissionErrors = {
      */
     404: RbacErrorResponse;
     /**
+     * Deleting the permission would leave nobody able to manage roles
+     */
+    409: RbacErrorResponse;
+    /**
      * Internal server error
      */
     500: InternalServerErrorResponse;
@@ -7638,7 +7650,7 @@ export type DeletePermissionResponses = {
     /**
      * Success
      */
-    204: string;
+    204: void;
 };
 
 export type DeletePermissionResponse = DeletePermissionResponses[keyof DeletePermissionResponses];
@@ -10658,9 +10670,21 @@ export type AddUserRoleData = {
 
 export type AddUserRoleErrors = {
     /**
+     * Validation error, or the role is a system default role
+     */
+    400: UserErrorResponse;
+    /**
+     * The role grants permissions the requester does not have
+     */
+    403: UserErrorResponse;
+    /**
      * User or role not found
      */
     404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type AddUserRoleError = AddUserRoleErrors[keyof AddUserRoleErrors];
@@ -10833,6 +10857,14 @@ export type DeleteUserRoleErrors = {
      * User or role not found
      */
     404: UserErrorResponse;
+    /**
+     * Removing the role would leave nobody able to manage roles
+     */
+    409: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
 };
 
 export type DeleteUserRoleError = DeleteUserRoleErrors[keyof DeleteUserRoleErrors];
@@ -11314,15 +11346,19 @@ export type GetAllVatGroupsData = {
          */
         percentage?: number;
         /**
-         * Whether the VAT groups should be hidden if zero
+         * Filter on whether the VAT group is soft-deleted
          */
         deleted?: boolean;
         /**
-         * How many transactions the endpoint should return
+         * Filter on whether the VAT group is hidden
+         */
+        hidden?: boolean;
+        /**
+         * How many VAT groups the endpoint should return
          */
         take?: number;
         /**
-         * How many transactions should be skipped (for pagination)
+         * How many VAT groups should be skipped (for pagination)
          */
         skip?: number;
     };

@@ -48,8 +48,8 @@ import { NotificationChannels } from '../../entity/notifications/user-notificati
  * Omits `changes` and `actor` to avoid exposing other people's data.
  *
  * @typedef {object} ExportedAuditLogEntryResponse
- * @property {string} action.required - enum:invoice.create,invoice.update,invoice.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,voucher_group.create,voucher_group.update - The recorded mutation
- * @property {string} entityType.required - enum:Invoice,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,VoucherGroup - The kind of object that was mutated
+ * @property {string} action.required - enum:invoice.create,invoice.update,invoice.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,container.create,container.update,container.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,voucher_group.create,voucher_group.update,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign - The recorded mutation
+ * @property {string} entityType.required - enum:Invoice,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,Container,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,VoucherGroup,Role - The kind of object that was mutated
  * @property {string} entityId - The id of the object that was mutated
  * @property {string} createdAt.required - When the mutation was recorded (ISO 8601)
  */
@@ -131,7 +131,7 @@ export interface ExportedNotificationLogResponse {
  * @property {Array<TransactionResponse>} transactions.required - All purchases made by the user, newest first
  * @property {Array<ExportedMinimalTransactionResponse>} createdTransactions.required - Transactions the user charged for someone else, newest first (no buyer or products)
  * @property {Array<ExportedMinimalTransactionResponse>} sales.required - Sub-transactions credited to the user as container owner from someone else's purchase, newest first (no buyer or products)
- * @property {Array<TransferResponse>} transfers.required - All transfers from or to the user, newest first. The description of a manual transfer is replaced by `Redacted`, as is the reason of a payment request someone else marked as paid
+ * @property {Array<TransferResponse>} transfers.required - All transfers from or to the user, newest first. Free text typed by someone else is replaced by `Redacted`: manual transfer descriptions, the reason of a payment request someone else marked as paid, invoice `attention` and `description`, seller payout `reference`, and the reference suffix of seller payout transfer descriptions
  * @property {Array<PayoutRequestResponse>} payoutRequests.required - All payout requests made by the user
  * @property {Array<StripeDepositResponse>} deposits.required - All online deposits started by the user, including ones that never completed, newest first
  * @property {Array<BasePaymentRequestResponse>} paymentRequests.required - All payment requests for the user (including pending, expired, and cancelled), newest first. The description is replaced by `Redacted` when someone else created the request

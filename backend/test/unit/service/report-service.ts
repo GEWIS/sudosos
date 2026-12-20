@@ -25,6 +25,7 @@ import User from '../../../src/entity/user/user';
 import ReportService, { BuyerReportService, ReportParameters, SalesReportService } from '../../../src/service/report-service';
 import { expect } from 'chai';
 import TransactionService from '../../../src/service/transaction-service';
+import Container from '../../../src/entity/container/container';
 import { Report } from '../../../src/entity/report/report';
 import { TransactionSeeder, UserSeeder } from '../../seed';
 
@@ -355,6 +356,30 @@ describe('ReportService', () => {
         expect(response.transactionCount).to.equal(created.transactions.length);
       });
     });
+
+    it('reportToResponse should include public and revision for soft-deleted containers', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const transaction = (await createTransactions(debtor.id, creditor.id, 1)).transactions[0];
+        const loaded = await new TransactionService().getSingleTransaction(transaction.tId);
+        const { container } = loaded.subTransactions[0].container;
+        await Container.getRepository().softDelete(container.id);
+
+        try {
+          const report = await new SalesReportService().getReport({
+            fromDate: new Date(2000, 0, 0),
+            tillDate: new Date(2050, 0, 0),
+            forId: creditor.id,
+          });
+          const response = ReportService.reportToResponse(report);
+          const entry = response.data.containers.find((c) => c.container.id === container.id);
+          expect(entry).to.exist;
+          expect(entry.container.public).to.equal(container.public);
+          expect(entry.container.revision).to.equal(loaded.subTransactions[0].container.revision);
+        } finally {
+          await Container.getRepository().restore(container.id);
+        }
+      });
+    });
   });
 
   describe('BuyerReportService', () => {
@@ -540,13 +565,12 @@ describe('ReportService', () => {
     it('should correctly aggregate transactions from multiple sellers by the same buyer', async () => {
       await inUserContext((await UserFactory()).clone(4), async (debtor: User, ...creditors: User[]) => {
         const transactions: { tId: number, amount: number }[] = [];
-        const promises = creditors.map(async (creditor) => {
-          return createTransactions(debtor.id, creditor.id, 2).then((t) => {
-            transactions.push(...t.transactions);
-          });
-        });
-
-        await Promise.all(promises);
+        // One seller at a time: creating a seller's POS runs in a database transaction,
+        // and SQLite cannot run two transactions at once.
+        for (const creditor of creditors) {
+          const t = await createTransactions(debtor.id, creditor.id, 2);
+          transactions.push(...t.transactions);
+        }
 
         await checkTransactionsBuyerReport(transactions, {
           fromDate: new Date(2000, 0, 0),

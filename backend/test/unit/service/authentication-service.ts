@@ -649,6 +649,36 @@ describe('AuthenticationService', (): void => {
     });
   });
 
+  describe('getMemberAuthenticators function', () => {
+    it('should return active organs and the user itself, but not deleted organs or non-organs', async () => {
+      await inUserContext(await (await UserFactory()).clone(4), async (...users: User[]) => {
+        const [member, activeOrgan, deletedOrgan, nonOrgan] = users;
+        activeOrgan.type = UserType.ORGAN;
+        await activeOrgan.save();
+        deletedOrgan.type = UserType.ORGAN;
+        await deletedOrgan.save();
+        nonOrgan.type = UserType.MEMBER;
+        await nonOrgan.save();
+
+        const service = new AuthenticationService();
+        await service.setMemberAuthenticator([member], activeOrgan);
+        await service.setMemberAuthenticator([member], deletedOrgan);
+        await service.setMemberAuthenticator([member], nonOrgan);
+        deletedOrgan.deleted = true;
+        await deletedOrgan.save();
+
+        try {
+          const ids = (await service.getMemberAuthenticators(member)).map((u) => u.id);
+          expect(ids).to.have.members([member.id, activeOrgan.id]);
+        } finally {
+          await OrganMembership.delete({ organId: activeOrgan.id });
+          await OrganMembership.delete({ organId: deletedOrgan.id });
+          await OrganMembership.delete({ organId: nonOrgan.id });
+        }
+      });
+    });
+  });
+
   describe('setMemberAuthenticator function', () => {
     it('should assign indices to new organ members', async () => {
       await inUserContext(await (await UserFactory()).clone(4), async (...users: User[]) => {

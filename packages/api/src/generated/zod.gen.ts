@@ -431,7 +431,7 @@ export const zUpdateInvoiceUserRequest = z.object({
 });
 
 export const zAddRoleRequest = z.object({
-    roleId: z.number()
+    roleId: z.int()
 });
 
 export const zPatchUserTypeRequest = z.object({
@@ -535,8 +535,8 @@ export const zPaginatedBannerResponse = z.object({
  */
 export const zBaseContainerResponse = zBaseResponse.and(z.object({
     name: z.string(),
-    public: z.boolean().optional(),
-    revision: z.int().optional()
+    public: z.boolean(),
+    revision: z.int()
 }));
 
 export const zDineroObjectResponse = z.object({
@@ -859,7 +859,13 @@ export const zRbacErrorResponse = z.object({
         'ROLE_NOT_FOUND',
         'PERMISSION_NOT_FOUND',
         'SYSTEM_DEFAULT_ROLE',
-        'DUPLICATE_PERMISSIONS'
+        'DUPLICATE_PERMISSIONS',
+        'INVALID_ROLE_NAME',
+        'DUPLICATE_ROLE_NAME',
+        'RESERVED_ROLE_NAME',
+        'INVALID_PERMISSION',
+        'ROLE_ESCALATION',
+        'ROLE_MANAGEMENT_LOCKOUT'
     ]),
     message: z.string()
 });
@@ -880,6 +886,7 @@ export const zUserErrorResponse = z.object({
         'UNKNOWN_USER_TYPE',
         'USER_NOT_FOUND',
         'ROLE_NOT_FOUND',
+        'SYSTEM_DEFAULT_ROLE',
         'NO_SAVED_NFC',
         'NFC_NOT_FOUND',
         'INVALID_USER_TYPE',
@@ -898,7 +905,9 @@ export const zUserErrorResponse = z.object({
         'USER_ALREADY_HAS_TYPE',
         'MISSING_EMAIL',
         'MISSING_MEMBER_ID',
-        'PDF_SERVICE_FAILED'
+        'PDF_SERVICE_FAILED',
+        'ROLE_ESCALATION',
+        'ROLE_MANAGEMENT_LOCKOUT'
     ]),
     message: z.string()
 });
@@ -1199,6 +1208,9 @@ export const zExportedAuditLogEntryResponse = z.object({
         'product.create',
         'product.update',
         'product.delete',
+        'container.create',
+        'container.update',
+        'container.delete',
         'fine.handout',
         'fine.delete',
         'fine.delete_handout',
@@ -1209,7 +1221,14 @@ export const zExportedAuditLogEntryResponse = z.object({
         'inactive_administrative_cost.create',
         'inactive_administrative_cost.delete',
         'voucher_group.create',
-        'voucher_group.update'
+        'voucher_group.update',
+        'role.create',
+        'role.update',
+        'role.delete',
+        'role.add_permissions',
+        'role.delete_permission',
+        'role.assign',
+        'role.unassign'
     ]),
     entityType: z.enum([
         'Invoice',
@@ -1219,12 +1238,14 @@ export const zExportedAuditLogEntryResponse = z.object({
         'Transaction',
         'Transfer',
         'Product',
+        'Container',
         'Fine',
         'FineHandoutEvent',
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
-        'VoucherGroup'
+        'VoucherGroup',
+        'Role'
     ]),
     entityId: z.string().optional(),
     createdAt: z.string()
@@ -1290,6 +1311,9 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'product.create',
         'product.update',
         'product.delete',
+        'container.create',
+        'container.update',
+        'container.delete',
         'fine.handout',
         'fine.delete',
         'fine.delete_handout',
@@ -1300,7 +1324,14 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'inactive_administrative_cost.create',
         'inactive_administrative_cost.delete',
         'voucher_group.create',
-        'voucher_group.update'
+        'voucher_group.update',
+        'role.create',
+        'role.update',
+        'role.delete',
+        'role.add_permissions',
+        'role.delete_permission',
+        'role.assign',
+        'role.unassign'
     ]),
     entityType: z.enum([
         'Invoice',
@@ -1310,12 +1341,14 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'Transaction',
         'Transfer',
         'Product',
+        'Container',
         'Fine',
         'FineHandoutEvent',
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
-        'VoucherGroup'
+        'VoucherGroup',
+        'Role'
     ]),
     entityId: z.string().optional(),
     changes: z.record(z.string(), z.unknown()).optional()
@@ -1649,7 +1682,7 @@ export const zProductResponse = zBaseProductResponse.and(z.object({
     owner: zBaseUserResponse,
     category: zProductCategoryResponse,
     priceExclVat: zDineroObjectResponse,
-    image: z.string().optional(),
+    image: z.string().nullish(),
     alcoholPercentage: z.number(),
     featured: z.boolean(),
     preferred: z.boolean(),
@@ -2055,6 +2088,9 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'product.create',
         'product.update',
         'product.delete',
+        'container.create',
+        'container.update',
+        'container.delete',
         'fine.handout',
         'fine.delete',
         'fine.delete_handout',
@@ -2065,7 +2101,14 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'inactive_administrative_cost.create',
         'inactive_administrative_cost.delete',
         'voucher_group.create',
-        'voucher_group.update'
+        'voucher_group.update',
+        'role.create',
+        'role.update',
+        'role.delete',
+        'role.add_permissions',
+        'role.delete_permission',
+        'role.assign',
+        'role.unassign'
     ]).optional(),
     entityType: z.enum([
         'Invoice',
@@ -2075,12 +2118,14 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'Transaction',
         'Transfer',
         'Product',
+        'Container',
         'Fine',
         'FineHandoutEvent',
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
-        'VoucherGroup'
+        'VoucherGroup',
+        'Role'
     ]).optional(),
     entityId: z.string().optional(),
     fromDate: z.string().optional(),
@@ -2389,7 +2434,7 @@ export const zDeleteContainerPath = z.object({
 /**
  * Success
  */
-export const zDeleteContainerResponse = z.string();
+export const zDeleteContainerResponse = z.void();
 
 export const zGetSingleContainerPath = z.object({
     id: z.int()
@@ -2996,7 +3041,7 @@ export const zDeleteProductPath = z.object({
 /**
  * Success
  */
-export const zDeleteProductResponse = z.string();
+export const zDeleteProductResponse = z.void();
 
 export const zGetSingleProductPath = z.object({
     id: z.int()
@@ -3066,7 +3111,7 @@ export const zDeleteRolePath = z.object({
 /**
  * Success
  */
-export const zDeleteRoleResponse = z.string();
+export const zDeleteRoleResponse = z.void();
 
 export const zGetSingleRolePath = z.object({
     id: z.int()
@@ -3087,7 +3132,7 @@ export const zUpdateRolePath = z.object({
 });
 
 /**
- * The created role
+ * The updated role
  */
 export const zUpdateRoleResponse = zRoleResponse;
 
@@ -3124,7 +3169,7 @@ export const zDeletePermissionPath = z.object({
 /**
  * Success
  */
-export const zDeletePermissionResponse = z.string();
+export const zDeletePermissionResponse = z.void();
 
 export const zGetAllOpenBannersQuery = z.object({
     take: z.int().optional(),
@@ -4035,6 +4080,7 @@ export const zGetAllVatGroupsQuery = z.object({
     name: z.string().optional(),
     percentage: z.number().optional(),
     deleted: z.boolean().optional(),
+    hidden: z.boolean().optional(),
     take: z.int().optional(),
     skip: z.int().optional()
 });

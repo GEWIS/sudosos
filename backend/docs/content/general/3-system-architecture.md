@@ -63,7 +63,7 @@ anything it needs to record it must pass explicitly.
 
 Some financial mutations are recorded in `audit_log_entry`, so it stays answerable
 who changed what: invoices, seller payouts, payout requests, write-offs, products,
-transfers, fine handouts and deletions, fine waivers, payment requests (creation,
+containers, transfers, fine handouts and deletions, fine waivers, payment requests (creation,
 cancellation, marking fulfilled externally), inactive administrative costs, and
 voucher groups. `AuditService.log` writes the entry and emits the matching log
 line at the `AUDIT` level. Each entry holds the actor, the name that actor had at
@@ -96,9 +96,9 @@ Coverage is maintained by convention in each controller, not enforced by
 construction: a new mutating endpoint can skip calling `AuditService.log` and no
 test will catch it.
 
-Where the mutating service extends `WithManager`, the controller opens one
-`AppDataSource.manager.transaction` and hands its manager to both that service and
-`AuditService`, so the entry commits or rolls back with the mutation it describes.
+Where the mutating service extends `WithManager` or takes a manager argument, the
+controller opens one `AppDataSource.manager.transaction` and hands its manager to
+both that service and `AuditService`, so the entry commits or rolls back with the mutation it describes.
 A failed insert answers 500 and leaves nothing changed. That covers:
 
 - invoices: create, update, delete (`InvoiceService`)
@@ -109,6 +109,10 @@ A failed insert answers 500 and leaves nothing changed. That covers:
 - fines: deleting a fine or a fine handout, waiving fines (`DebtorService`)
 - payment requests: create, cancel, mark fulfilled (`PaymentRequestService`)
 - inactive administrative costs: create, delete (`InactiveAdministrativeCostService`)
+- products: create, update, delete (`ProductService`, including the new container and
+  point of sale revisions it propagates to)
+- containers: create, update, delete (`ContainerService`, including the new point of
+  sale revisions it propagates to)
 
 This only holds if every query the service makes goes through that manager, reads
 included. On MariaDB a read on another connection does not see the transaction's
@@ -128,7 +132,7 @@ and the request still succeeds, because a 500 for a change that did happen would
 invite a retry that repeats it. That covers:
 
 - payout requests: create, status update (`PayoutRequestService` is static)
-- products: create, update, delete (`ProductService` is static)
+- product images: upload, delete (`ProductController`, because file storage is outside the database transaction)
 - fine handouts: `DebtorService.handOutFines` commits its own transaction and
   emails the fined users before the entry can be written
 

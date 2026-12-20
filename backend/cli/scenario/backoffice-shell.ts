@@ -32,6 +32,7 @@ import PointOfSaleRevision from '../../src/entity/point-of-sale/point-of-sale-re
 import KeyAuthenticator from '../../src/entity/authenticator/key-authenticator';
 import PinAuthenticator from '../../src/entity/authenticator/pin-authenticator';
 import type PermissionRule from '../../src/rbac/permission-rule';
+import RoleManager from '../../src/rbac/role-manager';
 import UserService from '../../src/service/user-service';
 import AuthenticationService from '../../src/service/authentication-service';
 import RBACService from '../../src/service/rbac-service';
@@ -175,14 +176,28 @@ export function register(program: Command): void {
           relations: { permissions: true },
         });
         if (!role) {
-          role = await RBACService.createRole({ name: opts.roleName });
+          role = await RBACService.createRole({ name: opts.roleName }, user);
         }
 
         if (parsedPermissions.length > 0) {
           if (role.systemDefault) {
             throw new Error(`Cannot modify permissions of system default role "${role.name}".`);
           }
-          await RBACService.addPermissions(role.id, parsedPermissions);
+          const existingKeys = new Set(
+            (role.permissions ?? []).map((p) => `${p.entity.toLowerCase()}:${p.action.toLowerCase()}:${p.relation.toLowerCase()}`),
+          );
+          const missingPermissions = parsedPermissions.filter(
+            (p) => !existingKeys.has(`${p.entity.toLowerCase()}:${p.action.toLowerCase()}:${p.relation.toLowerCase()}`),
+          );
+          if (missingPermissions.length > 0) {
+            await RBACService.addPermissions(
+              role.id,
+              missingPermissions,
+              user,
+              new RoleManager(),
+              ['Super admin', 'AuthorizedBuyer', 'Buyer', 'User', 'Seller'],
+            );
+          }
         }
 
         const existingAssignment = await manager.findOne(AssignedRole, {

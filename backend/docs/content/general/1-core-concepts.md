@@ -81,6 +81,10 @@ Some catalogue configuration is immutable and versioned:
 
 Revisions are immutable (updates are rejected). When configuration changes, a new revision is created. Transactions and their rows keep referencing the revision numbers that were current at the time.
 
+A new revision propagates upwards. A new product revision gives every container that holds the product a new revision, and each of those gives every point of sale that holds the container a new revision. Deleting a product or container does the same, without the deleted item. `ProductService` and `ContainerService` run the change and all its propagation in one database transaction, so a failure leaves no half-updated catalogue.
+
+A point of sale can only get a container that is public (`Container.public`) or owned by the owner of the point of sale.
+
 ## Invoices
 
 An **invoice** is best understood as a **top-up with a paper trail**.
@@ -125,6 +129,13 @@ Authorisation checks are expressed as permission strings of the form:
 - **attributes**: which fields may be accessed
 
 Relation is computed per request (for example: “is this payout request requested by the current user?”). These checks live in controller policies.
+
+Role writes are guarded on the server (`RBACService` in `src/service/rbac-service.ts`):
+- Role names are trimmed, unique without regard to case, at most 255 characters, and may not use the name of a system default role.
+- A permission is identified by its entity, action and relation. Adding one that the role already has is refused; it is never merged or overwritten.
+- `POST /users/{id}/roles` and `POST /rbac/roles/{id}/permissions` only grant roles or permissions the requester already has (`ROLE_ESCALATION` otherwise).
+- A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to an active user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`).
+- Every role, permission and assignment write is recorded in the audit log with entity type `Role`.
 
 ## Deletion and audit trail
 

@@ -24,7 +24,7 @@
  * @module catalogue/containers
  */
 
-import { FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
+import { EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
 import {
   BaseContainerResponse,
   ContainerResponse,
@@ -34,6 +34,7 @@ import Container from '../entity/container/container';
 import ContainerRevision from '../entity/container/container-revision';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import ProductRevision from '../entity/product/product-revision';
+import Product from '../entity/product/product';
 import { PaginationParameters } from '../helpers/pagination';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { asBoolean, asNumber, asString } from '../helpers/validators';
@@ -46,6 +47,7 @@ import PointOfSaleService from './point-of-sale-service';
 import ProductService from './product-service';
 import AuthenticationService from './authentication-service';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
+import { runInTransaction } from '../database/with-manager';
 
 interface ContainerVisibility {
   own: boolean;
@@ -120,6 +122,8 @@ export default class ContainerService {
     return {
       id: revision.containerId,
       name: revision.name,
+      revision: revision.revision,
+      public: revision.container.public,
     };
   }
 
@@ -128,8 +132,8 @@ export default class ContainerService {
       id: revision.containerId,
       revision: revision.revision,
       name: revision.name,
-      createdAt: revision.createdAt.toISOString(),
-      updatedAt: revision.updatedAt.toISOString(),
+      createdAt: revision.container.createdAt.toISOString(),
+      updatedAt: revision.container.updatedAt.toISOString(),
       public: revision.container.public,
       owner: {
         id: revision.container.owner.id,
@@ -177,97 +181,120 @@ export default class ContainerService {
 
   /**
    * Creates a new container.
+   *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
    * @param container - The params that describe the container to be created.
+   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async createContainer(container: CreateContainerParams)
+  public static async createContainer(container: CreateContainerParams, manager?: EntityManager)
     : Promise<ContainerRevision> {
-    const base = Object.assign(new Container(), {
-      public: container.public,
-      owner: container.ownerId,
+    return runInTransaction(manager, async (m) => {
+      const base = Object.assign(new Container(), {
+        public: container.public,
+        owner: { id: container.ownerId },
+      });
+
+      // Save the base.
+      await m.save(base);
+
+      const update: UpdateContainerParams = {
+        ...container,
+        id: base.id,
+      };
+
+      return this.updateContainer(update, m);
     });
-
-    // Save the base.
-    await base.save();
-
-    const update: UpdateContainerParams = {
-      ...container,
-      id: base.id,
-    };
-
-    return this.updateContainer(update);
   }
 
   /**
-   * Updates a container by directly creating a revision.
+   * Updates a container by directly creating a revision, and propagates the new
+   * revision to the points of sale that hold the container.
+   *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
    * @param update - The container update
+   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async updateContainer(update: UpdateContainerParams): Promise<ContainerRevision> {
-    const base = await Container.findOne({ where: { id: update.id } });
+  public static async updateContainer(update: UpdateContainerParams, manager?: EntityManager): Promise<ContainerRevision> {
+    return runInTransaction(manager, async (m) => {
+      const base = await m.findOne(Container, { where: { id: update.id } });
 
-    if (base == null) throw new Error('Container not found.');
+      if (base == null) throw new Error('Container not found.');
 
-    // Get the latest products
-    const opt = await ProductService.getOptions({});
-    const where = { ...opt.where, product: { id: In(update.products) } };
-    const productRevisions = await ProductRevision.find({ ...opt, where });
+      // Get the latest revisions of the products that are not deleted.
+      const opt = await ProductService.getOptions({});
+      const productWhere = opt.where as FindOptionsWhere<ProductRevision>;
+      const where: FindOptionsWhere<ProductRevision> = {
+        ...productWhere,
+        product: {
+          ...(productWhere.product as FindOptionsWhere<Product>),
+          id: In(update.products),
+        },
+      };
+      const productRevisions = await m.find(ProductRevision, { ...opt, where });
 
-    // Set base container and apply new revision.
-    const containerRevision: ContainerRevision = Object.assign(new ContainerRevision(), {
-      container: base,
-      products: productRevisions,
-      name: update.name,
-      // Increment revision.
-      revision: base.currentRevision ? base.currentRevision + 1 : 1,
+      // Set base container and apply new revision.
+      const containerRevision: ContainerRevision = Object.assign(new ContainerRevision(), {
+        container: base,
+        products: productRevisions,
+        name: update.name,
+        // Increment revision.
+        revision: base.currentRevision ? base.currentRevision + 1 : 1,
+      });
+
+      // First save revision.
+      await m.save(containerRevision);
+
+      // Increment current revision.
+      base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
+      base.public = update.public;
+      await m.save(base);
+      await this.propagateContainerUpdate(base.id, m);
+
+      const options = await this.getOptions({ containerId: base.id, returnProducts: true });
+      return m.findOne(ContainerRevision, { ...options });
     });
-
-    // First save revision.
-    await ContainerRevision.save(containerRevision);
-
-    // Increment current revision.
-    // eslint-disable-next-line no-param-reassign
-    base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
-    // eslint-disable-next-line no-param-reassign
-    base.public = update.public;
-    await base.save();
-    await this.propagateContainerUpdate(base.id);
-
-    const options = await this.getOptions({ containerId: base.id, returnProducts: true });
-    return ContainerRevision.findOne({ ...options });
   }
 
   /**
-   * (Soft) delete a container
-   * @param containerId
+   * (Soft) delete a container, and remove it from the points of sale that hold it.
+   *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * @param containerId - The container to delete
+   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async deleteContainer(containerId: number): Promise<void> {
-    let options = await this.getOptions({ containerId: containerId, returnPointsOfSale: true });
-    const containerRevision = await ContainerRevision.findOne(options);
+  public static async deleteContainer(containerId: number, manager?: EntityManager): Promise<void> {
+    return runInTransaction(manager, async (m) => {
+      const options = await this.getOptions({ containerId: containerId, returnPointsOfSale: true });
+      const containerRevision = await m.findOne(ContainerRevision, options);
 
-    if (containerRevision == null) {
-      throw new Error('Container not found');
-    }
+      if (containerRevision == null) {
+        throw new Error('Container not found');
+      }
 
-    // Propagate deletion to points of sale: explicitly remove this (just deleted) container
-    const { pointsOfSale } = containerRevision;
-    pointsOfSale.forEach((p) => p.containers = p.containers.filter((c) => c.containerId !== containerId));
+      // Propagate deletion to points of sale: explicitly remove this (just deleted) container
+      const { pointsOfSale } = containerRevision;
+      pointsOfSale.forEach((p) => p.containers = p.containers.filter((c) => c.containerId !== containerId));
 
-    // Make sure to filter out deleted and non-current pos
-    const current = pointsOfSale
-      .filter((p) => p.pointOfSale.deletedAt == null && p.revision === p.pointOfSale.currentRevision)
-      .filter((p, index, self) => (
-        index === self.findIndex((p2) => p.pointOfSale.id === p2.pointOfSale.id)
-      ));
-    await this.executePropagation(current);
+      // Make sure to filter out deleted and non-current pos
+      const current = pointsOfSale
+        .filter((p) => p.pointOfSale.deletedAt == null && p.revision === p.pointOfSale.currentRevision)
+        .filter((p, index, self) => (
+          index === self.findIndex((p2) => p.pointOfSale.id === p2.pointOfSale.id)
+        ));
+      await this.executePropagation(current, m);
 
-    await Container.softRemove(containerRevision.container);
+      await m.softRemove(containerRevision.container);
+    });
   }
 
   /**
    * Given a set of points of sale, update those point of sale
    * (for example when one of their containers are updated/deleted)
+   * @param pointsOfSale - The points of sale to revise
+   * @param manager - The manager of the caller's transaction.
    * @private
    */
-  private static async executePropagation(pointsOfSale: PointOfSaleRevision[]) {
+  private static async executePropagation(pointsOfSale: PointOfSaleRevision[], manager: EntityManager) {
     // Deleted points of sale might still be given, so we filter these manually to prevent unnecessary updates
     const pos = pointsOfSale.filter((p) => p.pointOfSale && p.pointOfSale.deletedAt == null);
     for (const p of pos) {
@@ -277,7 +304,7 @@ export default class ContainerService {
         name: p.name,
         id: p.pointOfSale.id,
       };
-      await PointOfSaleService.updatePointOfSale(update);
+      await PointOfSaleService.updatePointOfSale(update, manager);
     }
   }
 
@@ -287,30 +314,34 @@ export default class ContainerService {
    * All POS that contain the previous version of this container
    * will be revised to include the new revision.
    *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
    * @param containerId - The container to propagate
+   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async propagateContainerUpdate(containerId: number) {
-    const container = await Container.findOne({ where: { id: containerId } });
-    if (!container) return;
+  public static async propagateContainerUpdate(containerId: number, manager?: EntityManager): Promise<void> {
+    return runInTransaction(manager, async (m) => {
+      const container = await m.findOne(Container, { where: { id: containerId } });
+      if (!container) return;
 
-    // Retrieve all oudated POS with this container where any of those container revisions are lower than
-    // the current container revision
-    const outdated = await PointOfSaleRevision.createQueryBuilder('posRevision')
-      .innerJoin('posRevision.pointOfSale', 'pos',
-        'pos.currentRevision = posRevision.revision and pos.deletedAt IS null')
-      .innerJoin('posRevision.containers', 'containerRevision',
-        'containerRevision.containerID = :containerId AND containerRevision.revision < :revision',
-        { containerId, revision: container.currentRevision })
-      .getMany();
-    if (outdated.length === 0) return;
+      // Retrieve all outdated POS with this container where any of those container revisions are lower than
+      // the current container revision
+      const outdated = await m.createQueryBuilder(PointOfSaleRevision, 'posRevision')
+        .innerJoin('posRevision.pointOfSale', 'pos',
+          'pos.currentRevision = posRevision.revision and pos.deletedAt IS null')
+        .innerJoin('posRevision.containers', 'containerRevision',
+          'containerRevision.containerId = :containerId AND containerRevision.revision < :revision',
+          { containerId, revision: container.currentRevision })
+        .getMany();
+      if (outdated.length === 0) return;
 
-    const pos = await PointOfSaleRevision.find({
-      where: outdated.map((p) => ({ pointOfSaleId: p.pointOfSaleId, revision: p.revision })),
-      relations: { pointOfSale: true, containers: true },
-      withDeleted: true,
+      const pos = await m.find(PointOfSaleRevision, {
+        where: outdated.map((p) => ({ pointOfSaleId: p.pointOfSaleId, revision: p.revision })),
+        relations: { pointOfSale: true, containers: true },
+        withDeleted: true,
+      });
+
+      await this.executePropagation(pos, m);
     });
-
-    return this.executePropagation(pos);
   }
 
   /**

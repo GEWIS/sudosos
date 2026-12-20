@@ -46,6 +46,29 @@ export const maxLength = (length: number) => (p: string) => {
   return toPass(p);
 };
 
+/**
+ * Maximum length of a product or container name, matching the `length: 64` columns on
+ * `ProductRevision.name` and `ContainerRevision.name`.
+ */
+export const CATALOG_NAME_MAX_LENGTH = 64;
+
+/**
+ * Specification for a product or container name. The name is checked as it will be
+ * stored: controllers trim it before saving, so a whitespace-only name is rejected
+ * and surrounding whitespace does not count towards the length limit.
+ */
+export function catalogNameSpec(): Specification<string, ValidationError> {
+  return [
+    (p: string) => {
+      if (typeof p !== 'string') return toFail(new ValidationError('must be a string.'));
+      const name = p.trim();
+      if (name === '') return toFail(ZERO_LENGTH_STRING());
+      if (name.length > CATALOG_NAME_MAX_LENGTH) return toFail(MAX_STRING_SIZE());
+      return toPass(p);
+    },
+  ] as Specification<string, ValidationError>;
+}
+
 function stringSpec(): Specification<string, ValidationError> {
   return [
     nonZeroString,

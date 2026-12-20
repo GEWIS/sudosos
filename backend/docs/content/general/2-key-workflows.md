@@ -214,7 +214,7 @@ flowchart TD
 
 **Redaction** (`redactOtherUsers` in `user-data-export-service.ts`)
 - Every user reference that is not the subject or an `ORGAN`, `POINT_OF_SALE` or `INTEGRATION` account becomes `Redacted` with id 0. Unknown ids and user types are redacted too.
-- Free text typed by someone else is replaced with `Redacted`: the description of a manual transfer (one not linked to any record), the description of a payment request the subject did not create, and the reason of an external payment request fulfilment the subject did not do.
+- Free text typed by someone else is replaced with `Redacted`: the description of a manual transfer (one not linked to any record), the description of a payment request the subject did not create, the reason of an external payment request fulfilment the subject did not do, invoice `attention` and `description`, seller payout `reference`, and the reference suffix (or full non-standard description) of a seller payout transfer.
 
 **Not included**
 - Terminal payments that never got a final transaction, and files the user uploaded (`BaseFile.createdBy`).
