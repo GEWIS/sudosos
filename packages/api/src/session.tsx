@@ -17,6 +17,7 @@ import {
 } from '@tanstack/react-query';
 import {
   onInvalidToken,
+  onSessionClaimsChanged,
   onTokenRotated,
   registerSessionBridge,
   shouldLogoutOnInvalidToken,
@@ -260,6 +261,29 @@ export function SessionProvider({
         }
       }),
     [tokenKey, logout, syncFromStorage],
+  );
+
+  const claimsRefreshRef = useRef<Promise<unknown> | null>(null);
+
+  useEffect(
+    () =>
+      onSessionClaimsChanged((key) => {
+        const { token, hydrated } = stateRef.current;
+        if (key !== tokenKey || claimsRefreshRef.current || !token || !hydrated) return;
+        claimsRefreshRef.current = hydrateSessionIfCurrent({
+          getGeneration: () => sessionGenerationRef.current,
+          isCancelled: () => !mountedRef.current || stateRef.current.token !== token,
+          token,
+          tokenKey,
+          refresh: (current) => unwrap(refreshSessionToken(current)),
+          apply: updateSessionClaims,
+        })
+          .catch(() => null)
+          .finally(() => {
+            claimsRefreshRef.current = null;
+          });
+      }),
+    [tokenKey, updateSessionClaims],
   );
 
   const needsHydration = state.token !== null && !state.hydrated;

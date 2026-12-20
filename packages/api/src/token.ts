@@ -135,12 +135,14 @@ export function hasSameSessionClaims(currentRaw: string, nextRaw: string): boole
   }
 }
 
-export function shouldApplyRotatedToken(currentRaw: string | null, rotatedRaw: string): boolean {
-  if (!currentRaw || !hasSameSessionClaims(currentRaw, rotatedRaw)) return false;
+function isNewerTokenForSameSession(currentRaw: string, rotatedRaw: string): boolean {
   try {
     const current = decodeSudososToken(currentRaw);
     const rotated = decodeSudososToken(rotatedRaw);
     return (
+      current.user?.id !== undefined &&
+      current.user.id === rotated.user?.id &&
+      current.posId === rotated.posId &&
       typeof rotated.exp === 'number' &&
       typeof current.exp === 'number' &&
       rotated.exp > current.exp
@@ -148,4 +150,23 @@ export function shouldApplyRotatedToken(currentRaw: string | null, rotatedRaw: s
   } catch {
     return false;
   }
+}
+
+export function shouldApplyRotatedToken(currentRaw: string | null, rotatedRaw: string): boolean {
+  return (
+    currentRaw !== null &&
+    isNewerTokenForSameSession(currentRaw, rotatedRaw) &&
+    hasSameSessionClaims(currentRaw, rotatedRaw)
+  );
+}
+
+export function rotationChangesSessionClaims(
+  currentRaw: string | null,
+  rotatedRaw: string,
+): boolean {
+  return (
+    currentRaw !== null &&
+    isNewerTokenForSameSession(currentRaw, rotatedRaw) &&
+    !hasSameSessionClaims(currentRaw, rotatedRaw)
+  );
 }
