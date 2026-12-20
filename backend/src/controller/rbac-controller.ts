@@ -190,6 +190,8 @@ export default class RbacController extends BaseController {
    * @operationId getRoleUsers
    * @tags rbac - Operations of the rbac controller
    * @param {integer} id.path.required - The ID of the role that the users are linked to
+   * @param {integer} take.query - How many users the endpoint should return
+   * @param {integer} skip.query - How many users should be skipped (for pagination)
    * @security JWT
    * @return {PaginatedUserResponse} 200 - A list of all users linked to this role
    * @return {RbacErrorResponse} 404 - Role not found error

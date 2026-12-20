@@ -291,19 +291,15 @@ export default class RBACService {
   }
 
   /**
-   * Gets all users which are assigned to a certain role
+   * Gets all users which are assigned to a certain role.
+   * Pages over the users themselves (not the role assignments), so deleted and
+   * point of sale users are filtered out before paging and are not counted.
+   * Users are ordered like UserService.getUsers (by id, descending).
    * @param roleId - id of the role to list users for.
    * @param pagination - pagination options (`take`, `skip`).
    */
   public static async getRoleUsers(roleId: number, { take, skip }: PaginationParameters = {}): Promise<[User[], number]> {
-    const assignedRoles = await AssignedRole.find({ where: { roleId }, take, skip });
-    const userIds = assignedRoles.map((role) => role.userId);
-
-    const count = await AssignedRole.count({ where: { roleId } });
-
-    if (userIds.length === 0) return [[], count];
-    const [users] = await UserService.getUsers({ id: userIds });
-    return [users, count];
+    return UserService.getUsers({ assignedRoleIds: [roleId] }, { take, skip });
   }
 
   private static sqliteTransactionQueue: Promise<void> = Promise.resolve();
