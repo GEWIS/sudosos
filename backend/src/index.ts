@@ -62,6 +62,7 @@ import PointOfSaleController from './controller/point-of-sale-controller';
 import ContainerController from './controller/container-controller';
 import SimpleFileController from './controller/simple-file-controller';
 import initializeDiskStorage from './files/initialize';
+import { MAX_UPLOAD_FILE_SIZE } from './files/storage';
 import StripeController from './controller/stripe-controller';
 import StripeWebhookController from './controller/stripe-webhook-controller';
 import PaymentRequestController from './controller/payment-request-controller';
@@ -244,7 +245,11 @@ export default async function createApp(): Promise<Application> {
   application.app.use(json({
     verify: extractRawBody,
   }));
-  application.app.use(fileUpload());
+  application.app.use(fileUpload({
+    limits: {
+      fileSize: MAX_UPLOAD_FILE_SIZE,
+    },
+  }));
 
   application.app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');

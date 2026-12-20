@@ -345,9 +345,50 @@ describe('ProductService', async (): Promise<void> => {
       featuredFalse.forEach((r) => expect(r.featured).to.be.false);
       expect(featuredTrue.length + featuredFalse.length).to.equal(allRevs.length);
     });
+    it('should filter products by alcoholic boolean parameter', async () => {
+      const created = await ProductService.createProduct({
+        alcoholPercentage: 0,
+        category: 1,
+        vat: 1,
+        name: 'Non-Alcoholic Test Drink',
+        featured: false,
+        preferred: false,
+        priceList: true,
+        ownerId: ctx.users[0].id,
+        priceInclVat: {
+          amount: 100,
+          currency: 'EUR',
+          precision: 2,
+        },
+      });
+
+      try {
+        const [allRevs] = await ProductService.getProducts({});
+        const [alcoholicTrue] = await ProductService.getProducts({ alcoholic: true });
+        const [alcoholicFalse] = await ProductService.getProducts({ alcoholic: false });
+
+        expect(alcoholicTrue).to.not.be.empty;
+        expect(alcoholicFalse).to.not.be.empty;
+        alcoholicTrue.forEach((r) => expect(Number(r.alcoholPercentage)).to.be.greaterThan(0));
+        alcoholicFalse.forEach((r) => expect(Number(r.alcoholPercentage)).to.equal(0));
+        expect(alcoholicFalse.some((r) => r.productId === created.productId)).to.be.true;
+        expect(alcoholicTrue.some((r) => r.productId === created.productId)).to.be.false;
+        expect(alcoholicTrue.length + alcoholicFalse.length).to.equal(allRevs.length);
+
+        const [contradictory] = await ProductService.getProducts({
+          alcoholPercentage: 0,
+          alcoholic: true,
+        });
+        expect(contradictory).to.be.empty;
+      } finally {
+        await ProductRevision.delete({ productId: created.productId });
+        await Product.delete({ id: created.productId });
+      }
+    });
     it('should parse product query filters correctly in parseGetProductFilters', () => {
       const emptyReq = { query: {} } as unknown as RequestWithToken;
       const emptyFilters = parseGetProductFilters(emptyReq);
+      expect(emptyFilters.alcoholic).to.be.undefined;
       expect(emptyFilters.featured).to.be.undefined;
       expect(emptyFilters.preferred).to.be.undefined;
       expect(emptyFilters.priceList).to.be.undefined;
@@ -364,6 +405,7 @@ describe('ProductService', async (): Promise<void> => {
           productName: 'Pils',
           priceInclVat: '150',
           alcoholPercentage: '5.2',
+          alcoholic: 'true',
           featured: 'true',
           preferred: 'false',
           priceList: '1',
@@ -379,6 +421,7 @@ describe('ProductService', async (): Promise<void> => {
       expect(parsed.productName).to.equal('Pils');
       expect(parsed.priceInclVat.getAmount()).to.equal(150);
       expect(parsed.alcoholPercentage).to.equal(5.2);
+      expect(parsed.alcoholic).to.be.true;
       expect(parsed.featured).to.be.true;
       expect(parsed.preferred).to.be.false;
       expect(parsed.priceList).to.be.true;

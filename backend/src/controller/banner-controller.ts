@@ -226,6 +226,10 @@ export default class BannerController extends BaseController {
       sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File name is missing from request.');
       return;
     }
+    if (file.truncated) {
+      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', 'Uploaded file exceeds maximum allowed size.');
+      return;
+    }
 
     const bannerId = parseInt(id, 10);
 

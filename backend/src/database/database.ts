@@ -145,6 +145,7 @@ import { MultipleResetTokens1797689082478 } from '../migrations/1797689082478-mu
 import { DropVoucherTables1797700000000 } from '../migrations/1797700000000-drop-voucher-tables';
 import { FineReferenceBalance1797900000000 } from '../migrations/1797900000000-fine-reference-balance';
 import { StripeDepositIdempotencyKey1798000000000 } from '../migrations/1798000000000-stripe-deposit-idempotency-key';
+import { DropProductCategoryClosure1798100000000 } from '../migrations/1798100000000-drop-product-category-closure';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -214,6 +215,7 @@ function getDataSourceOptions(): DataSourceOptions {
       DropVoucherTables1797700000000,
       FineReferenceBalance1797900000000,
       StripeDepositIdempotencyKey1798000000000,
+      DropProductCategoryClosure1798100000000,
     ],
     extra: {
       authPlugins: {
