@@ -34,6 +34,8 @@ import { CreatePermissionParams, UpdateRoleRequest } from './request/rbac-reques
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { InternalServerErrorResponse, RbacErrorResponse, sendError } from './response/error-response';
 import { asUserResponse } from '../service/user-service';
+import { PERMISSION_VOCABULARY } from '../rbac/permission-vocabulary';
+import PermissionVocabularyResponse from './response/rbac/permission-vocabulary-response';
 
 /**
  * Controller for the `rbac` module. Read/write surface for {@link rbac!Role | Role} records
@@ -75,6 +77,12 @@ export default class RbacController extends BaseController {
    */
   public getPolicy(): Policy {
     return {
+      '/vocabulary': {
+        GET: {
+          policy: async () => true,
+          handler: this.getPermissionVocabulary.bind(this),
+        },
+      },
       '/roles': {
         GET: {
           policy: async () => true,
@@ -152,6 +160,26 @@ export default class RbacController extends BaseController {
       this.logger.error('rbac.list_roles.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
+  }
+
+  /**
+   * GET /rbac/vocabulary
+   * @summary Get every resource and action pair that permissions are checked for
+   * @operationId getPermissionVocabulary
+   * @tags rbac - Operations of rbac controller
+   * @security JWT
+   * @return {Array<PermissionVocabularyResponse>} 200 - The permission vocabulary, sorted by entity and action
+   */
+  public async getPermissionVocabulary(req: RequestWithToken, res: Response): Promise<void> {
+    this.logger.trace('rbac.get_vocabulary');
+
+    const responses: PermissionVocabularyResponse[] = PERMISSION_VOCABULARY.map((e) => ({
+      entity: e.entity,
+      action: e.action,
+      relations: [...e.relations],
+      attributes: [...e.attributes],
+    }));
+    res.json(responses);
   }
 
   /**
