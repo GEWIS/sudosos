@@ -540,13 +540,12 @@ describe('ReportService', () => {
     it('should correctly aggregate transactions from multiple sellers by the same buyer', async () => {
       await inUserContext((await UserFactory()).clone(4), async (debtor: User, ...creditors: User[]) => {
         const transactions: { tId: number, amount: number }[] = [];
-        const promises = creditors.map(async (creditor) => {
-          return createTransactions(debtor.id, creditor.id, 2).then((t) => {
-            transactions.push(...t.transactions);
-          });
-        });
-
-        await Promise.all(promises);
+        // One seller at a time: creating a seller's POS runs in a database transaction,
+        // and SQLite cannot run two transactions at once.
+        for (const creditor of creditors) {
+          const t = await createTransactions(debtor.id, creditor.id, 2);
+          transactions.push(...t.transactions);
+        }
 
         await checkTransactionsBuyerReport(transactions, {
           fromDate: new Date(2000, 0, 0),

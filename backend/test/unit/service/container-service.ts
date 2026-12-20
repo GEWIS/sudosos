@@ -19,7 +19,7 @@
  */
 
 import {
-  DataSource, IsNull, Not,
+  DataSource, EntityManager, In, IsNull, Not,
 } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -32,6 +32,7 @@ import Swagger from '../../../src/start/swagger';
 import ContainerService, { parseGetContainerFilters } from '../../../src/service/container-service';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import Container from '../../../src/entity/container/container';
+import Product from '../../../src/entity/product/product';
 import { ContainerResponse } from '../../../src/controller/response/container-response';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
@@ -365,7 +366,7 @@ describe('ContainerService', async (): Promise<void> => {
       const revision = await ContainerService.updateContainer(update);
       entityAsUpdate(update, revision);
     });
-    it('should propagate to points of sale when a second update bumps the revision before the first propagates', async () => {
+    it('should propagate to points of sale that are more than one container revision behind', async () => {
       const posRevisions = await PointOfSaleRevision.find({
         relations: { containers: true },
         withDeleted: true,
@@ -379,31 +380,18 @@ describe('ContainerService', async (): Promise<void> => {
       const container = posRevision.containers.find(isCurrentContainer);
       const oldPosRevisionNumber = posRevision.revision;
 
-      const original = ContainerService.propagateContainerUpdate.bind(ContainerService);
-      let releaseA: () => void;
-      const gate = new Promise<void>((r) => { releaseA = r; });
-      let signalReached: () => void;
-      const reached = new Promise<void>((r) => { signalReached = r; });
-
-      // Pause the first propagation until the second update has fully completed.
+      // Skip the propagation of the first update, so the points of sale end up two container revisions behind.
       const stub = sinon.stub(ContainerService, 'propagateContainerUpdate');
       stub.callThrough();
-      stub.onFirstCall().callsFake(async (id: number) => {
-        signalReached();
-        await gate;
-        return original(id);
-      });
+      stub.onFirstCall().resolves();
 
       try {
-        const updateA = ContainerService.updateContainer({
+        await ContainerService.updateContainer({
           id: container.containerId, name: container.name, public: true, products: [2, 1],
         });
-        await reached;
         await ContainerService.updateContainer({
           id: container.containerId, name: container.name, public: true, products: [3, 2, 1],
         });
-        releaseA();
-        await updateA;
       } finally {
         stub.restore();
       }
@@ -417,13 +405,123 @@ describe('ContainerService', async (): Promise<void> => {
       const containerInPos = currentPos.containers.find((c) => c.containerId === container.containerId);
       expect(containerInPos.revision).to.eq(base.currentRevision);
       expect(containerInPos.products.map((p) => p.productId)).to.deep.equalInAnyOrder([1, 2, 3]);
-      // We update here by only 1 revision as we immediatly get both product updates
+      // Only the second update propagated, so the point of sale got one new revision
       expect(currentPos.revision).to.eq(oldPosRevisionNumber + 1);
       expect(currentPos.containers.map((c) => c.containerId))
         .to.deep.equalInAnyOrder(posRevision.containers
           .filter((c) => c.container.deletedAt == null)
           .map((c) => c.containerId));
 
+    });
+  });
+
+  describe('updateContainer filters', () => {
+    it('should not add deleted products to the container', async () => {
+      const deletedProduct = await Product.findOne({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
+      const activeProduct = await Product.findOne({ where: { deletedAt: IsNull() } });
+      expect(deletedProduct).to.not.be.null;
+      expect(activeProduct).to.not.be.null;
+
+      const container = ctx.containers[0];
+      const revision = await ContainerService.updateContainer({
+        id: container.id,
+        name: 'Container without deleted products',
+        products: [deletedProduct.id, activeProduct.id],
+        public: container.public,
+      });
+
+      // Read the revision itself, as the response already hides deleted products.
+      const stored = await ContainerRevision.findOne({
+        where: { containerId: container.id, revision: revision.revision },
+        relations: { products: true },
+      });
+      expect(stored.products.map((p) => p.productId)).to.deep.equal([activeProduct.id]);
+    });
+  });
+
+  describe('transactions', () => {
+    it('should roll back the container revision when the point of sale propagation fails', async () => {
+      const posRevision = (await PointOfSaleRevision.find({
+        relations: { pointOfSale: true, containers: { container: true } },
+        withDeleted: true,
+      })).find((p) => p.pointOfSale.deletedAt == null
+        && p.revision === p.pointOfSale.currentRevision
+        && p.containers.some((c) => c.container.deletedAt == null && c.revision === c.container.currentRevision));
+      const { container } = posRevision.containers
+        .find((c) => c.container.deletedAt == null && c.revision === c.container.currentRevision);
+      const revisionCount = await ContainerRevision.count({ where: { containerId: container.id } });
+
+      const stub = sinon.stub(PointOfSaleService, 'updatePointOfSale').rejects(new Error('propagation failed'));
+      try {
+        await expect(ContainerService.updateContainer({
+          id: container.id, name: 'Rolled back container', products: [], public: container.public,
+        })).to.eventually.be.rejectedWith('propagation failed');
+      } finally {
+        stub.restore();
+      }
+
+      const after = await Container.findOne({ where: { id: container.id } });
+      expect(after.currentRevision).to.equal(container.currentRevision);
+      expect(await ContainerRevision.count({ where: { containerId: container.id } })).to.equal(revisionCount);
+    });
+    it('should not delete the container or revise any point of sale when a later propagation fails', async () => {
+      const ownerId = ctx.users[0].id;
+      const container = await ContainerService.createContainer({
+        name: 'Rollback container', ownerId, products: [], public: true,
+      });
+      const posA = await PointOfSaleService.createPointOfSale({
+        containers: [container.containerId], name: 'Rollback POS A', useAuthentication: true, ownerId,
+      });
+      const posB = await PointOfSaleService.createPointOfSale({
+        containers: [container.containerId], name: 'Rollback POS B', useAuthentication: true, ownerId,
+      });
+
+      // The first point of sale is revised, the second fails.
+      const stub = sinon.stub(PointOfSaleService, 'updatePointOfSale');
+      stub.callThrough();
+      stub.onSecondCall().rejects(new Error('propagation failed'));
+      try {
+        await expect(ContainerService.deleteContainer(container.containerId))
+          .to.eventually.be.rejectedWith('propagation failed');
+      } finally {
+        stub.restore();
+      }
+      expect(stub.callCount).to.equal(2);
+
+      const dbContainer = await Container.findOne({ where: { id: container.containerId }, withDeleted: true });
+      expect(dbContainer.deletedAt).to.be.null;
+      for (const pos of [posA, posB]) {
+        const base = await PointOfSale.findOne({ where: { id: pos.pointOfSaleId } });
+        expect(base.currentRevision).to.equal(pos.revision);
+      }
+
+      // Cleanup
+      await PointOfSaleRevision.delete({ pointOfSaleId: In([posA.pointOfSaleId, posB.pointOfSaleId]) });
+      await PointOfSale.delete({ id: In([posA.pointOfSaleId, posB.pointOfSaleId]) });
+      await ContainerRevision.delete({ containerId: container.containerId });
+      await Container.delete({ id: container.containerId });
+    });
+  });
+
+  describe('revisionToResponse', () => {
+    it('should return the timestamps of the container, not of the revision', async () => {
+      const container = ctx.containers[0];
+      await ContainerService.updateContainer({
+        id: container.id, name: 'Timestamp container', products: [], public: container.public,
+      });
+      // Move the container timestamps back in time so both createdAt and updatedAt differ from the revision's.
+      await ctx.connection.query(
+        'UPDATE container SET createdAt = ?, updatedAt = ? WHERE id = ?',
+        ['2020-01-01 00:00:00', '2021-01-01 00:00:00', container.id],
+      );
+      const revision = await ContainerService.getSingleContainer({ containerId: container.id, returnProducts: true });
+      const base = await Container.findOne({ where: { id: container.id } });
+      expect(base.createdAt.getTime()).to.not.equal(revision.createdAt.getTime());
+      expect(base.updatedAt.getTime()).to.not.equal(revision.updatedAt.getTime());
+
+      const response = ContainerService.revisionToResponse(revision);
+      expect(response.createdAt).to.equal(base.createdAt.toISOString());
+      expect(response.updatedAt).to.equal(base.updatedAt.toISOString());
     });
   });
 
@@ -537,7 +635,9 @@ describe('ContainerService', async (): Promise<void> => {
       for (let i = 0; i < stub.callCount; i += 1) {
         const call = stub.getCall(i);
         const pos = pointOfSaleRevisions[i];
-        expect(call.args).to.deep.equalInAnyOrder([{
+        // The second argument is the manager of the delete's transaction.
+        expect(call.args[1]).to.be.instanceOf(EntityManager);
+        expect(call.args[0]).to.deep.equalInAnyOrder({
           // Include all previous containers except the just deleted container
           containers: pos.containers.filter((c) => c.container.deletedAt == null)
             .map((p) => p.containerId)
@@ -545,7 +645,7 @@ describe('ContainerService', async (): Promise<void> => {
           useAuthentication: pos.useAuthentication,
           name: pos.name,
           id: pos.pointOfSaleId,
-        }]);
+        });
       }
 
       // Revert state

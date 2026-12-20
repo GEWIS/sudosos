@@ -212,6 +212,9 @@ export const AuditLogEntryResponseActionEnum = {
     ProductCreate: 'product.create',
     ProductUpdate: 'product.update',
     ProductDelete: 'product.delete',
+    ContainerCreate: 'container.create',
+    ContainerUpdate: 'container.update',
+    ContainerDelete: 'container.delete',
     FineHandout: 'fine.handout',
     FineDelete: 'fine.delete',
     FineDeleteHandout: 'fine.delete_handout',
@@ -234,6 +237,7 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     Transaction: 'Transaction',
     Transfer: 'Transfer',
     Product: 'Product',
+    Container: 'Container',
     Fine: 'Fine',
     FineHandoutEvent: 'FineHandoutEvent',
     UserFineGroup: 'UserFineGroup',
@@ -2565,6 +2569,9 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     ProductCreate: 'product.create',
     ProductUpdate: 'product.update',
     ProductDelete: 'product.delete',
+    ContainerCreate: 'container.create',
+    ContainerUpdate: 'container.update',
+    ContainerDelete: 'container.delete',
     FineHandout: 'fine.handout',
     FineDelete: 'fine.delete',
     FineDeleteHandout: 'fine.delete_handout',
@@ -2587,6 +2594,7 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     Transaction: 'Transaction',
     Transfer: 'Transfer',
     Product: 'Product',
+    Container: 'Container',
     Fine: 'Fine',
     FineHandoutEvent: 'FineHandoutEvent',
     UserFineGroup: 'UserFineGroup',
@@ -9033,14 +9041,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup'}
+     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9121,6 +9129,9 @@ export const GetAllAuditLogEntriesActionEnum = {
     ProductCreate: 'product.create',
     ProductUpdate: 'product.update',
     ProductDelete: 'product.delete',
+    ContainerCreate: 'container.create',
+    ContainerUpdate: 'container.update',
+    ContainerDelete: 'container.delete',
     FineHandout: 'fine.handout',
     FineDelete: 'fine.delete',
     FineDeleteHandout: 'fine.delete_handout',
@@ -9145,6 +9156,7 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     Transaction: 'Transaction',
     Transfer: 'Transfer',
     Product: 'Product',
+    Container: 'Container',
     Fine: 'Fine',
     FineHandoutEvent: 'FineHandoutEvent',
     UserFineGroup: 'UserFineGroup',

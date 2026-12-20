@@ -29,6 +29,23 @@ import { Logger } from 'log4js';
 import { AppDataSource } from './database';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 
+/**
+ * Run `work` in a database transaction.
+ *
+ * If `manager` already belongs to an active transaction, `work` joins it, so
+ * nested service calls commit or roll back together with their caller.
+ * Otherwise a new transaction is started.
+ * @param manager - The manager of the caller's transaction, if any.
+ * @param work - The work to run with the transactional manager.
+ */
+export function runInTransaction<T>(
+  manager: EntityManager | undefined,
+  work: (manager: EntityManager) => Promise<T>,
+): Promise<T> {
+  if (manager?.queryRunner?.isTransactionActive) return work(manager);
+  return (manager ?? AppDataSource.manager).transaction(work);
+}
+
 export default abstract class WithManager {
   protected manager: EntityManager;
 

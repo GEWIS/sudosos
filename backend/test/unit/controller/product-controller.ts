@@ -44,6 +44,7 @@ import { defaultPagination, PaginationResult } from '../../../src/helpers/pagina
 import { ProductResponse } from '../../../src/controller/response/product-response';
 import Product from '../../../src/entity/product/product';
 import ProductController from '../../../src/controller/product-controller';
+import ProductService from '../../../src/service/product-service';
 import { DineroObjectRequest } from '../../../src/controller/request/dinero-request';
 import { DiskStorage, MAX_UPLOAD_FILE_SIZE } from '../../../src/files/storage';
 import VatGroup from '../../../src/entity/vat-group';
@@ -57,6 +58,7 @@ import sharp from 'sharp';
 import { IMAGE_REQUIREMENTS, ALLOWED_IMAGE_FORMATS } from '../../../src/helpers/image-validation';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
 
 const { expect, request } = chai;
 
@@ -573,6 +575,20 @@ describe('ProductController', async (): Promise<void> => {
       await ProductRevision.delete({ productId: product.id, revision: product.revision });
       await Product.delete({ id: product.id });
     });
+    it('should not create the product if the audit entry cannot be written', async () => {
+      const productCount = await Product.count({ withDeleted: true });
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .post('/products')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(ctx.validCreateProductReq);
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+      expect(await Product.count({ withDeleted: true })).to.equal(productCount);
+    });
     it('should return an HTTP 403 if organ member and the organ does not have productSelfService enabled', async () => {
       const productCount = await Product.count();
       const res = await request(ctx.app)
@@ -761,6 +777,53 @@ describe('ProductController', async (): Promise<void> => {
         revision: { before: current.revision, after: current.revision + 1 },
         name: { before: current.name, after: updateReq.name },
       });
+    });
+    it('should not revise the product if the audit entry cannot be written', async () => {
+      const product = ctx.products[0];
+      const before = await Product.findOne({ where: { id: product.id } });
+      const revisionCount = await ProductRevision.count({ where: { productId: product.id } });
+
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .patch(`/products/${product.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validProductReq, name: 'Rolled back product' });
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+
+      const after = await Product.findOne({ where: { id: product.id } });
+      expect(after.currentRevision).to.equal(before.currentRevision);
+      expect(await ProductRevision.count({ where: { productId: product.id } })).to.equal(revisionCount);
+    });
+    it('should roll back and return 500 if updateProduct returns no revision', async () => {
+      const product = ctx.products[0];
+      const before = await Product.findOne({ where: { id: product.id } });
+      const auditCount = await AuditLogEntry.count({
+        where: { action: AuditAction.PRODUCT_UPDATE, entityId: String(product.id) },
+      });
+
+      const stub = sinon.stub(ProductService, 'updateProduct').callsFake(async (_params, manager) => {
+        await manager.update(Product, { id: product.id }, { currentRevision: before.currentRevision + 99 });
+        return undefined;
+      });
+      try {
+        const res = await request(ctx.app)
+          .patch(`/products/${product.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validProductReq, name: 'Missing revision product' });
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+
+      const after = await Product.findOne({ where: { id: product.id } });
+      expect(after.currentRevision).to.equal(before.currentRevision);
+      expect(await AuditLogEntry.count({
+        where: { action: AuditAction.PRODUCT_UPDATE, entityId: String(product.id) },
+      })).to.equal(auditCount);
     });
     it('should return an HTTP 404 if the product is soft deleted', async () => {
       const id = ctx.deletedProducts[0].id;
@@ -1291,6 +1354,22 @@ describe('ProductController', async (): Promise<void> => {
       // Cleanup
       const dbProduct = await Product.findOne({ where: { id: product.id }, withDeleted: true });
       await dbProduct.recover();
+    });
+    it('should not delete the product if the audit entry cannot be written', async () => {
+      const product = ctx.products.find((p) => p.owner.id !== ctx.adminUser.id && p.deletedAt == null);
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .delete(`/products/${product.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send();
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+
+      const dbProduct = await Product.findOne({ where: { id: product.id }, withDeleted: true });
+      expect(dbProduct.deletedAt).to.be.null;
     });
     it('should return 403 if not owner', async () => {
       const product = ctx.products.find((p) => p.owner.id !== ctx.organ.id && p.deletedAt == null);

@@ -51,6 +51,9 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import Product from '../../../src/entity/product/product';
 import { ContainerSeeder, ProductSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
+import sinon from 'sinon';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -565,6 +568,46 @@ describe('ContainerController', async (): Promise<void> => {
       expect(res.status).to.equal(403);
       expect(await Container.count()).to.equal(containerCount);
     });
+    it('should create the container and record it in the audit log if admin', async () => {
+      const res = await request(ctx.app)
+        .post('/containers')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validContainerReq);
+      expect(res.status).to.equal(200);
+      const body = res.body as ContainerWithProductsResponse;
+      containerProductsEq(ctx.validContainerReq, body);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.CONTAINER_CREATE, entityId: String(body.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.CONTAINER);
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({
+        name: ctx.validContainerReq.name,
+        public: ctx.validContainerReq.public,
+        ownerId: ctx.validContainerReq.ownerId,
+        products: [...ctx.validContainerReq.products].sort((a, b) => a - b),
+      });
+
+      // Cleanup
+      await ContainerRevision.delete({ containerId: body.id });
+      await Container.delete({ id: body.id });
+    });
+    it('should not create the container if the audit entry cannot be written', async () => {
+      const containerCount = await Container.count({ withDeleted: true });
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .post('/containers')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(ctx.validContainerReq);
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+      expect(await Container.count({ withDeleted: true })).to.equal(containerCount);
+    });
   });
   describe('PATCH /containers/:id', () => {
     describe('verifyContainerRequest Specification', async () => {
@@ -624,6 +667,52 @@ describe('ContainerController', async (): Promise<void> => {
 
       containerProductsEq(newUpdate, updateRes.body as ContainerWithProductsResponse);
       expect(updateRes.status).to.equal(200);
+    });
+    it('should record only the changed fields in the audit log', async () => {
+      const { id } = ctx.containers[0];
+      await request(ctx.app)
+        .patch(`/containers/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validContainerUpdate);
+      const { currentRevision } = await Container.findOne({ where: { id } });
+
+      const res = await request(ctx.app)
+        .patch(`/containers/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validContainerUpdate, name: 'Audited container name' });
+      expect(res.status).to.equal(200);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.CONTAINER_UPDATE, entityId: String(id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.CONTAINER);
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({
+        revision: { before: currentRevision, after: currentRevision + 1 },
+        name: { before: ctx.validContainerUpdate.name, after: 'Audited container name' },
+      });
+    });
+    it('should not revise the container if the audit entry cannot be written', async () => {
+      const { id } = ctx.containers[0];
+      const before = await Container.findOne({ where: { id } });
+      const revisionCount = await ContainerRevision.count({ where: { containerId: id } });
+
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .patch(`/containers/${id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validContainerUpdate, name: 'Rolled back container' });
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+
+      const after = await Container.findOne({ where: { id } });
+      expect(after.currentRevision).to.equal(before.currentRevision);
+      expect(await ContainerRevision.count({ where: { containerId: id } })).to.equal(revisionCount);
     });
     it('should return an HTTP 400 if the update is invalid', async () => {
       const inValidContainerUpdate: UpdateContainerRequest = {
@@ -800,6 +889,44 @@ describe('ContainerController', async (): Promise<void> => {
 
       // Cleanup
       await dbContainer.recover();
+    });
+    it('should record the deletion in the audit log', async () => {
+      const container = ctx.containers.find((p) => p.owner.id !== ctx.adminUser.id && !p.public && p.deletedAt == null);
+      const { currentRevision } = await Container.findOne({ where: { id: container.id } });
+      const res = await request(ctx.app)
+        .delete(`/containers/${container.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send();
+      expect(res.status).to.equal(204);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.CONTAINER_DELETE, entityId: String(container.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.CONTAINER);
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({ revision: currentRevision });
+
+      // Cleanup
+      const dbContainer = await Container.findOne({ where: { id: container.id }, withDeleted: true });
+      await dbContainer.recover();
+    });
+    it('should not delete the container if the audit entry cannot be written', async () => {
+      const container = ctx.containers.find((p) => p.owner.id !== ctx.adminUser.id && !p.public && p.deletedAt == null);
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .delete(`/containers/${container.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send();
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+
+      const dbContainer = await Container.findOne({ where: { id: container.id }, withDeleted: true });
+      expect(dbContainer.deletedAt).to.be.null;
     });
     it('should return 403 if not owner', async () => {
       const container = ctx.containers.find((p) => p.owner.id === ctx.adminUser.id && !p.public && p.deletedAt == null);
