@@ -19,7 +19,9 @@
  */
 
 import { expect } from 'chai';
+import sinon from 'sinon';
 import RoleManager from '../../../src/rbac/role-manager';
+import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { ActionDefinition, AllowedAttribute } from '../../../src/rbac/role-definitions';
 import { SeededRole } from '../../seed/rbac-seeder';
 import { DataSource } from 'typeorm';
@@ -172,6 +174,31 @@ describe('RoleManager', (): void => {
       expect(roles.length).to.equal(2);
       expect(roleNames).to.contain('Role1');
       expect(roleNames).to.contain('Role2');
+    });
+    it('should use knownOrgans without re-querying organs', async () => {
+      const [user] = await (await UserFactory()).clone(1);
+      const [organ] = await (await UserFactory(await ORGAN_USER())).clone(1);
+      await new RbacSeeder().seed([{
+        name: SELLER_ROLE,
+        permissions: {},
+        assignmentCheck: async () => false,
+      }]);
+      await OrganMembership.save(
+        Object.assign(new OrganMembership(), { userId: user.id, organId: organ.id, index: 0 }),
+      );
+
+      const getUserOrgansSpy = sinon.spy(ctx.manager, 'getUserOrgans');
+      try {
+        const rolesWithKnownOrgans = await ctx.manager.getRoles(user, false, [organ]);
+        expect(rolesWithKnownOrgans.map((r) => r.name)).to.contain(SELLER_ROLE);
+        expect(getUserOrgansSpy.called).to.be.false;
+
+        const rolesWithEmptyOrgans = await ctx.manager.getRoles(user, false, []);
+        expect(rolesWithEmptyOrgans.map((r) => r.name)).to.not.contain(SELLER_ROLE);
+        expect(getUserOrgansSpy.called).to.be.false;
+      } finally {
+        getUserOrgansSpy.restore();
+      }
     });
   });
 
