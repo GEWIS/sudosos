@@ -468,6 +468,30 @@ describe('BannerController', async (): Promise<void> => {
       expect(pagination.count).to.equal(activeBanners.length);
       expect(banners.length).to.be.at.most(take);
     });
+    it('should return HTTP 400 for invalid pagination parameters', async () => {
+      const res = await request(ctx.app)
+        .get('/banners/active')
+        .query({ take: 'invalid' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_FILTER',
+        message: 'Invalid pagination parameters',
+      });
+    });
+    it('should return HTTP 400 for negative skip parameter', async () => {
+      const res = await request(ctx.app)
+        .get('/banners/active')
+        .query({ skip: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_FILTER',
+        message: 'Invalid pagination parameters',
+      });
+    });
   });
 
   describe('POST /banners', () => {
