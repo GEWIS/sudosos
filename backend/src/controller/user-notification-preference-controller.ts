@@ -66,7 +66,7 @@ export default class UserNotificationController extends BaseController {
   /**
      * @inheritDoc
      */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {

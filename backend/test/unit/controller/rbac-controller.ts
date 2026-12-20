@@ -156,12 +156,11 @@ describe('RbacController', async (): Promise<void> => {
         expect(role.permissions).to.be.undefined;
       }
     });
-    it('should return an HTTP 200 if no permissions', async () => {
+    it('should return an HTTP 403 if no permissions', async () => {
       const res = await request(ctx.app)
         .get('/rbac/roles')
         .set('Authorization', `Bearer ${ctx.userToken}`);
-      expect(res.status).to.equal(200);
-      expect(res.body).to.not.be.empty;
+      expect(res.status).to.equal(403);
     });
     it('should return the AD group of roles managed by the LDAP sync', async () => {
       const managedRole = await Role.save(Object.assign(new Role(), {
@@ -227,14 +226,13 @@ describe('RbacController', async (): Promise<void> => {
         expect(actualPerm.attributes).to.deep.equal(permission.attributes);
       }
     });
-    it('should return an HTTP 200 if no permissions', async () => {
+    it('should return an HTTP 403 if no permissions', async () => {
       const actualRole = ctx.roles[0];
       const res = await request(ctx.app)
         .get(`/rbac/roles/${actualRole.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(200);
-      expect(res.body).to.not.be.empty;
+      expect(res.status).to.equal(403);
     });
     it('should return a null AD group for a role the LDAP sync does not manage', async () => {
       const actualRole = ctx.roles[0];

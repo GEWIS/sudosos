@@ -19,7 +19,7 @@
  */
 
 /**
- * This is the module page of the role-definitions.
+ * This is the module page of the default-roles.
  *
  * @module rbac
  */

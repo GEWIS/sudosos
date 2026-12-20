@@ -110,7 +110,7 @@ export default class ProductController extends BaseController {
   /**
    * @inheritdoc
    */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {

@@ -108,6 +108,11 @@ describe('RoleManager', (): void => {
       const r = ctx.manager.can(['Role2'], 'create', ['own', 'created'], 'Entity2', [...ctx.attrOne]);
       await expect(r).to.eventually.be.true;
     });
+    it('should not modify the given relations array', async () => {
+      const relations = ['own', 'created'];
+      await ctx.manager.can(['Role2'], 'create', relations, 'Entity2', [...ctx.attrOne]);
+      expect(relations).to.deep.equal(['own', 'created']);
+    });
     it('should support querying all relation', async () => {
       const r = ctx.manager.can(['Role2'], 'create', 'all', 'Entity2', [...ctx.attrOne]);
       await expect(r).to.eventually.be.true;

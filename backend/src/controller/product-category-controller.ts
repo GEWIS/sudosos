@@ -52,7 +52,7 @@ export default class ProductCategoryController extends BaseController {
   /**
    * @inheritdoc
    */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {

@@ -82,7 +82,7 @@ export default class PointOfSaleController extends BaseController {
   /**
    * @inheritDoc
    */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {
