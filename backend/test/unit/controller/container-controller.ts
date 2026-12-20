@@ -270,6 +270,93 @@ describe('ContainerController', async (): Promise<void> => {
       expect(pagination.count).to.equal(activeContainerCount);
       expect(containers.length).to.be.at.most(take);
     });
+    it('should filter containers by ownerId, partial containerName, and public', async () => {
+      const target = await ContainerRevision.findOne({
+        where: { containerId: ctx.containers[0].id, revision: ctx.containers[0].currentRevision },
+        relations: { container: { owner: true } },
+      });
+      const needle = target.name.slice(1, Math.min(target.name.length, 6));
+
+      const res = await request(ctx.app)
+        .get('/containers')
+        .query({
+          ownerId: target.container.owner.id,
+          containerName: needle,
+          public: String(target.container.public),
+        })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const records = res.body.records as ContainerResponse[];
+      expect(records.length).to.be.greaterThan(0);
+      expect(records.some((c) => c.id === target.containerId)).to.be.true;
+      records.forEach((c) => {
+        expect(c.owner.id).to.equal(target.container.owner.id);
+        expect(c.name.toLowerCase()).to.include(needle.toLowerCase());
+        expect(c.public).to.equal(target.container.public);
+      });
+
+      const publicRes = await request(ctx.app)
+        .get('/containers')
+        .query({ public: 'true', take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(publicRes.status).to.equal(200);
+      const publicRecords = publicRes.body.records as ContainerResponse[];
+      expect(publicRecords.length).to.be.greaterThan(0);
+      publicRecords.forEach((c) => expect(c.public).to.be.true);
+
+      const privateRes = await request(ctx.app)
+        .get('/containers')
+        .query({ public: 'false', take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(privateRes.status).to.equal(200);
+      const privateRecords = privateRes.body.records as ContainerResponse[];
+      expect(privateRecords.length).to.be.greaterThan(0);
+      privateRecords.forEach((c) => expect(c.public).to.be.false);
+
+      const activeContainerCount = await Container.count({
+        where: { currentRevision: Not(IsNull()) },
+      });
+      expect(publicRecords.length + privateRecords.length).to.equal(activeContainerCount);
+    });
+    it('should return empty results when ownerId is 0', async () => {
+      const res = await request(ctx.app)
+        .get('/containers')
+        .query({ ownerId: 0 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.deep.equal([]);
+    });
+    it('should return HTTP 400 INVALID_FILTER for invalid filter or pagination parameters', async () => {
+      const badTake = await request(ctx.app)
+        .get('/containers')
+        .query({ take: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badTake.status).to.equal(400);
+      expect(badTake.body.code).to.equal('INVALID_FILTER');
+
+      const badSkip = await request(ctx.app)
+        .get('/containers')
+        .query({ skip: 'abc' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badSkip.status).to.equal(400);
+      expect(badSkip.body.code).to.equal('INVALID_FILTER');
+
+      const badOwnerId = await request(ctx.app)
+        .get('/containers')
+        .query({ ownerId: 'not-a-number' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badOwnerId.status).to.equal(400);
+      expect(badOwnerId.body.code).to.equal('INVALID_FILTER');
+
+      const badName = await request(ctx.app)
+        .get('/containers')
+        .query({ containerName: ['a', 'b'] })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badName.status).to.equal(400);
+      expect(badName.body.code).to.equal('INVALID_FILTER');
+    });
   });
   describe('GET /containers/:id', () => {
     async function getAndCheck(container: Container, token: String) {
@@ -599,13 +686,92 @@ describe('ContainerController', async (): Promise<void> => {
         true,
       ).valid).to.be.true;
     });
-    it('should return an HTTP 200 and all public containers', async () => {
+    it('should return an HTTP 200 and only public containers', async () => {
+      const activePublicCount = await Container.count({
+        where: { currentRevision: Not(IsNull()), public: true },
+      });
+      const activePrivateCount = await Container.count({
+        where: { currentRevision: Not(IsNull()), public: false },
+      });
+      expect(activePublicCount).to.be.greaterThan(0);
+      expect(activePrivateCount).to.be.greaterThan(0);
+
       const res = await request(ctx.app)
         .get('/containers/public')
+        .query({ take: 500 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect((res.body as PaginatedContainerResponse).records).to.be.an('array');
+      const body = res.body as PaginatedContainerResponse;
+      expect(body.records).to.be.an('array').with.length(activePublicCount);
+      // eslint-disable-next-line no-underscore-dangle
+      expect(body._pagination.count).to.equal(activePublicCount);
+      body.records.forEach((c) => expect(c.public).to.be.true);
+    });
+    it('should ignore public=false query param and still return only public containers', async () => {
+      const activePublicCount = await Container.count({
+        where: { currentRevision: Not(IsNull()), public: true },
+      });
+      const res = await request(ctx.app)
+        .get('/containers/public')
+        .query({ public: 'false', take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const records = res.body.records as ContainerResponse[];
+      expect(records).to.have.length(activePublicCount);
+      records.forEach((c) => expect(c.public).to.be.true);
+    });
+    it('should filter public containers by ownerId and partial containerName', async () => {
+      const publicContainer = await Container.findOne({
+        where: { currentRevision: Not(IsNull()), public: true },
+        relations: { owner: true },
+      });
+      const target = await ContainerRevision.findOne({
+        where: { containerId: publicContainer.id, revision: publicContainer.currentRevision },
+        relations: { container: { owner: true } },
+      });
+      const needle = target.name.slice(1, Math.min(target.name.length, 6));
+
+      const res = await request(ctx.app)
+        .get('/containers/public')
+        .query({
+          ownerId: target.container.owner.id,
+          containerName: needle,
+        })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const records = res.body.records as ContainerResponse[];
+      expect(records.length).to.be.greaterThan(0);
+      expect(records.some((c) => c.id === target.containerId)).to.be.true;
+      records.forEach((c) => {
+        expect(c.public).to.be.true;
+        expect(c.owner.id).to.equal(target.container.owner.id);
+        expect(c.name.toLowerCase()).to.include(needle.toLowerCase());
+      });
+    });
+    it('should return HTTP 400 INVALID_FILTER for invalid filter or pagination parameters', async () => {
+      const badTake = await request(ctx.app)
+        .get('/containers/public')
+        .query({ take: 'invalid' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badTake.status).to.equal(400);
+      expect(badTake.body.code).to.equal('INVALID_FILTER');
+
+      const badSkip = await request(ctx.app)
+        .get('/containers/public')
+        .query({ skip: -2 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badSkip.status).to.equal(400);
+      expect(badSkip.body.code).to.equal('INVALID_FILTER');
+
+      const badOwnerId = await request(ctx.app)
+        .get('/containers/public')
+        .query({ ownerId: 'not-a-number' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badOwnerId.status).to.equal(400);
+      expect(badOwnerId.body.code).to.equal('INVALID_FILTER');
     });
   });
   describe('DELETE /containers/:id', () => {

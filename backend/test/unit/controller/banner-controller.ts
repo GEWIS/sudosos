@@ -39,7 +39,9 @@ import TokenMiddleware from '../../../src/middleware/token-middleware';
 import RoleManager from '../../../src/rbac/role-manager';
 import Swagger from '../../../src/start/swagger';
 import BannerImage from '../../../src/entity/file/banner-image';
-import { DiskStorage } from '../../../src/files/storage';
+import BaseFile from '../../../src/entity/file/base-file';
+import ProductImage from '../../../src/entity/file/product-image';
+import { DiskStorage, MAX_UPLOAD_FILE_SIZE } from '../../../src/files/storage';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
@@ -133,7 +135,11 @@ describe('BannerController', async (): Promise<void> => {
 
     const controller = new BannerController({ specification, roleManager });
     app.use(json());
-    app.use(fileUpload());
+    app.use(fileUpload({
+      limits: {
+        fileSize: MAX_UPLOAD_FILE_SIZE,
+      },
+    }));
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/banners', controller.getRouter());
 
@@ -840,6 +846,9 @@ describe('BannerController', async (): Promise<void> => {
 
     it('should upload the banner image if admin', async () => {
       const { id } = ctx.banners.filter((banner) => banner.image === undefined)[0];
+      const baseFilesBefore = await BaseFile.count();
+      const productImagesBefore = await ProductImage.count();
+      const bannerImagesBefore = await BannerImage.count();
 
       const res = await request(ctx.app)
         .post(`/banners/${id}/image`)
@@ -851,6 +860,9 @@ describe('BannerController', async (): Promise<void> => {
       expect((await Banner.findOne({ where: { id }, relations: {
         image: true,
       } })).image).to.be.not.undefined;
+      expect(await BaseFile.count()).to.equal(baseFilesBefore);
+      expect(await ProductImage.count()).to.equal(productImagesBefore);
+      expect(await BannerImage.count()).to.equal(bannerImagesBefore + 1);
     });
     it('should update the banner image if admin', async () => {
       const stub = sinon.stub(DiskStorage.prototype, 'validateFileLocation');
@@ -1017,6 +1029,22 @@ describe('BannerController', async (): Promise<void> => {
         .attach('file', null, 'yeee.png');
 
       expect(res.status).to.equal(400);
+    });
+    it('should reject oversized truncated uploads with 400 INVALID_UPLOAD', async () => {
+      const { id } = ctx.banners[0];
+      const oversized = Buffer.alloc(MAX_UPLOAD_FILE_SIZE + 1);
+
+      const res = await request(ctx.app)
+        .post(`/banners/${id}/image`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .attach('file', oversized, 'too-large.png');
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: 'Uploaded file exceeds maximum allowed size.',
+      });
+      expect(saveFileStub).to.not.have.been.called;
     });
   });
 });

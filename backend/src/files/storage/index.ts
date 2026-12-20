@@ -27,3 +27,5 @@
 export { default as DiskStorage } from './disk-storage';
 export { default as FileStorage } from './file-storage';
 export * from './locations';
+
+export const MAX_UPLOAD_FILE_SIZE = 10 * 1024 * 1024;

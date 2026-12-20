@@ -190,9 +190,9 @@ export default class ProductCategoryController extends BaseController {
    * @summary Update an existing productcategory.
    * @operationId updateProductCategory
    * @tags productCategories - Operations of productcategory controller
-   * @param {integer} id.path.required - The id of the productcategory which should be returned
+   * @param {integer} id.path.required - The id of the productcategory which should be updated
    * @param {ProductCategoryRequest} request.body.required
-   * - The productcategory which should be created
+   * - The updated productcategory values
    * @security JWT
    * @return {ProductCategoryResponse} 200 - The patched productcategory entity
    * @return {ProductCategoryErrorResponse} 400 - Validation error
@@ -206,8 +206,14 @@ export default class ProductCategoryController extends BaseController {
 
     // handle request
     try {
-      if (await ProductCategoryService.verifyProductCategory(body)) {
-        const parsedId = Number.parseInt(id, 10);
+      const parsedId = Number.parseInt(id, 10);
+      const [existing] = await ProductCategoryService.getProductCategories({ id: parsedId });
+      if (existing.length === 0) {
+        sendError<ProductCategoryErrorResponse>(res, 404, 'PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.');
+        return;
+      }
+
+      if (await ProductCategoryService.verifyProductCategory(body, parsedId)) {
         const category = await ProductCategoryService.patchProductCategory(parsedId, body);
         if (category) {
           res.json(ProductCategoryService.asProductCategoryResponse(category));

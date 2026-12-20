@@ -412,6 +412,36 @@ describe('ProductCategoryController', async (): Promise<void> => {
       // Cleanup
       await ProductCategory.remove(databaseEntry);
     });
+    it('should create a 3-level nested category hierarchy and trim names', async () => {
+      const alcoholRes = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: '  Alcohol  ' });
+      expect(alcoholRes.status).to.equal(200);
+      expect(alcoholRes.body.name).to.equal('Alcohol');
+      expect(alcoholRes.body.parent).to.be.undefined;
+
+      const beerRes = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: '  Beer  ', parentCategoryId: alcoholRes.body.id });
+      expect(beerRes.status).to.equal(200);
+      expect(beerRes.body.name).to.equal('Beer');
+      expect(beerRes.body.parent?.id).to.equal(alcoholRes.body.id);
+
+      const darkBeersRes = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: '  Dark beers  ', parentCategoryId: beerRes.body.id });
+      expect(darkBeersRes.status).to.equal(200);
+      expect(darkBeersRes.body.name).to.equal('Dark beers');
+      expect(darkBeersRes.body.parent?.id).to.equal(beerRes.body.id);
+
+      // Cleanup leaf-to-root
+      await ProductCategory.delete(darkBeersRes.body.id);
+      await ProductCategory.delete(beerRes.body.id);
+      await ProductCategory.delete(alcoholRes.body.id);
+    });
     it('should return an HTTP 400 if the given productcategory name is empty', async () => {
       const productCategoryCount = await ProductCategory.count();
       const res = await request(ctx.app)
@@ -551,6 +581,141 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
       // success code
       expect(res.status).to.equal(403);
+    });
+    it('should rename, keep name while reparenting, and promote to root while returning parent', async () => {
+      const alcoholRes = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'CtrlAlcohol' });
+      const snacksRes = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'CtrlSnacks' });
+      const beerRes = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'CtrlBeer', parentCategoryId: alcoholRes.body.id });
+
+      try {
+        // Rename category while keeping existing parent
+        const renameRes = await request(ctx.app)
+          .patch(`/productcategories/${beerRes.body.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ name: '  CtrlCraftBeer  ' });
+        expect(renameRes.status).to.equal(200);
+        expect(ctx.specification.validateModel(
+          'ProductCategoryResponse',
+          renameRes.body,
+          false,
+          true,
+        ).valid).to.be.true;
+        expect(renameRes.body.name).to.equal('CtrlCraftBeer');
+        expect(renameRes.body.parent?.id).to.equal(alcoholRes.body.id);
+
+        // Keep same name while reparenting to another category
+        const reparentRes = await request(ctx.app)
+          .patch(`/productcategories/${beerRes.body.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ name: 'CtrlCraftBeer', parentCategoryId: snacksRes.body.id });
+        expect(reparentRes.status).to.equal(200);
+        expect(ctx.specification.validateModel(
+          'ProductCategoryResponse',
+          reparentRes.body,
+          false,
+          true,
+        ).valid).to.be.true;
+        expect(reparentRes.body.name).to.equal('CtrlCraftBeer');
+        expect(reparentRes.body.parent?.id).to.equal(snacksRes.body.id);
+
+        // Promote to root with parentCategoryId: null
+        const rootRes = await request(ctx.app)
+          .patch(`/productcategories/${beerRes.body.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ name: 'CtrlCraftBeer', parentCategoryId: null });
+        expect(rootRes.status).to.equal(200);
+        expect(ctx.specification.validateModel(
+          'ProductCategoryResponse',
+          rootRes.body,
+          false,
+          true,
+        ).valid).to.be.true;
+        expect(rootRes.body.name).to.equal('CtrlCraftBeer');
+        expect(rootRes.body.parent).to.be.undefined;
+
+        const dbRow = await ProductCategory.findOne({
+          where: { id: beerRes.body.id },
+          relations: { parent: true },
+        });
+        expect(dbRow.parent).to.be.null;
+      } finally {
+        await ProductCategory.delete(beerRes.body.id);
+        await ProductCategory.delete(snacksRes.body.id);
+        await ProductCategory.delete(alcoholRes.body.id);
+      }
+    });
+    it('should return 400 for duplicate name, whitespace-only name, self-parent, and indirect cycles', async () => {
+      const alcoholRes = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'HierarchyAlcohol' });
+      const beerRes = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'HierarchyBeer', parentCategoryId: alcoholRes.body.id });
+      const darkBeersRes = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'HierarchyDarkBeers', parentCategoryId: beerRes.body.id });
+
+      try {
+        // Duplicate name of another category
+        const dupRes = await request(ctx.app)
+          .patch(`/productcategories/${beerRes.body.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ name: 'HierarchyAlcohol' });
+        expect(dupRes.status).to.equal(400);
+        expect(dupRes.body.code).to.equal('INVALID_PRODUCT_CATEGORY');
+
+        // Whitespace-only name
+        const wsRes = await request(ctx.app)
+          .patch(`/productcategories/${beerRes.body.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ name: '   ' });
+        expect(wsRes.status).to.equal(400);
+        expect(wsRes.body.code).to.equal('INVALID_PRODUCT_CATEGORY');
+
+        // Self-parent
+        const selfRes = await request(ctx.app)
+          .patch(`/productcategories/${alcoholRes.body.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ name: 'HierarchyAlcohol', parentCategoryId: alcoholRes.body.id });
+        expect(selfRes.status).to.equal(400);
+        expect(selfRes.body.code).to.equal('INVALID_PRODUCT_CATEGORY');
+
+        // Indirect cycle (Alcohol under Dark beers)
+        const cycleRes = await request(ctx.app)
+          .patch(`/productcategories/${alcoholRes.body.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ name: 'HierarchyAlcohol', parentCategoryId: darkBeersRes.body.id });
+        expect(cycleRes.status).to.equal(400);
+        expect(cycleRes.body.code).to.equal('INVALID_PRODUCT_CATEGORY');
+      } finally {
+        await ProductCategory.delete(darkBeersRes.body.id);
+        await ProductCategory.delete(beerRes.body.id);
+        await ProductCategory.delete(alcoholRes.body.id);
+      }
+    });
+    it('should return 404 before 400 for a nonexistent category id even with an invalid body', async () => {
+      const res = await request(ctx.app)
+        .patch('/productcategories/999999')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: '   ' });
+
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_CATEGORY_NOT_FOUND',
+        message: 'Productcategory not found.',
+      });
     });
   });
 });

@@ -19,23 +19,22 @@
  */
 
 /**
- * `Product categories` classify products taxonomically — e.g. "Beer", "Soda", "Snacks".
+ * `Product categories` classify products taxonomically, e.g. "Beer", "Soda", "Snacks".
  * Every {@link catalogue/products!ProductRevision | ProductRevision} belongs to exactly one
  * category, so a product's category is part of its revision history and can change when the
  * product is edited.
  *
  * ### Hierarchy
- * Categories form a tree: each category may have a `parent`, and root categories have
- * `parent: null`. This lets a broad category like "Drinks" contain narrower children like
- * "Beer" and "Non-Alcoholic". The tree is stored as a TypeORM `closure-table` so descendants
- * at any depth stay queryable.
+ * Categories form a parent-pointer tree: each category may reference a `parent` via `parentId`,
+ * and root categories have `parent: null`. This lets a broad category like "Drinks" contain
+ * narrower children like "Beer" and "Non-Alcoholic".
  *
  * ### Usage
  * - Reports group revenue and purchases by category, so categorisation drives financial
  *   breakdowns (see {@link internal/reports!ReportService | ReportService}).
  * - Category `name` is unique and capped at 64 characters.
  *
- * Unlike containers and points of sale, `ProductCategory` is **not revisioned** — the category
+ * Unlike containers and points of sale, `ProductCategory` is **not revisioned**; the category
  * table itself is mutable. Historical transactions reference the category indirectly, via the
  * {@link catalogue/products!ProductRevision | ProductRevision} that was in effect at the time.
  *
@@ -46,19 +45,18 @@
  */
 
 import {
-  Entity, Column, Tree, TreeChildren, TreeParent,
+  Entity, Column, ManyToOne, OneToMany, JoinColumn,
 } from 'typeorm';
 import BaseEntity from '../base-entity';
 
 /**
- * TypeORM entity for the `product_categories` table.
- * Stored as a closure-table tree via TypeORM's `@Tree`, so each row may have a parent and
- * descendants at any depth remain queryable.
+ * TypeORM entity for the `product_category` table.
+ * Categories form a parent-pointer tree via `parentId`, so each row may reference a parent
+ * category and root categories have `parent: null`.
  * @typedef {BaseEntity} ProductCategory
  * @property {string} name.required - The unique name of the productCategory.
  */
 @Entity()
-@Tree('closure-table')
 export default class ProductCategory extends BaseEntity {
   @Column({
     unique: true,
@@ -67,9 +65,10 @@ export default class ProductCategory extends BaseEntity {
   })
   public name: string;
 
-  @TreeChildren()
+  @OneToMany(() => ProductCategory, (category) => category.parent)
   public children: ProductCategory[];
 
-  @TreeParent()
-  public parent: ProductCategory;
+  @ManyToOne(() => ProductCategory, (category) => category.children, { nullable: true })
+  @JoinColumn({ name: 'parentId' })
+  public parent: ProductCategory | null;
 }

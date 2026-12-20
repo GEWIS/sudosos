@@ -45,12 +45,14 @@ import { ProductResponse } from '../../../src/controller/response/product-respon
 import Product from '../../../src/entity/product/product';
 import ProductController from '../../../src/controller/product-controller';
 import { DineroObjectRequest } from '../../../src/controller/request/dinero-request';
-import { DiskStorage } from '../../../src/files/storage';
+import { DiskStorage, MAX_UPLOAD_FILE_SIZE } from '../../../src/files/storage';
 import VatGroup from '../../../src/entity/vat-group';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import ProductRevision from '../../../src/entity/product/product-revision';
-import { ProductSeeder, VatGroupSeeder } from '../../seed';
+import ProductImage from '../../../src/entity/file/product-image';
+import BaseFile from '../../../src/entity/file/base-file';
+import { ProductSeeder, RbacSeeder, VatGroupSeeder } from '../../seed';
 import sharp from 'sharp';
 import { IMAGE_REQUIREMENTS, ALLOWED_IMAGE_FORMATS } from '../../../src/helpers/image-validation';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
@@ -90,6 +92,8 @@ describe('ProductController', async (): Promise<void> => {
     adminToken: String,
     organMemberToken: String,
     selfServiceOrganMemberToken: String,
+    productUpdateOnlyToken: String,
+    productCreateOnlyToken: String,
     token: String,
     vatGroups: VatGroup[],
     tokenNoRoles: String,
@@ -181,6 +185,26 @@ describe('ProductController', async (): Promise<void> => {
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
+    await new RbacSeeder().seed([
+      {
+        name: 'Product Update Only',
+        assignmentCheck: async () => false,
+        permissions: {
+          Product: {
+            update: { all: new Set(['*']) },
+          },
+        },
+      },
+      {
+        name: 'Product Create Only',
+        assignmentCheck: async () => false,
+        permissions: {
+          Product: {
+            create: { all: new Set(['*']) },
+          },
+        },
+      },
+    ]);
 
     // create bearer tokens
     const tokenHandler = new TokenHandler({
@@ -190,12 +214,22 @@ describe('ProductController', async (): Promise<void> => {
     const token = await signTokenFor(localUser, tokenHandler);
     const organMemberToken = await signTokenFor(localUser, tokenHandler, 'nonce', [organ]);
     const selfServiceOrganMemberToken = await signTokenFor(localUser, tokenHandler, 'nonce', [selfServiceOrgan]);
+    const productUpdateOnlyToken = await tokenHandler.signToken({
+      user: localUser, roles: ['Product Update Only'], organs: [],
+    }, 'nonce');
+    const productCreateOnlyToken = await tokenHandler.signToken({
+      user: localUser, roles: ['Product Create Only'], organs: [],
+    }, 'nonce');
     const tokenNoRoles = await tokenHandler.signToken({ user: localUser, roles: [], organs: [] }, 'nonce');
     const roleManager = await new RoleManager().initialize();
 
     const controller = new ProductController({ specification, roleManager });
     app.use(json());
-    app.use(fileUpload());
+    app.use(fileUpload({
+      limits: {
+        fileSize: MAX_UPLOAD_FILE_SIZE,
+      },
+    }));
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/products', controller.getRouter());
 
@@ -211,6 +245,8 @@ describe('ProductController', async (): Promise<void> => {
       selfServiceOrgan,
       organMemberToken,
       selfServiceOrganMemberToken,
+      productUpdateOnlyToken,
+      productCreateOnlyToken,
       adminToken,
       token,
       vatGroups,
@@ -376,6 +412,57 @@ describe('ProductController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(infinityRevision.status).to.equal(400);
       expect(infinityRevision.body.code).to.equal('INVALID_FILTER');
+
+      const badTake = await request(ctx.app)
+        .get('/products')
+        .query({ take: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badTake.status).to.equal(400);
+      expect(badTake.body.code).to.equal('INVALID_FILTER');
+
+      const badSkip = await request(ctx.app)
+        .get('/products')
+        .query({ skip: 'abc' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badSkip.status).to.equal(400);
+      expect(badSkip.body.code).to.equal('INVALID_FILTER');
+    });
+    it('should filter products by alcoholic boolean query parameter', async () => {
+      const createRes = await request(ctx.app)
+        .post('/products')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          ...ctx.validCreateProductReq,
+          name: 'Zero Alcohol Soda',
+          alcoholPercentage: 0,
+        });
+      expect(createRes.status).to.equal(200);
+      const nonAlcoholicProduct = createRes.body as ProductResponse;
+
+      try {
+        const alcoholicRes = await request(ctx.app)
+          .get('/products')
+          .query({ alcoholic: 'true', take: 500 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(alcoholicRes.status).to.equal(200);
+        const alcoholicRecords = alcoholicRes.body.records as ProductResponse[];
+        expect(alcoholicRecords.length).to.be.greaterThan(0);
+        alcoholicRecords.forEach((p) => expect(p.alcoholPercentage).to.be.greaterThan(0));
+        expect(alcoholicRecords.some((p) => p.id === nonAlcoholicProduct.id)).to.be.false;
+
+        const nonAlcoholicRes = await request(ctx.app)
+          .get('/products')
+          .query({ alcoholic: 'false', take: 500 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(nonAlcoholicRes.status).to.equal(200);
+        const nonAlcoholicRecords = nonAlcoholicRes.body.records as ProductResponse[];
+        expect(nonAlcoholicRecords.length).to.be.greaterThan(0);
+        nonAlcoholicRecords.forEach((p) => expect(p.alcoholPercentage).to.equal(0));
+        expect(nonAlcoholicRecords.some((p) => p.id === nonAlcoholicProduct.id)).to.be.true;
+      } finally {
+        await ProductRevision.delete({ productId: nonAlcoholicProduct.id });
+        await Product.delete({ id: nonAlcoholicProduct.id });
+      }
     });
   });
 
@@ -928,6 +1015,232 @@ describe('ProductController', async (): Promise<void> => {
         .attach('file', fs.readFileSync(path.join(__dirname, '../../static/product.png')), 'product-image.png');
 
       expect(res.status).to.equal(404);
+    });
+    it('should reject oversized truncated uploads with 400 INVALID_UPLOAD', async () => {
+      const { id } = ctx.products[0];
+      const oversized = Buffer.alloc(MAX_UPLOAD_FILE_SIZE + 1);
+
+      const res = await request(ctx.app)
+        .post(`/products/${id}/image`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .attach('file', oversized, 'too-large.png');
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_UPLOAD',
+        message: 'Uploaded file exceeds maximum allowed size.',
+      });
+      expect(saveFileStub).to.not.have.been.called;
+    });
+    it('should succeed for a role with only Product:update permission', async () => {
+      const product = await Product.save(Object.assign(new Product(), { owner: ctx.organ }));
+      try {
+        const baseFilesBefore = await BaseFile.count();
+
+        const res = await request(ctx.app)
+          .post(`/products/${product.id}/image`)
+          .set('Authorization', `Bearer ${ctx.productUpdateOnlyToken}`)
+          .attach('file', fs.readFileSync(path.join(__dirname, '../../static/product.png')), 'product-image.png');
+
+        expect(res.status).to.equal(204);
+        expect(await BaseFile.count()).to.equal(baseFilesBefore);
+        const updated = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        expect(updated.image).to.not.be.null;
+
+        const entry = await AuditLogEntry.findOne({
+          where: { action: AuditAction.PRODUCT_UPDATE, entityId: String(product.id) },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.entityType).to.equal(AuditEntityType.PRODUCT);
+        expect(entry.actor.id).to.equal(ctx.localUser.id);
+        expect(entry.changes).to.deep.equal({
+          image: { before: null, after: 'fileLocation' },
+        });
+      } finally {
+        const loaded = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        if (loaded?.image) {
+          const oldImage = loaded.image;
+          loaded.image = null;
+          await loaded.save();
+          await ProductImage.delete(oldImage.id);
+        }
+        await Product.delete(product.id);
+      }
+    });
+    it('should return 403 for a role with only Product:create permission', async () => {
+      const { id } = ctx.products[0];
+
+      const res = await request(ctx.app)
+        .post(`/products/${id}/image`)
+        .set('Authorization', `Bearer ${ctx.productCreateOnlyToken}`)
+        .attach('file', fs.readFileSync(path.join(__dirname, '../../static/product.png')), 'product-image.png');
+
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
+      expect(saveFileStub).to.not.have.been.called;
+    });
+  });
+
+  describe('DELETE /products/:id/image', () => {
+    it('should clear product.image, delete the ProductImage row and disk file, log audit entry, and return 204', async () => {
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves('/data/products/delete-me.png');
+      const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
+      stubs.push(saveFileStub, deleteFileStub);
+
+      const product = await Product.save(Object.assign(new Product(), { owner: ctx.organ }));
+      try {
+        const uploadRes = await request(ctx.app)
+          .post(`/products/${product.id}/image`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .attach('file', fs.readFileSync(path.join(__dirname, '../../static/product.png')), 'product-image.png');
+        expect(uploadRes.status).to.equal(204);
+
+        const withImage = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        expect(withImage.image).to.not.be.null;
+        const oldImageId = withImage.image.id;
+        const oldDownloadName = withImage.image.downloadName;
+
+        const res = await request(ctx.app)
+          .delete(`/products/${product.id}/image`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(204);
+        expect(res.body).to.be.empty;
+
+        const afterDelete = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        expect(afterDelete.image).to.be.null;
+        expect(await ProductImage.findOne({ where: { id: oldImageId } })).to.be.null;
+        expect(deleteFileStub).to.have.been.calledOnce;
+        expect(deleteFileStub.firstCall.args[0].location).to.equal('/data/products/delete-me.png');
+
+        const entry = await AuditLogEntry.findOne({
+          where: { action: AuditAction.PRODUCT_UPDATE, entityId: String(product.id) },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.entityType).to.equal(AuditEntityType.PRODUCT);
+        expect(entry.actor.id).to.equal(ctx.adminUser.id);
+        expect(entry.changes).to.deep.equal({
+          image: { before: oldDownloadName, after: null },
+        });
+      } finally {
+        const loaded = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        if (loaded?.image) {
+          const oldImage = loaded.image;
+          loaded.image = null;
+          await loaded.save();
+          await ProductImage.delete(oldImage.id);
+        }
+        await Product.delete(product.id);
+      }
+    });
+
+    it('should be idempotent and return 204 when the product has no image', async () => {
+      const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
+      stubs.push(deleteFileStub);
+
+      const product = await Product.save(Object.assign(new Product(), { owner: ctx.organ }));
+      try {
+        const res = await request(ctx.app)
+          .delete(`/products/${product.id}/image`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(204);
+        expect(res.body).to.be.empty;
+        expect(deleteFileStub).to.not.have.been.called;
+      } finally {
+        await Product.delete(product.id);
+      }
+    });
+
+    it('should return 404 PRODUCT_NOT_FOUND when the product does not exist', async () => {
+      const res = await request(ctx.app)
+        .delete('/products/999999/image')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_NOT_FOUND',
+        message: 'Product not found.',
+      });
+    });
+
+    it('should return 404 PRODUCT_NOT_FOUND when the product is soft deleted', async () => {
+      const productId = ctx.deletedProducts[0].id;
+
+      const res = await request(ctx.app)
+        .delete(`/products/${productId}/image`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'PRODUCT_NOT_FOUND',
+        message: 'Product not found.',
+      });
+    });
+
+    it('should succeed for a role with only Product:update permission', async () => {
+      const product = await Product.save(Object.assign(new Product(), { owner: ctx.organ }));
+      try {
+        const res = await request(ctx.app)
+          .delete(`/products/${product.id}/image`)
+          .set('Authorization', `Bearer ${ctx.productUpdateOnlyToken}`);
+
+        expect(res.status).to.equal(204);
+      } finally {
+        await Product.delete(product.id);
+      }
+    });
+
+    it('should return 403 for a role with only Product:create permission', async () => {
+      const { id } = ctx.products[0];
+
+      const res = await request(ctx.app)
+        .delete(`/products/${id}/image`)
+        .set('Authorization', `Bearer ${ctx.productCreateOnlyToken}`);
+
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
+    });
+
+    it('should return 403 for a regular user without Product:update permission', async () => {
+      const { id } = ctx.products[0];
+
+      const res = await request(ctx.app)
+        .delete(`/products/${id}/image`)
+        .set('Authorization', `Bearer ${ctx.token}`);
+
+      expect(res.status).to.equal(403);
+    });
+
+    it('should allow a self-service organ member and reject a non-self-service organ member', async () => {
+      const selfServiceProduct = await Product.save(
+        Object.assign(new Product(), { owner: ctx.selfServiceOrgan }),
+      );
+      const regularOrganProduct = await Product.save(
+        Object.assign(new Product(), { owner: ctx.organ }),
+      );
+      try {
+        const allowed = await request(ctx.app)
+          .delete(`/products/${selfServiceProduct.id}/image`)
+          .set('Authorization', `Bearer ${ctx.selfServiceOrganMemberToken}`);
+        expect(allowed.status).to.equal(204);
+
+        const forbidden = await request(ctx.app)
+          .delete(`/products/${regularOrganProduct.id}/image`)
+          .set('Authorization', `Bearer ${ctx.organMemberToken}`);
+        expect(forbidden.status).to.equal(403);
+      } finally {
+        await Product.delete(selfServiceProduct.id);
+        await Product.delete(regularOrganProduct.id);
+      }
     });
   });
   describe('DELETE /products/:id', () => {
