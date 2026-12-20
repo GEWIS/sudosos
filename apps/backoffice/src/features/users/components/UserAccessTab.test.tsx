@@ -8,6 +8,7 @@ import {
   type UserResponse,
   type UserTosResponse,
 } from '@sudosos/api';
+import { SUPER_ADMIN_PERMISSIONS } from '@sudosos/api/testing';
 import { createSudososI18n } from '@sudosos/i18n';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -114,10 +115,6 @@ vi.mock('@tanstack/react-router', async (original) => ({
 }));
 
 const i18n = createSudososI18n({ en: { users: en }, nl: { users: nl } });
-
-const SUPER_ADMIN_PERMISSIONS: readonly PermissionEntry[] = [
-  { action: '*', relation: 'all', resource: '*', attributes: ['*'] },
-];
 
 const memberUser: UserResponse = {
   id: 42,

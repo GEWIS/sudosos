@@ -8,28 +8,14 @@ export type RbacAction =
   | 'override'
   | 'notify'
   | 'approve'
-  | 'cancel'
-  | '*';
-export type RbacRelation = 'own' | 'organ' | 'all' | '*';
+  | 'cancel';
+export type RbacRelation = 'own' | 'organ' | 'all';
 
 export interface PermissionEntry {
   action: string;
-  relation?: string;
+  relation: string;
   resource: string;
-  attributes?: string[];
-}
-
-function relationSatisfies(granted: string | undefined, required: RbacRelation): boolean {
-  if (!granted || granted === '*' || granted === 'all') return true;
-  if (required === '*') return true;
-  return granted === required;
-}
-
-function attributesSatisfy(granted: string[] | undefined, required?: string): boolean {
-  if (!required || required === 'any') return true;
-  if (!granted || granted.length === 0) return false;
-  if (granted.includes('*')) return true;
-  return granted.includes(required);
+  attributes: string[];
 }
 
 export function can(
@@ -39,16 +25,16 @@ export function can(
   resource: string,
   attribute?: string,
 ): boolean {
-  const requiredRelations = Array.isArray(relation) ? relation : [relation];
-
-  return permissions.some((entry) => {
-    const actionMatch = entry.action === '*' || entry.action === action;
-    const resourceMatch = entry.resource === '*' || entry.resource === resource;
-    if (!actionMatch || !resourceMatch) return false;
-
-    const relationMatch = requiredRelations.some((req) => relationSatisfies(entry.relation, req));
-    if (!relationMatch) return false;
-
-    return attributesSatisfy(entry.attributes, attribute);
-  });
+  const relations: readonly string[] = Array.isArray(relation) ? relation : [relation];
+  const matching = permissions.filter(
+    (entry) =>
+      entry.action === action &&
+      entry.resource === resource &&
+      (entry.relation === 'all' || relations.includes(entry.relation)),
+  );
+  if (matching.length === 0) return false;
+  if (attribute === undefined) return true;
+  return matching.some(
+    (entry) => entry.attributes.includes('*') || entry.attributes.includes(attribute),
+  );
 }

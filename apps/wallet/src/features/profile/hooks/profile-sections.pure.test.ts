@@ -1,4 +1,5 @@
 import type { PermissionEntry } from '@sudosos/api';
+import { SUPER_ADMIN_PERMISSIONS } from '@sudosos/api/testing';
 import { describe, expect, it } from 'vitest';
 import {
   acceptedTerms,
@@ -12,7 +13,7 @@ const buyer: PermissionEntry[] = [
   { action: 'get', relation: 'own', resource: 'User', attributes: ['*'] },
   { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['pin', 'nfcCode'] },
 ];
-const superAdmin: PermissionEntry[] = [{ action: '*', relation: 'all', resource: '*', attributes: ['*'] }];
+const superAdmin = SUPER_ADMIN_PERMISSIONS;
 const reader: PermissionEntry[] = [{ action: 'get', relation: 'own', resource: 'User', attributes: ['*'] }];
 const localUser: PermissionEntry[] = [
   ...buyer,
