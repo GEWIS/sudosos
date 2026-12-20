@@ -1,0 +1,283 @@
+{
+  "nav": "Catalogus",
+  "title": "Catalogus",
+  "breadcrumb": "Catalogus",
+  "tabs": {
+    "products": "Producten",
+    "containers": "Containers",
+    "categories": "Categorieen"
+  },
+  "actions": {
+    "newProduct": "Nieuw product",
+    "newContainer": "Nieuwe container",
+    "newCategory": "Nieuwe categorie",
+    "clearFilters": "Filters wissen",
+    "retry": "Opnieuw proberen",
+    "cancel": "Annuleren",
+    "save": "Wijzigingen opslaan",
+    "saving": "Opslaan...",
+    "create": "Aanmaken",
+    "creating": "Aanmaken...",
+    "edit": "Bewerken",
+    "delete": "Verwijderen",
+    "deleting": "Verwijderen...",
+    "remove": "Verwijderen",
+    "previous": "Vorige",
+    "next": "Volgende"
+  },
+  "selfService": {
+    "editableOrgans": "Je kunt catalogusitems beheren voor: {{organs}}",
+    "lockedNotice": "Catalogus-zelfbeheer is niet ingeschakeld voor je orgaan. Vraag een beheerder dit in te schakelen als je producten of containers wilt beheren.",
+    "lockedItemNotice": "Catalogus-zelfbeheer staat uit voor {{organ}}. Vraag een beheerder dit in te schakelen onder Gebruikers."
+  },
+  "noAccess": {
+    "title": "Geen catalogusrechten",
+    "description": "Je account heeft geen rechten om producten, containers of productcategorieen te bekijken."
+  },
+  "pagination": {
+    "summary": "{{from}}-{{to}} van {{total}} getoond",
+    "pageOf": "Pagina {{page}} van {{pages}}",
+    "rowsPerPage": "Rijen per pagina"
+  },
+  "products": {
+    "searchLabel": "Zoeken",
+    "searchPlaceholder": "Zoek op productnaam",
+    "ownerLabel": "Eigenaar",
+    "allOwners": "Alle eigenaren",
+    "categoryLabel": "Categorie",
+    "allCategories": "Alle categorieen",
+    "vatLabel": "Btw-groep",
+    "allVatGroups": "Alle btw-groepen",
+    "flagLabel": "Labels",
+    "flags": {
+      "all": "Alle labels",
+      "featured": "Uitgelicht",
+      "preferred": "Voorkeur",
+      "priceList": "Prijslijst",
+      "alcohol": "Alcoholisch (18+)"
+    },
+    "columns": {
+      "image": "Afbeelding",
+      "name": "Naam",
+      "owner": "Eigenaar",
+      "category": "Categorie",
+      "priceInclVat": "Prijs incl. btw",
+      "vat": "Btw",
+      "revision": "Revisie"
+    },
+    "badges": {
+      "alcohol": "18+",
+      "featured": "Uitgelicht",
+      "preferred": "Voorkeur",
+      "priceList": "Prijslijst",
+      "hiddenVat": "Verborgen"
+    },
+    "emptyTitle": "Geen producten gevonden",
+    "emptyDescription": "Er komen geen producten overeen met de huidige filters.",
+    "errorTitle": "Producten konden niet worden geladen",
+    "errorDescription": "Controleer je verbinding en probeer het opnieuw.",
+    "createDialog": {
+      "title": "Nieuw product",
+      "description": "Maak een product aan voor een orgaan. De eigenaar kan later niet worden gewijzigd."
+    },
+    "form": {
+      "cardTitle": "Productgegevens",
+      "owner": "Eigenaar",
+      "ownerPlaceholder": "Selecteer een orgaan",
+      "ownerImmutable": "De eigenaar kan na aanmaken niet worden gewijzigd.",
+      "name": "Naam",
+      "namePlaceholder": "bijv. Speciaalbier",
+      "priceInclVat": "Prijs incl. btw (EUR)",
+      "priceExclPreview": "Voorbeeld excl. btw: {{amount}}",
+      "vat": "Btw-groep",
+      "vatPlaceholder": "Selecteer een btw-groep",
+      "vatHiddenOption": "{{name}} ({{percentage}}%) - Verborgen",
+      "vatOption": "{{name}} ({{percentage}}%)",
+      "category": "Categorie",
+      "categoryPlaceholder": "Selecteer een categorie",
+      "categoryReadOnlyHint": "Je hebt geen rechten om categorieen op te halen; de huidige categorie blijft behouden bij opslaan.",
+      "alcoholPercentage": "Alcoholpercentage (%)",
+      "featured": "Uitgelicht",
+      "featuredHint": "Markeer dit product op de kassa.",
+      "preferred": "Voorkeur",
+      "preferredHint": "Toon dit product met voorrang in snelle overzichten.",
+      "priceList": "Toon op prijslijst",
+      "priceListHint": "Neem dit product op in geprinte of getoonde prijslijsten.",
+      "revisionNotice": "Opslaan maakt revisie v{{nextRevision}} aan en werkt actieve containers en kassa's met dit product bij.",
+      "saved": "Product bijgewerkt naar revisie v{{revision}}."
+    },
+    "summary": {
+      "cardTitle": "Overzicht",
+      "revision": "Revisie",
+      "priceInclVat": "Prijs incl. btw",
+      "priceExclVat": "Prijs excl. btw",
+      "vat": "Btw-groep",
+      "alcohol": "Alcohol",
+      "created": "Aangemaakt",
+      "updated": "Bijgewerkt"
+    },
+    "image": {
+      "cardTitle": "Productafbeelding",
+      "alt": "Afbeelding van {{name}}",
+      "empty": "Geen afbeelding geupload",
+      "requirements": "Vierkante afbeelding (1:1 +/- 20%), minimaal 64x64 px, maximaal 10 MB (PNG, JPEG, WebP of GIF).",
+      "upload": "Afbeelding uploaden",
+      "replace": "Afbeelding vervangen",
+      "uploading": "Uploaden...",
+      "remove": "Afbeelding verwijderen",
+      "removing": "Verwijderen...",
+      "removeConfirmTitle": "Productafbeelding verwijderen",
+      "removeConfirmBody": "De huidige afbeelding van {{name}} verwijderen? Je kunt later een nieuwe uploaden.",
+      "removeConfirmAction": "Afbeelding verwijderen",
+      "uploaded": "Productafbeelding bijgewerkt.",
+      "removed": "Productafbeelding verwijderd.",
+      "errors": {
+        "unsupportedType": "Niet-ondersteund bestandstype. Kies een PNG-, JPEG-, WebP- of GIF-afbeelding.",
+        "tooLarge": "Afbeelding mag maximaal 10 MB zijn.",
+        "tooSmall": "Afbeelding moet minimaal 64x64 pixels zijn.",
+        "badAspectRatio": "Afbeelding moet vierkant zijn (1:1 verhouding, binnen +/- 20%).",
+        "unreadable": "Afmetingen konden niet worden gelezen. Kies een geldige afbeelding.",
+        "uploadFailed": "Productafbeelding kon niet worden geupload.",
+        "removeFailed": "Productafbeelding kon niet worden verwijderd."
+      }
+    },
+    "delete": {
+      "cardTitle": "Product verwijderen",
+      "description": "Verwijderen haalt dit product uit alle actieve containers en kassa's terwijl historische transacties bewaard blijven.",
+      "button": "Product verwijderen",
+      "confirmTitle": "{{name}} verwijderen?",
+      "confirmBody": "Dit product wordt verwijderd uit alle actieve containers en kassa's. Historische kassabonnen blijven bewaard.",
+      "confirmAction": "Product verwijderen",
+      "failed": "Product kon niet worden verwijderd."
+    },
+    "detail": {
+      "notFoundTitle": "Product niet gevonden",
+      "notFoundDescription": "Dit product bestaat niet of is verwijderd.",
+      "errorTitle": "Product kon niet worden geladen",
+      "errorDescription": "Controleer je verbinding en probeer het opnieuw."
+    },
+    "validation": {
+      "ownerRequired": "Selecteer een eigenaar.",
+      "nameRequired": "Vul een productnaam in.",
+      "nameTooLong": "Productnaam mag maximaal 64 tekens lang zijn.",
+      "priceInvalid": "Vul een geldig niet-negatief eurobedrag in (bijv. 2.50).",
+      "vatRequired": "Selecteer een btw-groep.",
+      "categoryRequired": "Selecteer een categorie.",
+      "alcoholInvalid": "Vul een percentage tussen 0 en 100 in (maximaal 2 decimalen)."
+    }
+  },
+  "containers": {
+    "searchLabel": "Zoeken",
+    "searchPlaceholder": "Zoek op containernaam",
+    "ownerLabel": "Eigenaar",
+    "allOwners": "Alle eigenaren",
+    "visibilityLabel": "Zichtbaarheid",
+    "visibilities": {
+      "all": "Alle zichtbaarheden",
+      "public": "Openbaar",
+      "private": "Prive"
+    },
+    "columns": {
+      "name": "Naam",
+      "owner": "Eigenaar / verkoper",
+      "visibility": "Zichtbaarheid",
+      "revision": "Revisie",
+      "updated": "Bijgewerkt"
+    },
+    "badges": {
+      "public": "Openbaar",
+      "private": "Prive"
+    },
+    "emptyTitle": "Geen containers gevonden",
+    "emptyDescription": "Er komen geen containers overeen met de huidige filters.",
+    "errorTitle": "Containers konden niet worden geladen",
+    "errorDescription": "Controleer je verbinding en probeer het opnieuw.",
+    "createDialog": {
+      "title": "Nieuwe container",
+      "description": "Maak een container aan voor een verkopend orgaan. Omzet uit verkopen gaat naar de containereigenaar."
+    },
+    "form": {
+      "cardTitle": "Containerinstellingen",
+      "owner": "Eigenaar / verkoper",
+      "ownerPlaceholder": "Selecteer een orgaan",
+      "name": "Naam",
+      "namePlaceholder": "bijv. Bar Drank",
+      "publicLabel": "Openbare container",
+      "publicHint": "Sta toe dat deze container op kassa's van andere organen wordt hergebruikt.",
+      "revisionNotice": "Opslaan maakt revisie v{{nextRevision}} aan en werkt actieve kassa's met deze container bij.",
+      "saved": "Container bijgewerkt naar revisie v{{revision}}."
+    },
+    "productsCard": {
+      "cardTitle": "Producten in container",
+      "empty": "Nog geen producten aan deze container toegewezen.",
+      "addLabel": "Product toevoegen",
+      "addPlaceholder": "Zoek producten om toe te voegen...",
+      "addAction": "Toevoegen",
+      "noMatches": "Geen overeenkomende producten beschikbaar om toe te voegen.",
+      "noReadPermission": "Je hebt geen rechten om producten op te halen om nieuwe items toe te voegen.",
+      "crossOrganHint": "Producten van elk orgaan kunnen worden toegevoegd; omzet gaat altijd naar de containereigenaar."
+    },
+    "sellerCard": {
+      "cardTitle": "Verkoper en omzet",
+      "owner": "Containereigenaar",
+      "revenueNotice": "De omzet van elke verkoop in deze container gaat naar {{owner}}, ongeacht wie eigenaar is van de losse producten.",
+      "visibility": "Zichtbaarheid",
+      "productCount": "Producten",
+      "revision": "Revisie"
+    },
+    "delete": {
+      "cardTitle": "Container verwijderen",
+      "description": "Verwijderen haalt deze container van alle actieve kassa's terwijl historische transacties bewaard blijven.",
+      "button": "Container verwijderen",
+      "confirmTitle": "{{name}} verwijderen?",
+      "confirmBody": "Deze container wordt verwijderd van alle actieve kassa's. Historische transacties blijven bewaard.",
+      "confirmAction": "Container verwijderen",
+      "failed": "Container kon niet worden verwijderd."
+    },
+    "detail": {
+      "notFoundTitle": "Container niet gevonden",
+      "notFoundDescription": "Deze container bestaat niet of is verwijderd.",
+      "errorTitle": "Container kon niet worden geladen",
+      "errorDescription": "Controleer je verbinding en probeer het opnieuw."
+    },
+    "validation": {
+      "ownerRequired": "Selecteer een verkopend orgaan.",
+      "nameRequired": "Vul een containernaam in.",
+      "nameTooLong": "Containernaam mag maximaal 64 tekens lang zijn."
+    }
+  },
+  "categories": {
+    "searchLabel": "Zoeken",
+    "searchPlaceholder": "Zoek op categorienaam of pad",
+    "columns": {
+      "name": "Categorie",
+      "path": "Volledig pad",
+      "parent": "Bovenliggend",
+      "level": "Niveau",
+      "actions": "Acties"
+    },
+    "badges": {
+      "root": "Hoofdcategorie",
+      "child": "Subcategorie"
+    },
+    "noParent": "Geen (hoofdcategorie)",
+    "immutableNote": "Categorieen kunnen niet worden verwijderd omdat historische productrevisies ernaar verwijzen.",
+    "emptyTitle": "Geen categorieen gevonden",
+    "emptyDescription": "Er komen geen productcategorieen overeen met je zoekopdracht.",
+    "errorTitle": "Categorieen konden niet worden geladen",
+    "errorDescription": "Controleer je verbinding en probeer het opnieuw.",
+    "dialog": {
+      "createTitle": "Nieuwe categorie",
+      "createDescription": "Maak een hoofdcategorie aan of plaats deze onder een bestaande categorie.",
+      "editTitle": "Categorie bewerken",
+      "editDescription": "Hernoem deze categorie, verplaats naar een andere bovenliggende categorie of maak er een hoofdcategorie van.",
+      "name": "Naam",
+      "namePlaceholder": "bijv. Speciaalbier",
+      "parent": "Bovenliggende categorie"
+    },
+    "validation": {
+      "nameRequired": "Vul een categorienaam in.",
+      "nameTooLong": "Categorienaam mag maximaal 64 tekens lang zijn."
+    }
+  }
+}

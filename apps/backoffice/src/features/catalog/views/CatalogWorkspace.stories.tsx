@@ -1,0 +1,302 @@
+import type {
+  ContainerResponse,
+  ProductCategoryResponse,
+  ProductResponse,
+  VatGroupResponse,
+} from '@sudosos/api';
+import { createSudososI18n } from '@sudosos/i18n';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { useState, type ReactNode } from 'react';
+import { I18nextProvider } from 'react-i18next';
+import { expect, fn, userEvent, within } from 'storybook/test';
+import {
+  CatalogWorkspaceContent,
+  type CatalogWorkspaceContentProps,
+} from '../components/CatalogWorkspaceContent';
+import { parseCatalogSearch } from '../hooks/catalog.pure';
+import en from '../locales/en.json';
+import nl from '../locales/nl.json';
+
+const i18n = createSudososI18n({ en: { catalog: en }, nl: { catalog: nl } });
+
+const VAT_GROUPS: readonly VatGroupResponse[] = [
+  { id: 1, name: 'Low', percentage: 9, hidden: false, deleted: false },
+  { id: 2, name: 'High', percentage: 21, hidden: false, deleted: false },
+];
+
+const CATEGORIES: readonly ProductCategoryResponse[] = [
+  { id: 1, name: 'Alcohol' },
+  { id: 2, name: 'Beer', parent: { id: 1, name: 'Alcohol' } },
+  { id: 3, name: 'Dark beers', parent: { id: 2, name: 'Beer' } },
+  { id: 4, name: 'Soft drinks' },
+];
+
+const ORGANS = [
+  { id: 10, name: 'BAC', productSelfService: true },
+  { id: 11, name: 'Cie', productSelfService: false },
+] as const;
+
+const SAMPLE_PRODUCTS: readonly ProductResponse[] = [
+  {
+    id: 1,
+    name: 'Craft Pilsner',
+    revision: 2,
+    priceInclVat: { amount: 250, currency: 'EUR', precision: 2 },
+    priceExclVat: { amount: 207, currency: 'EUR', precision: 2 },
+    vat: { id: 2, percentage: 21, hidden: false },
+    category: { id: 2, name: 'Beer' },
+    owner: { id: 10, firstName: 'BAC', lastName: '' },
+    alcoholPercentage: 5.2,
+    featured: true,
+    preferred: false,
+    priceList: true,
+  },
+  {
+    id: 2,
+    name: 'Cola',
+    revision: 1,
+    priceInclVat: { amount: 120, currency: 'EUR', precision: 2 },
+    priceExclVat: { amount: 110, currency: 'EUR', precision: 2 },
+    vat: { id: 1, percentage: 9, hidden: false },
+    category: { id: 4, name: 'Soft drinks' },
+    owner: { id: 11, firstName: 'Cie', lastName: '' },
+    alcoholPercentage: 0,
+    featured: false,
+    preferred: true,
+    priceList: false,
+  },
+];
+
+const SAMPLE_CONTAINERS: readonly ContainerResponse[] = [
+  {
+    id: 1,
+    name: 'Bar Drinks',
+    revision: 2,
+    public: true,
+    owner: { id: 10, firstName: 'BAC', lastName: '' },
+    updatedAt: '2026-12-19T12:00:00.000Z',
+  },
+  {
+    id: 2,
+    name: 'Private Stash',
+    revision: 1,
+    public: false,
+    owner: { id: 11, firstName: 'Cie', lastName: '' },
+    updatedAt: '2026-12-18T12:00:00.000Z',
+  },
+];
+
+function StoryRouter({ children }: { children: ReactNode }) {
+  const [router] = useState(() => {
+    const root = createRootRoute({ component: () => <Outlet /> });
+    const index = createRoute({
+      getParentRoute: () => root,
+      path: '/',
+      component: () => <>{children}</>,
+    });
+    const catalog = createRoute({
+      getParentRoute: () => root,
+      path: '/catalog',
+      component: () => <>{children}</>,
+    });
+    const product = createRoute({
+      getParentRoute: () => root,
+      path: '/catalog/products/$productId',
+      component: () => <>{children}</>,
+    });
+    const container = createRoute({
+      getParentRoute: () => root,
+      path: '/catalog/containers/$containerId',
+      component: () => <>{children}</>,
+    });
+    return createRouter({
+      routeTree: root.addChildren([index, catalog, product, container]),
+      history: createMemoryHistory({ initialEntries: ['/catalog'] }),
+    });
+  });
+
+  return (
+    <I18nextProvider i18n={i18n}>
+      <div className="mx-auto max-w-6xl p-6">
+        <RouterProvider router={router} />
+      </div>
+    </I18nextProvider>
+  );
+}
+
+const onTabChange = fn();
+const onSearchChange = fn();
+const onClearFilters = fn();
+const onRetryProducts = fn();
+const onRetryContainers = fn();
+const onRetryCategories = fn();
+const onOpenCreateProduct = fn();
+const onOpenCreateContainer = fn();
+const onOpenCreateCategory = fn();
+const onOpenEditCategory = fn();
+
+const defaultArgs: CatalogWorkspaceContentProps = {
+  availableTabs: ['products', 'containers', 'categories'],
+  activeTab: 'products',
+  search: parseCatalogSearch({ tab: 'products' }),
+  selfServiceNotice: null,
+  canCreateProduct: true,
+  canCreateContainer: true,
+  canCreateCategory: true,
+  canUpdateCategory: true,
+  showOwnerFilter: true,
+  showCategoryFilter: true,
+  organs: ORGANS,
+  categories: CATEGORIES,
+  vatGroups: VAT_GROUPS,
+  productsState: 'loaded',
+  products: SAMPLE_PRODUCTS,
+  productsTotal: SAMPLE_PRODUCTS.length,
+  containersState: 'loaded',
+  containers: SAMPLE_CONTAINERS,
+  containersTotal: SAMPLE_CONTAINERS.length,
+  categoriesState: 'loaded',
+  onTabChange,
+  onSearchChange,
+  onClearFilters,
+  onRetryProducts,
+  onRetryContainers,
+  onRetryCategories,
+  onOpenCreateProduct,
+  onOpenCreateContainer,
+  onOpenCreateCategory,
+  onOpenEditCategory,
+};
+
+function StabilitySwapHarness(args: CatalogWorkspaceContentProps) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className="space-y-4">
+      <button
+        data-testid="toggle-loaded"
+        onClick={() => setLoaded(true)}
+        type="button"
+      >
+        Load data
+      </button>
+      <CatalogWorkspaceContent
+        {...args}
+        products={loaded ? SAMPLE_PRODUCTS : []}
+        productsState={loaded ? 'loaded' : 'loading'}
+        productsTotal={loaded ? SAMPLE_PRODUCTS.length : 0}
+      />
+    </div>
+  );
+}
+
+const meta: Meta<typeof CatalogWorkspaceContent> = {
+  title: 'Backoffice/Catalog/CatalogWorkspace',
+  component: CatalogWorkspaceContent,
+  decorators: [
+    (Story) => (
+      <StoryRouter>
+        <Story />
+      </StoryRouter>
+    ),
+  ],
+  args: defaultArgs,
+  beforeEach: async () => {
+    onTabChange.mockClear();
+    onSearchChange.mockClear();
+    onClearFilters.mockClear();
+    onRetryProducts.mockClear();
+    onRetryContainers.mockClear();
+    onRetryCategories.mockClear();
+    await i18n.changeLanguage('en');
+  },
+};
+
+export default meta;
+type Story = StoryObj<typeof CatalogWorkspaceContent>;
+
+export const Loading: Story = {
+  args: { productsState: 'loading', products: [], productsTotal: 0 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('heading', { name: 'Catalog', level: 1 })).toBeVisible();
+    await expect(canvas.getByTestId('catalog-products-body')).toBeVisible();
+  },
+};
+
+export const Empty: Story = {
+  args: { productsState: 'loaded', products: [], productsTotal: 0 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('No products found')).toBeVisible();
+  },
+};
+
+export const Failed: Story = {
+  args: { productsState: 'error', products: [], productsTotal: 0 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('alert')).toHaveTextContent('Could not load products');
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
+    await expect(onRetryProducts).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const Loaded: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('link', { name: 'Craft Pilsner' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Cola' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'New product' })).toBeVisible();
+  },
+};
+
+export const ContainersTab: Story = {
+  args: { activeTab: 'containers', search: parseCatalogSearch({ tab: 'containers' }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('link', { name: 'Bar Drinks' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'New container' })).toBeVisible();
+  },
+};
+
+export const CategoriesTreeTab: Story = {
+  args: { activeTab: 'categories', search: parseCatalogSearch({ tab: 'categories' }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Alcohol / Beer / Dark beers')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'New category' })).toBeVisible();
+  },
+};
+
+export const LoadingToLoadedStability: Story = {
+  render: (args) => <StabilitySwapHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const headingBefore = canvas
+      .getByRole('heading', { name: 'Catalog', level: 1 })
+      .getBoundingClientRect();
+    const bodyBefore = canvas.getByTestId('catalog-products-body').getBoundingClientRect();
+
+    await userEvent.click(canvas.getByTestId('toggle-loaded'));
+    await expect(await canvas.findByRole('link', { name: 'Craft Pilsner' })).toBeVisible();
+
+    const headingAfter = canvas
+      .getByRole('heading', { name: 'Catalog', level: 1 })
+      .getBoundingClientRect();
+    const bodyAfter = canvas.getByTestId('catalog-products-body').getBoundingClientRect();
+
+    await expect(headingAfter.top).toBeCloseTo(headingBefore.top, 0);
+    await expect(headingAfter.height).toBeCloseTo(headingBefore.height, 0);
+    await expect(bodyAfter.top).toBeCloseTo(bodyBefore.top, 0);
+    await expect(bodyAfter.width).toBeCloseTo(bodyBefore.width, 0);
+    await expect(bodyAfter.height).toBeCloseTo(bodyBefore.height, 0);
+  },
+};
