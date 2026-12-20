@@ -415,7 +415,7 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const terminalPayment = await service.getTerminalPayment(id);
 
-      expect(terminalPayment).to.be.null;
+      expect(terminalPayment).to.be.undefined;
     });
   });
 

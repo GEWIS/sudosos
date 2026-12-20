@@ -69,7 +69,7 @@ describe('QRService', (): void => {
 
       const result = await new QRService().get(validQr.sessionId);
 
-      expect(result).to.not.be.null;
+      expect(result).to.not.be.undefined;
       expect(result.sessionId).to.equal(validQr.sessionId);
       expect(result.status).to.equal(QRAuthenticatorStatus.PENDING);
       expect(result.user).to.be.null;
@@ -86,15 +86,15 @@ describe('QRService', (): void => {
 
       const result = await new QRService().get(confirmedQr.sessionId);
 
-      expect(result).to.not.be.null;
+      expect(result).to.not.be.undefined;
       expect(result.status).to.equal(QRAuthenticatorStatus.CONFIRMED);
       expect(result.user).to.not.be.null;
       expect(result.confirmedAt).to.not.be.null;
     });
 
-    it('should return null for non-existent session ID', async () => {
+    it('should return undefined for non-existent session ID', async () => {
       const result = await new QRService().get('non-existent-session-id');
-      expect(result).to.be.null;
+      expect(result).to.be.undefined;
     });
 
     it('should return EXPIRED status for expired pending QR authenticators', async () => {
@@ -104,13 +104,13 @@ describe('QRService', (): void => {
       await QRAuthenticator.save(expiredQr);
 
       const result = await new QRService().get(expiredQr.sessionId);
-      expect(result).to.not.be.null;
+      expect(result).to.not.be.undefined;
       expect(result.status).to.equal(QRAuthenticatorStatus.EXPIRED);
     });
   });
 
   describe('get with a deleted point of sale', () => {
-    it('should return null for a session whose point of sale was deleted', async () => {
+    it('should return undefined for a session whose point of sale was deleted', async () => {
       const pointOfSale = ctx.pointsOfSale.find((p) => p.deletedAt);
       expect(pointOfSale).to.not.be.undefined;
       const qr = new QRAuthenticator();
@@ -118,7 +118,7 @@ describe('QRService', (): void => {
       await QRAuthenticator.save(qr);
 
       const result = await new QRService().get(qr.sessionId);
-      expect(result).to.be.null;
+      expect(result).to.be.undefined;
     });
   });
 
@@ -127,13 +127,13 @@ describe('QRService', (): void => {
       const pointOfSale = await PointOfSale.findOne({ where: { id: ctx.pointsOfSale[0].id }, relations: { user: true } });
 
       const result = await new QRService().getPointOfSaleOfUser(pointOfSale.user.id);
-      expect(result).to.not.be.null;
+      expect(result).to.not.be.undefined;
       expect(result.id).to.equal(pointOfSale.id);
     });
 
-    it('should return null for a user that is not a point of sale', async () => {
+    it('should return undefined for a user that is not a point of sale', async () => {
       const result = await new QRService().getPointOfSaleOfUser(ctx.users[0].id);
-      expect(result).to.be.null;
+      expect(result).to.be.undefined;
     });
   });
 

@@ -314,11 +314,12 @@ export default class StripeService extends WithManager {
     return payable;
   }
 
-  public static async getOwnStripeDeposit(id: number, userId: number): Promise<StripeDeposit | null> {
-    return StripeDeposit.findOne({
+  public static async getOwnStripeDeposit(id: number, userId: number): Promise<StripeDeposit | undefined> {
+    const deposit = await StripeDeposit.findOne({
       where: { id, to: { id: userId } },
       relations: { stripePaymentIntent: { paymentIntentStatuses: true }, transfer: true },
     });
+    return deposit ?? undefined;
   }
 
   public static asStripeDepositReceiptResponse(deposit: StripeDeposit): StripeDepositReceiptResponse {
@@ -354,25 +355,27 @@ export default class StripeService extends WithManager {
   public static async getStripeDeposit(
     id: number,
     relations: FindOptionsRelations<StripeDeposit> = {},
-  ): Promise<StripeDeposit> {
-    return StripeDeposit.findOne({
+  ): Promise<StripeDeposit | undefined> {
+    const deposit = await StripeDeposit.findOne({
       where: { id },
       relations: {
         stripePaymentIntent: { paymentIntentStatuses: true },
         ...relations,
       },
     });
+    return deposit ?? undefined;
   }
 
   /**
    * Get a payment intent with the given ID, if it exists
    * @param stripeId
    */
-  public async getPaymentIntent(stripeId: string): Promise<StripePaymentIntent | null> {
-    return this.manager.getRepository(StripePaymentIntent).findOne({
+  public async getPaymentIntent(stripeId: string): Promise<StripePaymentIntent | undefined> {
+    const paymentIntent = await this.manager.getRepository(StripePaymentIntent).findOne({
       where: { stripeId },
       relations: { deposit: { transfer: true }, terminalPayment: true },
     });
+    return paymentIntent ?? undefined;
   }
 
   /**
@@ -708,11 +711,9 @@ export default class StripeService extends WithManager {
   /**
    * Get the Stripe Payment Terminal with the given ID
    */
-  public async getSingleTerminal(id: string): Promise<StripePaymentTerminal | null> {
+  public async getSingleTerminal(id: string): Promise<StripePaymentTerminal | undefined> {
     const terminals = await this.getTerminals();
-    const match = terminals.find((t) => t.id === id);
-    if (!match) return null;
-    return match;
+    return terminals.find((t) => t.id === id);
   }
 
   /**

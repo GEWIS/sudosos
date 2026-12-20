@@ -261,7 +261,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
       const c1: ProductCategoryRequest = { name: 'test' };
       const c2: ProductCategory = await ProductCategoryService
         .patchProductCategory(ctx.categories.length + 1, c1);
-      expect(c2).to.be.null;
+      expect(c2).to.be.undefined;
     });
     it('should rename, reparent, and promote a category to root while returning parent', async () => {
       const alcohol = await ProductCategoryService.postProductCategory({ name: 'SvcAlcohol' });

@@ -218,11 +218,11 @@ describe('PaymentRequestService', async (): Promise<void> => {
         .to.be.a('string').and.not.empty;
     });
 
-    it('returns null for an unknown id', async () => {
+    it('returns undefined for an unknown id', async () => {
       const fetched = await ctx.service.getPublicPaymentRequest(
         '00000000-0000-0000-0000-000000000000',
       );
-      expect(fetched).to.equal(null);
+      expect(fetched).to.be.undefined;
     });
   });
 

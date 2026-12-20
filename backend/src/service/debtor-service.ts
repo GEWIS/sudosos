@@ -215,11 +215,12 @@ export default class DebtorService extends WithManager {
    * Return the fine handout event with the given id. Includes all its fines with the corresponding user
    */
   public async getSingleFineHandoutEvent(id: number): Promise<FineHandoutEvent | undefined> {
-    return this.manager.findOne(FineHandoutEvent, {
+    const event = await this.manager.findOne(FineHandoutEvent, {
       where: { id },
       relations: { fines: { userFineGroup: { user: true } } },
       order: { createdAt: 'DESC' },
     });
+    return event ?? undefined;
   }
 
   /**
