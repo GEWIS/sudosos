@@ -11,6 +11,7 @@ import {
   type UserResponse,
   type UserTosResponse,
 } from '@sudosos/api';
+import { SUPER_ADMIN_PERMISSIONS } from '@sudosos/api/testing';
 import { createSudososI18n } from '@sudosos/i18n';
 import { ledgerLocales } from '@sudosos/ledger';
 import { act, type ReactNode } from 'react';
@@ -155,10 +156,6 @@ vi.mock('../components/UserOverviewTab', () => ({
 }));
 
 const i18n = createSudososI18n(ledgerLocales, { en: { users: en }, nl: { users: nl } });
-
-const SUPER_ADMIN_PERMISSIONS: readonly PermissionEntry[] = [
-  { action: '*', relation: 'all', resource: '*', attributes: ['*'] },
-];
 
 const SELLER_PERMISSIONS: readonly PermissionEntry[] = [
   { action: 'get', relation: 'all', resource: 'User', attributes: ['*'] },

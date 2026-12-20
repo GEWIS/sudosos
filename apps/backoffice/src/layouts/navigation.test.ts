@@ -15,6 +15,7 @@ import {
   type BackofficeAccessInput,
   type PermissionEntry,
 } from '@sudosos/api';
+import { SUPER_ADMIN_PERMISSIONS } from '@sudosos/api/testing';
 import { describe, expect, it } from 'vitest';
 import {
   BACKOFFICE_DOMAINS,
@@ -133,10 +134,6 @@ const ALL_SLICE_NAV_ITEMS: readonly BackofficeNavItem[] = [
     labelKey: 'transactions.title',
     isAllowed: ({ can: check }) => canOpenTransactionsTransfers(check),
   },
-];
-
-const SUPER_ADMIN_PERMISSIONS: readonly PermissionEntry[] = [
-  { action: '*', relation: 'all', resource: '*', attributes: ['*'] },
 ];
 
 const SELLER_PERMISSIONS: readonly PermissionEntry[] = [

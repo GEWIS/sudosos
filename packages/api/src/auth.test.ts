@@ -3,6 +3,7 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   emitInvalidToken,
   onInvalidToken,
+  onSessionClaimsChanged,
   onTokenRotated,
   registerSessionBridge,
   rejectedToken,
@@ -58,6 +59,7 @@ import {
 import {
   getTokenFromStorage,
   hasSameSessionClaims,
+  rotationChangesSessionClaims,
   setTokenInStorage,
   shouldApplyRotatedToken,
 } from './token';
@@ -336,6 +338,29 @@ describe('Set-Authorization rotation guard', () => {
     expect(shouldApplyRotatedToken(missingExp, makeFakeJwt({ exp: exp() + 60, user: { id: 7 }, acceptedToS: 'ACCEPTED' }))).toBe(
       false,
     );
+  });
+
+  it('flags a newer token for the same session whose roles, organs or ToS changed', () => {
+    const roleAdded = makeFakeJwt({ exp: exp() + 60, user: { id: 7 }, acceptedToS: 'ACCEPTED', roles: ['Treasurer'] });
+    const organAdded = makeFakeJwt({ exp: exp() + 60, user: { id: 7 }, acceptedToS: 'ACCEPTED', organs: [{ id: 3 }] });
+    const tosReset = makeFakeJwt({ exp: exp() + 60, user: { id: 7 }, acceptedToS: 'NOT_ACCEPTED' });
+    for (const rotated of [roleAdded, organAdded, tosReset]) {
+      expect(rotationChangesSessionClaims(current, rotated)).toBe(true);
+      expect(shouldApplyRotatedToken(current, rotated)).toBe(false);
+    }
+  });
+
+  it('does not flag same claims, another user, another till session, an older token or a logged-out tab', () => {
+    const sameClaims = makeFakeJwt({ exp: exp() + 60, user: { id: 7 }, acceptedToS: 'ACCEPTED' });
+    const otherUser = makeFakeJwt({ exp: exp() + 60, user: { id: 8 }, acceptedToS: 'ACCEPTED', roles: ['Treasurer'] });
+    const lesser = makeFakeJwt({ exp: exp() + 60, user: { id: 7 }, acceptedToS: 'ACCEPTED', roles: ['Treasurer'], posId: 2 });
+    const older = makeFakeJwt({ exp: exp() - 60, user: { id: 7 }, acceptedToS: 'ACCEPTED', roles: ['Treasurer'] });
+    expect(rotationChangesSessionClaims(current, sameClaims)).toBe(false);
+    expect(rotationChangesSessionClaims(current, otherUser)).toBe(false);
+    expect(rotationChangesSessionClaims(current, lesser)).toBe(false);
+    expect(rotationChangesSessionClaims(current, older)).toBe(false);
+    expect(rotationChangesSessionClaims(null, sameClaims)).toBe(false);
+    expect(rotationChangesSessionClaims(current, 'not-a-jwt')).toBe(false);
   });
 });
 
@@ -1308,6 +1333,32 @@ describe('cross-tab session sync', () => {
       expect(getTokenFromStorage('jwt_token')?.token).toBe(rotated);
     } finally {
       unsubscribe();
+    }
+  });
+
+  it('keeps the stored token and announces a claims change when Set-Authorization carries new roles', () => {
+    installSpyStorage();
+    const original = makeFakeJwt({ exp: exp(), user: { id: 7 }, acceptedToS: 'ACCEPTED', roles: ['User'] });
+    const rotated = makeFakeJwt({
+      exp: exp() + 60,
+      user: { id: 7 },
+      acceptedToS: 'ACCEPTED',
+      roles: ['User', 'Treasurer'],
+    });
+    setTokenInStorage(original);
+
+    const rotations: string[] = [];
+    const changes: string[] = [];
+    const stopRotations = onTokenRotated((_key, token) => rotations.push(token));
+    const stopChanges = onSessionClaimsChanged((key) => changes.push(key));
+    try {
+      applyRotatedTokenHeader(new Headers({ 'Set-Authorization': rotated }), 'jwt_token');
+      expect(rotations).toEqual([]);
+      expect(changes).toEqual(['jwt_token']);
+      expect(getTokenFromStorage('jwt_token')?.token).toBe(original);
+    } finally {
+      stopRotations();
+      stopChanges();
     }
   });
 

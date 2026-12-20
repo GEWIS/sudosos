@@ -22,6 +22,7 @@ import {
   type PermissionEntry,
   type SessionOrgan,
 } from './index';
+import { SUPER_ADMIN_PERMISSIONS } from './testing';
 
 function toBase64Url(value: string): string {
   return btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -36,13 +37,6 @@ function makeFakeJwt(payload: Record<string, unknown>): string {
 function checkerFor(permissions: readonly PermissionEntry[]): CanCheck {
   return (action, relation, resource, attribute) =>
     can(permissions, action, relation, resource, attribute);
-}
-
-function adminGrants(resource: string): PermissionEntry[] {
-  return ['get', 'update', 'create', 'delete'].flatMap((action) => [
-    { action, relation: 'own', resource, attributes: ['*'] },
-    { action, relation: 'all', resource, attributes: ['*'] },
-  ]);
 }
 
 const USER_ROLE: PermissionEntry[] = [
@@ -120,47 +114,6 @@ const POINT_OF_SALE_ROLE: PermissionEntry[] = [
   { action: 'create', relation: 'own', resource: 'TerminalPayment', attributes: ['*'] },
   { action: 'get', relation: 'own', resource: 'TerminalPayment', attributes: ['*'] },
   { action: 'cancel', relation: 'own', resource: 'TerminalPayment', attributes: ['*'] },
-];
-
-const SUPER_ADMIN_ROLE: PermissionEntry[] = [
-  { action: 'override', relation: 'all', resource: 'Maintenance', attributes: ['*'] },
-  { action: 'update', relation: 'all', resource: 'Maintenance', attributes: ['*'] },
-  { action: 'get', relation: 'all', resource: 'AuditLog', attributes: ['*'] },
-  ...adminGrants('Authenticator'),
-  ...adminGrants('Balance'),
-  ...adminGrants('Banner'),
-  ...adminGrants('Container'),
-  ...adminGrants('Invoice'),
-  ...adminGrants('Fine'),
-  { action: 'notify', relation: 'all', resource: 'Fine', attributes: ['*'] },
-  ...adminGrants('PayoutRequest'),
-  ...adminGrants('PaymentRequest'),
-  ...adminGrants('SellerPayout'),
-  ...adminGrants('TerminalPayment'),
-  { action: 'cancel', relation: 'all', resource: 'TerminalPayment', attributes: ['*'] },
-  ...adminGrants('OrganSetting'),
-  ...adminGrants('Permission'),
-  ...adminGrants('PointOfSale'),
-  ...adminGrants('ProductCategory'),
-  ...adminGrants('Product'),
-  ...adminGrants('Role'),
-  ...adminGrants('Transaction'),
-  ...adminGrants('Transfer'),
-  ...adminGrants('Roles'),
-  ...adminGrants('ServerSettings'),
-  ...adminGrants('User'),
-  { action: 'acceptToS', relation: 'own', resource: 'User', attributes: ['*'] },
-  { action: 'authenticate', relation: 'all', resource: 'User', attributes: ['*'] },
-  ...adminGrants('VatGroup'),
-  ...adminGrants('WriteOff'),
-  ...adminGrants('InactiveAdministrativeCost'),
-  { action: 'notify', relation: 'all', resource: 'InactiveAdministrativeCost', attributes: ['*'] },
-  { action: 'get', relation: 'own', resource: 'Wrapped', attributes: ['*'] },
-  { action: 'update', relation: 'own', resource: 'Wrapped', attributes: ['*'] },
-  { action: 'override', relation: 'all', resource: 'Wrapped', attributes: ['*'] },
-  ...adminGrants('UserNotificationPreference'),
-  ...adminGrants('FinancialOverview'),
-  ...adminGrants('TermsOfService'),
 ];
 
 const SELLER_ROLE: PermissionEntry[] = [
@@ -260,7 +213,7 @@ describe('DefaultRoles backoffice access matrix', () => {
       canOpenBackoffice({ user: { id: 2, type: 'POINT_OF_SALE' }, token: fullToken, can: posCheck }),
     ).toBe(false);
 
-    const adminCheck = checkerFor([...USER_ROLE, ...SUPER_ADMIN_ROLE]);
+    const adminCheck = checkerFor([...USER_ROLE, ...SUPER_ADMIN_PERMISSIONS]);
     expect(
       canOpenBackoffice({ user: { id: 3, type: 'INTEGRATION' }, token: fullToken, can: adminCheck }),
     ).toBe(false);
@@ -276,7 +229,7 @@ describe('DefaultRoles backoffice access matrix', () => {
   });
 
   it('grants LOCAL_ADMIN (Super admin) access to backoffice and all 12 slices', () => {
-    const check = checkerFor([...USER_ROLE, ...SUPER_ADMIN_ROLE]);
+    const check = checkerFor([...USER_ROLE, ...SUPER_ADMIN_PERMISSIONS]);
     expect(
       canOpenBackoffice({ user: { id: 1, type: 'LOCAL_ADMIN' }, token: fullToken, can: check }),
     ).toBe(true);

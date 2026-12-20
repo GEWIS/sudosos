@@ -29,7 +29,7 @@ describe('@sudosos/api RBAC', () => {
     expect(can(permissions, 'update', 'all', 'Transaction')).toBe(true);
   });
 
-  it('supports non-CRUD RbacAction verbs, relation arrays, wildcards, and empty attributes', () => {
+  it('supports non-CRUD RbacAction verbs, relation arrays, and empty attributes like RoleManager.can', () => {
     const extended = [
       { action: 'acceptToS', relation: 'own', resource: 'User', attributes: ['*'] },
       { action: 'authenticate', relation: 'organ', resource: 'User', attributes: ['pointOfSale'] },
@@ -38,7 +38,6 @@ describe('@sudosos/api RBAC', () => {
       { action: 'approve', relation: 'all', resource: 'PayoutRequest', attributes: ['*'] },
       { action: 'cancel', relation: 'own', resource: 'TerminalPayment', attributes: ['*'] },
       { action: 'get', relation: 'all', resource: 'EmptyAttr', attributes: [] },
-      { action: '*', relation: '*', resource: '*', attributes: ['special'] },
     ];
     expect(can(extended, 'acceptToS', 'own', 'User', '*')).toBe(true);
     expect(can(extended, 'authenticate', ['organ', 'all'], 'User', 'pointOfSale')).toBe(true);
@@ -47,9 +46,28 @@ describe('@sudosos/api RBAC', () => {
     expect(can(extended, 'approve', 'all', 'PayoutRequest', '*')).toBe(true);
     expect(can(extended, 'cancel', 'own', 'TerminalPayment', '*')).toBe(true);
     expect(can(extended, 'get', 'all', 'EmptyAttr', 'id')).toBe(false);
-    expect(can(extended, 'get', 'all', 'EmptyAttr', 'any')).toBe(true);
-    expect(can(extended, 'delete', '*', 'Anything', 'special')).toBe(true);
-    expect(can(extended, 'delete', '*', 'Anything', 'other')).toBe(false);
+    expect(can(extended, 'get', 'all', 'EmptyAttr')).toBe(true);
+  });
+
+  it('never treats a stored "*" action, resource or relation as a wildcard', () => {
+    const wildcards = [
+      { action: '*', relation: 'all', resource: '*', attributes: ['*'] },
+      { action: 'get', relation: '*', resource: 'Invoice', attributes: ['*'] },
+    ];
+    expect(can(wildcards, 'delete', 'all', 'User', '*')).toBe(false);
+    expect(can(wildcards, 'get', 'own', 'Invoice')).toBe(false);
+    expect(can(wildcards, 'get', 'all', 'Invoice')).toBe(false);
+  });
+
+  it('lets an organ grant satisfy only organ requests, and an all grant every relation', () => {
+    const grants = [
+      { action: 'get', relation: 'organ', resource: 'Balance', attributes: ['*'] },
+      { action: 'get', relation: 'all', resource: 'Product', attributes: ['name'] },
+    ];
+    expect(can(grants, 'get', 'own', 'Balance')).toBe(false);
+    expect(can(grants, 'get', ['own', 'organ'], 'Balance')).toBe(true);
+    expect(can(grants, 'get', 'own', 'Product', 'name')).toBe(true);
+    expect(can(grants, 'get', 'own', 'Product', 'price')).toBe(false);
   });
 });
 

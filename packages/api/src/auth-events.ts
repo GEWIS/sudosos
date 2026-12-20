@@ -57,6 +57,20 @@ export function emitTokenRotated(tokenKey: TokenKey, token: string): void {
   for (const listener of tokenRotatedListeners) listener(tokenKey, token);
 }
 
+type ClaimsChangedListener = (tokenKey: TokenKey) => void;
+const claimsChangedListeners = new Set<ClaimsChangedListener>();
+
+export function onSessionClaimsChanged(listener: ClaimsChangedListener): () => void {
+  claimsChangedListeners.add(listener);
+  return () => {
+    claimsChangedListeners.delete(listener);
+  };
+}
+
+export function emitSessionClaimsChanged(tokenKey: TokenKey): void {
+  for (const listener of claimsChangedListeners) listener(tokenKey);
+}
+
 export function registerSessionBridge(
   tokenKey: TokenKey,
   bridge: SessionStorageBridge,

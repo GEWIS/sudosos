@@ -1,6 +1,7 @@
-import { emitTokenRotated } from './auth-events';
+import { emitSessionClaimsChanged, emitTokenRotated } from './auth-events';
 import {
   getTokenFromStorage,
+  rotationChangesSessionClaims,
   setTokenInStorage,
   shouldApplyRotatedToken,
   type TokenKey,
@@ -51,11 +52,15 @@ export async function unwrap<T>(request: Promise<SdkResult<T>>): Promise<T> {
 
 export function applyRotatedTokenHeader(headers: Headers, tokenKey: TokenKey = 'jwt_token'): void {
   const rotated = headers.get('Set-Authorization');
-  if (rotated && shouldApplyRotatedToken(getTokenFromStorage(tokenKey)?.token ?? null, rotated)) {
+  if (!rotated) return;
+  const current = getTokenFromStorage(tokenKey)?.token ?? null;
+  if (shouldApplyRotatedToken(current, rotated)) {
     try {
       setTokenInStorage(rotated, tokenKey);
       emitTokenRotated(tokenKey, rotated);
     } catch {
     }
+  } else if (rotationChangesSessionClaims(current, rotated)) {
+    emitSessionClaimsChanged(tokenKey);
   }
 }

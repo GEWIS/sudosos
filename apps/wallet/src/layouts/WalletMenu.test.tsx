@@ -5,14 +5,11 @@ import {
   type RbacAction,
   type RbacRelation,
 } from '@sudosos/api';
+import { SUPER_ADMIN_PERMISSIONS } from '@sudosos/api/testing';
 import { act } from 'react';
 import { expect, it } from 'vitest';
 import { button, mock, render, session } from '../../test/activity-harness';
 import { WalletMenu } from './WalletMenu';
-
-const SUPER_ADMIN_PERMISSIONS: readonly PermissionEntry[] = [
-  { action: '*', relation: 'all', resource: '*', attributes: ['*'] },
-];
 
 const SELLER_PERMISSIONS: readonly PermissionEntry[] = [
   { action: 'get', relation: 'all', resource: 'User', attributes: ['*'] },

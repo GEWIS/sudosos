@@ -19,6 +19,7 @@ import {
   type SessionOrgan,
   type SessionUser,
 } from '@sudosos/api';
+import { SUPER_ADMIN_PERMISSIONS } from '@sudosos/api/testing';
 import { authLocales } from '@sudosos/auth';
 import { createSudososI18n } from '@sudosos/i18n';
 import { Button, GewisCrest } from '@sudosos/ui';
@@ -106,10 +107,6 @@ const memberUser: SessionUser = {
 };
 
 const storyToken = `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ user: { id: 1 } }))}.sig`;
-
-const SUPER_ADMIN_PERMISSIONS: readonly PermissionEntry[] = [
-  { action: '*', relation: 'all', resource: '*', attributes: ['*'] },
-];
 
 const SELLER_PERMISSIONS: readonly PermissionEntry[] = [
   { action: 'get', relation: 'all', resource: 'User', attributes: ['*'] },
