@@ -32,7 +32,7 @@ import { NotificationTypes } from '../notifications/notification-types';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import User, { LocalUserTypes, UserType } from '../entity/user/user';
+import User, { DataExportUserTypes, LocalUserTypes, UserType } from '../entity/user/user';
 import BaseUserRequest, {
   AddRoleRequest,
   CreateUserRequest,
@@ -97,6 +97,7 @@ import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import Role from '../entity/rbac/role';
 import WrappedService from '../service/wrapped-service';
+import UserDataExportService from '../service/user-data-export-service';
 import UserSettingsStore from '../user-settings/user-settings-store';
 import { PatchUserSettingsRequest } from './request/user-request';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
@@ -267,6 +268,14 @@ export default class UserController extends BaseController {
             req.token.roles, 'update', UserController.getRelation(req), 'User', UserController.getAttributes(req),
           ),
           handler: this.updateUser.bind(this),
+        },
+      },
+      '/:id(\\d+)/export': {
+        GET: {
+          policy: async (req) => this.roleManager.can(
+            req.token.roles, 'get', UserController.getRelation(req), 'UserDataExport', ['*'],
+          ),
+          handler: this.getUserDataExport.bind(this),
         },
       },
       '/:id(\\d+)/members': {
@@ -1250,6 +1259,44 @@ export default class UserController extends BaseController {
       }
     } catch (error) {
       this.logger.error('user.accept_tos.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /users/{id}/export
+   * @summary Export all personal data of a user (GDPR access request)
+   * @operationId getUserDataExport
+   * @tags users - Operations of user controller
+   * @param {integer} id.path.required - The id of the user
+   * @security JWT
+   * @return {UserDataExportResponse} 200 - All personal data of the user
+   * @return {UserErrorResponse} 400 - Data export is only available for members and local users
+   * @return {UserErrorResponse} 404 - User not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getUserDataExport(req: RequestWithToken, res: Response): Promise<void> {
+    const parameters = req.params;
+    this.logger.trace('user.get_data_export', { id: parameters.id, by: req.token.user.id });
+
+    try {
+      const id = parseInt(parameters.id, 10);
+      const user = await User.findOne(UserService.getOptions({ id, allowDeleted: true }));
+      if (user == null) {
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
+        return;
+      }
+      if (!DataExportUserTypes.includes(user.type)) {
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', `Data export is not available for users of type ${user.type}.`);
+        return;
+      }
+
+      const roles = await this.roleManager.getRoles(user);
+      const response = await new UserDataExportService().getUserDataExport(user, roles);
+      this.logger.info('user.data_exported', { id, by: req.token.user.id });
+      res.json(response);
+    } catch (error) {
+      this.logger.error('user.get_data_export.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
