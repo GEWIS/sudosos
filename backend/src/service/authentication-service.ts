@@ -223,6 +223,7 @@ export default class AuthenticationService extends WithManager {
       user,
       acceptedToS,
       roles: roles.map((r) => r.name),
+      roleIds: roles.map((r) => r.id),
       organs,
       overrideMaintenance,
       posId,
