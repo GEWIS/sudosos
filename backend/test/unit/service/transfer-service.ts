@@ -966,7 +966,9 @@ describe('TransferService', async (): Promise<void> => {
         amount: DineroTransformer.Instance.from(1234),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      await new PaymentRequestService().markFulfilledExternally(request, 'Bank transfer', member);
+      await AppDataSource.manager.transaction(
+        (manager) => new PaymentRequestService(manager).markFulfilledExternally(request, 'Bank transfer', member),
+      );
       const credit = await Transfer.findOneByOrFail({ paymentRequest: { id: request.id } });
 
       const [entities] = await new TransferService().getTransfers({ id: credit.id });

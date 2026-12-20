@@ -346,6 +346,26 @@ describe('PaymentRequestService', async (): Promise<void> => {
   });
 
   describe('markFulfilledExternally', () => {
+    const fulfillExternally = (request: PaymentRequest, reason: string, actor: User) => ctx.connection.manager.transaction(
+      (manager) => new PaymentRequestService(manager).markFulfilledExternally(request, reason, actor),
+    );
+
+    it('rejects a request that another request already paid, even when given a stale copy', async () => {
+      const r = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(2500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const stale = await PaymentRequest.findOne({ where: { id: r.id } });
+      await fulfillExternally(r, 'First', ctx.admin);
+
+      const transferCountBefore = await Transfer.count();
+      await expect(fulfillExternally(stale, 'Second', ctx.admin))
+        .to.eventually.be.rejectedWith(IllegalPaymentRequestTransitionError);
+      expect(await Transfer.count()).to.equal(transferCountBefore);
+    });
+
     it('creates a void->user Transfer and flips to PAID', async () => {
       const r = await ctx.service.createPaymentRequest({
         for: ctx.member,
@@ -355,7 +375,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
       });
 
       const transferCountBefore = await Transfer.count();
-      const updated = await ctx.service.markFulfilledExternally(
+      const updated = await fulfillExternally(
         r, 'Bank transfer, ref 12345', ctx.admin,
       );
 
@@ -367,7 +387,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
 
       const newTransfer = (await Transfer.find({
         relations: { to: true },
-        order: { createdAt: 'DESC' },
+        order: { createdAt: 'DESC', id: 'DESC' },
         take: 1,
       }))[0];
       expect(newTransfer.to.id).to.equal(ctx.member.id);
@@ -386,7 +406,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
         amount: DineroTransformer.Instance.from(400),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      await ctx.service.markFulfilledExternally(r, 'cash', ctx.admin);
+      await fulfillExternally(r, 'cash', ctx.admin);
       const reloaded = await ctx.service.getPaymentRequest(r.id);
       expect(reloaded).to.not.equal(null);
       expect(reloaded!.fulfilledBy).to.not.equal(null);
@@ -400,7 +420,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
         amount: DineroTransformer.Instance.from(100),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      await expect(ctx.service.markFulfilledExternally(r, '   ', ctx.admin))
+      await expect(fulfillExternally(r, '   ', ctx.admin))
         .to.be.rejectedWith(/reason/);
     });
 
@@ -411,7 +431,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
         amount: DineroTransformer.Instance.from(100),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      await expect(ctx.service.markFulfilledExternally(r, 'cash', null as unknown as User))
+      await expect(fulfillExternally(r, 'cash', null as unknown as User))
         .to.be.rejectedWith(/actor/);
     });
 
@@ -423,7 +443,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
         expiresAt: new Date(Date.now() + 86400000),
       });
       // Reason of 255 chars guarantees overflow once combined with the prefix.
-      await expect(ctx.service.markFulfilledExternally(r, 'x'.repeat(255), ctx.admin))
+      await expect(fulfillExternally(r, 'x'.repeat(255), ctx.admin))
         .to.be.rejectedWith(/transfer description limit/);
     });
 
@@ -435,7 +455,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
         expiresAt: new Date(Date.now() + 86400000),
       });
       await ctx.service.cancelPaymentRequest(r, ctx.admin);
-      await expect(ctx.service.markFulfilledExternally(r, 'too late', ctx.admin))
+      await expect(fulfillExternally(r, 'too late', ctx.admin))
         .to.be.rejectedWith(IllegalPaymentRequestTransitionError);
     });
   });
@@ -478,7 +498,9 @@ describe('PaymentRequestService', async (): Promise<void> => {
     it('keeps both credits when Stripe succeeds after external fulfilment', async () => {
       const request = await create();
       const intent = await startAttempt(request);
-      await ctx.service.markFulfilledExternally(request, 'Bank transfer', ctx.admin);
+      await ctx.connection.manager.transaction(
+        (manager) => new PaymentRequestService(manager).markFulfilledExternally(request, 'Bank transfer', ctx.admin),
+      );
       await new StripeWebhookService().createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED);
       const linked = await credits(request);
       expect(linked).to.have.length(2);

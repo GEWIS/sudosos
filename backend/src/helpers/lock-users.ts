@@ -24,34 +24,45 @@
  * @module helpers
  */
 
-import { EntityManager } from 'typeorm';
+import { EntityManager, EntityTarget, ObjectLiteral } from 'typeorm';
 import { AppDataSource } from '../database/database';
 import User from '../entity/user/user';
 import Config from '../config';
 import { withSqliteTransactionLock } from './database';
 
 /**
- * Take a write lock on the given users' rows for the rest of the open transaction.
+ * Take a write lock on the given rows for the rest of the open transaction.
  *
  * Rows are locked one at a time in ascending id order, so two callers that lock
- * overlapping users cannot deadlock. Call this before any other read in the
+ * overlapping rows cannot deadlock. Call this before any other read in the
  * transaction: on MariaDB the REPEATABLE READ snapshot starts at the first plain
  * read, so reads made after the lock see what earlier lock holders committed.
  *
- * SQLite has no row locks; {@link runWithLockedUsers} serialises the whole
- * transaction there instead.
+ * SQLite has no row locks; wrap the transaction in {@link withSqliteTransactionLock}
+ * (as {@link runWithLockedUsers} does) to serialise it there instead.
  * @param manager - The manager of the open transaction.
- * @param userIds - The users to lock. Duplicates and undefined ids are ignored.
+ * @param entity - The entity whose rows to lock.
+ * @param ids - The rows to lock. Duplicates and undefined ids are ignored.
  */
-export async function lockUsers(manager: EntityManager, userIds: (number | undefined)[]): Promise<void> {
+export async function lockRows(
+  manager: EntityManager, entity: EntityTarget<ObjectLiteral>, ids: (number | undefined)[],
+): Promise<void> {
   if (Config.get().database.isSqlite) return;
-  const ids = [...new Set(userIds.filter((id): id is number => id != null))].sort((a, b) => a - b);
-  for (const id of ids) {
-    await manager.createQueryBuilder(User, 'u')
+  const sorted = [...new Set(ids.filter((id): id is number => id != null))].sort((a, b) => a - b);
+  for (const id of sorted) {
+    await manager.createQueryBuilder(entity, 'locked')
       .setLock('pessimistic_write')
-      .where('u.id = :id', { id })
+      .where('locked.id = :id', { id })
       .getOne();
   }
+}
+
+/**
+ * @param manager - The manager of the open transaction.
+ * @param userIds - The users to lock.
+ */
+export async function lockUsers(manager: EntityManager, userIds: (number | undefined)[]): Promise<void> {
+  await lockRows(manager, User, userIds);
 }
 
 /**

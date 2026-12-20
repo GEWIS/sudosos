@@ -22,6 +22,7 @@
  * @module payout-requests
  */
 
+import { runWithLockedUsers } from '../helpers/lock-users';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
@@ -43,7 +44,6 @@ import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } fr
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
 
 /**
  * Controller for the `/payoutrequests` endpoints in the
@@ -218,13 +218,9 @@ export default class PayoutRequestController extends BaseController {
         return;
       }
 
-      const balance = await new BalanceService().getBalance(user.id);
-      if (balance.amount.amount < body.amount.amount) {
-        sendError<PayoutRequestErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
-        return;
-      }
-
-      const payoutRequest = await AppDataSource.transaction(async (manager) => {
+      const payoutRequest = await runWithLockedUsers([user.id], async (manager) => {
+        const balance = await new BalanceService(manager).getBalance(user.id);
+        if (balance.amount.amount < body.amount.amount) return undefined;
         const created = await PayoutRequestService.createPayoutRequest(body, user, manager);
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PAYOUT_REQUEST_CREATE,
@@ -234,6 +230,10 @@ export default class PayoutRequestController extends BaseController {
         });
         return created;
       });
+      if (!payoutRequest) {
+        sendError<PayoutRequestErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+        return;
+      }
 
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(payoutRequest));
     } catch (e) {
@@ -290,29 +290,25 @@ export default class PayoutRequestController extends BaseController {
       return;
     }
 
-    if (body.state === PayoutRequestState.APPROVED) {
-      const balance = await new BalanceService().getBalance(payoutRequest.requestedBy.id);
-      if (balance.amount.amount < payoutRequest.amount.getAmount()) {
-        sendError<PayoutRequestErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
-        return;
-      }
-    }
-
-    // Verify validity of new status
-    try {
-      await PayoutRequestService.canUpdateStatus(id, body.state);
-    } catch (e) {
-      sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_STATE_TRANSITION', e instanceof Error ? e.message : String(e));
-      return;
-    }
-
     // The latest status, ordered like PayoutRequestService.stateSubQuery, since createdAt alone can tie.
     const previousState = [...payoutRequest.payoutRequestStatus]
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id)[0]?.state;
 
-    // Execute
     try {
-      const updatedPayoutRequest = await AppDataSource.transaction(async (manager) => {
+      // Lock the requester so concurrent approvals cannot both spend the same balance,
+      // and check the transition again in case another change committed meanwhile.
+      const outcome = await runWithLockedUsers([payoutRequest.requestedBy.id], async (manager) => {
+        if (body.state === PayoutRequestState.APPROVED) {
+          const balance = await new BalanceService(manager).getBalance(payoutRequest.requestedBy.id);
+          if (balance.amount.amount < payoutRequest.amount.getAmount()) {
+            return { error: 'INSUFFICIENT_BALANCE' as const, message: 'Insufficient balance.' };
+          }
+        }
+        try {
+          await PayoutRequestService.canUpdateStatus(id, body.state, manager);
+        } catch (e) {
+          return { error: 'INVALID_STATE_TRANSITION' as const, message: e instanceof Error ? e.message : String(e) };
+        }
         const updated = await PayoutRequestService.updateStatus(id, body.state, req.token.user, manager);
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS,
@@ -320,8 +316,13 @@ export default class PayoutRequestController extends BaseController {
           entityId: id,
           changes: AuditService.diff({ state: previousState }, { state: body.state }),
         });
-        return updated;
+        return { updated };
       });
+      if ('error' in outcome) {
+        sendError<PayoutRequestErrorResponse>(res, 400, outcome.error, outcome.message);
+        return;
+      }
+      const updatedPayoutRequest = outcome.updated;
 
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(updatedPayoutRequest));
     } catch (e) {

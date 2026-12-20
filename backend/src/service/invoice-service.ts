@@ -24,6 +24,8 @@
  * @module invoicing
  */
 
+import Config from '../config';
+import { lockRows } from '../helpers/lock-users';
 import {
   FindManyOptions,
   FindOptionsRelations,
@@ -242,6 +244,12 @@ export default class InvoiceService extends WithManager {
    */
   public async deleteInvoice(invoiceId: number, byId: number)
     : Promise<Invoice | undefined> {
+    // Two deletions of one invoice would each post a credit transfer: run them one after another.
+    await lockRows(this.manager, Invoice, [invoiceId]);
+    if (await this.isDeletedByCommittedStatus(invoiceId)) {
+      throw new Error(`Invoice ${invoiceId} is already deleted`);
+    }
+
     // Find base invoice.
     const invoice = await this.manager.findOne(Invoice, { ...InvoiceService.getOptions({ invoiceId, returnInvoiceEntries: true }) });
     if (!invoice) return undefined;
@@ -287,6 +295,19 @@ export default class InvoiceService extends WithManager {
 
     const options = InvoiceService.getOptions({ invoiceId: invoice.id, returnInvoiceEntries: true });
     return this.manager.findOne(Invoice, options);
+  }
+
+  /**
+   * Whether the invoice has a DELETED status, including one committed after this
+   * transaction's MariaDB snapshot was taken: the read is a locking one, which
+   * always sees the latest committed rows.
+   */
+  private async isDeletedByCommittedStatus(invoiceId: number): Promise<boolean> {
+    const query = this.manager.createQueryBuilder(InvoiceStatus, 'status')
+      .where('status.invoiceId = :invoiceId', { invoiceId })
+      .andWhere('status.state = :state', { state: InvoiceState.DELETED });
+    if (!Config.get().database.isSqlite) query.setLock('pessimistic_read');
+    return (await query.getOne()) != null;
   }
 
   /**
@@ -445,6 +466,8 @@ export default class InvoiceService extends WithManager {
     : Promise<Invoice> {
     const { forId, byId, transactionIDs } = invoiceRequest;
 
+    // Lock the transactions first, so two invoices cannot both pass the already-invoiced check below.
+    await lockRows(this.manager, Transaction, transactionIDs);
     const transactions = await this.manager.find(Transaction, {
       where: { id: In(transactionIDs) },
       relations: TransactionService.getRelations({ includeInvoice: true }),

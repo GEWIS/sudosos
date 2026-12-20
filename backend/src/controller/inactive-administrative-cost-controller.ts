@@ -374,7 +374,7 @@ export default class InactiveAdministrativeCostController extends BaseController
     this.logger.trace('inactive_administrative_cost.handout', { request: body });
 
     try {
-      const inactiveAdministrativeCosts = await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(body);
+      const inactiveAdministrativeCosts = await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(body, req.token.user);
       const response = InactiveAdministrativeCostService.toArrayResponse(inactiveAdministrativeCosts);
 
       res.status(200).send(response);
