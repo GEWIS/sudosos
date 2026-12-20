@@ -75,7 +75,7 @@ export default class InactiveAdministrativeCostController extends BaseController
   /**
      * @inheritDoc
      */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {

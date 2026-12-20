@@ -73,19 +73,32 @@ export default class RbacController extends BaseController {
   }
 
   /**
+   * Whether the requester may read role definitions: as a role manager (`Role`)
+   * or as someone who can see the role assignments of every user (`Roles`).
+   * @param req - the request to check.
+   */
+  private async canGetRoles(req: RequestWithToken): Promise<boolean> {
+    const [canGetRole, canGetRoles] = await Promise.all([
+      this.roleManager.can(req.token.roles, 'get', 'all', 'Role', ['*']),
+      this.roleManager.can(req.token.roles, 'get', 'all', 'Roles', ['*']),
+    ]);
+    return canGetRole || canGetRoles;
+  }
+
+  /**
    * @inheritdoc
    */
   public getPolicy(): Policy {
     return {
       '/vocabulary': {
         GET: {
-          policy: async () => true,
+          policy: async (req) => this.canGetRoles(req),
           handler: this.getPermissionVocabulary.bind(this),
         },
       },
       '/roles': {
         GET: {
-          policy: async () => true,
+          policy: async (req) => this.canGetRoles(req),
           handler: this.getAllRoles.bind(this),
         },
         POST: {
@@ -96,7 +109,7 @@ export default class RbacController extends BaseController {
       },
       '/roles/:id(\\d+)': {
         GET: {
-          policy: async () => true,
+          policy: async (req) => this.canGetRoles(req),
           handler: this.getSingleRole.bind(this),
         },
         PATCH: {
@@ -111,13 +124,7 @@ export default class RbacController extends BaseController {
       },
       '/roles/:id(\\d+)/users': {
         GET: {
-          policy: async (req) => {
-            const [canGetRole, canGetRoles] = await Promise.all([
-              this.roleManager.can(req.token.roles, 'get', 'all', 'Role', ['*']),
-              this.roleManager.can(req.token.roles, 'get', 'all', 'Roles', ['*']),
-            ]);
-            return canGetRole || canGetRoles;
-          },
+          policy: async (req) => this.canGetRoles(req),
           handler: this.getRoleUsers.bind(this),
         },
       },

@@ -49,6 +49,9 @@ export interface TokenRestrictions {
    * Whether lesser tokens are restricted to the user identified by the `id`
    * path parameter (their own account). Only meaningful together with
    * `lesser: true`; full tokens are unaffected.
+   *
+   * The owner is always read from `req.params.id`, so only use this on routes
+   * with an `:id` parameter. On any other route a lesser token is always refused.
    */
   own: boolean;
 

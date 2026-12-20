@@ -255,6 +255,7 @@ describe('PermissionVocabulary', () => {
       app: Application,
       specification: SwaggerSpecification,
       userToken: string,
+      adminToken: string,
     };
 
     beforeAll(async () => {
@@ -262,12 +263,17 @@ describe('PermissionVocabulary', () => {
       const app = express();
       const specification = await Swagger.initialize(app);
 
-      const user = await User.save({
+      const [user, admin] = await User.save([{
         firstName: 'User',
         type: UserType.LOCAL_USER,
         active: true,
         tosRequired: true,
-      });
+      }, {
+        firstName: 'Admin',
+        type: UserType.LOCAL_ADMIN,
+        active: true,
+        tosRequired: true,
+      }]);
 
       await DefaultRoles.synchronize();
       const roleManager = await new RoleManager().initialize();
@@ -276,23 +282,24 @@ describe('PermissionVocabulary', () => {
         algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
       });
       const userToken = await signTokenFor(user, tokenHandler);
+      const adminToken = await signTokenFor(admin, tokenHandler, 'nonce admin');
 
       const controller = new RbacController({ specification, roleManager });
       app.use(json());
       app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
       app.use('/rbac', controller.getRouter());
 
-      ctx = { connection, app, specification, userToken };
+      ctx = { connection, app, specification, userToken, adminToken };
     });
 
     afterAll(async () => {
       await finishTestDB(ctx.connection);
     });
 
-    it('should return an HTTP 200 with the vocabulary, also without permissions', async () => {
+    it('should return an HTTP 200 with the vocabulary', async () => {
       const res = await chai.request(ctx.app)
         .get('/rbac/vocabulary')
-        .set('Authorization', `Bearer ${ctx.userToken}`);
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
       const vocabulary = res.body as PermissionVocabularyResponse[];
@@ -300,6 +307,14 @@ describe('PermissionVocabulary', () => {
         'PermissionVocabularyResponse', entry, false, true,
       ).valid)).to.be.true;
       expect(vocabulary).to.deep.equal(PERMISSION_VOCABULARY);
+    });
+
+    it('should return an HTTP 403 if no permissions', async () => {
+      const res = await chai.request(ctx.app)
+        .get('/rbac/vocabulary')
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(403);
     });
   });
 });

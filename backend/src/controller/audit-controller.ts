@@ -51,7 +51,7 @@ export default class AuditController extends BaseController {
   /**
    * @inheritDoc
    */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {

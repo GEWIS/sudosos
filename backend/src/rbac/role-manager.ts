@@ -92,16 +92,11 @@ export default class RoleManager {
       rolesArray = roles;
     }
 
-    // Convert relations to array if a single relation is given.
-    let relationsArray: string[];
-    if (typeof relations === 'string') {
-      relationsArray = [relations];
-    } else {
-      relationsArray = relations;
-    }
     // Add the relation "all" to the relations, because if you have permission to access "all",
     // it does not matter what the given relation is.
-    if (relationsArray.indexOf('all') === -1) {
+    // Copy, so the caller's array is not changed.
+    const relationsArray = typeof relations === 'string' ? [relations] : [...relations];
+    if (!relationsArray.includes('all')) {
       relationsArray.push('all');
     }
 

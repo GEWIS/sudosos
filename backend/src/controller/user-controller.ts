@@ -448,7 +448,7 @@ export default class UserController extends BaseController {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['settings']),
           handler: this.patchUserSettings.bind(this),
-          body: { modelName: 'PatchUserSettingsRequest', allowExtraProperties: false },
+          body: { modelName: 'PatchUserSettingsRequest' },
         },
       },
       '/:id(\\d+)/organ-settings': {
@@ -459,14 +459,14 @@ export default class UserController extends BaseController {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'OrganSetting', ['*']),
           handler: this.patchOrganSettings.bind(this),
-          body: { modelName: 'PatchOrganSettingsRequest', allowExtraProperties: false },
+          body: { modelName: 'PatchOrganSettingsRequest' },
         },
       },
       '/:id(\\d+)/usertype': {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['type']),
           handler: this.patchUserType.bind(this),
-          body: { modelName: 'PatchUserTypeRequest', allowExtraProperties: false },
+          body: { modelName: 'PatchUserTypeRequest' },
         },
       },
     };

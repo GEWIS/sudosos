@@ -64,21 +64,18 @@ export default class AuthenticationQRController extends BaseController {
         POST: {
           policy: async () => true,
           handler: this.generateQRCode.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/:sessionId/status': {
         GET: {
           policy: async () => true,
           handler: this.getQRStatus.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/:sessionId/cancel': {
         POST: {
           policy: async () => true,
           handler: this.cancelQRCode.bind(this),
-          restrictions: { lesser: false },
         },
       },
     };

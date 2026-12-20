@@ -60,7 +60,7 @@ export default class TransferController extends BaseController {
     this.configureLogger(this.logger);
   }
 
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/aggregate': {
         GET: {

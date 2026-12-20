@@ -105,7 +105,7 @@ export default class InvoiceController extends BaseController {
   /**
     * @inheritDoc
     */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {
