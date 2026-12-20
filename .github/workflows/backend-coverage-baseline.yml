@@ -27,7 +27,7 @@ jobs:
       mariadb:
         image: mariadb:lts
         env:
-          MARIADB_RANDOM_ROOT_PASSWORD: true
+          MARIADB_ROOT_PASSWORD: ci
           MARIADB_DATABASE: sudosos-ci
           MARIADB_USER: sudosos-ci
           MARIADB_PASSWORD: sudosos-ci
@@ -49,6 +49,9 @@ jobs:
       TYPEORM_USERNAME: sudosos-ci
       TYPEORM_PASSWORD: sudosos-ci
       TYPEORM_DATABASE: sudosos-ci
+      TYPEORM_TEST_WORKERS: "4"
+      MARIADB_ADMIN_USER: root
+      MARIADB_ADMIN_PASSWORD: ci
       TYPEORM_SYNCHRONIZE: "false"
       TYPEORM_LOGGING: false
       ENABLE_LDAP: true
@@ -65,7 +68,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: mkdir -p backend/config && openssl genrsa -out backend/config/jwt.key 2048 && chmod 0777 backend/config/jwt.key
       - run: pnpm --filter sudosos-backend run swagger:validate
-      - run: pnpm --filter sudosos-backend run coverage-ci-migrate
+      - run: pnpm --filter sudosos-backend exec ts-node test/helpers/prepare-worker-databases.ts
+      - run: pnpm --filter sudosos-backend exec vitest run --coverage
       - name: Upload code coverage report
         uses: actions/upload-artifact@v4
         with:

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
-import { usesInMemoryDatabase } from './vitest.database.mts';
+import { maxTestWorkers } from './vitest.database.mts';
 
-const parallel = usesInMemoryDatabase();
+const workers = maxTestWorkers();
 
 export default defineConfig({
   test: {
@@ -23,8 +23,8 @@ export default defineConfig({
     testTimeout: 50000,
     hookTimeout: 50000,
     pool: 'forks',
-    fileParallelism: parallel,
-    maxWorkers: parallel ? 4 : 1,
+    fileParallelism: workers > 1,
+    maxWorkers: workers,
     // Keep one process per file (the default isolate: true). The compiled tests are CommonJS,
     // so vi.resetModules() cannot clear their require cache; reusing a process would skip
     // root-hooks.js after the first file and leak state between files.

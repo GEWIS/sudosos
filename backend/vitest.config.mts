@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitest/config';
 import swc from 'unplugin-swc';
-import { usesInMemoryDatabase } from './vitest.database.mts';
+import { maxTestWorkers } from './vitest.database.mts';
 
-const parallel = usesInMemoryDatabase();
+const workers = maxTestWorkers();
 
 export default defineConfig({
   plugins: [
@@ -44,9 +44,9 @@ export default defineConfig({
     testTimeout: 50000,
     hookTimeout: 50000,
     pool: 'forks',
-    fileParallelism: parallel,
+    fileParallelism: workers > 1,
     // More workers gave little extra speed and made some tests flaky.
-    maxWorkers: parallel ? 4 : 1,
+    maxWorkers: workers,
     // Reuse one process for all files instead of starting a new one per file (about 2x faster).
     // test/reset-modules.ts clears the module cache before each file to keep files independent.
     isolate: false,
