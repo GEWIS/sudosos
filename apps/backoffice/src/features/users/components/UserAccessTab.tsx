@@ -12,6 +12,7 @@ import {
   useUserRoles,
   useUserTos,
   type CanCheck,
+  type RoleWithPermissionsResponse,
   type TermsOfServiceStatus,
   type UserResponse,
 } from '@sudosos/api';
@@ -34,12 +35,13 @@ import {
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, Check, Copy, CreditCard, Key, KeyRound, Lock } from 'lucide-react';
+import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
   getApiErrorCode,
+  isDirectoryType,
   isLocalUserType,
   localPasswordFormSchema,
   nfcFormSchema,
@@ -582,20 +584,36 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
     }
   }
 
+  function formatRoleSource(role: RoleWithPermissionsResponse): string {
+    if (!role.systemDefault) {
+      return t('users.access.rolesSourceAssigned');
+    }
+    const types = role.userTypes ?? [];
+    if (types.length === 0) {
+      return t('users.access.rolesSourceDefault');
+    }
+    const formattedTypes = types
+      .map((type) => (isDirectoryType(type) ? t(`users.types.${type}`) : type))
+      .join(', ');
+    return t('users.access.rolesSourceDefaultFor', { types: formattedTypes });
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {canReadTos || canReadRoles ? (
         <div
           className={
             canReadTos && canReadRoles
-              ? 'grid gap-4 lg:grid-cols-2 lg:items-start'
+              ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:items-start'
               : 'flex flex-col gap-4'
           }
         >
           {canReadTos ? (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle>{t('users.access.tosTitle')}</CardTitle>
+                <div className="flex min-h-8 items-center">
+                  <CardTitle>{t('users.access.tosTitle')}</CardTitle>
+                </div>
               </CardHeader>
               <CardContent className="grid gap-3">
                 {tosQuery.isPending ? (
@@ -667,9 +685,9 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
           ) : null}
 
           {canReadRoles ? (
-            <Card>
-              <CardHeader className="flex flex-col gap-1.5 pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+            <Card className="overflow-hidden">
+              <CardHeader className="flex flex-col gap-1.5 border-b border-border/60 pb-3">
+                <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
                   <CardTitle>{t('users.access.rolesTitle')}</CardTitle>
                   {canOpenAccessControl(can) ? (
                     <Button asChild className="group shrink-0" size="sm" variant="outline">
@@ -685,32 +703,73 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                 </div>
                 <CardDescription>{t('users.access.rolesHint')}</CardDescription>
               </CardHeader>
-              <CardContent className="grid gap-3">
+              <CardContent className="p-0">
                 {rolesQuery.isPending ? (
-                  <div aria-busy="true" className="flex flex-wrap gap-2">
-                    <Skeleton className="h-6 w-24 rounded-full" />
-                    <Skeleton className="h-6 w-32 rounded-full" />
-                    <Skeleton className="h-6 w-20 rounded-full" />
+                  <div aria-busy="true" className="grid gap-3 p-6">
+                    <div className="flex items-center justify-between gap-4 py-1">
+                      <Skeleton className="h-4 w-32" />
+                      <Skeleton className="h-4 w-20" />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 py-1">
+                      <Skeleton className="h-4 w-40" />
+                      <Skeleton className="h-4 w-16" />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 py-1">
+                      <Skeleton className="h-4 w-28" />
+                      <Skeleton className="h-4 w-20" />
+                    </div>
                   </div>
                 ) : rolesQuery.isError ? (
-                  <Alert variant="destructive">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span>{t('users.access.rolesLoadError')}</span>
-                      <Button onClick={() => void rolesQuery.refetch()} size="sm" variant="outline">
-                        {t('users.actions.retry')}
-                      </Button>
-                    </div>
-                  </Alert>
+                  <div className="p-6">
+                    <Alert variant="destructive">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <span>{t('users.access.rolesLoadError')}</span>
+                        <Button onClick={() => void rolesQuery.refetch()} size="sm" variant="outline">
+                          {t('users.actions.retry')}
+                        </Button>
+                      </div>
+                    </Alert>
+                  </div>
                 ) : rolesQuery.data && rolesQuery.data.length > 0 ? (
-                  <ul className="flex flex-wrap gap-2">
-                    {rolesQuery.data.map((role) => (
-                      <li key={role.id}>
-                        <Badge variant="neutral">{role.name}</Badge>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="max-h-72 overflow-y-auto">
+                    <table className="w-full text-sm">
+                      <thead className="sticky top-0 z-10 border-b border-border/60 bg-card/95 backdrop-blur-xs">
+                        <tr>
+                          <th
+                            className="h-9 px-6 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground"
+                            scope="col"
+                          >
+                            {t('users.access.rolesColumnName')}
+                          </th>
+                          <th
+                            className="h-9 px-6 text-right align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground"
+                            scope="col"
+                          >
+                            {t('users.access.rolesColumnSource')}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/60">
+                        {rolesQuery.data.map((role) => (
+                          <tr
+                            className="transition-colors hover:bg-muted/40 motion-reduce:transition-none"
+                            key={role.id}
+                          >
+                            <td className="px-6 py-2.5 align-middle font-medium text-foreground">
+                              {role.name}
+                            </td>
+                            <td className="px-6 py-2.5 text-right align-middle text-muted-foreground">
+                              {formatRoleSource(role)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">{t('users.access.rolesEmpty')}</p>
+                  <p className="px-6 py-4 text-sm text-muted-foreground">
+                    {t('users.access.rolesEmpty')}
+                  </p>
                 )}
               </CardContent>
             </Card>
@@ -728,10 +787,9 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
             <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
               {canSetPin ? (
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                    <KeyRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    <span>{t('users.access.pinLabel')}</span>
-                  </div>
+                  <p className="text-sm font-medium text-foreground">
+                    {t('users.access.pinLabel')}
+                  </p>
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
@@ -756,13 +814,9 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
 
               {canLinkNfc || canUnlinkNfc ? (
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                    <CreditCard
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-muted-foreground"
-                    />
-                    <span>{t('users.access.nfcLabel')}</span>
-                  </div>
+                  <p className="text-sm font-medium text-foreground">
+                    {t('users.access.nfcLabel')}
+                  </p>
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       {canLinkNfc ? (
@@ -800,10 +854,9 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
 
               {canSetLocalPassword ? (
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                    <Lock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    <span>{t('users.access.passwordLabel')}</span>
-                  </div>
+                  <p className="text-sm font-medium text-foreground">
+                    {t('users.access.passwordLabel')}
+                  </p>
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
@@ -828,10 +881,9 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
 
               {canManageApiKey ? (
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                    <Key aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    <span>{t('users.access.apiKeyLabel')}</span>
-                  </div>
+                  <p className="text-sm font-medium text-foreground">
+                    {t('users.access.apiKeyLabel')}
+                  </p>
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <Button

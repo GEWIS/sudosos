@@ -511,7 +511,26 @@ describe('UserDetailView', () => {
     expect(harness.host?.querySelector('[data-testid="user-detail-skeleton"]')).not.toBeNull();
     expect(harness.host?.querySelector('[data-testid="user-detail-balance"]')).not.toBeNull();
 
+    mocks.search = { tab: 'access' };
+    render(<UserDetailView />);
+    expect(harness.host?.querySelector('[data-testid="user-detail-skeleton"]')).not.toBeNull();
+    expect(harness.host?.querySelector('[data-testid="user-detail-balance"]')).toBeNull();
+
     render(<UserDetailSkeleton showBalance={false} />);
+    expect(harness.host?.querySelector('[data-testid="user-detail-balance"]')).toBeNull();
+  });
+
+  it('shows the balance sidebar only on the Overview tab', () => {
+    mocks.search = { tab: 'overview' };
+    render(<UserDetailView />);
+    expect(harness.host?.querySelector('[data-testid="user-detail-balance"]')).not.toBeNull();
+
+    mocks.search = { tab: 'ledger' };
+    render(<UserDetailView />);
+    expect(harness.host?.querySelector('[data-testid="user-detail-balance"]')).toBeNull();
+
+    mocks.search = { tab: 'access' };
+    render(<UserDetailView />);
     expect(harness.host?.querySelector('[data-testid="user-detail-balance"]')).toBeNull();
   });
 

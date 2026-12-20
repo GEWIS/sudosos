@@ -140,10 +140,10 @@ function SampleBalanceCard({ cents }: { cents: number }) {
 function SampleOverviewCard({ user }: { user: UserResponse }) {
   return (
     <Card>
-      <CardHeader className="pt-4 pb-3">
+      <CardHeader className="pb-3">
         <CardTitle>Profile &amp; settings</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-3 pb-4 sm:grid-cols-2">
+      <CardContent className="grid gap-3 pb-5 sm:grid-cols-2">
         <div className="flex h-9 items-center rounded-lg border border-border px-3 text-sm">
           {user.firstName}
         </div>

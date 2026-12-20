@@ -104,10 +104,10 @@ export function UserDetailSkeleton({ showBalance = true }: UserDetailSkeletonPro
         >
           <div className="min-w-0" data-testid="user-detail-tab-panel">
             <Card>
-              <CardHeader className="pt-4 pb-3">
+              <CardHeader className="pb-3">
                 <CardTitle>{t('users.overview.profileTitle')}</CardTitle>
               </CardHeader>
-              <CardContent className="grid gap-3 pb-4 sm:grid-cols-2">
+              <CardContent className="grid gap-3 pb-5 sm:grid-cols-2">
                 <Skeleton className="h-9 w-full" />
                 <Skeleton className="h-9 w-full" />
                 <Skeleton className="h-9 w-full" />
@@ -188,6 +188,7 @@ export function UserDetailFrame({
   if (user?.type === 'ORGAN') visibleTabs.push('members');
   if (canShowAccessTab) visibleTabs.push('access');
   const resolvedTab: UserDetailTab = visibleTabs.includes(activeTab) ? activeTab : 'overview';
+  const showBalanceSidebar = canReadBalance && resolvedTab === 'overview';
 
   const typeLabel =
     user && isDirectoryType(user.type) ? t(`users.types.${user.type}`) : (user?.type ?? '');
@@ -209,7 +210,7 @@ export function UserDetailFrame({
       </div>
 
       {state === 'loading' ? (
-        <UserDetailSkeleton showBalance={canReadBalance} />
+        <UserDetailSkeleton showBalance={canReadBalance && activeTab === 'overview'} />
       ) : state === 'notFound' ? (
         <div className="flex flex-col gap-4" data-testid="user-detail-not-found">
           <PageHeader title={t('users.detail.notFoundTitle')} />
@@ -330,7 +331,7 @@ export function UserDetailFrame({
 
             <div
               className={
-                canReadBalance
+                showBalanceSidebar
                   ? 'mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
                   : 'mt-3 flex flex-col gap-5'
               }
@@ -359,7 +360,7 @@ export function UserDetailFrame({
                 ) : null}
               </div>
 
-              {canReadBalance ? (
+              {showBalanceSidebar ? (
                 <aside className="lg:sticky lg:top-6" data-testid="user-detail-balance">
                   {balanceSlot}
                 </aside>
