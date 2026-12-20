@@ -51,14 +51,15 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
 
   async run(isDryRun: boolean = false): Promise<SyncResults<T>> {
     this.logger.trace('sync.run.started', { isDryRun });
-    const entities = await this.getTargets();
     const result: SyncResults<T> = {
       passed: [],
       failed: [],
       skipped: [],
     };
 
+    let entities: T[];
     try {
+      entities = await this.getTargets();
       await this.pre();
     } catch (error) {
       this.logger.error('sync.run.failed', error);
@@ -89,7 +90,12 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
         result.failed.push(entity);
       }
     }
-    await this.post();
+
+    try {
+      await this.post();
+    } catch (error) {
+      this.logger.error('sync.post.failed', error);
+    }
     return result;
   }
 
@@ -129,7 +135,12 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
       } catch (error) {
         this.logger.error('sync.fetch.failed', { service: service.constructor.name }, error);
       }
-      await service.post();
+
+      try {
+        await service.post();
+      } catch (error) {
+        this.logger.error('sync.post.failed', { service: service.constructor.name }, error);
+      }
     }
   }
 

@@ -155,18 +155,26 @@ async function createCronTasks(): Promise<void> {
 
     const userSyncer = cron.schedule('41 1 * * *', async () => {
       logger.debug('cron.user_sync.started');
-      const results = await syncManager.run();
-      logger.debug('cron.user_sync.finished', {
-        passed: results.passed.length,
-        failed: results.failed.length,
-        skipped: results.skipped.length,
-      });
+      try {
+        const results = await syncManager.run();
+        logger.debug('cron.user_sync.finished', {
+          passed: results.passed.length,
+          failed: results.failed.length,
+          skipped: results.skipped.length,
+        });
+      } catch (error) {
+        logger.error('cron.user_sync.failed', error);
+      }
     });
     application.tasks.push(userSyncer);
 
     const userFetcher = cron.schedule('*/15 * * * *', async () => {
       logger.debug('cron.user_fetch.started');
-      await syncManager.fetch();
+      try {
+        await syncManager.fetch();
+      } catch (error) {
+        logger.error('cron.user_fetch.failed', error);
+      }
     });
     application.tasks.push(userFetcher);
   } else {

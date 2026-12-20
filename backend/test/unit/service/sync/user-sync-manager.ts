@@ -342,6 +342,36 @@ describe('UserSyncManager', (): void => {
 
       syncStub.restore();
     });
+
+    it('should return empty results when getTargets() throws', async (): Promise<void> => {
+      const stub = sinon.stub(syncManager, 'getTargets').rejects(new Error('Test getTargets error'));
+
+      const results = await syncManager.run();
+
+      expect(results.passed).to.have.length(0);
+      expect(results.failed).to.have.length(0);
+      expect(results.skipped).to.have.length(0);
+      expect(testService1.preCalled).to.be.false;
+
+      stub.restore();
+    });
+
+    it('should not reject when post() throws', async (): Promise<void> => {
+      await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+      const postStub = sinon.stub(testService1, 'post').rejects(new Error('Test post error'));
+
+      const results = await syncManager.run();
+
+      expect(results.passed).to.have.length(1);
+      postStub.restore();
+    });
   });
 
   describe('runDry', (): void => {
@@ -429,6 +459,16 @@ describe('UserSyncManager', (): void => {
 
       // Restore original method
       testService1.fetch = originalFetch;
+    });
+
+    it('should continue with the next service when post() throws', async (): Promise<void> => {
+      const postStub = sinon.stub(testService1, 'post').rejects(new Error('Test post error'));
+
+      await expect(syncManager.fetch()).to.not.be.rejected;
+      expect(testService2.fetchCalled).to.be.true;
+      expect(testService2.postCalled).to.be.true;
+
+      postStub.restore();
     });
   });
 
