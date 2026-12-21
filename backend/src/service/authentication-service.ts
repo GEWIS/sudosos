@@ -25,7 +25,7 @@
 import bcrypt from 'bcrypt';
 // @ts-ignore
 import { filter } from 'ldap-escape';
-import { EntityManager, FindOptionsRelations, FindOptionsWhere, In, LessThanOrEqual, MoreThan } from 'typeorm';
+import { EntityManager, FindOptionsRelations, FindOptionsWhere, LessThanOrEqual, MoreThan } from 'typeorm';
 import { randomBytes } from 'crypto';
 import OrganSettingsStore, { OrganBranding } from '../organ-settings/organ-settings-store';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../entity/user/user';
@@ -234,9 +234,7 @@ export default class AuthenticationService extends WithManager {
    */
   public async isResetTokenRequestValid(request: AuthenticationResetTokenRequest):
   Promise<ResetToken | undefined> {
-    const user = await User.findOne({
-      where: { email: request.accountMail, deleted: false, type: In(LocalUserTypes) },
-    });
+    const user = await User.findOne(UserService.getOptions({ email: request.accountMail, type: LocalUserTypes }));
     if (!user) return undefined;
 
     const resetTokens = await ResetToken.find({

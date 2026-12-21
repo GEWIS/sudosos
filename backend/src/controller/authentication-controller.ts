@@ -431,10 +431,7 @@ export default class AuthenticationController extends BaseController {
     const body = req.body as ResetLocalRequest;
     this.logger.trace('authentication.request_reset');
     try {
-      // Email-based lookup is specific to local auth; UserService.getOptions does not support email filter
-      const user = await User.findOne({
-        where: { email: body.accountMail, deleted: false, type: UserType.LOCAL_USER },
-      });
+      const user = await User.findOne(UserService.getOptions({ email: body.accountMail, type: UserType.LOCAL_USER }));
       // If the user does not exist we simply return a success code as to not leak info.
       if (!user) {
         res.status(204).send();
@@ -533,8 +530,7 @@ export default class AuthenticationController extends BaseController {
     this.logger.trace('authentication.mock_login', { userId: body.userId });
 
     try {
-      const userOptions = UserService.getOptions({ id: body.userId });
-      const user = await User.findOne(userOptions);
+      const user = await User.findOne(UserService.getOptions({ id: body.userId }));
       if (!user) {
         sendError<AuthErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
