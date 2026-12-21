@@ -84,7 +84,7 @@ describe('PayoutRequestService', () => {
 
   describe('getPayoutRequests', () => {
     it('should return all payout requests', async () => {
-      const [records, count] = await PayoutRequestService.getPayoutRequests({});
+      const [records, count] = await new PayoutRequestService().getPayoutRequests({});
 
       expect(records.length).to.equal(ctx.payoutRequests.length);
 
@@ -98,7 +98,7 @@ describe('PayoutRequestService', () => {
 
     it('should return payout request with specific ID', async () => {
       const { id } = ctx.payoutRequests[0];
-      const [records] = await PayoutRequestService.getPayoutRequests({ id });
+      const [records] = await new PayoutRequestService().getPayoutRequests({ id });
 
       expect(records.length).to.equal(1);
       expect(records[0].id).to.equal(id);
@@ -110,7 +110,7 @@ describe('PayoutRequestService', () => {
         .filter((req) => req.requestedBy.id === requestedById);
       const ids = actualPayoutRequests.map((req) => req.id);
 
-      const [records] = await PayoutRequestService.getPayoutRequests({ requestedById });
+      const [records] = await new PayoutRequestService().getPayoutRequests({ requestedById });
 
       expect(records.length).to.equal(actualPayoutRequests.length);
       records.forEach((req) => {
@@ -125,7 +125,7 @@ describe('PayoutRequestService', () => {
         .filter((req) => req.approvedBy !== undefined && req.approvedBy.id === approvedById);
       const ids = actualPayoutRequests.map((req) => req.id);
 
-      const [records] = await PayoutRequestService.getPayoutRequests({ approvedById });
+      const [records] = await new PayoutRequestService().getPayoutRequests({ approvedById });
 
       expect(records.length).to.equal(actualPayoutRequests.length);
       records.forEach((req) => {
@@ -143,7 +143,7 @@ describe('PayoutRequestService', () => {
         });
       const ids = actualPayoutRequests.map((req) => req.id);
 
-      const [records] = await PayoutRequestService.getPayoutRequests({ status });
+      const [records] = await new PayoutRequestService().getPayoutRequests({ status });
 
       expect(records.length).to.equal(actualPayoutRequests.length);
       records.forEach((req) => {
@@ -176,7 +176,7 @@ describe('PayoutRequestService', () => {
     });
 
     it('should filter on one latest status when two statuses share a timestamp', async () => {
-      const request = await PayoutRequestService.createPayoutRequest(
+      const request = await new PayoutRequestService().createPayoutRequest(
         { ...ctx.validPayoutRequestRequest, forId: ctx.users[1].id }, ctx.users[1]);
       await PayoutRequestStatus.save(Object.assign(new PayoutRequestStatus(), {
         payoutRequest: request, state: PayoutRequestState.CANCELLED,
@@ -187,7 +187,7 @@ describe('PayoutRequestService', () => {
         'SELECT MIN(createdAt) AS createdAt FROM payout_request_status WHERE payoutRequestId = ?', [request.id]);
       await AppDataSource.query('UPDATE payout_request_status SET createdAt = ? WHERE payoutRequestId = ?', [createdAt, request.id]);
 
-      const ids = async (status: PayoutRequestState) => (await PayoutRequestService
+      const ids = async (status: PayoutRequestState) => (await new PayoutRequestService()
         .getPayoutRequests({ id: request.id, status: [status] }))[0].map((r) => r.id);
       expect(await ids(PayoutRequestState.CANCELLED)).to.deep.equal([request.id]);
       expect(await ids(PayoutRequestState.CREATED)).to.deep.equal([]);
@@ -231,7 +231,7 @@ describe('PayoutRequestService', () => {
     it('should return a single payout request', async () => {
       const { id } = ctx.payoutRequests[0];
 
-      const payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id);
+      const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id);
       expect(payoutRequest).to.not.be.undefined;
       expect(payoutRequest.id).to.equal(id);
     });
@@ -239,7 +239,7 @@ describe('PayoutRequestService', () => {
     it('should return undefined if payout request does not exist', async () => {
       const { id } = ctx.payoutRequests[ctx.payoutRequests.length - 1];
 
-      const payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id + 1000);
+      const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id + 1000);
       expect(payoutRequest).to.be.undefined;
     });
   });
@@ -248,7 +248,7 @@ describe('PayoutRequestService', () => {
     it('should correctly create payout request for user', async () => {
       const lengthBefore = await PayoutRequest.count();
       const user = ctx.users[0];
-      const payoutRequest = await PayoutRequestService
+      const payoutRequest = await new PayoutRequestService()
         .createPayoutRequest(ctx.validPayoutRequestRequest, user);
 
       expect(payoutRequest).to.not.be.undefined;
@@ -265,14 +265,14 @@ describe('PayoutRequestService', () => {
 
   describe('canUpdateStatus', () => {
     const testShouldSucceed = async (id: number, state: PayoutRequestState) => {
-      await expect(PayoutRequestService.canUpdateStatus(id, state))
+      await expect(new PayoutRequestService().canUpdateStatus(id, state))
         .to.eventually.be.fulfilled;
     };
 
     const testShouldFail = async (
       id: number, state: PayoutRequestState, reason: PayoutRequestState,
     ) => {
-      await expect(PayoutRequestService.canUpdateStatus(id, state))
+      await expect(new PayoutRequestService().canUpdateStatus(id, state))
         .to.eventually.be.rejectedWith(`status ${reason} already exists.`);
     };
 
@@ -355,7 +355,7 @@ describe('PayoutRequestService', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 0)[3];
       const user = ctx.users[1];
 
-      const payoutRequest = await PayoutRequestService
+      const payoutRequest = await new PayoutRequestService()
         .updateStatus(id, PayoutRequestState.CREATED, user);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(1);
       expect(payoutRequest.payoutRequestStatus[0].state).to.equal(PayoutRequestState.CREATED);
@@ -366,7 +366,7 @@ describe('PayoutRequestService', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[3];
       const user = ctx.users[1];
 
-      const payoutRequest = await PayoutRequestService
+      const payoutRequest = await new PayoutRequestService()
         .updateStatus(id, PayoutRequestState.CANCELLED, user);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(2);
       expect(payoutRequest.payoutRequestStatus[1].state).to.equal(PayoutRequestState.CANCELLED);
@@ -377,7 +377,7 @@ describe('PayoutRequestService', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[4];
       const user = ctx.users[1];
 
-      const payoutRequest = await PayoutRequestService
+      const payoutRequest = await new PayoutRequestService()
         .updateStatus(id, PayoutRequestState.DENIED, user);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(2);
       expect(payoutRequest.payoutRequestStatus[1].state).to.equal(PayoutRequestState.DENIED);
@@ -388,7 +388,7 @@ describe('PayoutRequestService', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[5];
       const user = ctx.users[1];
 
-      const payoutRequest = await PayoutRequestService
+      const payoutRequest = await new PayoutRequestService()
         .updateStatus(id, PayoutRequestState.APPROVED, user);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(2);
       expect(payoutRequest.payoutRequestStatus[1].state).to.equal(PayoutRequestState.APPROVED);
@@ -410,13 +410,13 @@ describe('PayoutRequestService', () => {
       const stub = sinon.stub(TransferService.prototype, 'createTransfer').rejects(new Error('Transfer failed'));
 
       try {
-        await expect(PayoutRequestService.updateStatus(id, PayoutRequestState.APPROVED, user))
+        await expect(new PayoutRequestService().updateStatus(id, PayoutRequestState.APPROVED, user))
           .to.eventually.be.rejectedWith('Transfer failed');
       } finally {
         stub.restore();
       }
 
-      const payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id);
+      const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id);
       expect(payoutRequest.payoutRequestStatus.map((s) => s.state)).to.not.include(PayoutRequestState.APPROVED);
       expect(payoutRequest.approvedBy).to.be.null;
     });
@@ -425,7 +425,7 @@ describe('PayoutRequestService', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[5];
       const user = ctx.users[1];
 
-      await expect(PayoutRequestService.updateStatus(id, PayoutRequestState.CREATED, user))
+      await expect(new PayoutRequestService().updateStatus(id, PayoutRequestState.CREATED, user))
         .to.eventually.be.rejectedWith(`status ${PayoutRequestState.CREATED} already exists`);
     });
 
@@ -434,7 +434,7 @@ describe('PayoutRequestService', () => {
       id += 3900;
       const user = ctx.users[1];
 
-      await expect(PayoutRequestService.updateStatus(id, PayoutRequestState.CREATED, user))
+      await expect(new PayoutRequestService().updateStatus(id, PayoutRequestState.CREATED, user))
         .to.eventually.be.rejectedWith(`PayoutRequest with ID ${id} does not exist`);
     });
   });

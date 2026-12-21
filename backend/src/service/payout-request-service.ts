@@ -25,7 +25,6 @@
  */
 
 import {
-  EntityManager,
   FindManyOptions,
   FindOptionsRelations,
   FindOptionsWhere, In,
@@ -47,8 +46,7 @@ import TransferService from './transfer-service';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { asDate } from '../helpers/validators';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
-import { AppDataSource } from '../database/app-data-source';
-import { runInTransaction } from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import Config from '../config';
 import { InvalidInputError, InvalidStateTransitionError, NotFoundError } from '../errors';
 
@@ -87,7 +85,7 @@ export function parseGetPayoutRequestsFilters(req: RequestWithToken): PayoutRequ
   };
 }
 
-export default class PayoutRequestService {
+export default class PayoutRequestService extends WithManager {
   public static asBasePayoutRequestResponse(req: PayoutRequest): BasePayoutRequestResponse {
     const status = req.payoutRequestStatus && req.payoutRequestStatus.length > 0
       ? req.payoutRequestStatus.reduce((latest, current) => {
@@ -137,13 +135,13 @@ export default class PayoutRequestService {
    * @param pagination
    * @returns {[PayoutRequest[], number]} payout requests and total count
    */
-  public static async getPayoutRequests(
+  public async getPayoutRequests(
     filters: PayoutRequestFilters, pagination: PaginationParameters = {},
   ): Promise<[PayoutRequest[], number]> {
     const { take, skip } = pagination;
 
-    return PayoutRequest.findAndCount({
-      ...(await this.getOptions(filters)),
+    return this.manager.findAndCount(PayoutRequest, {
+      ...(await PayoutRequestService.getOptions(filters)),
       take,
       skip,
     });
@@ -154,9 +152,8 @@ export default class PayoutRequestService {
    * @param id
    * @returns {PayoutRequest | undefined} the payout request entity or undefined if not found
    */
-  public static async getSinglePayoutRequest(id: number, manager: EntityManager = AppDataSource.manager)
-    : Promise<PayoutRequest | undefined> {
-    const payoutRequest = await manager.findOne(PayoutRequest, await this.getOptions({ id }));
+  public async getSinglePayoutRequest(id: number): Promise<PayoutRequest | undefined> {
+    const payoutRequest = await this.manager.findOne(PayoutRequest, await PayoutRequestService.getOptions({ id }));
 
     if (payoutRequest == null) return undefined;
 
@@ -167,13 +164,12 @@ export default class PayoutRequestService {
    * Create a new payout request together with its CREATED status, in one transaction.
    * @param payoutRequestRequest
    * @param requestedBy
-   * @param manager - The manager of the caller's transaction, if any
    * @returns {PayoutRequest} the created payout request entity
    */
-  public static async createPayoutRequest(
-    payoutRequestRequest: PayoutRequestRequest, requestedBy: User, manager?: EntityManager,
+  public async createPayoutRequest(
+    payoutRequestRequest: PayoutRequestRequest, requestedBy: User,
   ): Promise<PayoutRequest> {
-    return runInTransaction(manager, async (m) => {
+    return runInTransaction(this.manager, async (m) => {
       const payoutRequest = await m.save(PayoutRequest, Object.assign(new PayoutRequest(), {
         requestedBy,
         amount: Dinero(payoutRequestRequest.amount),
@@ -185,7 +181,7 @@ export default class PayoutRequestService {
         payoutRequest,
       }));
 
-      return PayoutRequestService.getSinglePayoutRequest(payoutRequest.id, m);
+      return new PayoutRequestService(m).getSinglePayoutRequest(payoutRequest.id);
     });
   }
 
@@ -193,13 +189,10 @@ export default class PayoutRequestService {
    * Verify that the status of the payout request with given id can be changed to the given state
    * @param id
    * @param state
-   * @param manager - The manager to read the current statuses with
    * @throws {InvalidStateTransitionError} if the payout request cannot move to the given state
    */
-  public static async canUpdateStatus(
-    id: number, state: PayoutRequestState, manager: EntityManager = AppDataSource.manager,
-  ) {
-    const payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id, manager);
+  public async canUpdateStatus(id: number, state: PayoutRequestState) {
+    const payoutRequest = await this.getSinglePayoutRequest(id);
     const currentStates = payoutRequest.payoutRequestStatus.map((s) => s.state as PayoutRequestState);
     const allStatuses = Object.values(PayoutRequestState);
 
@@ -243,13 +236,12 @@ export default class PayoutRequestService {
    * @param id ID of payout request
    * @param state State to change payout request to
    * @param user User who performs the update
-   * @param manager - The manager of the caller's transaction, if any
    * @returns {PayoutRequest | undefined} the updated payout request entity, or undefined if not found
    */
-  public static async updateStatus(
-    id: number, state: PayoutRequestState, user: User, manager?: EntityManager,
+  public async updateStatus(
+    id: number, state: PayoutRequestState, user: User,
   ): Promise<PayoutRequest | undefined> {
-    return runInTransaction(manager, async (m) => {
+    return runInTransaction(this.manager, async (m) => {
       if (!Config.get().database.isSqlite) {
         await m.createQueryBuilder(PayoutRequest, 'pr').setLock('pessimistic_write')
           .where('pr.id = :id', { id }).getOne();
@@ -264,7 +256,7 @@ export default class PayoutRequestService {
 
       if (payoutRequest == null) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
 
-      await PayoutRequestService.canUpdateStatus(id, state, m);
+      await new PayoutRequestService(m).canUpdateStatus(id, state);
 
       await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {
         payoutRequest,
@@ -282,7 +274,7 @@ export default class PayoutRequestService {
         await m.save(PayoutRequest, payoutRequest);
       }
 
-      return PayoutRequestService.getSinglePayoutRequest(payoutRequest.id, m);
+      return new PayoutRequestService(m).getSinglePayoutRequest(payoutRequest.id);
     });
   }
 

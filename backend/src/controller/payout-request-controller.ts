@@ -149,7 +149,7 @@ export default class PayoutRequestController extends BaseController {
     }
 
     try {
-      const [data, count] = await PayoutRequestService.getPayoutRequests(filters, pagination);
+      const [data, count] = await new PayoutRequestService().getPayoutRequests(filters, pagination);
       const records = data.map((o) => PayoutRequestService.asBasePayoutRequestResponse(o));
       res.status(200).json(toResponse(records, count, pagination));
     } catch (e) {
@@ -175,7 +175,7 @@ export default class PayoutRequestController extends BaseController {
 
     let payoutRequest;
     try {
-      payoutRequest = await PayoutRequestService
+      payoutRequest = await new PayoutRequestService()
         .getSinglePayoutRequest(parseInt(parameters.id, 10));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -222,7 +222,7 @@ export default class PayoutRequestController extends BaseController {
       const payoutRequest = await runWithLockedUsers([user.id], async (manager) => {
         const balance = await new BalanceService(manager).getBalance(user.id);
         if (balance.amount.amount < body.amount.amount) return undefined;
-        const created = await PayoutRequestService.createPayoutRequest(body, user, manager);
+        const created = await new PayoutRequestService(manager).createPayoutRequest(body, user);
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PAYOUT_REQUEST_CREATE,
           entityType: AuditEntityType.PAYOUT_REQUEST,
@@ -268,7 +268,7 @@ export default class PayoutRequestController extends BaseController {
     // Check if payout request exists
     let payoutRequest;
     try {
-      payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id);
+      payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id);
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('payout_request.update_status.failed', e);
@@ -306,11 +306,11 @@ export default class PayoutRequestController extends BaseController {
           }
         }
         try {
-          await PayoutRequestService.canUpdateStatus(id, body.state, manager);
+          await new PayoutRequestService(manager).canUpdateStatus(id, body.state);
         } catch (e) {
           return { error: 'INVALID_STATE_TRANSITION' as const, message: e instanceof Error ? e.message : String(e) };
         }
-        const updated = await PayoutRequestService.updateStatus(id, body.state, req.token.user, manager);
+        const updated = await new PayoutRequestService(manager).updateStatus(id, body.state, req.token.user);
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS,
           entityType: AuditEntityType.PAYOUT_REQUEST,
