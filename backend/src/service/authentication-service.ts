@@ -447,6 +447,30 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
+   * Returns whether the user has an NFC authenticator.
+   * @param userId - The user to check.
+   */
+  public async hasNfcAuthenticator(userId: number): Promise<boolean> {
+    return this.manager.exists(NfcAuthenticator, { where: { userId } });
+  }
+
+  /**
+   * Deletes the user's NFC authenticator, if any.
+   * @param userId - The user whose NFC authenticator to remove.
+   */
+  public async deleteNfcAuthenticator(userId: number): Promise<void> {
+    await this.manager.delete(NfcAuthenticator, userId);
+  }
+
+  /**
+   * Deletes the user's key authenticator, if any.
+   * @param userId - The user whose key authenticator to remove.
+   */
+  public async deleteKeyAuthenticator(userId: number): Promise<void> {
+    await this.manager.delete(KeyAuthenticator, userId);
+  }
+
+  /**
    * Looks up a non-deleted user's EAN authenticator by code.
    * @param eanCode - The EAN code to look up.
    */
