@@ -193,6 +193,10 @@ export class AccessControlDriver extends BackofficeDriver {
     return this.tabPanel().getByRole('table');
   }
 
+  public newRoleButton(): Locator {
+    return this.main().getByRole('button', { name: 'New role', exact: true });
+  }
+
   public renameButton(): Locator {
     return this.main().getByRole('button', { name: 'Rename', exact: true });
   }
@@ -207,6 +211,49 @@ export class AccessControlDriver extends BackofficeDriver {
 
   public removePermissionButtons(): Locator {
     return this.tabPanel().getByRole('button', { name: /^Remove\b/ });
+  }
+
+  public newRoleDialog(): Locator {
+    return this.dialog('New role');
+  }
+
+  public dialogButton(dialog: Locator, name: string): Locator {
+    return dialog.getByRole('button', { name, exact: true });
+  }
+
+  public dialogNameField(dialog: Locator): Locator {
+    return dialog.getByLabel('Name', { exact: true });
+  }
+
+  public async openNewRoleDialog(): Promise<Locator> {
+    await this.newRoleButton().click();
+    const dialog = this.newRoleDialog();
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  public async submitDialog(
+    dialog: Locator,
+    buttonName: string,
+    method: string,
+    path: string | RegExp,
+  ): Promise<Response> {
+    const [response] = await Promise.all([
+      this.waitForApiResponse(method, path),
+      this.dialogButton(dialog, buttonName).click(),
+    ]);
+    return response;
+  }
+
+  public waitForApiResponse(method: string, path: string | RegExp): Promise<Response> {
+    return this.accessPage.waitForResponse((res) => {
+      const url = new URL(res.url());
+      if (!url.pathname.startsWith(`${API_PREFIX}/`) || res.request().method() !== method) {
+        return false;
+      }
+      const apiPath = apiPathOf(url);
+      return typeof path === 'string' ? apiPath === path : path.test(apiPath);
+    });
   }
 
   public recordApiTimeline(): ApiTimeline {

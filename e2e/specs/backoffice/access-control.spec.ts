@@ -21,6 +21,10 @@ const SYSTEM_ROLES = [
 
 const SYSTEM_ROLE_NOTICE =
   'System roles come from SudoSOS itself; their permissions cannot be changed here.';
+const NEW_ROLE_HELP =
+  'If an AD group with exactly this name is synced, the sync decides who has this role from then on.';
+const DUPLICATE_NAME = 'A role with this name already exists.';
+const EMPTY_ROLE = 'This role has no permissions.';
 
 interface Box {
   x: number;
@@ -166,6 +170,48 @@ test.describe('backoffice/access-control', () => {
     const inspected = await scenario.inspectRole('Point of Sale');
     expect(inspected?.id).toBe(roleId);
     expect(inspected?.systemDefault).toBe(true);
+  });
+
+  test('S3: an admin creates a custom role and a taken name is refused', async ({ page }) => {
+    const sam = await arrangeSam('ac-s3-sam@sudosos.test');
+    const { driver } = await signedInDriver(page, sam.credentials);
+
+    await driver.openFromSidebar();
+    const traffic = driver.recordApiTimeline();
+
+    const createDialog = await driver.openNewRoleDialog();
+    await expect(createDialog).toContainText(NEW_ROLE_HELP);
+    await driver.dialogNameField(createDialog).fill('Treasurer');
+    await driver.saveProofScreenshot('backoffice-access-control-s3-new-role-dialog.png');
+    const created = await driver.submitDialog(createDialog, 'Create role', 'POST', '/rbac/roles');
+    expect(created.status()).toBe(200);
+
+    await expect(driver.roleHeading('Treasurer')).toBeVisible();
+    await expect(driver.main().getByText(EMPTY_ROLE, { exact: true })).toBeVisible();
+
+    await driver.backLink().click();
+    await expect(driver.listHeading()).toBeVisible();
+    await expect(driver.roleRow('Treasurer')).toHaveCount(1);
+
+    const duplicateDialog = await driver.openNewRoleDialog();
+    const nameField = driver.dialogNameField(duplicateDialog);
+    await nameField.fill('treasurer');
+    await nameField.press('Enter');
+    await expect(duplicateDialog).toContainText(DUPLICATE_NAME);
+    await expect(nameField).toHaveValue('treasurer');
+    await expect(duplicateDialog).toBeVisible();
+    traffic.stop();
+
+    const posts = traffic.events.filter(
+      (event) => event.kind === 'request' && event.method === 'POST' && event.path === '/rbac/roles',
+    );
+    expect(posts).toHaveLength(1);
+
+    const inspected = await scenario.inspectRole('Treasurer');
+    expect(inspected).not.toBeNull();
+    expect(inspected?.systemDefault).toBe(false);
+    expect(inspected?.permissions).toEqual([]);
+    expect(inspected?.userIds).toEqual([]);
   });
 
   test('S11: a committee member cannot open access control', async ({ page }) => {
