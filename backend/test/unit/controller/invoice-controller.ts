@@ -288,6 +288,49 @@ describe('InvoiceController', async () => {
       expect(withoutEntries.status).to.equal(200);
       withoutEntries.body.records.forEach((i: InvoiceResponse) => expect(i.invoiceEntries).to.be.undefined);
     });
+    it('should filter on one or more states by name or number', async () => {
+      const statesOf = async (query: string) => {
+        const res = await request(ctx.app)
+          .get(`/invoices?take=500&${query}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status, query).to.equal(200);
+        return (res.body.records as BaseInvoiceResponse[]).map((i) => i.currentState.state);
+      };
+      const all = await statesOf('');
+      const expected = (...states: string[]) => all.filter((s) => states.includes(s));
+      expect(expected('CREATED')).to.not.be.empty;
+      expect(expected('SENT')).to.not.be.empty;
+
+      expect(await statesOf('currentState=SENT')).to.have.members(expected('SENT'));
+      expect(await statesOf(`currentState=${InvoiceState.SENT}`)).to.have.members(expected('SENT'));
+      expect(await statesOf(`currentState=CREATED&currentState=${InvoiceState.SENT}`))
+        .to.have.members(expected('CREATED', 'SENT'));
+    });
+    it('should search by reference', async () => {
+      const { id } = ctx.invoices[0];
+      const { reference } = await Invoice.findOneByOrFail({ id });
+      await Invoice.update(id, { reference: 'qzx-7' });
+      const res = await request(ctx.app)
+        .get('/invoices')
+        .query({ search: ' qzx-7 ' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      await Invoice.update(id, { reference });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.records.map((i: BaseInvoiceResponse) => i.id)).to.deep.equal([id]);
+    });
+    it('should return an HTTP 400 for invalid filters', async () => {
+      for (const query of [
+        'currentState=UNKNOWN', 'currentState=9', 'currentState=SENT&currentState=UNKNOWN', 'currentState=SENT&currentState=',
+        'currentState[0][0]=1', 'search=a&search=b', 'description=a&description=b', 'fromDate=nope',
+      ]) {
+        const res = await request(ctx.app)
+          .get(`/invoices?${query}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status, query).to.equal(400);
+        expect(res.body.code, query).to.equal('INVALID_FILTER');
+      }
+    });
   });
   async function testValidationOnRoute(type:any, route: string) {
     async function expectError(req: CreateInvoiceRequest | CreateInvoiceParams, error: string) {

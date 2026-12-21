@@ -126,17 +126,33 @@ export function asDate(input: any): Date | undefined {
 
 /**
  * Converts the input to a InvoiceState
- * @param input - The input which should be converted.
+ * @param input - The name or the (stringified) number of the state.
  * @returns The parsed InvoiceState.
  * @throws {InvalidInputError} - If the input is not a valid InvoiceState
  */
 export function asInvoiceState(input: any): InvoiceState | undefined {
-  if (!input) return undefined;
-  const state: InvoiceState = InvoiceState[input as keyof typeof InvoiceState];
-  if (state === undefined) {
+  if (input === undefined || input === null || input === '') return undefined;
+  if (typeof input !== 'string' && typeof input !== 'number') {
+    throw new InvalidInputError(`Input '${input}' is not a valid InvoiceState.`);
+  }
+  // InvoiceState is a numeric enum, so InvoiceState['1'] is the name 'CREATED' instead of a state.
+  const state = isNumber(input) ? Number(input) : InvoiceState[input as keyof typeof InvoiceState];
+  if (typeof state !== 'number' || !Object.values(InvoiceState).includes(state)) {
     throw new InvalidInputError(`Input '${input}' is not a valid InvoiceState.`);
   }
   return state;
+}
+
+/**
+ * Converts the input to a list of InvoiceStates
+ * @param input - A single state or a list of states, each as accepted by {@link asInvoiceState}.
+ * @throws {InvalidInputError} - If the input contains an invalid or empty InvoiceState
+ */
+export function asArrayOfInvoiceStates(input: any): InvoiceState[] | undefined {
+  if (input === undefined || input === null || input === '') return undefined;
+  const states = (Array.isArray(input) ? input : [input]).map((i: any) => asInvoiceState(i));
+  if (states.includes(undefined)) throw new InvalidInputError('Array contains an empty InvoiceState.');
+  return states;
 }
 
 /**

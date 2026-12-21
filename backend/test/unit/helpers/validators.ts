@@ -18,10 +18,11 @@
  *  @license
  */
 
-import { asArrayOfUserTypes, asNumber, asReturnFileType, asString, asUserType, isNumber } from '../../../src/helpers/validators';
+import { asArrayOfInvoiceStates, asArrayOfUserTypes, asInvoiceState, asNumber, asReturnFileType, asString, asUserType, isNumber } from '../../../src/helpers/validators';
 import { ReturnFileType } from '../../../src/helpers/pdf';
 import { expect } from 'chai';
 import { UserType } from '../../../src/entity/user/user';
+import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import { InvalidInputError } from '../../../src/errors';
 
 describe('Validators', (): void => {
@@ -89,6 +90,30 @@ describe('Validators', (): void => {
     });
     it('should throw if one invalid userType', () => {
       expect(() => asArrayOfUserTypes([UserType.MEMBER, 'TEST'])).to.throw();
+    });
+  });
+  describe('asInvoiceState', (): void => {
+    it('should accept names and numbers', () => {
+      expect(asInvoiceState('PAID')).to.equal(InvoiceState.PAID);
+      expect(asInvoiceState('3')).to.equal(InvoiceState.PAID);
+      expect(asInvoiceState(InvoiceState.PAID)).to.equal(InvoiceState.PAID);
+      expect(asInvoiceState(undefined)).to.be.undefined;
+    });
+    it('should throw InvalidInputError for anything else', () => {
+      ['paid', '0', 0, false, '5', 5, 'toString', ['1'], {}].forEach((input) => {
+        expect(() => asInvoiceState(input), `${String(input)}`).to.throw(InvalidInputError);
+      });
+    });
+  });
+  describe('asArrayOfInvoiceStates', (): void => {
+    it('should accept a single state and a list of states', () => {
+      expect(asArrayOfInvoiceStates('SENT')).to.deep.equal([InvoiceState.SENT]);
+      expect(asArrayOfInvoiceStates(['CREATED', '2'])).to.deep.equal([InvoiceState.CREATED, InvoiceState.SENT]);
+      expect(asArrayOfInvoiceStates(undefined)).to.be.undefined;
+    });
+    it('should throw InvalidInputError when any state is invalid or empty', () => {
+      expect(() => asArrayOfInvoiceStates(['SENT', 'UNKNOWN'])).to.throw(InvalidInputError);
+      expect(() => asArrayOfInvoiceStates(['SENT', ''])).to.throw(InvalidInputError);
     });
   });
   describe('asReturnFileType', (): void => {

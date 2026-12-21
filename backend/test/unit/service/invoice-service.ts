@@ -33,7 +33,7 @@ import {
   BaseInvoiceResponse,
   InvoiceResponse,
 } from '../../../src/controller/response/invoice-response';
-import InvoiceService from '../../../src/service/invoice-service';
+import InvoiceService, { InvoiceFilterParameters } from '../../../src/service/invoice-service';
 import { CreateInvoiceParams, UpdateInvoiceParams } from '../../../src/controller/request/invoice-request';
 import TransactionService from '../../../src/service/transaction-service';
 import { BaseTransactionResponse, TransactionResponse } from '../../../src/controller/response/transaction-response';
@@ -161,6 +161,78 @@ describe('InvoiceService', () => {
     it('should return no invoices when the description does not match', async () => {
       const res = await new InvoiceService().getInvoices({ description: '__no_match_xyzzy__' });
       expect(res).to.be.empty;
+    });
+
+    describe('with search, date and ordering', () => {
+      async function withTwoInvoices(
+        first: Partial<Invoice>, second: Partial<Invoice>, test: (firstId: number, secondId: number) => Promise<void>,
+      ) {
+        await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+          const { id: firstId } = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          const { id: secondId } = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          await Invoice.update(firstId, first);
+          await Invoice.update(secondId, second);
+          await test(firstId, secondId);
+        });
+      }
+      const idsOf = async (params: InvoiceFilterParameters) => (await new InvoiceService().getInvoices(params)).map((i) => i.id);
+
+      it('should search in both the reference and the description', async () => {
+        await withTwoInvoices(
+          { reference: 'BAC-qzsearch-1', description: 'Drinks' },
+          { reference: 'BAC-2', description: 'Borrel qzsearch' },
+          async (firstId, secondId) => {
+            expect(await idsOf({ search: 'qzsearch' })).to.have.members([firstId, secondId]);
+            expect(await idsOf({ search: 'qzsearch-1' })).to.deep.equal([firstId]);
+            expect(await idsOf({ search: 'Borrel qzsearch' })).to.deep.equal([secondId]);
+
+            const [page, count] = await new InvoiceService().getPaginatedInvoices({ search: 'qzsearch' }, { take: 1, skip: 0 });
+            expect(page).to.have.length(1);
+            expect(count).to.equal(2);
+          },
+        );
+      });
+
+      it('should apply the other filters together with the search', async () => {
+        await withTwoInvoices(
+          { reference: 'qzfilter-1', description: 'Drinks' },
+          { reference: 'BAC-2', description: 'Borrel qzfilter' },
+          async (firstId, secondId) => {
+            expect(await idsOf({ search: 'qzfilter', description: 'Drinks' })).to.deep.equal([firstId]);
+            expect(await idsOf({ search: 'qzfilter', description: 'Borrel' })).to.deep.equal([secondId]);
+            expect(await idsOf({ search: 'qzfilter', invoiceId: secondId })).to.deep.equal([secondId]);
+            expect(await idsOf({ search: 'qzfilter', latestState: InvoiceState.CREATED })).to.have.members([firstId, secondId]);
+            expect(await idsOf({ search: 'qzfilter', latestState: InvoiceState.PAID })).to.be.empty;
+          },
+        );
+      });
+
+      it('should match LIKE wildcards literally', async () => {
+        await withTwoInvoices(
+          { reference: 'qzwild_50%!', description: '' },
+          { reference: 'qzwildA50BC', description: '' },
+          async (firstId) => {
+            expect(await idsOf({ search: 'qzwild_50%!' })).to.deep.equal([firstId]);
+            expect(await idsOf({ search: 'qzwild_' })).to.deep.equal([firstId]);
+          },
+        );
+      });
+
+      it('should filter on the invoice date instead of the creation date', async () => {
+        const fromDate = new Date('2001-02-01T00:00:00.000Z');
+        const tillDate = new Date('2001-03-01T00:00:00.000Z');
+        await withTwoInvoices({ date: fromDate }, { date: tillDate }, async (firstId) => {
+          expect(await idsOf({ fromDate, tillDate })).to.deep.equal([firstId]);
+        });
+      });
+
+      it('should order invoices with the same creation date by descending id', async () => {
+        await withTwoInvoices({ reference: 'qzorder' }, { reference: 'qzorder' }, async (firstId, secondId) => {
+          const [{ createdAt }] = await AppDataSource.query('SELECT createdAt FROM invoice WHERE id = ?', [firstId]);
+          await AppDataSource.query('UPDATE invoice SET createdAt = ? WHERE id IN (?, ?)', [createdAt, firstId, secondId]);
+          expect(await idsOf({ search: 'qzorder' })).to.deep.equal([secondId, firstId]);
+        });
+      });
     });
   });
   describe('getDefaultInvoiceParams function', () => {
@@ -528,10 +600,13 @@ describe('InvoiceService', () => {
             'SELECT MIN(createdAt) AS createdAt FROM invoice_status WHERE invoiceId = ?', [invoice.id]);
           await AppDataSource.query('UPDATE invoice_status SET createdAt = ? WHERE invoiceId = ?', [createdAt, invoice.id]);
 
-          const ids = async (latestState: InvoiceState) => (await new InvoiceService()
+          const ids = async (latestState: InvoiceState | InvoiceState[]) => (await new InvoiceService()
             .getInvoices({ invoiceId: invoice.id, latestState })).map((i) => i.id);
           expect(await ids(InvoiceState.DELETED)).to.deep.equal([invoice.id]);
           expect(await ids(InvoiceState.CREATED)).to.deep.equal([]);
+          expect(await ids([InvoiceState.CREATED, InvoiceState.DELETED])).to.deep.equal([invoice.id]);
+          expect(await ids([InvoiceState.CREATED, InvoiceState.SENT])).to.deep.equal([]);
+          expect(await ids([])).to.deep.equal([]);
         },
       );
     });

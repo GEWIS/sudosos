@@ -157,6 +157,7 @@ export default class TransactionController extends BaseController {
    * @param {integer} pointOfSaleId.query - Point of sale ID for selected transactions
    * @param {integer} productId.query - Product ID for selected transactions
    * @param {integer} productRevision.query - Product Revision for selected transactions. Requires ProductID
+   * @param {integer} invoiceId.query - Only return transactions with rows on this invoice
    * @param {string} fromDate.query - Start date for selected transactions (inclusive)
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
