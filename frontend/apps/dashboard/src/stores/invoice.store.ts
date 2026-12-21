@@ -50,14 +50,10 @@ export const useInvoiceStore = defineStore('invoice', {
       return this.fetchInvoice(id);
     },
     async deleteInvoice(id: number): Promise<void> {
-      await ApiService.invoices
-        .updateInvoice({ id, updateInvoiceRequest: { state: InvoiceStatusResponseStateEnum.Deleted } })
-        .then((res: { data: BaseInvoiceResponse }) => {
-          const invoice: BaseInvoiceResponse = res.data;
-          if (!this.invoices[invoice.id]) return undefined;
-          this.invoices[invoice.id] = { ...this.invoices[invoice.id], ...invoice };
-          return this.invoices[invoice.id];
-        });
+      await ApiService.invoices.deleteInvoice({ id });
+      if (this.invoices[id]) {
+        await this.fetchInvoice(id);
+      }
     },
     async fetchInvoicePdf(id: number, force = false): Promise<string | undefined> {
       return await ApiService.invoices.getInvoicePdf({ id, force }).then((res) => {

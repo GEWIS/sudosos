@@ -2,7 +2,7 @@
   <CardComponent v-if="invoice" :header="t('common.info')">
     <template #topAction>
       <Button
-        v-if="notDeleted"
+        v-if="deletable"
         icon="pi pi-exclamation-triangle"
         :label="t('common.delete')"
         severity="primary"
@@ -51,7 +51,8 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
-import { addListenerOnDialogueOverlay } from '@sudosos/sudosos-frontend-common';
+import type { AxiosError } from 'axios';
+import { addListenerOnDialogueOverlay, isAllowed } from '@sudosos/sudosos-frontend-common';
 import InfoSpan from '@/components/InfoSpan.vue';
 import CardComponent from '@/components/CardComponent.vue';
 import { formatDateTime } from '@/utils/formatterUtils';
@@ -63,8 +64,8 @@ const { t } = useI18n();
 const toast = useToast();
 const props = defineProps<{ invoiceId: number }>();
 
-const { invoice, deleted } = useInvoiceCard(props.invoiceId);
-const notDeleted = computed(() => !deleted.value);
+const { invoice, deleted, paid } = useInvoiceCard(props.invoiceId);
+const deletable = computed(() => !deleted.value && !paid.value && isAllowed('delete', ['all'], 'Invoice', ['any']));
 
 const visible = ref(false);
 const dialog = ref();
@@ -75,17 +76,15 @@ function openDialog() {
 
 async function deleteInvoice() {
   try {
-    await useInvoiceStore()
-      .deleteInvoice(props.invoiceId)
-      .catch((err) => {
-        handleError(err, toast);
-      });
+    await useInvoiceStore().deleteInvoice(props.invoiceId);
     toast.add({
       summary: t('common.toast.success.success'),
       detail: t('common.toast.success.invoiceDeleted'),
       severity: 'success',
       life: 3000,
     });
+  } catch (err) {
+    handleError(err as AxiosError, toast);
   } finally {
     dialog.value.close();
   }
