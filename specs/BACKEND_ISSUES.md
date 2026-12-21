@@ -43,7 +43,7 @@ When Stage A (or Stage B) uncovers a backend bug, wrong Swagger type, or missing
 
 | ID | Summary | Shipped In |
 |---|---|---|
-| `BE-transaction-delete-invoiced` | `DELETE /transactions/:id` now refuses invoiced rows with `400 TRANSACTION_UPDATE_FAILED`, like `PATCH`; each `SubTransactionRowResponse` carries `invoiceId`. | [PR #483](https://github.com/GEWIS/sudosos/pull/483) (`58b725f2`), synced to `next` |
+| `BE-transaction-delete-invoiced` | `DELETE /transactions/:id` now refuses invoiced rows with `409 TRANSACTION_UPDATE_FAILED`, like `PATCH`; each `SubTransactionRowResponse` carries `invoiceId`. | [PR #483](https://github.com/GEWIS/sudosos/pull/483) (`58b725f2`), synced to `next` |
 | `BE-transaction-update-deleted-buyer` | `PATCH /transactions/:id` keeps the original `createdBy` and point of sale revision and refuses a deleted new buyer with `400 INVALID_TRANSACTION`. | [PR #483](https://github.com/GEWIS/sudosos/pull/483) (`219285c2`), synced to `next` |
 | `BE-transaction-invoice-history` | Deleting an invoice copies its entries to `deleted_invoice_entry`, so later corrections or deletes of the purchases no longer erase them. | [PR #483](https://github.com/GEWIS/sudosos/pull/483) (`5857cc7d`), synced to `next` |
 | `BE-transaction-refund-keeps-fines` | `DebtorService.clearSettledFines` also runs after `updateTransaction` and `deleteTransaction`. | [PR #484](https://github.com/GEWIS/sudosos/pull/484) (`6c822e70`), synced to `next` |
