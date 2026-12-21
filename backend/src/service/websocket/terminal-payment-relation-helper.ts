@@ -24,6 +24,8 @@
  * @module websocket
  */
 
+import { AppDataSource } from '../../database/app-data-source';
+
 /**
  * Determine the RBAC relation between a user and a single TerminalPayment.
  *
@@ -53,7 +55,7 @@ export async function getTerminalPaymentRelation(
 ): Promise<'all' | 'own'> {
   const { TerminalPayment } = await import('../../entity/transactions/terminal/terminal-payment.js');
 
-  const terminalPayment = await TerminalPayment.findOne({
+  const terminalPayment = await AppDataSource.manager.findOne(TerminalPayment, {
     where: { id: terminalPaymentId },
     relations: {
       createdBy: true,
