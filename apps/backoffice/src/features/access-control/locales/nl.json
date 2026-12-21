@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "columns": {
+      "action": "Actie",
+      "scope": "Bereik",
+      "fields": "Velden"
+    },
+    "allFields": "Alle velden",
+    "empty": "Deze rol heeft geen rechten."
+  },
+  "scopes": {
+    "own": "Van henzelf",
+    "organ": "Van hun organen",
+    "all": "Van iedereen"
+  },
+  "actionNames": {
+    "get": "Bekijken",
+    "create": "Aanmaken",
+    "update": "Wijzigen",
+    "delete": "Verwijderen",
+    "acceptToS": "Voorwaarden accepteren",
+    "authenticate": "Inloggen als",
+    "override": "Overschrijven",
+    "notify": "Melden",
+    "approve": "Goedkeuren",
+    "cancel": "Annuleren"
+  }
+}

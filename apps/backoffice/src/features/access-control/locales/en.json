@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "columns": {
+      "action": "Action",
+      "scope": "Scope",
+      "fields": "Fields"
+    },
+    "allFields": "All fields",
+    "empty": "This role has no permissions."
+  },
+  "scopes": {
+    "own": "Their own",
+    "organ": "Their organs'",
+    "all": "Everyone's"
+  },
+  "actionNames": {
+    "get": "Get",
+    "create": "Create",
+    "update": "Update",
+    "delete": "Delete",
+    "acceptToS": "Accept terms",
+    "authenticate": "Authenticate",
+    "override": "Override",
+    "notify": "Notify",
+    "approve": "Approve",
+    "cancel": "Cancel"
+  }
+}
