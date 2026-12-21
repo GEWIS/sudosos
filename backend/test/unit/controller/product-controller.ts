@@ -713,7 +713,7 @@ describe('ProductController', async (): Promise<void> => {
 
       const res2 = await request(ctx.app)
         .get(`/products/${product.id}`)
-        .set('Authorization', `Bearer ${ctx.organ}`);
+        .set('Authorization', `Bearer ${ctx.token}`);
       expect(res2.status).to.eq(403);
     });
     it('should return an HTTP 404 if the product with the given id does not exist', async () => {

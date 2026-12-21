@@ -206,7 +206,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       token = await ctx.tokenHandler.verifyToken(auth.token);
       expect(token.roles).to.deep.equal(['Role']);
     });
-    it('should give an HTTP 403 when user does not exist', async () => {
+    it('should give an HTTP 401 when user does not exist', async () => {
       const req = {
         token: jwt.sign({ sub: String(ctx.memberUser2.memberId + 1), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS256',
@@ -216,9 +216,9 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .post('/authentication/gewisweb')
         .send(req);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
     });
-    it('should give an HTTP 403 and not re-activate a deleted user', async () => {
+    it('should give an HTTP 401 and not re-activate a deleted user', async () => {
       const userId = ctx.memberUser1.user.id;
       await User.update(userId, { deleted: true, active: false });
       try {
@@ -231,7 +231,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         const res = await request(ctx.app)
           .post('/authentication/gewisweb')
           .send(req);
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
           code: 'INVALID_CREDENTIALS',
           message: 'Invalid credentials.',
@@ -268,7 +268,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         await User.update(userId, { firstName, type, active: true });
       }
     });
-    it('should give an HTTP 403 when the nonce does not match the token', async () => {
+    it('should give an HTTP 401 when the nonce does not match the token', async () => {
       const req = {
         token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS512',
@@ -278,13 +278,13 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .post('/authentication/gewisweb')
         .send(req);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
-    it('should give an HTTP 403 when the subject is not a member number', async () => {
+    it('should give an HTTP 401 when the subject is not a member number', async () => {
       const req = {
         token: jwt.sign({ sub: 'not-a-number', nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS512',
@@ -294,7 +294,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .post('/authentication/gewisweb')
         .send(req);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
@@ -325,7 +325,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       expect(memberUser.user.lastName).to.equal('Member');
       expect(memberUser.user.type).to.equal(UserType.MEMBER);
     });
-    it('should give an HTTP 403 with invalid JWT signature', async () => {
+    it('should give an HTTP 401 with invalid JWT signature', async () => {
       const req = {
         token: jwt.sign({ sub: String(ctx.memberUser2.memberId), nonce: 'HelloWorld' } as GewiswebToken, 'Imposter', {
           algorithm: 'HS256',
@@ -335,7 +335,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .post('/authentication/gewisweb')
         .send(req);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_GEWISWEB_TOKEN',
         message: 'Invalid JWT signature.',
@@ -401,19 +401,19 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
     });
 
-    it('should return an HTTP 403 if the login is incorrect', async () => {
+    it('should return an HTTP 401 if the login is incorrect', async () => {
       stubLDAP([]);
       const res = await request(ctx.app)
         .post('/authentication/GEWIS/LDAP')
         .send(validLDAPRequest);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
 
-    it('should return an HTTP 403 if the bound user is deleted', async () => {
+    it('should return an HTTP 401 if the bound user is deleted', async () => {
       stubLDAP([validADUser]);
       const first = await request(ctx.app)
         .post('/authentication/GEWIS/LDAP')
@@ -426,7 +426,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         const res = await request(ctx.app)
           .post('/authentication/GEWIS/LDAP')
           .send(validLDAPRequest);
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
           code: 'INVALID_CREDENTIALS',
           message: 'Invalid credentials.',
@@ -436,7 +436,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       }
     });
 
-    it('should return an HTTP 403 and not bind a deleted unbound user', async () => {
+    it('should return an HTTP 401 and not bind a deleted unbound user', async () => {
       const unboundADUser = {
         ...validADUser,
         dn: 'CN=Roy Clone (m12),OU=Member accounts,DC=gewiswg,DC=gewis,DC=nl',
@@ -453,7 +453,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         const res = await request(ctx.app)
           .post('/authentication/GEWIS/LDAP')
           .send({ ...validLDAPRequest, accountName: 'm12' });
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
           code: 'INVALID_CREDENTIALS',
           message: 'Invalid credentials.',

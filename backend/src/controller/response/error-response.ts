@@ -481,11 +481,10 @@ export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVI
 
 /**
  * @typedef {object} SyncForbiddenErrorResponse
- * @property {string} code.required - enum:INVALID_TOKEN,TOS_NOT_ACCEPTED,LESSER_TOKEN_FORBIDDEN,INSUFFICIENT_PERMISSIONS - Reason access to the sync operation was rejected
+ * @property {string} code.required - enum:TOS_NOT_ACCEPTED,LESSER_TOKEN_FORBIDDEN,INSUFFICIENT_PERMISSIONS - Reason access to the sync operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type SyncForbiddenErrorResponse = ErrorResponse<
-| 'INVALID_TOKEN'
 | 'TOS_NOT_ACCEPTED'
 | 'LESSER_TOKEN_FORBIDDEN'
 | 'INSUFFICIENT_PERMISSIONS'

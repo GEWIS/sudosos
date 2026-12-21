@@ -259,7 +259,7 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
 
       const res = await request(ctx.app)
         .get(`/user-notification-preferences/${preference.id}`)
-        .set('Authorization', `Bearer ${ctx.localUser}`);
+        .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
     });

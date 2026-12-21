@@ -206,7 +206,7 @@ describe('ServerSettingsController', () => {
           .put('/server-settings/maintenance-mode')
           .set('Authorization', `Bearer ${token}`)
           .send({ enabled: true });
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
       } finally {
         await User.delete(inactiveAdmin.id);
       }

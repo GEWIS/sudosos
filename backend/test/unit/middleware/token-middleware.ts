@@ -127,7 +127,7 @@ describe('TokenMiddleware', (): void => {
         message: 'No token in Authorization header.',
       });
     });
-    it('should give an HTTP 403 when token is invalid', async () => {
+    it('should give an HTTP 401 when token is invalid', async () => {
       const tokenString = await await util.promisify(jwt.sign).bind(null, { user: ctx.user },
         ctx.handler.getOptions().privateKey, {
           algorithm: ctx.handler.getOptions().algorithm,
@@ -137,13 +137,13 @@ describe('TokenMiddleware', (): void => {
         .get('/')
         .set('Authorization', `Bearer ${tokenString}`);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_TOKEN',
         message: 'Invalid token supplied.',
       });
     });
-    it('should give an HTTP 403 and not refresh when the token user is deleted', async () => {
+    it('should give an HTTP 401 and not refresh when the token user is deleted', async () => {
       // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['refreshFactor'] = 0;
       ctx.deletedUserIds.add(ctx.user.id);
@@ -152,7 +152,7 @@ describe('TokenMiddleware', (): void => {
           .get('/')
           .set('Authorization', `Bearer ${ctx.tokenString}`);
 
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
           code: 'INVALID_TOKEN',
           message: 'Invalid token supplied.',
@@ -281,7 +281,7 @@ describe('TokenMiddleware', (): void => {
       }
     });
 
-    it('should return 403 and omit Set-Authorization when resolveRefreshPayload returns null', async () => {
+    it('should return 401 and omit Set-Authorization when resolveRefreshPayload returns null', async () => {
       // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['refreshFactor'] = 0;
       // eslint-disable-next-line @typescript-eslint/dot-notation
@@ -290,7 +290,7 @@ describe('TokenMiddleware', (): void => {
         const res = await request(ctx.app)
           .get('/')
           .set('Authorization', `Bearer ${ctx.tokenString}`);
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
           code: 'INVALID_TOKEN',
           message: 'Invalid token supplied.',

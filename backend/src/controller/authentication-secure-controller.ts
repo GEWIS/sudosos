@@ -286,7 +286,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {AuthenticationPinRequest} request.body.required - The PIN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
    * @return {ValidationResponse} 400 - Validation error
-   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async pinLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -326,7 +327,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {AuthenticationNfcRequest} request.body.required - The NFC login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
    * @return {ValidationResponse} 400 - Validation error
-   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async nfcLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -351,7 +353,7 @@ export default class AuthenticationSecureController extends BaseController {
       // Look up the NFC authenticator
       const authenticator = await new AuthenticationService().getNfcAuthenticator(body.nfcCode);
       if (authenticator == null || authenticator.user == null) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
@@ -383,7 +385,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {AuthenticationEanRequest} request.body.required - The EAN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
    * @return {ValidationResponse} 400 - Validation error
-   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async eanLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -408,7 +411,7 @@ export default class AuthenticationSecureController extends BaseController {
       // Look up the EAN authenticator
       const authenticator = await new AuthenticationService().getEanAuthenticator(body.eanCode);
       if (authenticator == null || authenticator.user == null) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 

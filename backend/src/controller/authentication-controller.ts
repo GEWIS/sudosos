@@ -198,13 +198,13 @@ export default class AuthenticationController extends BaseController {
       const user = await new UserService().getSingleUser(userId);
 
       if (!user) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
       const pinAuthenticator = await new AuthenticationService().getPinAuthenticator(user.id);
       if (!pinAuthenticator) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
       const context: AuthenticationContext = {
@@ -216,7 +216,7 @@ export default class AuthenticationController extends BaseController {
         pinAuthenticator, context, posId);
 
       if (!result) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
@@ -248,7 +248,7 @@ export default class AuthenticationController extends BaseController {
    * @param {AuthenticationLDAPRequest} request.body.required - The LDAP login.
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 403 - Authentication error (`INVALID_CREDENTIALS`).
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
    * @return {AuthErrorResponse} 503 - LDAP authentication is disabled (`LDAP_DISABLED`).
    */
@@ -267,7 +267,7 @@ export default class AuthenticationController extends BaseController {
         { roleManager: this.roleManager, tokenHandler: this.tokenHandler },
       );
       if (!result) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
       res.json(AuthenticationService.asAuthenticationResponse(result));
@@ -285,7 +285,7 @@ export default class AuthenticationController extends BaseController {
    * @param {AuthenticationLocalRequest} request.body.required - The local login.
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 403 - Authentication error (`INVALID_CREDENTIALS`).
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
    */
   public async LocalLogin(req: Request, res: Response): Promise<void> {
@@ -297,13 +297,13 @@ export default class AuthenticationController extends BaseController {
       const user = await authService.getLocalUserForLogin(body.accountMail);
 
       if (!user) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
       const localAuthenticator = await authService.getLocalAuthenticator(user.id);
       if (!localAuthenticator) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
@@ -316,7 +316,7 @@ export default class AuthenticationController extends BaseController {
         localAuthenticator, context);
 
       if (!result) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
@@ -335,7 +335,7 @@ export default class AuthenticationController extends BaseController {
    * @param {AuthenticationResetTokenRequest} request.body.required - The reset token.
    * @return 204 - Successfully reset
    * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 403 - Authentication error (`INVALID_RESET_TOKEN`, `RESET_TOKEN_EXPIRED`).
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_RESET_TOKEN`, `RESET_TOKEN_EXPIRED`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
    */
   public async resetLocalUsingToken(req: Request, res: Response): Promise<void> {
@@ -346,12 +346,12 @@ export default class AuthenticationController extends BaseController {
       const service = new AuthenticationService();
       const resetToken = await service.isResetTokenRequestValid(body);
       if (!resetToken) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_RESET_TOKEN', 'Invalid request.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_RESET_TOKEN', 'Invalid request.');
         return;
       }
 
       if (AuthenticationService.isTokenExpired(resetToken)) {
-        sendError<AuthErrorResponse>(res, 403, 'RESET_TOKEN_EXPIRED', 'Token expired.');
+        sendError<AuthErrorResponse>(res, 401, 'RESET_TOKEN_EXPIRED', 'Token expired.');
         return;
       }
 
@@ -417,7 +417,7 @@ export default class AuthenticationController extends BaseController {
    * @param {AuthenticationKeyRequest} request.body.required - The key login.
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 403 - Authentication error (`INVALID_CREDENTIALS`).
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
    */
   public async keyLogin(req: Request, res: Response): Promise<void> {
@@ -428,13 +428,13 @@ export default class AuthenticationController extends BaseController {
       const user = await new UserService().getSingleUser(body.userId, { allowPos: true });
 
       if (!user || (user.type === UserType.POINT_OF_SALE && !user.pointOfSale)) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
       const keyAuthenticator = await new AuthenticationService().getKeyAuthenticator(user.id);
       if (!keyAuthenticator) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
@@ -447,7 +447,7 @@ export default class AuthenticationController extends BaseController {
         keyAuthenticator, context);
 
       if (!result) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
