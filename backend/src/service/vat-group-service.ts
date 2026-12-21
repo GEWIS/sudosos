@@ -73,7 +73,7 @@ interface VatDeclarationParams {
  * reference it, since a referenced group would leave `ProductRevision.vat` dangling.
  */
 export async function canSetVatGroupToDeleted(vatGroupId: number): Promise<boolean> {
-  const [products] = await ProductService.getProducts({
+  const [products] = await new ProductService().getProducts({
     vatGroupId,
   });
   return products.length === 0;

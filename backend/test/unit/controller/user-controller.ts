@@ -1476,7 +1476,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(404);
     });
     it('should filter user products by alcoholic query parameter', async () => {
-      const created = await ProductService.createProduct({
+      const created = await new ProductService().createProduct({
         alcoholPercentage: 0,
         category: 1,
         vat: 1,

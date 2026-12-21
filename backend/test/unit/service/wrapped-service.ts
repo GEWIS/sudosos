@@ -154,7 +154,7 @@ describe('WrappedService', (): void => {
     )));
     const createProduct = (
       name: string, amount: number, category = drinks, alcoholPercentage = 0,
-    ) => ProductService.createProduct({
+    ) => new ProductService().createProduct({
       ownerId: organ.id,
       name,
       priceInclVat: { amount, currency: dinero.defaultCurrency, precision: dinero.defaultPrecision },

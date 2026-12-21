@@ -1381,7 +1381,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const [revisions, count] = await ProductService.getProducts(filters, { take, skip }, owner);
+      const [revisions, count] = await new ProductService().getProducts(filters, { take, skip }, owner);
       const records = revisions.map((r) => ProductService.revisionToResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
