@@ -41,6 +41,7 @@ import { DineroObject } from '../controller/response/dinero-object';
 import Transfer from '../entity/transactions/transfer';
 import Transaction from '../entity/transactions/transaction';
 import { PaginationParameters } from '../helpers/pagination';
+import { splitVat } from '../helpers/vat';
 import {
   BaseInactiveAdministrativeCostResponse,
   InactiveAdministrativeCostReportResponse,
@@ -512,14 +513,10 @@ export default class InactiveAdministrativeCostService extends WithManager {
     const highVatGroup = await this.getHighVATGroup();
     const vatPercentage = highVatGroup.percentage;
 
-    // Calculate base (excl VAT) from total (incl VAT) - total is the source of truth
-    // Divide total by (1 + VAT percentage) to get base amount, rounded to cents
-    const totalAmountInclVatAmount = totalAmountInclVat.getAmount();
-    const totalAmountExclVatAmount = Math.round(totalAmountInclVatAmount / (1 + vatPercentage / 100));
-    const totalAmountExclVat = dinero({ amount: totalAmountExclVatAmount, currency: 'EUR', precision: 2 });
-    
-    // Calculate VAT amount as the difference to ensure amounts always add up correctly
-    const vatAmount = totalAmountInclVat.subtract(totalAmountExclVat);
+    // Split over the period total, so the report of a past period stays the same.
+    const split = splitVat(totalAmountInclVat.getAmount(), vatPercentage);
+    const totalAmountExclVat = dinero({ amount: split.exclVat, currency: 'EUR', precision: 2 });
+    const vatAmount = dinero({ amount: split.vat, currency: 'EUR', precision: 2 });
 
     return new InactiveAdministrativeCostReport({
       fromDate,

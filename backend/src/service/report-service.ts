@@ -138,7 +138,8 @@ export default abstract class ReportService extends WithManager {
 
   /**
      * Adds the totals to the given query
-     * Note that the VAT is rounded per product, not per transaction.
+     * Note that the VAT is rounded per product, not per transaction. The formula must give the
+     * same cents as `splitVat`, or invoices and seller payouts no longer agree.
      * @param query - The query to add the totals to
      * @private
      */

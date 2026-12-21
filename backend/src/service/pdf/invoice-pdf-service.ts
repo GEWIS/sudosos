@@ -39,6 +39,7 @@ import InvoiceService from '../invoice-service';
 import { InvoiceState } from '../../entity/invoices/invoice-status';
 import SubTransactionRow from '../../entity/transactions/sub-transaction-row';
 import { BAC } from '../../files/templates/bac-letterhead';
+import { splitVat } from '../../helpers/vat';
 
 export default class InvoicePdfService extends StoredPdfService<Invoice, InvoicePdf, IInvoicePdf> {
   readonly location = INVOICE_PDF_LOCATION;
@@ -66,9 +67,9 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
     for (const r of rows) {
       const inclVatCents = r.product.priceInclVat.getAmount();
       const vatRate = r.product.vat.percentage;
-      const exclVatPerUnit = Math.round(inclVatCents / (1 + vatRate / 100));
-      const base = exclVatPerUnit * r.amount;
-      const vat = (inclVatCents - exclVatPerUnit) * r.amount;
+      const unit = splitVat(inclVatCents, vatRate);
+      const base = unit.exclVat * r.amount;
+      const vat = unit.vat * r.amount;
       const incl = inclVatCents * r.amount;
       subtotalExclCents += base;
       totalVatCents += vat;
