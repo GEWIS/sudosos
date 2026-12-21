@@ -264,12 +264,12 @@ describe('TermsOfServiceService', () => {
 
     describe('getUserTosStatus', () => {
       it('should return NOT_REQUIRED when the user does not require the TOS', async () => {
-        expect(await TermsOfServiceService.getUserTosStatus(userNotRequired))
+        expect(await new TermsOfServiceService().getUserTosStatus(userNotRequired))
           .to.equal(TermsOfServiceStatus.NOT_REQUIRED);
       });
 
       it('should return NOT_ACCEPTED when there is no acceptance record', async () => {
-        expect(await TermsOfServiceService.getUserTosStatus(userRequired))
+        expect(await new TermsOfServiceService().getUserTosStatus(userRequired))
           .to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
       });
 
@@ -279,7 +279,7 @@ describe('TermsOfServiceService', () => {
           userId: user.id, versionNumber: '0.9',
         } as TermsOfServiceAcceptance);
 
-        expect(await TermsOfServiceService.getUserTosStatus(user))
+        expect(await new TermsOfServiceService().getUserTosStatus(user))
           .to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
       });
 
@@ -289,7 +289,7 @@ describe('TermsOfServiceService', () => {
           userId: user.id, versionNumber: currentVersion,
         } as TermsOfServiceAcceptance);
 
-        expect(await TermsOfServiceService.getUserTosStatus(user))
+        expect(await new TermsOfServiceService().getUserTosStatus(user))
           .to.equal(TermsOfServiceStatus.ACCEPTED);
       });
     });
@@ -301,22 +301,22 @@ describe('TermsOfServiceService', () => {
           userId: user.id, versionNumber: currentVersion,
         } as TermsOfServiceAcceptance);
 
-        expect(await TermsOfServiceService.haveUsersAcceptedCurrent([user, userNotRequired]))
+        expect(await new TermsOfServiceService().haveUsersAcceptedCurrent([user, userNotRequired]))
           .to.be.true;
       });
 
       it('should return false when a required user has not accepted the current version', async () => {
-        expect(await TermsOfServiceService.haveUsersAcceptedCurrent([userRequired, userNotRequired]))
+        expect(await new TermsOfServiceService().haveUsersAcceptedCurrent([userRequired, userNotRequired]))
           .to.be.false;
       });
 
       it('should return true when no users require the TOS', async () => {
-        expect(await TermsOfServiceService.haveUsersAcceptedCurrent([userNotRequired]))
+        expect(await new TermsOfServiceService().haveUsersAcceptedCurrent([userNotRequired]))
           .to.be.true;
       });
 
       it('should return true for an empty list', async () => {
-        expect(await TermsOfServiceService.haveUsersAcceptedCurrent([])).to.be.true;
+        expect(await new TermsOfServiceService().haveUsersAcceptedCurrent([])).to.be.true;
       });
     });
 
@@ -330,7 +330,7 @@ describe('TermsOfServiceService', () => {
           userId: user.id, versionNumber: currentVersion,
         } as TermsOfServiceAcceptance);
 
-        const acceptances = await TermsOfServiceService.getAcceptances(user.id);
+        const acceptances = await new TermsOfServiceService().getAcceptances(user.id);
         expect(acceptances.map((a) => a.versionNumber))
           .to.have.members(['0.9', currentVersion]);
         acceptances.forEach((a) => {
@@ -339,7 +339,7 @@ describe('TermsOfServiceService', () => {
       });
 
       it('should return an empty array for a user without acceptances', async () => {
-        expect(await TermsOfServiceService.getAcceptances(userRequired.id)).to.be.empty;
+        expect(await new TermsOfServiceService().getAcceptances(userRequired.id)).to.be.empty;
       });
     });
   });
@@ -400,7 +400,7 @@ describe('TermsOfServiceService', () => {
 
       await acceptCurrentTos(user);
 
-      const [acceptance] = await TermsOfServiceService.getAcceptances(user.id);
+      const [acceptance] = await new TermsOfServiceService().getAcceptances(user.id);
       expect(acceptance.versionNumber).to.equal(currentVersion);
       expect(acceptance.createdAt).to.be.instanceOf(Date);
       expect(Number.isNaN(acceptance.createdAt.getTime())).to.be.false;

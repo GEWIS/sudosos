@@ -524,7 +524,7 @@ export default class TransactionService extends WithManager {
     }));
     if (users.length !== userIds.size
       || (!isUpdate && (!users.every((user) => user.active)
-        || !await TermsOfServiceService.haveUsersAcceptedCurrent(users, this.manager)))) {
+        || !await new TermsOfServiceService(this.manager).haveUsersAcceptedCurrent(users)))) {
       return { valid: false };
     }
 

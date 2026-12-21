@@ -958,7 +958,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const response = asUserResponse(user, true, await TermsOfServiceService.getUserTosStatus(user));
+      const response = asUserResponse(user, true, await new TermsOfServiceService().getUserTosStatus(user));
       if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
         response.email = undefined;
       }
@@ -1322,7 +1322,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      res.json(await TermsOfServiceService.getUserTosResponse(user));
+      res.json(await new TermsOfServiceService().getUserTosResponse(user));
     } catch (error) {
       this.logger.error('user.get_tos.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

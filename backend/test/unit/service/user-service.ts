@@ -815,7 +815,7 @@ describe('UserService', async (): Promise<void> => {
 
       const user = await User.findOne({ where: { id: result.id } });
       expect(user.tosRequired).to.equal(true);
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
     });
 
     it('should not set tosRequired for non-TOS required types', async () => {
@@ -830,7 +830,7 @@ describe('UserService', async (): Promise<void> => {
 
       const user = await User.findOne({ where: { id: result.id } });
       expect(user.tosRequired).to.equal(false);
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
     });
 
     it('should set empty lastName to empty string', async () => {
@@ -1179,7 +1179,7 @@ describe('UserService', async (): Promise<void> => {
       expect(result).to.equal(AcceptTosResult.SUCCESS);
 
       const updatedUser = await User.findOne({ where: { id: user.id } });
-      expect(await TermsOfServiceService.getUserTosStatus(updatedUser)).to.equal(TermsOfServiceStatus.ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(updatedUser)).to.equal(TermsOfServiceStatus.ACCEPTED);
       expect(updatedUser.extensiveDataProcessing).to.be.true;
     });
 
@@ -1210,7 +1210,7 @@ describe('UserService', async (): Promise<void> => {
       await TermsOfServiceAcceptance.save({
         userId: user.id, versionNumber: '0.9',
       } as TermsOfServiceAcceptance);
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
 
       const currentVersion = await TermsOfServiceService.getCurrentVersion();
       const result = await UserService.acceptToS(user.id, {
@@ -1218,8 +1218,8 @@ describe('UserService', async (): Promise<void> => {
       });
 
       expect(result).to.equal(AcceptTosResult.SUCCESS);
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
-      const acceptances = await TermsOfServiceService.getAcceptances(user.id);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
+      const acceptances = await new TermsOfServiceService().getAcceptances(user.id);
       expect(acceptances.map((a) => a.versionNumber)).to.have.members(['0.9', currentVersion]);
     });
 

@@ -49,7 +49,7 @@ export const userMustExist = async (p: number) => {
   if (user == null) {
     return toFail(INVALID_USER_ID());
   }
-  const status = await TermsOfServiceService.getUserTosStatus(user);
+  const status = await new TermsOfServiceService().getUserTosStatus(user);
   if (status === TermsOfServiceStatus.NOT_ACCEPTED) {
     return toFail(TOS_NOT_ACCEPTED());
   }

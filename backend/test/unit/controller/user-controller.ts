@@ -2055,7 +2055,7 @@ describe('UserController', (): void => {
     it('should correctly accept ToS if not accepted', async () => {
       // Sanity check
       let user = await User.findOne({ where: { id: userNotAccepted.id } });
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
 
       const res = await request(ctx.app)
         .post('/users/acceptToS')
@@ -2064,7 +2064,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(204);
 
       user = await User.findOne({ where: { id: userNotAccepted.id } });
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
       expect(user.extensiveDataProcessing).to.equal(true);
 
       const acceptance = await TermsOfServiceAcceptance.findOne({
@@ -2075,7 +2075,7 @@ describe('UserController', (): void => {
     it('should correctly accept ToS if not required', async () => {
       // Sanity check
       let user = await User.findOne({ where: { id: userNotRequired.id } });
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
 
       const res = await request(ctx.app)
         .post('/users/acceptToS')
@@ -2099,7 +2099,7 @@ describe('UserController', (): void => {
 
       // Sanity check
       const user = await User.findOne({ where: { id } });
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
 
       const res = await request(ctx.app)
         .post('/users/acceptToS')
