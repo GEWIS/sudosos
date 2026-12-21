@@ -12,6 +12,7 @@ import { RoleDetailFrame, type RoleDetailFrameProps } from './RoleDetailView';
 
 const onRetry = fn();
 const onOpenRename = fn();
+const onOpenDelete = fn();
 const onTabChange = fn();
 
 function LoadingThenLoaded(props: RoleDetailFrameProps) {
@@ -51,12 +52,14 @@ const meta: Meta<typeof RoleDetailFrame> = {
     state: 'ready',
     role: TREASURER_ROLE,
     canRename: true,
+    canDelete: true,
     onRetry,
     onOpenRename,
+    onOpenDelete,
     onTabChange,
   },
   beforeEach: async () => {
-    for (const handler of [onRetry, onOpenRename, onTabChange]) {
+    for (const handler of [onRetry, onOpenRename, onOpenDelete, onTabChange]) {
       handler.mockClear();
     }
     await accessControlStoryI18n.changeLanguage('en');
@@ -67,7 +70,7 @@ export default meta;
 type Story = StoryObj<typeof RoleDetailFrame>;
 
 export const SystemRole: Story = {
-  args: { role: POINT_OF_SALE_ROLE, canRename: false },
+  args: { role: POINT_OF_SALE_ROLE, canRename: false, canDelete: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Point of Sale', level: 1 })).toBeVisible();
@@ -80,6 +83,7 @@ export const SystemRole: Story = {
     await expect(canvas.getByRole('tab', { name: 'Permissions' })).toBeVisible();
     await expect(canvas.queryByRole('tab', { name: 'People' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Rename' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Delete' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: /Remove/ })).toBeNull();
   },
 };
@@ -92,12 +96,14 @@ export const CustomRoleWithPermissions: Story = {
     await expect(canvas.getByText('Custom')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Rename' }));
     await expect(onOpenRename).toHaveBeenCalledTimes(1);
+    await userEvent.click(canvas.getByRole('button', { name: 'Delete' }));
+    await expect(onOpenDelete).toHaveBeenCalledTimes(1);
     await expect(canvas.queryByRole('button', { name: 'Add permission' })).toBeNull();
   },
 };
 
 export const CustomRoleWithoutGrants: Story = {
-  args: { canRename: false },
+  args: { canRename: false, canDelete: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('button', { name: 'Rename' })).toBeNull();

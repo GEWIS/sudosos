@@ -1,9 +1,12 @@
 import {
   ApiError,
   canOpenAccessControl,
+  sessionHoldsRole,
+  useDeleteRole,
   useRenameRole,
   useRole,
   useRoleCashierPointsOfSale,
+  useRolePeople,
   useRoles,
   useSession,
   type RoleWithPermissionsResponse,
@@ -24,9 +27,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
 import { createFeatureRouteApi } from '../../../route-trees';
+import { DeleteRoleDialog } from '../components/DeleteRoleDialog';
 import { RenameRoleDialog } from '../components/RenameRoleDialog';
 import { RoleKindBadge } from '../components/RoleKindBadge';
 import { RolePermissionsSkeleton, RolePermissionsTab } from '../components/RolePermissionsTab';
+import { permissionRows } from '../hooks/permission-rows.pure';
 import { roleChangeError, roleSaveError } from '../hooks/role-form.pure';
 import { useJoinNames } from '../hooks/useRoleText';
 import {
@@ -37,6 +42,7 @@ import {
   type RoleDetailSearch,
   type RoleDetailTab,
 } from '../hooks/search.pure';
+import { selfLockout, type RoleChange, type SelfLockout } from '../hooks/self-lockout.pure';
 import type { AccessControlRouter } from '../routes';
 
 const roleDetailRoute = createFeatureRouteApi<AccessControlRouter>()(
@@ -51,9 +57,11 @@ export interface RoleDetailFrameProps {
   activeTab?: RoleDetailTab;
   cashierPointsOfSale?: readonly string[];
   canRename?: boolean;
+  canDelete?: boolean;
   onTabChange?: (tab: RoleDetailTab) => void;
   onRetry?: () => void;
   onOpenRename?: () => void;
+  onOpenDelete?: () => void;
 }
 
 function RoleDetailSkeleton() {
@@ -91,9 +99,11 @@ export function RoleDetailFrame({
   activeTab = 'permissions',
   cashierPointsOfSale = [],
   canRename = false,
+  canDelete = false,
   onTabChange,
   onRetry,
   onOpenRename,
+  onOpenDelete,
 }: RoleDetailFrameProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   const joinNames = useJoinNames();
@@ -149,10 +159,19 @@ export function RoleDetailFrame({
               <Alert className="px-3 py-1.5 text-xs lg:max-w-xl" role="note" variant="info">
                 {t('detail.systemNotice')}
               </Alert>
-            ) : canRename ? (
-              <Button className="shrink-0" onClick={onOpenRename} type="button" variant="outline">
-                {t('actions.rename')}
-              </Button>
+            ) : canRename || canDelete ? (
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {canRename ? (
+                  <Button onClick={onOpenRename} type="button" variant="outline">
+                    {t('actions.rename')}
+                  </Button>
+                ) : null}
+                {canDelete ? (
+                  <Button onClick={onOpenDelete} type="button" variant="outline">
+                    {t('actions.delete')}
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </header>
 
@@ -184,34 +203,52 @@ export function RoleDetailFrame({
 }
 
 export function RoleDetailView() {
-  const { can } = useSession();
+  const session = useSession();
+  const { can } = session;
   const navigate = useNavigate();
   const params = roleDetailRoute.useParams();
   const search = parseRoleDetailSearch(roleDetailRoute.useSearch());
   const roleId = parseRoleIdParam(params.roleId);
   const allowed = canOpenAccessControl(can) && roleId !== null;
 
-  const [renameOpen, setRenameOpen] = useState(false);
+  const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+  const [deleteLockout, setDeleteLockout] = useState<SelfLockout | null>(null);
 
   const roleQuery = useRole(roleId ?? 0, { enabled: allowed });
   const role = roleQuery.data;
   const isCustom = role !== undefined && !role.systemDefault;
   const canRename = isCustom && can('update', 'all', 'Role', '*');
+  const canDelete = isCustom && can('delete', 'all', 'Role', '*');
   const rolesQuery = useRoles({ enabled: allowed && canRename });
+  const peopleQuery = useRolePeople(roleId ?? 0, 1, {
+    enabled: allowed && canDelete && dialog === 'delete',
+  });
   const cashierQuery = useRoleCashierPointsOfSale(roleId ?? 0, {
     enabled: allowed && can('get', 'all', 'PointOfSale', '*'),
   });
   const cashierPointsOfSale = (cashierQuery.data ?? []).map((pointOfSale) => pointOfSale.name);
 
   const renameRole = useRenameRole();
+  const deleteRole = useDeleteRole();
 
   const isNotFound = roleQuery.error instanceof ApiError && roleQuery.error.status === 404;
   if (!allowed || isNotFound) return <RoleDetailFrame state="not-found" />;
 
+  const rows = role ? permissionRows(role.permissions) : [];
   const state: RoleDetailState = role ? 'ready' : roleQuery.isError ? 'failed' : 'loading';
 
   function refetchAfterConflict(error: unknown) {
     if (roleChangeError(error) === 'changed-concurrently') void roleQuery.refetch();
+  }
+
+  function lockoutFor(change: RoleChange): SelfLockout | null {
+    if (!role) return null;
+    return selfLockout({
+      sessionPermissions: session.permissions,
+      rolePermissions: rows,
+      sessionHoldsRole: sessionHoldsRole(session.token, role.id),
+      change,
+    });
   }
 
   function handleRename(name: string) {
@@ -220,7 +257,22 @@ export function RoleDetailView() {
     renameRole.mutate(
       { roleId: id, name },
       {
-        onSuccess: () => setRenameOpen(false),
+        onSuccess: () => setDialog(null),
+        onError: refetchAfterConflict,
+      },
+    );
+  }
+
+  function handleDelete() {
+    if (!role || deleteRole.isPending) return;
+    const { id } = role;
+    deleteRole.mutate(
+      { roleId: id },
+      {
+        onSuccess: () => {
+          setDialog(null);
+          void navigate({ to: '/access-control' });
+        },
         onError: refetchAfterConflict,
       },
     );
@@ -240,11 +292,17 @@ export function RoleDetailView() {
     <>
       <RoleDetailFrame
         activeTab={search.tab}
+        canDelete={canDelete}
         canRename={canRename}
         cashierPointsOfSale={cashierPointsOfSale}
+        onOpenDelete={() => {
+          deleteRole.reset();
+          setDeleteLockout(lockoutFor({ kind: 'delete' }));
+          setDialog('delete');
+        }}
         onOpenRename={() => {
           renameRole.reset();
-          setRenameOpen(true);
+          setDialog('rename');
         }}
         onRetry={() => void roleQuery.refetch()}
         onTabChange={(tab) => updateSearch({ tab, page: 1 })}
@@ -256,11 +314,26 @@ export function RoleDetailView() {
         <RenameRoleDialog
           error={renameRole.error ? roleSaveError(renameRole.error) : null}
           existingRoles={rolesQuery.data ?? []}
-          onOpenChange={setRenameOpen}
+          onOpenChange={(open) => setDialog(open ? 'rename' : null)}
           onSubmit={handleRename}
-          open={renameOpen}
+          open={dialog === 'rename'}
           pending={renameRole.isPending}
           role={role}
+        />
+      ) : null}
+
+      {role && canDelete ? (
+        <DeleteRoleDialog
+          cashierPointsOfSale={cashierPointsOfSale}
+          error={deleteRole.error ? roleChangeError(deleteRole.error) : null}
+          lockout={deleteLockout}
+          onConfirm={handleDelete}
+          onOpenChange={(open) => setDialog(open ? 'delete' : null)}
+          open={dialog === 'delete'}
+          peopleCount={peopleQuery.data?._pagination.count ?? null}
+          pending={deleteRole.isPending}
+          permissionCount={rows.length}
+          roleName={role.name}
         />
       ) : null}
     </>

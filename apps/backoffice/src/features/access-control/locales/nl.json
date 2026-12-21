@@ -7,6 +7,7 @@
   "actions": {
     "newRole": "Nieuwe rol",
     "rename": "Hernoemen",
+    "delete": "Verwijderen",
     "cancel": "Annuleren",
     "retry": "Opnieuw proberen",
     "backToList": "Toegangsbeheer"
@@ -63,7 +64,8 @@
   },
   "errors": {
     "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
-    "changedConcurrently": "Iemand anders heeft deze rol gewijzigd. De pagina toont nu de huidige stand."
+    "changedConcurrently": "Iemand anders heeft deze rol gewijzigd. De pagina toont nu de huidige stand.",
+    "managementLockout": "Dan kan niemand meer rollen beheren. Geef eerst een andere rol dit recht."
   },
   "create": {
     "title": "Nieuwe rol",
@@ -76,6 +78,17 @@
     "name": "Naam",
     "warning": "Volgt deze rol een AD-groep, dan stopt dat als je hem hernoemt.",
     "submit": "Hernoemen"
+  },
+  "delete": {
+    "title": "{{name}} verwijderen?",
+    "body_one": "{{count}} persoon die deze rol direct kreeg, verliest hem meteen, samen met de {{permissions}}. Verwijderde accounts die hem hadden, verliezen hem ook.",
+    "body_other": "{{count}} mensen die deze rol direct kregen, verliezen hem meteen, samen met de {{permissions}}. Verwijderde accounts die hem hadden, verliezen hem ook.",
+    "bodyUnknownCount": "Iedereen die deze rol direct kreeg, verliest hem meteen, samen met de {{permissions}}. Verwijderde accounts die hem hadden, verliezen hem ook.",
+    "permissions_one": "{{count}} recht",
+    "permissions_other": "{{count}} rechten",
+    "submit": "Rol verwijderen",
+    "cashier": "{{pointsOfSale}} gebruiken hem dan niet meer als kassarol.",
+    "irreversible": "Dit kan niet ongedaan worden gemaakt."
   },
   "selfLockout": {
     "body": "Hiermee haal je je eigen toegang tot {{what}} meteen weg. Misschien kun je dat niet meer terugdraaien. Doorgaan?",
