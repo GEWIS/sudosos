@@ -212,7 +212,7 @@ describe('ContainerService', async (): Promise<void> => {
         products: [],
         public: true,
       };
-      await new ContainerService().createContainer(createContainerParams);
+      await new ContainerService().createContainer(createContainerParams, ctx.users[0]);
       const [revisions] = await new ContainerService().getContainers(
         { returnProducts: true }, {},
       );
@@ -364,7 +364,7 @@ describe('ContainerService', async (): Promise<void> => {
         products: [1, 2, 3],
         public: true,
       };
-      const revision = await new ContainerService().updateContainer(update);
+      const revision = await new ContainerService().updateContainer(update, ctx.users[0]);
       entityAsUpdate(update, revision);
     });
     it('should propagate to points of sale that are more than one container revision behind', async () => {
@@ -389,10 +389,10 @@ describe('ContainerService', async (): Promise<void> => {
       try {
         await new ContainerService().updateContainer({
           id: container.containerId, name: container.name, public: true, products: [2, 1],
-        });
+        }, ctx.users[0]);
         await new ContainerService().updateContainer({
           id: container.containerId, name: container.name, public: true, products: [3, 2, 1],
-        });
+        }, ctx.users[0]);
       } finally {
         stub.restore();
       }
@@ -429,7 +429,7 @@ describe('ContainerService', async (): Promise<void> => {
         name: 'Container without deleted products',
         products: [deletedProduct.id, activeProduct.id],
         public: container.public,
-      });
+      }, ctx.users[0]);
 
       // Read the revision itself, as the response already hides deleted products.
       const stored = await ContainerRevision.findOne({
@@ -456,7 +456,7 @@ describe('ContainerService', async (): Promise<void> => {
       try {
         await expect(new ContainerService().updateContainer({
           id: container.id, name: 'Rolled back container', products: [], public: container.public,
-        })).to.eventually.be.rejectedWith('propagation failed');
+        }, ctx.users[0])).to.eventually.be.rejectedWith('propagation failed');
       } finally {
         stub.restore();
       }
@@ -469,7 +469,7 @@ describe('ContainerService', async (): Promise<void> => {
       const ownerId = ctx.users[0].id;
       const container = await new ContainerService().createContainer({
         name: 'Rollback container', ownerId, products: [], public: true,
-      });
+      }, ctx.users[0]);
       const posA = await new PointOfSaleService().createPointOfSale({
         containers: [container.containerId], name: 'Rollback POS A', useAuthentication: true, ownerId,
       });
@@ -482,7 +482,7 @@ describe('ContainerService', async (): Promise<void> => {
       stub.callThrough();
       stub.onSecondCall().rejects(new Error('propagation failed'));
       try {
-        await expect(new ContainerService().deleteContainer(container.containerId))
+        await expect(new ContainerService().deleteContainer(container.containerId, ctx.users[0]))
           .to.eventually.be.rejectedWith('propagation failed');
       } finally {
         stub.restore();
@@ -509,7 +509,7 @@ describe('ContainerService', async (): Promise<void> => {
       const container = ctx.containers[0];
       await new ContainerService().updateContainer({
         id: container.id, name: 'Timestamp container', products: [], public: container.public,
-      });
+      }, ctx.users[0]);
       // Move the container timestamps back in time so both createdAt and updatedAt differ from the revision's.
       await ctx.connection.query(
         'UPDATE container SET createdAt = ?, updatedAt = ? WHERE id = ?',
@@ -535,7 +535,7 @@ describe('ContainerService', async (): Promise<void> => {
         public: true,
       };
 
-      const container = await new ContainerService().createContainer(creation);
+      const container = await new ContainerService().createContainer(creation, ctx.users[0]);
       await entityAsCreation(creation, container);
 
       // Cleanup
@@ -587,7 +587,7 @@ describe('ContainerService', async (): Promise<void> => {
         name: 'New Container',
         ownerId,
       };
-      const container = await new ContainerService().createContainer(createContainerParams);
+      const container = await new ContainerService().createContainer(createContainerParams, ctx.users[0]);
 
       createContainerParams = {
         products: [1],
@@ -595,7 +595,7 @@ describe('ContainerService', async (): Promise<void> => {
         name: 'New Container #2',
         ownerId,
       };
-      const container2 = await new ContainerService().createContainer(createContainerParams);
+      const container2 = await new ContainerService().createContainer(createContainerParams, ctx.users[0]);
 
       const createPointOfSaleParams: CreatePointOfSaleParams = {
         containers: [container.containerId, container2.containerId],
@@ -612,7 +612,7 @@ describe('ContainerService', async (): Promise<void> => {
         id: container.containerId,
       };
 
-      await new ContainerService().updateContainer(update);
+      await new ContainerService().updateContainer(update, ctx.users[0]);
 
       const updatedPos = await PointOfSaleRevision
         .findOne({ where: { revision: 2, pointOfSale: { id: pos.pointOfSaleId } }, relations: {
@@ -649,7 +649,7 @@ describe('ContainerService', async (): Promise<void> => {
       expect(dbContainer).to.not.be.null;
       expect(dbContainer.deletedAt).to.be.null;
 
-      await new ContainerService().deleteContainer(container.id);
+      await new ContainerService().deleteContainer(container.id, ctx.users[0]);
 
       dbContainer = await Container.findOne({ where: { id: container.id }, withDeleted: true });
       expect(dbContainer).to.not.be.null;
@@ -693,7 +693,7 @@ describe('ContainerService', async (): Promise<void> => {
       // Sanity check
       expect(dbContainer).to.be.null;
 
-      await expect(new ContainerService().deleteContainer(containerId)).to.eventually.be.rejectedWith('Container not found');
+      await expect(new ContainerService().deleteContainer(containerId, ctx.users[0])).to.eventually.be.rejectedWith('Container not found');
 
       const deletedContainers = await Container.find({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
       expect(deletedContainers.length).to.equal(ctx.deletedContainers.length);
@@ -705,13 +705,13 @@ describe('ContainerService', async (): Promise<void> => {
       expect(dbContainer).to.not.be.null;
       expect(dbContainer.deletedAt).to.be.null;
 
-      await new ContainerService().deleteContainer(container.id);
+      await new ContainerService().deleteContainer(container.id, ctx.users[0]);
 
       dbContainer = await Container.findOne({ where: { id: container.id }, withDeleted: true });
       expect(dbContainer).to.not.be.null;
       expect(dbContainer.deletedAt).to.not.be.null;
 
-      await expect(new ContainerService().deleteContainer(container.id)).to.eventually.be.rejectedWith('Container not found');
+      await expect(new ContainerService().deleteContainer(container.id, ctx.users[0])).to.eventually.be.rejectedWith('Container not found');
 
       // Revert state
       await dbContainer.recover();

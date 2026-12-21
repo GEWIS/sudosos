@@ -95,7 +95,7 @@ describe('WrappedService', (): void => {
       name: `Fridge of ${organ.firstName}`,
       public: true,
       products: products.map((p) => p.productId),
-    });
+    }, organ);
     const pointOfSale = await new PointOfSaleService().createPointOfSale({
       ownerId: organ.id,
       name: `Bar of ${organ.firstName}`,
