@@ -305,7 +305,7 @@ export type TransferErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} VatGroupErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,VAT_GROUP_NOT_FOUND,INVALID_VAT_GROUP,CANNOT_CREATE_DELETED,VAT_GROUP_IN_USE,MISSING_PARAMETER - Reason the VAT group operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,VAT_GROUP_NOT_FOUND,INVALID_VAT_GROUP,CANNOT_CREATE_DELETED,VAT_GROUP_IN_USE - Reason the VAT group operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type VatGroupErrorResponse = ErrorResponse<
@@ -314,7 +314,6 @@ export type VatGroupErrorResponse = ErrorResponse<
 | 'INVALID_VAT_GROUP'
 | 'CANNOT_CREATE_DELETED'
 | 'VAT_GROUP_IN_USE'
-| 'MISSING_PARAMETER'
 >;
 
 /**

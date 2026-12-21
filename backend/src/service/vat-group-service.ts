@@ -25,25 +25,15 @@
  */
 
 import { FindManyOptions } from 'typeorm';
-import { DineroObject } from 'dinero.js';
 import { PaginationParameters } from '../helpers/pagination';
-import VatGroup, { VatDeclarationPeriod } from '../entity/vat-group';
+import VatGroup from '../entity/vat-group';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
-import {
-  BaseVatGroupResponse,
-  VatDeclarationResponse,
-  VatDeclarationRow, VatGroupResponse,
-} from '../controller/response/vat-group-response';
+import { BaseVatGroupResponse, VatGroupResponse } from '../controller/response/vat-group-response';
 import { UpdateVatGroupRequest, VatGroupRequest } from '../controller/request/vat-group-request';
 import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asNumber, asVatDeclarationPeriod } from '../helpers/validators';
-import SubTransactionRow from '../entity/transactions/sub-transaction-row';
-import ProductRevision from '../entity/product/product-revision';
-import DineroTransformer from '../entity/transformer/dinero-transformer';
+import { asBoolean, asNumber } from '../helpers/validators';
 import ProductService from './product-service';
 import WithManager from '../database/with-manager';
-import Config from '../config';
-import { InvalidInputError } from '../errors';
 
 interface VatGroupFilterParameters {
   vatGroupId?: number;
@@ -51,21 +41,6 @@ interface VatGroupFilterParameters {
   percentage?: number;
   deleted?: boolean;
   hidden?: boolean;
-}
-
-interface IntermediateVatDeclarationRow extends VatDeclarationRow {
-  deleted: boolean;
-}
-
-interface VatDeclarationParams {
-  /**
-   * In what period you have to do VAT declaration at the Belastingdienst
-   */
-  period: VatDeclarationPeriod;
-  /**
-   * Calendar year
-   */
-  year: number;
 }
 
 /**
@@ -89,17 +64,6 @@ export function parseGetVatGroupsFilters(req: RequestWithToken): VatGroupFilterP
     percentage: asNumber(req.query.percentage),
     deleted: asBoolean(req.query.deleted),
     hidden: asBoolean(req.query.hidden),
-  };
-}
-
-/**
- * Parse VAT declaration parameters (`year` and `period`) from the query string of an HTTP GET
- * request. The resulting values feed `VatGroupService.calculateVatDeclaration`.
- */
-export function parseGetVatCalculationValuesParams(req: RequestWithToken): VatDeclarationParams {
-  return {
-    period: asVatDeclarationPeriod(req.query.period),
-    year: asNumber(req.query.year),
   };
 }
 
@@ -206,123 +170,5 @@ export default class VatGroupService extends WithManager {
     vatGroup.hidden = vatGroupReq.hidden;
 
     return this.manager.save(VatGroup, vatGroup);
-  }
-
-  /**
-   * Calculate the collected VAT for the periodic declaration at the tax authorization.
-   * The values are calculated as follows (based on rules of the Dutch tax
-   * athorization (De Belastingdienst):
-   * Every product has a VAT-included price. From this price (e.g. including 21% VAT),
-   * we derive the absolute VAT amount by multiplying this incl-price by 21 and then
-   * dividing by 121. Of course, we also multiply this number by the number of times
-   * this product has been bought in a single SubTransactionRow. We round this number
-   * on cents. We add up all these VAT-amounts for every SubTransactionRow and we sum
-   * everything up based on the year and the period in the year.
-   * @param params
-   */
-  public async calculateVatDeclaration(
-    params: VatDeclarationParams,
-  ): Promise<VatDeclarationResponse> {
-    let divider: number;
-    let periods: number;
-    switch (params.period) {
-      case VatDeclarationPeriod.MONTHLY: divider = 1; periods = 12; break;
-      case VatDeclarationPeriod.QUARTERLY: divider = 3; periods = 4; break;
-      case VatDeclarationPeriod.ANNUALLY: divider = 12; periods = 1; break;
-      default: throw new InvalidInputError(`Unknown VAT declaration interval: ${params.period}`);
-    }
-
-    const vatGroups = await this.manager.find(VatGroup, { where: { deleted: false } });
-    const isSqlite = Config.get().database.isSqlite;
-
-    const builder = this.manager.createQueryBuilder(SubTransactionRow, 'str')
-      .select([
-        'vatgroup.id as id',
-        'MAX(vatgroup.name) as name',
-        'MAX(vatgroup.percentage) as percentage',
-        'MAX(vatgroup.deleted) as deleted',
-        // Timezones are a bitch
-        isSqlite
-          ? `(STRFTIME('%m', DATETIME(str.createdAt, '${(new Date()).getTimezoneOffset()} minutes')) - 1) / ${divider} as period`
-          : `FLOOR((DATE_FORMAT(DATE_ADD(str.createdAt, INTERVAL ${(new Date()).getTimezoneOffset()} MINUTE), '%m') - 1) / ${divider}) as period`,
-        isSqlite
-          ? 'Strftime(\'%Y\', str.createdAt) as year'
-          : 'DATE_FORMAT(str.createdAt, \'%Y\') as year',
-        'SUM(ROUND((str.amount * product.priceInclVat * vatgroup.percentage) / (100 + vatgroup.percentage))) as value',
-      ])
-      .innerJoin(ProductRevision, 'product', 'str.productRevision = product.revision AND str.productProductId = product.productId')
-      .innerJoin(VatGroup, 'vatgroup', 'product.vatId = vatgroup.id')
-      .where('str.invoiceId IS NULL')
-      .andWhere(`${isSqlite
-        ? 'Strftime(\'%Y\', str.createdAt)'
-        : 'DATE_FORMAT(str.createdAt, \'%Y\')'} = :year`, { year: params.year.toString() })
-      .groupBy('vatgroup.id')
-      .addGroupBy('period')
-      .orderBy('vatgroup.id');
-
-    const rawResults = await builder.getRawMany();
-
-    const dineroTransformer = DineroTransformer.Instance;
-    const resultRows: IntermediateVatDeclarationRow[] = [];
-    let values: DineroObject[] = [];
-    let lastSeenObject = rawResults[0];
-
-    const fillAndSave = (resultRow: any) => {
-      while (values.length < periods) {
-        values.push(dineroTransformer.from(0).toObject());
-      }
-
-      resultRows.push({
-        id: resultRow.id,
-        name: resultRow.name,
-        percentage: resultRow.percentage,
-        deleted: resultRow.deleted,
-        values,
-      });
-      values = [];
-    };
-
-    for (let i = 0; i < rawResults.length; i += 1) {
-      if (lastSeenObject.id !== rawResults[i].id) {
-        fillAndSave(lastSeenObject);
-      }
-
-      // Fill in intermediate values
-      while (values.length < rawResults[i].period) {
-        values.push(dineroTransformer.from(0).toObject());
-      }
-
-      values.push(dineroTransformer.from(rawResults[i].value).toObject());
-      lastSeenObject = rawResults[i];
-    }
-
-    if (lastSeenObject) fillAndSave(lastSeenObject);
-
-    vatGroups.forEach((v) => {
-      if (resultRows.findIndex((r) => r.id === v.id) < 0) {
-        resultRows.push({
-          id: v.id,
-          percentage: v.percentage,
-          name: v.name,
-          deleted: v.deleted,
-          values: (new Array(periods)).fill(dineroTransformer.from(0).toObject()),
-        });
-      }
-    });
-
-    // Keep all rows that have deleted set to false or have at least one actual value in the row
-    const filteredRows = resultRows
-      .filter((r) => !r.deleted
-        || r.values.reduce((prev, curr) => Math.max(prev, curr.amount), 0) > 0);
-
-    const sortedRows = filteredRows.sort((a, b) => a.id - b.id);
-
-    return {
-      period: params.period,
-      calendarYear: params.year,
-      rows: sortedRows.map((r) => ({
-        id: r.id, name: r.name, percentage: r.percentage, values: r.values,
-      })),
-    };
   }
 }
