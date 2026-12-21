@@ -77,7 +77,7 @@ import {
 } from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
-import { InvalidInputError, TerminalPaidTransactionError } from '../errors';
+import { InsufficientBalanceError, InvalidInputError, TerminalPaidTransactionError } from '../errors';
 
 export interface TransactionFilterParameters {
   transactionId?: number | number[],
@@ -156,16 +156,6 @@ export class InvoicedTransactionError extends Error {
   }
 }
 
-/**
- * Thrown when a transaction update would charge a buyer who cannot go into debt
- * more than their balance allows.
- */
-export class InsufficientBalanceError extends Error {
-  public constructor(userId: number) {
-    super(`User ${userId} has insufficient balance.`);
-    this.name = 'InsufficientBalanceError';
-  }
-}
 export default class TransactionService extends WithManager {
   /**
    * Gets total cost of a transaction with values stored in the database

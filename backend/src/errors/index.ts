@@ -30,6 +30,7 @@ export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent
 export { DeletedUserError } from './deleted-user-error';
 export { ExternalServiceError } from './external-service-error';
 export { IllegalPaymentRequestTransitionError } from './illegal-payment-request-transition-error';
+export { InsufficientBalanceError } from './insufficient-balance-error';
 export { InvalidInputError } from './invalid-input-error';
 export { InvalidPaymentRequestBeneficiaryError } from './invalid-payment-request-beneficiary-error';
 export { InvalidStateTransitionError } from './invalid-state-transition-error';
