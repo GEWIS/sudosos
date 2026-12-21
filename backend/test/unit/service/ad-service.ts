@@ -26,6 +26,7 @@ import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import Swagger from '../../../src/start/swagger';
 import ADService from '../../../src/service/ad-service';
 import LDAPAuthenticator from '../../../src/entity/authenticator/ldap-authenticator';
@@ -390,9 +391,9 @@ describe('AD Service', (): void => {
           searchEntries: [mockLDAPUser],
           searchReferences: [],
         });
-        sinon.stub(LDAPAuthenticator, 'findOne')
+        sinon.stub(AppDataSource.manager, 'findOne')
         // @ts-ignore
-          .withArgs({ where: { UUID: sharedAccountMock.objectGUID }, relations: { user: true } })
+          .withArgs(LDAPAuthenticator, { where: { UUID: sharedAccountMock.objectGUID }, relations: { user: true } })
         // @ts-ignore
           .resolves({ user: { id: 1, displayName: sharedAccountMock.displayName } });
         // @ts-ignore
@@ -415,7 +416,7 @@ describe('AD Service', (): void => {
             filter: `(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=${ldapGroup.dn}))`,
             explicitBufferAttributes: ['objectGUID'],
           });
-          sinon.assert.calledOnceWithExactly(LDAPAuthenticator.findOne as sinon.SinonStub, {
+          sinon.assert.calledOnceWithExactly(AppDataSource.manager.findOne as sinon.SinonStub, LDAPAuthenticator, {
             where: { UUID: ldapGroup.objectGUID },
             relations: { user: true },
           });
@@ -425,7 +426,7 @@ describe('AD Service', (): void => {
 
         it('should throw an error if no authenticator is found for the shared account', async () => {
           sinon.restore();
-          sinon.stub(LDAPAuthenticator, 'findOne').resolves(null);
+          sinon.stub(AppDataSource.manager, 'findOne').resolves(null);
 
           const ldapGroup = sharedAccountMock as LDAPGroup;
           await expect(adService.updateSharedAccountMembership(ldapClient, ldapGroup))
