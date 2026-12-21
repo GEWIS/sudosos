@@ -37,7 +37,7 @@ import ReportService, { SalesReportService } from '../service/report-service';
 import { PdfError } from '../errors';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { PdfUrlResponse } from './response/simple-file-response';
 import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';

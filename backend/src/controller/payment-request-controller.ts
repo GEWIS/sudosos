@@ -49,7 +49,7 @@ import {
   CreatePaymentRequestRequest,
   MarkFulfilledExternallyRequest,
 } from './request/payment-request-request';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import {

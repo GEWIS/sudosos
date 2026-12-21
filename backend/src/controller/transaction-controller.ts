@@ -48,7 +48,7 @@ import { PdfError, TerminalPaidTransactionError } from '../errors';
 import TransactionPdfService from '../service/pdf/transaction-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { runWithLockedUsers } from '../helpers/lock-users';
 import {
   InternalServerErrorResponse,

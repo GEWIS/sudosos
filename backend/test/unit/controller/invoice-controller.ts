@@ -26,7 +26,8 @@ import chai from 'chai';
 
 import User, { UserType } from '../../../src/entity/user/user';
 import InvoiceController from '../../../src/controller/invoice-controller';
-import Database, { AppDataSource } from '../../../src/database/database';
+import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';

@@ -47,7 +47,7 @@ import TransferService from './transfer-service';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { asDate } from '../helpers/validators';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { runInTransaction } from '../database/with-manager';
 import Config from '../config';
 import { InvalidInputError, InvalidStateTransitionError, NotFoundError } from '../errors';

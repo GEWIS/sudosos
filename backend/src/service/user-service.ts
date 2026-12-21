@@ -62,7 +62,7 @@ import PinAuthenticator from '../entity/authenticator/pin-authenticator';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
 import Config from '../config';

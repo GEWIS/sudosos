@@ -28,7 +28,7 @@ import BannerRequest from '../controller/request/banner-request';
 import { BannerResponse } from '../controller/response/banner-response';
 import Banner from '../entity/banner';
 import BannerImage from '../entity/file/banner-image';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import FileService from './file-service';
 import { PaginationParameters } from '../helpers/pagination';

@@ -45,7 +45,7 @@ import TransferPdfService from '../service/pdf/transfer-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { InternalServerErrorResponse, TransferErrorResponse, sendError } from './response/error-response';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 
 /**
  * Maps a {@link TransferVerificationFailureReason} to the error message returned with HTTP 400.

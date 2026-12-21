@@ -44,7 +44,7 @@ import AssignedRole from '../entity/rbac/assigned-role';
 import RoleUserType from '../entity/rbac/role-user-type';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import DefaultRoles from '../rbac/default-roles';
 import { findUnknownPermissionReason } from '../rbac/permission-vocabulary';
 import type RoleManager from '../rbac/role-manager';

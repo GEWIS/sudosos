@@ -49,7 +49,7 @@ import User from '../entity/user/user';
 import UserService from '../service/user-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { InvariantViolationError } from '../errors';
 
 /**

@@ -52,7 +52,7 @@ import { isFail } from '../helpers/specification-validation';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
 import AuditService from '../service/audit-service';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { InvariantViolationError } from '../errors';
 
