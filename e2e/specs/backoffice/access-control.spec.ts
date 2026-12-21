@@ -266,6 +266,62 @@ test.describe('backoffice/access-control', () => {
     expect(treasury?.userIds).toEqual([anna.user.id]);
   });
 
+  test('S9: deleting a custom role removes it from everyone who had it', async ({ page }) => {
+    const sam = await arrangeSam('ac-s9-sam@sudosos.test');
+    const anna = await arrangeMember('ac-s9-anna@sudosos.test', 'Anna', 'Treasury');
+    const treasury = await scenario.arrangeCustomRole({
+      email: anna.user.email,
+      roleName: 'Treasury',
+      permissions: ['get:all:Invoice:*'],
+    });
+    const annaToken = (await loginMockViaApi(anna.user.id)).token;
+    expect((await callApiAs(annaToken, 'GET', '/invoices')).status).toBe(200);
+
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openFromSidebar();
+    const roleId = await driver.openRoleFromList('Treasury');
+    expect(roleId).toBe(treasury.role.id);
+
+    const deleteDialog = await driver.openDeleteDialog('Treasury');
+    await expect(deleteDialog).toContainText(
+      '1 person given this role directly loses it right away, along with its 1 permission. Deleted accounts that held it lose it too. This cannot be undone.',
+    );
+    await expect(driver.dialogButton(deleteDialog, 'Cancel')).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-access-control-s9-delete-dialog.png');
+
+    const rolePath = `/rbac/roles/${roleId}`;
+    const traffic = driver.recordApiTimeline();
+    const deleted = await driver.submitDialog(deleteDialog, 'Delete role', 'DELETE', rolePath);
+    expect(deleted.status()).toBe(204);
+    await expect(driver.listHeading()).toBeVisible();
+    await expect(driver.roleRow('Super admin')).toHaveCount(1);
+    expect(driver.pathname()).toBe('/backoffice/access-control');
+    await expect(driver.roleRow('Treasury')).toHaveCount(0);
+    await driver.settle();
+    traffic.stop();
+
+    const deleteAnswered = traffic.events.findIndex(
+      (event) => event.kind === 'response' && event.method === 'DELETE' && event.path === rolePath,
+    );
+    expect(deleteAnswered).toBeGreaterThanOrEqual(0);
+    expect(
+      traffic.events
+        .slice(deleteAnswered + 1)
+        .filter(
+          (event) =>
+            event.kind === 'request' &&
+            event.method === 'GET' &&
+            (event.path === rolePath || event.path === `${rolePath}/users`),
+        ),
+    ).toEqual([]);
+
+    expect(await scenario.inspectRole('Treasury')).toBeNull();
+    expect((await callApiAs(annaToken, 'GET', '/invoices')).status).toBe(403);
+    const annaRoles = await callApiAs(annaToken, 'GET', `/users/${anna.user.id}/roles`);
+    expect(annaRoles.status).toBe(200);
+    expect(JSON.stringify(annaRoles.body)).not.toContain('Treasury');
+  });
+
   test('S11: a committee member cannot open access control', async ({ page }) => {
     const carl = await arrangeMember('ac-s11-carl@sudosos.test', 'Carl', 'Committee');
     await scenario.arrangeOrganMember({ email: carl.user.email, organName: 'BAC' });

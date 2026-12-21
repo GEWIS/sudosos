@@ -221,6 +221,10 @@ export class AccessControlDriver extends BackofficeDriver {
     return this.dialog('Rename role');
   }
 
+  public deleteDialog(roleName: string): Locator {
+    return this.dialog(`Delete ${roleName}?`);
+  }
+
   public dialogButton(dialog: Locator, name: string): Locator {
     return dialog.getByRole('button', { name, exact: true });
   }
@@ -239,6 +243,13 @@ export class AccessControlDriver extends BackofficeDriver {
   public async openRenameDialog(): Promise<Locator> {
     await this.renameButton().click();
     const dialog = this.renameDialog();
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  public async openDeleteDialog(roleName: string): Promise<Locator> {
+    await this.deleteButton().click();
+    const dialog = this.deleteDialog(roleName);
     await expect(dialog).toBeVisible();
     return dialog;
   }
