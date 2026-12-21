@@ -85,7 +85,7 @@ export default class StripeWebhookController extends BaseController {
    * @return {StripePublicKeyResponse} 200 - Public key and return URL
    */
   public async getStripePublicKey(req: Request, res: Response): Promise<void> {
-    this.logger.trace('stripe.get_public_key', { ip: req.ip });
+    this.logger.trace('stripe.get_public_key');
     const config = Config.get();
 
     const response: StripePublicKeyResponse = {
@@ -106,7 +106,7 @@ export default class StripeWebhookController extends BaseController {
    * @tags stripe - Operations of the stripe controller
    * @return 204 - Success
    * @return {StripeWebhookErrorResponse} 400 - Event invalid error (`INVALID_WEBHOOK_SIGNATURE`, `PAYMENT_INTENT_NOT_FOUND`)
-   * @return {InternalServerErrorResponse} 500 - Deposit processing failed, retry delivery (`INTERNAL_SERVER_ERROR`)
+   * @return {InternalServerErrorResponse} 500 - Settling the payment failed, retry delivery (`INTERNAL_SERVER_ERROR`)
    */
   public async handleWebhookEvent(req: RequestWithRawBody, res: Response): Promise<void> {
     this.logger.trace('stripe_webhook.receive', { id: req.body?.id, type: req.body?.type });
@@ -122,13 +122,17 @@ export default class StripeWebhookController extends BaseController {
       return;
     }
 
-    if (!webhookEvent.type.includes('payment_intent')) {
+    const id = StripeWebhookService.getPaymentIntentStripeId(webhookEvent);
+    if (!id) {
       this.logger.trace('stripe_webhook.event_ignored', { id: webhookEvent.id, type: webhookEvent.type, reason: 'not_payment_intent' });
       res.status(204).send();
       return;
     }
 
-    if ((webhookEvent.data.object as any)?.metadata?.service !== config.app.name) {
+    // A reader carries no metadata of this service. Whether its event is for
+    // this service follows from whether the intent it processed is known.
+    const isReaderEvent = webhookEvent.type.startsWith('terminal.reader.');
+    if (!isReaderEvent && (webhookEvent.data.object as any)?.metadata?.service !== config.app.name) {
       this.logger.trace('stripe_webhook.event_ignored', {
         id: webhookEvent.id, type: webhookEvent.type, reason: 'other_service', service: config.app.name,
       });
@@ -136,19 +140,26 @@ export default class StripeWebhookController extends BaseController {
       return;
     }
 
-    const { id } = webhookEvent.data.object as Stripe.PaymentIntent;
     try {
       // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
       const paymentIntent = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
-        const intent = await new StripeService(manager).getPaymentIntent(id);
+        const stripeService = new StripeService(manager);
+        // Overlapping deliveries for one intent must not both settle it.
+        await stripeService.lockPaymentIntent({ stripeId: id });
+        const intent = await stripeService.getPaymentIntent(id);
         if (!intent) return null;
 
-        // Payment requests and terminal payments keep their asynchronous acknowledgement.
-        if (!intent.deposit) res.status(204).send();
         await new StripeWebhookService(manager).handleWebhookEvent(webhookEvent, intent);
         return intent;
       }));
       if (!paymentIntent) {
+        if (isReaderEvent) {
+          this.logger.trace('stripe_webhook.event_ignored', {
+            id: webhookEvent.id, type: webhookEvent.type, reason: 'unknown_payment_intent', stripeId: id,
+          });
+          res.status(204).send();
+          return;
+        }
         this.logger.warn('stripe_webhook.payment_intent_not_found', { eventId: webhookEvent.id, stripeId: id });
         sendError<StripeWebhookErrorResponse>(
           res, 400, 'PAYMENT_INTENT_NOT_FOUND', `PaymentIntent with ID "${id}" not found.`,
@@ -156,7 +167,8 @@ export default class StripeWebhookController extends BaseController {
         return;
       }
 
-      if (paymentIntent.deposit) res.status(204).send();
+      // Acknowledge only after commit: a failed settlement answers 500, so Stripe delivers it again.
+      res.status(204).send();
       await this.emitTerminalPaymentUpdate(paymentIntent.id);
     } catch (error) {
       this.logger.error('stripe_webhook.handle.failed', { eventId: webhookEvent.id, type: webhookEvent.type }, error);

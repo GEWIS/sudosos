@@ -81,12 +81,15 @@ export default abstract class BaseController {
     callback: (route: string, ...handler: RequestHandler[]) => void,
   ) {
     const handlers: RequestHandler[] = [];
+    // Restrictions only read the token and path params, so they run first: callers that are
+    // restricted (or hit maintenance mode) get a 403/503 instead of a body validation error.
+    handlers.push(new RestrictionMiddleware(() => methodPolicy.restrictions || {}).getMiddleware());
+    // Policies may read the body, so they run after the structural body validation.
     if (methodPolicy.body) {
       const validator = new RequestValidatorMiddleware(spec, methodPolicy.body);
       handlers.push(validator.getMiddleware());
     }
     handlers.push(new PolicyMiddleware(methodPolicy.policy).getMiddleware());
-    handlers.push(new RestrictionMiddleware(() => methodPolicy.restrictions || {}).getMiddleware());
     if (methodPolicy.body) {
       handlers.push(new AsyncValidatorMiddleware(globalAsyncValidatorRegistry, methodPolicy.body).getMiddleware());
     }

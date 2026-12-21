@@ -27,7 +27,7 @@
 import {
   Specification, toFail, toPass, ValidationError,
 } from '../../../helpers/specification-validation';
-import Duration from '../duration';
+import Duration from './duration';
 import { INVALID_DATE, INVALID_DATE_DURATION } from './validation-errors';
 
 /**

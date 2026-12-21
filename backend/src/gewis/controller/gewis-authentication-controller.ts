@@ -116,7 +116,7 @@ export default class GewisAuthenticationController extends BaseController {
    * @returns {string} 200 - Public key
    */
   public async getGEWISWebPublic(req: Request, res: Response): Promise<void> {
-    this.logger.trace('authentication.get_gewisweb_public_key', { ip: req.ip });
+    this.logger.trace('authentication.get_gewisweb_public_key');
 
     res.json(Config.get().gewis.gewiswebPublicToken);
   }
@@ -157,7 +157,7 @@ export default class GewisAuthenticationController extends BaseController {
         sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
-      this.logger.trace('authentication.gewisweb_login', { memberId });
+      this.logger.trace('authentication.gewisweb_login');
 
       const memberUser = await new Gewis().findOrCreateUserFromWeb(gewisweb);
       if (!memberUser) {

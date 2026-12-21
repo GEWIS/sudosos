@@ -89,7 +89,7 @@ flowchart TD
 - webhook event authenticity (signature verification)
 - event routing: only accept events intended for this service
 - idempotency: the same Stripe event may be delivered multiple times
-- account closure: `UserService.closeUser` cancels the recipient's unpaid deposits at Stripe before deleting them. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /writeoffs` with 409 `DEPOSIT_PENDING`. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
+- account closure: `UserService.resolveOpenDeposits` cancels the recipient's unpaid deposits at Stripe before the transaction that deletes them opens; `UserService.closeUser` then refuses any deposit that is still open, such as one started since. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /writeoffs` with 409 `DEPOSIT_PENDING`. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
 
 ## Terminal Payment (Stripe physical payment)
 **Trigger +actor**
@@ -108,6 +108,7 @@ flowchart TD
 **Critical checks**
 - Amount is fixed at creation. When transaction needs to be edited, a new TerminalPayment must be created.
 - Terminal can only process one TerminalPayment at a time.
+- A failed reader action (`terminal.reader.action_failed`) takes a TerminalPayment off its reader. A decline (`card_declined`, `expired_card` or `processing_error`) makes it `declined`: it keeps its temporary transaction and its payment intent, so the cashier sends it to a reader again or cancels it. A late `payment_intent.succeeded` still pays it. A lost connection or an unknown failure code leaves it `processing` for the cashier to cancel. A customer cancel on the reader makes it `cancelled` and also cancels the intent at Stripe. `payment_intent.payment_failed` alone does not change it: a soft decline (PIN required) fails the intent while the reader continues.
 
 **Simplified flow**
 1. Temporary transaction is created (as if you are creating an actual transaction).

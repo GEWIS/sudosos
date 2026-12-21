@@ -39,7 +39,7 @@ import { EntityManager } from 'typeorm';
 import Notifier, { MembershipExpiryNotificationOptions } from '../../notifications';
 import { NotificationTypes } from '../../notifications/notification-types';
 import Config from '../../config';
-import { OpenDepositsError } from '../../errors';
+import { ExternalServiceError, NotFoundError, OpenDepositsError } from '../../errors';
 
 export default class GewisDBSyncService extends UserSyncService {
 
@@ -74,7 +74,7 @@ export default class GewisDBSyncService extends UserSyncService {
     const ping = await this.pinger.healthGet().then(health => health.data);
     const ready = ping.sync_paused === false && ping.healthy === true;
     if (!ready) {
-      throw new Error('GEWISDB is not ready for syncing');
+      throw new ExternalServiceError('GEWISDB is not ready for syncing');
     }
   }
 
@@ -83,7 +83,7 @@ export default class GewisDBSyncService extends UserSyncService {
       user: true,
     } });
     if (!memberUser) {
-      throw new Error('Member User not found.');
+      throw new NotFoundError('Member User not found.');
     }
 
     const dbMember = await this.api.membersLidnrGet(memberUser.memberId).then(member => member.data.data);
@@ -93,18 +93,18 @@ export default class GewisDBSyncService extends UserSyncService {
     const expired = new Date() > expirationDate;
 
     if (expired) {
-      this.logger.log('gewisdb_sync.member_expired', { memberId: memberUser.memberId });
+      this.logger.info('gewisdb_sync.member_expired', { userId: memberUser.userId });
       return false;
     }
 
     if (dbMember.deleted) {
-      this.logger.log('gewisdb_sync.member_deleted', { memberId: memberUser.memberId });
+      this.logger.info('gewisdb_sync.member_deleted', { userId: memberUser.userId });
       return false;
     }
 
     const update = webResponseToUpdate(dbMember);
     if (GewisDBSyncService.isUpdateNeeded(memberUser, update)) {
-      this.logger.log('gewisdb_sync.update_user', { memberId: memberUser.memberId, id: memberUser.userId });
+      this.logger.info('gewisdb_sync.update_user', { userId: memberUser.userId });
       const user = memberUser.user;
       user.firstName = update.firstName;
       user.lastName = update.lastName;
@@ -145,7 +145,8 @@ export default class GewisDBSyncService extends UserSyncService {
         let u: User | undefined;
         let deleted = shouldDelete;
         try {
-          u = await UserService.closeUser(entity.id, shouldDelete);
+          const resolvedDepositIds = shouldDelete ? await UserService.resolveOpenDeposits(entity.id) : [];
+          u = await UserService.closeUser(entity.id, shouldDelete, undefined, resolvedDepositIds);
         } catch (e) {
           if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
           // An open deposit blocks deletion; deactivate the account so the ex-member

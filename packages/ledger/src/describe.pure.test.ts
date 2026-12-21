@@ -28,7 +28,6 @@ function transfer(overrides: Partial<TransferResponse> & { id?: number } = {}): 
       id: 2,
       createdAt: AT,
       description: '',
-      amount: eur(1000),
       amountInclVat: eur(1000),
       ...overrides,
     },
@@ -214,13 +213,10 @@ describe('describeEntry rules', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('reads amountInclVat, falling back to amount', () => {
+  it('reads amountInclVat', () => {
     expect(
-      described(transfer({ to: user(ME), deposit: relation, amountInclVat: eur(1200), amount: eur(1000) })).cents,
+      described(transfer({ to: user(ME), deposit: relation, amountInclVat: eur(1200) })).cents,
     ).toBe(1200);
-    expect(
-      described(transfer({ to: user(ME), deposit: relation, amountInclVat: null as never, amount: eur(1000) })).cents,
-    ).toBe(1000);
   });
 
   it('self-transfer is transferOut with cents 0', () => {
@@ -262,7 +258,7 @@ describe('describeEntry rules', () => {
   });
 
   it('zero-euro fine keeps cents 0 and kind fine', () => {
-    const entry = described(transfer({ from: user(ME), fine: relation, amountInclVat: eur(0), amount: eur(0) }));
+    const entry = described(transfer({ from: user(ME), fine: relation, amountInclVat: eur(0) }));
     expect(entry.kind).toBe('fine');
     expect(Object.is(entry.cents, 0)).toBe(true);
   });

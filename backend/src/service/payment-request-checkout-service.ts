@@ -39,10 +39,11 @@
 import { EntityManager } from 'typeorm';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../entity/payment-request/payment-request-status';
-import PaymentRequestService, { IllegalPaymentRequestTransitionError } from './payment-request-service';
+import PaymentRequestService from './payment-request-service';
 import StripeService from './stripe-service';
 import WithManager from '../database/with-manager';
 import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
+import { IllegalPaymentRequestTransitionError } from '../errors';
 
 /**
  * Bootstrap a Stripe payment session for a PaymentRequest.
@@ -77,17 +78,20 @@ export default class PaymentRequestCheckoutService extends WithManager {
     }
     PaymentRequestService.validatePayable(request.for);
 
+    // The attempt is saved in the same transaction as the intent: an intent without one could be
+    // paid but never settle the request.
     const { stripePaymentIntent, clientSecret } = await new StripeService(this.manager).createStripePaymentIntent(
       request.for,
       request.amount,
       'digital',
       { paymentRequestId: request.id },
+      (manager, paymentIntent) => {
+        const attempt = new PaymentRequestAttempt();
+        attempt.paymentRequest = request;
+        attempt.paymentIntent = paymentIntent;
+        return manager.getRepository(PaymentRequestAttempt).save(attempt);
+      },
     );
-
-    const attempt = new PaymentRequestAttempt();
-    attempt.paymentRequest = request;
-    attempt.paymentIntent = stripePaymentIntent;
-    await this.manager.getRepository(PaymentRequestAttempt).save(attempt);
 
     return { intentId: stripePaymentIntent.stripeId, clientSecret };
   }

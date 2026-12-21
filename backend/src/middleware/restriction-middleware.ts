@@ -24,12 +24,12 @@
  * @module internal/middleware
  */
 
-import { RequestHandler, Response } from 'express';
+import { NextFunction, RequestHandler, Response } from 'express';
 import { RequestWithToken } from './token-middleware';
 import { TermsOfServiceStatus } from '../entity/user/user';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
-import log4js from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 import {
   InternalServerErrorResponse,
   RestrictionErrorResponse,
@@ -49,6 +49,9 @@ export interface TokenRestrictions {
    * Whether lesser tokens are restricted to the user identified by the `id`
    * path parameter (their own account). Only meaningful together with
    * `lesser: true`; full tokens are unaffected.
+   *
+   * The owner is always read from `req.params.id`, so only use this on routes
+   * with an `:id` parameter. On any other route a lesser token is always refused.
    */
   own: boolean;
 
@@ -75,25 +78,45 @@ export default class RestrictionMiddleware {
 
   /**
    * Middleware handler for enforcing restrictions on tokens.
+   * Express 4 does not catch rejected promises from async middleware, so any
+   * unexpected error is passed to `next` instead of leaving the request hanging.
    * @param req - the express request to handle.
    * @param res - the express response object.
    * @param next - the express next function to continue processing of the request.
    */
-  public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
+  public async handle(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.enforce(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Enforces the maintenance mode and token restrictions of this endpoint.
+   * @param req - the express request to handle.
+   * @param res - the express response object.
+   * @param next - the express next function to continue processing of the request.
+   */
+  private async enforce(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
     const { lesser, own, acceptedTOS, availableDuringMaintenance } = this.restrictionsImpl();
 
-    try {
-      const maintenance = await ServerSettingsStore.getSettingFromDatabase('maintenanceMode') as ISettings['maintenanceMode'];
-      if (maintenance && !availableDuringMaintenance && !req.token?.overrideMaintenance) {
-        sendError<RestrictionErrorResponse>(
-          res, 503, 'MAINTENANCE_MODE', 'Service is in maintenance mode. Please try again later.',
-        );
+    // Endpoints available during maintenance skip the lookup, so probes like
+    // GET /ping keep answering when the database is down.
+    if (!availableDuringMaintenance) {
+      try {
+        const maintenance = await ServerSettingsStore.getSettingFromDatabase('maintenanceMode') as ISettings['maintenanceMode'];
+        if (maintenance && !req.token?.overrideMaintenance) {
+          sendError<RestrictionErrorResponse>(
+            res, 503, 'MAINTENANCE_MODE', 'Service is in maintenance mode. Please try again later.',
+          );
+          return;
+        }
+      } catch (e) {
+        getConfiguredLogger('RestrictionMiddleware').error('restriction.check.failed', e);
+        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
         return;
       }
-    } catch (e) {
-      log4js.getLogger('RestrictionMiddleware').error(e);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-      return;
     }
 
     // No token middleware has been processed before, so skip the restrictions below this snippet

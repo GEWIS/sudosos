@@ -43,6 +43,7 @@ import DineroTransformer from '../entity/transformer/dinero-transformer';
 import ProductService from './product-service';
 import { AppDataSource } from '../database/database';
 import Config from '../config';
+import { InvalidInputError } from '../errors';
 
 interface VatGroupFilterParameters {
   vatGroupId?: number;
@@ -220,7 +221,7 @@ export default class VatGroupService {
       case VatDeclarationPeriod.MONTHLY: divider = 1; periods = 12; break;
       case VatDeclarationPeriod.QUARTERLY: divider = 3; periods = 4; break;
       case VatDeclarationPeriod.ANNUALLY: divider = 12; periods = 1; break;
-      default: throw new Error(`Unknown VAT declaration interval: ${params.period}`);
+      default: throw new InvalidInputError(`Unknown VAT declaration interval: ${params.period}`);
     }
 
     const vatGroups = await VatGroup.find({ where: { deleted: false } });

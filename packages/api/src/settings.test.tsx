@@ -78,7 +78,6 @@ function makeSession(overrides: {
       ofAge: true,
       canGoIntoDebt: false,
     },
-    roles: ['User'],
     organs: (overrides.organs ?? []).map((organ) => ({
       id: organ.id,
       firstName: organ.firstName ?? 'Organ',

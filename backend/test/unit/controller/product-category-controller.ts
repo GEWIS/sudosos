@@ -23,6 +23,7 @@ import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { json } from 'body-parser';
 import chai from 'chai';
+import dinero from 'dinero.js';
 
 import ProductCategoryRequest from '../../../src/controller/request/product-category-request';
 import ProductCategoryController from '../../../src/controller/product-category-controller';
@@ -34,6 +35,9 @@ import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import ProductCategory from '../../../src/entity/product/product-category';
+import Product from '../../../src/entity/product/product';
+import ProductRevision from '../../../src/entity/product/product-revision';
+import VatGroup from '../../../src/entity/vat-group';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
@@ -344,14 +348,14 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
   });
   describe('POST /productcategories', () => {
-    it('should store the given productcategory in the database and return an HTTP 200 and the product if admin', async () => {
+    it('should store the given productcategory in the database and return an HTTP 201 and the product if admin', async () => {
       const productCategoryCount = await ProductCategory.count();
       const res = await request(ctx.app)
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validRequest);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(ctx.specification.validateModel(
         'ProductCategoryResponse',
         res.body,
@@ -372,7 +376,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       // Cleanup
       await ProductCategory.remove(databaseEntry);
     });
-    it('should return an HTTP 200 if product category has a parent', async () => {
+    it('should return an HTTP 201 if product category has a parent', async () => {
       const productCategoryCount = await ProductCategory.count();
       const parent = ctx.categories[0];
 
@@ -388,7 +392,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
           parentCategoryId: parent.id,
         } as ProductCategoryRequest);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validation =
       ctx.specification.validateModel(
         'ProductCategoryResponse',
@@ -417,7 +421,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Alcohol  ' });
-      expect(alcoholRes.status).to.equal(200);
+      expect(alcoholRes.status).to.equal(201);
       expect(alcoholRes.body.name).to.equal('Alcohol');
       expect(alcoholRes.body.parent).to.be.undefined;
 
@@ -425,7 +429,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Beer  ', parentCategoryId: alcoholRes.body.id });
-      expect(beerRes.status).to.equal(200);
+      expect(beerRes.status).to.equal(201);
       expect(beerRes.body.name).to.equal('Beer');
       expect(beerRes.body.parent?.id).to.equal(alcoholRes.body.id);
 
@@ -433,7 +437,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .post('/productcategories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Dark beers  ', parentCategoryId: beerRes.body.id });
-      expect(darkBeersRes.status).to.equal(200);
+      expect(darkBeersRes.status).to.equal(201);
       expect(darkBeersRes.body.name).to.equal('Dark beers');
       expect(darkBeersRes.body.parent?.id).to.equal(beerRes.body.id);
 
@@ -716,6 +720,119 @@ describe('ProductCategoryController', async (): Promise<void> => {
         code: 'PRODUCT_CATEGORY_NOT_FOUND',
         message: 'Productcategory not found.',
       });
+    });
+  });
+
+  describe('DELETE /productcategories/:id', () => {
+    let counter = 0;
+    const createCategory = async (parent: ProductCategory | null = null) => {
+      counter += 1;
+      return ProductCategory.save(Object.assign(new ProductCategory(), { name: `Controller deletable ${counter}`, parent }));
+    };
+
+    it('should soft delete a category as admin and hide it afterwards', async () => {
+      const category = await createCategory();
+
+      const res = await request(ctx.app)
+        .delete(`/productcategories/${category.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+
+      const stored = await ProductCategory.findOne({ where: { id: category.id }, withDeleted: true });
+      expect(stored.deletedAt).to.be.instanceOf(Date);
+
+      const getRes = await request(ctx.app)
+        .get(`/productcategories/${category.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(getRes.status).to.equal(404);
+
+      const patchRes = await request(ctx.app)
+        .patch(`/productcategories/${category.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'Renamed deleted category' });
+      expect(patchRes.status).to.equal(404);
+    });
+    it('should return 404 for a nonexistent or already deleted category', async () => {
+      const missing = await request(ctx.app)
+        .delete('/productcategories/999999')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(missing.status).to.equal(404);
+      expect(missing.body.code).to.equal('PRODUCT_CATEGORY_NOT_FOUND');
+
+      const category = await createCategory();
+      await ProductCategory.softRemove(category);
+      const deleted = await request(ctx.app)
+        .delete(`/productcategories/${category.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(deleted.status).to.equal(404);
+    });
+    it('should return 409 when the category still has children', async () => {
+      const parent = await createCategory();
+      await createCategory(parent);
+
+      const res = await request(ctx.app)
+        .delete(`/productcategories/${parent.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('PRODUCT_CATEGORY_HAS_CHILDREN');
+      expect(ctx.specification.validateModel('ProductCategoryErrorResponse', res.body, false, true).valid).to.be.true;
+    });
+    it('should return 409 when the category is still used by a product', async () => {
+      const category = await createCategory();
+      const vat = await VatGroup.save(Object.assign(new VatGroup(), {
+        name: `Controller VAT ${counter}`, percentage: 21, deleted: false, hidden: false,
+      }));
+      const product = await Product.save(Object.assign(new Product(), { owner: ctx.organ, currentRevision: 1 }));
+      await ProductRevision.save(Object.assign(new ProductRevision(), {
+        product,
+        revision: 1,
+        name: `Controller product ${counter}`,
+        category,
+        vat,
+        priceInclVat: dinero({ amount: 100 }),
+        alcoholPercentage: 0,
+        featured: false,
+        preferred: false,
+        priceList: false,
+      }));
+
+      const res = await request(ctx.app)
+        .delete(`/productcategories/${category.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('PRODUCT_CATEGORY_IN_USE');
+      expect(ctx.specification.validateModel('ProductCategoryErrorResponse', res.body, false, true).valid).to.be.true;
+    });
+    it('should return 403 without permission to delete categories', async () => {
+      const category = await createCategory();
+
+      const res = await request(ctx.app)
+        .delete(`/productcategories/${category.id}`)
+        .set('Authorization', `Bearer ${ctx.token}`);
+      expect(res.status).to.equal(403);
+      expect(await ProductCategory.findOne({ where: { id: category.id } })).to.not.be.null;
+    });
+    it('should not create a category under a deleted parent', async () => {
+      const parent = await createCategory();
+      await ProductCategory.softRemove(parent);
+
+      const res = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'Child of deleted parent', parentCategoryId: parent.id });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_PRODUCT_CATEGORY');
+    });
+    it('should allow creating a category with the name of a deleted one', async () => {
+      const category = await createCategory();
+      await ProductCategory.softRemove(category);
+
+      const res = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: category.name });
+      expect(res.status).to.equal(201);
+      expect(res.body.id).to.not.equal(category.id);
     });
   });
 });

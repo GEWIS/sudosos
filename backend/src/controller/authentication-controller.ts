@@ -35,6 +35,7 @@ import AuthenticationService, { AuthenticationContext } from '../service/authent
 import AuthenticationLDAPRequest from './request/authentication-ldap-request';
 import RoleManager from '../rbac/role-manager';
 import { LDAPUser } from '../helpers/ad';
+import { getRequestBody } from '../helpers/request-body';
 import AuthenticationLocalRequest from './request/authentication-local-request';
 import PinAuthenticator from '../entity/authenticator/pin-authenticator';
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
@@ -155,7 +156,7 @@ export default class AuthenticationController extends BaseController {
    * @param req - The incoming request.
    */
   static async canPerformMock(req: Request): Promise<boolean> {
-    const body = req.body as AuthenticationMockRequest;
+    const body = getRequestBody<AuthenticationMockRequest>(req);
 
     // Only allow in development setups
     if (!Config.get().app.isDevelopment && !Config.get().app.isTest) return false;
@@ -176,7 +177,7 @@ export default class AuthenticationController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async getJWTPublicKey(req: Request, res: Response): Promise<void> {
-    this.logger.trace('authentication.get_jwt_public_key', { ip: req.ip });
+    this.logger.trace('authentication.get_jwt_public_key');
 
     try {
       const publicKey = this.tokenHandler.getOptions().publicKey;
@@ -239,7 +240,7 @@ export default class AuthenticationController extends BaseController {
    * @return {AuthProvidersResponse} 200 - Enabled authentication providers
    */
   public async getProviders(req: Request, res: Response): Promise<void> {
-    this.logger.trace('authentication.providers', { ip: req.ip });
+    this.logger.trace('authentication.providers');
     const response: AuthProvidersResponse = {
       ldap: Config.get().ldap.enabled,
     };

@@ -26,10 +26,12 @@ import Config from '../../../src/config';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
-import User from '../../../src/entity/user/user';
+import User, { UserType } from '../../../src/entity/user/user';
 import QRService from '../../../src/service/qr-service';
 import { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 import type { Redis } from 'ioredis';
+import type { AddressInfo } from 'net';
+import { loopbackHost } from '../../helpers/network-helpers';
 
 // Bridges socket.io's callback-style flow (e.g. `clientSocket.on('event', () => done())`)
 // into Promises. Vitest hooks/tests must return a Promise — it doesn't support
@@ -49,10 +51,18 @@ describe('WebSocketService', () => {
   let webSocketService: WebSocketService;
   let verifyTokenStub: sinon.SinonStub;
   let roleCanStub: sinon.SinonStub;
+  let getRolesStub: sinon.SinonStub;
+  let getUserOrgansStub: sinon.SinonStub;
 
   const getPort = (): number => {
     const server = WebSocketService.server;
     return (server?.address() as any)?.port;
+  };
+
+  // Not `localhost`: it can resolve to 127.0.0.1 and reach another worker's server.
+  const getUrl = (): string => {
+    const address = WebSocketService.server.address() as AddressInfo;
+    return `http://${loopbackHost(address)}:${address.port}`;
   };
 
   beforeAll(asPromise((done) => {
@@ -74,8 +84,14 @@ describe('WebSocketService', () => {
     // Create mock token handler and role manager
     verifyTokenStub = sinon.stub().resolves(undefined);
     roleCanStub = sinon.stub().resolves(true);
+    getRolesStub = sinon.stub().resolves([]);
+    getUserOrgansStub = sinon.stub().resolves([]);
     const mockTokenHandler = { verifyToken: verifyTokenStub } as unknown as TokenHandler;
-    const mockRoleManager = { can: roleCanStub } as unknown as RoleManager;
+    const mockRoleManager = {
+      can: roleCanStub,
+      getRoles: getRolesStub,
+      getUserOrgans: getUserOrgansStub,
+    } as unknown as RoleManager;
 
     // Initialize WebSocket service
     webSocketService = new WebSocketService({
@@ -101,6 +117,10 @@ describe('WebSocketService', () => {
     verifyTokenStub.resetBehavior();
     roleCanStub.resetBehavior();
     roleCanStub.resolves(true);
+    getRolesStub.reset();
+    getRolesStub.resolves([]);
+    getUserOrgansStub.reset();
+    getUserOrgansStub.resolves([]);
 
     // Ensure the singleton always points to the main test instance.
     // Some tests create additional WebSocketService instances, which would otherwise overwrite it.
@@ -111,7 +131,7 @@ describe('WebSocketService', () => {
     const port = getPort();
 
     // Connect a client before each test and wait for connection
-    clientSocket = io(`http://localhost:${port}`, {
+    clientSocket = io(getUrl(), {
       reconnection: false,
       timeout: 5000,
       forceNew: true,
@@ -455,7 +475,7 @@ describe('WebSocketService', () => {
 
     it('should require authentication for registered rooms', asPromise((done) => {
       // Create unauthenticated client
-      const unauthenticatedClient = io(`http://localhost:${getPort()}`, {
+      const unauthenticatedClient = io(getUrl(), {
         query: {}, // No token
       });
 
@@ -481,7 +501,7 @@ describe('WebSocketService', () => {
 
       // This test requires authentication, so we'll test the error path
       // by trying to subscribe without proper auth setup
-      const testClient = io(`http://localhost:${getPort()}`, {
+      const testClient = io(getUrl(), {
         query: {},
         reconnection: false,
         timeout: 5000,
@@ -514,7 +534,7 @@ describe('WebSocketService', () => {
     const connectAs = (userId: number): Promise<any> => new Promise((resolve, reject) => {
       verifyTokenStub.resolves({ user: { id: userId }, roles: [] } as any);
       sinon.stub(User, 'findOne').resolves({ id: userId } as any);
-      const client = io(`http://localhost:${getPort()}`, {
+      const client = io(getUrl(), {
         auth: { token: 'test-token' },
         reconnection: false,
         timeout: 5000,
@@ -538,7 +558,7 @@ describe('WebSocketService', () => {
         posClient.emit('subscribe-qr-session', 'session-pos');
         await new Promise((r) => setTimeout(r, 100));
 
-        webSocketService.emitQRConfirmed({ sessionId: 'session-pos' } as any, { user: { id: 1 } } as any);
+        await webSocketService.emitQRConfirmed({ sessionId: 'session-pos' } as any, { user: { id: 1 } } as any);
         const data = await received;
         expect(data.sessionId).to.equal('session-pos');
         expect(data.token.user.id).to.equal(1);
@@ -554,7 +574,7 @@ describe('WebSocketService', () => {
       clientSocket.once('error', (e: any) => {
         expect(e.message).to.equal('QR session subscription requires an authenticated point of sale.');
         expect(getStub.called).to.be.false;
-        webSocketService.emitQRConfirmed({ sessionId: 'session-anon' } as any, { user: { id: 1 } } as any);
+        void webSocketService.emitQRConfirmed({ sessionId: 'session-anon' } as any, { user: { id: 1 } } as any);
         setTimeout(() => {
           expect(leaked).to.be.false;
           done();
@@ -576,7 +596,7 @@ describe('WebSocketService', () => {
         client.emit('subscribe-qr-session', 'session-other');
         expect((await error).message).to.equal('QR session not found.');
 
-        webSocketService.emitQRConfirmed({ sessionId: 'session-other' } as any, { user: { id: 1 } } as any);
+        void webSocketService.emitQRConfirmed({ sessionId: 'session-other' } as any, { user: { id: 1 } } as any);
         await new Promise((r) => setTimeout(r, 100));
         expect(leaked).to.be.false;
       } finally {
@@ -655,12 +675,12 @@ describe('WebSocketService', () => {
       expect(webSocketService.emitTransactionCreated).to.be.a('function');
     });
 
-    it('should delegate emitQRConfirmed to instance', () => {
+    it('should delegate emitQRConfirmed to instance', async () => {
       const mockQR = { sessionId: 'test-session' } as any;
       const mockToken = { user: { id: 1 } } as any;
 
       // Should complete without error
-      WebSocketService.emitQRConfirmed(mockQR, mockToken);
+      await WebSocketService.emitQRConfirmed(mockQR, mockToken);
 
       // Verify method exists
       expect(webSocketService.emitQRConfirmed).to.be.a('function');
@@ -786,7 +806,7 @@ describe('WebSocketService', () => {
 
   describe('authentication handling', () => {
     it('should allow connection without token', asPromise((done) => {
-      const unauthenticatedClient = io(`http://localhost:${getPort()}`, {
+      const unauthenticatedClient = io(getUrl(), {
         query: {},
         reconnection: false,
         timeout: 5000,
@@ -809,7 +829,6 @@ describe('WebSocketService', () => {
     const tokenString = 'test-token';
 
     it('should allow authenticated client to subscribe when policy passes', asPromise((done) => {
-      const port = getPort();
       const token = { user: { id: 1 }, roles: [] } as any;
       verifyTokenStub.resolves(token);
 
@@ -820,7 +839,7 @@ describe('WebSocketService', () => {
         policy: async (context) => context.user.id === context.parsedRoom?.entityId,
       });
 
-      const authClient = io(`http://localhost:${port}`, {
+      const authClient = io(getUrl(), {
         auth: { token: tokenString },
         reconnection: false,
         timeout: 5000,
@@ -847,7 +866,6 @@ describe('WebSocketService', () => {
     }));
 
     it('should reject authenticated client subscribe when policy fails', asPromise((done) => {
-      const port = getPort();
       const token = { user: { id: 1 }, roles: [] } as any;
       verifyTokenStub.resolves(token);
 
@@ -858,7 +876,7 @@ describe('WebSocketService', () => {
         policy: async () => false,
       });
 
-      const authClient = io(`http://localhost:${port}`, {
+      const authClient = io(getUrl(), {
         auth: { token: tokenString },
         reconnection: false,
         timeout: 5000,
@@ -886,6 +904,417 @@ describe('WebSocketService', () => {
 
       authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
     }));
+
+    it('should emit an error and not join the room when the subscribe policy throws', async () => {
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [] } as any);
+      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+
+      webSocketService.registerRoom({
+        pattern: 'auth_test:{id}:throws',
+        policy: async () => {
+          throw new Error('policy failed');
+        },
+      });
+
+      const authClient = io(getUrl(), {
+        auth: { token: tokenString },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          authClient.once('connect', () => resolve());
+          authClient.once('connect_error', reject);
+        });
+
+        const error = new Promise<any>((resolve) => authClient.once('error', resolve));
+        authClient.emit('subscribe', 'auth_test:1:throws');
+
+        expect((await error)?.message).to.equal('Failed to check room authorization.');
+        const sockets = await WebSocketService.io.in('auth_test:1:throws').fetchSockets();
+        expect(sockets).to.have.length(0);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+      }
+    });
+
+    it.each([
+      ['deleted user', 20, null],
+      ['inactive local admin', 21, { id: 21, type: UserType.LOCAL_ADMIN, active: false }],
+    ])('should reject authentication on connect for %s', async (_label, userId, foundUser) => {
+      verifyTokenStub.resolves({ user: { id: userId }, roles: [] } as any);
+      const findUserStub = sinon.stub(User, 'findOne').resolves(foundUser as any);
+
+      webSocketService.registerRoom({
+        pattern: 'auth_connect:{id}:events',
+        policy: async () => true,
+      });
+
+      const authClient = io(getUrl(), {
+        auth: { token: tokenString },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          authClient.once('connect', () => resolve());
+          authClient.once('connect_error', reject);
+        });
+
+        expect(findUserStub.calledOnce).to.be.true;
+        expect((findUserStub.firstCall.args[0]?.where as { deleted?: boolean })?.deleted).to.equal(false);
+
+        const error = new Promise<any>((resolve) => authClient.once('error', resolve));
+        authClient.emit('subscribe', `auth_connect:${userId}:events`);
+        expect((await error)?.message).to.equal('Authentication required for this room.');
+
+        const sockets = await WebSocketService.io.in(`auth_connect:${userId}:events`).fetchSockets();
+        expect(sockets).to.have.length(0);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+      }
+    });
+  });
+
+  describe('room revocation on emit', () => {
+    it('should stop sending events to a socket whose role was removed after it joined', asPromise((done) => {
+      const token = { user: { id: 1 }, roles: ['Watcher'] } as any;
+      verifyTokenStub.resolves(token);
+      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+      getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
+
+      webSocketService.registerRoom({
+        pattern: 'revoke_test:{id}:events',
+        policy: async (context) => context.token.roles.includes('Watcher'),
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register('revoke_test:event', {
+        resolver: () => [{ roomName: 'revoke_test:1:events', entityId: 1 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(getUrl(), {
+        auth: { token: 'test-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      let received = 0;
+      authClient.on('revoke_test:event', () => { received += 1; });
+
+      const cleanup = (err?: Error) => {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        getRolesStub.resolves([]);
+        done(err);
+      };
+
+      authClient.once('connect', () => {
+        authClient.emit('subscribe', 'revoke_test:1:events');
+        setTimeout(async () => {
+          try {
+            await webSocketService.emit('revoke_test:event', { n: 1 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+
+            // The role is removed; the token the socket connected with still names it.
+            getRolesStub.resolves([]);
+            await webSocketService.emit('revoke_test:event', { n: 2 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+
+            const sockets = await WebSocketService.io.in('revoke_test:1:events').fetchSockets();
+            expect(sockets).to.have.length(0);
+            cleanup();
+          } catch (e: any) {
+            cleanup(e);
+          }
+        }, 100);
+      });
+
+      authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
+    }));
+
+    it('should stop sending events to a socket once its token expires', asPromise((done) => {
+      const token = { user: { id: 1 }, roles: ['Watcher'], exp: Math.floor(Date.now() / 1000) + 3600 } as any;
+      verifyTokenStub.resolves(token);
+      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+      getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
+
+      webSocketService.registerRoom({
+        pattern: 'expiry_test:{id}:events',
+        policy: async (context) => context.token.roles.includes('Watcher'),
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register('expiry_test:event', {
+        resolver: () => [{ roomName: 'expiry_test:1:events', entityId: 1 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(getUrl(), {
+        auth: { token: 'test-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      let received = 0;
+      authClient.on('expiry_test:event', () => { received += 1; });
+
+      const cleanup = (err?: Error) => {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        getRolesStub.resolves([]);
+        done(err);
+      };
+
+      authClient.once('connect', () => {
+        authClient.emit('subscribe', 'expiry_test:1:events');
+        setTimeout(async () => {
+          try {
+            await webSocketService.emit('expiry_test:event', { n: 1 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+
+            // The socket keeps its connection, but the token it connected with is now past its expiry.
+            const [socket] = await WebSocketService.io.in('expiry_test:1:events').fetchSockets();
+            socket.data.token.exp = Math.floor(Date.now() / 1000) - 1;
+            await webSocketService.emit('expiry_test:event', { n: 2 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+            expect(await WebSocketService.io.in('expiry_test:1:events').fetchSockets()).to.have.length(0);
+            cleanup();
+          } catch (e: any) {
+            cleanup(e);
+          }
+        }, 100);
+      });
+
+      authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
+    }));
+
+    it('should refresh organ memberships on emit and keep sockets subscribed on transient errors', asPromise((done) => {
+      const token = { user: { id: 2 }, roles: ['Seller'], organs: [{ id: 42 }] } as any;
+      verifyTokenStub.resolves(token);
+      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 2 } as any);
+      getRolesStub.resolves([{ id: 11, name: 'Seller' }]);
+      getUserOrgansStub.resolves([{ id: 42 }]);
+
+      webSocketService.registerRoom({
+        pattern: 'organ_revoke:{id}:events',
+        policy: async (context) => context.token.organs?.some((o) => o.id === context.parsedRoom?.entityId) ?? false,
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register('organ_revoke:event', {
+        resolver: () => [{ roomName: 'organ_revoke:42:events', entityId: 42 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(getUrl(), {
+        auth: { token: 'test-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      let received = 0;
+      authClient.on('organ_revoke:event', () => { received += 1; });
+
+      const cleanup = (err?: Error) => {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        getRolesStub.resolves([]);
+        getUserOrgansStub.resolves([]);
+        done(err);
+      };
+
+      authClient.once('connect', () => {
+        authClient.emit('subscribe', 'organ_revoke:42:events');
+        setTimeout(async () => {
+          try {
+            await webSocketService.emit('organ_revoke:event', { n: 1 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+
+            // Transient DB error skips delivery without permanently kicking the socket out.
+            findUserStub.rejects(new Error('db blip'));
+            await webSocketService.emit('organ_revoke:event', { n: 2 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+            expect(await WebSocketService.io.in('organ_revoke:42:events').fetchSockets()).to.have.length(1);
+
+            // Removing the organ membership revokes the room even though the original JWT still lists organ 42.
+            findUserStub.resolves({ id: 2 } as any);
+            getUserOrgansStub.resolves([]);
+            await webSocketService.emit('organ_revoke:event', { n: 3 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(received).to.equal(1);
+            expect(await WebSocketService.io.in('organ_revoke:42:events').fetchSockets()).to.have.length(0);
+            cleanup();
+          } catch (e: any) {
+            cleanup(e);
+          }
+        }, 100);
+      });
+
+      authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
+    }));
+
+    it('should preserve per-socket posId claims while sharing fresh user auth across sockets', async () => {
+      const inAnHour = Math.floor(Date.now() / 1000) + 3600;
+      verifyTokenStub.withArgs('token-pos-1').resolves({
+        user: { id: 5, firstName: 'Stale' },
+        roles: ['Watcher'],
+        posId: 101,
+        exp: inAnHour + 1,
+      } as any);
+      verifyTokenStub.withArgs('token-pos-2').resolves({
+        user: { id: 5, firstName: 'Stale' },
+        roles: ['Watcher'],
+        posId: 202,
+        exp: inAnHour + 2,
+      } as any);
+      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 5, firstName: 'Fresh' } as any);
+      getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
+      getUserOrgansStub.resolves([]);
+
+      let requiredPosId: number | null = null;
+      const observedOnEmit: Array<{ posId?: number; exp?: number; userFirstName?: string }> = [];
+
+      webSocketService.registerRoom({
+        pattern: 'multi_socket:{id}:events',
+        policy: async (context) => {
+          if (requiredPosId !== null) {
+            observedOnEmit.push({
+              posId: context.token.posId,
+              exp: context.token.exp,
+              userFirstName: context.token.user.firstName,
+            });
+            return context.token.posId === requiredPosId;
+          }
+          return true;
+        },
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register('multi_socket:event', {
+        resolver: () => [{ roomName: 'multi_socket:1:events', entityId: 1 }],
+        guard: async () => true,
+      });
+
+      const connectClient = (tokenValue: string) => new Promise<any>((resolve, reject) => {
+        const client = io(getUrl(), {
+          auth: { token: tokenValue },
+          reconnection: false,
+          timeout: 5000,
+          forceNew: true,
+        });
+        client.once('connect', () => resolve(client));
+        client.once('connect_error', reject);
+      });
+
+      const clientA = await connectClient('token-pos-1');
+      const clientB = await connectClient('token-pos-2');
+      let receivedA = 0;
+      let receivedB = 0;
+      clientA.on('multi_socket:event', () => { receivedA += 1; });
+      clientB.on('multi_socket:event', () => { receivedB += 1; });
+
+      try {
+        clientA.emit('subscribe', 'multi_socket:1:events');
+        clientB.emit('subscribe', 'multi_socket:1:events');
+        await new Promise((r) => setTimeout(r, 100));
+        expect(await WebSocketService.io.in('multi_socket:1:events').fetchSockets()).to.have.length(2);
+
+        findUserStub.resetHistory();
+        getRolesStub.resetHistory();
+        getUserOrgansStub.resetHistory();
+
+        requiredPosId = 202;
+        await webSocketService.emit('multi_socket:event', { n: 1 });
+        await new Promise((r) => setTimeout(r, 100));
+
+        expect(receivedA).to.equal(0);
+        expect(receivedB).to.equal(1);
+        expect(findUserStub.callCount).to.equal(1);
+        expect(getRolesStub.callCount).to.equal(1);
+        expect(getUserOrgansStub.callCount).to.equal(1);
+        expect(observedOnEmit).to.have.deep.members([
+          { posId: 101, exp: inAnHour + 1, userFirstName: 'Fresh' },
+          { posId: 202, exp: inAnHour + 2, userFirstName: 'Fresh' },
+        ]);
+        expect(await WebSocketService.io.in('multi_socket:1:events').fetchSockets()).to.have.length(1);
+      } finally {
+        if (clientA.connected) clientA.disconnect();
+        if (clientB.connected) clientB.disconnect();
+        findUserStub.restore();
+      }
+    });
+
+    it.each([
+      [
+        'a deleted user',
+        { id: 30, type: UserType.MEMBER, active: true },
+        null,
+      ],
+      [
+        'an inactive local admin',
+        { id: 31, type: UserType.LOCAL_ADMIN, active: true },
+        { id: 31, type: UserType.LOCAL_ADMIN, active: false },
+      ],
+    ])('should reject and remove %s from rooms on emit', async (_label, initialUser, updatedUser) => {
+      const roomName = `user_state_revoke:${initialUser.id}:events`;
+      const eventName = `user_state_revoke:${initialUser.id}:event`;
+
+      verifyTokenStub.resolves({ user: { id: initialUser.id }, roles: [] } as any);
+      const findUserStub = sinon.stub(User, 'findOne').resolves(initialUser as any);
+
+      webSocketService.registerRoom({
+        pattern: 'user_state_revoke:{id}:events',
+        policy: async () => true,
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register(eventName, {
+        resolver: () => [{ roomName, entityId: initialUser.id }],
+        guard: async () => true,
+      });
+
+      const authClient = io(getUrl(), {
+        auth: { token: 'test-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      let received = 0;
+      authClient.on(eventName, () => { received += 1; });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          authClient.once('connect', () => resolve());
+          authClient.once('connect_error', reject);
+        });
+
+        authClient.emit('subscribe', roomName);
+        await new Promise((r) => setTimeout(r, 100));
+
+        await webSocketService.emit(eventName, { n: 1 });
+        await new Promise((r) => setTimeout(r, 100));
+        expect(received).to.equal(1);
+
+        findUserStub.resolves(updatedUser as any);
+        await webSocketService.emit(eventName, { n: 2 });
+        await new Promise((r) => setTimeout(r, 100));
+
+        expect(received).to.equal(1);
+        expect(await WebSocketService.io.in(roomName).fetchSockets()).to.have.length(0);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+      }
+    });
   });
 
   describe('unsubscribe handling', () => {

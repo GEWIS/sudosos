@@ -39,7 +39,7 @@ const purchase = (id: number, cents: number, at: string, pointOfSale: string): F
 });
 const credit = (id: number, cents: number, at: string): FinancialMutationResponse => ({
   type: 'transfer',
-  mutation: { id, createdAt: at, description: '', amount: eur(cents), amountInclVat: eur(cents), to: me },
+  mutation: { id, createdAt: at, description: '', amountInclVat: eur(cents), to: me },
 });
 const records: FinancialMutationResponse[] = [
   purchase(5, 250, '2026-12-16T09:15:00Z', 'Bar'),

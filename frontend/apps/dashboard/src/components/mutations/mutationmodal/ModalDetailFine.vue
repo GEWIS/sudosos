@@ -54,7 +54,7 @@ onMounted(async () => {
     await router.replace('/error');
     return;
   }
-  amount.value = props.fine.amount;
+  amount.value = props.fine.amountInclVat;
   firstName.value = props.fine.from.firstName;
   lastName.value = props.fine.from.lastName;
   description.value = props.fine.description;

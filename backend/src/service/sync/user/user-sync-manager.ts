@@ -20,13 +20,10 @@
 
 import User from '../../../entity/user/user';
 import { In } from 'typeorm';
-import log4js, { Logger } from 'log4js';
 import SyncManager from '../sync-manager';
 import { UserSyncService } from './user-sync-service';
 
 export default class UserSyncManager extends SyncManager<User, UserSyncService> {
-
-  protected logger: Logger = log4js.getLogger('UserSyncManager');
 
   async getTargets(): Promise<User[]> {
     const userTypes = this.services.flatMap((s) => s.targets);

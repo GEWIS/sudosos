@@ -30,6 +30,7 @@ import TransferService from '../../src/service/transfer-service';
 import BalanceService from '../../src/service/balance-service';
 import TermsOfServiceService from '../../src/service/terms-of-service-service';
 import Balance from '../../src/entity/transactions/balance';
+import Permission from '../../src/entity/rbac/permission';
 import Role from '../../src/entity/rbac/role';
 import DebtorService from '../../src/service/debtor-service';
 import RBACService from '../../src/service/rbac-service';
@@ -109,14 +110,21 @@ export function register(program: Command): void {
             role = await RBACService.createRole({ name: roleName }, user);
             await RBACService.addPermissions(
               role.id,
-              [
-                { entity: opts.testGrant, action: 'get', relation: 'own', attributes: ['*'] },
-                { entity: 'StripeDeposit', action: 'create', relation: 'own', attributes: ['*'] },
-              ],
+              [{ entity: opts.testGrant, action: 'get', relation: 'own', attributes: ['*'] }],
               user,
               new RoleManager(),
               ['Super admin', 'AuthorizedBuyer'],
             );
+            // Insert the non-vocabulary `StripeDeposit/create/own` row directly so the test
+            // still proves runtime controller checks reject legacy own-scoped deposit grants.
+            await manager.save(Permission, {
+              role,
+              roleId: role.id,
+              entity: 'StripeDeposit',
+              action: 'create',
+              relation: 'own',
+              attributes: ['*'],
+            });
           }
           await new RoleManager().setRoleUsers([user], role.name);
         }

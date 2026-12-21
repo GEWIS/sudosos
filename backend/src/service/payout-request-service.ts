@@ -25,6 +25,7 @@
  */
 
 import {
+  EntityManager,
   FindManyOptions,
   FindOptionsRelations,
   FindOptionsWhere, In,
@@ -46,6 +47,10 @@ import TransferService from './transfer-service';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { asDate } from '../helpers/validators';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
+import { AppDataSource } from '../database/database';
+import { runInTransaction } from '../database/with-manager';
+import Config from '../config';
+import { InvalidInputError, InvalidStateTransitionError, NotFoundError } from '../errors';
 
 export interface PayoutRequestFilters {
   id?: number | number[],
@@ -66,7 +71,7 @@ export function parseGetPayoutRequestsFilters(req: RequestWithToken): PayoutRequ
       parsedStatus = req.query.status;
     }
     parsedStatus.forEach((status) => {
-      if (!statuses.includes(status as PayoutRequestState)) throw TypeError('status is not of type PayoutRequestState');
+      if (!statuses.includes(status as PayoutRequestState)) throw new InvalidInputError('status is not of type PayoutRequestState');
     });
     parsedStatus = parsedStatus as PayoutRequestState[];
   } else {
@@ -149,9 +154,9 @@ export default class PayoutRequestService {
    * @param id
    * @returns {PayoutRequest | undefined} the payout request entity or undefined if not found
    */
-  public static async getSinglePayoutRequest(id: number)
+  public static async getSinglePayoutRequest(id: number, manager: EntityManager = AppDataSource.manager)
     : Promise<PayoutRequest | undefined> {
-    const payoutRequest = await PayoutRequest.findOne(await this.getOptions({ id }));
+    const payoutRequest = await manager.findOne(PayoutRequest, await this.getOptions({ id }));
 
     if (payoutRequest == null) return undefined;
 
@@ -159,70 +164,71 @@ export default class PayoutRequestService {
   }
 
   /**
-   * Create a new payout request
+   * Create a new payout request together with its CREATED status, in one transaction.
    * @param payoutRequestRequest
    * @param requestedBy
+   * @param manager - The manager of the caller's transaction, if any
    * @returns {PayoutRequest} the created payout request entity
    */
   public static async createPayoutRequest(
-    payoutRequestRequest: PayoutRequestRequest, requestedBy: User,
+    payoutRequestRequest: PayoutRequestRequest, requestedBy: User, manager?: EntityManager,
   ): Promise<PayoutRequest> {
-    const payoutRequest = Object.assign(new PayoutRequest(), {
-      requestedBy,
-      amount: Dinero(payoutRequestRequest.amount),
-      bankAccountNumber: payoutRequestRequest.bankAccountNumber,
-      bankAccountName: payoutRequestRequest.bankAccountName,
-    });
+    return runInTransaction(manager, async (m) => {
+      const payoutRequest = await m.save(PayoutRequest, Object.assign(new PayoutRequest(), {
+        requestedBy,
+        amount: Dinero(payoutRequestRequest.amount),
+        bankAccountNumber: payoutRequestRequest.bankAccountNumber,
+        bankAccountName: payoutRequestRequest.bankAccountName,
+      }));
+      await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {
+        state: PayoutRequestState.CREATED,
+        payoutRequest,
+      }));
 
-    await payoutRequest.save();
-    const createdStatus = Object.assign(new PayoutRequestStatus(), {
-      state: PayoutRequestState.CREATED,
-      payoutRequest,
+      return PayoutRequestService.getSinglePayoutRequest(payoutRequest.id, m);
     });
-    await createdStatus.save();
-
-    return PayoutRequestService.getSinglePayoutRequest(payoutRequest.id);
   }
 
   /**
    * Verify that the status of the payout request with given id can be changed to the given state
    * @param id
    * @param state
-   * @throws Error with message what precondition has failed
+   * @param manager - The manager to read the current statuses with
+   * @throws {InvalidStateTransitionError} if the payout request cannot move to the given state
    */
   public static async canUpdateStatus(
-    id: number, state: PayoutRequestState,
+    id: number, state: PayoutRequestState, manager: EntityManager = AppDataSource.manager,
   ) {
-    const payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id);
+    const payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id, manager);
     const currentStates = payoutRequest.payoutRequestStatus.map((s) => s.state as PayoutRequestState);
     const allStatuses = Object.values(PayoutRequestState);
 
-    if (!allStatuses.includes(state)) throw Error(`unknown status: ${state}.`);
-    if (currentStates.includes(state)) throw Error(`status ${state} already exists.`);
+    if (!allStatuses.includes(state)) throw new InvalidStateTransitionError(`unknown status: ${state}.`);
+    if (currentStates.includes(state)) throw new InvalidStateTransitionError(`status ${state} already exists.`);
 
     switch (state) {
       case PayoutRequestState.APPROVED:
         if (currentStates.includes(PayoutRequestState.DENIED)) {
-          throw Error(`status ${PayoutRequestState.DENIED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.DENIED} already exists.`);
         }
         if (currentStates.includes(PayoutRequestState.CANCELLED)) {
-          throw Error(`status ${PayoutRequestState.CANCELLED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.CANCELLED} already exists.`);
         }
         break;
       case PayoutRequestState.DENIED:
         if (currentStates.includes(PayoutRequestState.APPROVED)) {
-          throw Error(`status ${PayoutRequestState.APPROVED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.APPROVED} already exists.`);
         }
         if (currentStates.includes(PayoutRequestState.CANCELLED)) {
-          throw Error(`status ${PayoutRequestState.CANCELLED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.CANCELLED} already exists.`);
         }
         break;
       case PayoutRequestState.CANCELLED:
         if (currentStates.includes(PayoutRequestState.APPROVED)) {
-          throw Error(`status ${PayoutRequestState.APPROVED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.APPROVED} already exists.`);
         }
         if (currentStates.includes(PayoutRequestState.DENIED)) {
-          throw Error(`status ${PayoutRequestState.DENIED} already exists.`);
+          throw new InvalidStateTransitionError(`status ${PayoutRequestState.DENIED} already exists.`);
         }
         break;
       default:
@@ -230,45 +236,54 @@ export default class PayoutRequestService {
   }
 
   /**
-   * Change the status of the payout request.
+   * Change the status of the payout request. The new status and, on approval, the payout
+   * transfer are written in one transaction, so an approved request always has its transfer.
+   * The transition is checked again inside that transaction, with the request row locked
+   * where the database supports it, so concurrent updates cannot both pass the check.
    * @param id ID of payout request
    * @param state State to change payout request to
    * @param user User who performs the update
+   * @param manager - The manager of the caller's transaction, if any
    * @returns {PayoutRequest | undefined} the updated payout request entity, or undefined if not found
    */
   public static async updateStatus(
-    id: number, state: PayoutRequestState, user: User,
+    id: number, state: PayoutRequestState, user: User, manager?: EntityManager,
   ): Promise<PayoutRequest | undefined> {
-    const payoutRequest = await PayoutRequest.findOne({
-      where: { id },
-      relations: {
-        requestedBy: true,
-      },
-    });
+    return runInTransaction(manager, async (m) => {
+      if (!Config.get().database.isSqlite) {
+        await m.createQueryBuilder(PayoutRequest, 'pr').setLock('pessimistic_write')
+          .where('pr.id = :id', { id }).getOne();
+      }
 
-    if (payoutRequest == null) throw Error(`PayoutRequest with ID ${id} does not exist`);
-
-    await PayoutRequestService.canUpdateStatus(id, state);
-
-    const payoutRequestStatus = Object.assign(new PayoutRequestStatus(), {
-      payoutRequest,
-      state,
-    });
-
-    await payoutRequestStatus.save();
-
-    if (state === PayoutRequestState.APPROVED) {
-      payoutRequest.transfer = await new TransferService().createTransfer({
-        amount: payoutRequest.amount.toObject(),
-        description: 'Payout Request',
-        fromId: payoutRequest.requestedBy.id,
-        toId: undefined,
+      const payoutRequest = await m.findOne(PayoutRequest, {
+        where: { id },
+        relations: {
+          requestedBy: true,
+        },
       });
-      payoutRequest.approvedBy = user;
-      await payoutRequest.save();
-    }
 
-    return PayoutRequestService.getSinglePayoutRequest(payoutRequest.id);
+      if (payoutRequest == null) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
+
+      await PayoutRequestService.canUpdateStatus(id, state, m);
+
+      await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {
+        payoutRequest,
+        state,
+      }));
+
+      if (state === PayoutRequestState.APPROVED) {
+        payoutRequest.transfer = await new TransferService(m).createTransfer({
+          amount: payoutRequest.amount.toObject(),
+          description: 'Payout Request',
+          fromId: payoutRequest.requestedBy.id,
+          toId: undefined,
+        });
+        payoutRequest.approvedBy = user;
+        await m.save(PayoutRequest, payoutRequest);
+      }
+
+      return PayoutRequestService.getSinglePayoutRequest(payoutRequest.id, m);
+    });
   }
 
   /**
@@ -307,7 +322,8 @@ export default class PayoutRequestService {
       stateFilter.payoutRequestStatus = {
         // Get the latest status
         id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
-        state: Raw((raw) => `${raw} IN (${params.status.map((s) => `'${s}'`)})`),
+        // An empty list matches nothing; `IN ()` is not valid SQL.
+        state: params.status.length > 0 ? In(params.status) : Raw(() => '1 = 0'),
       };
     }
 

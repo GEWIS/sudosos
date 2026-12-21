@@ -814,7 +814,7 @@ describe('DebtorController', () => {
         .query({ fromDate, toDate, fileType: 'PDF' });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.equal('application/pdf');
-      expect(res.headers['content-disposition']).to.match(/\.pdf"$/);
+      expect(res.headers['content-disposition']).to.match(/\.pdf"; filename\*=UTF-8''[^;]*\.pdf$/);
     });
     it('should return raw HTML without compiling when fileType is HTML', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
@@ -826,7 +826,7 @@ describe('DebtorController', () => {
         .query({ fromDate, toDate, fileType: 'HTML' });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.match(/^text\/html/);
-      expect(res.headers['content-disposition']).to.match(/\.html"$/);
+      expect(res.headers['content-disposition']).to.match(/\.html"; filename\*=UTF-8''[^;]*\.html$/);
       expect(compileStub).to.not.have.been.called;
     });
     it('should default to PDF if fileType is omitted', async () => {

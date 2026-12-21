@@ -1,4 +1,7 @@
 import { defineConfig } from 'vitest/config';
+import { maxTestWorkers } from './vitest.database.mts';
+
+const workers = maxTestWorkers();
 
 export default defineConfig({
   test: {
@@ -20,7 +23,11 @@ export default defineConfig({
     testTimeout: 50000,
     hookTimeout: 50000,
     pool: 'forks',
-    fileParallelism: false,
+    fileParallelism: workers > 1,
+    maxWorkers: workers,
+    // Keep one process per file (the default isolate: true). The compiled tests are CommonJS,
+    // so vi.resetModules() cannot clear their require cache; reusing a process would skip
+    // root-hooks.js after the first file and leak state between files.
     reporters: ['default'],
     onConsoleLog(log) {
       if (log.includes('ECONNREFUSED') && log.includes('6379')) return false;

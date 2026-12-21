@@ -35,7 +35,7 @@ import { handoutFinesRequestSpec, notifyDebtRequestSpec } from './request/valida
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { ReturnFileType } from '../helpers/pdf';
 import { sendPdfOrHtml } from '../helpers/express-pdf';
-import { PdfError } from '../errors';
+import { InvalidInputError, PdfError } from '../errors';
 import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import FineReportPdfService from '../service/pdf/fine-report-pdf-service';
 import AuditService from '../service/audit-service';
@@ -254,14 +254,14 @@ export default class DebtorController extends BaseController {
 
     let params;
     try {
-      if (req.query.referenceDates === undefined) throw new Error('referenceDates is required');
+      if (req.query.referenceDates === undefined) throw new InvalidInputError('referenceDates is required');
       const referenceDates = asArrayOfDates(req.query.referenceDates);
-      if (referenceDates === undefined) throw new Error('referenceDates is not a valid array');
+      if (referenceDates === undefined) throw new InvalidInputError('referenceDates is not a valid array');
       params = {
         userTypes: asArrayOfUserTypes(req.query.userTypes),
         referenceDates,
       };
-      if (params.userTypes === undefined && req.query.userTypes !== undefined) throw new Error('userTypes is not a valid array of UserTypes');
+      if (params.userTypes === undefined && req.query.userTypes !== undefined) throw new InvalidInputError('userTypes is not a valid array of UserTypes');
     } catch (e) {
       sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
@@ -314,7 +314,7 @@ export default class DebtorController extends BaseController {
 
       res.json(DebtorService.asFineHandoutEventResponse(event));
     } catch (error) {
-      this.logger.error('Could not return fine handout event:', error);
+      this.logger.error('fine.handout.response_failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
@@ -410,7 +410,7 @@ export default class DebtorController extends BaseController {
       await new DebtorService().sendDebtNotifications({ userIds: body.userIds });
       res.status(204).send();
     } catch (error) {
-      this.logger.error('Could not send debt notification emails:', error);
+      this.logger.error('fine.notify_debt.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

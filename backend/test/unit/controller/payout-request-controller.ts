@@ -109,6 +109,9 @@ describe('PayoutRequestController', () => {
     app.use('/payoutrequests', controller.getRouter());
 
 
+    // The seeded user is in debt, and a payout must be of a positive amount.
+    const { amount: seededBalance } = await new BalanceService().getBalance(users[0].id);
+    await generateBalance(1000 - Math.min(0, seededBalance.amount), users[0].id);
     const validPayoutRequestRequest: PayoutRequestRequest = await getValidPayoutRequest(users[0].id);
 
     ctx = {
@@ -438,6 +441,27 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(403);
     });
 
+    it("should not let a forId in the body grant own access to someone else's payout request", async () => {
+      const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.localUser.id)[0];
+      const can = sinon.stub(RoleManager.prototype, 'can').callThrough();
+      can.withArgs(sinon.match.any, 'get', 'own', 'PayoutRequest', ['*']).resolves(true);
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/payoutrequests/${id}`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ forId: ctx.localUser.id });
+        expect(res.status).to.equal(403);
+        const pdf = await request(ctx.app)
+          .get(`/payoutrequests/${id}/pdf`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ forId: ctx.localUser.id });
+        expect(pdf.status).to.equal(403);
+      } finally {
+        can.restore();
+      }
+    });
+
     it('should return 404 if payout request does not exist', async () => {
       const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
       const res = await request(ctx.app)
@@ -469,7 +493,7 @@ describe('PayoutRequestController', () => {
       expect(await PayoutRequest.count()).to.equal(countBefore + 1);
     });
 
-    it('should still answer 200 when the audit entry fails to record', async () => {
+    it('should save nothing when the audit entry fails to record', async () => {
       const countBefore = await PayoutRequest.count();
       const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
       try {
@@ -477,11 +501,22 @@ describe('PayoutRequestController', () => {
           .post('/payoutrequests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(ctx.validPayoutRequestRequest);
-        expect(res.status).to.equal(200);
+        expect(res.status).to.equal(500);
       } finally {
         stub.restore();
       }
-      expect(await PayoutRequest.count()).to.equal(countBefore + 1);
+      expect(await PayoutRequest.count()).to.equal(countBefore);
+    });
+
+    it('should return 400 if the amount is not positive', async () => {
+      for (const amount of [0, -100]) {
+        const res = await request(ctx.app)
+          .post('/payoutrequests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validPayoutRequestRequest, amount: { ...ctx.validPayoutRequestRequest.amount, amount } });
+        expect(res.status, `amount ${amount}`).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_AMOUNT');
+      }
     });
 
     it('should return 400 if forId does not exist', async () => {
@@ -646,7 +681,7 @@ describe('PayoutRequestController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ state: 'Yeeee' });
       expect(res.status).to.equal(400);
-      expect(res.body.code).to.equal('INVALID_STATE_TRANSITION');
+      expect(res.body.code).to.equal('VALIDATION_ERROR');
       expect(res.body.message).to.be.a('string');
     });
   });

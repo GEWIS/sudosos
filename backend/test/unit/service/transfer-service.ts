@@ -433,6 +433,46 @@ describe('TransferService', async (): Promise<void> => {
       expect(lastEntry.to).to.be.undefined;
     });
   });
+  describe('verifyTransferRequest function', () => {
+    const request = (overrides: Partial<TransferRequest> = {}): TransferRequest => ({
+      amount: { amount: 100, precision: dinero.defaultPrecision, currency: dinero.defaultCurrency },
+      description: 'verify',
+      fromId: ctx.users[0].id,
+      toId: ctx.users[1].id,
+      ...overrides,
+    });
+    const verify = (req: TransferRequest) => new TransferService().verifyTransferRequest(req);
+
+    it('should accept a transfer between two users and from or to the void', async () => {
+      expect(await verify(request())).to.be.true;
+      expect(await verify(request({ fromId: undefined }))).to.be.true;
+      expect(await verify(request({ toId: undefined }))).to.be.true;
+    });
+
+    it('should reject an unknown user on either side', async () => {
+      expect(await verify(request({ toId: 999999 }))).to.be.false;
+      expect(await verify(request({ fromId: 999999 }))).to.be.false;
+    });
+
+    it('should reject a deleted user', async () => {
+      const deleted = await User.save({ firstName: 'Deleted', type: ctx.users[0].type, active: false, deleted: true });
+      expect(await verify(request({ toId: deleted.id }))).to.be.false;
+    });
+
+    it('should reject an amount that is not positive', async () => {
+      for (const amount of [0, -100, 1.5]) {
+        expect(await verify(request({ amount: { ...request().amount, amount } })), `amount ${amount}`).to.be.false;
+      }
+    });
+
+    it('should reject a deleted VAT group', async () => {
+      const vat = await VatGroup.save({ name: 'Deleted VAT', percentage: 9, deleted: true, hidden: false });
+      expect(await verify(request({ vatId: vat.id }))).to.be.false;
+      await expect(new TransferService().createTransfer(request({ vatId: vat.id })))
+        .to.eventually.be.rejectedWith('does not exist or is deleted');
+    });
+  });
+
   describe('createTransfer function', () => {
     it('should be able to create a new transfer', async () => {
       const req: TransferRequest = {
@@ -926,7 +966,9 @@ describe('TransferService', async (): Promise<void> => {
         amount: DineroTransformer.Instance.from(1234),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      await new PaymentRequestService().markFulfilledExternally(request, 'Bank transfer', member);
+      await AppDataSource.manager.transaction(
+        (manager) => new PaymentRequestService(manager).markFulfilledExternally(request, 'Bank transfer', member),
+      );
       const credit = await Transfer.findOneByOrFail({ paymentRequest: { id: request.id } });
 
       const [entities] = await new TransferService().getTransfers({ id: credit.id });

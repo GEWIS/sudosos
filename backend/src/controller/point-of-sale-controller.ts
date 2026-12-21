@@ -51,6 +51,7 @@ import UserService, { asUserResponse } from '../service/user-service';
 import OrganMembership from '../entity/organ/organ-membership';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { parseUserToResponse } from '../helpers/revision-to-response';
+import { getRequestBody } from '../helpers/request-body';
 
 /**
  * Controller for managing all routes related to the `point of sale` entity.
@@ -82,7 +83,7 @@ export default class PointOfSaleController extends BaseController {
   /**
    * @inheritDoc
    */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {
@@ -340,13 +341,23 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
    * @return {PaginatedContainerResponse} 200 - All containers of the requested Point of Sale
+   * @return {PointOfSaleErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPointOfSaleContainers(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('point_of_sale.get_containers', { id });
 
-    const { take, skip } = parseRequestPagination(req);
+    let take;
+    let skip;
+    try {
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<PointOfSaleErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
 
     // Handle request
     try {
@@ -514,7 +525,7 @@ export default class PointOfSaleController extends BaseController {
    * @tags pointofsale - Operations of point of sale controller
    * @param {integer} id.path.required - The id of the point of sale which should be deleted
    * @security JWT
-   * @return {string} 204 - Success
+   * @return 204 - Success
    * @return {PointOfSaleErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -550,7 +561,7 @@ export default class PointOfSaleController extends BaseController {
    * @return whether POS is connected to user token
    */
   static postRelation(req: RequestWithToken): string {
-    const request = req.body as CreatePointOfSaleRequest;
+    const request = getRequestBody<CreatePointOfSaleRequest>(req);
     if (request.ownerId && request.ownerId === req.token.user.id) return 'own';
     if (request.ownerId && userTokenInOrgan(req, request.ownerId)) return 'organ';
     return 'all';

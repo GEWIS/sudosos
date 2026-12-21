@@ -27,13 +27,15 @@
 import User, { UserType } from '../entity/user/user';
 import AssignedRole from '../entity/rbac/assigned-role';
 import Role from '../entity/rbac/role';
-import log4js, { Logger } from 'log4js';
+import { Logger } from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 import Permission from '../entity/rbac/permission';
 import { EntityManager, In } from 'typeorm';
 import OrganMembership from '../entity/organ/organ-membership';
 import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
 import Config from '../config';
+import { AppDataSource } from '../database/database';
 
 /**
  * The role manager is responsible for the management of registered roles in the system,
@@ -43,7 +45,7 @@ export default class RoleManager {
   private logger: Logger;
 
   constructor() {
-    this.logger = log4js.getLogger('RoleManager');
+    this.logger = getConfiguredLogger('RoleManager');
   }
 
   public async initialize() {
@@ -81,8 +83,6 @@ export default class RoleManager {
     attributes: AllowedAttribute[],
     manager?: EntityManager,
   ): Promise<boolean> {
-    if (Config.get().app.isDevelopment) return true;
-
     // Convert roles to array if a single role is given.
     let rolesArray: string[];
     if (typeof roles === 'string') {
@@ -91,16 +91,11 @@ export default class RoleManager {
       rolesArray = roles;
     }
 
-    // Convert relations to array if a single relation is given.
-    let relationsArray: string[];
-    if (typeof relations === 'string') {
-      relationsArray = [relations];
-    } else {
-      relationsArray = relations;
-    }
     // Add the relation "all" to the relations, because if you have permission to access "all",
     // it does not matter what the given relation is.
-    if (relationsArray.indexOf('all') === -1) {
+    // Copy, so the caller's array is not changed.
+    const relationsArray = typeof relations === 'string' ? [relations] : [...relations];
+    if (!relationsArray.includes('all')) {
       relationsArray.push('all');
     }
 
@@ -148,50 +143,71 @@ export default class RoleManager {
    * Get all role names for which the given user passes the assignment check.
    * @param user - The user for which role checking is performed.
    * @param getPermissions - Whether the permissions of each role should also be returned
+   * @param knownOrgans - Optional pre-fetched organ memberships for the user.
    * @returns a list of role names.
    */
-  public async getRoles(user: User, getPermissions = false): Promise<Role[]> {
+  public async getRoles(user: User, getPermissions = false, knownOrgans?: User[]): Promise<Role[]> {
     const roles = await Role.find({ where: [{
       assignments: { userId: user.id },
     }, {
       roleUserTypes: { userType: user.type },
     }], relations: { permissions: getPermissions } });
 
-    const organs = await this.getUserOrgans(user);
+    const organs = knownOrgans ?? await this.getUserOrgans(user);
     // If a user is part of an organ he gains seller rights.
     if (organs.length > 0) {
-      const sellerRole = await Role.findOne({ where: { name: SELLER_ROLE }, relations: { permissions: getPermissions } });
-      roles.push(sellerRole);
+      const sellerRole = await Role.findOne({
+        where: { name: SELLER_ROLE, systemDefault: true },
+        relations: { permissions: getPermissions },
+      });
+      if (sellerRole) {
+        roles.push(sellerRole);
+      }
     }
 
     return roles;
   }
 
   /**
-   * Sets (overwrites) all the assigned users of a role.
+   * Sets (overwrites) all the assigned users of a custom role, as the LDAP role
+   * sync does. Only the difference is written, in one transaction, so a request
+   * during the sync never sees the role without its users. Deleted users are
+   * not assigned. System default roles are left alone: they are bound to user
+   * types and organs, not to assignments.
    * @param users - The users being set the role
    * @param roleName - The role to set
+   * @returns the assignments that were added, or undefined when the role was skipped.
    */
-  public async setRoleUsers(users: User[], roleName: string) {
-    const role = await Role.findOne({ where: { name: roleName } });
-    if (!role) {
-      this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
-      return undefined;
-    }
-    this.logger.trace('rbac.set_role_users', { roleName, count: users.length });
+  public async setRoleUsers(users: User[], roleName: string): Promise<AssignedRole[] | undefined> {
+    const wanted = new Set(users.filter((u) => u && !u.deleted).map((u) => u.id));
 
-    // Typeorm doesnt like empty deletes.
-    const drop: AssignedRole[] = await AssignedRole.find({ where: { role: { id: role.id } } });
-    if (drop.length !== 0) {
-      // Drop all assigned users.
-      await AssignedRole.delete({ role: { id: role.id } });
-    }
+    return AppDataSource.manager.transaction(async (manager) => {
+      if (!Config.get().database.isSqlite) {
+        await manager.createQueryBuilder(Role, 'role').setLock('pessimistic_write').getMany();
+      }
+      const role = await manager.findOne(Role, { where: { name: roleName } });
+      if (!role) {
+        this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
+        return undefined;
+      }
+      if (role.systemDefault) {
+        this.logger.warn('rbac.set_role_users.system_default_role', { roleName });
+        return undefined;
+      }
 
-    // Assign users the role
-    const promises = users.map((user) => (Object.assign(new AssignedRole(), {
-      user,
-      role,
-    })).save());
-    return Promise.all(promises);
+      this.logger.trace('rbac.set_role_users', { roleName, count: wanted.size });
+      const current = await manager.find(AssignedRole, { where: { roleId: role.id } });
+      const currentIds = new Set(current.map((a) => a.userId));
+
+      const toRemove = current.filter((a) => !wanted.has(a.userId)).map((a) => a.userId);
+      const toAdd = Array.from(wanted).filter((id) => !currentIds.has(id));
+
+      if (toRemove.length > 0) {
+        await manager.delete(AssignedRole, { roleId: role.id, userId: In(toRemove) });
+      }
+      if (toAdd.length === 0) return [];
+      const added = toAdd.map((userId) => Object.assign(new AssignedRole(), { userId, roleId: role.id }));
+      return manager.save(AssignedRole, added);
+    });
   }
 }

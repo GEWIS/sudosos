@@ -48,7 +48,6 @@ import {
   FinancialMutationCursor,
   financialMutationCursorExists,
   FinancialMutationType,
-  UnknownFinancialMutationCursorError,
 } from '../helpers/financial-mutation-cursor';
 import { AcceptTosRequest } from '../controller/request/accept-tos-request';
 import AuthenticationService from './authentication-service';
@@ -69,7 +68,8 @@ import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import { AppDataSource } from '../database/database';
 import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
-import { OpenDepositsError } from '../errors';
+import Config from '../config';
+import { ConflictError, InvalidInputError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
 
 /**
  * Parameters used to filter on Get Users functions.
@@ -139,7 +139,7 @@ function asFinancialMutationKinds(input: unknown): FinancialMutationKind[] | und
   const values = Array.isArray(input) ? input : [input];
   const invalid = values.filter((v) => !FINANCIAL_MUTATION_KINDS.includes(v as FinancialMutationKind));
   if (invalid.length > 0) {
-    throw new Error(`Invalid kind '${invalid.join(', ')}'. Must be one of: ${FINANCIAL_MUTATION_KINDS.join(', ')}`);
+    throw new InvalidInputError(`Invalid kind '${invalid.join(', ')}'. Must be one of: ${FINANCIAL_MUTATION_KINDS.join(', ')}`);
   }
   return Array.from(new Set(values as FinancialMutationKind[]));
 }
@@ -181,7 +181,6 @@ export function asUserResponse(
     ofAge: user.ofAge,
     canGoIntoDebt: user.canGoIntoDebt,
     memberId: user.memberUser?.memberId,
-    gewisId: user.memberUser?.memberId, // Deprecated: kept for backward compatibility
     pos: user.pointOfSale ? PointOfSaleService.toBaseInfoResponse(user.pointOfSale) : undefined,
     expiryDate: user.expiryDate ? user.expiryDate.toISOString() : null,
     productSelfService: user.productSelfService,
@@ -500,39 +499,66 @@ export default class UserService {
   }
 
   /**
+   * Resolve open Stripe deposits to the user before deleting them: unpaid ones are cancelled
+   * at Stripe, so they cannot credit the deleted account later.
+   *
+   * This talks to Stripe, so call it before opening the transaction that closes the user, then
+   * pass the returned IDs to {@link closeUser}.
+   * @param userId - The ID of the user that is about to be deleted.
+   * @throws OpenDepositsError if a deposit to the user is processing or paid.
+   * @returns The IDs of the open deposits that can no longer credit the user.
+   */
+  public static async resolveOpenDeposits(userId: number): Promise<number[]> {
+    const openDeposits = await StripeService.getOpenStripeDeposits(userId);
+    // Only reach Stripe when needed: servers without Stripe settings can still delete users.
+    if (openDeposits.length === 0) return [];
+    const payable = await new StripeService().cancelOpenStripeDeposits(openDeposits);
+    if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
+    return openDeposits.map((d) => d.id);
+  }
+
+  /**
    * Closes a user account by setting the user's status to deleted and inactive.
    * Also, it sets canGoIntoDebt to false.
    *
-   * Before deleting, open Stripe deposits to the user are resolved: unpaid ones are cancelled
-   * at Stripe, so they cannot credit the deleted account later.
+   * Deleting is refused while a deposit to the user may still credit them. Resolve open deposits
+   * with {@link resolveOpenDeposits} first, outside any transaction, and pass the IDs it returns;
+   * any other open deposit, such as one started since, blocks deletion. This method itself does
+   * not talk to Stripe, so it can run inside the caller's transaction. In that transaction the
+   * user row is locked, so no deposit can start for the user until it commits.
    *
    * @param {number} userId - The ID of the user to close the account for.
    * @param deleted - Whether the user is being deleted or not.
    * @param manager - Entity manager to use, e.g. the manager of a running transaction.
-   * @throws Error if the user has a non-zero balance and is being deleted.
-   * @throws OpenDepositsError if the user is being deleted while a deposit to them is processing or paid.
+   * @param resolvedDepositIds - Open deposits that {@link resolveOpenDeposits} resolved.
+   * @throws {ConflictError} if the user has a non-zero balance and is being deleted.
+   * @throws OpenDepositsError if the user is being deleted while a deposit to them is still open.
    * @returns {Promise<void>} - A promise that resolves when the user account has been closed.
    */
   public static async closeUser(
     userId: number, deleted = false, manager: EntityManager = AppDataSource.manager,
+    resolvedDepositIds: number[] = [],
   ): Promise<User | undefined> {
+    if (deleted && manager.queryRunner?.isTransactionActive && !Config.get().database.isSqlite) {
+      // Deposit starts lock the same row, so none can begin between the check below and commit.
+      await manager.createQueryBuilder(User, 'u').setLock('pessimistic_write')
+        .where('u.id = :id', { id: userId }).getOne();
+    }
+
     const options = this.getOptions({ id: userId, allowDeleted: true });
     const user = await manager.findOne(User, options);
     if (!user) return undefined;
 
-    const balance = await new BalanceService(manager).getBalance(userId);
-    const isZero = balance.amount.amount === 0;
-    if (deleted && !isZero) {
-      throw new Error('Cannot delete user with non-zero balance.');
-    }
-
     if (deleted) {
-      const openDeposits = await StripeService.getOpenStripeDeposits(userId, manager);
-      // Only reach Stripe when needed: servers without Stripe settings can still delete users.
-      const payable = openDeposits.length > 0
-        ? await new StripeService(manager).cancelOpenStripeDeposits(openDeposits)
-        : [];
-      if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
+      const balance = await new BalanceService(manager).getBalance(userId);
+      const isZero = balance.amount.amount === 0;
+      if (!isZero) {
+        throw new ConflictError('Cannot delete user with non-zero balance.');
+      }
+
+      const unresolved = (await StripeService.getOpenStripeDeposits(userId, manager))
+        .filter((d) => !resolvedDepositIds.includes(d.id));
+      if (unresolved.length > 0) throw new OpenDepositsError(unresolved.map((d) => d.id));
     }
 
     user.deleted = deleted;

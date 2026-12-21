@@ -36,6 +36,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { asDate, asNumber } from '../helpers/validators';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 import QueryFilter from '../helpers/query-filter';
+import { InvalidInputError } from '../errors';
 
 /**
  * A financial mutation to record.
@@ -78,13 +79,13 @@ export interface AuditLogFilterParameters {
 export function parseAuditLogFilterParameters(req: RequestWithToken): AuditLogFilterParameters {
   const { action, entityType, entityId } = req.query;
   if (action !== undefined && !Object.values(AuditAction).includes(action as AuditAction)) {
-    throw new Error(`Invalid action '${action}'. Must be one of: ${Object.values(AuditAction).join(', ')}`);
+    throw new InvalidInputError(`Invalid action '${action}'. Must be one of: ${Object.values(AuditAction).join(', ')}`);
   }
   if (entityType !== undefined && !Object.values(AuditEntityType).includes(entityType as AuditEntityType)) {
-    throw new Error(`Invalid entityType '${entityType}'. Must be one of: ${Object.values(AuditEntityType).join(', ')}`);
+    throw new InvalidInputError(`Invalid entityType '${entityType}'. Must be one of: ${Object.values(AuditEntityType).join(', ')}`);
   }
   if (entityId !== undefined && (typeof entityId !== 'string' || entityId.length === 0 || entityId.length > 64)) {
-    throw new Error('Invalid entityId. Must be a single non-empty value of at most 64 characters.');
+    throw new InvalidInputError('Invalid entityId. Must be a single non-empty value of at most 64 characters.');
   }
   return {
     actorId: asNumber(req.query.actorId),
@@ -185,7 +186,7 @@ export default class AuditService extends WithManager {
     this.logger.audit(event.action, {
       entityType: event.entityType,
       entityId: event.entityId,
-      actorName: entry.actorName,
+      actorId: actor.id,
       auditLogEntryId: entry.id,
     });
 
@@ -196,10 +197,8 @@ export default class AuditService extends WithManager {
    * Record a financial mutation that has already committed, without letting a
    * failed insert reach the caller.
    *
-   * Meant for mutations that cannot share a transaction with their entry: the
-   * static Active-Record `PayoutRequestService`, product image updates,
-   * and handing out fines, which commits and emails the
-   * fined users on its own. Turning a failed insert into an error there would
+   * Meant for mutations that cannot share a transaction with their entry, such as
+   * handing out fines, which commits and emails the fined users on its own. Turning a failed insert into an error there would
    * answer 500 for a change that did happen and invite a retry that repeats it,
    * so the failure is logged at error level and the caller carries on.
    * @param actor - the user that performed the mutation.
@@ -210,10 +209,11 @@ export default class AuditService extends WithManager {
     try {
       return await this.log(actor, event);
     } catch (error) {
-      this.logger.error(
-        `${event.action} on ${event.entityType} ${event.entityId ?? '(no id)'} committed, but its audit entry failed to record:`,
-        error,
-      );
+      this.logger.error('audit.log_committed.failed', {
+        action: event.action,
+        entityType: event.entityType,
+        entityId: event.entityId,
+      }, error);
       return undefined;
     }
   }

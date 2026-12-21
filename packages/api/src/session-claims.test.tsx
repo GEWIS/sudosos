@@ -30,7 +30,7 @@ function tokenFor(roles: string[], expiresIn: number): string {
   });
 }
 
-function sessionWith(token: string, roles: string[], invoiceGrant: boolean): AuthenticationResponse {
+function sessionWith(token: string, invoiceGrant: boolean): AuthenticationResponse {
   return {
     token,
     user: {
@@ -43,7 +43,6 @@ function sessionWith(token: string, roles: string[], invoiceGrant: boolean): Aut
       ofAge: true,
       canGoIntoDebt: false,
     } as AuthenticationResponse['user'],
-    roles,
     organs: [],
     organBranding: [],
     acceptedToS: 'ACCEPTED',
@@ -101,7 +100,7 @@ describe('sliding refresh that changes session claims', () => {
         refreshCalls += 1;
         expect(request.headers.get('Authorization')).toBe(`Bearer ${original}`);
         await refreshGate;
-        return Response.json(sessionWith(fresh, ['User', 'Treasurer'], true));
+        return Response.json(sessionWith(fresh, true));
       }
       return Response.json({}, { headers: { 'Set-Authorization': rotated } });
     });
@@ -116,7 +115,7 @@ describe('sliding refresh that changes session claims', () => {
       root.render(
         <SudososApiProvider
           baseUrl="http://api.test"
-          initialSession={sessionWith(original, ['User'], false)}
+          initialSession={sessionWith(original, false)}
           queryClient={createSudososQueryClient()}
         >
           <Probe />
@@ -155,7 +154,7 @@ describe('sliding refresh that changes session claims', () => {
         refreshCalls += 1;
         return refreshCalls === 1
           ? new Response(null, { status: 502 })
-          : Response.json(sessionWith(fresh, ['User'], false));
+          : Response.json(sessionWith(fresh, false));
       }
       return Response.json({}, { headers: { 'Set-Authorization': rotated } });
     });
@@ -170,7 +169,7 @@ describe('sliding refresh that changes session claims', () => {
       root.render(
         <SudososApiProvider
           baseUrl="http://api.test"
-          initialSession={sessionWith(original, ['User', 'Treasurer'], true)}
+          initialSession={sessionWith(original, true)}
           queryClient={createSudososQueryClient()}
         >
           <Probe />

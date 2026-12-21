@@ -701,6 +701,21 @@ describe('PointOfSaleController', async () => {
     });
   });
   describe('GET /pointsofsale/:id/containers', async () => {
+    it('should return HTTP 400 INVALID_FILTER for invalid pagination parameters', async () => {
+      const badTake = await request(ctx.app)
+        .get('/pointsofsale/1/containers')
+        .query({ take: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badTake.status).to.equal(400);
+      expect(badTake.body.code).to.equal('INVALID_FILTER');
+
+      const badSkip = await request(ctx.app)
+        .get('/pointsofsale/1/containers')
+        .query({ skip: 'abc' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badSkip.status).to.equal(400);
+      expect(badSkip.body.code).to.equal('INVALID_FILTER');
+    });
     it('should return correct model', async () => {
       const res = await request(ctx.app)
         .get('/pointsofsale/1/containers')

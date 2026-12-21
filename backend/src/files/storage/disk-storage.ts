@@ -29,6 +29,7 @@ import path from 'path';
 import * as fs from 'fs';
 import FileStorage from './file-storage';
 import BaseFile from '../../entity/file/base-file';
+import { InvalidInputError } from '../../errors';
 
 export default class DiskStorage implements FileStorage {
   private readonly workdir: string;
@@ -49,7 +50,7 @@ export default class DiskStorage implements FileStorage {
     const directory = path.basename(path.dirname(location));
     const expected = path.basename(path.resolve(this.workdir));
     if (expected !== directory) {
-      throw new TypeError(`Given file is not located in the expected directory. Expected: ${expected}, actual: ${directory}`);
+      throw new InvalidInputError(`Given file is not located in the expected directory. Expected: ${expected}, actual: ${directory}`);
     }
   }
 

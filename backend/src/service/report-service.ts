@@ -63,6 +63,7 @@ import {
   SalesReport,
 } from '../entity/report/report';
 import WithManager from '../database/with-manager';
+import { InvariantViolationError } from '../errors';
 
 export interface ReportParameters {
   fromDate: Date,
@@ -225,7 +226,9 @@ export default abstract class ReportService extends WithManager {
      * @returns {Promise<ReportCategoryEntry[]>} - The category report
      */
   public async getCategoryEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportCategoryEntry[]> {
+    // withDeleted: sales stay in the report after their category is deleted.
     const query = this.manager.createQueryBuilder(ProductCategory, 'productCategory')
+      .withDeleted()
       .innerJoin(ProductRevision, 'productRevision', 'productRevision.category = productCategory.id')
       .innerJoin(VatGroup, 'vatGroup', 'vatGroup.id = productRevision.vat')
       .innerJoin(SubTransactionRow, 'subTransactionRow', 'subTransactionRow.productProductId = productRevision.productId AND subTransactionRow.productRevision = productRevision.revision')
@@ -337,7 +340,7 @@ export default abstract class ReportService extends WithManager {
     const data = await this.addSubTransactionRowFilter(query, forId, fromDate, tillDate)
       .getRawAndEntities();
 
-    if (data.raw.length > 1) throw new Error('Multiple results when getting totals');
+    if (data.raw.length > 1) throw new InvariantViolationError('Multiple results when getting totals');
 
     const totalExclVat = asDinero(data.raw[0].total_excl_vat || 0);
     const totalInclVat = asDinero(data.raw[0].total_incl_vat || 0);

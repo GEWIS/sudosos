@@ -22,6 +22,8 @@
  * @module write-offs
  */
 
+import UserService from '../service/user-service';
+import { runWithLockedUsers } from '../helpers/lock-users';
 import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import log4js, { Logger } from 'log4js';
@@ -37,9 +39,6 @@ import { PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { asBoolean } from '../helpers/validators';
 import WriteOffPdfService from '../service/pdf/write-off-pdf-service';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
 import { OpenDepositsError } from '../errors';
 import {
   InternalServerErrorResponse,
@@ -172,7 +171,7 @@ export default class WriteOffController extends BaseController {
    * @param {WriteOffRequest} request.body.required - New write off
    * @security JWT
    * @return {WriteOffResponse} 200 - The created write off.
-   * @return {WriteOffErrorResponse} 400 - Validation error
+   * @return {WriteOffErrorResponse} 400 - Validation error, or the user's balance is not negative (`USER_HAS_BALANCE`)
    * @return {WriteOffErrorResponse} 404 - User not found
    * @return {OpenDepositsErrorResponse} 409 - A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
@@ -188,22 +187,19 @@ export default class WriteOffController extends BaseController {
         return;
       }
 
-      const balance = await new BalanceService().getBalance(user.id);
-      if (balance.amount.amount > 0) {
+      // Resolve deposits at Stripe before the user is locked; closing checks again inside the lock.
+      const resolvedDepositIds = await UserService.resolveOpenDeposits(user.id);
+
+      const writeOff = await runWithLockedUsers([user.id], async (manager) => {
+        const balance = await new BalanceService(manager).getBalance(user.id);
+        if (balance.amount.amount >= 0) return undefined;
+
+        return new WriteOffService(manager).createWriteOffAndCloseUser(user, req.token.user, resolvedDepositIds);
+      });
+      if (!writeOff) {
         sendError<WriteOffErrorResponse>(res, 400, 'USER_HAS_BALANCE', 'User has balance, cannot create write off.');
         return;
       }
-
-      const writeOff = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new WriteOffService(manager).createWriteOffAndCloseUser(user);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.WRITE_OFF_CREATE,
-          entityType: AuditEntityType.WRITE_OFF,
-          entityId: created.id,
-          changes: { toId: user.id, amount: created.amount.toObject() },
-        });
-        return created;
-      });
 
       res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {

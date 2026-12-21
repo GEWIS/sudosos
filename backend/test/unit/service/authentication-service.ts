@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { expect } from 'chai';
@@ -680,6 +680,37 @@ describe('AuthenticationService', (): void => {
   });
 
   describe('setMemberAuthenticator function', () => {
+    it('should keep the old memberships when saving a new one fails', async () => {
+      await inUserContext(await (await UserFactory()).clone(3), async (organ: User, staying: User, joining: User) => {
+        organ.type = UserType.ORGAN;
+        await organ.save();
+        const service = new AuthenticationService();
+        await service.setMemberAuthenticator([staying], organ);
+
+        const subscriber: EntitySubscriberInterface<OrganMembership> = {
+          listenTo: () => OrganMembership,
+          beforeInsert: (event) => {
+            // Fail recreating the staying member, after all memberships were deleted.
+            if (event.entity.userId === staying.id) throw new Error('Membership insert failed');
+          },
+        };
+        ctx.connection.subscribers.push(subscriber);
+        try {
+          await expect(service.setMemberAuthenticator([staying, joining], organ))
+            .to.eventually.be.rejectedWith('Membership insert failed');
+        } finally {
+          ctx.connection.subscribers.splice(ctx.connection.subscribers.indexOf(subscriber), 1);
+        }
+
+        try {
+          const memberships = await OrganMembership.find({ where: { organId: organ.id } });
+          expect(memberships.map((m) => m.userId)).to.deep.equal([staying.id]);
+        } finally {
+          await OrganMembership.delete({ organId: organ.id });
+        }
+      });
+    });
+
     it('should assign indices to new organ members', async () => {
       await inUserContext(await (await UserFactory()).clone(4), async (...users: User[]) => {
         const organ = users[0];

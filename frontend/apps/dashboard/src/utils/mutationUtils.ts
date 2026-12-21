@@ -72,7 +72,7 @@ export function parseTransfer(transfer: TransferResponse): FinancialMutation {
   }
 
   return {
-    amount: transfer.amount,
+    amount: transfer.amountInclVat,
     to: transfer.to,
     from: transfer.from,
     type: type,

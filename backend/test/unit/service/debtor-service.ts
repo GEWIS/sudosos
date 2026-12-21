@@ -354,6 +354,9 @@ describe('DebtorService', (): void => {
       expect(dbBalance.fine).to.not.be.undefined;
       expect(dbBalance.fineSince).to.not.be.undefined;
 
+      // Warm the balance cache, as the nightly cron does, so deleting the fine must clear it.
+      await new BalanceService().updateBalances({ ids: [userFineGroup.userId] });
+
       await deleteFine(fine.id);
 
       const dbFine = await Fine.findOne({ where: { id: fine.id } });
@@ -907,39 +910,43 @@ describe('DebtorService', (): void => {
       // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent.id);
     });
-    it('should not set User.currentFines attribute when user gets 0.00 fine', async () => {
+    it('should not fine, notify or set User.currentFines when user would get a 0.00 fine', async () => {
       const user = ctx.users.find((u) => calculateBalance(u, ctx.transactions, ctx.subTransactions, ctx.transfersInclFines).amount.getAmount() > 0);
       let dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
       } });
       expect(dbUser.currentFines).to.be.null;
+      const transferCount = await Transfer.count();
 
       const fineHandoutEvent = await new DebtorService().handOutFines({ userIds: [user.id], referenceDate: new Date() }, ctx.actor);
-      expect(fineHandoutEvent.fines.length).to.equal(1);
-      const fine = fineHandoutEvent.fines[0];
-      expect(fine.userFineGroup.userId).to.equal(user.id);
-      expect(fine.amount.getAmount()).to.equal(0);
+      expect(fineHandoutEvent.fines.length).to.equal(0);
+      expect(await Fine.count()).to.equal(0);
+      expect(await Transfer.count()).to.equal(transferCount);
+      expect(await UserFineGroup.count({ where: { userId: user.id } })).to.equal(0);
+      expect(sendNotifyFake).to.not.be.called;
 
       dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
       } });
-      expect(calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfersInclFines).amount.getAmount())
-        .to.be.greaterThanOrEqual(0);
       expect(dbUser.currentFines).to.be.null;
 
       // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent.id);
     });
     it('should correctly send email', async () => {
-      const user = ctx.users[0];
+      const referenceDate = new Date();
+      const debtorService = new DebtorService();
+      const usersToFine = await debtorService.calculateFinesOnDate({
+        referenceDates: [referenceDate],
+      });
+      const user = usersToFine[0];
       expect(user).to.not.be.undefined;
 
-      const referenceDate = new Date();
       const balance = await new BalanceService().getBalance(user.id, referenceDate);
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: { fines: true } } });
       const previousFines = dbUser.currentFines?.fines.reduce((sum, f) => sum + f.amount.getAmount(), 0) ?? 0;
 
-      const fineHandoutEvent = await new DebtorService().handOutFines({
+      const fineHandoutEvent = await debtorService.handOutFines({
         userIds: [user.id],
         referenceDate,
       }, ctx.actor);

@@ -130,12 +130,20 @@ Authorisation checks are expressed as permission strings of the form:
 
 Relation is computed per request (for example: “is this payout request requested by the current user?”). These checks live in controller policies.
 
+Two resources look alike but guard different things:
+- **`Role`** is the role definition itself: creating, renaming and deleting roles under `/rbac/roles` (`RbacController`). Its only relation is `all`.
+- **`Roles`** is the roles assigned to a user: `GET`/`POST /users/{id}/roles` and `DELETE /users/{id}/roles/{roleId}` (`UserController`). The relation is about that user, so `own` lets a user see their own roles.
+
+Editing the permissions of a role is guarded by the separate `Permission` resource.
+
 Role writes are guarded on the server (`RBACService` in `src/service/rbac-service.ts`):
 - Role names are trimmed, unique without regard to case, at most 255 characters, and may not use the name of a system default role.
 - A permission is identified by its entity, action and relation. Adding one that the role already has is refused; it is never merged or overwritten.
 - `POST /users/{id}/roles` and `POST /rbac/roles/{id}/permissions` only grant roles or permissions the requester already has (`ROLE_ESCALATION` otherwise).
 - A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to an active user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`).
 - Every role, permission and assignment write is recorded in the audit log with entity type `Role`.
+
+Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middleware replaces the role names with the current names of those ids on every request, so a deleted role stops counting at once and a new role never inherits a token through a reused name.
 
 ## Deletion and audit trail
 

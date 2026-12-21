@@ -52,10 +52,6 @@
         "inactive_administrative_cost": {
           "create": "Inactive administrative cost created",
           "delete": "Inactive administrative cost deleted"
-        },
-        "voucher_group": {
-          "create": "Voucher group created",
-          "update": "Voucher group changed"
         }
       },
       "entities": {
@@ -70,8 +66,7 @@
         "FineHandoutEvent": "Fine handout",
         "UserFineGroup": "Fines of a user",
         "PaymentRequest": "Payment request",
-        "InactiveAdministrativeCost": "Inactive administrative cost",
-        "VoucherGroup": "Voucher group"
+        "InactiveAdministrativeCost": "Inactive administrative cost"
       },
       "fields": {
         "state": "State",

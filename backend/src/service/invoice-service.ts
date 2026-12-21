@@ -24,6 +24,8 @@
  * @module invoicing
  */
 
+import Config from '../config';
+import { lockRows } from '../helpers/lock-users';
 import {
   FindManyOptions,
   FindOptionsRelations,
@@ -65,6 +67,7 @@ import WithManager from '../database/with-manager';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
 import InvoicePdf from '../entity/file/invoice-pdf';
+import { ConflictError, InvalidInputError, InvalidStateTransitionError, InvariantViolationError, NotFoundError } from '../errors';
 
 export interface InvoiceFilterParameters {
   /**
@@ -103,7 +106,7 @@ export function parseInvoiceFilterParameters(req: RequestWithToken): InvoiceFilt
     toId: asNumber(req.query.toId),
     invoiceId: asNumber(req.query.invoiceId),
     latestState: asInvoiceState(req.query.currentState),
-    returnInvoiceEntries: asBoolean(req.query.returnInvoiceEntries),
+    returnInvoiceEntries: asBoolean(req.query.returnEntries),
     fromDate: asDate(req.query.fromDate),
     tillDate: asDate(req.query.tillDate),
     description: typeof req.query.description === 'string' ? req.query.description : undefined,
@@ -218,7 +221,7 @@ export default class InvoiceService extends WithManager {
     const [baseTransactions] = await new TransactionService(this.manager).getTransactions({ transactionId });
 
     baseTransactions.forEach((t) => {
-      if (t.from.id !== forId) throw new Error(`Transaction from ${t.from.id} not from user ${forId}`);
+      if (t.from.id !== forId) throw new InvalidInputError(`Transaction from ${t.from.id} not from user ${forId}`);
     });
 
     const transferRequest: TransferRequest = {
@@ -242,12 +245,18 @@ export default class InvoiceService extends WithManager {
    */
   public async deleteInvoice(invoiceId: number, byId: number)
     : Promise<Invoice | undefined> {
+    // Two deletions of one invoice would each post a credit transfer: run them one after another.
+    await lockRows(this.manager, Invoice, [invoiceId]);
+    if (await this.isDeletedByCommittedStatus(invoiceId)) {
+      throw new Error(`Invoice ${invoiceId} is already deleted`);
+    }
+
     // Find base invoice.
     const invoice = await this.manager.findOne(Invoice, { ...InvoiceService.getOptions({ invoiceId, returnInvoiceEntries: true }) });
     if (!invoice) return undefined;
 
     if (InvoiceService.isState(invoice, InvoiceState.DELETED)) {
-      throw new Error(`Invoice ${invoiceId} is already deleted`);
+      throw new InvalidStateTransitionError(`Invoice ${invoiceId} is already deleted`);
     }
 
     // Extract amount from transfer
@@ -263,7 +272,7 @@ export default class InvoiceService extends WithManager {
 
     await new TransferService(this.manager).postTransfer(undoTransfer).then(async (response) => {
       const transfer = await this.manager.findOne(Transfer, { where: { id: response.id } });
-      if (!transfer) throw new Error('Transfer not found during deletion of invoice, aborting');
+      if (!transfer) throw new InvariantViolationError('Transfer not found during deletion of invoice, aborting');
       invoice.creditTransfer = transfer;
     });
 
@@ -287,6 +296,19 @@ export default class InvoiceService extends WithManager {
 
     const options = InvoiceService.getOptions({ invoiceId: invoice.id, returnInvoiceEntries: true });
     return this.manager.findOne(Invoice, options);
+  }
+
+  /**
+   * Whether the invoice has a DELETED status, including one committed after this
+   * transaction's MariaDB snapshot was taken: the read is a locking one, which
+   * always sees the latest committed rows.
+   */
+  private async isDeletedByCommittedStatus(invoiceId: number): Promise<boolean> {
+    const query = this.manager.createQueryBuilder(InvoiceStatus, 'status')
+      .where('status.invoiceId = :invoiceId', { invoiceId })
+      .andWhere('status.state = :state', { state: InvoiceState.DELETED });
+    if (!Config.get().database.isSqlite) query.setLock('pessimistic_read');
+    return (await query.getOne()) != null;
   }
 
   /**
@@ -321,10 +343,13 @@ export default class InvoiceService extends WithManager {
       await this.manager.save(InvoiceStatus, invoiceStatus);
     }
 
-    if (amount) await this.manager.update(Transfer, { id: base.transfer.id }, { amountInclVat: DineroTransformer.Instance.from(amount.amount) });
+    if (amount) {
+      await this.manager.update(Transfer, { id: base.transfer.id }, { amountInclVat: DineroTransformer.Instance.from(amount.amount) });
+      await TransferService.invalidateBalanceCaches(base.transfer, this.manager);
+    }
     await this.manager.update(Invoice, { id: base.id }, { ...props, date: props.date ? new Date(props.date) : undefined });
-    // The stored PDF is frozen and every prop is printed on it, so mark it stale to re-render it on the next request.
-    if (base.pdf && Object.keys(props).length > 0) await this.manager.update(InvoicePdf, { id: base.pdf.id }, { hash: '' });
+    // The stored PDF is frozen and the amount and every prop are printed on it, so mark it stale to re-render it on the next request.
+    if (base.pdf && (amount || Object.keys(props).length > 0)) await this.manager.update(InvoicePdf, { id: base.pdf.id }, { hash: '' });
     // Return the newly updated Invoice.
 
     const options = InvoiceService.getOptions({ invoiceId: base.id, returnInvoiceEntries: true });
@@ -338,13 +363,13 @@ export default class InvoiceService extends WithManager {
   async removeSubTransactionInvoice(invoice: Invoice) {
     invoice.subTransactionRows = [];
     const subTransactionRows = await this.manager.find(SubTransactionRow, { where: { invoice: { id: invoice.id } } });
-    const promises: Promise<any>[] = [this.manager.save(Invoice, invoice)];
-    subTransactionRows.forEach((tSubRow) => {
-      const row = tSubRow;
+    // Sequential: one manager, possibly a transaction's, runs one query at a time.
+    await this.manager.save(Invoice, invoice);
+    for (const row of subTransactionRows) {
       row.invoice = null;
-      promises.push(this.manager.save(SubTransactionRow, row));
-    });
-    return Promise.all(promises);
+      // eslint-disable-next-line no-await-in-loop
+      await this.manager.save(SubTransactionRow, row);
+    }
   }
 
   /**
@@ -354,17 +379,12 @@ export default class InvoiceService extends WithManager {
    */
   async setSubTransactionInvoice(invoice: Invoice,
     subTransactions: SubTransaction[]) {
-    const promises: Promise<any>[] = [];
-
-    subTransactions.forEach((tSub) => {
-      tSub.subTransactionRows.forEach((tSubRow) => {
-        const row = tSubRow;
-        row.invoice = invoice;
-        promises.push(this.manager.save(SubTransactionRow, row));
-      });
-    });
-
-    await Promise.all(promises);
+    // Sequential: one manager, possibly a transaction's, runs one query at a time.
+    for (const row of subTransactions.flatMap((tSub) => tSub.subTransactionRows)) {
+      row.invoice = invoice;
+      // eslint-disable-next-line no-await-in-loop
+      await this.manager.save(SubTransactionRow, row);
+    }
   }
 
   /**
@@ -402,7 +422,7 @@ export default class InvoiceService extends WithManager {
     transactions.forEach((t) => {
       t.subTransactions.forEach((tSub) => {
         tSub.subTransactionRows.forEach((tSubRow) => {
-          if (tSubRow.invoice) throw new Error('Transaction already invoiced');
+          if (tSubRow.invoice) throw new ConflictError('Transaction already invoiced');
         });
       });
     });
@@ -447,11 +467,13 @@ export default class InvoiceService extends WithManager {
     : Promise<Invoice> {
     const { forId, byId, transactionIDs } = invoiceRequest;
 
+    // Lock the transactions first, so two invoices cannot both pass the already-invoiced check below.
+    await lockRows(this.manager, Transaction, transactionIDs);
     const transactions = await this.manager.find(Transaction, {
       where: { id: In(transactionIDs) },
       relations: TransactionService.getRelations({ includeInvoice: true }),
     });
-    if (transactions.length !== transactionIDs.length) throw new Error('Transaction not found');
+    if (transactions.length !== transactionIDs.length) throw new NotFoundError('Transaction not found');
 
     await this.checkIfInvoiced(transactions);
 
@@ -547,7 +569,7 @@ export default class InvoiceService extends WithManager {
       stateFilter.invoiceStatus = {
         // Get the latest status
         id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
-        state: Raw((raw) => `${raw} = '${params.latestState}'`),
+        state: params.latestState,
       };
     }
 

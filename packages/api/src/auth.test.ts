@@ -90,7 +90,6 @@ function authResponse(overrides: Partial<AuthenticationResponse> = {}): Authenti
       ofAge: true,
       canGoIntoDebt: false,
     } as AuthenticationResponse['user'],
-    roles: [],
     organs: [],
     organBranding: [],
     acceptedToS: 'ACCEPTED',

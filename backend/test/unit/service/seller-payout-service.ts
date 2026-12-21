@@ -31,6 +31,7 @@ import SellerPayoutService, { CreateSellerPayoutParams } from '../../../src/serv
 import { calculateBalance } from '../../helpers/balance';
 import { DineroObjectRequest } from '../../../src/controller/request/dinero-request';
 import dinero from 'dinero.js';
+import BalanceService from '../../../src/service/balance-service';
 import { SellerPayoutSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
 import SellerPayoutPdf from '../../../src/entity/file/seller-payout-pdf';
 
@@ -370,6 +371,19 @@ describe('SellerPayoutService', () => {
       // Cleanup
       await SellerPayout.save(oldSellerPayout);
     });
+    it("should keep the seller's cached balance in step with the new amount", async () => {
+      const payout = ctx.sellerPayouts[1];
+      const sellerId = payout.requestedBy.id;
+      await new BalanceService().updateBalances({ ids: [sellerId] });
+      const before = (await new BalanceService().getBalance(sellerId)).amount.amount;
+
+      await new SellerPayoutService().updateSellerPayout(payout.id, {
+        amount: payout.amount.add(dinero({ amount: 100 })).toObject(),
+      });
+
+      expect((await new BalanceService().getBalance(sellerId)).amount.amount).to.equal(before - 100);
+      await new SellerPayoutService().updateSellerPayout(payout.id, { amount: payout.amount.toObject() });
+    });
     it('should mark the stored PDF stale', async () => {
       const oldSellerPayout = ctx.sellerPayouts[0];
       const pdf = await SellerPayoutPdf.save(Object.assign(new SellerPayoutPdf(), {
@@ -397,9 +411,15 @@ describe('SellerPayoutService', () => {
   describe('#deleteSellerPayout', () => {
     it('should delete a seller payout with its transfer', async () => {
       const payout = ctx.sellerPayouts[0];
+      const sellerId = payout.requestedBy.id;
+      await new BalanceService().updateBalances({ ids: [sellerId] });
+      const balanceBefore = (await new BalanceService().getBalance(sellerId)).amount.amount;
+      const { amountInclVat } = await Transfer.findOne({ where: { id: payout.transfer.id } });
 
       const service = new SellerPayoutService();
       await service.deleteSellerPayout(payout.id);
+      expect((await new BalanceService().getBalance(sellerId)).amount.amount)
+        .to.equal(balanceBefore + amountInclVat.getAmount());
 
       const dbPayout = await SellerPayout.findOne({ where: { id: payout.id } });
       const dbTransfer = await Transfer.findOne({ where: { id: payout.transfer.id } });

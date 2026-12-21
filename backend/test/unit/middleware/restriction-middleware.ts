@@ -192,6 +192,19 @@ describe('RestrictionMiddleware', (): void => {
       // Cleanup
       stub.restore();
     });
+    it('should not query the database if endpoint is available during maintenance', async () => {
+      ctx.availableDuringMaintenance = true;
+      const stub = sinon.stub(ServerSettingsStore, 'getSettingFromDatabase')
+        .throws(new Error('Mock database error.'));
+
+      const token = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [] }, '39');
+      const res = await request(ctx.app)
+        .get('/')
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(200);
+      expect(stub).to.not.be.called;
+      stub.restore();
+    });
   });
 
   describe('Non-lesser endpoints', async () => {

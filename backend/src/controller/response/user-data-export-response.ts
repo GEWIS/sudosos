@@ -48,8 +48,8 @@ import { NotificationChannels } from '../../entity/notifications/user-notificati
  * Omits `changes` and `actor` to avoid exposing other people's data.
  *
  * @typedef {object} ExportedAuditLogEntryResponse
- * @property {string} action.required - enum:invoice.create,invoice.update,invoice.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,container.create,container.update,container.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,voucher_group.create,voucher_group.update,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign - The recorded mutation
- * @property {string} entityType.required - enum:Invoice,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,Container,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,VoucherGroup,Role - The kind of object that was mutated
+ * @property {string} action.required - enum:invoice.create,invoice.update,invoice.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,container.create,container.update,container.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign - The recorded mutation
+ * @property {string} entityType.required - enum:Invoice,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,Container,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,Role - The kind of object that was mutated
  * @property {string} entityId - The id of the object that was mutated
  * @property {string} createdAt.required - When the mutation was recorded (ISO 8601)
  */
@@ -69,7 +69,7 @@ export interface ExportedAuditLogEntryResponse {
  * @property {string} createdAt.required - When the payment request was created (ISO 8601)
  * @property {DineroObjectResponse} amount.required - Fixed amount of the request
  * @property {string} status.required - enum:PENDING,PAID,EXPIRED,CANCELLED - Derived lifecycle status
- * @property {string} description - Description entered by the creator (may mention the recipient)
+ * @property {string} description - Description entered by the creator (may mention the recipient) - json:{"nullable":true}
  * @property {BaseUserResponse} for.required - Account credited on payment (redacted if a natural person)
  */
 export interface ExportedPaymentRequestResponse {

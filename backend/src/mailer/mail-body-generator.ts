@@ -24,11 +24,13 @@
  * @module internal/mailer
  */
 
+import { escapeHtml } from '../html/escape';
 import { Language, MailLanguageMap } from './mail-message';
 import User from '../entity/user/user';
 import fs from 'fs';
 import path from 'path';
 import Config from '../config';
+import { InvalidInputError } from '../errors';
 
 interface TemplateFields {
   subject: string;
@@ -78,7 +80,7 @@ export default class MailBodyGenerator<T> {
       case Language.ENGLISH:
         return `Dear ${to.firstName}`;
       default:
-        throw new Error(`Unknown language: "${this.language}"`);
+        throw new InvalidInputError(`Unknown language: "${this.language}"`);
     }
   }
 
@@ -91,7 +93,7 @@ SudoSOS`;
         return `Kind regards,
 SudoSOS`;
       default:
-        throw new Error(`Unknown language: "${this.language}"`);
+        throw new InvalidInputError(`Unknown language: "${this.language}"`);
     }
   }
 
@@ -102,7 +104,7 @@ SudoSOS`;
    * @private
    */
   public getHtmlWithSalutation(html: string, to: User) {
-    return `<p>${this.getLocalizedSalutation(to)},</p>
+    return `<p>${escapeHtml(this.getLocalizedSalutation(to))},</p>
 ${html}`;
   }
 
@@ -134,7 +136,7 @@ ${this.getLocalizedClosing()}`;
       reasonForEmail: reason ?? templateFieldDefault.reasonForEmail[this.language],
     };
     Object.entries(styledHtmlTemplateFields).forEach(([key, value]) => {
-      styledHtml = styledHtml.replaceAll(`{{ ${key} }}`, value);
+      styledHtml = styledHtml.replaceAll(`{{ ${key} }}`, () => value);
     });
 
     const styledText = this.getTextWithSalutation(text, to);

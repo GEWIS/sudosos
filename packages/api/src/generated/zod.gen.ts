@@ -515,7 +515,7 @@ export const zBaseResponse = z.object({
  */
 export const zBannerResponse = zBaseResponse.and(z.object({
     name: z.string(),
-    image: z.string().optional(),
+    image: z.string().nullish(),
     duration: z.number(),
     active: z.boolean(),
     startDate: z.string(),
@@ -754,6 +754,7 @@ export const zPaymentRequestErrorResponse = z.object({
 export const zPayoutRequestErrorResponse = z.object({
     code: z.enum([
         'INVALID_FILTER',
+        'INVALID_AMOUNT',
         'PAYOUT_REQUEST_NOT_FOUND',
         'USER_NOT_FOUND',
         'INSUFFICIENT_BALANCE',
@@ -839,7 +840,9 @@ export const zProductCategoryErrorResponse = z.object({
     code: z.enum([
         'INVALID_FILTER',
         'INVALID_PRODUCT_CATEGORY',
-        'PRODUCT_CATEGORY_NOT_FOUND'
+        'PRODUCT_CATEGORY_NOT_FOUND',
+        'PRODUCT_CATEGORY_HAS_CHILDREN',
+        'PRODUCT_CATEGORY_IN_USE'
     ]),
     message: z.string()
 });
@@ -854,8 +857,13 @@ export const zProductErrorResponse = z.object({
     message: z.string()
 });
 
+/**
+ * `VALIDATION_ERROR` comes from the request body validation and is a
+ * `ValidationResponse`, which also carries `valid` and `errors`.
+ */
 export const zRbacErrorResponse = z.object({
     code: z.enum([
+        'VALIDATION_ERROR',
         'ROLE_NOT_FOUND',
         'PERMISSION_NOT_FOUND',
         'SYSTEM_DEFAULT_ROLE',
@@ -864,6 +872,7 @@ export const zRbacErrorResponse = z.object({
         'DUPLICATE_ROLE_NAME',
         'RESERVED_ROLE_NAME',
         'INVALID_PERMISSION',
+        'UNKNOWN_PERMISSION',
         'ROLE_ESCALATION',
         'ROLE_MANAGEMENT_LOCKOUT'
     ]),
@@ -880,8 +889,13 @@ export const zUserNotificationPreferenceErrorResponse = z.object({
     message: z.string()
 });
 
+/**
+ * `VALIDATION_ERROR` comes from request body validation and is a
+ * `ValidationResponse`, which also carries `valid` and `errors`.
+ */
 export const zUserErrorResponse = z.object({
     code: z.enum([
+        'VALIDATION_ERROR',
         'INVALID_FILTER',
         'UNKNOWN_USER_TYPE',
         'USER_NOT_FOUND',
@@ -937,6 +951,11 @@ export const zAuditErrorResponse = z.object({
     message: z.string()
 });
 
+export const zStripeDepositLimitResponse = z.object({
+    code: z.enum(['AMOUNT_TOO_LOW', 'AMOUNT_TOO_HIGH']),
+    message: z.string()
+});
+
 export const zFinancialMutationPaginationResult = z.object({
     take: z.int(),
     skip: z.int(),
@@ -988,7 +1007,7 @@ export const zPublicPaymentRequestResponse = z.object({
     forDisplayName: z.string(),
     amount: zDineroObjectResponse,
     expiresAt: z.string(),
-    description: z.string().optional(),
+    description: z.string().nullish(),
     status: z.enum([
         'PENDING',
         'PAID',
@@ -1041,7 +1060,8 @@ export const zUserWithIndex = z.object({
  */
 export const zProductCategoryResponse = zBaseResponse.and(z.lazy(() => z.object({
     name: z.string(),
-    parent: z.lazy((): any => zProductCategoryResponse).optional()
+    parent: z.lazy((): any => zProductCategoryResponse).optional(),
+    deletedAt: z.string().optional()
 })));
 
 /**
@@ -1073,6 +1093,16 @@ export const zServerStatusResponse = z.object({
     maintenanceMode: z.boolean()
 });
 
+export const zReadinessResponse = z.object({
+    ready: z.boolean(),
+    database: z.enum(['up', 'down']),
+    redis: z.enum([
+        'up',
+        'down',
+        'disabled'
+    ])
+});
+
 export const zPdfUrlResponse = z.object({
     pdf: z.string().optional()
 });
@@ -1088,11 +1118,6 @@ export const zStripePaymentIntentResponse = zBaseResponse.and(z.object({
     stripeId: z.string(),
     clientSecret: z.string()
 }));
-
-export const zStripeDepositLimitResponse = z.object({
-    code: z.enum(['AMOUNT_TOO_LOW', 'AMOUNT_TOO_HIGH']),
-    message: z.string()
-});
 
 export const zStripeDepositReceiptResponse = z.object({
     id: z.int(),
@@ -1148,11 +1173,6 @@ export const zUserTosResponse = z.object({
     status: zTermsOfServiceStatus,
     currentVersion: z.string(),
     acceptances: z.array(zUserTosAcceptanceResponse)
-});
-
-export const zBaseContainerSummaryResponse = z.object({
-    totalInclVat: zDineroObjectResponse,
-    amountOfProducts: z.int()
 });
 
 export const zTransferTerminalPaymentResponse = z.object({
@@ -1220,8 +1240,6 @@ export const zExportedAuditLogEntryResponse = z.object({
         'payment_request.mark_fulfilled',
         'inactive_administrative_cost.create',
         'inactive_administrative_cost.delete',
-        'voucher_group.create',
-        'voucher_group.update',
         'role.create',
         'role.update',
         'role.delete',
@@ -1244,7 +1262,6 @@ export const zExportedAuditLogEntryResponse = z.object({
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
-        'VoucherGroup',
         'Role'
     ]),
     entityId: z.string().optional(),
@@ -1323,8 +1340,6 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'payment_request.mark_fulfilled',
         'inactive_administrative_cost.create',
         'inactive_administrative_cost.delete',
-        'voucher_group.create',
-        'voucher_group.update',
         'role.create',
         'role.update',
         'role.delete',
@@ -1347,7 +1362,6 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
-        'VoucherGroup',
         'Role'
     ]),
     entityId: z.string().optional(),
@@ -1459,11 +1473,11 @@ export const zBasePaymentRequestResponse = z.object({
     createdBy: zBaseUserResponse,
     amount: zDineroObjectResponse,
     expiresAt: z.string(),
-    paidAt: z.string().optional(),
-    cancelledAt: z.string().optional(),
+    paidAt: z.string().nullish(),
+    cancelledAt: z.string().nullish(),
     cancelledBy: zBaseUserResponse.optional(),
     fulfilledBy: zBaseUserResponse.optional(),
-    description: z.string().optional(),
+    description: z.string().nullish(),
     status: z.enum([
         'PENDING',
         'PAID',
@@ -1544,15 +1558,6 @@ export const zPaginatedBaseTransactionResponse = z.object({
     records: z.array(zBaseTransactionResponse)
 });
 
-export const zContainerSummaryRecord = zBaseContainerSummaryResponse.and(z.object({
-    user: zBaseUserResponse,
-    containerId: z.int()
-}));
-
-export const zContainerSummaryResponse = zBaseContainerSummaryResponse.and(z.object({
-    summaries: z.array(zContainerSummaryRecord)
-}));
-
 /**
  * Payment request issued by the exported user for another account.
  * The `for` reference is redacted when it is a natural person.
@@ -1567,7 +1572,7 @@ export const zExportedPaymentRequestResponse = z.object({
         'EXPIRED',
         'CANCELLED'
     ]),
-    description: z.string().optional(),
+    description: z.string().nullish(),
     for: zBaseUserResponse
 });
 
@@ -1595,7 +1600,6 @@ export const zUserResponse = zBaseUserResponse.and(z.object({
     ofAge: z.boolean().optional(),
     canGoIntoDebt: z.boolean(),
     memberId: z.int().optional(),
-    gewisId: z.int().optional(),
     pos: zBasePointOfSaleInfoResponse.optional(),
     expiryDate: z.string().nullish(),
     productSelfService: z.boolean().optional()
@@ -1632,14 +1636,14 @@ export const zThemeChoice = z.object({
 
 export const zPatchUserSettingsRequest = z.object({
     betaEnabled: z.boolean().optional(),
-    dashboardTheme: z.record(z.string(), z.unknown()).optional(),
+    dashboardTheme: z.record(z.string(), z.unknown()).nullish(),
     language: z.enum(['nl-NL', 'en-US']).optional(),
     themeChoice: zThemeChoice.optional()
 });
 
 export const zUserSettingsResponse = z.object({
     betaEnabled: z.boolean(),
-    dashboardTheme: z.record(z.string(), z.unknown()),
+    dashboardTheme: z.record(z.string(), z.unknown()).nullable(),
     language: z.enum(['nl-NL', 'en-US']).optional(),
     themeChoice: zThemeChoice
 });
@@ -1652,7 +1656,13 @@ export const zAuthenticatorStatusResponse = z.object({
     ldap: z.boolean()
 });
 
+/**
+ * A request body that failed validation. Carries the same `code` and `message`
+ * as an `ErrorResponse`, so clients can match every 400 on `code`.
+ */
 export const zValidationResponse = z.object({
+    code: z.enum(['VALIDATION_ERROR']),
+    message: z.string(),
     valid: z.boolean(),
     errors: z.array(z.string())
 });
@@ -1682,7 +1692,7 @@ export const zProductResponse = zBaseProductResponse.and(z.object({
     owner: zBaseUserResponse,
     category: zProductCategoryResponse,
     priceExclVat: zDineroObjectResponse,
-    image: z.string().nullish(),
+    image: z.string().nullable(),
     alcoholPercentage: z.number(),
     featured: z.boolean(),
     preferred: z.boolean(),
@@ -1715,7 +1725,7 @@ export const zPaginatedProductResponse = z.object({
 export const zReportProductEntryResponse = zReportEntryResponse.and(z.object({
     count: z.int(),
     product: zBaseProductResponse,
-    image: z.string().optional()
+    image: z.string().nullish()
 }));
 
 export const zSubTransactionRowResponse = zBaseResponse.and(z.object({
@@ -1872,6 +1882,13 @@ export const zBaseWriteOffResponse = zBaseResponse.and(z.object({
     amount: zDineroObjectResponse
 }));
 
+export const zPermissionVocabularyResponse = z.object({
+    entity: z.string(),
+    action: z.string(),
+    relations: z.array(z.string()),
+    attributes: z.array(z.string())
+});
+
 export const zRelationResponse = z.object({
     relation: z.string(),
     attributes: z.array(z.string())
@@ -1891,7 +1908,8 @@ export const zRoleResponse = z.object({
     id: z.int(),
     name: z.string(),
     systemDefault: z.boolean(),
-    userTypes: z.array(z.string()).optional()
+    userTypes: z.array(z.string()).optional(),
+    ldapGroup: z.string().nullish()
 });
 
 /**
@@ -1926,7 +1944,6 @@ export const zRoleWithPermissionsResponse = zRoleResponse.and(z.object({
 
 export const zAuthenticationResponse = z.object({
     user: zUserResponse,
-    roles: z.array(z.string()),
     organs: z.array(zUserResponse),
     organBranding: z.array(zOrganBrandingResponse),
     token: z.string(),
@@ -2009,8 +2026,7 @@ export const zTerminalPaymentResponse = zBaseResponse.and(z.lazy(() => z.object(
 
 export const zTransferResponse = zBaseResponse.and(z.object({
     description: z.string(),
-    amountInclVat: zDinero,
-    amount: zDinero,
+    amountInclVat: zDineroObjectResponse,
     from: zBaseUserResponse.optional(),
     to: zBaseUserResponse.optional(),
     invoice: zBaseInvoiceResponse.optional(),
@@ -2100,8 +2116,6 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'payment_request.mark_fulfilled',
         'inactive_administrative_cost.create',
         'inactive_administrative_cost.delete',
-        'voucher_group.create',
-        'voucher_group.update',
         'role.create',
         'role.update',
         'role.delete',
@@ -2124,7 +2138,6 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
-        'VoucherGroup',
         'Role'
     ]).optional(),
     entityId: z.string().optional(),
@@ -2875,7 +2888,7 @@ export const zDeletePointOfSalePath = z.object({
 /**
  * Success
  */
-export const zDeletePointOfSaleResponse = z.string();
+export const zDeletePointOfSaleResponse = z.void();
 
 export const zGetSinglePointOfSalePath = z.object({
     id: z.int()
@@ -2977,6 +2990,15 @@ export const zCreateProductCategoryBody = zProductCategoryRequest;
  * The created productcategory entity
  */
 export const zCreateProductCategoryResponse = zProductCategoryResponse;
+
+export const zDeleteProductCategoryPath = z.object({
+    id: z.int()
+});
+
+/**
+ * Success
+ */
+export const zDeleteProductCategoryResponse = z.void();
 
 export const zGetSingleProductCategoryPath = z.object({
     id: z.int()
@@ -3104,6 +3126,11 @@ export const zCreateRoleBody = zUpdateRoleRequest;
  */
 export const zCreateRoleResponse = zRoleResponse;
 
+/**
+ * The permission vocabulary, sorted by entity and action
+ */
+export const zGetPermissionVocabularyResponse = z.array(zPermissionVocabularyResponse);
+
 export const zDeleteRolePath = z.object({
     id: z.int()
 });
@@ -3138,6 +3165,11 @@ export const zUpdateRoleResponse = zRoleResponse;
 
 export const zGetRoleUsersPath = z.object({
     id: z.int()
+});
+
+export const zGetRoleUsersQuery = z.object({
+    take: z.int().optional(),
+    skip: z.int().optional()
 });
 
 /**
@@ -3187,6 +3219,11 @@ export const zGetAllOpenBannersResponse = zPaginatedBannerResponse;
 export const zPingResponse = zServerStatusResponse;
 
 /**
+ * The database and Redis are reachable
+ */
+export const zReadyResponse = zReadinessResponse;
+
+/**
  * The requested terms of service version
  */
 export const zGetLatestTermsOfServiceResponse = zTermsOfServiceResponse;
@@ -3221,7 +3258,7 @@ export const zDeleteSellerPayoutPath = z.object({
 /**
  * Success
  */
-export const zDeleteSellerPayoutResponse = z.string();
+export const zDeleteSellerPayoutResponse = z.void();
 
 export const zGetSingleSellerPayoutPath = z.object({
     id: z.int()
@@ -3273,7 +3310,7 @@ export const zSetMaintenanceModeBody = zUpdateMaintenanceModeRequest;
 /**
  * Success.
  */
-export const zSetMaintenanceModeResponse = z.string();
+export const zSetMaintenanceModeResponse = z.void();
 
 /**
  * Success.
@@ -3285,7 +3322,7 @@ export const zSetWrappedEnabledBody = zUpdateWrappedEnabledRequest;
 /**
  * Success.
  */
-export const zSetWrappedEnabledResponse = z.string();
+export const zSetWrappedEnabledResponse = z.void();
 
 /**
  * simple file
@@ -3474,15 +3511,6 @@ export const zGetTransactionPdfPath = z.object({
  * The requested pdf of the transaction
  */
 export const zGetTransactionPdfResponse = z.string();
-
-export const zGetSingleContainerSummaryPath = z.object({
-    id: z.int()
-});
-
-/**
- * The requested summary
- */
-export const zGetSingleContainerSummaryResponse = z.array(zContainerSummaryResponse);
 
 export const zGetTransferAggregateQuery = z.object({
     fromDate: z.string().optional(),
@@ -4129,9 +4157,9 @@ export const zGetVatDeclarationAmountsQuery = z.object({
 });
 
 /**
- * A list of all VAT groups with declarations
+ * The VAT collected per VAT group in each period
  */
-export const zGetVatDeclarationAmountsResponse = zPaginatedVatGroupResponse;
+export const zGetVatDeclarationAmountsResponse = zVatDeclarationResponse;
 
 export const zGetWriteOffPdfPath = z.object({
     id: z.int()
@@ -4173,7 +4201,9 @@ export const zGewisLdapAuthenticationResponse = zAuthenticationResponse;
 
 export const zGetAllInactiveAdministrativeCostsQuery = z.object({
     fromId: z.int().optional(),
-    inactiveAdministrativeCostId: z.int().optional()
+    inactiveAdministrativeCostId: z.int().optional(),
+    take: z.int().optional(),
+    skip: z.int().optional()
 });
 
 /**

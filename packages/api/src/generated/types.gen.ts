@@ -904,7 +904,7 @@ export type PatchUserSettingsRequest = {
      */
     dashboardTheme?: {
         [key: string]: unknown;
-    };
+    } | null;
     /**
      * ISO language code or undefined
      */
@@ -967,11 +967,11 @@ export type AuditLogEntryResponse = BaseResponse & {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role';
+    entityType: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role';
     /**
      * The id of the object that was mutated
      */
@@ -1042,10 +1042,6 @@ export type AuthProvidersResponse = {
 
 export type AuthenticationResponse = {
     user: UserResponse;
-    /**
-     * The RBAC roles that the user has. (DEPRECATED)
-     */
-    roles: Array<string>;
     /**
      * The organs that the user is a member of.
      */
@@ -1152,7 +1148,7 @@ export type BannerResponse = BaseResponse & {
     /**
      * Location of the image
      */
-    image?: string;
+    image?: string | null;
     /**
      * How long the banner should be shown (in seconds)
      */
@@ -1627,7 +1623,7 @@ export type PayoutRequestErrorResponse = {
     /**
      * Reason the payout request operation was rejected
      */
-    code: 'INVALID_FILTER' | 'PAYOUT_REQUEST_NOT_FOUND' | 'USER_NOT_FOUND' | 'INSUFFICIENT_BALANCE' | 'FORBIDDEN_STATE_CHANGE' | 'INVALID_STATE_TRANSITION' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'INVALID_AMOUNT' | 'PAYOUT_REQUEST_NOT_FOUND' | 'USER_NOT_FOUND' | 'INSUFFICIENT_BALANCE' | 'FORBIDDEN_STATE_CHANGE' | 'INVALID_STATE_TRANSITION' | 'PDF_SERVICE_FAILED';
     /**
      * Human-readable error message
      */
@@ -1715,7 +1711,7 @@ export type ProductCategoryErrorResponse = {
     /**
      * Reason the product category operation was rejected
      */
-    code: 'INVALID_FILTER' | 'INVALID_PRODUCT_CATEGORY' | 'PRODUCT_CATEGORY_NOT_FOUND';
+    code: 'INVALID_FILTER' | 'INVALID_PRODUCT_CATEGORY' | 'PRODUCT_CATEGORY_NOT_FOUND' | 'PRODUCT_CATEGORY_HAS_CHILDREN' | 'PRODUCT_CATEGORY_IN_USE';
     /**
      * Human-readable error message
      */
@@ -1733,11 +1729,15 @@ export type ProductErrorResponse = {
     message: string;
 };
 
+/**
+ * `VALIDATION_ERROR` comes from the request body validation and is a
+ * `ValidationResponse`, which also carries `valid` and `errors`.
+ */
 export type RbacErrorResponse = {
     /**
      * Reason the RBAC operation was rejected
      */
-    code: 'ROLE_NOT_FOUND' | 'PERMISSION_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'DUPLICATE_PERMISSIONS' | 'INVALID_ROLE_NAME' | 'DUPLICATE_ROLE_NAME' | 'RESERVED_ROLE_NAME' | 'INVALID_PERMISSION' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT';
+    code: 'VALIDATION_ERROR' | 'ROLE_NOT_FOUND' | 'PERMISSION_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'DUPLICATE_PERMISSIONS' | 'INVALID_ROLE_NAME' | 'DUPLICATE_ROLE_NAME' | 'RESERVED_ROLE_NAME' | 'INVALID_PERMISSION' | 'UNKNOWN_PERMISSION' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT';
     /**
      * Human-readable error message
      */
@@ -1755,11 +1755,15 @@ export type UserNotificationPreferenceErrorResponse = {
     message: string;
 };
 
+/**
+ * `VALIDATION_ERROR` comes from request body validation and is a
+ * `ValidationResponse`, which also carries `valid` and `errors`.
+ */
 export type UserErrorResponse = {
     /**
      * Reason the user operation was rejected
      */
-    code: 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT';
+    code: 'VALIDATION_ERROR' | 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT';
     /**
      * Human-readable error message
      */
@@ -1817,6 +1821,17 @@ export type AuditErrorResponse = {
     code: 'INVALID_FILTER';
     /**
      * Human-readable error message
+     */
+    message: string;
+};
+
+export type StripeDepositLimitResponse = {
+    /**
+     * Violated top-up limit
+     */
+    code: 'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH';
+    /**
+     * Description of the limit violation
      */
     message: string;
 };
@@ -2072,17 +2087,17 @@ export type BasePaymentRequestResponse = {
     /**
      * ISO-8601 timestamp the request was marked paid (null if not paid).
      */
-    paidAt?: string;
+    paidAt?: string | null;
     /**
      * ISO-8601 timestamp the request was cancelled (null if not cancelled).
      */
-    cancelledAt?: string;
+    cancelledAt?: string | null;
     cancelledBy?: BaseUserResponse;
     fulfilledBy?: BaseUserResponse;
     /**
      * Optional human-readable description.
      */
-    description?: string;
+    description?: string | null;
     /**
      * Derived lifecycle status.
      */
@@ -2112,7 +2127,7 @@ export type PublicPaymentRequestResponse = {
     /**
      * Optional human-readable description.
      */
-    description?: string;
+    description?: string | null;
     /**
      * Derived lifecycle status.
      */
@@ -2306,6 +2321,11 @@ export type ProductCategoryResponse = BaseResponse & {
      */
     name: string;
     parent?: ProductCategoryResponse;
+    /**
+     * When the category was deleted, or omitted if it is not deleted.
+     * Deleted categories still show up through old product revisions and reports.
+     */
+    deletedAt?: string;
 };
 
 /**
@@ -2345,7 +2365,7 @@ export type ProductResponse = BaseProductResponse & {
     /**
      * The file name of the picture representing this product, or null if it has none
      */
-    image?: string | null;
+    image: string | null;
     /**
      * The percentage of alcohol in this product.
      */
@@ -2387,9 +2407,9 @@ export type ReportProductEntryResponse = ReportEntryResponse & {
     count: number;
     product: BaseProductResponse;
     /**
-     * image (nullable)
+     * image
      */
-    image?: string;
+    image?: string | null;
 };
 
 export type ReportVatEntryResponse = ReportEntryResponse & {
@@ -2482,6 +2502,21 @@ export type ServerStatusResponse = {
     maintenanceMode: boolean;
 };
 
+export type ReadinessResponse = {
+    /**
+     * Whether the server can handle requests
+     */
+    ready: boolean;
+    /**
+     * Whether the database answers queries
+     */
+    database: 'up' | 'down';
+    /**
+     * Whether Redis answers commands. `disabled` when the server runs without Redis (outside production).
+     */
+    redis: 'up' | 'down' | 'disabled';
+};
+
 export type SimpleFileResponse = BaseResponse & {
     /**
      * The filename of the file
@@ -2529,17 +2564,6 @@ export type StripePaymentIntentResponse = BaseResponse & {
      * The client secret of the created Payment Intent.
      */
     clientSecret: string;
-};
-
-export type StripeDepositLimitResponse = {
-    /**
-     * Violated top-up limit
-     */
-    code: 'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH';
-    /**
-     * Description of the limit violation
-     */
-    message: string;
 };
 
 export type StripeDepositReceiptResponse = {
@@ -2606,7 +2630,8 @@ export type TerminalPaymentResponse = BaseResponse & {
     createdBy: BaseUserResponse;
     /**
      * The state of the terminal
-     * payment. One of 'created', 'processing', 'paid' or 'cancelled'.
+     * payment. One of 'created', 'processing', 'declined', 'paid' or
+     * 'cancelled'.
      */
     state: string;
     amount: DineroObjectResponse;
@@ -2712,24 +2737,6 @@ export type PaginatedBaseTransactionResponse = {
     records: Array<BaseTransactionResponse>;
 };
 
-export type BaseContainerSummaryResponse = {
-    totalInclVat: DineroObjectResponse;
-    amountOfProducts: number;
-};
-
-export type ContainerSummaryRecord = BaseContainerSummaryResponse & {
-    user: BaseUserResponse;
-    containerId: number;
-};
-
-export type ContainerSummaryResponse = BaseContainerSummaryResponse & {
-    /**
-     * All summaries matching the request, excluding
-     * all people who have extensiveDataProcessing disabled.
-     */
-    summaries: Array<ContainerSummaryRecord>;
-};
-
 export type TransferTerminalPaymentResponse = {
     /**
      * ID of the terminal payment
@@ -2746,8 +2753,7 @@ export type TransferResponse = BaseResponse & {
      * Description of the transfer
      */
     description: string;
-    amountInclVat: Dinero;
-    amount: Dinero;
+    amountInclVat: DineroObjectResponse;
     from?: BaseUserResponse;
     to?: BaseUserResponse;
     invoice?: BaseInvoiceResponse;
@@ -2812,11 +2818,11 @@ export type ExportedAuditLogEntryResponse = {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role';
+    entityType: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role';
     /**
      * The id of the object that was mutated
      */
@@ -2848,7 +2854,7 @@ export type ExportedPaymentRequestResponse = {
     /**
      * Description entered by the creator (may mention the recipient)
      */
-    description?: string;
+    description?: string | null;
     for: BaseUserResponse;
 };
 
@@ -3048,10 +3054,6 @@ export type UserResponse = BaseUserResponse & {
      * The external id of the user (e.g., GEWIS member ID)
      */
     memberId?: number;
-    /**
-     * The m-Number of the user (deprecated, use externalId instead. Will be removed after 01/06/2026)
-     */
-    gewisId?: number;
     pos?: BasePointOfSaleInfoResponse;
     /**
      * ISO date at which the account expires (null for accounts without expiry)
@@ -3105,7 +3107,7 @@ export type UserSettingsResponse = {
      */
     dashboardTheme: {
         [key: string]: unknown;
-    };
+    } | null;
     /**
      * ISO language code (e.g., "nl-NL", "en-US") or undefined
      */
@@ -3148,7 +3150,19 @@ export type AuthenticatorStatusResponse = {
     ldap: boolean;
 };
 
+/**
+ * A request body that failed validation. Carries the same `code` and `message`
+ * as an `ErrorResponse`, so clients can match every 400 on `code`.
+ */
 export type ValidationResponse = {
+    /**
+     * Machine-readable error code
+     */
+    code: 'VALIDATION_ERROR';
+    /**
+     * Human-readable error message
+     */
+    message: string;
     /**
      * Whether the request passed validation.
      */
@@ -3453,6 +3467,27 @@ export type PermissionResponse = {
     actions: Array<ActionResponse>;
 };
 
+export type PermissionVocabularyResponse = {
+    /**
+     * The name of the entity the permission is about.
+     */
+    entity: string;
+    /**
+     * The action on the entity.
+     */
+    action: string;
+    /**
+     * Every relation a check can pass for this pair.
+     * Always contains 'all'.
+     */
+    relations: Array<string>;
+    /**
+     * The named attributes a check asks for, besides '*'.
+     * Empty when every check asks for all attributes, so only '*' grants access.
+     */
+    attributes: Array<string>;
+};
+
 export type RelationResponse = {
     /**
      * The the ownership relation towards the entity.
@@ -3481,6 +3516,10 @@ export type RoleResponse = {
      * The user types this role is default for
      */
     userTypes?: Array<string>;
+    /**
+     * The AD group whose membership the LDAP sync applies to this role, if any
+     */
+    ldapGroup?: string | null;
 };
 
 export type RoleWithPermissionsResponse = RoleResponse & {
@@ -3512,11 +3551,11 @@ export type GetAllAuditLogEntriesData = {
         /**
          * Filter on the recorded mutation
          */
-        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
+        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
         /**
          * Filter on the kind of object that was mutated
          */
-        entityType?: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role';
+        entityType?: 'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role';
         /**
          * Filter on the id of the object that was mutated
          */
@@ -4032,6 +4071,10 @@ export type PinAuthenticationData = {
 
 export type PinAuthenticationErrors = {
     /**
+     * Validation error
+     */
+    400: ValidationResponse;
+    /**
      * Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
      */
     403: AuthErrorResponse;
@@ -4064,6 +4107,10 @@ export type NfcAuthenticationData = {
 
 export type NfcAuthenticationErrors = {
     /**
+     * Validation error
+     */
+    400: ValidationResponse;
+    /**
      * Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
      */
     403: AuthErrorResponse;
@@ -4095,6 +4142,10 @@ export type EanAuthenticationData = {
 };
 
 export type EanAuthenticationErrors = {
+    /**
+     * Validation error
+     */
+    400: ValidationResponse;
     /**
      * Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
      */
@@ -5202,6 +5253,14 @@ export type GetAllInactiveAdministrativeCostsData = {
          * Filter on the id of entity
          */
         inactiveAdministrativeCostId?: number;
+        /**
+         * How many inactive administrative costs the endpoint should return
+         */
+        take?: number;
+        /**
+         * How many inactive administrative costs should be skipped (for pagination)
+         */
+        skip?: number;
     };
     url: '/inactive-administrative-costs';
 };
@@ -5957,6 +6016,10 @@ export type MemberPinAuthenticationData = {
 
 export type MemberPinAuthenticationErrors = {
     /**
+     * Validation error
+     */
+    400: ValidationResponse;
+    /**
      * Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `USER_NOT_FOUND`, `INVALID_CREDENTIALS`)
      */
     403: AuthErrorResponse;
@@ -6376,7 +6439,7 @@ export type CreatePayoutRequestData = {
 
 export type CreatePayoutRequestErrors = {
     /**
-     * Validation error or user does not exist
+     * Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`, `INSUFFICIENT_BALANCE`)
      */
     400: PayoutRequestErrorResponse;
     /**
@@ -6617,7 +6680,7 @@ export type DeletePointOfSaleResponses = {
     /**
      * Success
      */
-    204: string;
+    204: void;
 };
 
 export type DeletePointOfSaleResponse = DeletePointOfSaleResponses[keyof DeletePointOfSaleResponses];
@@ -6757,6 +6820,10 @@ export type GetAllPointOfSaleContainersData = {
 };
 
 export type GetAllPointOfSaleContainersErrors = {
+    /**
+     * Validation error (`INVALID_FILTER`)
+     */
+    400: PointOfSaleErrorResponse;
     /**
      * Internal server error
      */
@@ -6958,10 +7025,48 @@ export type CreateProductCategoryResponses = {
     /**
      * The created productcategory entity
      */
-    200: ProductCategoryResponse;
+    201: ProductCategoryResponse;
 };
 
 export type CreateProductCategoryResponse = CreateProductCategoryResponses[keyof CreateProductCategoryResponses];
+
+export type DeleteProductCategoryData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the productcategory which should be deleted
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/productcategories/{id}';
+};
+
+export type DeleteProductCategoryErrors = {
+    /**
+     * Not found error
+     */
+    404: ProductCategoryErrorResponse;
+    /**
+     * The category still has child categories or is used by products
+     */
+    409: ProductCategoryErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DeleteProductCategoryError = DeleteProductCategoryErrors[keyof DeleteProductCategoryErrors];
+
+export type DeleteProductCategoryResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type DeleteProductCategoryResponse = DeleteProductCategoryResponses[keyof DeleteProductCategoryResponses];
 
 export type GetSingleProductCategoryData = {
     body?: never;
@@ -7405,6 +7510,22 @@ export type CreateRoleResponses = {
 
 export type CreateRoleResponse = CreateRoleResponses[keyof CreateRoleResponses];
 
+export type GetPermissionVocabularyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/rbac/vocabulary';
+};
+
+export type GetPermissionVocabularyResponses = {
+    /**
+     * The permission vocabulary, sorted by entity and action
+     */
+    200: Array<PermissionVocabularyResponse>;
+};
+
+export type GetPermissionVocabularyResponse = GetPermissionVocabularyResponses[keyof GetPermissionVocabularyResponses];
+
 export type DeleteRoleData = {
     body?: never;
     path: {
@@ -7530,7 +7651,16 @@ export type GetRoleUsersData = {
          */
         id: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * How many users the endpoint should return
+         */
+        take?: number;
+        /**
+         * How many users should be skipped (for pagination)
+         */
+        skip?: number;
+    };
     url: '/rbac/roles/{id}/users';
 };
 
@@ -7573,7 +7703,7 @@ export type AddPermissionsData = {
 
 export type AddPermissionsErrors = {
     /**
-     * Validation error, a system default role, or an invalid or duplicate permission
+     * Validation error, a system default role, or an invalid, duplicate, or unknown (`UNKNOWN_PERMISSION`) permission
      */
     400: RbacErrorResponse;
     /**
@@ -7718,6 +7848,31 @@ export type PingResponses = {
 
 export type PingResponse = PingResponses[keyof PingResponses];
 
+export type ReadyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/ready';
+};
+
+export type ReadyErrors = {
+    /**
+     * The database or Redis is unreachable
+     */
+    503: ReadinessResponse;
+};
+
+export type ReadyError = ReadyErrors[keyof ReadyErrors];
+
+export type ReadyResponses = {
+    /**
+     * The database and Redis are reachable
+     */
+    200: ReadinessResponse;
+};
+
+export type ReadyResponse = ReadyResponses[keyof ReadyResponses];
+
 export type GetLatestTermsOfServiceData = {
     body?: never;
     path?: never;
@@ -7854,7 +8009,7 @@ export type DeleteSellerPayoutResponses = {
     /**
      * Success
      */
-    204: string;
+    204: void;
 };
 
 export type DeleteSellerPayoutResponse = DeleteSellerPayoutResponses[keyof DeleteSellerPayoutResponses];
@@ -8031,7 +8186,7 @@ export type SetMaintenanceModeResponses = {
     /**
      * Success.
      */
-    204: string;
+    204: void;
 };
 
 export type SetMaintenanceModeResponse = SetMaintenanceModeResponses[keyof SetMaintenanceModeResponses];
@@ -8081,7 +8236,7 @@ export type SetWrappedEnabledResponses = {
     /**
      * Success.
      */
-    204: string;
+    204: void;
 };
 
 export type SetWrappedEnabledResponse = SetWrappedEnabledResponses[keyof SetWrappedEnabledResponses];
@@ -8319,7 +8474,7 @@ export type WebhookErrors = {
      */
     400: StripeWebhookErrorResponse;
     /**
-     * Deposit processing failed, retry delivery (`INTERNAL_SERVER_ERROR`)
+     * Settling the payment failed, retry delivery (`INTERNAL_SERVER_ERROR`)
      */
     500: InternalServerErrorResponse;
 };
@@ -8422,7 +8577,7 @@ export type CancelTerminalPaymentErrors = {
      */
     404: TerminalPaymentErrorResponse;
     /**
-     * TerminalPayment not created/processing (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+     * TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
      */
     422: TerminalPaymentErrorResponse;
     /**
@@ -8816,7 +8971,7 @@ export type UpdateTransactionData = {
 
 export type UpdateTransactionErrors = {
     /**
-     * Validation error (`INVALID_TRANSACTION`, `TRANSACTION_UPDATE_FAILED`)
+     * Validation error, invoiced rows or insufficient balance (`INVALID_TRANSACTION`, `TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`)
      */
     400: TransactionErrorResponse;
     /**
@@ -8955,40 +9110,6 @@ export type GetTransactionPdfResponses = {
 };
 
 export type GetTransactionPdfResponse = GetTransactionPdfResponses[keyof GetTransactionPdfResponses];
-
-export type GetSingleContainerSummaryData = {
-    body?: never;
-    path: {
-        /**
-         * The ID of the container
-         */
-        id: number;
-    };
-    query?: never;
-    url: '/transactions/summary/container/{id}';
-};
-
-export type GetSingleContainerSummaryErrors = {
-    /**
-     * Not found error
-     */
-    404: ContainerErrorResponse;
-    /**
-     * Internal server error
-     */
-    500: InternalServerErrorResponse;
-};
-
-export type GetSingleContainerSummaryError = GetSingleContainerSummaryErrors[keyof GetSingleContainerSummaryErrors];
-
-export type GetSingleContainerSummaryResponses = {
-    /**
-     * The requested summary
-     */
-    200: Array<ContainerSummaryResponse>;
-};
-
-export type GetSingleContainerSummaryResponse = GetSingleContainerSummaryResponses[keyof GetSingleContainerSummaryResponses];
 
 export type GetTransferAggregateData = {
     body?: never;
@@ -9414,6 +9535,10 @@ export type GetAllUsersOfUserTypeData = {
 };
 
 export type GetAllUsersOfUserTypeErrors = {
+    /**
+     * Validation error
+     */
+    400: UserErrorResponse;
     /**
      * Nonexistent usertype
      */
@@ -11414,7 +11539,7 @@ export type CreateVatGroupResponses = {
     /**
      * The created VAT group entity
      */
-    200: VatGroupResponse;
+    201: VatGroupResponse;
 };
 
 export type CreateVatGroupResponse = CreateVatGroupResponses[keyof CreateVatGroupResponses];
@@ -11525,9 +11650,9 @@ export type GetVatDeclarationAmountsError = GetVatDeclarationAmountsErrors[keyof
 
 export type GetVatDeclarationAmountsResponses = {
     /**
-     * A list of all VAT groups with declarations
+     * The VAT collected per VAT group in each period
      */
-    200: PaginatedVatGroupResponse;
+    200: VatDeclarationResponse;
 };
 
 export type GetVatDeclarationAmountsResponse = GetVatDeclarationAmountsResponses[keyof GetVatDeclarationAmountsResponses];
@@ -11598,7 +11723,7 @@ export type CreateWriteOffData = {
 
 export type CreateWriteOffErrors = {
     /**
-     * Validation error
+     * Validation error, or the user's balance is not negative (`USER_HAS_BALANCE`)
      */
     400: WriteOffErrorResponse;
     /**

@@ -296,7 +296,6 @@ const cardPaymentTransfer: TransferResponse = {
   id: 2,
   createdAt: '2026-11-10T12:05:00.000Z',
   description: 'Card payment',
-  amount: { amount: 250, currency: 'EUR', precision: 2 },
   amountInclVat: { amount: 250, currency: 'EUR', precision: 2 },
   to: { id: 42, firstName: 'Ada', lastName: 'Lovelace' },
   terminalPayment: { id: 4, transactionId: 1 },

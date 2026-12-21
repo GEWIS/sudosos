@@ -12,7 +12,7 @@
       @sort="onSortClick"
     >
       <Column
-        field="gewisId"
+        field="memberId"
         :footer="t('common.total')"
         footer-class="font-bold"
         :header="t('common.gewisId')"
@@ -23,9 +23,9 @@
         </template>
         <template v-else #body="slotProps">
           <ExternalLink
-            v-if="slotProps.data.gewisId"
-            :text="slotProps.data.gewisId"
-            :url="getGewisMemberUrl(slotProps.data.gewisId, locale)"
+            v-if="slotProps.data.memberId"
+            :text="slotProps.data.memberId"
+            :url="getGewisMemberUrl(slotProps.data.memberId, locale)"
           />
         </template>
       </Column>
@@ -162,7 +162,7 @@ const onSortClick = (sort: DataTableSortEvent) => {
 // Row in the datatable
 interface DebtorRow {
   id: number;
-  gewisId: number | undefined;
+  memberId: number | undefined;
   name: string;
   referenceBalance: string;
   referenceBalanceFine: string;
@@ -184,7 +184,7 @@ const debtorRows: ComputedRef<DebtorRow[]> = computed(() => {
 
     debtorRowsArr.push({
       id: debtor.user.id,
-      gewisId: debtor.user.gewisId,
+      memberId: debtor.user.memberId,
       user: debtor.user,
       referenceBalance: formatPrice(debtor.fine.balances[0].amount),
       referenceBalanceFine: debtor.fine.balances[0].fine && formatPrice(debtor.fine.balances[0].fine),

@@ -37,6 +37,7 @@ import VatGroup from '../vat-group';
 import ProductCategory from './product-category';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import ContainerRevision from '../container/container-revision';
+import { InvariantViolationError } from '../../errors';
 
 /**
  * TypeORM entity for the `product_revisions` table.
@@ -128,6 +129,6 @@ export default class ProductRevision extends BaseEntityWithoutId {
   @BeforeUpdate()
   // eslint-disable-next-line class-methods-use-this
   denyUpdate() {
-    throw new Error('Immutable entities cannot be updated.');
+    throw new InvariantViolationError('Immutable entities cannot be updated.');
   }
 }

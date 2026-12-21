@@ -79,7 +79,7 @@ const header = computed(() => {
   return t(labelKey);
 });
 
-const selectedTotal = computed(() => props.selectedRows.reduce((sum, r) => sum + r.amount.amount, 0));
+const selectedTotal = computed(() => props.selectedRows.reduce((sum, r) => sum + r.amountInclVat.amount, 0));
 
 const remainingTotal = computed(() => aggregateTotal.value.amount - selectedTotal.value);
 

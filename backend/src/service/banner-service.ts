@@ -23,7 +23,7 @@
  */
 
 import { FindManyOptions, LessThanOrEqual, MoreThan } from 'typeorm';
-import log4js from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 import BannerRequest from '../controller/request/banner-request';
 import { BannerResponse } from '../controller/response/banner-response';
 import Banner from '../entity/banner';
@@ -33,7 +33,6 @@ import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import FileService from './file-service';
 import { PaginationParameters } from '../helpers/pagination';
 
-const logger = log4js.getLogger('BannerService');
 
 /**
  * Filter parameters for the `banner` entity.
@@ -223,11 +222,10 @@ export default class BannerService {
       try {
         await fileService.removeFile(banner.image);
       } catch (cleanupError) {
-        logger.warn('Failed to remove banner image from storage after database deletion', {
+        getConfiguredLogger('BannerService').warn('banner.delete.remove_image_failed', {
           bannerId: id,
           location: banner.image.location,
-          cleanupError,
-        });
+        }, cleanupError);
       }
     }
 

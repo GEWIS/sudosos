@@ -24,5 +24,6 @@
  * @module internal/subscribers
  */
 
+export { default as AfterCommitSubscriber, afterCommit } from './after-commit-subscriber';
 export { default as TransactionSubscriber } from './transaction-subscriber';
 export { default as TransferSubscriber } from './transfer-subscriber';

@@ -156,12 +156,37 @@ describe('RbacController', async (): Promise<void> => {
         expect(role.permissions).to.be.undefined;
       }
     });
-    it('should return an HTTP 200 if no permissions', async () => {
+    it('should return an HTTP 403 if no permissions', async () => {
       const res = await request(ctx.app)
         .get('/rbac/roles')
         .set('Authorization', `Bearer ${ctx.userToken}`);
-      expect(res.status).to.equal(200);
-      expect(res.body).to.not.be.empty;
+      expect(res.status).to.equal(403);
+    });
+    it('should return the AD group of roles managed by the LDAP sync', async () => {
+      const managedRole = await Role.save(Object.assign(new Role(), {
+        name: 'LDAP managed role',
+        ldapGroup: 'LDAP managed role',
+      }));
+      try {
+        const res = await request(ctx.app)
+          .get('/rbac/roles')
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect(ctx.specification.validateModel(
+          'Array.<RoleResponse.model>',
+          res.body,
+          false,
+          true,
+        ).valid).to.be.true;
+
+        const roles = res.body as RoleResponse[];
+        expect(roles.find((r) => r.id === managedRole.id).ldapGroup).to.equal('LDAP managed role');
+        const unmanagedRoles = roles.filter((r) => r.id !== managedRole.id);
+        expect(unmanagedRoles).to.not.be.empty;
+        unmanagedRoles.forEach((r) => expect(r.ldapGroup).to.be.null);
+      } finally {
+        await Role.remove(managedRole);
+      }
     });
   });
 
@@ -201,14 +226,44 @@ describe('RbacController', async (): Promise<void> => {
         expect(actualPerm.attributes).to.deep.equal(permission.attributes);
       }
     });
-    it('should return an HTTP 200 if no permissions', async () => {
+    it('should return an HTTP 403 if no permissions', async () => {
       const actualRole = ctx.roles[0];
       const res = await request(ctx.app)
         .get(`/rbac/roles/${actualRole.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
+      expect(res.status).to.equal(403);
+    });
+    it('should return a null AD group for a role the LDAP sync does not manage', async () => {
+      const actualRole = ctx.roles[0];
+      const res = await request(ctx.app)
+        .get(`/rbac/roles/${actualRole.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
       expect(res.status).to.equal(200);
-      expect(res.body).to.not.be.empty;
+      expect((res.body as RoleResponse).ldapGroup).to.be.null;
+    });
+    it('should return the AD group of a role managed by the LDAP sync', async () => {
+      const managedRole = await Role.save(Object.assign(new Role(), {
+        name: 'LDAP managed role',
+        ldapGroup: 'LDAP managed role',
+      }));
+      try {
+        const res = await request(ctx.app)
+          .get(`/rbac/roles/${managedRole.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(ctx.specification.validateModel(
+          'RoleWithPermissionsResponse',
+          res.body,
+          false,
+          true,
+        ).valid).to.be.true;
+        expect((res.body as RoleResponse).ldapGroup).to.equal('LDAP managed role');
+      } finally {
+        await Role.remove(managedRole);
+      }
     });
     it('should return an HTTP 404 if role does not exist', async () => {
       const id = ctx.roles.length + 1;
@@ -240,6 +295,32 @@ describe('RbacController', async (): Promise<void> => {
         false,
         true,
       ).valid).to.be.true;
+    });
+
+    it('should adhere to pagination', async () => {
+      const role = await Role.save(Object.assign(new Role(), { name: 'Role Users Paging', systemDefault: false }));
+      const users = await User.save([1, 2, 3].map((nr) => Object.assign(new User(), {
+        firstName: `Paging ${nr}`, type: UserType.LOCAL_USER, active: true, tosRequired: false,
+      })));
+      const assignments = await AssignedRole.save(users.map((u) => Object.assign(new AssignedRole(), {
+        userId: u.id, roleId: role.id,
+      })));
+      const expectedIds = users.map((u) => u.id).sort((a, b) => b - a);
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/rbac/roles/${role.id}/users`)
+          .query({ take: 2, skip: 1 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body._pagination).to.deep.equal({ take: 2, skip: 1, count: 3 });
+        expect(res.body.records.map((u: { id: number }) => u.id)).to.deep.equal(expectedIds.slice(1, 3));
+      } finally {
+        await AssignedRole.remove(assignments);
+        await Role.remove(role);
+        await User.remove(users);
+      }
     });
 
     it('should return an HTTP 404 if role does not exist', async () => {
@@ -565,26 +646,31 @@ describe('RbacController', async (): Promise<void> => {
     let newRole: Role;
 
     const newPermissions: CreatePermissionParams[] = [{
-      entity: 'Product',
+      entity: 'Invoice',
       action: 'get',
       relation: 'all',
       attributes: ['*'],
     }, {
-      entity: 'Product',
+      entity: 'Invoice',
       action: 'get',
       relation: 'own',
-      attributes: ['name', 'price'],
+      attributes: ['*'],
     }, {
-      entity: 'Container',
+      entity: 'User',
       action: 'get',
       relation: 'all',
-      attributes: ['*'],
+      attributes: ['email'],
     }];
 
     beforeEach(async () => {
       newRole = await Role.save({ name: '39th board' });
       expect(newRole.systemDefault).to.be.false;
     });
+
+    async function expectNoPermissionsStored() {
+      const dbPermissions = await Permission.find({ where: { roleId: newRole.id } });
+      expect(dbPermissions).to.be.length(0);
+    }
 
     afterEach(async () => {
       if (!newRole) return;
@@ -627,6 +713,51 @@ describe('RbacController', async (): Promise<void> => {
           }
         }
       }
+    });
+    it('should return an HTTP 200 when adding a single vocabulary permission', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${newRole.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'Invoice', action: 'get', relation: 'all', attributes: ['*'] }]);
+
+      expect(res.status).to.equal(200);
+      const dbPermissions = await Permission.find({ where: { roleId: newRole.id } });
+      expect(dbPermissions).to.be.length(1);
+      expect(dbPermissions[0]).to.include({ entity: 'Invoice', action: 'get', relation: 'all' });
+    });
+    it('should return an HTTP 400 when the entity and action pair is not in the vocabulary', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${newRole.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([newPermissions[0], { entity: 'Bier', action: 'drink', relation: 'all', attributes: ['*'] }]);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('UNKNOWN_PERMISSION');
+      expect(res.body.message).to.contain('Bier/drink/all');
+      await expectNoPermissionsStored();
+    });
+    it('should return an HTTP 400 when the relation is not listed for the pair', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${newRole.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'Invoice', action: 'get', relation: 'everyone', attributes: ['*'] }]);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('UNKNOWN_PERMISSION');
+      expect(res.body.message).to.contain('Invoice/get/everyone');
+      await expectNoPermissionsStored();
+    });
+    it('should return an HTTP 400 when a named attribute is not listed for the pair', async () => {
+      const res = await request(ctx.app)
+        .post(`/rbac/roles/${newRole.id}/permissions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send([{ entity: 'Invoice', action: 'get', relation: 'all', attributes: ['Vaasje'] }]);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('UNKNOWN_PERMISSION');
+      expect(res.body.message).to.contain('Invoice/get/all');
+      expect(res.body.message).to.contain('Vaasje');
+      await expectNoPermissionsStored();
     });
     it('should return an HTTP 400 when permission already exists', async () => {
       let res = await request(ctx.app)
@@ -719,7 +850,7 @@ describe('RbacController', async (): Promise<void> => {
       const editorRole = await Role.save({ name: 'Limited permission editors', systemDefault: false });
       await Permission.save([
         { roleId: editorRole.id, entity: 'Permission', action: 'create', relation: 'all', attributes: ['*'] },
-        { roleId: editorRole.id, entity: 'Product', action: 'get', relation: 'all', attributes: ['*'] },
+        { roleId: editorRole.id, entity: 'User', action: 'get', relation: 'all', attributes: ['*'] },
       ]);
       const tokenHandler = new TokenHandler({
         algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
@@ -742,7 +873,7 @@ describe('RbacController', async (): Promise<void> => {
         const allowed = await request(ctx.app)
           .post(`/rbac/roles/${newRole.id}/permissions`)
           .set('Authorization', `Bearer ${editorToken}`)
-          .send([{ entity: 'Product', action: 'get', relation: 'own', attributes: ['name'] }]);
+          .send([{ entity: 'User', action: 'get', relation: 'own', attributes: ['email'] }]);
 
         expect(allowed.status).to.equal(200);
         const dbRoleAfterAllowed = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
@@ -1055,6 +1186,19 @@ describe('RbacController', async (): Promise<void> => {
       } finally {
         await User.remove(inactiveUser);
       }
+    });
+  });
+
+  describe('validation error response', () => {
+    it('should answer a body validation error with code VALIDATION_ERROR', async () => {
+      const res = await request(ctx.app)
+        .post('/rbac/roles')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({});
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('VALIDATION_ERROR');
+      expect(res.body.valid).to.be.false;
+      expect(res.body.errors).to.be.an('array').that.is.not.empty;
     });
   });
 });
