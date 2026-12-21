@@ -60,6 +60,7 @@ import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import FileService from './file-service';
 import type { FileUpload } from '../files/storage';
 import { currentRevisionSubQuery, nextRevision, reviseParents } from '../helpers/revisions';
+import { splitVat } from '../helpers/vat';
 
 /**
  * Define product filtering parameters used to filter query results.
@@ -149,7 +150,7 @@ export default class ProductService extends WithManager {
     const priceInclVat = revision.priceInclVat.toObject();
     const priceExclVat: DineroObject = {
       ...revision.priceInclVat.toObject(),
-      amount: Math.round(priceInclVat.amount / (1 + (revision.vat.percentage / 100))),
+      amount: splitVat(priceInclVat.amount, revision.vat.percentage).exclVat,
     };
 
     const image = revision.product?.image ? revision.product.image.downloadName : null;

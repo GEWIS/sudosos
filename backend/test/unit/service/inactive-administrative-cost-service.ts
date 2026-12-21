@@ -54,6 +54,7 @@ import {
 } from '../../../src/controller/request/inactive-administrative-cost-request';
 import TransferService from '../../../src/service/transfer-service';
 import dinero from 'dinero.js';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import TransferRequest from '../../../src/controller/request/transfer-request';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import ProductRevision from '../../../src/entity/product/product-revision';
@@ -727,6 +728,25 @@ describe('InactiveAdministrativeCostService', () => {
       expect(vatAmount).to.equal(expectedVatAmount);
       // Verify amounts always add up correctly (total = base + VAT)
       expect(totalExclVat + vatAmount).to.equal(totalInclVat);
+    });
+
+    it('should split the VAT over the total of the period, not per cost', async () => {
+      const find = sinon.stub(AppDataSource.manager, 'find')
+        .resolves(Array.from({ length: 100 }, () => ({ amount: dinero({ amount: 1000 }) })));
+      const findOne = sinon.stub(AppDataSource.manager, 'findOne').resolves({ percentage: 21 });
+
+      try {
+        const report = await new InactiveAdministrativeCostService()
+          .getInactiveAdministrativeCostReport(new Date('2020-01-01'), new Date('2021-01-01'));
+
+        // 100 costs of EUR 10.00. Rounding per cost would give EUR 174.00 VAT.
+        expect(report.totalAmountInclVat.getAmount()).to.equal(100000);
+        expect(report.totalAmountExclVat.getAmount()).to.equal(82645);
+        expect(report.vatAmount.getAmount()).to.equal(17355);
+      } finally {
+        find.restore();
+        findOne.restore();
+      }
     });
 
     it('should return zero amounts when no costs exist in date range', async () => {

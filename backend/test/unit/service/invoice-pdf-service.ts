@@ -185,6 +185,29 @@ describe('InvoicePdfService', async (): Promise<void> => {
       expect(params.lineItems).to.have.length(invoice.subTransactionRows.length);
     });
 
+    it('should round the VAT per unit', async () => {
+      const row = (id: number, cents: number, percentage: number, amount: number) => ({
+        id, amount, product: { name: 'Product', priceInclVat: DineroTransformer.Instance.from(cents), vat: { percentage } },
+      });
+      const invoice = Object.assign(new Invoice(), ctx.invoices[0], {
+        invoiceStatus: [{ id: 1, state: InvoiceState.SENT, createdAt: new Date() }],
+        subTransactionRows: [row(1, 100, 21, 24), row(2, 75, 9, 24), row(3, 150, 0, 2)],
+        transfer: { amountInclVat: DineroTransformer.Instance.from(4500) },
+      });
+
+      const params = await pdfService.getParameters(invoice);
+
+      // Rounding per line would give EUR 4.17 and EUR 1.49 VAT.
+      expect(params.vatBreakdown).to.deep.equal([
+        { rate: 0, excl: 3, vat: 0, incl: 3 },
+        { rate: 9, excl: 16.56, vat: 1.44, incl: 18 },
+        { rate: 21, excl: 19.92, vat: 4.08, incl: 24 },
+      ]);
+      expect(params.subtotalExcl).to.equal(39.48);
+      expect(params.totalVat).to.equal(5.52);
+      expect(params.totalIncl).to.equal(45);
+    });
+
     it('should sort line items by sub_transaction_row id ascending', async () => {
       const invoice = ctx.invoices[0];
       const params = await pdfService.getParameters(invoice);
