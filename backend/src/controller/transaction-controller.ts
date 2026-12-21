@@ -464,7 +464,7 @@ export default class TransactionController extends BaseController {
    * @security JWT
    * @returns {string} 200 - The requested pdf of the transaction - application/pdf
    * @return {TransactionErrorResponse} 404 - Transaction not found (`TRANSACTION_NOT_FOUND`)
-   * @return {TransactionErrorResponse} 400 - PDF generation failed (`PDF_GENERATION_FAILED`)
+   * @return {TransactionErrorResponse} 502 - PDF Generator service failed (`PDF_SERVICE_FAILED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async getTransactionPdf(req: RequestWithToken, res: Response): Promise<void> {
@@ -485,11 +485,11 @@ export default class TransactionController extends BaseController {
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
       res.status(200).send(pdf);
     } catch (error: any) {
+      this.logger.error('transaction.get_pdf.failed', error);
       if (error instanceof PdfError) {
-        sendError<TransactionErrorResponse>(res, 400, 'PDF_GENERATION_FAILED', error.message);
+        sendError<TransactionErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
-      this.logger.error('transaction.get_pdf.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

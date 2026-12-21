@@ -41,7 +41,7 @@ import {
 import TransferRequest from './request/transfer-request';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import userTokenInOrgan from '../helpers/token-helper';
-import { ConflictError, NotFoundError, PdfError } from '../errors';
+import { ConflictError, DecoratedTransferError, NotFoundError, PdfError } from '../errors';
 import TransferPdfService from '../service/pdf/transfer-pdf-service';
 import { InternalServerErrorResponse, TransferErrorResponse, sendError } from './response/error-response';
 
@@ -387,8 +387,9 @@ export default class TransferController extends BaseController {
    * @param {integer} id.path.required - The transfer ID
    * @security JWT
    * @returns {string} 200 - The requested pdf of the transfer - application/pdf
-   * @return {TransferErrorResponse} 400 - Transfer is decorated and has its own PDF service
-   * @return {TransferErrorResponse} 404 - Transfer not found
+   * @return {TransferErrorResponse} 400 - Transfer is decorated and has its own PDF service (`DECORATED_TRANSFER`)
+   * @return {TransferErrorResponse} 404 - Transfer not found (`TRANSFER_NOT_FOUND`)
+   * @return {TransferErrorResponse} 502 - PDF Generator service failed (`PDF_SERVICE_FAILED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getTransferPdf(req: RequestWithToken, res: Response): Promise<void> {
@@ -409,8 +410,13 @@ export default class TransferController extends BaseController {
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
       res.status(200).send(pdf);
     } catch (error: any) {
+      if (error instanceof DecoratedTransferError) {
+        sendError<TransferErrorResponse>(res, 400, 'DECORATED_TRANSFER', error.message);
+        return;
+      }
       if (error instanceof PdfError) {
-        sendError<TransferErrorResponse>(res, 400, 'PDF_GENERATION_FAILED', error.message);
+        this.logger.error('transfer.get_pdf.failed', error);
+        sendError<TransferErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
       this.logger.error('transfer.get_pdf.failed', error);

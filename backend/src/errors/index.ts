@@ -27,6 +27,7 @@
 export { ConfigurationError } from './configuration-error';
 export { ConflictError } from './conflict-error';
 export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent-state-error';
+export { DecoratedTransferError } from './decorated-transfer-error';
 export { DeletedUserError } from './deleted-user-error';
 export { ExternalServiceError } from './external-service-error';
 export { IllegalPaymentRequestTransitionError } from './illegal-payment-request-transition-error';

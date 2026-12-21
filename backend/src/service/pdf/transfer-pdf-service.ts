@@ -28,14 +28,7 @@
 import { PdfService } from './pdf-service';
 import Transfer from '../../entity/transactions/transfer';
 import { createTransferPdf, ITransferPdf } from '../../html/transfer.html';
-import { PdfError } from '../../errors';
-import Invoice from '../../entity/invoices/invoice';
-import WriteOff from '../../entity/transactions/write-off';
-import StripeDeposit from '../../entity/stripe/stripe-deposit';
-import PayoutRequest from '../../entity/transactions/payout/payout-request';
-import Fine from '../../entity/fine/fine';
-import UserFineGroup from '../../entity/fine/userFineGroup';
-import InactiveAdministrativeCost from '../../entity/transactions/inactive-administrative-cost';
+import { DecoratedTransferError, NotFoundError } from '../../errors';
 
 export default class TransferPdfService extends PdfService<Transfer, ITransferPdf> {
 
@@ -47,42 +40,25 @@ export default class TransferPdfService extends PdfService<Transfer, ITransferPd
       relations: {
         from: true,
         to: true,
+        invoice: true,
+        deposit: true,
+        payoutRequest: true,
+        fine: true,
+        writeOff: true,
+        waivedFines: true,
+        inactiveAdministrativeCost: true,
       },
     });
 
     if (!transfer) {
-      throw new PdfError('Transfer not found');
+      throw new NotFoundError('Transfer not found');
     }
 
-    // Check if transfer is decorated by querying for related entities
-    // OneToOne relations with inverse side may not always load correctly, so we query directly
-    const transferId = transfer.id;
-    const [invoice, deposit, payoutRequest, fine, writeOff, waivedFines, inactiveCost] = await Promise.all([
-      this.manager.createQueryBuilder(Invoice, 'invoice')
-        .where('invoice.transferId = :transferId', { transferId })
-        .getOne(),
-      this.manager.createQueryBuilder(StripeDeposit, 'deposit')
-        .where('deposit.transferId = :transferId', { transferId })
-        .getOne(),
-      this.manager.createQueryBuilder(PayoutRequest, 'payout')
-        .where('payout.transferId = :transferId', { transferId })
-        .getOne(),
-      this.manager.createQueryBuilder(Fine, 'fine')
-        .where('fine.transferId = :transferId', { transferId })
-        .getOne(),
-      this.manager.createQueryBuilder(WriteOff, 'writeOff')
-        .where('writeOff.transferId = :transferId', { transferId })
-        .getOne(),
-      this.manager.createQueryBuilder(UserFineGroup, 'fineGroup')
-        .where('fineGroup.waivedTransferId = :transferId', { transferId })
-        .getOne(),
-      this.manager.createQueryBuilder(InactiveAdministrativeCost, 'cost')
-        .where('cost.transferId = :transferId', { transferId })
-        .getOne(),
-    ]);
-
-    if (invoice || deposit || payoutRequest || fine || writeOff || waivedFines || inactiveCost) {
-      throw new PdfError('Transfer is not a base transfer and cannot be used to generate a PDF directly.');
+    // Seller payout, credit invoice, terminal payment and payment request transfers
+    // deliberately still get the generic receipt.
+    if (transfer.invoice || transfer.deposit || transfer.payoutRequest || transfer.fine
+        || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
+      throw new DecoratedTransferError(transfer.id);
     }
 
     return {

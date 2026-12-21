@@ -28,7 +28,7 @@
 import { PdfService } from './pdf-service';
 import Transaction from '../../entity/transactions/transaction';
 import { createTransactionPdf, ITransactionPdf } from '../../html/transaction.html';
-import { PdfError } from '../../errors';
+import { InvariantViolationError, NotFoundError } from '../../errors';
 
 export default class TransactionPdfService extends PdfService<Transaction, ITransactionPdf> {
 
@@ -52,11 +52,11 @@ export default class TransactionPdfService extends PdfService<Transaction, ITran
     });
 
     if (!transaction) {
-      throw new PdfError('Transaction not found');
+      throw new NotFoundError('Transaction not found');
     }
 
     if (!transaction.from || !transaction.createdBy) {
-      throw new PdfError('Transaction missing required relations');
+      throw new InvariantViolationError('Transaction missing required relations');
     }
 
     const items = transaction.subTransactions.flatMap(st =>

@@ -146,7 +146,7 @@ export type StripeWebhookErrorResponse = ErrorResponse<'INVALID_WEBHOOK_SIGNATUR
 
 /**
  * @typedef {object} TransactionErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_POS_TOKEN,INVALID_TRANSACTION,INSUFFICIENT_BALANCE,TRANSACTION_NOT_FOUND,TRANSACTION_UPDATE_FAILED,TERMINAL_PAID_TRANSACTION,PDF_GENERATION_FAILED,POS_REQUIRES_AUTHENTICATION,NOT_POS_CASHIER - Reason the transaction request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_POS_TOKEN,INVALID_TRANSACTION,INSUFFICIENT_BALANCE,TRANSACTION_NOT_FOUND,TRANSACTION_UPDATE_FAILED,TERMINAL_PAID_TRANSACTION,PDF_SERVICE_FAILED,POS_REQUIRES_AUTHENTICATION,NOT_POS_CASHIER - Reason the transaction request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type TransactionErrorResponse = ErrorResponse<
@@ -157,7 +157,7 @@ export type TransactionErrorResponse = ErrorResponse<
 | 'TRANSACTION_NOT_FOUND'
 | 'TRANSACTION_UPDATE_FAILED'
 | 'TERMINAL_PAID_TRANSACTION'
-| 'PDF_GENERATION_FAILED'
+| 'PDF_SERVICE_FAILED'
 | 'POS_REQUIRES_AUTHENTICATION'
 | 'NOT_POS_CASHIER'
 >;
@@ -287,7 +287,7 @@ export type SellerPayoutErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} TransferErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,MISSING_PARTY,SAME_PARTY,INVALID_AMOUNT,USER_NOT_FOUND,USER_TYPE_NOT_ALLOWED,DESCRIPTION_REQUIRED,DESCRIPTION_TOO_LONG,VAT_GROUP_NOT_FOUND,INVALID_CREATED_AT,TRANSFER_NOT_FOUND,TRANSFER_REFERENCED,PDF_GENERATION_FAILED - Reason the transfer operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,MISSING_PARTY,SAME_PARTY,INVALID_AMOUNT,USER_NOT_FOUND,USER_TYPE_NOT_ALLOWED,DESCRIPTION_REQUIRED,DESCRIPTION_TOO_LONG,VAT_GROUP_NOT_FOUND,INVALID_CREATED_AT,TRANSFER_NOT_FOUND,TRANSFER_REFERENCED,PDF_SERVICE_FAILED,DECORATED_TRANSFER - Reason the transfer operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type TransferErrorResponse = ErrorResponse<
@@ -303,7 +303,8 @@ export type TransferErrorResponse = ErrorResponse<
 | 'INVALID_CREATED_AT'
 | 'TRANSFER_NOT_FOUND'
 | 'TRANSFER_REFERENCED'
-| 'PDF_GENERATION_FAILED'
+| 'PDF_SERVICE_FAILED'
+| 'DECORATED_TRANSFER'
 >;
 
 /**
