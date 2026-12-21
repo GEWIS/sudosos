@@ -24,7 +24,6 @@
  * @module users
  */
 
-import { runWithLockedUsers } from '../helpers/lock-users';
 import { Response } from 'express';
 import validator from 'validator';
 import log4js, { Logger } from 'log4js';
@@ -94,7 +93,7 @@ import ReportService, { BuyerReportService, SalesReportService } from '../servic
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
-import { InvalidInputError, isRbacAssignmentError, OpenDepositsError, PdfError, UnknownFinancialMutationCursorError } from '../errors';
+import { ConflictError, InvalidInputError, isRbacAssignmentError, NotFoundError, OpenDepositsError, PdfError, UnknownFinancialMutationCursorError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import WrappedService from '../service/wrapped-service';
@@ -105,7 +104,6 @@ import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import { PatchOrganSettingsRequest } from './request/organ-settings-request';
 import { THEME_KEY_MAX_LENGTH, THEME_KEY_PATTERN } from '../entity/organ-setting';
 import TermsOfServiceService from '../service/terms-of-service-service';
-import BalanceService from '../service/balance-service';
 
 export default class UserController extends BaseController {
   private logger: Logger = log4js.getLogger('UserController');
@@ -1138,31 +1136,17 @@ export default class UserController extends BaseController {
     }
 
     try {
-      const id = parseInt(parameters.id, 10);
-      // Get the user object if it exists
-      const user = await User.findOne(UserService.getOptions({ id }));
-      // If it does not exist, return a 404 error
-      if (user == null) {
+      await new UserService().deleteUser(parseInt(parameters.id, 10));
+      res.status(204).send();
+    } catch (error) {
+      if (error instanceof NotFoundError) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
-
-      // Resolve deposits at Stripe before the user is locked; closing checks again inside the lock.
-      const resolvedDepositIds = await new UserService().resolveOpenDeposits(id);
-
-      const deleted = await runWithLockedUsers([id], async (manager) => {
-        const balance = await new BalanceService(manager).getBalance(id);
-        if (balance.amount.amount !== 0) return false;
-        await new UserService(manager).closeUser(id, true, resolvedDepositIds);
-        await manager.delete(NfcAuthenticator, id);
-        return true;
-      });
-      if (!deleted) {
+      if (error instanceof ConflictError) {
         sendError<UserErrorResponse>(res, 400, 'NON_ZERO_BALANCE', 'Cannot delete user with non-zero balance.');
         return;
       }
-      res.status(204).send();
-    } catch (error) {
       if (error instanceof OpenDepositsError) {
         sendError<OpenDepositsErrorResponse>(res, 409, 'DEPOSIT_PENDING', error.message);
         return;

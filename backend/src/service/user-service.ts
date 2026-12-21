@@ -66,7 +66,8 @@ import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
 import Config from '../config';
 import WithManager, { runInTransaction } from '../database/with-manager';
-import { ConflictError, InvalidInputError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
+import { ConflictError, InvalidInputError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 
 /**
  * Parameters used to filter on Get Users functions.
@@ -515,6 +516,26 @@ export default class UserService extends WithManager {
     const payable = await new StripeService(this.manager).cancelOpenStripeDeposits(openDeposits);
     if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
     return openDeposits.map((d) => d.id);
+  }
+
+  /**
+   * Delete a user whose balance is zero: close the account and remove its NFC
+   * authenticator. Open Stripe deposits are resolved first, then the user is locked
+   * for the rest of the work.
+   * @param userId - The user to delete.
+   * @throws NotFoundError when the user does not exist or is already deleted.
+   * @throws ConflictError when the user's balance is not zero.
+   * @throws OpenDepositsError when a deposit to the user is processing or paid.
+   */
+  public async deleteUser(userId: number): Promise<void> {
+    const user = await this.getSingleUser(userId, { allowPos: true });
+    if (!user) throw new NotFoundError(`User ${userId} does not exist.`);
+
+    const resolvedDepositIds = await this.resolveOpenDeposits(userId);
+    await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
+      await new UserService(manager).closeUser(userId, true, resolvedDepositIds);
+      await manager.delete(NfcAuthenticator, userId);
+    });
   }
 
   /**
