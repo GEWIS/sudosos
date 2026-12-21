@@ -549,7 +549,7 @@ describe('ContainerService', async (): Promise<void> => {
         name: 'Ownerless Container',
         products: [1],
         public: true,
-      });
+      }, ctx.users[0]);
 
       expect(container).to.be.undefined;
       expect(await Container.count()).to.equal(count);
@@ -568,7 +568,7 @@ describe('ContainerService', async (): Promise<void> => {
           name: 'Container Of Deleted Organ',
           products: [1],
           public: true,
-        });
+        }, ctx.users[0]);
 
         expect(container).to.be.undefined;
         expect(await Container.count()).to.equal(count);

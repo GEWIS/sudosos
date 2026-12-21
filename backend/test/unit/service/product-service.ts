@@ -583,7 +583,7 @@ describe('ProductService', async (): Promise<void> => {
         category: 1,
         vat: 1,
         priceInclVat: { amount: 100, precision: 2, currency: 'EUR' },
-      });
+      }, ctx.users[0]);
       expect(revision).to.be.undefined;
     });
     it('should update a product', async () => {

@@ -55,7 +55,7 @@ describe('Deleted invoice entry migration', () => {
     await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
       const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 2);
       await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
-        .deleteInvoice(invoice.id, creditor.id));
+        .deleteInvoice(invoice.id, creditor));
       const rows = invoice.subTransactionRows;
 
       await migration.down(runner);
