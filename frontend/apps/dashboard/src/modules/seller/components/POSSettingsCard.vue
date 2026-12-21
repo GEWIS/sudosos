@@ -64,10 +64,9 @@ const updateFieldValues = (p: PointOfSaleWithContainersResponse) => {
   const name = p.name;
   const useAuthentication = p.useAuthentication;
   const containers = p.containers.map((c) => c.id);
-  const id = p.id;
   const cashierRoleIds = p.cashierRoles.map((c) => c.id);
 
-  form.context.resetForm({ values: { name, useAuthentication, id, cashierRoleIds, containers } });
+  form.context.resetForm({ values: { name, useAuthentication, cashierRoleIds, containers } });
 };
 
 const { t } = useI18n();
