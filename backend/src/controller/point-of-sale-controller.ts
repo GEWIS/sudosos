@@ -29,9 +29,9 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import PointOfSaleService from '../service/point-of-sale-service';
+import PointOfSaleService, { PointOfSaleParameters } from '../service/point-of-sale-service';
 import ContainerService from '../service/container-service';
-import { asNumber } from '../helpers/validators';
+import { asBoolean, asNumber, asString } from '../helpers/validators';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import {
   CreatePointOfSaleParams,
@@ -179,23 +179,29 @@ export default class PointOfSaleController extends BaseController {
 
   /**
    * GET /pointsofsale
-   * @summary Returns all existing Point of Sales
+   * @summary Returns all existing Point of Sales, sorted by name
    * @operationId getAllPointsOfSale
    * @tags pointofsale - Operations of the point of sale controller
    * @security JWT
    * @param {integer} take.query - How many points of sale the endpoint should return
    * @param {integer} skip.query - How many points of sale should be skipped (for pagination)
+   * @param {string} name.query - Filter by partial match on point of sale name
+   * @param {integer} ownerId.query - Filter by point of sale owner ID
+   * @param {boolean} useAuthentication.query - Filter by whether buyers have to authenticate themselves
    * @return {PaginatedPointOfSaleResponse} 200 - All existing point of sales
    * @return {PointOfSaleErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPointsOfSale(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('point_of_sale.list', { filters: body });
-
+    let filters: PointOfSaleParameters;
     let take;
     let skip;
     try {
+      filters = {
+        name: asString(req.query.name)?.trim() || undefined,
+        ownerId: asNumber(req.query.ownerId),
+        useAuthentication: asBoolean(req.query.useAuthentication),
+      };
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
@@ -204,9 +210,11 @@ export default class PointOfSaleController extends BaseController {
       return;
     }
 
+    this.logger.trace('point_of_sale.list', { filters });
+
     // Handle request
     try {
-      const [revisions, count] = await new PointOfSaleService().getPointsOfSale({}, { take, skip });
+      const [revisions, count] = await new PointOfSaleService().getPointsOfSale(filters, { take, skip });
       const records = await PointOfSaleService.revisionsToResponses(revisions);
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
