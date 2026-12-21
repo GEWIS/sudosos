@@ -47,7 +47,7 @@ import VatGroup from '../entity/vat-group';
 import { toMySQLString } from '../helpers/timestamps';
 import WriteOffService from './write-off-service';
 import SellerPayoutService from './seller-payout-service';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import BalanceService from './balance-service';
 import PaymentRequestService from './payment-request-service';
 import InactiveAdministrativeCostService from './inactive-administrative-cost-service';
@@ -56,6 +56,8 @@ import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * The longest description a transfer can store: the length of the `transfer.description` column.
@@ -400,8 +402,39 @@ export default class TransferService extends WithManager {
     return TransferService.applyCategoryFilter(query, 'subTransfer', category);
   }
 
-  public async postTransfer(request: TransferRequest) : Promise<Transfer> {
-    return this.createTransfer({ ...request, description: request.description?.trim() });
+  /**
+   * @returns the transfer with its from and to users, or null when it does not exist.
+   */
+  public async getTransfer(id: number): Promise<Transfer | null> {
+    return this.manager.findOne(Transfer, { where: { id }, relations: { from: true, to: true } });
+  }
+
+  /**
+   * Create a manual transfer, together with the audit entry for it.
+   * @param request - the transfer to create.
+   * @param actor - the user creating the transfer, recorded in the audit log.
+   */
+  public async postTransfer(request: TransferRequest, actor: User) : Promise<Transfer> {
+    return runInTransaction(this.manager, async (manager) => {
+      const transfer = await new TransferService(manager).createTransfer({
+        ...request,
+        description: request.description?.trim(),
+      });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TRANSFER_CREATE,
+        entityType: AuditEntityType.TRANSFER,
+        entityId: transfer.id,
+        changes: {
+          fromId: request.fromId,
+          toId: request.toId,
+          amount: request.amount,
+          description: transfer.description,
+          vatId: request.vatId ?? null,
+          createdAt: request.createdAt ?? null,
+        },
+      });
+      return transfer;
+    });
   }
 
   /**
@@ -508,13 +541,33 @@ export default class TransferService extends WithManager {
   }
 
   /**
-   * Hard deletes a manual transfer.
+   * Hard deletes a manual transfer, together with the audit entry for it.
    * @param id - the id of the transfer to delete.
+   * @param actor - the user deleting the transfer, recorded in the audit log.
    * @returns the deleted transfer, with its from and to users loaded.
    * @throws {NotFoundError} when the transfer does not exist.
    * @throws {ConflictError} when another entity references the transfer.
    */
-  public async deleteTransfer(id: number): Promise<Transfer> {
+  public async deleteTransfer(id: number, actor: User): Promise<Transfer> {
+    return runInTransaction(this.manager, async (manager) => {
+      const transfer = await new TransferService(manager).removeTransfer(id);
+      // The transfer row is gone after this, so keep what it was on the entry.
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TRANSFER_DELETE,
+        entityType: AuditEntityType.TRANSFER,
+        entityId: id,
+        changes: {
+          fromId: transfer.from?.id,
+          toId: transfer.to?.id,
+          amount: transfer.amountInclVat.toObject(),
+          description: transfer.description,
+        },
+      });
+      return transfer;
+    });
+  }
+
+  private async removeTransfer(id: number): Promise<Transfer> {
     const transfer = await this.manager.findOne(Transfer, {
       where: { id },
       relations: {
