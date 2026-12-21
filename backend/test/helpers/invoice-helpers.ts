@@ -19,7 +19,7 @@
  */
 
 import { expect } from 'chai';
-import { AppDataSource } from '../../src/database/app-data-source';
+import User from '../../src/entity/user/user';
 import InvoiceService from '../../src/service/invoice-service';
 import BalanceService from '../../src/service/balance-service';
 import { CreateInvoiceParams } from '../../src/controller/request/invoice-request';
@@ -53,9 +53,8 @@ export async function createInvoiceWithTransfers(
 
   const creditorBalance = await new BalanceService().getBalance(creditorId);
 
-  const invoice = await AppDataSource.manager.transaction(async (manager) => {
-    return new InvoiceService(manager).createInvoice(createInvoiceRequest);
-  });
+  const creditor = await User.findOneOrFail({ where: { id: creditorId } });
+  const invoice = await new InvoiceService().createInvoice(createInvoiceRequest, creditor);
   expect((await new BalanceService().getBalance(debtorId)).amount.amount).is.equal(0);
   expect((await new BalanceService().getBalance(creditorId)).amount.amount)
     .is.equal(creditorBalance.amount.amount);

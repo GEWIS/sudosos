@@ -24,7 +24,6 @@
  * @module invoicing
  */
 
-import { withSqliteTransactionLock } from '../helpers/database';
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
@@ -41,18 +40,10 @@ import {
 import { createInvoiceRequestSpec, updateInvoiceRequestSpec } from './request/validators/invoice-request-spec';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { asBoolean, asDate, asInvoiceState, asNumber } from '../helpers/validators';
-import Invoice from '../entity/invoices/invoice';
-import { InvoiceState } from '../entity/invoices/invoice-status';
 import { INVOICE_IS_DELETED } from './request/validators/validation-errors';
-import User, { UserType } from '../entity/user/user';
-import UserService from '../service/user-service';
 import { UpdateInvoiceUserRequest } from './request/user-request';
-import InvoiceUser from '../entity/user/invoice-user';
 import { parseInvoiceUserToResponse } from '../helpers/revision-to-response';
-import { AppDataSource } from '../database/app-data-source';
-import { NotImplementedError, PdfError } from '../errors';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { InvalidInputError, InvalidStateTransitionError, NotFoundError, NotImplementedError, PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { sendValidationError } from './response/validation-response';
 import InvoicePdfService from '../service/pdf/invoice-pdf-service';
@@ -61,26 +52,6 @@ import {
   InvoiceErrorResponse,
   sendError,
 } from './response/error-response';
-
-/**
- * The fields of an invoice that an update can change, as recorded in the audit log.
- * @param invoice - the invoice, with its status history and transfer loaded.
- */
-function auditedInvoiceFields(invoice: Invoice): Record<string, unknown> {
-  return {
-    state: InvoiceState[InvoiceService.getLatestInvoiceStatus(invoice.invoiceStatus).state],
-    addressee: invoice.addressee,
-    description: invoice.description,
-    street: invoice.street,
-    postalCode: invoice.postalCode,
-    city: invoice.city,
-    country: invoice.country,
-    reference: invoice.reference,
-    attention: invoice.attention,
-    date: invoice.date?.toISOString(),
-    amount: invoice.transfer?.amountInclVat.toObject(),
-  };
-}
 
 /**
  * The Invoice controller.
@@ -248,7 +219,7 @@ export default class InvoiceController extends BaseController {
     try {
       const returnInvoiceEntries = asBoolean(req.query.returnEntries) ?? true;
 
-      const invoices: Invoice[] = await new InvoiceService().getInvoices(
+      const invoices = await new InvoiceService().getInvoices(
         { invoiceId, returnInvoiceEntries },
       );
 
@@ -298,15 +269,7 @@ export default class InvoiceController extends BaseController {
         description: body.description ?? '',
       };
 
-      const invoice: Invoice = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
-        const created = await new InvoiceService(manager).createInvoice(params);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.INVOICE_CREATE,
-          entityType: AuditEntityType.INVOICE,
-          entityId: created.id,
-        });
-        return created;
-      }));
+      const invoice = await new InvoiceService().createInvoice(params, req.token.user);
       res.json(InvoiceService.asInvoiceResponse(invoice));
     } catch (error) {
       if (error instanceof NotImplementedError) {
@@ -346,33 +309,7 @@ export default class InvoiceController extends BaseController {
         byId: body.byId ?? req.token.user.id,
       };
 
-      const invoice: Invoice = await AppDataSource.manager.transaction(async (manager) => {
-        const service = new InvoiceService(manager);
-        // Diff the invoice as it stood before and after this update, so the audit entry
-        // records what actually changed rather than a copy of the request body.
-        const [previous] = await service.getInvoices({ invoiceId });
-        const updated = await service.updateInvoice(params);
-        if (updated && previous) {
-          if (params.state === InvoiceState.DELETED) {
-            // updateInvoice hands a DELETED state to deleteInvoice and applies none of
-            // the other fields, so this is recorded the way DELETE /invoices/{id} is.
-            await new AuditService(manager).log(req.token.user, {
-              action: AuditAction.INVOICE_DELETE,
-              entityType: AuditEntityType.INVOICE,
-              entityId: invoiceId,
-            });
-          } else {
-            const [current] = await service.getInvoices({ invoiceId });
-            await new AuditService(manager).log(req.token.user, {
-              action: AuditAction.INVOICE_UPDATE,
-              entityType: AuditEntityType.INVOICE,
-              entityId: invoiceId,
-              changes: AuditService.diff(auditedInvoiceFields(previous), auditedInvoiceFields(current)),
-            });
-          }
-        }
-        return updated;
-      });
+      const invoice = await new InvoiceService().updateInvoice(params, req.token.user);
 
       res.json(InvoiceService.asBaseInvoiceResponse(invoice));
     } catch (error) {
@@ -399,33 +336,17 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice.delete', { id });
 
     try {
-      const existing = await Invoice.findOne(InvoiceService.getOptions({ invoiceId }));
-      if (!existing) {
-        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
-        return;
-      }
-      if (InvoiceService.isState(existing, InvoiceState.DELETED)) {
-        sendValidationError(res, [INVOICE_IS_DELETED().value]);
-        return;
-      }
-
-      const invoice = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
-        const deleted = await new InvoiceService(manager).deleteInvoice(invoiceId, req.token.user.id);
-        if (deleted) {
-          await new AuditService(manager).log(req.token.user, {
-            action: AuditAction.INVOICE_DELETE,
-            entityType: AuditEntityType.INVOICE,
-            entityId: invoiceId,
-          });
-        }
-        return deleted;
-      }));
+      const invoice = await new InvoiceService().deleteInvoice(invoiceId, req.token.user);
       if (!invoice) {
         sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
         return;
       }
       res.status(204).send();
     } catch (error) {
+      if (error instanceof InvalidStateTransitionError) {
+        sendValidationError(res, [INVOICE_IS_DELETED().value]);
+        return;
+      }
       this.logger.error('invoice.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -450,7 +371,7 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice.get_pdf', { id });
 
     try {
-      const invoice = await Invoice.findOne(InvoiceService.getOptions({ invoiceId, returnInvoiceEntries: true }) );
+      const invoice = await new InvoiceService().getSingleInvoice(invoiceId, true);
       if (!invoice) {
         sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
         return;
@@ -486,13 +407,10 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice_user.delete', { id });
 
     try {
-      const invoiceUser = await InvoiceUser.findOne({ where: { userId } });
-      if (!invoiceUser) {
+      if (!(await new InvoiceService().deleteInvoiceUser(userId))) {
         sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_USER_NOT_FOUND', 'Invoice User not found.');
         return;
       }
-
-      await InvoiceUser.delete(userId);
       res.status(204).send();
     } catch (error) {
       this.logger.error('invoice_user.delete.failed', error);
@@ -518,22 +436,7 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice_user.get', { id });
 
     try {
-      const user = await User.findOne(UserService.getOptions({ id: userId }));
-      if (!user) {
-        sendError<InvoiceErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
-        return;
-      }
-
-      if (!([UserType.INVOICE, UserType.ORGAN].includes(user.type))) {
-        sendError<InvoiceErrorResponse>(
-          res, 400, 'INVALID_USER_TYPE', `User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`,
-        );
-        return;
-      }
-
-      const invoiceUser = await InvoiceUser.findOne({ where: { userId }, relations: {
-        user: true,
-      } });
+      const invoiceUser = await new InvoiceService().getInvoiceUser(userId);
       if (!invoiceUser) {
         sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_USER_NOT_FOUND', 'Invoice User not found.');
         return;
@@ -541,6 +444,7 @@ export default class InvoiceController extends BaseController {
 
       res.status(200).json(parseInvoiceUserToResponse(invoiceUser));
     } catch (error) {
+      if (this.sendInvoiceUserError(res, error)) return;
       this.logger.error('invoice_user.get.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -566,28 +470,10 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice_user.update', { id });
 
     try {
-      const user = await User.findOne(UserService.getOptions({ id: userId }));
-      if (!user) {
-        sendError<InvoiceErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
-        return;
-      }
-
-      if (!([UserType.INVOICE, UserType.ORGAN].includes(user.type))) {
-        sendError<InvoiceErrorResponse>(
-          res, 400, 'INVALID_USER_TYPE', `User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`,
-        );
-        return;
-      }
-
-      let invoiceUser = Object.assign(new InvoiceUser(), {
-        ...body,
-        user,
-      }) as InvoiceUser;
-
-      invoiceUser = await InvoiceUser.save(invoiceUser);
-
+      const invoiceUser = await new InvoiceService().putInvoiceUser(userId, body);
       res.status(200).json(parseInvoiceUserToResponse(invoiceUser));
     } catch (error) {
+      if (this.sendInvoiceUserError(res, error)) return;
       this.logger.error('invoice_user.update.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -655,6 +541,23 @@ export default class InvoiceController extends BaseController {
   }
 
   /**
+   * Answer the errors {@link InvoiceService.getInvoiceUser} and
+   * {@link InvoiceService.putInvoiceUser} throw for a user that cannot have invoice defaults.
+   * @returns whether the error was answered.
+   */
+  private sendInvoiceUserError(res: Response, error: unknown): boolean {
+    if (error instanceof NotFoundError) {
+      sendError<InvoiceErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
+      return true;
+    }
+    if (error instanceof InvalidInputError) {
+      sendError<InvoiceErrorResponse>(res, 400, 'INVALID_USER_TYPE', error.message);
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * Function to determine which credentials are needed to get invoice
    * all if user is not connected to invoice
    * own if user is connected to invoice
@@ -662,9 +565,7 @@ export default class InvoiceController extends BaseController {
    * @return whether invoice is connected to used token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
-    const invoice: Invoice = await Invoice.findOne({ where: { id: parseInt(req.params.id, 10) }, relations: {
-      to: true,
-    } });
+    const invoice = await new InvoiceService().getSingleInvoice(parseInt(req.params.id, 10));
     if (!invoice) return 'all';
     if (invoice.to.id === req.token.user.id) return 'own';
     return 'all';

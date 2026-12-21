@@ -27,6 +27,7 @@
 import Config from '../config';
 import { lockRows } from '../helpers/lock-users';
 import {
+  EntityManager,
   FindManyOptions,
   FindOptionsRelations,
   FindOptionsWhere,
@@ -64,12 +65,15 @@ import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import InvoiceUser, { InvoiceUserDefaults } from '../entity/user/invoice-user';
+import { UpdateInvoiceUserRequest } from '../controller/request/user-request';
 import Transfer from '../entity/transactions/transfer';
-import WithManager from '../database/with-manager';
+import WithManager, { runInSerialTransaction } from '../database/with-manager';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
 import InvoicePdf from '../entity/file/invoice-pdf';
 import { ConflictError, InvalidInputError, InvalidStateTransitionError, InvariantViolationError, NotFoundError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 export interface InvoiceFilterParameters {
   /**
@@ -241,16 +245,52 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Deletes the given invoice and makes an undo transfer
-   * @param invoiceId
-   * @param byId
+   * The fields of an invoice recorded in the audit log when it is updated.
    */
-  public async deleteInvoice(invoiceId: number, byId: number)
-    : Promise<Invoice | undefined> {
+  private static auditedFields(invoice: Invoice): Record<string, unknown> {
+    return {
+      state: InvoiceState[InvoiceService.getLatestInvoiceStatus(invoice.invoiceStatus).state],
+      addressee: invoice.addressee,
+      description: invoice.description,
+      street: invoice.street,
+      postalCode: invoice.postalCode,
+      city: invoice.city,
+      country: invoice.country,
+      reference: invoice.reference,
+      attention: invoice.attention,
+      date: invoice.date?.toISOString(),
+      amount: invoice.transfer?.amountInclVat.toObject(),
+    };
+  }
+
+  /**
+   * Deletes the given invoice and makes an undo transfer, together with the audit entry for it.
+   * @param invoiceId
+   * @param actor - The user deleting the invoice, recorded on its status and in the audit log
+   * @returns the deleted invoice, or undefined when it does not exist.
+   * @throws InvalidStateTransitionError when the invoice is already deleted.
+   */
+  public async deleteInvoice(invoiceId: number, actor: User): Promise<Invoice | undefined> {
+    return runInSerialTransaction(this.manager, async (manager) => {
+      const deleted = await new InvoiceService(manager).removeInvoice(invoiceId, actor.id);
+      if (deleted) await InvoiceService.logDeletion(manager, invoiceId, actor);
+      return deleted;
+    });
+  }
+
+  private static async logDeletion(manager: EntityManager, invoiceId: number, actor: User): Promise<void> {
+    await new AuditService(manager).log(actor, {
+      action: AuditAction.INVOICE_DELETE,
+      entityType: AuditEntityType.INVOICE,
+      entityId: invoiceId,
+    });
+  }
+
+  private async removeInvoice(invoiceId: number, byId: number): Promise<Invoice | undefined> {
     // Two deletions of one invoice would each post a credit transfer: run them one after another.
     await lockRows(this.manager, Invoice, [invoiceId]);
     if (await this.isDeletedByCommittedStatus(invoiceId)) {
-      throw new Error(`Invoice ${invoiceId} is already deleted`);
+      throw new InvalidStateTransitionError(`Invoice ${invoiceId} is already deleted`);
     }
 
     // Find base invoice.
@@ -318,13 +358,43 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Updates the Invoice
+   * Updates the Invoice, together with the audit entry for it. Updating the state to
+   * DELETED deletes the invoice, see {@link deleteInvoice}.
    *
    * It is not possible to change the amount or details of the transfer itself.
    *
    * @param update
+   * @param actor - The user updating the invoice, recorded in the audit log
+   * @returns the updated invoice, or undefined when it does not exist or is deleted or paid.
    */
-  public async updateInvoice(update: UpdateInvoiceParams) {
+  public async updateInvoice(update: UpdateInvoiceParams, actor: User): Promise<Invoice | undefined> {
+    return runInSerialTransaction(this.manager, async (manager) => {
+      const service = new InvoiceService(manager);
+      const { invoiceId } = update;
+      // Diff the invoice as it stood before and after this update, so the audit entry
+      // records what actually changed rather than a copy of the request body.
+      const [previous] = await service.getInvoices({ invoiceId });
+      const updated = await service.applyInvoiceUpdate(update);
+      if (!updated || !previous) return updated;
+
+      if (update.state === InvoiceState.DELETED) {
+        // A DELETED state deletes the invoice and applies none of the other fields,
+        // so this is recorded the way DELETE /invoices/{id} is.
+        await InvoiceService.logDeletion(manager, invoiceId, actor);
+      } else {
+        const [current] = await service.getInvoices({ invoiceId });
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.INVOICE_UPDATE,
+          entityType: AuditEntityType.INVOICE,
+          entityId: invoiceId,
+          changes: AuditService.diff(InvoiceService.auditedFields(previous), InvoiceService.auditedFields(current)),
+        });
+      }
+      return updated;
+    });
+  }
+
+  private async applyInvoiceUpdate(update: UpdateInvoiceParams): Promise<Invoice | undefined> {
     const { byId, invoiceId, state, amount,  ...props } = update;
     const base: Invoice = await this.manager.findOne(Invoice, InvoiceService.getOptions({ invoiceId }));
 
@@ -335,7 +405,7 @@ export default class InvoiceService extends WithManager {
 
     if (state) {
       // Deleting is a special case of an update.
-      if (state === InvoiceState.DELETED) return this.deleteInvoice(base.id, byId);
+      if (state === InvoiceState.DELETED) return this.removeInvoice(base.id, byId);
 
       const invoiceStatus: InvoiceStatus = Object.assign(new InvoiceStatus(), {
         invoice: base,
@@ -391,6 +461,50 @@ export default class InvoiceService extends WithManager {
       // eslint-disable-next-line no-await-in-loop
       await this.manager.save(SubTransactionRow, row);
     }
+  }
+
+  /**
+   * The user, if it can have invoice defaults.
+   * @throws NotFoundError when the user does not exist or is deleted.
+   * @throws InvalidInputError when the user is not of type INVOICE or ORGAN.
+   */
+  private async getInvoiceableUser(userId: number): Promise<User> {
+    const user = await this.manager.findOne(User, UserService.getOptions({ id: userId }));
+    if (!user) throw new NotFoundError('User not found.');
+    if (![UserType.INVOICE, UserType.ORGAN].includes(user.type)) {
+      throw new InvalidInputError(`User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`);
+    }
+    return user;
+  }
+
+  /**
+   * @returns the invoice defaults of the user, or undefined when it has none.
+   * @throws NotFoundError when the user does not exist or is deleted.
+   * @throws InvalidInputError when the user is not of type INVOICE or ORGAN.
+   */
+  public async getInvoiceUser(userId: number): Promise<InvoiceUser | undefined> {
+    await this.getInvoiceableUser(userId);
+    return await this.manager.findOne(InvoiceUser, { where: { userId }, relations: { user: true } }) ?? undefined;
+  }
+
+  /**
+   * Create or replace the invoice defaults of the user.
+   * @throws NotFoundError when the user does not exist or is deleted.
+   * @throws InvalidInputError when the user is not of type INVOICE or ORGAN.
+   */
+  public async putInvoiceUser(userId: number, defaults: UpdateInvoiceUserRequest): Promise<InvoiceUser> {
+    const user = await this.getInvoiceableUser(userId);
+    return this.manager.save(InvoiceUser, Object.assign(new InvoiceUser(), { ...defaults, user }));
+  }
+
+  /**
+   * Delete the invoice defaults of the user.
+   * @returns whether the user had invoice defaults.
+   */
+  public async deleteInvoiceUser(userId: number): Promise<boolean> {
+    if (!(await this.manager.exists(InvoiceUser, { where: { userId } }))) return false;
+    await this.manager.delete(InvoiceUser, { userId });
+    return true;
   }
 
   /**
@@ -466,11 +580,23 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Creates an Invoice from an CreateInvoiceRequest
+   * Creates an Invoice from an CreateInvoiceRequest, together with the audit entry for it.
    * @param invoiceRequest - The Invoice request to create
+   * @param actor - The user creating the invoice, recorded in the audit log
    */
-  public async createInvoice(invoiceRequest: CreateInvoiceParams)
-    : Promise<Invoice> {
+  public async createInvoice(invoiceRequest: CreateInvoiceParams, actor: User): Promise<Invoice> {
+    return runInSerialTransaction(this.manager, async (manager) => {
+      const created = await new InvoiceService(manager).insertInvoice(invoiceRequest);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.INVOICE_CREATE,
+        entityType: AuditEntityType.INVOICE,
+        entityId: created.id,
+      });
+      return created;
+    });
+  }
+
+  private async insertInvoice(invoiceRequest: CreateInvoiceParams): Promise<Invoice> {
     const { forId, byId, transactionIDs } = invoiceRequest;
 
     // Lock the transactions first, so two invoices cannot both pass the already-invoiced check below.
@@ -519,6 +645,15 @@ export default class InvoiceService extends WithManager {
 
     const options = InvoiceService.getOptions({ invoiceId: newInvoice.id, returnInvoiceEntries: true });
     return this.manager.findOne(Invoice, options);
+  }
+
+  /**
+   * @returns the invoice with its statuses, transfers and recipient, or undefined when it does not exist.
+   * @param invoiceId
+   * @param returnInvoiceEntries - Whether to load the invoiced rows too
+   */
+  public async getSingleInvoice(invoiceId: number, returnInvoiceEntries = false): Promise<Invoice | undefined> {
+    return await this.manager.findOne(Invoice, InvoiceService.getOptions({ invoiceId, returnInvoiceEntries })) ?? undefined;
   }
 
   /**

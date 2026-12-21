@@ -281,7 +281,7 @@ describe('InvoicePdfService', async (): Promise<void> => {
             byId: invoice.to.id,
             invoiceId: invoice.id,
             state: InvoiceState.DELETED,
-          });
+          }, ctx.users[0]);
         });
 
         const newParams = await pdfService.getParameters(updatedInvoice);
