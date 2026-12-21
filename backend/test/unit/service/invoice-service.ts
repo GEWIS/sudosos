@@ -880,7 +880,7 @@ describe('InvoiceService', () => {
           const { addressee, description } = invoice;
 
           await AppDataSource.manager.transaction(async (manager) => new InvoiceService(manager).updateInvoice(
-            makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED),
+            makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED), creditor,
           ));
           const transactions = await Transaction.find({
             where: { subTransactions: { subTransactionRows: { id: In(invoice.subTransactionRows.map((row) => row.id)) } } },
@@ -888,7 +888,7 @@ describe('InvoiceService', () => {
           expect(transactions).to.not.be.empty;
           for (const transaction of transactions) {
             // eslint-disable-next-line no-await-in-loop
-            await new TransactionService().deleteTransaction(transaction.id);
+            await new TransactionService().deleteTransaction(transaction.id, creditor);
           }
 
           const deleted = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id, returnInvoiceEntries: true }));

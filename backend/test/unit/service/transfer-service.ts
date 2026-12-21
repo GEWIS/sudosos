@@ -520,7 +520,7 @@ describe('TransferService', async (): Promise<void> => {
         description: '  padded  ',
         fromId: ctx.users[0].id,
         toId: undefined,
-      });
+      }, ctx.users[0]);
       expect(transfer.description).to.equal('padded');
     });
   });

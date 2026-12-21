@@ -1333,7 +1333,7 @@ export default class TransactionService extends WithManager {
     };
   }
 
-   /**
+  /**
    * Updates a transaction in place: its sub transactions are replaced, while the
    * transaction row (and its id and creation time) is kept, so no insert
    * notifications fire again. The audit entry is written in the same transaction.

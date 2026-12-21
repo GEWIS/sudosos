@@ -1280,7 +1280,7 @@ describe('TransactionService', (): void => {
         const saved = await create(req);
 
         const update = { ...withOneMoreOfFirstRow(req), createdBy: seller.id };
-        expect(await new TransactionService().updateTransaction(saved.id, update)).to.be.undefined;
+        expect(await new TransactionService().updateTransaction(saved.id, update, seller)).to.be.undefined;
       });
     });
 
@@ -1302,7 +1302,7 @@ describe('TransactionService', (): void => {
 
         const update = withOneMoreOfFirstRow(req);
         update.pointOfSale = { id: req.pointOfSale.id, revision: revised.revision };
-        expect(await new TransactionService().updateTransaction(saved.id, update)).to.be.undefined;
+        expect(await new TransactionService().updateTransaction(saved.id, update, seller)).to.be.undefined;
       });
     });
 
@@ -1313,7 +1313,7 @@ describe('TransactionService', (): void => {
         const req = await createValidTransactionRequest(buyer.id, seller.id);
         const saved = await create(req);
 
-        expect(await new TransactionService().updateTransaction(saved.id, { ...req, from: other.id })).to.be.undefined;
+        expect(await new TransactionService().updateTransaction(saved.id, { ...req, from: other.id }, seller)).to.be.undefined;
         expect((await Transaction.findOne({ where: { id: saved.id }, relations: { from: true } })).from.id)
           .to.equal(buyer.id);
       });
@@ -1326,25 +1326,25 @@ describe('TransactionService', (): void => {
         const saved = await create(req);
         await User.update(buyer.id, { deleted: true });
 
-        expect(await new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req))).to.not.be.undefined;
+        expect(await new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req), seller)).to.not.be.undefined;
       });
     });
 
-    async function invoice(req: TransactionRequest, transactionId: number, sellerId: number) {
+    async function invoice(req: TransactionRequest, transactionId: number, seller: User) {
       return AppDataSource.manager.transaction((manager) => new InvoiceService(manager).createInvoice({
         city: 'city',
         country: 'country',
         postalCode: 'postalCode',
         street: 'street',
         reference: 'BAC-1',
-        byId: sellerId,
+        byId: seller.id,
         addressee: 'Addressee',
         description: 'Description',
         forId: req.from,
         date: new Date(),
         transactionIDs: [transactionId],
         amount: req.totalPriceInclVat,
-      }));
+      }, seller));
     }
 
     it('should refuse to update a transaction with invoiced rows', async () => {
@@ -1352,7 +1352,7 @@ describe('TransactionService', (): void => {
         await User.update(buyer.id, { canGoIntoDebt: true });
         const req = await createValidTransactionRequest(buyer.id, seller.id);
         const saved = await create(req);
-        await invoice(req, saved.id, seller.id);
+        await invoice(req, saved.id, seller);
 
         await expect(new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req), seller))
           .to.eventually.be.rejectedWith(InvoicedTransactionError);
@@ -1367,9 +1367,9 @@ describe('TransactionService', (): void => {
         await User.update(buyer.id, { canGoIntoDebt: true });
         const req = await createValidTransactionRequest(buyer.id, seller.id);
         const saved = await create(req);
-        await invoice(req, saved.id, seller.id);
+        await invoice(req, saved.id, seller);
 
-        await expect(new TransactionService().deleteTransaction(saved.id))
+        await expect(new TransactionService().deleteTransaction(saved.id, seller))
           .to.eventually.be.rejectedWith(InvoicedTransactionError);
         expect(await Transaction.findOne({ where: { id: saved.id } })).to.not.be.null;
       });
@@ -1386,7 +1386,7 @@ describe('TransactionService', (): void => {
         expect(before.subTransactions.flatMap((sub) => sub.subTransactionRows)
           .every((row) => row.invoiceId === null)).to.be.true;
 
-        const created = await invoice(req, saved.id, seller.id);
+        const created = await invoice(req, saved.id, seller);
         const after = await service.asTransactionResponse(await service.getSingleTransaction(saved.id));
         expect(after.subTransactions.flatMap((sub) => sub.subTransactionRows)
           .every((row) => row.invoiceId === created.id)).to.be.true;
@@ -1420,7 +1420,7 @@ describe('TransactionService', (): void => {
         await fine(buyer);
 
         await AppDataSource.manager.transaction((manager) => new TransactionService(manager)
-          .deleteTransaction(saved.id));
+          .deleteTransaction(saved.id, seller));
 
         expect(await currentFines(buyer)).to.be.null;
       });
@@ -1436,7 +1436,7 @@ describe('TransactionService', (): void => {
         await fine(buyer);
 
         await AppDataSource.manager.transaction((manager) => new TransactionService(manager)
-          .deleteTransaction(saved.id));
+          .deleteTransaction(saved.id, seller));
 
         expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(-100);
         expect(await currentFines(buyer)).to.not.be.null;
@@ -1454,7 +1454,7 @@ describe('TransactionService', (): void => {
         await fine(other);
 
         await AppDataSource.manager.transaction((manager) => new TransactionService(manager)
-          .updateTransaction(saved.id, { ...req, from: other.id }));
+          .updateTransaction(saved.id, { ...req, from: other.id }, seller));
 
         expect(await currentFines(buyer)).to.be.null;
         expect(await currentFines(other)).to.not.be.null;
