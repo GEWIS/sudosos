@@ -167,9 +167,9 @@ export const useDebtorStore = defineStore('debtor', {
         dates.push(secondaryDate.toISOString());
       }
 
-      this.userToFineResponse = (
-        await ApiService.debtor.calculateFines({ referenceDates: dates, userTypes: FINEABLE_USER_TYPES })
-      ).data;
+      this.userToFineResponse = await fetchAllPages<UserToFineResponse>((take, skip) =>
+        ApiService.debtor.calculateFines({ referenceDates: dates, userTypes: FINEABLE_USER_TYPES, take, skip }),
+      );
 
       await this.fetchDebtors(userIds);
       this.isDebtorsLoading = false;

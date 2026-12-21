@@ -36,14 +36,11 @@
 import { useI18n } from 'vue-i18n';
 import { computed, type ComputedRef, type PropType, type Ref, ref, watch } from 'vue';
 import * as yup from 'yup';
-import {
-  type BasePointOfSaleResponse,
-  type BaseTransactionResponse,
-  type TransactionResponse,
-} from '@gewis/sudosos-client';
+import { type BasePointOfSaleResponse, type TransactionResponse } from '@gewis/sudosos-client';
 import { useToast } from 'openvue/usetoast';
 import { type Form, getProperty } from '@/utils/formUtils';
 import type { createInvoiceObject } from '@/utils/validation-schema';
+import { fetchAllPages } from '@sudosos/sudosos-frontend-common';
 import apiService from '@/services/ApiService';
 import { handleError } from '@/utils/errorUtils';
 
@@ -67,6 +64,20 @@ const disabled = computed(() => {
 });
 
 /**
+ * Fetch every page: the invoice total is the sum of all eligible transactions.
+ */
+const fetchEligibleTransactions = (forId: number, fromDate: Date, tillDate: Date) =>
+  fetchAllPages<TransactionResponse>((take, skip) =>
+    apiService.invoices.getEligibleTransactions({
+      forId,
+      fromDate: fromDate.toISOString(),
+      tillDate: tillDate.toISOString(),
+      take,
+      skip,
+    }),
+  );
+
+/**
  * Fetch transactions from the API.
  */
 const getTransactions = () => {
@@ -82,15 +93,8 @@ const getTransactions = () => {
   toDate.setHours(23, 59, 59, 999);
 
   props.form.context.resetField('transactionTotal');
-  apiService.invoices
-    .getEligibleTransactions({
-      forId: selectedUser.value,
-      fromDate: fromDate.toISOString(),
-      tillDate: toDate.toISOString(),
-    })
-    .then((res) => {
-      const t = res.data;
-
+  fetchEligibleTransactions(selectedUser.value, fromDate, toDate)
+    .then((t) => {
       includedPOS.value = {};
 
       const transactionsIds: number[] = [];
@@ -164,15 +168,9 @@ const getTransactionsHeatMap = (event: { month: number; year: number }) => {
   fromDate.setHours(0, 0, 0, 0);
   toDate.setHours(0, 0, 0, 0);
 
-  apiService.invoices
-    .getEligibleTransactions({
-      forId: selectedUser.value,
-      fromDate: fromDate.toISOString(),
-      tillDate: toDate.toISOString(),
-    })
-    .then((res) => {
-      const t = res.data as unknown as BaseTransactionResponse[];
-      t.forEach((transaction: BaseTransactionResponse) => {
+  fetchEligibleTransactions(selectedUser.value, fromDate, toDate)
+    .then((t) => {
+      t.forEach((transaction) => {
         const date = new Date(transaction.createdAt as string);
         const dateKey = `${date.getFullYear()}-${date.getUTCMonth()}-${date.getDate()}`;
         transactionsPerDay.value[dateKey] = true;
