@@ -7,7 +7,7 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 ## Purchase (create a transaction)
 
 **Trigger + actor**
-- Member buys items (self-service) or a cashier enters the purchase (cashier mode).
+- Member buys items (self-service) or an authorised cashier enters the purchase (staffed borrel mode).
 
 **API surface**
 - `POST /transactions` (create)
@@ -24,7 +24,20 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - container/POS configuration matches (what is available where)
 - debt rules (`canGoIntoDebt` for the buyer)
 - the buyer is not an organ and is never one of the sellers (`TransactionService.verifyTransaction`)
-- POS token restrictions for “lesser” POS tokens
+- POS mode and cashier authorisation (`TransactionService.verifyPosAuthorization`)
+- POS token restrictions for “lesser” POS tokens (a token carrying `posId` must match the transaction's POS)
+
+**POS checkout policy**
+
+`PointOfSaleRevision.useAuthentication` selects the balance checkout mode:
+
+| `useAuthentication` | Mode | Intended checkout | Backend enforcement |
+|---|---|---|---|
+| `true` | Self-service | The buyer authenticates at the POS (PIN, NFC, EAN or QR) and charges their own balance. An `AuthorizedBuyer` can charge another account with a token bound to that POS. | A self-purchase (`from = createdBy = caller`) passes. A non-self purchase requires a POS-bound token (`posId` equals the POS id) with `createdBy` equal to the caller, or the POS's dedicated `POINT_OF_SALE` account. Otherwise `TransactionService.verifyPosAuthorization` rejects it with `403 POS_REQUIRES_AUTHENTICATION`. |
+| `false` | Staffed (borrel mode) | An authorised cashier selects the buyer and rings up the purchase without the buyer authenticating. | A self-purchase (`from = createdBy = caller`) passes. For a non-self purchase, `createdBy`, and the caller when different, must pass `TransactionService.isAuthorizedForPos`: the POS owner, the POS's dedicated `POINT_OF_SALE` account, a member of the owning organ, or a holder of one of the POS's `cashierRoles` (when those include the default `Seller` role, any member of a non-deleted organ). Otherwise `403 NOT_POS_CASHIER`. |
+
+- **Guest card-reader exception.** A visitor without a SudoSOS account can pay by card at a staffed till through the **Terminal Payment** flow. The sale is booked on the POS's dedicated `POINT_OF_SALE` account (`from` and `createdBy` are both that account). When the payment succeeds, the terminal payment creates a transfer from outside SudoSOS to that account for the same amount, so the transaction debit and transfer credit cancel out and the POS balance is unchanged.
+- **Current enforcement.** `POST /transactions` and `POST /transactions/validate` apply the matrix above (`POST /transactions/validate` only accepts full tokens; lesser `posId` tokens receive `403 LESSER_TOKEN_FORBIDDEN`), and `LOCAL_ADMIN` callers bypass `verifyPosAuthorization`. RBAC still applies first: by default `Buyer` may create `own` transactions and `AuthorizedBuyer` may create `all` transactions. `POST /terminal-payments` requires `create:own:TerminalPayment` (the `Point of Sale` role or an admin), validates the transaction and restricts `from` to `POINT_OF_SALE`, `MEMBER`, `LOCAL_USER` or `LOCAL_ADMIN`. In the guest flow (`from` and `createdBy` both the POS account), the self-purchase path bypasses POS authorization, so the API does not yet enforce a staffed till (`useAuthentication = false`), an authorised cashier context, or that the `POINT_OF_SALE` account belongs to the transaction's POS; those restrictions rely on the client for now.
 
 **Who receives the money**
 - Revenue is split by `SubTransaction`: the **container owner is the seller** for that part of the purchase.
@@ -93,7 +106,7 @@ flowchart TD
 
 ## Terminal Payment (Stripe physical payment)
 **Trigger +actor**
-- Customer wants to perform an (anonymous) transaction and pay for it directly.
+- A customer wants to perform an (anonymous) transaction and pay for it directly by card at a staffed till (the guest card-reader exception in the purchase checkout policy).
 
 **API surface**
 - `POST /terminal-payments` (create transaction to be paid, either anonymous (fromUser is POS) or by existing user)
@@ -107,6 +120,7 @@ flowchart TD
 
 **Critical checks**
 - Amount is fixed at creation. When transaction needs to be edited, a new TerminalPayment must be created.
+- A guest payment booked on the POS's own `POINT_OF_SALE` account is balance-neutral: the transaction debits that account and its transfer credits the same amount.
 - Terminal can only process one TerminalPayment at a time.
 - A failed reader action (`terminal.reader.action_failed`) takes a TerminalPayment off its reader. A decline (`card_declined`, `expired_card` or `processing_error`) makes it `declined`: it keeps its temporary transaction and its payment intent, so the cashier sends it to a reader again or cancels it. A late `payment_intent.succeeded` still pays it. A lost connection or an unknown failure code leaves it `processing` for the cashier to cancel. A customer cancel on the reader makes it `cancelled` and also cancels the intent at Stripe. `payment_intent.payment_failed` alone does not change it: a soft decline (PIN required) fails the intent while the reader continues.
 
