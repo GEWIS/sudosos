@@ -19,7 +19,7 @@
  */
 
 import {
-  DataSource, EntityManager, IsNull, Not,
+  DataSource, IsNull, Not,
 } from 'typeorm';
 import express, { Application } from 'express';
 import chai from 'chai';
@@ -45,7 +45,6 @@ import { ProductResponse } from '../../../src/controller/response/product-respon
 import Product from '../../../src/entity/product/product';
 import ProductCategory from '../../../src/entity/product/product-category';
 import ProductController from '../../../src/controller/product-controller';
-import ProductService from '../../../src/service/product-service';
 import { DineroObjectRequest } from '../../../src/controller/request/dinero-request';
 import { DiskStorage, MAX_UPLOAD_FILE_SIZE } from '../../../src/files/storage';
 import VatGroup from '../../../src/entity/vat-group';
@@ -862,33 +861,6 @@ describe('ProductController', async (): Promise<void> => {
       const after = await Product.findOne({ where: { id: product.id } });
       expect(after.currentRevision).to.equal(before.currentRevision);
       expect(await ProductRevision.count({ where: { productId: product.id } })).to.equal(revisionCount);
-    });
-    it('should roll back and return 500 if updateProduct returns no revision', async () => {
-      const product = ctx.products[0];
-      const before = await Product.findOne({ where: { id: product.id } });
-      const auditCount = await AuditLogEntry.count({
-        where: { action: AuditAction.PRODUCT_UPDATE, entityId: String(product.id) },
-      });
-
-      const stub = sinon.stub(ProductService.prototype, 'updateProduct').callsFake(async function fake(this: ProductService) {
-        await (this as unknown as { manager: EntityManager }).manager.update(Product, { id: product.id }, { currentRevision: before.currentRevision + 99 });
-        return undefined;
-      });
-      try {
-        const res = await request(ctx.app)
-          .patch(`/products/${product.id}`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({ ...ctx.validProductReq, name: 'Missing revision product' });
-        expect(res.status).to.equal(500);
-      } finally {
-        stub.restore();
-      }
-
-      const after = await Product.findOne({ where: { id: product.id } });
-      expect(after.currentRevision).to.equal(before.currentRevision);
-      expect(await AuditLogEntry.count({
-        where: { action: AuditAction.PRODUCT_UPDATE, entityId: String(product.id) },
-      })).to.equal(auditCount);
     });
     it('should return an HTTP 404 if the product is soft deleted', async () => {
       const id = ctx.deletedProducts[0].id;

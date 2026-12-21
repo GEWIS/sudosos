@@ -161,7 +161,7 @@ describe('WrappedService', (): void => {
       vat: vat.id,
       category: category.id,
       alcoholPercentage,
-    });
+    }, organ);
     const beer = await createProduct('Beer', 100, drinks, 5);
     const snack = await createProduct('Snack', 250, food);
     const sodas: ProductRevision[] = [];

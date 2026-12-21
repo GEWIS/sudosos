@@ -1490,7 +1490,7 @@ describe('UserController', (): void => {
           currency: 'EUR',
           precision: 2,
         },
-      });
+      }, await User.findOneByOrFail({ id: 1 }));
 
       try {
         const alcRes = await request(ctx.app)

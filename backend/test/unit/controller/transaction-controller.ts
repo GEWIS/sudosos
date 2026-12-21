@@ -1221,7 +1221,7 @@ describe('TransactionController', (): void => {
           vat: 1,
           category: 1,
           alcoholPercentage: 0,
-        });
+        }, await User.findOneByOrFail({ id: ownerId }));
         const container = await new ContainerService().createContainer({
           ownerId,
           name: 'Test Bar Container',
