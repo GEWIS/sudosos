@@ -80,5 +80,45 @@
       "load": "Banners konden niet worden geladen.",
       "requestFailed": "Verzoek mislukt."
     }
+  },
+  "serverSettings": {
+    "title": "Serverinstellingen",
+    "nav": "Serverinstellingen",
+    "noAccessTitle": "Geen toegang tot serverinstellingen",
+    "noAccess": "Je account heeft geen rechten om serverinstellingen te bekijken.",
+    "retry": "Opnieuw proberen",
+    "checking": "Controleren...",
+    "saving": "Opslaan...",
+    "on": "Aan",
+    "off": "Uit",
+    "maintenance": {
+      "title": "Onderhoudsmodus",
+      "description": "Blokkeert het grootste deel van SudoSOS voor iedereen zonder onderhoudsoverride. Andere sessies worden geweigerd, niet uitgelogd, en kassaterminals krijgen een melding.",
+      "switchLabel": "Onderhoudsmodus actief",
+      "permissionHint": "Je hebt geen rechten om de onderhoudsmodus te wijzigen.",
+      "overrideHint": "Onderhoudsmodus inschakelen vereist onderhoudsoverride.",
+      "confirmTitle": "Onderhoudsmodus inschakelen?",
+      "confirmDescription": "Het grootste deel van SudoSOS wordt onbereikbaar. Alleen beheerders met onderhoudsoverride houden toegang. Bestaande sessies worden niet uitgelogd, maar hun aanvragen krijgen 503, en kassaterminals krijgen een melding.",
+      "confirm": "Onderhoudsmodus inschakelen",
+      "cancel": "Annuleren"
+    },
+    "wrapped": {
+      "title": "Wrapped",
+      "description": "Bepaalt of frontends SudoSOS Wrapped tonen. Deze instelling berekent, verbergt via de API of verwijdert geen Wrapped-gegevens.",
+      "switchLabel": "Wrapped zichtbaar",
+      "permissionHint": "Je hebt geen rechten om Wrapped te wijzigen."
+    },
+    "status": {
+      "maintenanceEnabled": "Onderhoudsmodus ingeschakeld.",
+      "maintenanceDisabled": "Onderhoudsmodus uitgeschakeld.",
+      "wrappedEnabled": "Wrapped zichtbaar.",
+      "wrappedDisabled": "Wrapped verborgen."
+    },
+    "errors": {
+      "loadMaintenance": "Onderhoudsmodus kon niet worden geladen.",
+      "loadWrapped": "Wrapped-instelling kon niet worden geladen.",
+      "saveMaintenance": "Onderhoudsmodus kon niet worden opgeslagen.",
+      "saveWrapped": "Wrapped-instelling kon niet worden opgeslagen."
+    }
   }
 }

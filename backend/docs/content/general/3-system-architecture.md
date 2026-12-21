@@ -166,7 +166,7 @@ The important part for contributors: **relation is computed per request** (often
 
 ## Sessions, terms of service and maintenance
 
-A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) re-signs that payload unchanged. Only a login or `GET /authentication/refreshToken` reads the database again. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`.
+A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) re-derives the user, role names, organs and `overrideMaintenance` claim from the database through `resolveRefreshPayload` and re-reads ToS status through `AuthenticationService.makeJsonWebToken`. `GET /authentication/refreshToken` also re-derives roles, organs and `overrideMaintenance`, and reads ToS status again. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`.
 
 Nothing revokes a token except deleting the user. There is no logout endpoint, and a password reset or deactivation leaves issued tokens valid until they expire.
 

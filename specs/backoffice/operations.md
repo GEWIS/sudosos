@@ -4,7 +4,7 @@
 - **Domain:** Operations
 - **Wave:** `3`
 - **Status:** `Approved`
-- **Backend controllers:** `backend/src/controller/banner-controller.ts` (active now), `backend/src/controller/root-controller.ts` (`GET /open/banners` read-only reference), `backend/src/controller/server-settings-controller.ts` (deferred), `backend/src/controller/sync-controller.ts` (deferred)
+- **Backend controllers:** `backend/src/controller/banner-controller.ts` (active now), `backend/src/controller/root-controller.ts` (`GET /open/banners` read-only reference), `backend/src/controller/server-settings-controller.ts` (separate slice: [`specs/backoffice/server-settings.md`](./server-settings.md)), `backend/src/controller/sync-controller.ts` (deferred)
 - **Domain docs:** `backend/src/entity/banner.ts:22-81`, `backend/src/controller/request/banner-request.ts:25-40`, `backend/src/controller/request/validators/banner-request-spec.ts:34-73`, `backend/src/helpers/image-validation.ts:55-131`, `backend/docs/content/general/3-system-architecture.md`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md` plus fresh-context Nuance Auditor run (`docs/nuance-auditor-prompt.md`) on this draft
 - **Related work:** depends on `specs/backoffice/shell.md` for `/backoffice/login`, RBAC-filtered navigation registration and the authenticated layout. Uses `BE-banner-image-serving`, `BE-banner-request-required`, `BE-banner-active-pagination`, `BE-banner-expired-timezone` and `BE-banner-image-atomicity` from `specs/BACKEND_ISSUES.md`.
@@ -22,7 +22,7 @@
 - [ ] A user without `Banner` permissions sees no Operations/Banners link and receives 403 from the API (`S7`)
 - [ ] During maintenance, a non-override session is blocked with the maintenance notice while an override administrator can manage banners (`S8`)
 
-**Active now:** banners admin. **Deferred in this file:** maintenance and Wrapped toggles (`PUT /server-settings/maintenance-mode`, `GET/PUT /server-settings/wrapped-enabled`; maintenance state is read from `GET /ping`), user sync preview (`GET /sync/user` is dry-run only; real sync runs through `cron.ts:158` and `maintenance.ts:144`), and live server logs (no backend endpoint exists). Their stories will be added to this file before implementation; see Section 3.
+**Active now:** banners admin. **Separate slice:** maintenance and Wrapped toggles (`PUT /server-settings/maintenance-mode`, `GET/PUT /server-settings/wrapped-enabled`; maintenance state is read from `GET /ping`) are specified in [`specs/backoffice/server-settings.md`](./server-settings.md). **Deferred in this file:** user sync preview (`GET /sync/user` is dry-run only; real sync runs through `cron.ts:158` and `maintenance.ts:144`) and live server logs (no backend endpoint exists). Their stories will be added to this file before implementation; see Section 3.
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -57,7 +57,7 @@
   - Image upload with client-side pre-check (PNG/JPEG/WebP/GIF, >= 512×64, 8:1 ±20%) and server error surfacing. Preview selected file locally; persisted image URL is the same-origin `/static/banners/<image>` contract (Section 5 N4).
   - Empty, loading, failed, stale/refetching and loaded states for the view, with skeletons matching loaded row geometry.
 - **Deferred to later operations iterations (tracked here, not implemented now):**
-  - **Server settings:** maintenance toggle (`PUT /server-settings/maintenance-mode`, maintenance state read from `GET /ping`, emits POS WebSocket) and Wrapped toggle (`GET/PUT /server-settings/wrapped-enabled`; GET policy allows any JWT, PUT requires `update:all:ServerSettings:wrappedEnabled`).
+  - **Server settings:** maintenance and Wrapped toggles are a separate slice specified in [`specs/backoffice/server-settings.md`](./server-settings.md).
   - **User sync preview:** `GET /sync/user` dry-run only (`getUserSyncResults`), requires `get:all:User:*`, returns `{ users: { passed, failed, skipped } }` with only id/name/type, 400 when no sync service is configured; no trigger endpoint exists, so "preview/trigger" needs a maintainer decision or backend PR. Its Swagger response is an untyped object.
   - **Live server logs:** no backend endpoint or WebSocket event exists; deferred until a backend contract exists.
   - **Simple files:** `SimpleFileController` is mounted only under `NODE_ENV=development` (`backend/src/index.ts:322-325`); banners do not need it (images upload through `POST /banners/:id/image`).

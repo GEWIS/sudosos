@@ -1,0 +1,303 @@
+import { createSudososI18n } from '@sudosos/i18n';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
+import { I18nextProvider } from 'react-i18next';
+import { expect, fn, userEvent, within } from 'storybook/test';
+import {
+  ServerSettingsContent,
+  type ServerSettingsContentProps,
+  type SettingsCardModel,
+} from '../components/ServerSettingsContent';
+import en from '../locales/en.json';
+import nl from '../locales/nl.json';
+
+const i18n = createSudososI18n({ en: { operations: en }, nl: { operations: nl } });
+
+const loadingModel: SettingsCardModel = {
+  state: 'loading',
+  value: null,
+  fetching: false,
+  loadError: null,
+};
+
+const offModel: SettingsCardModel = {
+  state: 'loaded',
+  value: false,
+  fetching: false,
+  loadError: null,
+};
+
+const onModel: SettingsCardModel = {
+  state: 'loaded',
+  value: true,
+  fetching: false,
+  loadError: null,
+};
+
+const onMaintenanceChange = fn();
+const onWrappedChange = fn();
+const onRetryMaintenance = fn();
+const onRetryWrapped = fn();
+const onRetryMaintenanceSave = fn();
+const onRetryWrappedSave = fn();
+
+function StabilitySwapHarness(props: ServerSettingsContentProps) {
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <div>
+      <button
+        className="sr-only"
+        data-testid="toggle-loaded"
+        onClick={() => setLoaded((value) => !value)}
+        type="button"
+      >
+        Toggle loaded state
+      </button>
+      <ServerSettingsContent
+        {...props}
+        maintenance={loaded ? offModel : loadingModel}
+        wrapped={loaded ? offModel : loadingModel}
+      />
+    </div>
+  );
+}
+
+const defaultArgs: ServerSettingsContentProps = {
+  maintenance: offModel,
+  wrapped: offModel,
+  canManageMaintenance: true,
+  overrideMaintenance: true,
+  canManageWrapped: true,
+  savingMaintenance: false,
+  savingWrapped: false,
+  maintenanceSaveError: null,
+  wrappedSaveError: null,
+  announcement: '',
+  onMaintenanceChange,
+  onWrappedChange,
+  onRetryMaintenance,
+  onRetryWrapped,
+  onRetryMaintenanceSave,
+  onRetryWrappedSave,
+};
+
+const meta: Meta<typeof ServerSettingsContent> = {
+  title: 'Backoffice/Operations/Server Settings',
+  component: ServerSettingsContent,
+  decorators: [
+    (Story) => (
+      <I18nextProvider i18n={i18n}>
+        <div className="mx-auto max-w-[90rem] p-6">
+          <Story />
+        </div>
+      </I18nextProvider>
+    ),
+  ],
+  parameters: { layout: 'fullscreen' },
+  globals: { viewport: { value: 'desktop' } },
+  args: defaultArgs,
+  beforeEach: async () => {
+    onMaintenanceChange.mockClear();
+    onWrappedChange.mockClear();
+    onRetryMaintenance.mockClear();
+    onRetryWrapped.mockClear();
+    onRetryMaintenanceSave.mockClear();
+    onRetryWrappedSave.mockClear();
+    await i18n.changeLanguage('en');
+  },
+};
+
+export default meta;
+type Story = StoryObj<typeof ServerSettingsContent>;
+
+export const Loading: Story = {
+  args: { maintenance: loadingModel, wrapped: loadingModel },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('heading', { name: 'Server settings', level: 1 })).toBeVisible();
+    await expect(canvas.getByTestId('maintenance-settings-card')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByTestId('wrapped-settings-card')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByText('Maintenance mode active')).toBeVisible();
+    await expect(canvas.getByText('Wrapped visible')).toBeVisible();
+    await expect(canvas.queryAllByRole('switch')).toHaveLength(0);
+  },
+};
+
+export const Failed: Story = {
+  args: {
+    maintenance: {
+      state: 'error',
+      value: null,
+      fetching: false,
+      loadError: 'Request failed with status 503',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = canvas.getByTestId('maintenance-settings-card');
+    await expect(within(card).getByRole('alert')).toHaveTextContent('Could not load maintenance mode.');
+    await expect(within(card).getByRole('alert')).toHaveTextContent('Request failed with status 503');
+    await expect(within(card).queryByRole('switch')).toBeNull();
+    await userEvent.click(within(card).getByRole('button', { name: 'Retry' }));
+    await expect(onRetryMaintenance).toHaveBeenCalledTimes(1);
+    await expect(canvas.getByTestId('wrapped-settings-card')).not.toHaveAttribute('aria-busy');
+  },
+};
+
+export const FailedWithoutDetail: Story = {
+  args: {
+    maintenance: { state: 'error', value: null, fetching: false, loadError: null },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = canvas.getByTestId('maintenance-settings-card');
+    await expect(within(card).getByRole('alert')).toHaveTextContent('Could not load maintenance mode.');
+    await expect(within(card).getByRole('button', { name: 'Retry' })).toBeVisible();
+  },
+};
+
+export const SaveFailed: Story = {
+  args: {
+    maintenanceSaveError: 'Request failed with status 500',
+    wrappedSaveError: 'Request failed with status 500',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const maintenanceCard = canvas.getByTestId('maintenance-settings-card');
+    const wrappedCard = canvas.getByTestId('wrapped-settings-card');
+    await expect(within(maintenanceCard).getByRole('alert')).toHaveTextContent('Could not save maintenance mode.');
+    await expect(within(wrappedCard).getByRole('alert')).toHaveTextContent('Could not save Wrapped setting.');
+    await userEvent.click(within(maintenanceCard).getByRole('button', { name: 'Retry' }));
+    await expect(onRetryMaintenanceSave).toHaveBeenCalledTimes(1);
+    await userEvent.click(within(wrappedCard).getByRole('button', { name: 'Retry' }));
+    await expect(onRetryWrappedSave).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const Stale: Story = {
+  args: {
+    maintenance: { ...offModel, fetching: true },
+    wrapped: { ...offModel, fetching: true },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText('Checking...')).toHaveLength(2);
+    await expect(canvas.getAllByText('Off')).toHaveLength(2);
+    await expect(canvas.getByRole('switch', { name: 'Maintenance mode active' })).toBeVisible();
+  },
+};
+
+export const LoadedOff: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText('Off')).toHaveLength(2);
+    const maintenance = canvas.getByRole('switch', { name: 'Maintenance mode active' });
+    const wrapped = canvas.getByRole('switch', { name: 'Wrapped visible' });
+    await expect(maintenance).not.toBeChecked();
+    await expect(wrapped).not.toBeChecked();
+    await userEvent.click(maintenance);
+    await expect(onMaintenanceChange).toHaveBeenCalledWith(true);
+    await userEvent.click(wrapped);
+    await expect(onWrappedChange).toHaveBeenCalledWith(true);
+  },
+};
+
+export const LoadedOn: Story = {
+  args: { maintenance: onModel, wrapped: onModel },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText('On')).toHaveLength(2);
+    const maintenance = canvas.getByRole('switch', { name: 'Maintenance mode active' });
+    const wrapped = canvas.getByRole('switch', { name: 'Wrapped visible' });
+    await expect(maintenance).toBeChecked();
+    await expect(wrapped).toBeChecked();
+    await userEvent.click(maintenance);
+    await expect(onMaintenanceChange).toHaveBeenCalledWith(false);
+  },
+};
+
+export const PendingSave: Story = {
+  args: { savingMaintenance: true, savingWrapped: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('switch', { name: 'Maintenance mode active' })).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByRole('switch', { name: 'Wrapped visible' })).toHaveAttribute('aria-busy', 'true');
+  },
+};
+
+export const PartialPermissions: Story = {
+  args: { canManageMaintenance: false, canManageWrapped: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const maintenance = canvas.getByRole('switch', { name: 'Maintenance mode active' });
+    await expect(maintenance).toBeDisabled();
+    await expect(canvas.getByText('You do not have permission to change maintenance mode.')).toBeVisible();
+    await expect(canvas.getByRole('switch', { name: 'Wrapped visible' })).toBeEnabled();
+    await expect(canvas.getAllByText('Off')).toHaveLength(2);
+  },
+};
+
+export const OverrideMissing: Story = {
+  args: { canManageMaintenance: true, overrideMaintenance: false, canManageWrapped: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('switch', { name: 'Maintenance mode active' })).toBeDisabled();
+    await expect(canvas.getByText('Enabling maintenance requires maintenance override.')).toBeVisible();
+    await expect(canvas.getByRole('switch', { name: 'Wrapped visible' })).toBeEnabled();
+  },
+};
+
+export const MaintenanceActive: Story = {
+  args: {
+    maintenance: onModel,
+    wrapped: offModel,
+    announcement: 'Maintenance mode enabled.',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Maintenance mode enabled.');
+    await expect(canvas.getByRole('switch', { name: 'Maintenance mode active' })).toBeChecked();
+    await expect(canvas.getByText('On')).toBeVisible();
+  },
+};
+
+export const NarrowViewport: Story = {
+  globals: { viewport: { value: 'phone' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const maintenance = canvas.getByTestId('maintenance-settings-card');
+    const wrapped = canvas.getByTestId('wrapped-settings-card');
+    await expect(maintenance).toBeVisible();
+    await expect(wrapped).toBeVisible();
+    const maintenanceRect = maintenance.getBoundingClientRect();
+    const wrappedRect = wrapped.getBoundingClientRect();
+    await expect(maintenanceRect.width).toBeLessThanOrEqual(window.innerWidth);
+    await expect(wrappedRect.width).toBeLessThanOrEqual(window.innerWidth);
+    await expect(maintenanceRect.top).toBeLessThan(wrappedRect.top);
+  },
+};
+
+export const LoadingToLoadedStability: Story = {
+  render: (args) => <StabilitySwapHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const maintenanceBefore = canvas.getByTestId('maintenance-settings-card').getBoundingClientRect();
+    const wrappedBefore = canvas.getByTestId('wrapped-settings-card').getBoundingClientRect();
+
+    await userEvent.click(canvas.getByTestId('toggle-loaded'));
+    await expect(canvas.getAllByText('Off')).toHaveLength(2);
+
+    const maintenanceAfter = canvas.getByTestId('maintenance-settings-card').getBoundingClientRect();
+    const wrappedAfter = canvas.getByTestId('wrapped-settings-card').getBoundingClientRect();
+
+    await expect(maintenanceAfter.left).toBeCloseTo(maintenanceBefore.left, 0);
+    await expect(maintenanceAfter.top).toBeCloseTo(maintenanceBefore.top, 0);
+    await expect(maintenanceAfter.width).toBeCloseTo(maintenanceBefore.width, 0);
+    await expect(maintenanceAfter.height).toBeCloseTo(maintenanceBefore.height, 0);
+    await expect(wrappedAfter.left).toBeCloseTo(wrappedBefore.left, 0);
+    await expect(wrappedAfter.top).toBeCloseTo(wrappedBefore.top, 0);
+    await expect(wrappedAfter.width).toBeCloseTo(wrappedBefore.width, 0);
+    await expect(wrappedAfter.height).toBeCloseTo(wrappedBefore.height, 0);
+  },
+};

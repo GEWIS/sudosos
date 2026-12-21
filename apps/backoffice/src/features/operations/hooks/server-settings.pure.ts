@@ -1,0 +1,44 @@
+export type SettingsReadState = 'loading' | 'error' | 'loaded';
+export type MaintenanceHint = 'permission' | 'override';
+
+export interface SettingsReadInput {
+  hasValue: boolean;
+  isError: boolean;
+}
+
+export interface MaintenanceAccess {
+  canManage: boolean;
+  overrideMaintenance: boolean;
+  currentValue: boolean | null;
+}
+
+export function settingsReadState(input: SettingsReadInput): SettingsReadState {
+  if (input.hasValue) return 'loaded';
+  return input.isError ? 'error' : 'loading';
+}
+
+export function maintenanceHint(access: MaintenanceAccess): MaintenanceHint | null {
+  if (!access.canManage) return 'permission';
+  if (access.currentValue === false && !access.overrideMaintenance) return 'override';
+  return null;
+}
+
+export function canChangeMaintenance(access: MaintenanceAccess): boolean {
+  if (!access.canManage) return false;
+  if (access.currentValue === false) return access.overrideMaintenance;
+  return access.currentValue === true;
+}
+
+export function settingsErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) return error.message;
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    error.message.trim().length > 0
+  ) {
+    return error.message;
+  }
+  return fallback;
+}

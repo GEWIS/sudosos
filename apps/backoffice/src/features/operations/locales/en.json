@@ -80,5 +80,45 @@
       "load": "Could not load banners.",
       "requestFailed": "Request failed."
     }
+  },
+  "serverSettings": {
+    "title": "Server settings",
+    "nav": "Server settings",
+    "noAccessTitle": "No access to server settings",
+    "noAccess": "Your account does not have permission to view server settings.",
+    "retry": "Retry",
+    "checking": "Checking...",
+    "saving": "Saving...",
+    "on": "On",
+    "off": "Off",
+    "maintenance": {
+      "title": "Maintenance mode",
+      "description": "Blocks most of SudoSOS for everyone without maintenance override. Other sessions are refused, not signed out, and point-of-sale clients are notified.",
+      "switchLabel": "Maintenance mode active",
+      "permissionHint": "You do not have permission to change maintenance mode.",
+      "overrideHint": "Enabling maintenance requires maintenance override.",
+      "confirmTitle": "Enable maintenance mode?",
+      "confirmDescription": "Most of SudoSOS will become unavailable. Only administrators with maintenance override keep access. Existing sessions are not signed out, but their requests receive 503, and point-of-sale clients are notified.",
+      "confirm": "Enable maintenance",
+      "cancel": "Cancel"
+    },
+    "wrapped": {
+      "title": "Wrapped",
+      "description": "Controls whether frontends show SudoSOS Wrapped. This setting does not calculate, hide through the API, or delete Wrapped data.",
+      "switchLabel": "Wrapped visible",
+      "permissionHint": "You do not have permission to change Wrapped."
+    },
+    "status": {
+      "maintenanceEnabled": "Maintenance mode enabled.",
+      "maintenanceDisabled": "Maintenance mode disabled.",
+      "wrappedEnabled": "Wrapped visible.",
+      "wrappedDisabled": "Wrapped hidden."
+    },
+    "errors": {
+      "loadMaintenance": "Could not load maintenance mode.",
+      "loadWrapped": "Could not load Wrapped setting.",
+      "saveMaintenance": "Could not save maintenance mode.",
+      "saveWrapped": "Could not save Wrapped setting."
+    }
   }
 }
