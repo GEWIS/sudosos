@@ -389,9 +389,10 @@ export default class AuthenticationService extends WithManager {
    * @param accountMail - The email entered on the reset form.
    */
   public async getLocalUserForReset(accountMail: string): Promise<User | undefined> {
-    return this.manager.findOne(User, {
-      where: { email: accountMail, deleted: false, type: UserType.LOCAL_USER },
-    });
+    return this.manager.findOne(User, UserService.getOptions({
+      email: accountMail,
+      type: UserType.LOCAL_USER,
+    }));
   }
 
   /**
