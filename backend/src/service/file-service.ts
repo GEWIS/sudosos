@@ -76,7 +76,7 @@ export default class FileService {
     try {
       location = await this.fileStorage.saveFile(file.downloadName, fileData);
     } catch (error) {
-      await BaseFile.delete(file.id);
+      await AppDataSource.manager.delete(BaseFile, file.id);
       throw error;
     }
 
@@ -84,10 +84,10 @@ export default class FileService {
     file.location = location;
 
     try {
-      await file.save();
+      await AppDataSource.manager.save(BaseFile, file);
     } catch (error) {
       await this.fileStorage.deleteFile(file);
-      await BaseFile.delete(file.id);
+      await AppDataSource.manager.delete(BaseFile, file.id);
       throw error;
     }
 
@@ -121,7 +121,7 @@ export default class FileService {
       createdBy,
       location: '',
     });
-    await file.save();
+    await AppDataSource.manager.save(BaseFile, file);
 
     return this.createFile(file, uploadedFile.data);
   }
@@ -130,7 +130,7 @@ export default class FileService {
    * Get the given simple file object and data from storage
    */
   public async getSimpleFile(id: number): Promise<DownloadFileResponse | undefined> {
-    const file = await BaseFile.findOne({ where: { id } });
+    const file = await AppDataSource.manager.findOne(BaseFile, { where: { id } });
 
     if (!file) {
       return undefined;
@@ -144,12 +144,12 @@ export default class FileService {
    * Delete the simple file with given ID from storage and database
    */
   public async deleteSimpleFile(id: number): Promise<void> {
-    const file = await BaseFile.findOne({ where: { id } });
+    const file = await AppDataSource.manager.findOne(BaseFile, { where: { id } });
 
     if (!file) return;
 
     await this.removeFile(file);
-    await BaseFile.delete(file.id);
+    await AppDataSource.manager.delete(BaseFile, file.id);
   }
 
 
