@@ -578,7 +578,7 @@ export default class TransactionController extends BaseController {
   /**
    * Determines the relation between the user and the transaction (by filters in the request).
    * - Returns 'own' if user is from, to, or createdBy.
-   * - Returns 'organ' if user shares an organ with any of those users.
+   * - Returns 'organ' if any of those users is an organ in the user's token.
    * - Returns 'all' otherwise.
    *
    * @param req - Express request with user token and filters in query params.
@@ -596,12 +596,8 @@ export default class TransactionController extends BaseController {
         return 'own';
       }
 
-      // Check organ relation
-      if (
-        (fromId && (userTokenInOrgan(req, fromId) || (await UserService.areInSameOrgan(userId, fromId)))) ||
-          (toId && (userTokenInOrgan(req, toId) || (await UserService.areInSameOrgan(userId, toId)))) ||
-          (createdById && (userTokenInOrgan(req, createdById) || (await UserService.areInSameOrgan(userId, createdById))))
-      ) {
+      // Sharing an organ with a user does not expose that user's personal purchases.
+      if ([fromId, toId, createdById].some((id) => id && userTokenInOrgan(req, id))) {
         return 'organ';
       }
 
