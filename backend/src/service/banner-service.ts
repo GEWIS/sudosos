@@ -28,7 +28,7 @@ import BannerRequest from '../controller/request/banner-request';
 import { BannerResponse } from '../controller/response/banner-response';
 import Banner from '../entity/banner';
 import BannerImage from '../entity/file/banner-image';
-import { AppDataSource } from '../database/app-data-source';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import FileService from './file-service';
 import { PaginationParameters } from '../helpers/pagination';
@@ -57,7 +57,7 @@ export interface BannerFilterParameters {
 /**
  * Service class for the `banner` entity,
  */
-export default class BannerService {
+export default class BannerService extends WithManager {
   /**
    * Creates a banner from a banner request
    * @param {BannerRequest.model} bannerReq - banner request
@@ -110,7 +110,7 @@ export default class BannerService {
    * @param pagination - The pagination options.
    * @returns {[Banner[], number]} - tuple of banners and total count
    */
-  public static async getBanners(
+  public async getBanners(
     filters: BannerFilterParameters, pagination: PaginationParameters = {},
   ): Promise<[Banner[], number]> {
     const { take, skip } = pagination;
@@ -138,12 +138,12 @@ export default class BannerService {
       order: { startDate: orderDirection },
     };
 
-    const banners = await Banner.find({
+    const banners = await this.manager.find(Banner, {
       ...options,
       take,
       skip,
     });
-    const count = await Banner.count(options);
+    const count = await this.manager.count(Banner, options);
 
     return [banners, count];
   }
@@ -153,10 +153,10 @@ export default class BannerService {
    * @param bannerReq
    * @returns {Banner.model} - saved banner
    */
-  public static async createBanner(bannerReq: BannerRequest): Promise<Banner> {
+  public async createBanner(bannerReq: BannerRequest): Promise<Banner> {
     // save and return banner
-    const banner = this.asBanner(bannerReq);
-    await Banner.save(banner);
+    const banner = BannerService.asBanner(bannerReq);
+    await this.manager.save(Banner, banner);
     return banner;
   }
 
@@ -166,9 +166,9 @@ export default class BannerService {
    * @param bannerReq
    * @returns {Banner.model} - updated banner
    */
-  public static async updateBanner(id: number, bannerReq: BannerRequest): Promise<Banner> {
+  public async updateBanner(id: number, bannerReq: BannerRequest): Promise<Banner> {
     // check if banner in database
-    const bannerFound = await Banner.findOne({ where: { id } });
+    const bannerFound = await this.manager.findOne(Banner, { where: { id } });
 
     // return undefined if banner not found
     if (!bannerFound) {
@@ -176,9 +176,9 @@ export default class BannerService {
     }
 
     // patch banner if found
-    const banner = this.asBanner(bannerReq);
-    await Banner.update(id, banner);
-    return Banner.findOne({ where: { id }, relations: {
+    const banner = BannerService.asBanner(bannerReq);
+    await this.manager.update(Banner, id, banner);
+    return this.manager.findOne(Banner, { where: { id }, relations: {
       image: true,
     } });
   }
@@ -191,8 +191,8 @@ export default class BannerService {
    * @param fileService
    * @returns {Banner.model} - deleted banner
    */
-  public static async deleteBanner(id: number, fileService: FileService): Promise<Banner> {
-    const banner = await AppDataSource.transaction(async (manager) => {
+  public async deleteBanner(id: number, fileService: FileService): Promise<Banner> {
+    const banner = await runInTransaction(this.manager, async (manager) => {
       const existing = await manager.findOne(Banner, {
         where: { id },
         relations: { image: true },

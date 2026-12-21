@@ -118,7 +118,7 @@ export default class RootController extends BaseController {
 
     // handle request
     try {
-      const [banners, count] = await BannerService.getBanners({}, { take, skip });
+      const [banners, count] = await new BannerService().getBanners({}, { take, skip });
       res.json(toResponse(
         banners.map(BannerService.asBannerResponse),
         count,
