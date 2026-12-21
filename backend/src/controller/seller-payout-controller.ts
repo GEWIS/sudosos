@@ -22,7 +22,6 @@
  * @module seller-payouts
  */
 
-import { runWithLockedUsers } from '../helpers/lock-users';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
@@ -31,13 +30,8 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import SellerPayoutService, { parseSellerPayoutFilters } from '../service/seller-payout-service';
 import { CreateSellerPayoutRequest, UpdateSellerPayoutRequest } from './request/seller-payout-request';
-import User from '../entity/user/user';
-import UserService from '../service/user-service';
 import ReportService, { SalesReportService } from '../service/report-service';
-import { PdfError } from '../errors';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/app-data-source';
+import { ConflictError, NotFoundError, PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
 import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';
@@ -269,12 +263,6 @@ export default class SellerPayoutController extends BaseController {
     this.logger.trace('seller_payout.create', { request: body });
 
     try {
-      const requestedBy = await User.findOne(UserService.getOptions({ id: body.requestedById }));
-      if (!requestedBy) {
-        sendError<SellerPayoutErrorResponse>(res, 400, 'USER_NOT_FOUND', 'RequestedBy user not found.');
-        return;
-      }
-
       const startDate = new Date(body.startDate);
       if (isNaN(startDate.getTime())) {
         sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE', 'StartDate is not a valid date.');
@@ -298,36 +286,23 @@ export default class SellerPayoutController extends BaseController {
         return;
       }
 
-      // Lock the seller so two payouts for overlapping windows cannot both pass the overlap check.
-      const outcome = await runWithLockedUsers([requestedBy.id], async (manager) => {
-        const service = new SellerPayoutService(manager);
-        const [requestedByPayouts] = await service.getSellerPayouts({
-          requestedById: requestedBy.id, fromDate: startDate, tillDate: endDate,
-        });
-        if (requestedByPayouts.length > 0) return { overlapping: requestedByPayouts };
-
-        const created = await service.createSellerPayout({
-          requestedById: requestedBy.id,
-          startDate,
-          endDate,
-          reference: body.reference,
-        });
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.SELLER_PAYOUT_CREATE,
-          entityType: AuditEntityType.SELLER_PAYOUT,
-          entityId: created.id,
-          changes: { requestedById: requestedBy.id, amount: created.amount.toObject() },
-        });
-        return { payout: created };
-      });
-      if ('overlapping' in outcome) {
-        sendError<SellerPayoutErrorResponse>(res, 400, 'OVERLAPPING_WINDOW', `New seller payout time window overlaps with the time windows of SellerPayouts ${outcome.overlapping.map((r) => `"${r.id}"`).join(', ')}.`);
-        return;
-      }
-      const { payout } = outcome;
+      const payout = await new SellerPayoutService().createSellerPayout({
+        requestedById: body.requestedById,
+        startDate,
+        endDate,
+        reference: body.reference,
+      }, req.token.user);
 
       res.json(SellerPayoutService.asSellerPayoutResponse(payout));
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<SellerPayoutErrorResponse>(res, 400, 'USER_NOT_FOUND', 'RequestedBy user not found.');
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<SellerPayoutErrorResponse>(res, 400, 'OVERLAPPING_WINDOW', error.message);
+        return;
+      }
       this.logger.error('seller_payout.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -352,30 +327,13 @@ export default class SellerPayoutController extends BaseController {
     this.logger.trace('seller_payout.update', { id, request: body });
 
     try {
-      const sellerPayoutId = Number(req.params.id);
-      const service = new SellerPayoutService();
-      let [[sellerPayout]] = await service.getSellerPayouts({ sellerPayoutId: sellerPayoutId });
-      if (!sellerPayout) {
+      const sellerPayout = await new SellerPayoutService().updateSellerPayout(Number(id), body, req.token.user);
+      res.json(SellerPayoutService.asSellerPayoutResponse(sellerPayout));
+    } catch (error) {
+      if (error instanceof NotFoundError) {
         sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
         return;
       }
-
-      sellerPayout = await AppDataSource.manager.transaction(async (manager) => {
-        const updated = await new SellerPayoutService(manager).updateSellerPayout(sellerPayoutId, body);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.SELLER_PAYOUT_UPDATE,
-          entityType: AuditEntityType.SELLER_PAYOUT,
-          entityId: sellerPayoutId,
-          changes: AuditService.diff(
-            { amount: sellerPayout.amount.toObject() },
-            { amount: updated.amount.toObject() },
-          ),
-        });
-        return updated;
-      });
-
-      res.json(SellerPayoutService.asSellerPayoutResponse(sellerPayout));
-    } catch (error) {
       this.logger.error('seller_payout.update.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -397,26 +355,13 @@ export default class SellerPayoutController extends BaseController {
     this.logger.trace('seller_payout.delete', { id });
 
     try {
-      const sellerPayoutId = Number(req.params.id);
-      const service = new SellerPayoutService();
-      let [[sellerPayout]] = await service.getSellerPayouts({ sellerPayoutId: sellerPayoutId });
-      if (!sellerPayout) {
+      await new SellerPayoutService().deleteSellerPayout(Number(id), req.token.user);
+      res.status(204).send();
+    } catch (error) {
+      if (error instanceof NotFoundError) {
         sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
         return;
       }
-
-      await AppDataSource.manager.transaction(async (manager) => {
-        await new SellerPayoutService(manager).deleteSellerPayout(sellerPayoutId);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.SELLER_PAYOUT_DELETE,
-          entityType: AuditEntityType.SELLER_PAYOUT,
-          entityId: sellerPayoutId,
-          changes: { amount: sellerPayout.amount.toObject(), reference: sellerPayout.reference },
-        });
-      });
-
-      res.status(204).send();
-    } catch (error) {
       this.logger.error('seller_payout.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
