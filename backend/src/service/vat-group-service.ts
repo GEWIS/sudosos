@@ -41,7 +41,7 @@ import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import ProductRevision from '../entity/product/product-revision';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import ProductService from './product-service';
-import { AppDataSource } from '../database/app-data-source';
+import WithManager from '../database/with-manager';
 import Config from '../config';
 import { InvalidInputError } from '../errors';
 
@@ -106,7 +106,7 @@ export function parseGetVatCalculationValuesParams(req: RequestWithToken): VatDe
 /**
  * Service class for the `vat group` entity.
  */
-export default class VatGroupService {
+export default class VatGroupService extends WithManager {
   public static toBaseResponse(vatGroup: VatGroup): BaseVatGroupResponse {
     return {
       id: vatGroup.id,
@@ -150,19 +150,19 @@ export default class VatGroupService {
    * @param filters - The filtering parameters.
    * @param pagination - The pagination options.
    */
-  public static async getVatGroups(
+  public async getVatGroups(
     filters: VatGroupFilterParameters, pagination: PaginationParameters = {},
   ): Promise<[VatGroup[], number]> {
     const { take, skip } = pagination;
-    const options = this.getOptions(filters);
+    const options = VatGroupService.getOptions(filters);
 
-    const vatGroups = await VatGroup.find({
+    const vatGroups = await this.manager.find(VatGroup, {
       ...options,
       take,
       skip,
     }) as VatGroup[];
 
-    const count = await VatGroup.count(options);
+    const count = await this.manager.count(VatGroup, options);
 
     return [vatGroups, count];
   }
@@ -171,13 +171,13 @@ export default class VatGroupService {
    * Save a new VAT group to the database
    * @param vatGroupReq
    */
-  public static async createVatGroup(vatGroupReq: VatGroupRequest): Promise<VatGroup> {
+  public async createVatGroup(vatGroupReq: VatGroupRequest): Promise<VatGroup> {
     const vatGroup = Object.assign(new VatGroup(), {
       name: vatGroupReq.name,
       percentage: vatGroupReq.percentage,
     });
 
-    return VatGroup.save(vatGroup);
+    return this.manager.save(VatGroup, vatGroup);
   }
 
   /**
@@ -185,10 +185,10 @@ export default class VatGroupService {
    * @param id
    * @param vatGroupReq
    */
-  public static async updateVatGroup(
+  public async updateVatGroup(
     id: number, vatGroupReq: UpdateVatGroupRequest,
   ): Promise<VatGroup | undefined> {
-    const vatGroup: VatGroup = await VatGroup.findOne({ where: { id } });
+    const vatGroup: VatGroup = await this.manager.findOne(VatGroup, { where: { id } });
     if (!vatGroup) {
       return undefined;
     }
@@ -197,7 +197,7 @@ export default class VatGroupService {
     vatGroup.deleted = vatGroupReq.deleted;
     vatGroup.hidden = vatGroupReq.hidden;
 
-    return VatGroup.save(vatGroup);
+    return this.manager.save(VatGroup, vatGroup);
   }
 
   /**
@@ -212,7 +212,7 @@ export default class VatGroupService {
    * everything up based on the year and the period in the year.
    * @param params
    */
-  public static async calculateVatDeclaration(
+  public async calculateVatDeclaration(
     params: VatDeclarationParams,
   ): Promise<VatDeclarationResponse> {
     let divider: number;
@@ -224,10 +224,10 @@ export default class VatGroupService {
       default: throw new InvalidInputError(`Unknown VAT declaration interval: ${params.period}`);
     }
 
-    const vatGroups = await VatGroup.find({ where: { deleted: false } });
+    const vatGroups = await this.manager.find(VatGroup, { where: { deleted: false } });
     const isSqlite = Config.get().database.isSqlite;
 
-    const builder = AppDataSource.createQueryBuilder(SubTransactionRow, 'str')
+    const builder = this.manager.createQueryBuilder(SubTransactionRow, 'str')
       .select([
         'vatgroup.id as id',
         'MAX(vatgroup.name) as name',
