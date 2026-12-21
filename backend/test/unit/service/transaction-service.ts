@@ -29,7 +29,10 @@ import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
-import TransactionService, { InvoicedTransactionError } from '../../../src/service/transaction-service';
+import TransactionService, {
+  InvoicedTransactionError,
+  TransactionWithValue,
+} from '../../../src/service/transaction-service';
 import { parseGetTransactionsFilters } from '../../../src/controller/request/filters/transaction-filters';
 import WebSocketService from '../../../src/service/websocket-service';
 import InvoiceService from '../../../src/service/invoice-service';
@@ -58,7 +61,6 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import { calculateBalance } from '../../helpers/balance';
 import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, TransactionSeeder, UserSeeder } from '../../seed';
-import { BaseTransactionResponse } from '../../../src/controller/response/transaction-response';
 import Container from '../../../src/entity/container/container';
 import Role from '../../../src/entity/rbac/role';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
@@ -67,6 +69,13 @@ import { InsufficientBalanceError, InvalidInputError } from '../../../src/errors
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 
 chai.use(deepEqualInAnyOrder);
+
+function verifyTransactionWithValue(spec: SwaggerSpecification, transaction: TransactionWithValue): void {
+  expect(transaction).to.be.instanceOf(Transaction);
+  // The model describes the JSON that clients receive, which drops undefined keys.
+  const response = JSON.parse(JSON.stringify(TransactionService.asBaseTransactionResponse(transaction)));
+  verifyBaseTransactionEntity(spec, response);
+}
 
 describe('TransactionService', (): void => {
   let ctx: {
@@ -644,7 +653,7 @@ describe('TransactionService', (): void => {
       const [records, count] = await new TransactionService().getTransactions({});
 
       expect(records.length).to.equal(ctx.transactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
 
       expect(count).to.equal(ctx.transactions.length);
     });
@@ -691,7 +700,7 @@ describe('TransactionService', (): void => {
       );
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
       records.map((t) => expect(t.from.id).to.be.equal(fromId));
     });
 
@@ -706,7 +715,7 @@ describe('TransactionService', (): void => {
       );
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
       records.map((t) => expect(t.createdBy.id).to.be.equal(createdById));
     });
 
@@ -727,7 +736,7 @@ describe('TransactionService', (): void => {
           .some((subTransaction) => subTransaction.to.id === toId));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
       records.map((t) => expect(transactionIds).to.include(t.id));
     });
 
@@ -785,8 +794,8 @@ describe('TransactionService', (): void => {
         .filter((transaction) => transaction.pointOfSale.pointOfSale.id === pointOfSale.id);
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
-      records.map((t) => expect(t.pointOfSale.id).to.be.equal(pointOfSale.id));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => expect(t.pointOfSale.pointOfSale.id).to.be.equal(pointOfSale.id));
     });
 
     it('should filter on point of sale with revision', async () => {
@@ -801,8 +810,8 @@ describe('TransactionService', (): void => {
           && transaction.pointOfSale.revision === pointOfSale.revision);
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
-      records.map((t) => expect(t.pointOfSale.id).to.be.equal(pointOfSale.id));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => expect(t.pointOfSale.pointOfSale.id).to.be.equal(pointOfSale.id));
     });
 
     it('should filter on container', async () => {
@@ -816,7 +825,7 @@ describe('TransactionService', (): void => {
           .some((subTransaction) => subTransaction.container.container.id === container.id));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
       records.map((t) => expect(actualTransactions.map((at) => at.id)).to.include(t.id));
     });
 
@@ -833,7 +842,7 @@ describe('TransactionService', (): void => {
             && subTransaction.container.revision === container.revision));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
       records.map((t) => expect(actualTransactions.map((at) => at.id)).to.include(t.id));
     });
 
@@ -849,7 +858,7 @@ describe('TransactionService', (): void => {
             .some((subTransactionRow) => subTransactionRow.product.product.id === product.id)));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
       records.map((t) => expect(actualTransactions.map((at) => at.id)).to.include(t.id));
     });
 
@@ -867,7 +876,7 @@ describe('TransactionService', (): void => {
               && subTransactionRow.product.revision === product.revision)));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyBaseTransactionEntity(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
       records.map((t) => expect(actualTransactions.map((at) => at.id)).to.include(t.id));
     });
 
@@ -883,10 +892,9 @@ describe('TransactionService', (): void => {
       const nrOfTransactions = actualTransactions.length;
 
       expect(records.length).to.equal(nrOfTransactions);
-      records.map((t: BaseTransactionResponse): undefined => {
-        verifyBaseTransactionEntity(ctx.spec, t);
-        expect(new Date(t.createdAt)).to.be.greaterThan(fromDate);
-        return undefined;
+      records.forEach((t) => {
+        verifyTransactionWithValue(ctx.spec, t);
+        expect(t.createdAt).to.be.greaterThan(fromDate);
       });
 
       fromDate = new Date(ctx.transactions[0].createdAt.getTime() + 1000 * 60 * 60 * 24);
@@ -909,10 +917,9 @@ describe('TransactionService', (): void => {
       const nrOfTransactions = actualTransactions.length;
 
       expect(records.length).to.equal(nrOfTransactions);
-      records.map((t: BaseTransactionResponse): undefined => {
-        verifyBaseTransactionEntity(ctx.spec, t);
-        expect(new Date(t.createdAt)).to.be.lessThan(tillDate);
-        return undefined;
+      records.forEach((t) => {
+        verifyTransactionWithValue(ctx.spec, t);
+        expect(t.createdAt).to.be.lessThan(tillDate);
       });
 
       tillDate = new Date(ctx.transactions[0].createdAt.getTime() - 1000 * 60 * 60 * 24);
@@ -953,6 +960,34 @@ describe('TransactionService', (): void => {
       expect(records.map((r) => r.id)).to.deep.equalInAnyOrder(
         actualTransactions.map((t) => t.transaction_id),
       );
+    });
+
+    it('should total only the part a seller sold, but everything for the buyer', async () => {
+      const [buyer, seller, otherSeller] = ctx.users;
+      const { container, subTransactionRows: [{ product }] } = ctx.transactions[0].subTransactions[0];
+      const repository = AppDataSource.getRepository(Transaction);
+      const tx = await repository.save(repository.create({
+        from: buyer,
+        createdBy: buyer,
+        pointOfSale: ctx.transactions[0].pointOfSale,
+        subTransactions: [
+          { to: seller, container, subTransactionRows: [{ product, amount: 1 }] },
+          { to: otherSeller, container, subTransactionRows: [{ product, amount: 2 }] },
+        ],
+      }));
+
+      try {
+        const price = product.priceInclVat.getAmount();
+        const valueFor = async (user: User) => {
+          const [[transaction]] = await new TransactionService().getTransactions({ transactionId: tx.id }, {}, user);
+          return transaction.value.getAmount();
+        };
+        expect(await valueFor(buyer)).to.equal(3 * price);
+        expect(await valueFor(seller)).to.equal(price);
+        expect(await valueFor(otherSeller)).to.equal(2 * price);
+      } finally {
+        await repository.delete(tx.id);
+      }
     });
 
     // verifyTransaction rejects a buyer who is also a seller, so only data saved before that
