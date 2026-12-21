@@ -122,7 +122,7 @@ export default class WriteOffController extends BaseController {
 
     try {
       const filters = parseWriteOffFilterParameters(req);
-      const [writeOffs, count] = await WriteOffService.getWriteOffs(
+      const [writeOffs, count] = await new WriteOffService().getWriteOffs(
         filters, { take, skip },
       );
       res.json(toResponse(writeOffs.map(WriteOffService.asWriteOffResponse), count, { take, skip }));

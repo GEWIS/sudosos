@@ -401,7 +401,7 @@ export default class DebtorService extends WithManager {
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
     // Clear before the balance check below, which would otherwise still count the fine.
-    await TransferService.invalidateBalanceCaches(transfer, this.manager);
+    await new TransferService(this.manager).invalidateBalanceCaches(transfer);
     if (userFineGroup.fines.length === 1) {
       await this.manager.remove(UserFineGroup, userFineGroup);
     }
@@ -455,7 +455,7 @@ export default class DebtorService extends WithManager {
     // If the fine is already partially waived, delete the old transfer
     if (userFineGroup.waivedTransfer) {
       await this.manager.remove(Transfer, userFineGroup.waivedTransfer);
-      await TransferService.invalidateBalanceCaches(userFineGroup.waivedTransfer, this.manager);
+      await new TransferService(this.manager).invalidateBalanceCaches(userFineGroup.waivedTransfer);
     }
 
     // Create the transfer for the waived amount

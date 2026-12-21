@@ -113,11 +113,11 @@ export default class WriteOffService extends WithManager {
    * @param pagination - The pagination options.
    * @returns {Promise<[WriteOff[], number]>} - all write-offs and total count
    */
-  public static async getWriteOffs(filters: WriteOffFilterParameters = {}, pagination: PaginationParameters = {}): Promise<[WriteOff[], number]> {
+  public async getWriteOffs(filters: WriteOffFilterParameters = {}, pagination: PaginationParameters = {}): Promise<[WriteOff[], number]> {
     const { take, skip } = pagination;
 
-    const options = this.getOptions(filters);
-    return WriteOff.findAndCount({ ...options, take, skip });
+    const options = WriteOffService.getOptions(filters);
+    return this.manager.findAndCount(WriteOff, { ...options, take, skip });
   }
 
   private async getHighVATGroup(): Promise<VatGroup> {

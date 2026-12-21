@@ -24,7 +24,7 @@
  * @module transactions
  */
 
-import { Brackets, EntityManager, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
+import { Brackets, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
 import dinero from 'dinero.js';
 import { RequestWithToken } from '../middleware/token-middleware';
 import {
@@ -934,12 +934,9 @@ export default class TransactionService extends WithManager {
   /**
    * Invalidates user balance cache
    * @param {TransactionResponse.model} transaction - transaction holding users to invalidate
-   * @param manager - the manager to clear the cache with, so that a caller running in a
-   * database transaction does not wait on its own locks from a second connection.
    */
-  public static async invalidateBalanceCache(transaction: Transaction, manager?: EntityManager):
-  Promise<void> {
-    await new BalanceService(manager).clearBalanceCache(TransactionService.involvedUserIds(transaction));
+  public async invalidateBalanceCache(transaction: Transaction): Promise<void> {
+    await new BalanceService(this.manager).clearBalanceCache(TransactionService.involvedUserIds(transaction));
   }
 
   private static involvedUserIds(transaction: Transaction): number[] {
@@ -1334,7 +1331,7 @@ export default class TransactionService extends WithManager {
 
     // Removing the old rows first lets the balance check below see the balance without them.
     await this.manager.delete(SubTransaction, { transaction: { id } });
-    await TransactionService.invalidateBalanceCache(existing, this.manager);
+    await this.invalidateBalanceCache(existing);
 
     if (!buyer.canGoIntoDebt && (buyerChanged || context.totalCost!.greaterThan(oldCost))
       && !(await this.verifyBalance(req, context.totalCost))) {
@@ -1346,7 +1343,7 @@ export default class TransactionService extends WithManager {
 
     const updatedTransaction = await this.getSingleTransaction(id);
     if (updatedTransaction) {
-      await TransactionService.invalidateBalanceCache(updatedTransaction, this.manager);
+      await this.invalidateBalanceCache(updatedTransaction);
     }
 
     await new DebtorService(this.manager).clearSettledFines([
@@ -1376,7 +1373,7 @@ export default class TransactionService extends WithManager {
     await this.manager.delete(Transaction, id);
 
     // invalidate user balance cache
-    await TransactionService.invalidateBalanceCache(transaction, this.manager);
+    await this.invalidateBalanceCache(transaction);
     await new DebtorService(this.manager).clearSettledFines(TransactionService.involvedUserIds(transaction));
 
     // return deleted transaction

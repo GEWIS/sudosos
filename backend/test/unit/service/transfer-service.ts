@@ -923,7 +923,7 @@ describe('TransferService', async (): Promise<void> => {
         version: 1,
       } as Transfer);
 
-      await TransferService.invalidateBalanceCaches(transfer as Transfer);
+      await new TransferService().invalidateBalanceCaches(transfer as Transfer);
 
       expect(clearStub).to.have.been.calledOnce;
       const calledWith = clearStub.getCall(0).args[0];
@@ -937,7 +937,7 @@ describe('TransferService', async (): Promise<void> => {
       transfer.from = null;
       transfer.to = user;
 
-      await TransferService.invalidateBalanceCaches(transfer);
+      await new TransferService().invalidateBalanceCaches(transfer);
 
       expect(clearStub).to.have.been.calledOnce;
       const calledWith = clearStub.getCall(0).args[0];
@@ -950,7 +950,7 @@ describe('TransferService', async (): Promise<void> => {
       transfer.from = user;
       transfer.to = null;
 
-      await TransferService.invalidateBalanceCaches(transfer);
+      await new TransferService().invalidateBalanceCaches(transfer);
 
       expect(clearStub).to.have.been.calledOnce;
       const calledWith = clearStub.getCall(0).args[0];
@@ -962,7 +962,7 @@ describe('TransferService', async (): Promise<void> => {
       transfer.from = null as any;
       transfer.to = null as any;
 
-      await TransferService.invalidateBalanceCaches(transfer);
+      await new TransferService().invalidateBalanceCaches(transfer);
 
       expect(clearStub).to.not.have.been.called;
     });

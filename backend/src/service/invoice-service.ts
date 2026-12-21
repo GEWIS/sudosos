@@ -351,7 +351,7 @@ export default class InvoiceService extends WithManager {
 
     if (amount) {
       await this.manager.update(Transfer, { id: base.transfer.id }, { amountInclVat: DineroTransformer.Instance.from(amount.amount) });
-      await TransferService.invalidateBalanceCaches(base.transfer, this.manager);
+      await new TransferService(this.manager).invalidateBalanceCaches(base.transfer);
     }
     await this.manager.update(Invoice, { id: base.id }, { ...props, date: props.date ? new Date(props.date) : undefined });
     // The stored PDF is frozen and the amount and every prop are printed on it, so mark it stale to re-render it on the next request.
