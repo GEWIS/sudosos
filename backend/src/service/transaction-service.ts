@@ -145,8 +145,8 @@ export function parseGetTransactionsFilters(req: RequestWithToken): TransactionF
 }
 
 /**
- * Thrown when updating a transaction that has rows on an invoice: the update
- * would delete those rows and with them the invoice links.
+ * Thrown when updating or deleting a transaction that has rows on an invoice:
+ * either would delete those rows and with them the invoice links.
  */
 export class InvoicedTransactionError extends Error {
   public constructor(id: number) {
@@ -899,6 +899,7 @@ export default class TransactionService extends WithManager {
         product: parseProductToBaseResponse(row.product, false),
         amount: row.amount,
         totalPriceInclVat: row.product.priceInclVat.multiply(row.amount).toObject(),
+        invoiceId: row.invoiceId ?? null,
       } as SubTransactionRowResponse)),
       totalPriceInclVat: { ...cost.toObject() } as DineroObjectResponse,
     } as SubTransactionResponse;
@@ -1270,6 +1271,12 @@ export default class TransactionService extends WithManager {
     return transaction ?? undefined;
   }
 
+  private static assertNotInvoiced(transaction: Transaction): void {
+    if (transaction.subTransactions.some((sub) => sub.subTransactionRows.some((row) => row.invoiceId != null))) {
+      throw new InvoicedTransactionError(transaction.id);
+    }
+  }
+
   /**
    * Updates a transaction in place: its sub transactions are replaced, while the
    * transaction row (and its id and creation time) is kept, so no insert
@@ -1293,9 +1300,7 @@ export default class TransactionService extends WithManager {
 
     const existing = await this.getSingleTransaction(id);
     if (!existing) return undefined;
-    if (existing.subTransactions.some((sub) => sub.subTransactionRows.some((row) => row.invoiceId != null))) {
-      throw new InvoicedTransactionError(id);
-    }
+    TransactionService.assertNotInvoiced(existing);
 
     const verification = await this.verifyTransaction(req, true);
     if (!verification.valid || !verification.context) {
@@ -1334,6 +1339,7 @@ export default class TransactionService extends WithManager {
    * @param {number} id - the id of the requested transaction
    * @returns {TransactionResponse.model} - the deleted transaction
    * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
+   * @throws {InvoicedTransactionError} when any of its rows is on an invoice
    */
   public async deleteTransaction(id: number):
   Promise<Transaction | undefined> {
@@ -1343,6 +1349,7 @@ export default class TransactionService extends WithManager {
 
     // get the transaction we should delete
     const transaction = await this.getSingleTransaction(id);
+    if (transaction) TransactionService.assertNotInvoiced(transaction);
     await this.manager.delete(Transaction, id);
 
     // invalidate user balance cache

@@ -405,6 +405,7 @@ export default class TransactionController extends BaseController {
    * @param {integer} id.path.required - The id of the transaction which should be deleted
    * @security JWT
    * @return 204 - No content
+   * @return {TransactionErrorResponse} 400 - Transaction has invoiced rows (`TRANSACTION_UPDATE_FAILED`)
    * @return {TransactionErrorResponse} 404 - Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
    * @return {TransactionErrorResponse} 409 - Transaction was paid by card terminal (`TERMINAL_PAID_TRANSACTION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
@@ -440,6 +441,12 @@ export default class TransactionController extends BaseController {
         sendError<TransactionErrorResponse>(
           res, 409, 'TERMINAL_PAID_TRANSACTION',
           'Transaction was paid by card terminal and cannot be modified.',
+        );
+        return;
+      }
+      if (error instanceof InvoicedTransactionError) {
+        sendError<TransactionErrorResponse>(
+          res, 400, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
         );
         return;
       }

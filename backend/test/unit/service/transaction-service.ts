@@ -1272,31 +1272,66 @@ describe('TransactionService', (): void => {
       });
     });
 
+    async function invoice(req: TransactionRequest, transactionId: number, sellerId: number) {
+      return AppDataSource.manager.transaction((manager) => new InvoiceService(manager).createInvoice({
+        city: 'city',
+        country: 'country',
+        postalCode: 'postalCode',
+        street: 'street',
+        reference: 'BAC-1',
+        byId: sellerId,
+        addressee: 'Addressee',
+        description: 'Description',
+        forId: req.from,
+        date: new Date(),
+        transactionIDs: [transactionId],
+        amount: req.totalPriceInclVat,
+      }));
+    }
+
     it('should refuse to update a transaction with invoiced rows', async () => {
       await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
         await User.update(buyer.id, { canGoIntoDebt: true });
         const req = await createValidTransactionRequest(buyer.id, seller.id);
         const saved = await create(req);
-        await AppDataSource.manager.transaction((manager) => new InvoiceService(manager).createInvoice({
-          city: 'city',
-          country: 'country',
-          postalCode: 'postalCode',
-          street: 'street',
-          reference: 'BAC-1',
-          byId: seller.id,
-          addressee: 'Addressee',
-          description: 'Description',
-          forId: buyer.id,
-          date: new Date(),
-          transactionIDs: [saved.id],
-          amount: req.totalPriceInclVat,
-        }));
+        await invoice(req, saved.id, seller.id);
 
         await expect(new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req)))
           .to.eventually.be.rejectedWith(InvoicedTransactionError);
         const rows = (await new TransactionService().getSingleTransaction(saved.id))
           .subTransactions.flatMap((sub) => sub.subTransactionRows);
         expect(rows.every((row) => row.invoiceId != null)).to.be.true;
+      });
+    });
+
+    it('should refuse to delete a transaction with invoiced rows', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        await invoice(req, saved.id, seller.id);
+
+        await expect(new TransactionService().deleteTransaction(saved.id))
+          .to.eventually.be.rejectedWith(InvoicedTransactionError);
+        expect(await Transaction.findOne({ where: { id: saved.id } })).to.not.be.null;
+      });
+    });
+
+    it('should show the invoice of each row in the response', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+
+        const service = new TransactionService();
+        const before = await service.asTransactionResponse(await service.getSingleTransaction(saved.id));
+        expect(before.subTransactions.flatMap((sub) => sub.subTransactionRows)
+          .every((row) => row.invoiceId === null)).to.be.true;
+
+        const created = await invoice(req, saved.id, seller.id);
+        const after = await service.asTransactionResponse(await service.getSingleTransaction(saved.id));
+        expect(after.subTransactions.flatMap((sub) => sub.subTransactionRows)
+          .every((row) => row.invoiceId === created.id)).to.be.true;
       });
     });
   });
