@@ -470,10 +470,10 @@ export type RootErrorResponse = ErrorResponse<'INVALID_FILTER'>;
 
 /**
  * @typedef {object} SyncErrorResponse
- * @property {string} code.required - enum:INVALID_SERVICE,NO_SYNC_SERVICES - Reason the sync operation was rejected
+ * @property {string} code.required - enum:INVALID_SERVICE,NO_SYNC_SERVICES,SYNC_SOURCE_UNAVAILABLE - Reason the sync operation was rejected
  * @property {string} message.required - Human-readable error message
  */
-export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVICES'>;
+export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVICES' | 'SYNC_SOURCE_UNAVAILABLE'>;
 
 /**
  * @typedef {object} AuditErrorResponse

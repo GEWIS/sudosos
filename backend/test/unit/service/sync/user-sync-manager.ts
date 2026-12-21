@@ -436,7 +436,7 @@ describe('UserSyncManager', (): void => {
       sinon.restore();
     });
 
-    it('should abort on pre() error', async (): Promise<void> => {
+    it('should abort on pre() error and still clean up services', async (): Promise<void> => {
       await User.save({
         firstName: 'Member',
         lastName: 'User',
@@ -449,11 +449,29 @@ describe('UserSyncManager', (): void => {
       // Make pre() throw an error
       testService1.shouldThrowInPre = true;
 
-      const results = await syncManager.run();
+      await expect(syncManager.run()).to.be.rejectedWith('Test pre error');
 
-      expect(results.passed).to.have.length(0);
-      expect(results.failed).to.have.length(0);
-      expect(results.skipped).to.have.length(0);
+      expect(testService1.syncCalled).to.be.false;
+      expect(testService1.postCalled).to.be.true;
+      expect(testService2.postCalled).to.be.true;
+    });
+
+    it('should clean up services whose pre() succeeded when a later pre() fails', async (): Promise<void> => {
+      await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+
+      testService2.shouldThrowInPre = true;
+
+      await expect(syncManager.run()).to.be.rejectedWith('Test pre error');
+
+      expect(testService1.preCalled).to.be.true;
+      expect(testService1.postCalled).to.be.true;
       expect(testService1.syncCalled).to.be.false;
     });
 
@@ -481,17 +499,17 @@ describe('UserSyncManager', (): void => {
       syncStub.restore();
     });
 
-    it('should return empty results when getTargets() throws', async (): Promise<void> => {
+    it('should propagate getTargets() errors', async (): Promise<void> => {
       const stub = sinon.stub(syncManager, 'getTargets').rejects(new Error('Test getTargets error'));
 
-      const results = await syncManager.run();
+      try {
+        await expect(syncManager.run()).to.be.rejectedWith('Test getTargets error');
 
-      expect(results.passed).to.have.length(0);
-      expect(results.failed).to.have.length(0);
-      expect(results.skipped).to.have.length(0);
-      expect(testService1.preCalled).to.be.false;
-
-      stub.restore();
+        expect(testService1.preCalled).to.be.false;
+        expect(testService1.postCalled).to.be.false;
+      } finally {
+        stub.restore();
+      }
     });
 
     it('should not reject when post() throws', async (): Promise<void> => {
