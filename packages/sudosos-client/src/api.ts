@@ -15567,6 +15567,49 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
         },
         /**
          * 
+         * @summary Download an invoice pdf.
+         * @param {number} id The id of the invoice to download
+         * @param {boolean} [force] Force creation of pdf
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadInvoicePdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadInvoicePdf', 'id', id)
+            const localVarPath = `/invoices/{id}/pdf/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (force !== undefined) {
+                localVarQueryParameter['force'] = force;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
@@ -15867,6 +15910,51 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
         },
         /**
          * 
+         * @summary Compiles a draft invoice PDF without persisting anything.
+         * @param {CreateInvoiceRequest} createInvoiceRequest The invoice to preview
+         * @param {PreviewInvoiceFileTypeEnum} [fileType] The output format (default PDF)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        previewInvoice: async (createInvoiceRequest: CreateInvoiceRequest, fileType?: PreviewInvoiceFileTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'createInvoiceRequest' is not null or undefined
+            assertParamExists('previewInvoice', 'createInvoiceRequest', createInvoiceRequest)
+            const localVarPath = `/invoices/preview`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (fileType !== undefined) {
+                localVarQueryParameter['fileType'] = fileType;
+            }
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(createInvoiceRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Update or create invoice user defaults.
          * @param {number} id The id of the user to update
          * @param {UpdateInvoiceUserRequest} updateInvoiceUserRequest The invoice user which should be updated
@@ -16004,6 +16092,20 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Download an invoice pdf.
+         * @param {number} id The id of the invoice to download
+         * @param {boolean} [force] Force creation of pdf
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadInvoicePdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadInvoicePdf(id, force, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InvoicesApi.downloadInvoicePdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
@@ -16095,6 +16197,20 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Compiles a draft invoice PDF without persisting anything.
+         * @param {CreateInvoiceRequest} createInvoiceRequest The invoice to preview
+         * @param {PreviewInvoiceFileTypeEnum} [fileType] The output format (default PDF)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async previewInvoice(createInvoiceRequest: CreateInvoiceRequest, fileType?: PreviewInvoiceFileTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.previewInvoice(createInvoiceRequest, fileType, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InvoicesApi.previewInvoice']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Update or create invoice user defaults.
          * @param {number} id The id of the user to update
          * @param {UpdateInvoiceUserRequest} updateInvoiceUserRequest The invoice user which should be updated
@@ -16163,6 +16279,16 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
         },
         /**
          * 
+         * @summary Download an invoice pdf.
+         * @param {InvoicesApiDownloadInvoicePdfRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadInvoicePdf(requestParameters: InvoicesApiDownloadInvoicePdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Returns all invoices in the system.
          * @param {InvoicesApiGetAllInvoicesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -16220,6 +16346,16 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
          */
         getSingleInvoiceUser(requestParameters: InvoicesApiGetSingleInvoiceUserRequest, options?: RawAxiosRequestConfig): AxiosPromise<InvoiceUserResponse> {
             return localVarFp.getSingleInvoiceUser(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Compiles a draft invoice PDF without persisting anything.
+         * @param {InvoicesApiPreviewInvoiceRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        previewInvoice(requestParameters: InvoicesApiPreviewInvoiceRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.previewInvoice(requestParameters.createInvoiceRequest, requestParameters.fileType, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16284,6 +16420,27 @@ export interface InvoicesApiDeleteInvoiceUserRequest {
      * @memberof InvoicesApiDeleteInvoiceUser
      */
     readonly id: number
+}
+
+/**
+ * Request parameters for downloadInvoicePdf operation in InvoicesApi.
+ * @export
+ * @interface InvoicesApiDownloadInvoicePdfRequest
+ */
+export interface InvoicesApiDownloadInvoicePdfRequest {
+    /**
+     * The id of the invoice to download
+     * @type {number}
+     * @memberof InvoicesApiDownloadInvoicePdf
+     */
+    readonly id: number
+
+    /**
+     * Force creation of pdf
+     * @type {boolean}
+     * @memberof InvoicesApiDownloadInvoicePdf
+     */
+    readonly force?: boolean
 }
 
 /**
@@ -16462,6 +16619,27 @@ export interface InvoicesApiGetSingleInvoiceUserRequest {
 }
 
 /**
+ * Request parameters for previewInvoice operation in InvoicesApi.
+ * @export
+ * @interface InvoicesApiPreviewInvoiceRequest
+ */
+export interface InvoicesApiPreviewInvoiceRequest {
+    /**
+     * The invoice to preview
+     * @type {CreateInvoiceRequest}
+     * @memberof InvoicesApiPreviewInvoice
+     */
+    readonly createInvoiceRequest: CreateInvoiceRequest
+
+    /**
+     * The output format (default PDF)
+     * @type {'PDF' | 'HTML'}
+     * @memberof InvoicesApiPreviewInvoice
+     */
+    readonly fileType?: PreviewInvoiceFileTypeEnum
+}
+
+/**
  * Request parameters for putInvoiceUser operation in InvoicesApi.
  * @export
  * @interface InvoicesApiPutInvoiceUserRequest
@@ -16548,6 +16726,18 @@ export class InvoicesApi extends BaseAPI {
 
     /**
      * 
+     * @summary Download an invoice pdf.
+     * @param {InvoicesApiDownloadInvoicePdfRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApi
+     */
+    public downloadInvoicePdf(requestParameters: InvoicesApiDownloadInvoicePdfRequest, options?: RawAxiosRequestConfig) {
+        return InvoicesApiFp(this.configuration).downloadInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Returns all invoices in the system.
      * @param {InvoicesApiGetAllInvoicesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -16620,6 +16810,18 @@ export class InvoicesApi extends BaseAPI {
 
     /**
      * 
+     * @summary Compiles a draft invoice PDF without persisting anything.
+     * @param {InvoicesApiPreviewInvoiceRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApi
+     */
+    public previewInvoice(requestParameters: InvoicesApiPreviewInvoiceRequest, options?: RawAxiosRequestConfig) {
+        return InvoicesApiFp(this.configuration).previewInvoice(requestParameters.createInvoiceRequest, requestParameters.fileType, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Update or create invoice user defaults.
      * @param {InvoicesApiPutInvoiceUserRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -16643,6 +16845,14 @@ export class InvoicesApi extends BaseAPI {
     }
 }
 
+/**
+ * @export
+ */
+export const PreviewInvoiceFileTypeEnum = {
+    Pdf: 'PDF',
+    Html: 'HTML'
+} as const;
+export type PreviewInvoiceFileTypeEnum = typeof PreviewInvoiceFileTypeEnum[keyof typeof PreviewInvoiceFileTypeEnum];
 
 
 /**

@@ -35,11 +35,7 @@
         {{ t('modules.financial.invoice.missingPdf') }}
       </div>
       <Skeleton v-if="!pdfLoaded" class="h-full w-full" />
-      <vue-pdf-app
-        v-if="showPdf"
-        class="h-full w-full z-index"
-        :pdf="getInvoicePdfSrc(invoice.pdf ? invoice.pdf : '')"
-      />
+      <vue-pdf-app v-if="showPdf" class="h-full w-full z-index" :pdf="pdfUrl" />
     </div>
     <div class="overflow-scroll pdf-display" :class="{ hidden: !showTable }">
       <InvoiceEntriesTable :invoice="invoice" />
@@ -48,12 +44,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useToast } from 'openvue/usetoast';
 import type { InvoiceResponse } from '@gewis/sudosos-client';
+import type { AxiosError } from 'axios';
 import VuePdfApp from 'vue3-pdf-app';
 import { useI18n } from 'vue-i18n';
-import { getInvoicePdfSrc } from '@/utils/urlUtils';
 import { handleError } from '@/utils/errorUtils';
 import { useInvoiceStore } from '@/stores/invoice.store';
 import CardComponent from '@/components/CardComponent.vue';
@@ -72,24 +68,72 @@ const props = defineProps({
   },
 });
 
-const showPdf = computed(() => pdfLoaded.value && !missingPdf.value);
+const pdfUrl = ref('');
+const showPdf = computed(() => pdfLoaded.value && !missingPdf.value && pdfUrl.value !== '');
 const showTable = ref(false);
 const pdfLoaded = ref(false);
 const missingPdf = computed(() => !invoice.value?.pdf);
 
+let unmounted = false;
+let requestId = 0;
+
+const revokePdfUrl = () => {
+  if (pdfUrl.value === '') return;
+  URL.revokeObjectURL(pdfUrl.value);
+  pdfUrl.value = '';
+};
+
+const loadPdf = async () => {
+  if (!invoice.value) return;
+  const currentRequest = ++requestId;
+  pdfLoaded.value = false;
+  try {
+    const blob = await invoiceStore.downloadInvoicePdf(invoice.value.id);
+    if (unmounted || currentRequest !== requestId) return;
+    revokePdfUrl();
+    pdfUrl.value = URL.createObjectURL(blob);
+  } catch (error) {
+    if (unmounted || currentRequest !== requestId) return;
+    handleError(error as AxiosError, toast);
+  } finally {
+    if (!unmounted && currentRequest === requestId) {
+      pdfLoaded.value = true;
+    }
+  }
+};
+
 onMounted(() => {
-  pdfLoaded.value = true;
+  if (invoice.value?.pdf) {
+    void loadPdf();
+  } else {
+    pdfLoaded.value = true;
+  }
 });
 
-const reloadPdf = (force = false) => {
+onBeforeUnmount(() => {
+  unmounted = true;
+  revokePdfUrl();
+});
+
+const reloadPdf = async (force = false) => {
   if (!invoice.value) return;
+  const currentRequest = ++requestId;
   pdfLoaded.value = false;
-  invoiceStore
-    .fetchInvoicePdf(invoice.value.id, force)
-    .catch((error) => handleError(error, toast))
-    .finally(() => {
+  try {
+    await invoiceStore.fetchInvoicePdf(invoice.value.id, force);
+    if (unmounted || currentRequest !== requestId) return;
+    const blob = await invoiceStore.downloadInvoicePdf(invoice.value.id);
+    if (unmounted || currentRequest !== requestId) return;
+    revokePdfUrl();
+    pdfUrl.value = URL.createObjectURL(blob);
+  } catch (error) {
+    if (unmounted || currentRequest !== requestId) return;
+    handleError(error as AxiosError, toast);
+  } finally {
+    if (!unmounted && currentRequest === requestId) {
       pdfLoaded.value = true;
-    });
+    }
+  }
 };
 </script>
 

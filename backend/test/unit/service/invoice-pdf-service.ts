@@ -45,6 +45,8 @@ import { createInvoiceWithTransfers } from '../../helpers/invoice-helpers';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import { BAC } from '../../../src/files/templates/bac-letterhead';
+import Transfer from '../../../src/entity/transactions/transfer';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -191,6 +193,20 @@ describe('InvoicePdfService', async (): Promise<void> => {
       const sorted = [...ids].sort((a, b) => a - b);
       expect(ids).to.deep.equal(sorted);
     });
+
+    it('should take total incl. VAT from the transfer on a drifted invoice', async () => {
+      const original = ctx.invoices[0];
+      const driftedCents = original.transfer.amountInclVat.getAmount() + 250;
+      const invoice = Object.assign(new Invoice(), original, {
+        transfer: Object.assign(new Transfer(), original.transfer, {
+          amountInclVat: DineroTransformer.Instance.from(driftedCents),
+        }),
+      });
+
+      const params = await pdfService.getParameters(invoice);
+
+      expect(params.totalIncl).to.be.closeTo(driftedCents / 100, 0.001);
+    });
   });
 
   describe('getOrCreate without a stored PDF', () => {
@@ -271,10 +287,11 @@ describe('InvoicePdfService', async (): Promise<void> => {
   });
 
   describe('PDF of deleted invoice', () => {
-    it('should produce the same parameters and hash before and after deletion', async () => {
+    it('should add a CANCELLED watermark and change its hash when deleted', async () => {
       await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
         const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
         const params = await pdfService.getParameters(invoice);
+        expect(params.watermark).to.be.undefined;
 
         const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
           return new InvoiceService(manager).updateInvoice({
@@ -285,8 +302,12 @@ describe('InvoicePdfService', async (): Promise<void> => {
         });
 
         const newParams = await pdfService.getParameters(updatedInvoice);
-        expect(hashJSON(newParams)).to.equal(hashJSON(params));
-        expect(newParams).to.deep.equal(params);
+        expect(newParams.watermark).to.equal('CANCELLED');
+        expect(newParams.totalIncl).to.equal(params.totalIncl);
+        expect(hashJSON(newParams)).to.not.equal(hashJSON(params));
+
+        const html = (await pdfService.html(updatedInvoice)).toString('utf-8');
+        expect(html).to.contain('CANCELLED');
       });
     });
   });

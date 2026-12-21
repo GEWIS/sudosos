@@ -23,6 +23,7 @@ import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { json } from 'body-parser';
 import chai from 'chai';
+import sinon from 'sinon';
 
 import User, { UserType } from '../../../src/entity/user/user';
 import InvoiceController from '../../../src/controller/invoice-controller';
@@ -68,6 +69,9 @@ import { createTransactionRequest, requestToTransaction } from '../../helpers/tr
 import { InvoiceSeeder, TransactionSeeder, UserSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
+import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
+import FileService from '../../../src/service/file-service';
+import { PdfError } from '../../../src/errors';
 
 const { expect, request } = chai;
 
@@ -469,6 +473,148 @@ describe('InvoiceController', async () => {
       res.body.records.forEach((invoice: InvoiceResponse) => {
         expect(invoice.currentState.state).to.equal('SENT');
       });
+    });
+  });
+  describe('POST /invoices/preview', () => {
+    async function createPreviewRequest(debtor: User, creditor: User): Promise<CreateInvoiceRequest> {
+      const transactionRequests = await createTransactionRequest(debtor.id, creditor.id, 2);
+      const { transactions, total } = await requestToTransaction(transactionRequests);
+      return {
+        ...ctx.validInvoiceRequest,
+        forId: debtor.id,
+        byId: creditor.id,
+        transactionIDs: transactions.map((transaction) => transaction.tId),
+        amount: { amount: total, currency: 'EUR', precision: 2 },
+      };
+    }
+
+    it('should compile a draft invoice PDF without writing anything', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const previewRequest = await createPreviewRequest(debtor, creditor);
+        const counts = await Promise.all([Invoice.count(), Transfer.count(), InvoicePdf.count()]);
+        const compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+
+        try {
+          const res = await request(ctx.app)
+            .post('/invoices/preview')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(previewRequest);
+
+          expect(res.status).to.equal(200);
+          expect(res.header['content-type']).to.equal('application/pdf');
+          expect(res.header['content-disposition']).to.match(/\.pdf"; filename\*=UTF-8''[^;]*\.pdf$/);
+          expect(compileStub).to.have.been.calledOnce;
+          expect(await Promise.all([Invoice.count(), Transfer.count(), InvoicePdf.count()])).to.deep.equal(counts);
+        } finally {
+          compileStub.restore();
+        }
+      });
+    });
+
+    it('should return raw HTML with a DRAFT sequence placeholder when fileType is HTML', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const previewRequest = await createPreviewRequest(debtor, creditor);
+        const compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+
+        try {
+          const res = await request(ctx.app)
+            .post('/invoices/preview')
+            .query({ fileType: 'HTML' })
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(previewRequest);
+
+          expect(res.status).to.equal(200);
+          expect(res.header['content-type']).to.match(/^text\/html/);
+          expect(res.text).to.contain('DRAFT');
+          expect(res.text).to.contain(previewRequest.addressee);
+          expect(compileStub).to.not.have.been.called;
+        } finally {
+          compileStub.restore();
+        }
+      });
+    });
+
+    it('should escape HTML in preview fields when fileType is HTML', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const previewRequest = await createPreviewRequest(debtor, creditor);
+        previewRequest.addressee = '<script>alert(1)</script>';
+        const compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+
+        try {
+          const res = await request(ctx.app)
+            .post('/invoices/preview')
+            .query({ fileType: 'HTML' })
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(previewRequest);
+
+          expect(res.status).to.equal(200);
+          expect(res.text).to.not.contain('<script>alert(1)</script>');
+          expect(res.text).to.contain('&lt;script&gt;alert(1)&lt;/script&gt;');
+          expect(compileStub).to.not.have.been.called;
+        } finally {
+          compileStub.restore();
+        }
+      });
+    });
+
+    it('should return 400 INVALID_FILTER when fileType is invalid', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const previewRequest = await createPreviewRequest(debtor, creditor);
+
+        const res = await request(ctx.app)
+          .post('/invoices/preview')
+          .query({ fileType: 'INVALID' })
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(previewRequest);
+
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+      });
+    });
+
+    it('should return 502 when PDF generation fails', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const previewRequest = await createPreviewRequest(debtor, creditor);
+        const compileStub = sinon.stub(PdfCompiler, 'compile').rejects(new PdfError('Failed to generate PDF'));
+
+        try {
+          const res = await request(ctx.app)
+            .post('/invoices/preview')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(previewRequest);
+
+          expect(res.status).to.equal(502);
+          expect(res.body).to.deep.equal({
+            code: 'PDF_SERVICE_FAILED',
+            message: 'PDF Generator service failed.',
+          });
+        } finally {
+          compileStub.restore();
+        }
+      });
+    });
+
+    it('should return 403 if not admin', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const previewRequest = await createPreviewRequest(debtor, creditor);
+
+        const res = await request(ctx.app)
+          .post('/invoices/preview')
+          .set('Authorization', `Bearer ${ctx.token}`)
+          .send(previewRequest);
+
+        expect(res.status).to.equal(403);
+      });
+    });
+
+    it('should validate the request body', async () => {
+      const res = await request(ctx.app)
+        .post('/invoices/preview')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validInvoiceRequest, transactionIDs: [] });
+
+      expect(res.status).to.equal(400);
+      expect(res.body.valid).to.be.false;
     });
   });
   describe('GET /invoices/{id}', () => {
@@ -1035,6 +1181,143 @@ describe('InvoiceController', async () => {
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
         .get('/invoices/drift')
+        .set('Authorization', `Bearer ${ctx.token}`);
+
+      expect(res.status).to.equal(403);
+    });
+  });
+
+  describe('GET /invoices/{id}/pdf/download', () => {
+    it('should return the stored PDF for an authenticated caller', async () => {
+      const invoice = (await Invoice.find())[0];
+      const pdf = Object.assign(new InvoicePdf(), {
+        downloadName: 'test-file.pdf',
+        createdBy: ctx.adminUser,
+        location: '/etc/test-file.pdf',
+        hash: 'issued',
+      });
+      await InvoicePdf.save(pdf);
+      invoice.pdf = pdf;
+      await Invoice.save(invoice);
+
+      const getFileStub = sinon.stub(FileService.prototype, 'getFile').resolves(Buffer.from('PDF content'));
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/invoices/${invoice.id}/pdf/download`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.header['content-type']).to.equal('application/pdf');
+        expect(res.header['content-disposition']).to.include(`invoice-${invoice.id}.pdf`);
+        expect(getFileStub).to.have.been.calledOnce;
+      } finally {
+        getFileStub.restore();
+      }
+    });
+    it('should return 404 if the invoice does not exist', async () => {
+      const res = await request(ctx.app)
+        .get('/invoices/999/pdf/download')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'INVOICE_NOT_FOUND',
+        message: 'Invoice not found.',
+      });
+    });
+    it('should not let the invoice owner force a re-render', async () => {
+      const invoice = await Invoice.findOne({ where: { to: { id: ctx.invoiceUser.id } } });
+      expect(invoice).to.not.be.null;
+
+      const pdf = Object.assign(new InvoicePdf(), {
+        downloadName: 'owner-file.pdf',
+        createdBy: ctx.adminUser,
+        location: '/etc/owner-file.pdf',
+        hash: 'issued',
+      });
+      await InvoicePdf.save(pdf);
+      invoice.pdf = pdf;
+      await Invoice.save(invoice);
+
+      const getFileStub = sinon.stub(FileService.prototype, 'getFile').resolves(Buffer.from('PDF content'));
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/invoices/${invoice.id}/pdf/download`)
+          .set('Authorization', `Bearer ${ctx.invoiceToken}`);
+        expect(res.status).to.equal(200);
+
+        const forced = await request(ctx.app)
+          .get(`/invoices/${invoice.id}/pdf/download`)
+          .query({ force: true })
+          .set('Authorization', `Bearer ${ctx.invoiceToken}`);
+        expect(forced.status).to.equal(403);
+      } finally {
+        getFileStub.restore();
+      }
+    });
+    it('should let an admin force re-render on download without re-reading from disk', async () => {
+      const invoice = (await Invoice.find())[0];
+      const compiled = Buffer.from('%PDF-1.4 forced');
+      const compileStub = sinon.stub(PdfCompiler, 'compile').resolves(compiled);
+      const uploadStub = sinon.stub(FileService.prototype, 'uploadPdf').callsFake(async (_entity, PdfCtor, _buf, owner, hash) => {
+        const stored = Object.assign(new PdfCtor(), {
+          downloadName: `invoice-${invoice.id}.pdf`,
+          createdBy: owner,
+          location: '/etc/forced.pdf',
+          hash,
+        });
+        return stored;
+      });
+      const getFileStub = sinon.stub(FileService.prototype, 'getFile').resolves(Buffer.from('stale'));
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/invoices/${invoice.id}/pdf/download`)
+          .query({ force: true })
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .buffer(true);
+
+        expect(res.status).to.equal(200);
+        expect(res.header['content-type']).to.equal('application/pdf');
+        expect(Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.text)).to.deep.equal(compiled);
+        expect(compileStub).to.have.been.calledOnce;
+        expect(uploadStub).to.have.been.calledOnce;
+        expect(getFileStub).to.not.have.been.called;
+      } finally {
+        compileStub.restore();
+        uploadStub.restore();
+        getFileStub.restore();
+      }
+    });
+    it('should return 502 when PDF generation fails on download', async () => {
+      const invoice = (await Invoice.find())[0];
+      invoice.pdf = null;
+      await Invoice.save(invoice);
+
+      const compileStub = sinon.stub(PdfCompiler, 'compile').rejects(new PdfError('Failed to generate PDF'));
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/invoices/${invoice.id}/pdf/download`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(502);
+        expect(res.body).to.deep.equal({
+          code: 'PDF_SERVICE_FAILED',
+          message: 'PDF Generator service failed.',
+        });
+      } finally {
+        compileStub.restore();
+      }
+    });
+    it('should return 403 if not admin', async () => {
+      const invoice = (await Invoice.find())[0];
+      expect(invoice).to.not.be.null;
+
+      const res = await request(ctx.app)
+        .get(`/invoices/${invoice.id}/pdf/download`)
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);

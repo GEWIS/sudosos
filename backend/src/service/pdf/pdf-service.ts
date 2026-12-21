@@ -105,4 +105,21 @@ export abstract class StoredPdfService<T extends { pdf?: S }, S extends Pdf, P e
     return new FileService(this.location)
       .uploadPdf(entity, this.pdfConstructor, buffer, this.getOwner(entity), hashJSON(params), this.manager);
   }
+
+  /**
+   * Return the stored PDF and its bytes, rendering it first when it is missing,
+   * stale or forced.
+   */
+  async download(entity: T, force = false): Promise<{ pdf: S; data: Buffer }> {
+    if (entity.pdf?.hash && !force) {
+      const data = await new FileService(this.location).getFile(entity.pdf);
+      return { pdf: entity.pdf, data };
+    }
+
+    const params = await this.getParameters(entity);
+    const data = await this.compile(params);
+    const pdf = await new FileService(this.location)
+      .uploadPdf(entity, this.pdfConstructor, data, this.getOwner(entity), hashJSON(params), this.manager);
+    return { pdf, data };
+  }
 }

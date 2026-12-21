@@ -362,6 +362,9 @@ export default class InvoiceService extends WithManager {
       await this.manager.save(InvoiceStatus, invoiceStatus);
     });
 
+    // A deleted invoice gets a cancellation watermark, so its stored PDF is stale.
+    if (invoice.pdf) await this.manager.update(InvoicePdf, { id: invoice.pdf.id }, { hash: '' });
+
     const options = InvoiceService.getOptions({ invoiceId: invoice.id, returnInvoiceEntries: true });
     return this.manager.findOne(Invoice, options);
   }
@@ -656,6 +659,51 @@ export default class InvoiceService extends WithManager {
     ));
 
     return Promise.all(response);
+  }
+
+  /**
+   * Builds an unsaved invoice for a PDF preview, without creating a transfer or
+   * writing any rows or files.
+   * @param invoiceRequest - The invoice request to preview
+   */
+  public async previewInvoice(invoiceRequest: CreateInvoiceParams): Promise<Invoice> {
+    const transactions = await this.manager.find(Transaction, {
+      where: { id: In(invoiceRequest.transactionIDs) },
+      relations: {
+        subTransactions: {
+          subTransactionRows: {
+            product: { vat: true },
+          },
+        },
+      },
+    });
+
+    const rows = transactions
+      .flatMap((transaction) => transaction.subTransactions)
+      .flatMap((subTransaction) => subTransaction.subTransactionRows)
+      .sort((a, b) => a.id - b.id);
+    const rowsTotal = rows.reduce((sum, row) => sum + row.amount * row.product.priceInclVat.getAmount(), 0);
+
+    return Object.assign(new Invoice(), {
+      toId: invoiceRequest.forId,
+      addressee: invoiceRequest.addressee ?? '',
+      attention: invoiceRequest.attention ?? '',
+      invoiceStatus: [Object.assign(new InvoiceStatus(), {
+        state: InvoiceState.CREATED,
+        createdAt: new Date(),
+      })],
+      description: invoiceRequest.description ?? '',
+      street: invoiceRequest.street ?? '',
+      postalCode: invoiceRequest.postalCode ?? '',
+      city: invoiceRequest.city ?? '',
+      country: invoiceRequest.country ?? '',
+      reference: invoiceRequest.reference ?? '',
+      date: invoiceRequest.date,
+      subTransactionRows: rows,
+      transfer: Object.assign(new Transfer(), {
+        amountInclVat: DineroTransformer.Instance.from(invoiceRequest.amount?.amount ?? rowsTotal),
+      }),
+    });
   }
 
   /**
