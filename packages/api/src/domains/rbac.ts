@@ -1,16 +1,22 @@
 import {
   queryOptions,
+  useMutation,
   useQuery,
+  useQueryClient,
+  type QueryClient,
 } from '@tanstack/react-query';
 import {
   getAllRolesOptions,
+  getAllRolesQueryKey,
   getRoleUsersOptions,
   getSingleRoleOptions,
+  getSingleRoleQueryKey,
 } from '../generated/@tanstack/react-query.gen';
 import {
+  createRole,
   getAllPointsOfSale,
 } from '../generated/sdk.gen';
-import type { PointOfSaleResponse } from '../generated/types.gen';
+import type { PointOfSaleResponse, RoleResponse } from '../generated/types.gen';
 import { ApiError } from '../http';
 
 export const ROLE_PEOPLE_PAGE_SIZE = 20;
@@ -49,6 +55,9 @@ export function rbacErrorKind(error: unknown): RbacErrorKind {
       return 'failed';
   }
 }
+
+export const rolesListKey = () => getAllRolesQueryKey();
+export const roleDetailKey = (roleId: number) => getSingleRoleQueryKey({ path: { id: roleId } });
 
 export function rolesOptions() {
   return getAllRolesOptions();
@@ -102,4 +111,22 @@ export function useRolePeople(roleId: number, page: number, options: { enabled: 
 
 export function useRoleCashierPointsOfSale(roleId: number, options: { enabled: boolean }) {
   return useQuery({ ...roleCashierPointsOfSaleOptions(roleId), enabled: options.enabled });
+}
+
+export const createRoleOptions = (client: QueryClient) => ({
+  mutationFn: async ({ name }: { name: string }): Promise<RoleResponse> => {
+    const { data } = await createRole({ body: { name }, throwOnError: true });
+    return data as RoleResponse;
+  },
+  retry: false,
+  networkMode: 'always' as const,
+  onSuccess: (role: RoleResponse) =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: rolesListKey() }),
+      client.invalidateQueries({ queryKey: roleDetailKey(role.id) }),
+    ]),
+});
+
+export function useCreateRole() {
+  return useMutation(createRoleOptions(useQueryClient()));
 }

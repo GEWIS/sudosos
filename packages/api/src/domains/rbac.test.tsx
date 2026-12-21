@@ -4,20 +4,60 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApiClient } from '../client-setup';
+import { getAllUsersQueryKey } from '../generated/@tanstack/react-query.gen';
+import * as sdk from '../generated/sdk.gen';
 import { ApiError } from '../http';
 import { createSudososQueryClient } from '../query-client';
 import { SudososApiProvider } from '../session';
 import {
+  createRoleOptions,
+  cashierPointsOfSaleKey,
   POINTS_OF_SALE_PAGE_SIZE,
   rbacErrorKind,
   roleCashierPointsOfSaleOptions,
+  roleDetailKey,
   ROLE_PEOPLE_PAGE_SIZE,
   rolePeopleOptions,
+  rolesListKey,
   useRole,
   useRoleCashierPointsOfSale,
   useRolePeople,
   useRoles,
 } from './rbac';
+
+function seeded() {
+  const client = createSudososQueryClient();
+  const keys = {
+    list: rolesListKey(),
+    detail: roleDetailKey(3),
+    otherDetail: roleDetailKey(4),
+    people: rolePeopleOptions(3, 1).queryKey,
+    peoplePage2: rolePeopleOptions(3, 2).queryKey,
+    otherPeople: rolePeopleOptions(4, 1).queryKey,
+    allUsers: getAllUsersQueryKey({ query: { take: 20, skip: 0 } }),
+    cashierPointsOfSale: cashierPointsOfSaleKey(),
+  };
+  for (const key of Object.values(keys)) client.setQueryData(key, {});
+  return { client, keys };
+}
+
+describe('rbac domain mutations', () => {
+  it('never retries and always reaches the network', () => {
+    const { client } = seeded();
+    const options = createRoleOptions(client);
+    expect(options.retry).toBe(false);
+    expect(options.networkMode).toBe('always');
+  });
+
+  it('creating a role invalidates the roles list and that role detail', async () => {
+    const { client, keys } = seeded();
+    await createRoleOptions(client).onSuccess({ id: 3, name: 'Treasurer' } as never);
+    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.otherDetail)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.people)?.isInvalidated).toBe(false);
+  });
+});
 
 describe('rbacErrorKind', () => {
   it.each([
