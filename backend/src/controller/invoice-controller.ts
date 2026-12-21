@@ -429,7 +429,7 @@ export default class InvoiceController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice which should be deleted
    * @return {InvoiceErrorResponse} 404 - Invoice not found
-   * @return {ValidationResponse} 400 - Validation error; the invoice is paid, already deleted, or its recipient is deleted
+   * @return {InvoiceErrorResponse} 409 - The invoice is paid, already deleted, or its recipient is deleted (`INVOICE_CONFLICT`)
    * @return 204 - Deletion success
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -447,7 +447,7 @@ export default class InvoiceController extends BaseController {
       res.status(204).send();
     } catch (error) {
       if (error instanceof InvalidStateTransitionError) {
-        sendValidationError(res, [error.message]);
+        sendError<InvoiceErrorResponse>(res, 409, 'INVOICE_CONFLICT', error.message);
         return;
       }
       this.logger.error('invoice.delete.failed', error);

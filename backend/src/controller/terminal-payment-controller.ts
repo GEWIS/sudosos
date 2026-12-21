@@ -220,7 +220,7 @@ export default class TerminalPaymentController extends BaseController {
    * @return 204 - Success
    * @return {ValidationResponse} 400 - Validation failure
    * @return {TerminalPaymentErrorResponse} 404 - Terminal Payment or terminal not found (`TERMINAL_PAYMENT_NOT_FOUND`, `TERMINAL_NOT_FOUND`)
-   * @return {TerminalPaymentErrorResponse} 422 - Terminal unavailable or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
+   * @return {TerminalPaymentErrorResponse} 409 - Terminal unavailable or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async startTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
@@ -243,14 +243,14 @@ export default class TerminalPaymentController extends BaseController {
 
       if (terminalPayment.getState() === TerminalPaymentState.PAID) {
         sendError<TerminalPaymentErrorResponse>(
-          res, 422, 'TERMINAL_PAYMENT_ALREADY_PAID', 'TerminalPayment already paid.',
+          res, 409, 'TERMINAL_PAYMENT_ALREADY_PAID', 'TerminalPayment already paid.',
         );
         return;
       }
 
       if (terminalPayment.getState() === TerminalPaymentState.CANCELLED) {
         sendError<TerminalPaymentErrorResponse>(
-          res, 422, 'TERMINAL_PAYMENT_CANCELLED', 'TerminalPayment is cancelled.',
+          res, 409, 'TERMINAL_PAYMENT_CANCELLED', 'TerminalPayment is cancelled.',
         );
         return;
       }
@@ -270,7 +270,7 @@ export default class TerminalPaymentController extends BaseController {
 
       if (!terminal.available) {
         sendError<TerminalPaymentErrorResponse>(
-          res, 422, 'TERMINAL_UNAVAILABLE', 'Terminal unavailable (is it in use?)',
+          res, 409, 'TERMINAL_UNAVAILABLE', 'Terminal unavailable (is it in use?)',
         );
         return;
       }
@@ -294,7 +294,7 @@ export default class TerminalPaymentController extends BaseController {
   * @param {integer} id.path.required - The ID of the terminal payment
   * @return {TerminalPaymentResponse} 200 - Terminal Payment
   * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
-  * @return {TerminalPaymentErrorResponse} 422 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+  * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async cancelTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
@@ -316,7 +316,7 @@ export default class TerminalPaymentController extends BaseController {
 
       if (!terminalPayment.isOpen()) {
         sendError<TerminalPaymentErrorResponse>(
-          res, 422, 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
+          res, 409, 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
           `Terminal Payment cannot be cancelled, because it has state "${terminalPayment.getState()}"`,
         );
         return;

@@ -166,9 +166,9 @@ export default class WriteOffController extends BaseController {
    * @param {WriteOffRequest} request.body.required - New write off
    * @security JWT
    * @return {WriteOffResponse} 200 - The created write off.
-   * @return {WriteOffErrorResponse} 400 - Validation error, or the user's balance is not negative (`USER_HAS_BALANCE`)
+   * @return {ValidationResponse} 400 - Validation error
    * @return {WriteOffErrorResponse} 404 - User not found
-   * @return {OpenDepositsErrorResponse} 409 - A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
+   * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`) or open Stripe deposit (`DEPOSIT_PENDING`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async createWriteOff(req: RequestWithToken, res: Response): Promise<void> {
@@ -186,7 +186,7 @@ export default class WriteOffController extends BaseController {
       res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {
       if (error instanceof ConflictError) {
-        sendError<WriteOffErrorResponse>(res, 400, 'USER_HAS_BALANCE', 'User has balance, cannot create write off.');
+        sendError<WriteOffErrorResponse>(res, 409, 'USER_HAS_BALANCE', 'User has balance, cannot create write off.');
         return;
       }
       if (error instanceof OpenDepositsError) {

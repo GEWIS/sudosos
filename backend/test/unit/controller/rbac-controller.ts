@@ -433,7 +433,7 @@ describe('RbacController', async (): Promise<void> => {
       expect(res.status).to.equal(400);
       expect(await Role.count()).to.equal(ctx.roles.length);
     });
-    it('should return an HTTP 400 if name already exists', async () => {
+    it('should return an HTTP 409 if name already exists', async () => {
       const params: UpdateRoleRequest = {
         name: ctx.roles[0].name,
       };
@@ -442,7 +442,7 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(params);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(await Role.count()).to.equal(ctx.roles.length);
     });
     it('should return an HTTP 403 if no permissions', async () => {
@@ -532,7 +532,7 @@ describe('RbacController', async (): Promise<void> => {
       const dbRole = await Role.findOne({ where: { id: newRole.id } });
       expect(dbRole.name).to.equal(newRole.name);
     });
-    it('should return an HTTP 400 if name already exists', async () => {
+    it('should return an HTTP 409 if name already exists', async () => {
       const invalidParams: UpdateRoleRequest = {
         ...params,
         name: ctx.roles[0].name,
@@ -542,7 +542,7 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidParams);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       const dbRole = await Role.findOne({ where: { id: newRole.id } });
       expect(dbRole.name).to.equal(newRole.name);
     });
@@ -759,7 +759,7 @@ describe('RbacController', async (): Promise<void> => {
       expect(res.body.message).to.contain('Vaasje');
       await expectNoPermissionsStored();
     });
-    it('should return an HTTP 400 when permission already exists', async () => {
+    it('should return an HTTP 409 when permission already exists', async () => {
       let res = await request(ctx.app)
         .post(`/rbac/roles/${newRole.id}/permissions`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -770,7 +770,7 @@ describe('RbacController', async (): Promise<void> => {
         .post(`/rbac/roles/${newRole.id}/permissions`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(newPermissions);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
       expect(res.body.message).to.include(JSON.stringify(newPermissions));
 
@@ -778,13 +778,13 @@ describe('RbacController', async (): Promise<void> => {
       // No new permissions added
       expect(dbRole.permissions).to.be.length(newPermissions.length);
     });
-    it('should return an HTTP 400 when sending duplicate permissions', async () => {
+    it('should return an HTTP 409 when sending duplicate permissions', async () => {
       let res = await request(ctx.app)
         .post(`/rbac/roles/${newRole.id}/permissions`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send([newPermissions[0], newPermissions[0]]);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
       expect(res.body.message).to.include(JSON.stringify([newPermissions[0], newPermissions[0]]));
 
@@ -1018,7 +1018,7 @@ describe('RbacController', async (): Promise<void> => {
         .post('/rbac/roles')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'CASE ROLE' });
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('DUPLICATE_ROLE_NAME');
     });
     it('should refuse the name of a system default role with RESERVED_ROLE_NAME', async () => {
@@ -1026,7 +1026,7 @@ describe('RbacController', async (): Promise<void> => {
         .post('/rbac/roles')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'super admin' });
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('RESERVED_ROLE_NAME');
     });
     it('should let a role keep its own name on update', async () => {
@@ -1069,7 +1069,7 @@ describe('RbacController', async (): Promise<void> => {
         .post(`/rbac/roles/${role.id}/permissions`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send([{ entity: 'Product', action: 'get', relation: 'all', attributes: ['*'] }]);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
 
       const permission = await Permission.findOne({ where: { roleId: role.id, entity: 'Product', action: 'get', relation: 'all' } });
@@ -1097,7 +1097,7 @@ describe('RbacController', async (): Promise<void> => {
         .post(`/rbac/roles/${role.id}/permissions`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send([{ entity: 'product', action: 'GET', relation: 'all', attributes: ['*'] }]);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
     });
     it('should refuse null permission entries with 400 INVALID_PERMISSION', async () => {

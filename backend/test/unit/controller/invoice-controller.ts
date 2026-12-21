@@ -1417,7 +1417,7 @@ describe('InvoiceController', async () => {
         expect(reloaded.invoiceStatus[reloaded.invoiceStatus.length - 1].state).to.equal(InvoiceState.DELETED);
       });
     });
-    it('should return an HTTP 400 and keep the invoice paid if invoice is paid', async () => {
+    it('should return an HTTP 409 and keep the invoice paid if invoice is paid', async () => {
       await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
         const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
         const paid = await request(ctx.app)
@@ -1443,10 +1443,11 @@ describe('InvoiceController', async () => {
           .delete(`/invoices/${invoice.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-        expect(res.status).to.equal(400);
-        expect(res.body.valid).to.be.false;
-        expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
-        expect(res.body.errors[0]).to.include(INVOICE_IS_PAID().value);
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'INVOICE_CONFLICT',
+          message: INVOICE_IS_PAID().value,
+        });
         expect(await Transfer.count()).to.equal(transferCount);
         expect((await new BalanceService().getBalance(debtor.id)).amount.amount).to.equal(balance.amount.amount);
 
@@ -1460,7 +1461,7 @@ describe('InvoiceController', async () => {
         })).to.equal(0);
       });
     });
-    it('should return an HTTP 400 and not debit a soft-deleted recipient', async () => {
+    it('should return an HTTP 409 and not debit a soft-deleted recipient', async () => {
       await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
         const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
         await User.update(debtor.id, { deleted: true });
@@ -1470,10 +1471,11 @@ describe('InvoiceController', async () => {
           .delete(`/invoices/${invoice.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-        expect(res.status).to.equal(400);
-        expect(res.body.valid).to.be.false;
-        expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
-        expect(res.body.errors[0]).to.include(INVOICE_RECIPIENT_DELETED().value);
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'INVOICE_CONFLICT',
+          message: INVOICE_RECIPIENT_DELETED().value,
+        });
         expect(await Transfer.count()).to.equal(transferCount);
 
         const reloaded = await Invoice.findOneOrFail({
@@ -1483,7 +1485,7 @@ describe('InvoiceController', async () => {
         expect(reloaded.invoiceStatus.some((s) => s.state === InvoiceState.DELETED)).to.be.false;
       });
     });
-    it('should answer 400 and only delete once for concurrent deletes', async () => {
+    it('should answer 409 and only delete once for concurrent deletes', async () => {
       await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
         const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
         const transferCount = await Transfer.count();
@@ -1497,10 +1499,12 @@ describe('InvoiceController', async () => {
             .set('Authorization', `Bearer ${ctx.adminToken}`),
         ]);
 
-        expect([first.status, second.status].sort((a, b) => a - b)).to.deep.equal([204, 400]);
-        const rejected = first.status === 400 ? first : second;
-        expect(rejected.body.valid).to.be.false;
-        expect(rejected.body.errors[0]).to.include(INVOICE_IS_DELETED().value);
+        expect([first.status, second.status].sort((a, b) => a - b)).to.deep.equal([204, 409]);
+        const rejected = first.status === 409 ? first : second;
+        expect(rejected.body).to.deep.equal({
+          code: 'INVOICE_CONFLICT',
+          message: INVOICE_IS_DELETED().value,
+        });
         expect(await Transfer.count()).to.equal(transferCount + 1);
         expect(await InvoiceStatus.count({
           where: { invoice: { id: invoice.id }, state: InvoiceState.DELETED },
@@ -1544,7 +1548,7 @@ describe('InvoiceController', async () => {
 
       expect(res.status).to.equal(403);
     });
-    it('should return an HTTP 400 and not create a second credit transfer if invoice is already deleted', async () => {
+    it('should return an HTTP 409 and not create a second credit transfer if invoice is already deleted', async () => {
       await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
         const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
 
@@ -1559,10 +1563,11 @@ describe('InvoiceController', async () => {
           .delete(`/invoices/${invoice.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-        expect(second.status).to.eq(400);
-        expect(second.body.valid).to.be.false;
-        expect(second.body.errors).to.be.an('array').with.length.greaterThan(0);
-        expect(second.body.errors[0]).to.include(INVOICE_IS_DELETED().value);
+        expect(second.status).to.eq(409);
+        expect(second.body).to.deep.equal({
+          code: 'INVOICE_CONFLICT',
+          message: INVOICE_IS_DELETED().value,
+        });
         expect(await Transfer.count()).to.equal(transferCount);
         expect((await new BalanceService().getBalance(debtor.id)).amount.amount).to.equal(balance.amount.amount);
       });

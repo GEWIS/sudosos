@@ -210,8 +210,9 @@ export default class VatGroupController extends BaseController {
    * @security JWT
    * @return {VatGroupResponse} 200 - The created VAT group entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {VatGroupErrorResponse} 400 - Validation error
+   * @return {VatGroupErrorResponse} 400 - Validation error (`INVALID_VAT_GROUP`)
    * @return {VatGroupErrorResponse} 404 - Not found error
+   * @return {VatGroupErrorResponse} 409 - The VAT group is still used by one or more products (`VAT_GROUP_IN_USE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateVatGroup(req: RequestWithToken, res: Response): Promise<void> {
@@ -235,7 +236,7 @@ export default class VatGroupController extends BaseController {
       if (body.deleted) {
         const canDelete = await canSetVatGroupToDeleted(id);
         if (!canDelete) {
-          sendError<VatGroupErrorResponse>(res, 400, 'VAT_GROUP_IN_USE', 'Cannot set "deleted" to true, because the VAT group is still used by one or more products.');
+          sendError<VatGroupErrorResponse>(res, 409, 'VAT_GROUP_IN_USE', 'Cannot set "deleted" to true, because the VAT group is still used by one or more products.');
           return;
         }
       }
