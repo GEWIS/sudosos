@@ -3,6 +3,7 @@ import {
   canOpenAccessControl,
   sessionHoldsRole,
   useDeleteRole,
+  useRemovePermission,
   useRenameRole,
   useRole,
   useRoleCashierPointsOfSale,
@@ -27,11 +28,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
 import { createFeatureRouteApi } from '../../../route-trees';
+import { ChangeStatus, type RoleChangeStatus } from '../components/ChangeStatus';
 import { DeleteRoleDialog } from '../components/DeleteRoleDialog';
+import { RemovePermissionDialog } from '../components/RemovePermissionDialog';
 import { RenameRoleDialog } from '../components/RenameRoleDialog';
 import { RoleKindBadge } from '../components/RoleKindBadge';
 import { RolePermissionsSkeleton, RolePermissionsTab } from '../components/RolePermissionsTab';
-import { permissionRows } from '../hooks/permission-rows.pure';
+import { permissionRows, type PermissionRow } from '../hooks/permission-rows.pure';
 import { roleChangeError, roleSaveError } from '../hooks/role-form.pure';
 import { useJoinNames } from '../hooks/useRoleText';
 import {
@@ -55,13 +58,16 @@ export interface RoleDetailFrameProps {
   state: RoleDetailState;
   role?: RoleWithPermissionsResponse;
   activeTab?: RoleDetailTab;
+  status?: RoleChangeStatus | null;
   cashierPointsOfSale?: readonly string[];
   canRename?: boolean;
   canDelete?: boolean;
+  canRemovePermission?: boolean;
   onTabChange?: (tab: RoleDetailTab) => void;
   onRetry?: () => void;
   onOpenRename?: () => void;
   onOpenDelete?: () => void;
+  onRemovePermission?: (permission: PermissionRow) => void;
 }
 
 function RoleDetailSkeleton() {
@@ -97,13 +103,16 @@ export function RoleDetailFrame({
   state,
   role,
   activeTab = 'permissions',
+  status = null,
   cashierPointsOfSale = [],
   canRename = false,
   canDelete = false,
+  canRemovePermission = false,
   onTabChange,
   onRetry,
   onOpenRename,
   onOpenDelete,
+  onRemovePermission,
 }: RoleDetailFrameProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   const joinNames = useJoinNames();
@@ -181,6 +190,8 @@ export function RoleDetailFrame({
             </p>
           ) : null}
 
+          <ChangeStatus status={status} />
+
           <Tabs
             data-testid="role-detail-tabs"
             onValueChange={(value) => {
@@ -193,13 +204,22 @@ export function RoleDetailFrame({
               <TabsTrigger value="permissions">{t('detail.tabs.permissions')}</TabsTrigger>
             </TabsList>
             <TabsContent className="mt-3" value="permissions">
-              <RolePermissionsTab role={role} />
+              <RolePermissionsTab
+                canRemove={canRemovePermission && !role.systemDefault}
+                onRemove={(permission) => onRemovePermission?.(permission)}
+                role={role}
+              />
             </TabsContent>
           </Tabs>
         </div>
       )}
     </div>
   );
+}
+
+interface PendingRemoval {
+  permission: PermissionRow;
+  lockout: SelfLockout | null;
 }
 
 export function RoleDetailView() {
@@ -212,13 +232,19 @@ export function RoleDetailView() {
   const allowed = canOpenAccessControl(can) && roleId !== null;
 
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+  const [removal, setRemoval] = useState<PendingRemoval | null>(null);
   const [deleteLockout, setDeleteLockout] = useState<SelfLockout | null>(null);
+  const [lastChange, setLastChange] = useState<{ roleId: number; status: RoleChangeStatus } | null>(
+    null,
+  );
+  const status = lastChange && lastChange.roleId === roleId ? lastChange.status : null;
 
   const roleQuery = useRole(roleId ?? 0, { enabled: allowed });
   const role = roleQuery.data;
   const isCustom = role !== undefined && !role.systemDefault;
   const canRename = isCustom && can('update', 'all', 'Role', '*');
   const canDelete = isCustom && can('delete', 'all', 'Role', '*');
+  const canRemovePermission = isCustom && can('delete', 'all', 'Permission', '*');
   const rolesQuery = useRoles({ enabled: allowed && canRename });
   const peopleQuery = useRolePeople(roleId ?? 0, 1, {
     enabled: allowed && canDelete && dialog === 'delete',
@@ -230,6 +256,7 @@ export function RoleDetailView() {
 
   const renameRole = useRenameRole();
   const deleteRole = useDeleteRole();
+  const removePermission = useRemovePermission();
 
   const isNotFound = roleQuery.error instanceof ApiError && roleQuery.error.status === 404;
   if (!allowed || isNotFound) return <RoleDetailFrame state="not-found" />;
@@ -278,6 +305,22 @@ export function RoleDetailView() {
     );
   }
 
+  function handleRemovePermission() {
+    if (!role || !removal || removePermission.isPending) return;
+    const { id } = role;
+    const { entity, action, relation } = removal.permission;
+    removePermission.mutate(
+      { roleId: id, entity, action, relation },
+      {
+        onSuccess: () => {
+          setRemoval(null);
+          setLastChange({ roleId: id, status: { kind: 'permission-changed' } });
+        },
+        onError: refetchAfterConflict,
+      },
+    );
+  }
+
   function updateSearch(patch: Partial<RoleDetailSearch>) {
     if (roleId === null) return;
     void navigate({
@@ -293,6 +336,7 @@ export function RoleDetailView() {
       <RoleDetailFrame
         activeTab={search.tab}
         canDelete={canDelete}
+        canRemovePermission={canRemovePermission}
         canRename={canRename}
         cashierPointsOfSale={cashierPointsOfSale}
         onOpenDelete={() => {
@@ -304,10 +348,18 @@ export function RoleDetailView() {
           renameRole.reset();
           setDialog('rename');
         }}
+        onRemovePermission={(permission) => {
+          removePermission.reset();
+          setRemoval({
+            permission,
+            lockout: lockoutFor({ kind: 'remove-permission', permission }),
+          });
+        }}
         onRetry={() => void roleQuery.refetch()}
         onTabChange={(tab) => updateSearch({ tab, page: 1 })}
         role={role}
         state={state}
+        status={status}
       />
 
       {role && canRename ? (
@@ -333,6 +385,18 @@ export function RoleDetailView() {
           peopleCount={peopleQuery.data?._pagination.count ?? null}
           pending={deleteRole.isPending}
           permissionCount={rows.length}
+          roleName={role.name}
+        />
+      ) : null}
+
+      {role && canRemovePermission ? (
+        <RemovePermissionDialog
+          error={removePermission.error ? roleChangeError(removePermission.error) : null}
+          lockout={removal?.lockout ?? null}
+          onCancel={() => setRemoval(null)}
+          onConfirm={handleRemovePermission}
+          pending={removePermission.isPending}
+          permission={removal?.permission ?? null}
           roleName={role.name}
         />
       ) : null}

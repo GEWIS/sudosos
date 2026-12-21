@@ -8,6 +8,7 @@
     "newRole": "New role",
     "rename": "Rename",
     "delete": "Delete",
+    "remove": "Remove",
     "cancel": "Cancel",
     "retry": "Try again",
     "backToList": "Access control"
@@ -38,7 +39,8 @@
       "fields": "Fields"
     },
     "allFields": "All fields",
-    "empty": "This role has no permissions."
+    "empty": "This role has no permissions.",
+    "removeLabel": "Remove {{permission}}"
   },
   "scopes": {
     "own": "Their own",
@@ -90,10 +92,20 @@
     "cashier": "{{pointsOfSale}} stop using it as a cashier role.",
     "irreversible": "This cannot be undone."
   },
+  "removePermission": {
+    "title": "Remove permission",
+    "body": "Remove {{action}} · {{scope}} · {{resource}} from {{role}}? Everyone with this role loses it right away.",
+    "submit": "Remove"
+  },
   "selfLockout": {
     "body": "This removes your own access to {{what}} right away. You may not be able to undo it. Continue?",
     "whatMany_one": "{{count}} permission of {{role}}",
     "whatMany_other": "{{count}} permissions of {{role}}",
     "confirm": "Remove my access"
+  },
+  "status": {
+    "permissionChanged": "Done. SudoSOS applies this right away to everyone with this role.",
+    "assigned": "{{name}} gets this role within 30 minutes, or right away when they reload SudoSOS.",
+    "personRemoved": "{{name}} loses this role within 30 minutes. To take access away right now, remove the permission from the role instead."
   }
 }

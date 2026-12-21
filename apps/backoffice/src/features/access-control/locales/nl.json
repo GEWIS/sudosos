@@ -8,6 +8,7 @@
     "newRole": "Nieuwe rol",
     "rename": "Hernoemen",
     "delete": "Verwijderen",
+    "remove": "Weghalen",
     "cancel": "Annuleren",
     "retry": "Opnieuw proberen",
     "backToList": "Toegangsbeheer"
@@ -38,7 +39,8 @@
       "fields": "Velden"
     },
     "allFields": "Alle velden",
-    "empty": "Deze rol heeft geen rechten."
+    "empty": "Deze rol heeft geen rechten.",
+    "removeLabel": "{{permission}} weghalen"
   },
   "scopes": {
     "own": "Van henzelf",
@@ -90,10 +92,20 @@
     "cashier": "{{pointsOfSale}} gebruiken hem dan niet meer als kassarol.",
     "irreversible": "Dit kan niet ongedaan worden gemaakt."
   },
+  "removePermission": {
+    "title": "Recht weghalen",
+    "body": "{{action}} · {{scope}} · {{resource}} weghalen uit {{role}}? Iedereen met deze rol verliest het meteen.",
+    "submit": "Weghalen"
+  },
   "selfLockout": {
     "body": "Hiermee haal je je eigen toegang tot {{what}} meteen weg. Misschien kun je dat niet meer terugdraaien. Doorgaan?",
     "whatMany_one": "{{count}} recht van {{role}}",
     "whatMany_other": "{{count}} rechten van {{role}}",
     "confirm": "Mijn toegang weghalen"
+  },
+  "status": {
+    "permissionChanged": "Klaar. SudoSOS past dit meteen toe voor iedereen met deze rol.",
+    "assigned": "{{name}} krijgt deze rol binnen 30 minuten, of meteen als diegene SudoSOS herlaadt.",
+    "personRemoved": "{{name}} verliest deze rol binnen 30 minuten. Wil je de toegang nu meteen weghalen, haal dan het recht uit de rol."
   }
 }

@@ -13,6 +13,7 @@ import { RoleDetailFrame, type RoleDetailFrameProps } from './RoleDetailView';
 const onRetry = fn();
 const onOpenRename = fn();
 const onOpenDelete = fn();
+const onRemovePermission = fn();
 const onTabChange = fn();
 
 function LoadingThenLoaded(props: RoleDetailFrameProps) {
@@ -53,13 +54,15 @@ const meta: Meta<typeof RoleDetailFrame> = {
     role: TREASURER_ROLE,
     canRename: true,
     canDelete: true,
+    canRemovePermission: true,
     onRetry,
     onOpenRename,
     onOpenDelete,
+    onRemovePermission,
     onTabChange,
   },
   beforeEach: async () => {
-    for (const handler of [onRetry, onOpenRename, onOpenDelete, onTabChange]) {
+    for (const handler of [onRetry, onOpenRename, onOpenDelete, onRemovePermission, onTabChange]) {
       handler.mockClear();
     }
     await accessControlStoryI18n.changeLanguage('en');
@@ -98,15 +101,20 @@ export const CustomRoleWithPermissions: Story = {
     await expect(onOpenRename).toHaveBeenCalledTimes(1);
     await userEvent.click(canvas.getByRole('button', { name: 'Delete' }));
     await expect(onOpenDelete).toHaveBeenCalledTimes(1);
+    await userEvent.click(canvas.getByRole('button', { name: "Remove Get · Everyone's · Invoice" }));
+    await expect(onRemovePermission).toHaveBeenCalledWith(
+      expect.objectContaining({ entity: 'Invoice', action: 'get', relation: 'all' }),
+    );
     await expect(canvas.queryByRole('button', { name: 'Add permission' })).toBeNull();
   },
 };
 
 export const CustomRoleWithoutGrants: Story = {
-  args: { canRename: false, canDelete: false },
+  args: { canRename: false, canDelete: false, canRemovePermission: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('button', { name: 'Rename' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: /Remove/ })).toBeNull();
   },
 };
 
@@ -125,6 +133,15 @@ export const CashierRole: Story = {
     await expect(
       within(canvasElement).getByText('Used as a cashier role at: BAC bar and Gewis kiosk.'),
     ).toBeVisible();
+  },
+};
+
+export const AfterPermissionChange: Story = {
+  args: { status: { kind: 'permission-changed' } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Done. SudoSOS applies this right away to everyone with this role.',
+    );
   },
 };
 

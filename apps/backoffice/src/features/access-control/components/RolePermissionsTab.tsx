@@ -1,15 +1,18 @@
 import type { RoleWithPermissionsResponse } from '@sudosos/api';
-import { Card, CardContent, EmptyState, Skeleton } from '@sudosos/ui';
+import { Button, Card, CardContent, EmptyState, Skeleton } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import {
   groupPermissionRows,
   permissionRowId,
   permissionRows,
+  type PermissionRow,
 } from '../hooks/permission-rows.pure';
 import { usePermissionText } from '../hooks/useRoleText';
 
 export interface RolePermissionsTabProps {
   role: RoleWithPermissionsResponse;
+  canRemove: boolean;
+  onRemove: (permission: PermissionRow) => void;
 }
 
 const HEADER_CELL =
@@ -18,7 +21,7 @@ const GROUP_CELL =
   'bg-muted/40 px-4 py-2 text-left text-xs font-semibold tracking-[0.02em] text-foreground';
 const BODY_CELL = 'h-11 px-4 py-1.5 align-middle';
 
-function PermissionsTableHead() {
+function PermissionsTableHead({ withRemove }: { withRemove: boolean }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   return (
     <thead className="border-b border-border">
@@ -32,12 +35,17 @@ function PermissionsTableHead() {
         <th className={HEADER_CELL} scope="col">
           {t('permissions.columns.fields')}
         </th>
+        {withRemove ? (
+          <th className={`${HEADER_CELL} w-24`} scope="col">
+            <span className="sr-only">{t('actions.remove')}</span>
+          </th>
+        ) : null}
       </tr>
     </thead>
   );
 }
 
-export function RolePermissionsTab({ role }: RolePermissionsTabProps) {
+export function RolePermissionsTab({ role, canRemove, onRemove }: RolePermissionsTabProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   const permissionText = usePermissionText();
   const groups = groupPermissionRows(permissionRows(role.permissions));
@@ -51,11 +59,11 @@ export function RolePermissionsTab({ role }: RolePermissionsTabProps) {
           </div>
         ) : (
           <table className="w-full text-sm">
-            <PermissionsTableHead />
+            <PermissionsTableHead withRemove={canRemove} />
             {groups.map((group) => (
               <tbody className="divide-y divide-border" key={group.entity}>
                 <tr>
-                  <th className={GROUP_CELL} colSpan={3} scope="rowgroup">
+                  <th className={GROUP_CELL} colSpan={canRemove ? 4 : 3} scope="rowgroup">
                     {group.entity}
                   </th>
                 </tr>
@@ -70,6 +78,19 @@ export function RolePermissionsTab({ role }: RolePermissionsTabProps) {
                           ? t('permissions.allFields')
                           : row.attributes.join(', ')}
                       </td>
+                      {canRemove ? (
+                        <td className={`${BODY_CELL} text-right`}>
+                          <Button
+                            aria-label={t('permissions.removeLabel', { permission: text.label })}
+                            onClick={() => onRemove(row)}
+                            size="sm"
+                            type="button"
+                            variant="ghost"
+                          >
+                            {t('actions.remove')}
+                          </Button>
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}
@@ -92,7 +113,7 @@ export function RolePermissionsSkeleton() {
     <Card className="overflow-hidden" data-testid="role-permissions-card">
       <CardContent className="p-0">
         <table className="w-full text-sm">
-          <PermissionsTableHead />
+          <PermissionsTableHead withRemove={false} />
           {SKELETON_GROUPS.map((group) => (
             <tbody className="divide-y divide-border" key={group.key}>
               <tr>

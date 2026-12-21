@@ -155,6 +155,10 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **The till card keeps its widths while loading.** The number's placeholder covers an invisible stand-in of the same width: the session's `E{id}` with every digit as `0`, or `0000` for a member, whose number only the profile has. The real number is never in the page while loading. The E-number instruction renders the real id invisibly under its placeholder, so the sentence wraps the same way loaded and loading. Neither the instruction nor the card moves when the profile arrives (`components/TillCard.tsx`).
 - **The till buttons stack full width when the card is narrower than 19rem** (a container query), so Dutch labels at 320px do not wrap into two ragged right-aligned buttons. Change PIN stays last in reading order and both stay 44px (`components/TillCard.tsx`).
 
+## Access control (`apps/backoffice`)
+
+- **One dialog per action.** When removing a permission or deleting a role would take away the admin's own access, the self-lockout warning replaces the remove copy, or is added to the delete body, and the confirm button reads "Remove my access". The lockout is computed when the dialog opens, so a destructive change never needs two confirms and the copy cannot change while the request runs (`RoleDetailView.tsx`, `RemovePermissionDialog.tsx`, `DeleteRoleDialog.tsx`).
+
 ## UI (`packages/ui`)
 
 - **`Money`** stretches a generated space, so copying an amount adds no characters (`Money.tsx`).
