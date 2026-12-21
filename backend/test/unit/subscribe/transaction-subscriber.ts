@@ -593,7 +593,7 @@ describe('TransactionSubscriber', () => {
         const { request, transaction } = await purchase(AppDataSource.manager, buyer, seller);
         rootStubs.queueAdd.resetHistory();
 
-        await new TransactionService().updateTransaction(transaction.id, request);
+        await new TransactionService().updateTransaction(transaction.id, request, seller);
         expect(rootStubs.queueAdd).to.not.be.called;
       });
     });
