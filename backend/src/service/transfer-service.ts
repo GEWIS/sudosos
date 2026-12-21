@@ -33,6 +33,7 @@ import Transfer from '../entity/transactions/transfer';
 import { TransferResponse } from '../controller/response/transfer-response';
 import TransferRequest from '../controller/request/transfer-request';
 import User, { UserType } from '../entity/user/user';
+import UserService from './user-service';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -215,8 +216,12 @@ export default class TransferService extends WithManager {
   }
 
   public async createTransfer(request: TransferRequest, paymentRequest?: PaymentRequest): Promise<Transfer> {
-    const fromUser = request.fromId ? await this.manager.findOne(User, { where: { id: request.fromId } }) : undefined;
-    const toUser = request.toId ? await this.manager.findOne(User, { where: { id: request.toId } }) : undefined;
+    const fromUser = request.fromId
+      ? await this.manager.findOne(User, UserService.getOptions({ id: request.fromId, allowDeleted: true, allowPos: true }))
+      : undefined;
+    const toUser = request.toId
+      ? await this.manager.findOne(User, UserService.getOptions({ id: request.toId, allowDeleted: true, allowPos: true }))
+      : undefined;
 
     // The handout transfer itself also resets the flag. That's fine: handout transfers don't count as activity,
     // so the user stays in the 3y+ window and never falls back into the notification window.
@@ -437,7 +442,7 @@ export default class TransferService extends WithManager {
 
     for (const id of [request.fromId, request.toId]) {
       if (!id) continue;
-      const user = await this.manager.findOne(User, { where: { id, deleted: false } });
+      const user = await this.manager.findOne(User, UserService.getOptions({ id, allowPos: true }));
       if (!user) return reject('USER_NOT_FOUND');
       // Point of sale and integration users are system accounts that never hold money.
       const allowedTypes = [UserType.MEMBER, UserType.ORGAN, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE];

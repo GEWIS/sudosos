@@ -472,6 +472,22 @@ describe('PayoutRequestController', () => {
   });
 
   describe('POST /payoutrequests', () => {
+    it('should return 400 and save nothing for a deleted user', async () => {
+      const countBefore = await PayoutRequest.count();
+      const { forId } = ctx.validPayoutRequestRequest;
+      await User.update(forId, { deleted: true });
+      try {
+        const res = await request(ctx.app)
+          .post('/payoutrequests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(ctx.validPayoutRequestRequest);
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('USER_NOT_FOUND');
+        expect(await PayoutRequest.count()).to.equal(countBefore);
+      } finally {
+        await User.update(forId, { deleted: false });
+      }
+    });
     it('should correctly create payout request if admin', async () => {
       const countBefore = await PayoutRequest.count();
       const res = await request(ctx.app)

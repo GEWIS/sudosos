@@ -59,6 +59,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { asBoolean, asDate, asInvoiceState, asNumber } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import User, { UserType } from '../entity/user/user';
+import UserService from './user-service';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import SubTransaction from '../entity/transactions/sub-transaction';
@@ -397,7 +398,7 @@ export default class InvoiceService extends WithManager {
    * @param userId
    */
   public async getDefaultInvoiceParams(userId: number): Promise<InvoiceUserDefaults> {
-    const user = await this.manager.findOne(User, { where: { id: userId } });
+    const user = await this.manager.findOne(User, UserService.getOptions({ id: userId }));
 
     // Only load defaults for invoice and organ users.
     if (!user || ![UserType.INVOICE, UserType.ORGAN].includes(user.type)) return undefined;

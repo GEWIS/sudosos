@@ -25,7 +25,7 @@ import { withSqliteTransactionLock } from '../helpers/database';
 import { lockUsers } from '../helpers/lock-users';
 import WithManager from '../database/with-manager';
 import UserService from './user-service';
-import { FindManyOptions, FindOptionsRelations, In } from 'typeorm';
+import { FindManyOptions, FindOptionsRelations } from 'typeorm';
 import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User, { EligibleInactiveUsers } from '../entity/user/user';
@@ -191,9 +191,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     : Promise<UserToInactiveAdministrativeCostResponse[]> {
     const { notification } = params;
 
-    const users = await User.find({
-      where: { type: In(EligibleInactiveUsers), deleted: false },
-    });
+    const users = await User.find(UserService.getOptions({ type: EligibleInactiveUsers }));
     const eligibleUserIds: number[] = [];
 
     // First, collect all users eligible based on date criteria and notification status
@@ -259,7 +257,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     : Promise<InactiveAdministrativeCost> {
     const { forId } = inactiveAdministrativeCostRequest;
 
-    const user = await this.manager.findOne(User, { where: { id: forId } });
+    const user = await this.manager.findOne(User, UserService.getOptions({ id: forId }));
     if (!user) throw new Error(`User ${forId} does not exist.`);
     const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
     return this.deduct(user, this.getDeductionAmount(dinero(userBalanceResponse.amount)));
@@ -315,7 +313,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
       const service = new InactiveAdministrativeCostService(manager);
       const created: InactiveAdministrativeCost[] = [];
       for (const userId of userIds) {
-        const user = await manager.findOne(User, { where: { id: userId } });
+        const user = await manager.findOne(User, UserService.getOptions({ id: userId }));
         if (!user) throw new Error(`User ${userId} does not exist.`);
         const balance = await new BalanceService(manager).getBalance(user.id);
         const deduction = service.getDeductionAmount(dinero(balance.amount));
@@ -362,7 +360,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     : Promise<void> {
 
     await Promise.all(users.userIds.map(async (u) => {
-      const user = await this.manager.findOne(User, { where: { id: u } });
+      const user = await this.manager.findOne(User, UserService.getOptions({ id: u }));
 
       const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
       const monetaryAmount = this.getDeductionAmount(dinero(userBalanceResponse.amount));
