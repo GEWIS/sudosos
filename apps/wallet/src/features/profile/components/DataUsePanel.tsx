@@ -127,7 +127,7 @@ function TermsLine({ terms, onRetry }: { terms: TermsState; onRetry: () => void 
           </Button>
         </div>
       ) : (
-        <p>
+        <p data-proof-mask="">
           {t('privacy.terms', {
             version: terms.acceptance.versionNumber,
             date: formatLongDate(terms.acceptance.acceptedAt, i18n.language),

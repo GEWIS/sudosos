@@ -9,6 +9,8 @@ export interface ProofOptions {
   phone?: boolean;
   expandViewport?: boolean;
   scale?: 'css' | 'device';
+  maskTimestamps?: boolean;
+  maskSelectors?: readonly string[];
 }
 
 export async function settlePage(page: Page): Promise<void> {
@@ -35,7 +37,14 @@ export async function settlePage(page: Page): Promise<void> {
 export async function saveProof(
   page: Page,
   name: string,
-  { fullPage = true, phone = false, expandViewport = false, scale }: ProofOptions = {},
+  {
+    fullPage = true,
+    phone = false,
+    expandViewport = false,
+    scale,
+    maskTimestamps = false,
+    maskSelectors,
+  }: ProofOptions = {},
 ): Promise<string> {
   const base = name.endsWith('.png') ? name.slice(0, -4) : name;
   const screenshots = path.join(getVerifyEnv().proofDir, 'screenshots');
@@ -43,6 +52,18 @@ export async function saveProof(
   const viewport = page.viewportSize();
 
   await settlePage(page);
+  const selectors = [
+    ...(maskTimestamps ? ['time', '[data-proof-mask]'] : []),
+    ...(maskSelectors ?? []),
+  ];
+  const screenshotStyle =
+    selectors.length > 0
+      ? await page.evaluate((targetSelectors) => {
+          const bg = document.documentElement.classList.contains('dark') ? '#27272a' : '#e4e4e7';
+          return `${targetSelectors.join(', ')} { color: transparent !important; background-color: ${bg} !important; border-radius: 4px !important; }`;
+        }, selectors)
+      : undefined;
+  const styleOptions = screenshotStyle ? { style: screenshotStyle } : {};
   try {
     if (expandViewport && viewport) {
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -51,7 +72,7 @@ export async function saveProof(
         await settlePage(page);
       }
     }
-    await page.screenshot({ path: target, animations: 'disabled', fullPage, scale });
+    await page.screenshot({ path: target, animations: 'disabled', fullPage, scale, ...styleOptions });
   } finally {
     if (expandViewport && viewport) {
       await page.setViewportSize(viewport);
@@ -67,6 +88,7 @@ export async function saveProof(
         animations: 'disabled',
         fullPage,
         scale,
+        ...styleOptions,
       });
     } finally {
       if (viewport) await page.setViewportSize(viewport);

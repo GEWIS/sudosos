@@ -198,7 +198,13 @@ export function UsersDirectoryContent({
         return (
           <div className="flex items-center justify-between gap-2">
             <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-              {expiryLabel}
+              {expiryLabel && user.expiryDate ? (
+                <time className="inline-block min-w-[6.5rem]" dateTime={user.expiryDate}>
+                  {expiryLabel}
+                </time>
+              ) : (
+                expiryLabel
+              )}
             </span>
             {clickable ? (
               <ChevronRight

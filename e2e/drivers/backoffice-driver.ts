@@ -1,5 +1,5 @@
 import { expect, type Page, type Request, type Response } from '@playwright/test';
-import { saveProof, settlePage } from '../fixtures/proof';
+import { saveProof, settlePage, type ProofOptions } from '../fixtures/proof';
 import { getVerifyEnv } from '../fixtures/scenario';
 import { decodeJwt, type DecodedWalletToken } from './session-drivers';
 
@@ -307,7 +307,7 @@ export class BackofficeDriver {
     return settlePage(this.page);
   }
 
-  public saveProofScreenshot(filename: string): Promise<string> {
-    return saveProof(this.page, filename, { expandViewport: true });
+  public saveProofScreenshot(filename: string, options: ProofOptions = {}): Promise<string> {
+    return saveProof(this.page, filename, { expandViewport: true, ...options });
   }
 }

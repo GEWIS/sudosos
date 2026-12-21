@@ -113,20 +113,21 @@ test.describe('backoffice/users', () => {
     const typeOptions = await driver.openSelectOptions(driver.typeFilter());
     expect(typeOptions.some((option) => /point.?of.?sale/i.test(option))).toBe(false);
 
-    await driver.saveProofScreenshot('backoffice-users-s1-light.png');
+    const dynamicTimeMask = { maskTimestamps: true };
+    await driver.saveProofScreenshot('backoffice-users-s1-light.png', dynamicTimeMask);
     await driver.setColorMode('dark');
-    await driver.saveProofScreenshot('backoffice-users-s1-dark.png');
+    await driver.saveProofScreenshot('backoffice-users-s1-dark.png', dynamicTimeMask);
     await driver.setColorMode('light');
 
     await page.setViewportSize({ width: 768, height: 900 });
     await expect(driver.heading('Users', { level: 1 })).toBeVisible();
     expect(await driver.hasHorizontalOverflow()).toBe(false);
-    await driver.saveProofScreenshot('backoffice-users-s1-tablet.png');
+    await driver.saveProofScreenshot('backoffice-users-s1-tablet.png', dynamicTimeMask);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(driver.heading('Users', { level: 1 })).toBeVisible();
     expect(await driver.hasHorizontalOverflow()).toBe(false);
-    await driver.saveProofScreenshot('backoffice-users-s1-phone.png');
+    await driver.saveProofScreenshot('backoffice-users-s1-phone.png', dynamicTimeMask);
 
     await page.setViewportSize({ width: 1280, height: 800 });
 
@@ -740,7 +741,9 @@ test.describe('backoffice/users', () => {
     await expect(buyerReceipt.getByText('Bitterballen', { exact: true })).toBeVisible();
     await expect(buyerReceipt.getByTestId('purchase-total')).toHaveText(moneyPattern(250));
 
-    await driver.saveProofScreenshot('backoffice-users-s6-member-detail.png');
+    await driver.saveProofScreenshot('backoffice-users-s6-member-detail.png', {
+      maskTimestamps: true,
+    });
     await driver.closeDialogWithEscape();
 
     await driver.openUser(sale.sellerOrganId);
@@ -767,7 +770,9 @@ test.describe('backoffice/users', () => {
       organReceipt.getByText("This entry no longer exists or isn't yours"),
     ).toHaveCount(0);
 
-    await driver.saveProofScreenshot('backoffice-users-s6-organ-ledger-detail.png');
+    await driver.saveProofScreenshot('backoffice-users-s6-organ-ledger-detail.png', {
+      maskTimestamps: true,
+    });
     await driver.closeDialogWithEscape();
   });
 
@@ -807,13 +812,17 @@ test.describe('backoffice/users', () => {
     await expect(driver.finesSection()).toBeVisible();
     await expect(driver.finesSection()).toContainText(moneyPattern(500));
 
-    await driver.saveProofScreenshot('backoffice-users-s7-overview.png');
+    await driver.saveProofScreenshot('backoffice-users-s7-overview.png', {
+      maskTimestamps: true,
+    });
     await driver.button('Waive fines').click();
     const firstDialog = driver.waiveFinesDialog();
     await expect(firstDialog).toBeVisible();
     await firstDialog.getByLabel('Total waived amount (EUR)', { exact: true }).fill('2.00');
 
-    await driver.saveProofScreenshot('backoffice-users-s7-waive-fines.png');
+    await driver.saveProofScreenshot('backoffice-users-s7-waive-fines.png', {
+      maskTimestamps: true,
+    });
 
     const firstWaivePromise = driver.waitForApiResponse(
       'POST',
@@ -937,7 +946,9 @@ test.describe('backoffice/users', () => {
     await expect(driver.balanceSection()).toHaveCount(0);
     await expect(driver.button('Set local password')).toHaveCount(0);
     await expect(driver.tabPanel().getByText('Seller', { exact: true })).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-users-s8-access.png');
+    await driver.saveProofScreenshot('backoffice-users-s8-access.png', {
+      maskTimestamps: true,
+    });
 
     await driver.openUser(localOne.user.id);
     await expect(driver.heading('S8Local One', { level: 1 })).toBeVisible();
@@ -1142,7 +1153,9 @@ test.describe('backoffice/users', () => {
       saleDialog.getByText("This entry no longer exists or isn't yours"),
     ).toHaveCount(0);
 
-    await driver.saveProofScreenshot('backoffice-users-s9-seller.png');
+    await driver.saveProofScreenshot('backoffice-users-s9-seller.png', {
+      maskTimestamps: true,
+    });
     await driver.closeDialogWithEscape();
 
     await driver.openTab('Members');

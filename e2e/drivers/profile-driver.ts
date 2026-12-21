@@ -370,7 +370,14 @@ export class ProfileDriver extends WalletSessionDriver {
     await settlePage(this.tab);
   }
 
-  async proof(name: string, { currentWidthOnly = false, fullPage = true } = {}) {
-    await saveProof(this.tab, name, { fullPage, phone: !currentWidthOnly });
+  async proof(
+    name: string,
+    {
+      currentWidthOnly = false,
+      fullPage = true,
+      maskTimestamps = false,
+    }: { currentWidthOnly?: boolean; fullPage?: boolean; maskTimestamps?: boolean } = {},
+  ) {
+    await saveProof(this.tab, name, { fullPage, phone: !currentWidthOnly, maskTimestamps });
   }
 }
