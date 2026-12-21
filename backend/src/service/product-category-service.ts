@@ -129,6 +129,14 @@ export default class ProductCategoryService extends WithManager {
   }
 
   /**
+   * Returns a single product category.
+   * @param id - The category to return.
+   */
+  public async getSingleProductCategory(id: number): Promise<ProductCategory | undefined> {
+    return this.manager.findOne(ProductCategory, { where: { id } });
+  }
+
+  /**
    * Saves a ProductCategory to the database.
    * @param request - The ProductCategoryRequest with values.
    */

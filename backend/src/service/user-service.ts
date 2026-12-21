@@ -429,6 +429,16 @@ export default class UserService extends WithManager {
   }
 
   /**
+   * Returns the IDs from the given list that belong to an existing user.
+   * @param ids - The candidate user IDs.
+   */
+  public async getExistingUserIds(ids: number[]): Promise<number[]> {
+    if (ids.length === 0) return [];
+    const users = await this.manager.find(User, UserService.getOptions({ id: ids }));
+    return users.map((user) => user.id);
+  }
+
+  /**
    * Returns whether another non-deleted local account already uses the given email
    * (compared case-insensitively).
    * @param email - Email address to check

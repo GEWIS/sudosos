@@ -439,6 +439,14 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
+   * Returns whether an NFC code is already in use.
+   * @param nfcCode - The NFC code to check.
+   */
+  public async isNfcCodeInUse(nfcCode: string): Promise<boolean> {
+    return this.manager.exists(NfcAuthenticator, { where: { nfcCode } });
+  }
+
+  /**
    * Looks up a non-deleted user's EAN authenticator by code.
    * @param eanCode - The EAN code to look up.
    */
