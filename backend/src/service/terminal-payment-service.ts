@@ -106,8 +106,12 @@ export default class TerminalPaymentService extends WithManager {
    * @param context Optional transaction context to reuse when building the
    * embedded transaction response.
    */
-  public static async asTerminalPaymentResponse(tp: TerminalPayment, context?: TransactionContext): Promise<TerminalPaymentResponse> {
-    const transactionService = new TransactionService();
+  public static async asTerminalPaymentResponse(
+    tp: TerminalPayment,
+    context?: TransactionContext,
+    manager?: EntityManager,
+  ): Promise<TerminalPaymentResponse> {
+    const transactionService = new TransactionService(manager);
     const totalCost = tp.stripePaymentIntent.amount;
     return {
       id: tp.id,
@@ -214,6 +218,8 @@ export default class TerminalPaymentService extends WithManager {
     const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { id },
       relations: TERMINAL_PAYMENT_RELATIONS,
+      // The point of sale, containers or products may have been deleted since.
+      withDeleted: true,
     });
     return terminalPayment ?? undefined;
   }
@@ -229,6 +235,7 @@ export default class TerminalPaymentService extends WithManager {
     const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { stripePaymentIntent: { id: paymentIntentId } },
       relations: TERMINAL_PAYMENT_RELATIONS,
+      withDeleted: true,
     });
     return terminalPayment ?? undefined;
   }
@@ -419,8 +426,11 @@ export default class TerminalPaymentService extends WithManager {
     const transactionService = new TransactionService(this.manager);
     const transactionReq = transactionService.asTransactionRequest(temporaryTransaction);
     // The card is already charged, so only check that the stored purchase is well-formed: users
-    // going inactive or POS access changing after the payment started must not block it.
-    const { valid, context } = await transactionService.verifyTransaction(transactionReq, true);
+    // going inactive, POS access changing, or the point of sale, a container or a product being
+    // deleted after the payment started must not block it.
+    const { valid, context } = await transactionService.verifyTransaction(
+      transactionReq, true, undefined, undefined, { allowDeletedCatalogue: true },
+    );
     if (!valid) throw new ConflictError('Stored transaction is invalid');
     if (!context) throw new InvariantViolationError('No context given');
     tp.finalTransaction = await transactionService.createTransaction(transactionReq, context);
