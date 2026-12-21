@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, In, IsNull, Not } from 'typeorm';
 import { json } from 'body-parser';
 import chai from 'chai';
 
@@ -70,6 +70,8 @@ import MemberUser from '../../../src/entity/user/member-user';
 import UserService, { asUserResponse } from '../../../src/service/user-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
+import AuthenticationService from '../../../src/service/authentication-service';
+import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticator';
 import Permission from '../../../src/entity/rbac/permission';
 import sinon from 'sinon';
 
@@ -1406,6 +1408,8 @@ describe('PointOfSaleController', async () => {
     it('should change nothing if the audit entry cannot be written', async () => {
       const count = await PointOfSale.count();
       const posUsers = await User.count({ where: { type: UserType.POINT_OF_SALE } });
+      const posUserBefore = await new UserService().getSingleUser(pos.user.id, { allowPos: true });
+      await new AuthenticationService().setUserAuthenticationHash(posUserBefore, 'rollback key', KeyAuthenticator);
 
       const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
       try {
@@ -1421,15 +1425,19 @@ describe('PointOfSaleController', async () => {
           .delete(`/pointsofsale/${pos.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect([created.status, updated.status, deleted.status]).to.deep.equal([500, 500, 500]);
+
+        const posUser = await new UserService().getSingleUser(pos.user.id, { allowPos: true });
+        expect(posUser.active).to.be.true;
+        expect(await KeyAuthenticator.exists({ where: { userId: pos.user.id } })).to.be.true;
+        // Also shows the point of sale is not deleted: a soft-deleted one is not counted.
+        expect(await PointOfSale.count()).to.equal(count);
+        expect(await User.count({ where: { type: UserType.POINT_OF_SALE } })).to.equal(posUsers);
+        expect((await PointOfSale.findOne({ where: { id: pos.id } })).currentRevision).to.equal(1);
+        expect(await PointOfSaleRevision.count({ where: { pointOfSaleId: pos.id } })).to.equal(1);
       } finally {
         stub.restore();
+        await KeyAuthenticator.delete({ userId: pos.user.id });
       }
-
-      // Also shows the point of sale is not deleted: a soft-deleted one is not counted.
-      expect(await PointOfSale.count()).to.equal(count);
-      expect(await User.count({ where: { type: UserType.POINT_OF_SALE } })).to.equal(posUsers);
-      expect((await PointOfSale.findOne({ where: { id: pos.id } })).currentRevision).to.equal(1);
-      expect(await PointOfSaleRevision.count({ where: { pointOfSaleId: pos.id } })).to.equal(1);
     });
   });
   describe('Propagating updates', () => {
@@ -1490,6 +1498,44 @@ describe('PointOfSaleController', async () => {
     });
   });
   describe('DELETE /pointsofsale/:id', () => {
+    it('should revoke the tokens and API key of the deleted point of sale only', async () => {
+      const create = async () => {
+        const { pointOfSaleId } = await new PointOfSaleService().createPointOfSale(ctx.validPOSRequest, ctx.adminUser);
+        const { user } = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
+        await new AuthenticationService().setUserAuthenticationHash(user, 'api key', KeyAuthenticator);
+        return { id: pointOfSaleId, user, token: await signTokenFor(user, ctx.tokenHandler, 'nonce till') };
+      };
+      const [deleted, kept] = [await create(), await create()];
+      // Both tills read the kept point of sale, so only the token decides the outcome.
+      const readWith = (token: string) => request(ctx.app)
+        .get(`/pointsofsale/${kept.id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      try {
+        expect((await readWith(deleted.token)).status).to.equal(200);
+
+        const res = await request(ctx.app)
+          .delete(`/pointsofsale/${deleted.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(204);
+
+        const revoked = await readWith(deleted.token);
+        expect(revoked.status).to.equal(403);
+        expect(revoked.body.code).to.equal('INVALID_TOKEN');
+        expect((await readWith(kept.token)).status).to.equal(200);
+
+        const closed = await new UserService().getSingleUser(deleted.user.id, { allowPos: true, allowDeleted: true });
+        expect(closed.deleted).to.be.true;
+        expect(closed.active).to.be.false;
+        expect(await KeyAuthenticator.exists({ where: { userId: deleted.user.id } })).to.be.false;
+        expect(await KeyAuthenticator.exists({ where: { userId: kept.user.id } })).to.be.true;
+      } finally {
+        await PointOfSaleRevision.delete({ pointOfSaleId: In([deleted.id, kept.id]) });
+        await PointOfSale.delete([deleted.id, kept.id]);
+        await KeyAuthenticator.delete([deleted.user.id, kept.user.id]);
+        await User.delete([deleted.user.id, kept.user.id]);
+      }
+    });
     it('should return 403 if organ member (Seller has no POS delete permission)', async () => {
       const pointOfSale = ctx.pointsOfSale.find((p) => p.owner.id === ctx.organUser.id && p.deletedAt == null);
       const res = await request(ctx.app)
@@ -1509,12 +1555,17 @@ describe('PointOfSaleController', async () => {
       expect(res.status).to.equal(204);
       expect(res.body).to.be.empty;
 
-      const dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
+      const dbPointOfSale = await PointOfSale.findOne({
+        where: { id: pointOfSale.id },
+        withDeleted: true,
+        relations: { user: true },
+      });
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.not.be.null;
 
       // Cleanup
       await dbPointOfSale.recover();
+      await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
     });
     it('should return 403 if not owner', async () => {
       const pointOfSale = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.organUser.id && p.deletedAt == null);

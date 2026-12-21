@@ -48,6 +48,8 @@
  *
  * POSs are soft-deleted via `deletedAt`; the rows remain so that historical
  * {@link transactions/sub-transactions!SubTransaction | SubTransaction} references stay valid.
+ * Deleting a POS also soft-deletes its `user` and removes that user's API key, so tokens of the
+ * POS stop working at once.
  *
  * ### Checkout policy
  * `useAuthentication` selects the balance checkout mode:

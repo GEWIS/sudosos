@@ -324,16 +324,23 @@ describe('PointOfSaleService', async (): Promise<void> => {
 
       await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]);
 
-      dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
+      dbPointOfSale = await PointOfSale.findOne({
+        where: { id: pointOfSale.id },
+        withDeleted: true,
+        relations: { user: true },
+      });
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.not.be.null;
       expect(dbPointOfSale.deletedAt.getTime()).to.be.greaterThanOrEqual(start);
+      expect(dbPointOfSale.user.deleted).to.be.true;
+      expect(dbPointOfSale.user.active).to.be.false;
 
       const deletedPointsOfSale = await PointOfSale.find({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
       expect(deletedPointsOfSale.length).to.equal(ctx.deletedPointsOfSale.length + 1);
 
       // Revert state
       await dbPointOfSale.recover();
+      await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
     });
     it('should throw error for non existent pointOfSale', async () => {
       const pointOfSaleId = ctx.pointsOfSale.length + ctx.deletedPointsOfSale.length + 2;
@@ -355,7 +362,11 @@ describe('PointOfSaleService', async (): Promise<void> => {
 
       await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]);
 
-      dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
+      dbPointOfSale = await PointOfSale.findOne({
+        where: { id: pointOfSale.id },
+        withDeleted: true,
+        relations: { user: true },
+      });
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.not.be.null;
 
@@ -363,6 +374,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
 
       // Revert state
       await dbPointOfSale.recover();
+      await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
     });
   });
   describe('point of sale without containers', () => {
