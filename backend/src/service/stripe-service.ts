@@ -576,7 +576,7 @@ export default class StripeService extends WithManager {
     const locked = <T>(work: (manager: EntityManager, lockRows: boolean) => Promise<T>): Promise<T> => (
       Config.get().database.isSqlite
         ? work(this.manager, false)
-        : this.manager.transaction((manager) => work(manager, true)));
+        : runInTransaction(this.manager, (manager) => work(manager, true)));
 
     const step = await StripeService.withDepositLock(user.id, async (): Promise<StartStep> => {
       // Check first, so a refused start creates no intent at Stripe.
