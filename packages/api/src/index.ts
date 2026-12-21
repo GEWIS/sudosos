@@ -347,9 +347,11 @@ export {
 } from './domains/catalog';
 export type { PermissionResponse, PointOfSaleResponse, RoleResponse } from './generated/types.gen';
 export {
+  rbacErrorKind,
   ROLE_PEOPLE_PAGE_SIZE,
   useRole,
   useRoleCashierPointsOfSale,
   useRolePeople,
   useRoles,
+  type RbacErrorKind,
 } from './domains/rbac';

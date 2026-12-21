@@ -4,10 +4,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApiClient } from '../client-setup';
+import { ApiError } from '../http';
 import { createSudososQueryClient } from '../query-client';
 import { SudososApiProvider } from '../session';
 import {
   POINTS_OF_SALE_PAGE_SIZE,
+  rbacErrorKind,
   roleCashierPointsOfSaleOptions,
   ROLE_PEOPLE_PAGE_SIZE,
   rolePeopleOptions,
@@ -16,6 +18,34 @@ import {
   useRolePeople,
   useRoles,
 } from './rbac';
+
+describe('rbacErrorKind', () => {
+  it.each([
+    [400, 'DUPLICATE_ROLE_NAME', 'duplicate-name'],
+    [400, 'RESERVED_ROLE_NAME', 'duplicate-name'],
+    [400, 'DUPLICATE_PERMISSIONS', 'duplicate-permission'],
+    [403, 'ROLE_ESCALATION', 'escalation'],
+    [409, 'ROLE_MANAGEMENT_LOCKOUT', 'management-lockout'],
+    [404, 'ROLE_NOT_FOUND', 'changed-concurrently'],
+    [404, 'PERMISSION_NOT_FOUND', 'changed-concurrently'],
+    [404, 'USER_NOT_FOUND', 'user-not-found'],
+    [400, 'VALIDATION_ERROR', 'failed'],
+    [400, 'INVALID_ROLE_NAME', 'failed'],
+    [400, 'INVALID_PERMISSION', 'failed'],
+    [400, 'UNKNOWN_PERMISSION', 'failed'],
+    [400, 'SYSTEM_DEFAULT_ROLE', 'failed'],
+  ])('maps %i %s to %s', (status, code, kind) => {
+    expect(rbacErrorKind(new ApiError(status, 'nope', { code, message: 'nope' }))).toBe(kind);
+  });
+
+  it('treats errors without a code as failed', () => {
+    expect(rbacErrorKind(new ApiError(400, 'Bad request', { valid: false, errors: ['Name in use'] }))).toBe(
+      'failed',
+    );
+    expect(rbacErrorKind(new ApiError(500, 'boom'))).toBe('failed');
+    expect(rbacErrorKind(new Error('offline'))).toBe('failed');
+  });
+});
 
 describe('rbac domain queries', () => {
   let host: HTMLDivElement;

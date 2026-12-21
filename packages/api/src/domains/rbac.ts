@@ -11,9 +11,44 @@ import {
   getAllPointsOfSale,
 } from '../generated/sdk.gen';
 import type { PointOfSaleResponse } from '../generated/types.gen';
+import { ApiError } from '../http';
 
 export const ROLE_PEOPLE_PAGE_SIZE = 20;
 export const POINTS_OF_SALE_PAGE_SIZE = 500;
+
+export type RbacErrorKind =
+  | 'duplicate-name'
+  | 'duplicate-permission'
+  | 'escalation'
+  | 'management-lockout'
+  | 'changed-concurrently'
+  | 'user-not-found'
+  | 'failed';
+
+export function rbacErrorKind(error: unknown): RbacErrorKind {
+  if (!(error instanceof ApiError)) return 'failed';
+  const details = error.details;
+  const code =
+    typeof details === 'object' && details !== null && 'code' in details ? details.code : undefined;
+  switch (code) {
+    case 'DUPLICATE_ROLE_NAME':
+    case 'RESERVED_ROLE_NAME':
+      return 'duplicate-name';
+    case 'DUPLICATE_PERMISSIONS':
+      return 'duplicate-permission';
+    case 'ROLE_ESCALATION':
+      return 'escalation';
+    case 'ROLE_MANAGEMENT_LOCKOUT':
+      return 'management-lockout';
+    case 'ROLE_NOT_FOUND':
+    case 'PERMISSION_NOT_FOUND':
+      return 'changed-concurrently';
+    case 'USER_NOT_FOUND':
+      return 'user-not-found';
+    default:
+      return 'failed';
+  }
+}
 
 export function rolesOptions() {
   return getAllRolesOptions();
