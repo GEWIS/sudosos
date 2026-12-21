@@ -764,9 +764,41 @@ describe('PointOfSaleController', async () => {
       expect(res.status).to.equal(200);
       expect(containers.length).to.be.at.least(1);
     });
+    it('should only return containers of the current point of sale revision', async () => {
+      const pos = (await PointOfSale.find()).find((p) => p.currentRevision > 1);
+      expect(pos).to.not.be.undefined;
+      const currentRevision = await PointOfSaleRevision.findOne({
+        where: { pointOfSaleId: pos.id, revision: pos.currentRevision },
+        relations: { containers: true },
+      });
+      expect(currentRevision).to.not.be.null;
+      const deletedContainerIds = new Set(ctx.deletedContainers.map((c) => c.id));
+
+      const res = await request(ctx.app)
+        .get(`/pointsofsale/${pos.id}/containers`)
+        .query({ take: 1000 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      const containers = res.body.records as ContainerResponse[];
+      expect(res.status).to.equal(200);
+      expect(containers.map((c) => `${c.id}-${c.revision}`))
+        .to.deep.equalInAnyOrder(currentRevision.containers
+          .filter((c) => !deletedContainerIds.has(c.containerId))
+          .map((c) => `${c.containerId}-${c.revision}`));
+    });
     it('should return an HTTP 200 and an empty list if point of sale does not exist', async () => {
       const res = await request(ctx.app)
         .get(`/pointsofsale/${(await PointOfSale.count({ withDeleted: true })) + 1}/containers`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      const containers = res.body.records as ContainerResponse[];
+
+      expect(res.status).to.equal(200);
+      expect(containers.length).to.equal(0);
+    });
+    it('should return an HTTP 200 and an empty list if point of sale is soft deleted', async () => {
+      const res = await request(ctx.app)
+        .get(`/pointsofsale/${ctx.deletedPointsOfSale[0].id}/containers`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       const containers = res.body.records as ContainerResponse[];

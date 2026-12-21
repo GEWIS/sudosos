@@ -24,7 +24,7 @@
  * @module catalogue/containers
  */
 
-import { FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
+import { EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
 import {
   BaseContainerResponse,
   ContainerResponse,
@@ -45,6 +45,7 @@ import PointOfSaleService from './point-of-sale-service';
 import ProductService from './product-service';
 import AuthenticationService from './authentication-service';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
+import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { AppDataSource } from '../database/app-data-source';
 import { NotFoundError } from '../errors';
@@ -172,12 +173,12 @@ export default class ContainerService extends WithManager {
   ): Promise<[ContainerRevision[], number]> {
     const { take, skip } = pagination;
 
-    const options = await ContainerService.getOptions(filters, user);
+    const options = await ContainerService.getOptions(filters, user, this.manager);
     return this.manager.findAndCount(ContainerRevision, { ...options, take, skip });
   }
 
   public async getSingleContainer(filters: ContainerFilterParameters = {}): Promise<ContainerRevision | undefined> {
-    const options = await ContainerService.getOptions(filters);
+    const options = await ContainerService.getOptions(filters, undefined, this.manager);
     const container = await this.manager.findOne(ContainerRevision, { ...options });
     return container ?? undefined;
   }
@@ -457,8 +458,13 @@ export default class ContainerService extends WithManager {
    * Returns the options for the query
    * @param params
    * @param user
+   * @param manager
    */
-  public static async getOptions(params: ContainerFilterParameters, user?: User): Promise<FindManyOptions<ContainerRevision>> {
+  public static async getOptions(
+    params: ContainerFilterParameters,
+    user?: User,
+    manager: EntityManager = AppDataSource.manager,
+  ): Promise<FindManyOptions<ContainerRevision>> {
     const filterMapping: FilterMapping = {
       containerId: 'containerId',
       containerName: '%name%',
@@ -498,12 +504,27 @@ export default class ContainerService extends WithManager {
       revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery(params.containerRevision)})`);
     }
 
+    let posRevision = params.posRevision;
+    let matchesPointOfSale = true;
+    // Without an explicit POS revision, scope to the POS's current revision.
+    if (params.posId !== undefined && posRevision === undefined) {
+      const pointOfSale = await manager.findOne(PointOfSale, {
+        where: { id: params.posId },
+      });
+      if (pointOfSale?.currentRevision == null) {
+        matchesPointOfSale = false;
+      } else {
+        posRevision = pointOfSale.currentRevision;
+      }
+    }
+
     let where: FindOptionsWhere<ContainerRevision> = {
       ...QueryFilter.createFilterWhereClause(filterMapping, params),
+      ...(!matchesPointOfSale ? { containerId: In([]) } : {}),
       ...revisionFilter,
       pointsOfSale: {
         pointOfSaleId: params.posId,
-        revision: params.posRevision,
+        revision: posRevision,
       },
       container: {
         deletedAt: IsNull(),

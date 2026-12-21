@@ -18083,7 +18083,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
         },
         /**
          * 
-         * @summary Returns the containers of the requested Point of Sale, empty list if POS does not exist
+         * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
          * @param {number} id The id of the point of sale
          * @param {number} [take] How many containers the endpoint should return
          * @param {number} [skip] How many containers should be skipped (for pagination)
@@ -18459,7 +18459,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Returns the containers of the requested Point of Sale, empty list if POS does not exist
+         * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
          * @param {number} id The id of the point of sale
          * @param {number} [take] How many containers the endpoint should return
          * @param {number} [skip] How many containers should be skipped (for pagination)
@@ -18600,7 +18600,7 @@ export const PointofsaleApiFactory = function (configuration?: Configuration, ba
         },
         /**
          * 
-         * @summary Returns the containers of the requested Point of Sale, empty list if POS does not exist
+         * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
          * @param {PointofsaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -18903,7 +18903,7 @@ export class PointofsaleApi extends BaseAPI {
 
     /**
      * 
-     * @summary Returns the containers of the requested Point of Sale, empty list if POS does not exist
+     * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
      * @param {PointofsaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

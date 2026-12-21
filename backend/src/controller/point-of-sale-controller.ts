@@ -330,7 +330,7 @@ export default class PointOfSaleController extends BaseController {
 
   /**
    * GET /pointsofsale/{id}/containers
-   * @summary Returns the containers of the requested Point of Sale, empty list if POS does not exist
+   * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
    * @operationId getAllPointOfSaleContainers
    * @tags pointofsale - Operations of the point of sale controller
    * @security JWT

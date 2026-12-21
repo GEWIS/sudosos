@@ -178,6 +178,46 @@ describe('ContainerService', async (): Promise<void> => {
       expect(belongsToPos).to.be.true;
       expect(posRevision.containers.filter((c) => c.container.deletedAt == null)).to.be.length(records.length);
     });
+    it('should scope containers to the current revision when only a POS id is specified', async () => {
+      const pos = ctx.pointsOfSale.find((p) => p.currentRevision > 1);
+      expect(pos).to.not.be.undefined;
+      const posRevision = ctx.pointOfSaleRevisions.find((r) => r.pointOfSaleId === pos.id
+        && r.revision === pos.currentRevision);
+      expect(posRevision).to.not.be.undefined;
+
+      const [revisions, count] = await new ContainerService().getContainers({ posId: pos.id });
+
+      expect(count).to.equal(posRevision.containers
+        .filter((c) => c.container.deletedAt == null).length);
+      expect(revisions.map((r) => `${r.containerId}-${r.revision}`))
+        .to.deep.equalInAnyOrder(posRevision.containers
+          .filter((c) => c.container.deletedAt == null)
+          .map((c) => `${c.containerId}-${c.revision}`));
+    });
+    it('should return no containers for a POS that does not exist or is deleted', async () => {
+      const missing = await new ContainerService().getContainers({
+        posId: ctx.pointsOfSale.length + ctx.deletedPointsOfSale.length + 1,
+      });
+      expect(missing[0]).to.be.empty;
+      expect(missing[1]).to.equal(0);
+
+      const deleted = await new ContainerService().getContainers({
+        posId: ctx.deletedPointsOfSale[0].id,
+      });
+      expect(deleted[0]).to.be.empty;
+      expect(deleted[1]).to.equal(0);
+
+      const deletedPosRevision = ctx.pointOfSaleRevisions.find(
+        (r) => r.pointOfSaleId === ctx.deletedPointsOfSale[0].id && r.containers.length > 0,
+      );
+      expect(deletedPosRevision).to.not.be.undefined;
+      const deletedWithContainer = await new ContainerService().getContainers({
+        posId: ctx.deletedPointsOfSale[0].id,
+        containerId: deletedPosRevision.containers[0].containerId,
+      });
+      expect(deletedWithContainer[0]).to.be.empty;
+      expect(deletedWithContainer[1]).to.equal(0);
+    });
     it('should return a single container if containerId is specified', async () => {
       const [revisions] = await new ContainerService().getContainers({
         containerId: ctx.containers[0].id,
