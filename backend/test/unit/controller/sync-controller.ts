@@ -134,6 +134,28 @@ describe('SyncController', () => {
       });
     });
 
+    it('should reject an empty service parameter', async () => {
+      const res = await request(ctx.app)
+        .get('/sync/user?service=')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_SERVICE',
+        message: 'Invalid service: .',
+      });
+    });
+
+    it('should reject a nested service query instead of throwing', async () => {
+      const res = await request(ctx.app)
+        .get('/sync/user?service[nested]=ldap')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_SERVICE',
+        message: 'Invalid service: [object Object].',
+      });
+    });
+
     it('should handle valid service parameters', async () => {
       const res = await request(ctx.app)
         .get('/sync/user')
@@ -227,6 +249,26 @@ describe('SyncController', () => {
         });
       } finally {
         preStub.restore();
+      }
+    });
+
+    it('should deduplicate repeated service parameters', async () => {
+      process.env.ENABLE_LDAP = 'true';
+      delete process.env.GEWISDB_API_KEY;
+      delete process.env.GEWISDB_API_URL;
+      const preStub = sinon.stub(LdapSyncService.prototype, 'pre').resolves();
+      const postStub = sinon.stub(LdapSyncService.prototype, 'post').resolves();
+      try {
+        const res = await request(ctx.app)
+          .get('/sync/user')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .query({ service: ['ldap', 'LDAP'] });
+        expect(res.status).to.equal(200);
+        expect(preStub.callCount).to.equal(1);
+        expect(postStub.callCount).to.equal(1);
+      } finally {
+        preStub.restore();
+        postStub.restore();
       }
     });
 

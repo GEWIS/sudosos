@@ -90,17 +90,28 @@ export default class SyncController extends BaseController {
 
     try {
       // Parse and validate service filter from query parameters
-      let serviceFilter: UserSyncServiceType[] = [];
-      if (req.query.service) {
-        const services = (Array.isArray(req.query.service) ? req.query.service : [req.query.service]) as string[];
-        for (let i = 0; i < services.length; i++) {
-          if (services[i].toLowerCase() === 'ldap') {
-            serviceFilter.push(UserSyncServiceType.LDAP);
-          } else if (services[i].toLowerCase() === 'gewisdb') {
-            serviceFilter.push(UserSyncServiceType.GEWISDB);
-          } else {
-            sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + services[i] + '.');
+      const serviceFilter: UserSyncServiceType[] = [];
+      if (req.query.service !== undefined) {
+        const services = Array.isArray(req.query.service) ? req.query.service : [req.query.service];
+        for (const rawService of services) {
+          if (typeof rawService !== 'string' || rawService.trim() === '') {
+            sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + String(rawService) + '.');
             return;
+          }
+
+          const service = rawService.toLowerCase();
+          let serviceType: UserSyncServiceType;
+          if (service === 'ldap') {
+            serviceType = UserSyncServiceType.LDAP;
+          } else if (service === 'gewisdb') {
+            serviceType = UserSyncServiceType.GEWISDB;
+          } else {
+            sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + rawService + '.');
+            return;
+          }
+
+          if (!serviceFilter.includes(serviceType)) {
+            serviceFilter.push(serviceType);
           }
         }
       }
