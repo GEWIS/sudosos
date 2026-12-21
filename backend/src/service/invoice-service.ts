@@ -233,7 +233,7 @@ export default class InvoiceService extends WithManager {
       toId: forId,
     };
 
-    return new TransferService(this.manager).postTransfer(transferRequest);
+    return new TransferService(this.manager).createTransfer(transferRequest);
   }
 
   static isState(invoice: Invoice, state: InvoiceState): boolean {
@@ -272,7 +272,7 @@ export default class InvoiceService extends WithManager {
       toId: 0,
     };
 
-    await new TransferService(this.manager).postTransfer(undoTransfer).then(async (response) => {
+    await new TransferService(this.manager).createTransfer(undoTransfer).then(async (response) => {
       const transfer = await this.manager.findOne(Transfer, { where: { id: response.id } });
       if (!transfer) throw new InvariantViolationError('Transfer not found during deletion of invoice, aborting');
       invoice.creditTransfer = transfer;
