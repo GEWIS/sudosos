@@ -49,6 +49,16 @@ SudoSOS follows the [AI Contribution Policy](./AI_POLICY.md): AI may write code 
 
 ---
 
+## Backend changes: next first
+
+The backend is built for the `next` frontend first. When a backend change and the legacy `frontend/` disagree, the backend wins.
+
+- **Design for `next`.** Pick the API, error codes and behavior that suit `apps/` and `packages/`. Do not bend them to keep the legacy `frontend/` working.
+- **No backwards compatibility.** No shims, dual paths, deprecated aliases or "legacy" fallbacks in the backend or the API spec, unless the user explicitly asks for one.
+- **The legacy frontend gets a fixup.** If a backend change breaks `frontend/`, fix the legacy frontend after the fact (a separate, minimal commit or PR, plus a client regen when the API changed). Do not hold the backend change back for it.
+
+---
+
 ## GitHub / PR Workflow
 
 - **PR titles**: PR titles are displayed on a screen in a GEWIS room, so they must be **short, human-readable, and complete on their own**. Do **not** use conventional-commit prefixes (`feat:`, `chore:`, etc.) — those belong in commit messages, not PR titles. Start with an imperative verb and write a plain sentence.
