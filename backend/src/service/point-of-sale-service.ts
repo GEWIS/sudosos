@@ -45,6 +45,7 @@ import { ContainerWithProductsResponse } from '../controller/response/container-
 import Role from '../entity/rbac/role';
 import RBACService from './rbac-service';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
+import OrganMembership from '../entity/organ/organ-membership';
 import UserService from './user-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { NotFoundError } from '../errors';
@@ -188,6 +189,44 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
+   * Returns a single point of sale, or undefined when it does not exist or is soft-deleted.
+   * @param pointOfSaleId - The point of sale to return.
+   */
+  public async getSinglePointOfSale(pointOfSaleId: number): Promise<PointOfSale | undefined> {
+    return this.manager.findOne(PointOfSale, { where: { id: pointOfSaleId } });
+  }
+
+  /**
+   * Returns a point of sale with its POS user, for relation checks.
+   * @param pointOfSaleId - The point of sale to return.
+   */
+  public async getSinglePointOfSaleWithUser(pointOfSaleId: number): Promise<PointOfSale | undefined> {
+    return this.manager.findOne(PointOfSale, {
+      where: { id: pointOfSaleId },
+      relations: { owner: true, user: true },
+    });
+  }
+
+  /**
+   * Returns a point of sale and its owner's organ memberships, for the associates endpoint.
+   * @param pointOfSaleId - The point of sale to return.
+   */
+  public async getPointOfSaleAssociates(
+    pointOfSaleId: number,
+  ): Promise<{ pointOfSale: PointOfSale; ownerMembers: OrganMembership[] } | undefined> {
+    const pointOfSale = await this.manager.findOne(PointOfSale, {
+      where: { id: pointOfSaleId },
+      relations: { cashierRoles: true, owner: true },
+    });
+    if (!pointOfSale) return undefined;
+    const ownerMembers = await this.manager.find(OrganMembership, {
+      where: { organId: pointOfSale.owner.id },
+      relations: { user: true },
+    });
+    return { pointOfSale, ownerMembers };
+  }
+
+  /**
    * Updates a PointOfSale by creating a new revision with the current revisions of its containers.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
@@ -197,7 +236,6 @@ export default class PointOfSaleService extends WithManager {
     return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(PointOfSale, { where: { id: update.id } });
       if (base == null) throw new NotFoundError('Point of sale not found.');
-
       const containers = await m.findBy(Container, {
         id: In(update.containers),
       });
