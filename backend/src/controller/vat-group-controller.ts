@@ -32,7 +32,6 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import VatGroupService, {
   canSetVatGroupToDeleted,
-  parseGetVatCalculationValuesParams,
   parseGetVatGroupsFilters,
 } from '../service/vat-group-service';
 import { InternalServerErrorResponse, VatGroupErrorResponse, sendError } from './response/error-response';
@@ -89,18 +88,6 @@ export default class VatGroupController extends BaseController {
           body: { modelName: 'UpdateVatGroupRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'VatGroup', ['*']),
           handler: this.updateVatGroup.bind(this),
-        },
-      },
-      '/declaration': {
-        GET: {
-          policy: async (req) => {
-            const [canGetVatGroups, canGetTransactions] = await Promise.all([
-              this.roleManager.can(req.token.roles, 'get', 'all', 'VatGroup', ['*']),
-              this.roleManager.can(req.token.roles, 'get', 'all', 'Transaction', ['*']),
-            ]);
-            return canGetVatGroups && canGetTransactions;
-          },
-          handler: this.getVatDeclarationAmounts.bind(this),
         },
       },
     };
@@ -260,41 +247,6 @@ export default class VatGroupController extends BaseController {
     } catch (error) {
       this.logger.error('vat_group.update.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-    }
-  }
-
-  /**
-   * GET /vatgroups/declaration
-   * @summary Get the VAT collections needed for VAT declarations
-   * @operationId getVatDeclarationAmounts
-   * @tags vatGroups - Operations of the VAT groups controller
-   * @security JWT
-   * @param {number} year.query.required - Calendar year for VAT declarations
-   * @param {string} period.query.required - Period for VAT declarations
-   * @return {VatDeclarationResponse} 200 - The VAT collected per VAT group in each period
-   * @return {VatGroupErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getVatDeclarationAmounts(req: RequestWithToken, res: Response): Promise<void> {
-    let params;
-    try {
-      params = parseGetVatCalculationValuesParams(req);
-    } catch (e) {
-      sendError<VatGroupErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
-
-    if (params.year === undefined || params.period === undefined) {
-      sendError<VatGroupErrorResponse>(res, 400, 'MISSING_PARAMETER', 'Missing year or period.');
-      return;
-    }
-
-    try {
-      const vatGroups = await new VatGroupService().calculateVatDeclaration(params);
-      res.status(200).json(vatGroups);
-    } catch (e) {
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-      this.logger.error('vat_group.get_declaration.failed', e);
     }
   }
 }

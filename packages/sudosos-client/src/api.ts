@@ -8410,62 +8410,6 @@ export const ValidationResponseCodeEnum = {
 export type ValidationResponseCodeEnum = typeof ValidationResponseCodeEnum[keyof typeof ValidationResponseCodeEnum];
 
 /**
- * API Response for a complete VAT declaration — one result table for a given year and period, containing one {@link VatDeclarationRow} per VAT group.
- * @export
- * @interface VatDeclarationResponse
- */
-export interface VatDeclarationResponse {
-    /**
-     * Calendar year of this result table
-     * @type {number}
-     * @memberof VatDeclarationResponse
-     */
-    'calendarYear': number;
-    /**
-     * The used VAT declaration period the rows below are based upon
-     * @type {string}
-     * @memberof VatDeclarationResponse
-     */
-    'period': string;
-    /**
-     * The rows of the result table
-     * @type {Array<VatDeclarationRow>}
-     * @memberof VatDeclarationResponse
-     */
-    'rows': Array<VatDeclarationRow>;
-}
-/**
- * One row of a VAT declaration — the VAT collected for a single group, broken down by period.
- * @export
- * @interface VatDeclarationRow
- */
-export interface VatDeclarationRow {
-    /**
-     * ID of the VAT group
-     * @type {number}
-     * @memberof VatDeclarationRow
-     */
-    'id': number;
-    /**
-     * Name of the VAT group
-     * @type {string}
-     * @memberof VatDeclarationRow
-     */
-    'name': string;
-    /**
-     * Percentage of VAT in this group
-     * @type {number}
-     * @memberof VatDeclarationRow
-     */
-    'percentage': number;
-    /**
-     * Amount of VAT to be paid to the tax administration per period
-     * @type {Array<DineroObject>}
-     * @memberof VatDeclarationRow
-     */
-    'values': Array<DineroObject>;
-}
-/**
  * 
  * @export
  * @interface VatGroupErrorResponse
@@ -8490,8 +8434,7 @@ export const VatGroupErrorResponseCodeEnum = {
     VatGroupNotFound: 'VAT_GROUP_NOT_FOUND',
     InvalidVatGroup: 'INVALID_VAT_GROUP',
     CannotCreateDeleted: 'CANNOT_CREATE_DELETED',
-    VatGroupInUse: 'VAT_GROUP_IN_USE',
-    MissingParameter: 'MISSING_PARAMETER'
+    VatGroupInUse: 'VAT_GROUP_IN_USE'
 } as const;
 
 export type VatGroupErrorResponseCodeEnum = typeof VatGroupErrorResponseCodeEnum[keyof typeof VatGroupErrorResponseCodeEnum];
@@ -30897,54 +30840,6 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
         },
         /**
          * 
-         * @summary Get the VAT collections needed for VAT declarations
-         * @param {number} year Calendar year for VAT declarations
-         * @param {string} period Period for VAT declarations
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getVatDeclarationAmounts: async (year: number, period: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'year' is not null or undefined
-            assertParamExists('getVatDeclarationAmounts', 'year', year)
-            // verify required parameter 'period' is not null or undefined
-            assertParamExists('getVatDeclarationAmounts', 'period', period)
-            const localVarPath = `/vatgroups/declaration`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (year !== undefined) {
-                localVarQueryParameter['year'] = year;
-            }
-
-            if (period !== undefined) {
-                localVarQueryParameter['period'] = period;
-            }
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
          * @summary Create a new VAT group
          * @param {number} id The ID of the VAT group which should be updated
          * @param {UpdateVatGroupRequest} updateVatGroupRequest The VAT group information
@@ -31044,20 +30939,6 @@ export const VatGroupsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get the VAT collections needed for VAT declarations
-         * @param {number} year Calendar year for VAT declarations
-         * @param {string} period Period for VAT declarations
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getVatDeclarationAmounts(year: number, period: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VatDeclarationResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getVatDeclarationAmounts(year, period, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['VatGroupsApi.getVatDeclarationAmounts']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
          * @summary Create a new VAT group
          * @param {number} id The ID of the VAT group which should be updated
          * @param {UpdateVatGroupRequest} updateVatGroupRequest The VAT group information
@@ -31109,16 +30990,6 @@ export const VatGroupsApiFactory = function (configuration?: Configuration, base
          */
         getSingleVatGroup(requestParameters: VatGroupsApiGetSingleVatGroupRequest, options?: RawAxiosRequestConfig): AxiosPromise<VatGroupResponse> {
             return localVarFp.getSingleVatGroup(requestParameters.id, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get the VAT collections needed for VAT declarations
-         * @param {VatGroupsApiGetVatDeclarationAmountsRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getVatDeclarationAmounts(requestParameters: VatGroupsApiGetVatDeclarationAmountsRequest, options?: RawAxiosRequestConfig): AxiosPromise<VatDeclarationResponse> {
-            return localVarFp.getVatDeclarationAmounts(requestParameters.year, requestParameters.period, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -31218,27 +31089,6 @@ export interface VatGroupsApiGetSingleVatGroupRequest {
 }
 
 /**
- * Request parameters for getVatDeclarationAmounts operation in VatGroupsApi.
- * @export
- * @interface VatGroupsApiGetVatDeclarationAmountsRequest
- */
-export interface VatGroupsApiGetVatDeclarationAmountsRequest {
-    /**
-     * Calendar year for VAT declarations
-     * @type {number}
-     * @memberof VatGroupsApiGetVatDeclarationAmounts
-     */
-    readonly year: number
-
-    /**
-     * Period for VAT declarations
-     * @type {string}
-     * @memberof VatGroupsApiGetVatDeclarationAmounts
-     */
-    readonly period: string
-}
-
-/**
  * Request parameters for updateVatGroup operation in VatGroupsApi.
  * @export
  * @interface VatGroupsApiUpdateVatGroupRequest
@@ -31300,18 +31150,6 @@ export class VatGroupsApi extends BaseAPI {
      */
     public getSingleVatGroup(requestParameters: VatGroupsApiGetSingleVatGroupRequest, options?: RawAxiosRequestConfig) {
         return VatGroupsApiFp(this.configuration).getSingleVatGroup(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get the VAT collections needed for VAT declarations
-     * @param {VatGroupsApiGetVatDeclarationAmountsRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof VatGroupsApi
-     */
-    public getVatDeclarationAmounts(requestParameters: VatGroupsApiGetVatDeclarationAmountsRequest, options?: RawAxiosRequestConfig) {
-        return VatGroupsApiFp(this.configuration).getVatDeclarationAmounts(requestParameters.year, requestParameters.period, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

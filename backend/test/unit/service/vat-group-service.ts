@@ -20,42 +20,25 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
-import VatGroup, { VatDeclarationPeriod } from '../../../src/entity/vat-group';
-import User from '../../../src/entity/user/user';
-import Transaction from '../../../src/entity/transactions/transaction';
+import VatGroup from '../../../src/entity/vat-group';
 import { VatGroupRequest } from '../../../src/controller/request/vat-group-request';
 import Database from '../../../src/database/database';
 import VatGroupService from '../../../src/service/vat-group-service';
-import { VatDeclarationResponse } from '../../../src/controller/response/vat-group-response';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
-import {
-  ContainerSeeder,
-  PointOfSaleSeeder,
-  ProductSeeder,
-  TransactionSeeder,
-  UserSeeder,
-  VatGroupSeeder,
-} from '../../seed';
+import { VatGroupSeeder } from '../../seed';
 
 describe('VatGroupService', () => {
   let ctx: {
     connection: DataSource,
-    users: User[],
     vatGroups: VatGroup[],
-    transactions: Transaction[],
     validVatCreateReq: VatGroupRequest,
   };
 
   beforeAll(async () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
-    const users = await new UserSeeder().seed();
     const vatGroups = await new VatGroupSeeder().seed();
-    const { productRevisions } = await new ProductSeeder().seed(users, undefined, vatGroups, 100);
-    const { containerRevisions } = await new ContainerSeeder().seed(users, productRevisions);
-    const { pointOfSaleRevisions } = await new PointOfSaleSeeder().seed(users, containerRevisions);
-    const { transactions } = await new TransactionSeeder().seed(users, pointOfSaleRevisions, new Date('2020-02-12'), new Date('2022-11-30'), 3);
 
     const validVatCreateReq: VatGroupRequest = {
       name: 'Extreem hoog tarief',
@@ -66,9 +49,7 @@ describe('VatGroupService', () => {
 
     ctx = {
       connection,
-      users,
       vatGroups,
-      transactions,
       validVatCreateReq,
     };
   });
@@ -116,164 +97,6 @@ describe('VatGroupService', () => {
       const deleted = false;
       const [records] = await new VatGroupService().getVatGroups({ deleted });
       records.map((r) => expect(r.deleted).to.equal(deleted));
-    });
-  });
-
-  describe('calculateVatDeclaration', async () => {
-    const calculateVatValues = (year: number, period: number): any => {
-      const actualValues: any = {};
-      ctx.vatGroups.forEach((g) => {
-        actualValues[g.id] = new Array(Math.ceil(12 / period)).fill(0);
-      });
-      ctx.transactions.forEach((g) => g.subTransactions
-        .forEach((s) => s.subTransactionRows
-          .forEach((r) => {
-            const { vat } = r.product;
-            const y = g.createdAt.getFullYear();
-            const m = Math.floor(g.createdAt.getMonth() / period);
-            if (y === year) {
-              actualValues[vat.id][m] += Math.round(
-                (r.amount * r.product.priceInclVat.getAmount() * vat.percentage)
-                / (100 + vat.percentage),
-              );
-            }
-          })));
-
-      ctx.vatGroups.forEach((g) => {
-        if (g.deleted && actualValues[g.id].reduce(
-          (prev: number, curr: number) => Math.max(prev, curr), 0,
-        ) === 0) {
-          delete actualValues[g.id];
-        }
-      });
-
-      return actualValues;
-    };
-
-    const testVatCalculations = async (
-      year: number, period: VatDeclarationPeriod,
-    ): Promise<VatDeclarationResponse> => {
-      let p: number;
-      switch (period) {
-        case VatDeclarationPeriod.MONTHLY: p = 1; break;
-        case VatDeclarationPeriod.QUARTERLY: p = 3; break;
-        case VatDeclarationPeriod.ANNUALLY: p = 12; break;
-        default: throw new Error();
-      }
-      const actualValues = calculateVatValues(year, p);
-
-      const result = await new VatGroupService().calculateVatDeclaration({
-        year,
-        period,
-      });
-
-      const actualIds = Object.keys(actualValues);
-      expect(result.rows.length).to.equal(actualIds.length);
-      expect(result.calendarYear).to.equal(year);
-      expect(result.period).to.equal(period);
-      result.rows.forEach((r) => {
-        const amounts = r.values.map((d) => d.amount);
-        expect(amounts.length).to.equal(12 / p);
-        expect(JSON.stringify(amounts)).to.equal(JSON.stringify(actualValues[r.id]));
-      });
-
-      return result;
-    };
-
-    const testPeriodConsistency = async (
-      response: VatDeclarationResponse, newPeriod: VatDeclarationPeriod,
-    ): Promise<void> => {
-      let p1: number;
-      switch (response.period) {
-        case VatDeclarationPeriod.MONTHLY: p1 = 12; break;
-        case VatDeclarationPeriod.QUARTERLY: p1 = 4; break;
-        case VatDeclarationPeriod.ANNUALLY: p1 = 1; break;
-        default: throw new Error();
-      }
-      let p2: number;
-      switch (newPeriod) {
-        case VatDeclarationPeriod.MONTHLY: p2 = 12; break;
-        case VatDeclarationPeriod.QUARTERLY: p2 = 4; break;
-        case VatDeclarationPeriod.ANNUALLY: p2 = 1; break;
-        default: throw new Error();
-      }
-
-      const newResponse = await new VatGroupService().calculateVatDeclaration({
-        year: response.calendarYear,
-        period: newPeriod,
-      });
-
-      expect(response.rows.length).to.equal(newResponse.rows.length);
-      let subsetSize = p1 / p2;
-      let inverted = false;
-      if (subsetSize < 1) {
-        subsetSize = 1 / subsetSize;
-        inverted = true;
-      }
-      subsetSize = Math.round(subsetSize);
-
-      for (let i = 0; i < response.rows.length; i += 1) {
-        const row1 = response.rows[i];
-        const row2 = newResponse.rows[i];
-        let result1: number[] = [];
-        let result2: number[] = [];
-        if (!inverted) {
-          for (let j = 0; j < p2; j += 1) {
-            result1.push(row1.values
-              .slice(subsetSize * j, subsetSize * (j + 1))
-              .reduce((a, b) => a + b.amount, 0));
-          }
-          result2 = row2.values.map((v) => v.amount);
-        } else {
-          result1 = row1.values.map((v) => v.amount);
-          for (let j = 0; j < p1; j += 1) {
-            result2.push(row2.values
-              .slice(subsetSize * j, subsetSize * (j + 1))
-              .reduce((a, b) => a + b.amount, 0));
-          }
-        }
-
-        expect(JSON.stringify(result1)).to.equal(JSON.stringify(result2));
-      }
-    };
-
-    beforeAll(async () => {
-      let extraVatGroup = Object.assign(new VatGroup(), {
-        name: 'ExtraEmptyVatGroup',
-        percentage: 10,
-        deleted: true,
-      });
-
-      extraVatGroup = await extraVatGroup.save();
-      ctx.vatGroups.push(extraVatGroup);
-    });
-
-    it('should correctly calculate monthly VAT declaration 2021', async () => {
-      await testVatCalculations(2021, VatDeclarationPeriod.MONTHLY);
-    });
-
-    it('should correctly calculate monthly VAT declaration 2022', async () => {
-      await testVatCalculations(2022, VatDeclarationPeriod.MONTHLY);
-    });
-
-    it('should correctly calculate quarterly VAT declaration 2021', async () => {
-      const response = await testVatCalculations(2021, VatDeclarationPeriod.QUARTERLY);
-      await testPeriodConsistency(response, VatDeclarationPeriod.MONTHLY);
-    });
-
-    it('should correctly calculate quarterly VAT declaration 2022', async () => {
-      const response = await testVatCalculations(2022, VatDeclarationPeriod.QUARTERLY);
-      await testPeriodConsistency(response, VatDeclarationPeriod.MONTHLY);
-    });
-
-    it('should correctly calculate annual VAT declaration 2021', async () => {
-      const response = await testVatCalculations(2021, VatDeclarationPeriod.ANNUALLY);
-      await testPeriodConsistency(response, VatDeclarationPeriod.QUARTERLY);
-    });
-
-    it('should correctly calculate annual VAT declaration 2022', async () => {
-      const response = await testVatCalculations(2022, VatDeclarationPeriod.ANNUALLY);
-      await testPeriodConsistency(response, VatDeclarationPeriod.QUARTERLY);
     });
   });
 

@@ -68,10 +68,10 @@ export interface GetBalanceParameters extends UpdateBalanceParameters {
 
 
 /**
- * Converts the input to an VatDeclarationPeriod
+ * Converts the input to a BalanceOrderColumn
  * @param input - The input which should be converted.
- * @returns VatDeclarationPeriod - The parsed VatDeclarationPeriod.
- * @throws {InvalidInputError} - If the input is not a valid VatDeclarationPeriod
+ * @returns BalanceOrderColumn - The parsed BalanceOrderColumn.
+ * @throws {InvalidInputError} - If the input is not a valid BalanceOrderColumn
  */
 export function asBalanceOrderColumn(input: any): BalanceOrderColumn | undefined {
   if (!input) return undefined;

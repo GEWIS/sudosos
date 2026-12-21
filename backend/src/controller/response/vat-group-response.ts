@@ -24,9 +24,7 @@
  * @module catalogue/vat
  */
 
-import { DineroObject } from 'dinero.js';
 import { PaginationResult } from '../../helpers/pagination';
-import { VatDeclarationPeriod } from '../../entity/vat-group';
 import BaseResponse from './base-response';
 
 /**
@@ -60,34 +58,4 @@ export interface VatGroupResponse extends BaseVatGroupResponse {
 export interface PaginatedVatGroupResponse {
   _pagination: PaginationResult,
   records: VatGroupResponse[],
-}
-
-/**
- * One row of a VAT declaration — the VAT collected for a single group, broken down by period.
- * @typedef {object} VatDeclarationRow
- * @property {number} id.required - ID of the VAT group
- * @property {string} name.required - Name of the VAT group
- * @property {number} percentage.required - Percentage of VAT in this group
- * @property {Array<DineroObject>} values.required - Amount of VAT to be paid to the tax administration
- * per period
- */
-export interface VatDeclarationRow {
-  id: number;
-  name: string;
-  percentage: number;
-  values: DineroObject[];
-}
-
-/**
- * API Response for a complete VAT declaration — one result table for a given year and period,
- * containing one {@link VatDeclarationRow} per VAT group.
- * @typedef {object} VatDeclarationResponse
- * @property {number} calendarYear.required - Calendar year of this result table
- * @property {string} period.required - The used VAT declaration period the rows below are based upon
- * @property {Array<VatDeclarationRow>} rows.required - The rows of the result table
- */
-export interface VatDeclarationResponse {
-  calendarYear: number;
-  period: VatDeclarationPeriod,
-  rows: VatDeclarationRow[],
 }
