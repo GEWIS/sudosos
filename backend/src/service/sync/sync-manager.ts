@@ -61,10 +61,17 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
     let entities: T[];
     try {
       entities = await this.getTargets();
+    } catch (error) {
+      this.logger.error('sync.targets.failed', error);
+      throw error;
+    }
+
+    try {
       await this.pre();
     } catch (error) {
-      this.logger.error('sync.run.failed', error);
-      return result;
+      this.logger.error('sync.pre.failed', error);
+      await this.post();
+      throw error;
     }
 
     for (const entity of entities) {
@@ -153,7 +160,11 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
 
   async post(): Promise<void> {
     for (const service of this.services) {
-      await service.post();
+      try {
+        await service.post();
+      } catch (error) {
+        this.logger.error('sync.post.failed', { service: service.constructor.name }, error);
+      }
     }
   }
 }

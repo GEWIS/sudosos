@@ -6404,7 +6404,8 @@ export interface SyncErrorResponse {
 
 export const SyncErrorResponseCodeEnum = {
     InvalidService: 'INVALID_SERVICE',
-    NoSyncServices: 'NO_SYNC_SERVICES'
+    NoSyncServices: 'NO_SYNC_SERVICES',
+    SyncSourceUnavailable: 'SYNC_SOURCE_UNAVAILABLE'
 } as const;
 
 export type SyncErrorResponseCodeEnum = typeof SyncErrorResponseCodeEnum[keyof typeof SyncErrorResponseCodeEnum];
