@@ -1294,7 +1294,7 @@ describe('TransactionService', (): void => {
           where: { pointOfSale: { id: req.pointOfSale.id }, revision: req.pointOfSale.revision },
           relations: { containers: { container: true } },
         });
-        const revised = await PointOfSaleService.updatePointOfSale({
+        const revised = await new PointOfSaleService().updatePointOfSale({
           id: req.pointOfSale.id,
           name: current.name,
           useAuthentication: current.useAuthentication,
@@ -1477,7 +1477,7 @@ describe('TransactionService', (): void => {
 
   describe('getRecentlyChargedUsers', () => {
     async function getPOSResponse(pos: PointOfSaleRevision): Promise<PointOfSaleWithContainersResponse> {
-      const [revisions] = await PointOfSaleService.getPointsOfSale({
+      const [revisions] = await new PointOfSaleService().getPointsOfSale({
         pointOfSaleId: pos.pointOfSaleId,
         pointOfSaleRevision: pos.revision,
         returnContainers: true,

@@ -1482,7 +1482,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const [revisions, count] = await PointOfSaleService
+      const [revisions, count] = await new PointOfSaleService()
         .getPointsOfSale({}, { take, skip }, user);
       const records = await PointOfSaleService.revisionsToResponses(revisions);
       res.json(toResponse(records, count, { take, skip }));

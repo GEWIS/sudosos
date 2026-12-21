@@ -24,7 +24,7 @@
  * @module catalogue/point-of-sale
  */
 
-import { EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
+import { FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
 import {
   BasePointOfSaleInfoResponse,
   BasePointOfSaleResponse,
@@ -46,7 +46,7 @@ import Role from '../entity/rbac/role';
 import RBACService from './rbac-service';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import UserService from './user-service';
-import { runInTransaction } from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { NotFoundError } from '../errors';
 
 /**
@@ -82,7 +82,7 @@ export interface PointOfSaleParameters {
 /**
  * Service class for the `point of sale` entity.
  */
-export default class PointOfSaleService {
+export default class PointOfSaleService extends WithManager {
 
   public static toBaseInfoResponse(pos: PointOfSale): BasePointOfSaleInfoResponse {
     return {
@@ -178,23 +178,23 @@ export default class PointOfSaleService {
    * @param pagination
    * @param user
    */
-  public static async getPointsOfSale(
+  public async getPointsOfSale(
     filters: PointOfSaleParameters = {}, pagination: PaginationParameters = {}, user?: User,
   ): Promise<[PointOfSaleRevision[], number]> {
     const { take, skip } = pagination;
 
-    return PointOfSaleRevision.findAndCount({ ...(await this.getOptions(filters, user)), take, skip });
+    const options = await PointOfSaleService.getOptions(filters, user);
+    return this.manager.findAndCount(PointOfSaleRevision, { ...options, take, skip });
   }
 
   /**
    * Updates a PointOfSale by creating a new revision with the current revisions of its containers.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param update - The update to apply
-   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async updatePointOfSale(update: UpdatePointOfSaleParams, manager?: EntityManager): Promise<PointOfSaleRevision> {
-    return runInTransaction(manager, async (m) => {
+  public async updatePointOfSale(update: UpdatePointOfSaleParams): Promise<PointOfSaleRevision> {
+    return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(PointOfSale, { where: { id: update.id } });
       if (base == null) throw new NotFoundError('Point of sale not found.');
 
@@ -230,7 +230,7 @@ export default class PointOfSaleService {
       base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
       await m.save(base);
 
-      const options = await this.getOptions({ pointOfSaleId: base.id, returnContainers: true, returnProducts: true });
+      const options = await PointOfSaleService.getOptions({ pointOfSaleId: base.id, returnContainers: true, returnProducts: true });
       return m.findOne(PointOfSaleRevision, { ...options });
     });
   }
@@ -238,15 +238,14 @@ export default class PointOfSaleService {
   /**
    * Creates a new PointOfSale, together with the user it acts as.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param posRequest - The POS to be created.
-   * @param manager - The manager of the caller's transaction, if any.
    * @returns The first revision of the POS, or undefined if the owner does not exist.
    */
-  public static async createPointOfSale(
-    posRequest: CreatePointOfSaleParams, manager?: EntityManager,
+  public async createPointOfSale(
+    posRequest: CreatePointOfSaleParams,
   ): Promise<PointOfSaleRevision | undefined> {
-    return runInTransaction(manager, async (m) => {
+    return runInTransaction(this.manager, async (m) => {
       const owner = await m.findOne(User, UserService.getOptions({ id: posRequest.ownerId }));
 
       if (!owner) return undefined;
@@ -268,7 +267,7 @@ export default class PointOfSaleService {
         ...posRequest,
         id: base.id,
       };
-      return this.updatePointOfSale(update, m);
+      return new PointOfSaleService(m).updatePointOfSale(update);
     });
   }
 
@@ -276,12 +275,12 @@ export default class PointOfSaleService {
    * (Soft) delete a point of sale
    * @param pointOfSaleId
    */
-  public static async deletePointOfSale(pointOfSaleId: number): Promise<void> {
-    const pointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId } });
+  public async deletePointOfSale(pointOfSaleId: number): Promise<void> {
+    const pointOfSale = await this.manager.findOne(PointOfSale, { where: { id: pointOfSaleId } });
     if (pointOfSale == null) {
       throw new NotFoundError('Point of sale not found');
     }
-    await PointOfSale.softRemove(pointOfSale);
+    await this.manager.softRemove(PointOfSale, pointOfSale);
   }
 
   /**
