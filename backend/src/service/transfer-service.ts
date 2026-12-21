@@ -32,7 +32,7 @@ import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Transfer from '../entity/transactions/transfer';
 import { TransferResponse } from '../controller/response/transfer-response';
 import TransferRequest from '../controller/request/transfer-request';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -54,6 +54,25 @@ import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors';
+
+/**
+ * The longest description a transfer can store: the length of the `transfer.description` column.
+ */
+export const TRANSFER_DESCRIPTION_MAX_LENGTH = 255;
+
+/**
+ * Why {@link TransferService.verifyTransferRequest} rejected a transfer request.
+ */
+export type TransferVerificationFailureReason =
+  | 'MISSING_PARTY'
+  | 'SAME_PARTY'
+  | 'INVALID_AMOUNT'
+  | 'USER_NOT_FOUND'
+  | 'USER_TYPE_NOT_ALLOWED'
+  | 'DESCRIPTION_REQUIRED'
+  | 'DESCRIPTION_TOO_LONG'
+  | 'VAT_GROUP_NOT_FOUND'
+  | 'INVALID_CREATED_AT';
 
 export interface TransferFilterParameters {
   id?: number;
@@ -392,30 +411,48 @@ export default class TransferService extends WithManager {
   }
 
   public async postTransfer(request: TransferRequest) : Promise<Transfer> {
-    const transfer = await this.createTransfer(request);
-    return transfer;
+    return this.createTransfer({ ...request, description: request.description?.trim() });
   }
 
   /**
-   * Whether a transfer request may be created: a positive whole amount in the
-   * default currency, at least one side set, every side that is set an existing
-   * user who is not deleted, and any VAT group existing and not deleted.
-   * An unset side (no id, or 0) is the void.
+   * Checks whether a transfer request may be created. See {@link TransferVerificationFailureReason}
+   * for the rules. An unset side (no id, or 0) is the void.
    */
-  public async verifyTransferRequest(request: TransferRequest) : Promise<boolean> {
-    if (!request.fromId && !request.toId) return false;
+  public async verifyTransferRequest(request: TransferRequest)
+    : Promise<{ valid: true } | { valid: false; reason: TransferVerificationFailureReason }> {
+    const reject = (reason: TransferVerificationFailureReason) => ({ valid: false as const, reason });
+
+    if (!request.fromId && !request.toId) return reject('MISSING_PARTY');
+    if (request.fromId && request.fromId === request.toId) return reject('SAME_PARTY');
     if (!request.amount || !Number.isInteger(request.amount.amount) || request.amount.amount <= 0
       || request.amount.precision !== dinero.defaultPrecision
-      || request.amount.currency !== dinero.defaultCurrency) return false;
+      || request.amount.currency !== dinero.defaultCurrency) return reject('INVALID_AMOUNT');
 
-    const isActiveUser = async (id?: number) => !id
-      || this.manager.exists(User, { where: { id, deleted: false } });
-    if (!(await isActiveUser(request.fromId)) || !(await isActiveUser(request.toId))) return false;
+    for (const id of [request.fromId, request.toId]) {
+      if (!id) continue;
+      const user = await this.manager.findOne(User, { where: { id, deleted: false } });
+      if (!user) return reject('USER_NOT_FOUND');
+      // Point of sale and integration users are system accounts that never hold money.
+      const allowedTypes = [UserType.MEMBER, UserType.ORGAN, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE];
+      if (!allowedTypes.includes(user.type)) return reject('USER_TYPE_NOT_ALLOWED');
+    }
+
+    const description = typeof request.description === 'string' ? request.description.trim() : '';
+    if (!description) return reject('DESCRIPTION_REQUIRED');
+    if (description.length > TRANSFER_DESCRIPTION_MAX_LENGTH) return reject('DESCRIPTION_TOO_LONG');
 
     if (request.vatId && !(await this.manager.exists(VatGroup, { where: { id: request.vatId, deleted: false } }))) {
-      return false;
+      return reject('VAT_GROUP_NOT_FOUND');
     }
-    return true;
+
+    if (request.createdAt != null) {
+      const createdAt = typeof request.createdAt === 'string' ? new Date(request.createdAt) : undefined;
+      if (!createdAt || Number.isNaN(createdAt.getTime()) || createdAt > new Date()) {
+        return reject('INVALID_CREATED_AT');
+      }
+    }
+
+    return { valid: true };
   }
 
   /**

@@ -41,6 +41,7 @@ import { TransferSeeder, UserSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import WriteOff from '../../../src/entity/transactions/write-off';
+import VatGroup from '../../../src/entity/vat-group';
 import Invoice from '../../../src/entity/invoices/invoice';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
@@ -523,7 +524,24 @@ describe('TransferController', async (): Promise<void> => {
         fromId: validRequest.fromId,
         toId: validRequest.toId,
         amount: validRequest.amount,
+        description: validRequest.description,
+        vatId: null,
+        createdAt: null,
       });
+    });
+    it('should record the description, VAT group and date in the audit log', async () => {
+      const vat = await VatGroup.save({ name: 'Audit VAT', percentage: 21, deleted: false, hidden: false });
+      const createdAt = new Date('2026-01-01T12:00:00Z').toISOString();
+      const res = await request(app)
+        .post('/transfers')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ...validRequest, description: '  Correction  ', vatId: vat.id, createdAt });
+      expect(res.status).to.equal(200);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TRANSFER_CREATE, entityId: String((res.body as TransferResponse).id) },
+      });
+      expect(entry.changes).to.deep.include({ description: 'Correction', vatId: vat.id, createdAt });
     });
     it('should roll back the transfer when its audit entry fails to record', async () => {
       const transferCount = await Transfer.count();
@@ -549,10 +567,30 @@ describe('TransferController', async (): Promise<void> => {
 
       expect(await Transfer.count()).to.equal(transferCount);
       expect(res.body).to.deep.equal({
-        code: 'INVALID_TRANSFER',
-        message: 'Invalid transfer.',
+        code: 'MISSING_PARTY',
+        message: 'A transfer needs a sender, a receiver or both.',
       });
       expect(res.status).to.equal(400);
+    });
+    it('should return an HTTP 400 with the reason for a transfer to the sender itself', async () => {
+      const transferCount = await Transfer.count();
+      const res = await request(app)
+        .post('/transfers')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ...validRequest, toId: validRequest.fromId });
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('SAME_PARTY');
+      expect(await Transfer.count()).to.equal(transferCount);
+    });
+    it('should return an HTTP 400 instead of a database error for an over-long description', async () => {
+      const res = await request(app)
+        .post('/transfers')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ...validRequest, description: 'a'.repeat(256) });
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('DESCRIPTION_TOO_LONG');
     });
     it('should return an HTTP 403 if not admin', async () => {
       const transferCount = await Transfer.count();
