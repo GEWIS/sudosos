@@ -30,7 +30,6 @@ import Transaction from '../../../src/entity/transactions/transaction';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
 import TransactionService, {
-  InsufficientBalanceError,
   InvoicedTransactionError,
   parseGetTransactionsFilters,
 } from '../../../src/service/transaction-service';
@@ -66,7 +65,7 @@ import Container from '../../../src/entity/container/container';
 import Role from '../../../src/entity/rbac/role';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
-import { InvalidInputError } from '../../../src/errors';
+import { InsufficientBalanceError, InvalidInputError } from '../../../src/errors';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 
 chai.use(deepEqualInAnyOrder);

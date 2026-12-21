@@ -30,7 +30,6 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import TransactionService, {
-  InsufficientBalanceError,
   InvoicedTransactionError,
   parseGetTransactionsFilters,
   TransactionVerificationFailureReason,
@@ -44,7 +43,7 @@ import UserService from '../service/user-service';
 import InvoiceService from '../service/invoice-service';
 import POSTokenVerifier from '../helpers/pos-token-verifier';
 import { getRequestBody } from '../helpers/request-body';
-import { PdfError, TerminalPaidTransactionError } from '../errors';
+import { InsufficientBalanceError, PdfError, TerminalPaidTransactionError } from '../errors';
 import TransactionPdfService from '../service/pdf/transaction-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
