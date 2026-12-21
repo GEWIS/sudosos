@@ -50,6 +50,7 @@ import { NotFoundError } from '../errors';
 import UserService from './user-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { currentRevisionSubQuery, nextRevision, reviseParents } from '../helpers/revisions';
 
 interface ContainerVisibility {
   own: boolean;
@@ -135,11 +136,7 @@ export default class ContainerService extends WithManager {
   }
 
   public static revisionSubQuery(revision?: number): string {
-    if (revision) return `${revision}`;
-    return AppDataSource.manager
-      .createQueryBuilder(Container, 'container')
-      .select('container.currentRevision')
-      .where('`container`.`id` = `ContainerRevision`.`containerId`').getSql();
+    return currentRevisionSubQuery(Container, 'ContainerRevision.containerId', revision);
   }
 
   /**
@@ -275,19 +272,20 @@ export default class ContainerService extends WithManager {
       const productRevisions = await m.find(ProductRevision, { ...opt, where });
 
       // Set base container and apply new revision.
+      const revision = nextRevision(base);
       const containerRevision: ContainerRevision = Object.assign(new ContainerRevision(), {
         container: base,
         products: productRevisions,
         name: update.name,
         // Increment revision.
-        revision: base.currentRevision ? base.currentRevision + 1 : 1,
+        revision,
       });
 
       // First save revision.
       await m.save(containerRevision);
 
       // Increment current revision.
-      base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
+      base.currentRevision = revision;
       base.public = update.public;
       await m.save(base);
       await new ContainerService(m).propagateContainerUpdate(base.id);
@@ -319,13 +317,7 @@ export default class ContainerService extends WithManager {
       const { pointsOfSale } = containerRevision;
       pointsOfSale.forEach((p) => p.containers = p.containers.filter((c) => c.containerId !== containerId));
 
-      // Make sure to filter out deleted and non-current pos
-      const current = pointsOfSale
-        .filter((p) => p.pointOfSale.deletedAt == null && p.revision === p.pointOfSale.currentRevision)
-        .filter((p, index, self) => (
-          index === self.findIndex((p2) => p.pointOfSale.id === p2.pointOfSale.id)
-        ));
-      await new ContainerService(m).executePropagation(current);
+      await new ContainerService(m).executePropagation(pointsOfSale);
 
       await m.softRemove(containerRevision.container);
       await new AuditService(m).log(actor, {
@@ -372,9 +364,7 @@ export default class ContainerService extends WithManager {
    * @private
    */
   private async executePropagation(pointsOfSale: PointOfSaleRevision[]) {
-    // Deleted points of sale might still be given, so we filter these manually to prevent unnecessary updates
-    const pos = pointsOfSale.filter((p) => p.pointOfSale && p.pointOfSale.deletedAt == null);
-    for (const p of pos) {
+    await reviseParents(pointsOfSale, (p) => p.pointOfSale, async (p) => {
       const update: UpdatePointOfSaleParams = {
         containers: p.containers.filter((c) => c.container.deletedAt == null).map((c: ContainerRevision) => c.container.id),
         useAuthentication: p.useAuthentication,
@@ -382,7 +372,7 @@ export default class ContainerService extends WithManager {
         id: p.pointOfSale.id,
       };
       await new PointOfSaleService(this.manager).revisePointOfSale(update);
-    }
+    });
   }
 
   /**

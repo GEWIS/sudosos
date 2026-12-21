@@ -54,12 +54,12 @@ import AuthenticationService from './authentication-service';
 import ContainerRevision from '../entity/container/container-revision';
 import UserService from './user-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
-import { AppDataSource } from '../database/app-data-source';
 import { NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import FileService from './file-service';
 import type { FileUpload } from '../files/storage';
+import { currentRevisionSubQuery, nextRevision, reviseParents } from '../helpers/revisions';
 
 /**
  * Define product filtering parameters used to filter query results.
@@ -184,11 +184,8 @@ export default class ProductService extends WithManager {
     };
   }
 
-  private static revisionSubQuery(): string {
-    return AppDataSource.manager
-      .createQueryBuilder(Product, 'product')
-      .select('product.currentRevision')
-      .where('product.id = ProductRevision.productId').getSql();
+  public static revisionSubQuery(revision?: number): string {
+    return currentRevisionSubQuery(Product, 'ProductRevision.productId', revision);
   }
 
   public async getProducts(filters: ProductFilterParameters = {},
@@ -300,6 +297,7 @@ export default class ProductService extends WithManager {
       const base = await m.findOne(Product, { where: { id: update.id } });
       if (!base) return undefined;
       const product = { ...base };
+      const revision = nextRevision(base);
 
       // The display flags are optional in the request: an omitted flag keeps its current value.
       const previous = base.currentRevision
@@ -315,7 +313,7 @@ export default class ProductService extends WithManager {
         preferred: update.preferred ?? previous?.preferred ?? false,
         priceList: update.priceList ?? previous?.priceList ?? false,
         // Increment revision.
-        revision: base.currentRevision ? base.currentRevision + 1 : 1,
+        revision,
         // Fix dinero
         priceInclVat: DineroTransformer.Instance.from(update.priceInclVat.amount),
       });
@@ -324,7 +322,7 @@ export default class ProductService extends WithManager {
       await m.save(productRevision);
 
       // Increment current revision.
-      base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
+      base.currentRevision = revision;
       await m.save(base);
       await new ProductService(m).propagateProductUpdate(base.id);
 
@@ -340,9 +338,7 @@ export default class ProductService extends WithManager {
    * @private
    */
   private async executePropagation(containers: ContainerRevision[]) {
-    // Deleted containers might still be given, so we filter these manually to prevent unnecessary updates
-    const cont = containers.filter((c) => c.container && c.container.deletedAt == null);
-    for (const c of cont) {
+    await reviseParents(containers, (c) => c.container, async (c) => {
       const update: UpdateContainerParams = {
         products: c.products.map((p) => p.productId),
         public: c.container.public,
@@ -350,7 +346,7 @@ export default class ProductService extends WithManager {
         id: c.containerId,
       };
       await new ContainerService(this.manager).reviseContainer(update);
-    }
+    });
   }
 
   /**
@@ -407,12 +403,7 @@ export default class ProductService extends WithManager {
 
       const { containers } = productRevision;
       containers.forEach((c => c.products = c.products.filter((p) => p.productId !== productId)));
-      // Make sure to filter out deleted and non-current containers
-      const current = containers
-        .filter((c) => c.container.deletedAt == null && c.revision === c.container.currentRevision)
-        .filter((c, index, self) => (
-          index === self.findIndex((c2) => c.container.id === c2.container.id)));
-      await new ProductService(m).executePropagation(current);
+      await new ProductService(m).executePropagation(containers);
 
       await m.softRemove(productRevision.product);
       await new AuditService(m).log(actor, {
@@ -528,11 +519,7 @@ export default class ProductService extends WithManager {
     }
 
     let revisionFilter: FindOptionsWhere<ProductRevision> = {};
-    if (params.productRevision !== undefined) {
-      revisionFilter.revision = params.productRevision;
-    } else {
-      revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery()})`);
-    }
+    revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery(params.productRevision)})`);
 
     let productDeleted: any = { deletedAt: IsNull() };
     if (params.allowDeleted === true) productDeleted = {};
