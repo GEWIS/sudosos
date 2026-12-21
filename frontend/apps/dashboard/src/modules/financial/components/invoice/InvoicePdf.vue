@@ -44,9 +44,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useToast } from 'openvue/usetoast';
 import type { InvoiceResponse } from '@gewis/sudosos-client';
+import { InvoiceStatusResponseStateEnum } from '@gewis/sudosos-client';
 import type { AxiosError } from 'axios';
 import VuePdfApp from 'vue3-pdf-app';
 import { useI18n } from 'vue-i18n';
@@ -109,6 +110,15 @@ onMounted(() => {
     pdfLoaded.value = true;
   }
 });
+
+watch(
+  () => invoice.value?.currentState?.state,
+  (state, previous) => {
+    if (state === InvoiceStatusResponseStateEnum.Deleted && previous && previous !== state && invoice.value?.pdf) {
+      void loadPdf();
+    }
+  },
+);
 
 onBeforeUnmount(() => {
   unmounted = true;
