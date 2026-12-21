@@ -64,7 +64,6 @@ import {
 import BaseEntity from '../base-entity';
 import User from '../user/user';
 import Transfer from '../transactions/transfer';
-// eslint-disable-next-line import/no-cycle
 import InvoiceStatus from './invoice-status';
 import InvoicePdf from '../file/invoice-pdf';
 import SubTransactionRow from '../transactions/sub-transaction-row';

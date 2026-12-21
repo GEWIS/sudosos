@@ -32,7 +32,6 @@ import {
 } from 'typeorm';
 import Container from './container';
 import ProductRevision from '../product/product-revision';
-// eslint-disable-next-line import/no-cycle
 import PointOfSaleRevision from '../point-of-sale/point-of-sale-revision';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import { InvariantViolationError } from '../../errors';

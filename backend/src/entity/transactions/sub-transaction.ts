@@ -55,15 +55,14 @@
  * @mergeTarget
  */
 
-/* eslint-disable import/no-cycle */
 import {
   Entity, ManyToOne, OneToMany,
 } from 'typeorm';
-import Transaction from './transaction';
+import type Transaction from './transaction';
 import BaseEntity from '../base-entity';
-import User from '../user/user';
-import ContainerRevision from '../container/container-revision';
-import SubTransactionRow from './sub-transaction-row';
+import type User from '../user/user';
+import type ContainerRevision from '../container/container-revision';
+import type SubTransactionRow from './sub-transaction-row';
 
 /**
  * TypeORM entity for the `sub_transaction` table. One per (transaction, container) pair: the
@@ -78,19 +77,19 @@ import SubTransactionRow from './sub-transaction-row';
  */
 @Entity()
 export default class SubTransaction extends BaseEntity {
-  @ManyToOne(() => User, { nullable: false })
+  @ManyToOne('User', { nullable: false })
   public to: User;
 
-  @ManyToOne(() => ContainerRevision, { nullable: false })
+  @ManyToOne('ContainerRevision', { nullable: false })
   public container: ContainerRevision;
 
-  @ManyToOne(() => Transaction,
-    (transaction) => transaction.subTransactions,
+  @ManyToOne('Transaction',
+    (transaction: Transaction) => transaction.subTransactions,
     { nullable: false, onUpdate: 'CASCADE', onDelete: 'CASCADE' })
   public transaction: Transaction;
 
-  @OneToMany(() => SubTransactionRow,
-    (subTransactionRow) => subTransactionRow.subTransaction,
+  @OneToMany('SubTransactionRow',
+    (subTransactionRow: SubTransactionRow) => subTransactionRow.subTransaction,
     { cascade: true })
   public subTransactionRows: SubTransactionRow[];
 }

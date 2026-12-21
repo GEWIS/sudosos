@@ -28,10 +28,9 @@ import {
   Column, Entity, JoinColumn, ManyToOne,
 } from 'typeorm';
 import BaseEntity from '../base-entity';
-// eslint-disable-next-line import/no-cycle
-import SubTransaction from './sub-transaction';
-import ProductRevision from '../product/product-revision';
-import Invoice from '../invoices/invoice';
+import type SubTransaction from './sub-transaction';
+import type ProductRevision from '../product/product-revision';
+import type Invoice from '../invoices/invoice';
 
 /**
  * @typedef {BaseEntity} SubTransactionRow
@@ -41,7 +40,7 @@ import Invoice from '../invoices/invoice';
  */
 @Entity()
 export default class SubTransactionRow extends BaseEntity {
-  @ManyToOne(() => ProductRevision, { nullable: false })
+  @ManyToOne('ProductRevision', { nullable: false })
   public product: ProductRevision;
 
   @Column({
@@ -52,12 +51,12 @@ export default class SubTransactionRow extends BaseEntity {
   @Column({ type: 'integer', nullable: true })
   public invoiceId?: number;
 
-  @ManyToOne(() => Invoice, { nullable: true, onDelete: 'RESTRICT' })
+  @ManyToOne('Invoice', { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn()
   public invoice?: Invoice;
 
-  @ManyToOne(() => SubTransaction,
-    (subTransaction) => subTransaction.subTransactionRows,
+  @ManyToOne('SubTransaction',
+    (subTransaction: SubTransaction) => subTransaction.subTransactionRows,
     { nullable: false, onDelete: 'CASCADE' })
   public subTransaction: SubTransaction;
 }
