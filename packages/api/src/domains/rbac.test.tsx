@@ -7,9 +7,12 @@ import { configureApiClient } from '../client-setup';
 import { createSudososQueryClient } from '../query-client';
 import { SudososApiProvider } from '../session';
 import {
+  POINTS_OF_SALE_PAGE_SIZE,
+  roleCashierPointsOfSaleOptions,
   ROLE_PEOPLE_PAGE_SIZE,
   rolePeopleOptions,
   useRole,
+  useRoleCashierPointsOfSale,
   useRolePeople,
   useRoles,
 } from './rbac';
@@ -52,6 +55,39 @@ describe('rbac domain queries', () => {
     expect(url.searchParams.get('skip')).toBe('20');
   });
 
+  it('pages every point of sale and keeps those using the role as a cashier role', async () => {
+    const pointOfSale = (id: number, roleIds: number[]) => ({
+      id,
+      name: `POS ${id}`,
+      cashierRoles: roleIds.map((roleId) => ({ id: roleId, name: `Role ${roleId}` })),
+    });
+    const pages = [
+      [pointOfSale(1, [3]), pointOfSale(2, [4])],
+      [pointOfSale(3, [4, 3])],
+    ];
+    const calls: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        const url = new URL(input.url);
+        calls.push(url);
+        const skip = Number(url.searchParams.get('skip'));
+        const records = skip === 0 ? pages[0] : skip === 2 ? pages[1] : [];
+        return Response.json({ _pagination: { take: POINTS_OF_SALE_PAGE_SIZE, skip, count: 3 }, records });
+      }),
+    );
+    const client = createSudososQueryClient();
+    const options = roleCashierPointsOfSaleOptions(3);
+    const observer = new QueryObserver(client, options);
+    const result = await observer.refetch();
+
+    expect(calls.map((url) => [url.pathname, url.searchParams.get('take'), url.searchParams.get('skip')])).toEqual([
+      ['/pointsofsale', String(POINTS_OF_SALE_PAGE_SIZE), '0'],
+      ['/pointsofsale', String(POINTS_OF_SALE_PAGE_SIZE), '2'],
+    ]);
+    expect(result.data?.map((pos) => pos.id)).toEqual([1, 3]);
+  });
+
   it('sends no request when the hooks are disabled', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -60,6 +96,7 @@ describe('rbac domain queries', () => {
       useRoles({ enabled: false });
       useRole(3, { enabled: false });
       useRolePeople(3, 1, { enabled: false });
+      useRoleCashierPointsOfSale(3, { enabled: false });
       return null;
     }
 
