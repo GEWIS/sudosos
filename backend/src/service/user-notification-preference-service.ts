@@ -149,6 +149,17 @@ export default class UserNotificationPreferenceService extends WithManager {
   }
 
   /**
+   * Returns a single user notification preference with its user.
+   * @param id - The preference to return.
+   */
+  public async getSingleUserNotificationPreference(id: number): Promise<UserNotificationPreference | undefined> {
+    return this.manager.findOne(
+      UserNotificationPreference,
+      UserNotificationPreferenceService.getOptions({ userNotificationPreferenceId: id }),
+    );
+  }
+
+  /**
    * Returns UserNotificationPreferences based on the given filter params
    * @param params
    */
