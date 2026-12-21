@@ -101,7 +101,7 @@ export default class ProductCategoryService extends WithManager {
   /**
    * Query for getting the productCategories.
    */
-  public static async getProductCategories(
+  public async getProductCategories(
     filters: ProductCategoryFilterParameters = {}, pagination: PaginationParameters = {},
   ): Promise<[ProductCategory[], number]> {
     const { take, skip } = pagination;
@@ -121,8 +121,8 @@ export default class ProductCategoryService extends WithManager {
     };
 
     const results = await Promise.all([
-      ProductCategory.find({ ...options, take, skip, relations: { parent: true } }),
-      ProductCategory.count(options),
+      this.manager.find(ProductCategory, { ...options, take, skip, relations: { parent: true } }),
+      this.manager.count(ProductCategory, options),
     ]);
 
     return [results[0], results[1]];
@@ -132,18 +132,18 @@ export default class ProductCategoryService extends WithManager {
    * Saves a ProductCategory to the database.
    * @param request - The ProductCategoryRequest with values.
    */
-  public static async postProductCategory(
+  public async postProductCategory(
     request: ProductCategoryRequest,
   ): Promise<ProductCategory> {
     const parentCategory = request.parentCategoryId != null
-      ? await ProductCategory.findOne({ where: { id: request.parentCategoryId } })
+      ? await this.manager.findOne(ProductCategory, { where: { id: request.parentCategoryId } })
       : null;
 
     const category = new ProductCategory();
     category.name = request.name != null ? request.name.trim() : request.name;
     category.parent = parentCategory ?? null;
-    await ProductCategory.save(category);
-    return ProductCategory.findOne({
+    await this.manager.save(ProductCategory, category);
+    return this.manager.findOne(ProductCategory, {
       where: { id: category.id },
       relations: { parent: true },
     });
@@ -154,10 +154,10 @@ export default class ProductCategoryService extends WithManager {
    * @param id - The id of the productCategory that needs to be updated.
    * @param request - The ProductCategoryRequest with updated values.
    */
-  public static async patchProductCategory(
+  public async patchProductCategory(
     id: number, request: ProductCategoryRequest,
   ): Promise<ProductCategory | undefined> {
-    const category = await ProductCategory.findOne({
+    const category = await this.manager.findOne(ProductCategory, {
       where: { id },
       relations: { parent: true },
     });
@@ -169,15 +169,15 @@ export default class ProductCategoryService extends WithManager {
       if (request.parentCategoryId === null) {
         category.parent = null;
       } else {
-        const parentCategory = await ProductCategory.findOne({
+        const parentCategory = await this.manager.findOne(ProductCategory, {
           where: { id: request.parentCategoryId },
         });
         category.parent = parentCategory ?? null;
       }
     }
 
-    await ProductCategory.save(category);
-    return ProductCategory.findOne({
+    await this.manager.save(ProductCategory, category);
+    return this.manager.findOne(ProductCategory, {
       where: { id: category.id },
       relations: { parent: true },
     });
@@ -193,8 +193,8 @@ export default class ProductCategoryService extends WithManager {
    * @param id - The id of the productCategory that needs to be deleted.
    * @throws {ProductCategoryDeleteError} when the category does not exist or is still in use.
    */
-  public static async deleteProductCategory(id: number): Promise<ProductCategory> {
-    return runInTransaction(undefined, async (m) => {
+  public async deleteProductCategory(id: number): Promise<ProductCategory> {
+    return runInTransaction(this.manager, async (m) => {
       const productCategory = await m.findOne(ProductCategory, { where: { id } });
       if (!productCategory) {
         throw new ProductCategoryDeleteError('PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.', 404);
@@ -230,7 +230,7 @@ export default class ProductCategoryService extends WithManager {
    * - optional category id being updated (excluded from uniqueness and checked for cycles)
    * @returns {boolean} - whether productCategory is ok or not
    */
-  public static async verifyProductCategory(
+  public async verifyProductCategory(
     request: ProductCategoryRequest,
     excludeId?: number,
   ): Promise<boolean> {
@@ -239,7 +239,7 @@ export default class ProductCategoryService extends WithManager {
       return false;
     }
 
-    const existing = await ProductCategory.findOne({ where: { name: trimmedName } });
+    const existing = await this.manager.findOne(ProductCategory, { where: { name: trimmedName } });
     if (existing && existing.id !== excludeId) {
       return false;
     }
@@ -249,7 +249,7 @@ export default class ProductCategoryService extends WithManager {
         return false;
       }
 
-      const parent = await ProductCategory.findOne({
+      const parent = await this.manager.findOne(ProductCategory, {
         where: { id: request.parentCategoryId },
         relations: { parent: true },
       });
@@ -269,7 +269,7 @@ export default class ProductCategoryService extends WithManager {
           }
           visited.add(ancestor.id);
           // eslint-disable-next-line no-await-in-loop
-          const loaded = await ProductCategory.findOne({
+          const loaded = await this.manager.findOne(ProductCategory, {
             where: { id: ancestor.id },
             relations: { parent: true },
           });
