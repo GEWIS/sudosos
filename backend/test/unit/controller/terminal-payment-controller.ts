@@ -29,6 +29,8 @@ import TokenHandler from '../../../src/authentication/token-handler';
 import TerminalPaymentController from '../../../src/controller/terminal-payment-controller';
 import { StripePaymentTerminal } from '../../../src/service/stripe-service';
 import TerminalPaymentService from '../../../src/service/terminal-payment-service';
+import PointOfSaleService from '../../../src/service/point-of-sale-service';
+import OrganMembership from '../../../src/entity/organ/organ-membership';
 import Database from '../../../src/database/database';
 import TerminalPayment, { TerminalPaymentState } from '../../../src/entity/transactions/terminal/terminal-payment';
 import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transaction';
@@ -87,6 +89,11 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     adminToken: String,
     token: String,
     posToken: String,
+    barPosToken: String,
+    selfServiceToken: String,
+    tokenHandler: TokenHandler,
+    owner: User,
+    selfServicePos: { id: number, revision: number, userId: number },
     terminalPayments: TerminalPayment[],
     posTerminalPayment: TerminalPayment,
     terminals: StripePaymentTerminal[],
@@ -148,14 +155,32 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     const { terminalPayment: posTerminalPayment } = await new TerminalPaymentSeeder()
       .init(posUser, pointOfSale.barRevision, localUser);
 
+    // Terminal payments are the guest card-reader exception for staffed tills,
+    // booked on the POS's own dedicated account. Make the bar staffed and add a
+    // self-service POS so both modes can be exercised.
+    const staffedRevision = await new PointOfSaleService().updatePointOfSale({
+      id: pointOfSale.bar.id,
+      name: pointOfSale.barRevision.name,
+      containers: [containers.alcoholic.id, containers.nonAlcoholic.id],
+      useAuthentication: false,
+    });
+    const selfServiceRevision = await new PointOfSaleService().createPointOfSale({
+      ownerId: catalogue!.owner.id,
+      name: 'Self-service POS',
+      containers: [containers.alcoholic.id],
+      useAuthentication: true,
+    });
+    const selfServicePos = await new PointOfSaleService()
+      .getSinglePointOfSaleWithUser(selfServiceRevision.pointOfSaleId);
+
     const product = products.grimbergenRevision;
     const productPrice = product.priceInclVat.toObject();
     const validTransactionRequest: TransactionRequest = {
-      from: localUser.id,
-      createdBy: localUser.id,
+      from: pointOfSale.barPosUser.id,
+      createdBy: pointOfSale.barPosUser.id,
       pointOfSale: {
         id: pointOfSale.bar.id,
-        revision: pointOfSale.barRevision.revision,
+        revision: staffedRevision.revision,
       },
       subTransactions: [
         {
@@ -192,6 +217,8 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, tokenHandler);
     const posToken = await signTokenFor(posUser, tokenHandler);
+    const barPosToken = await signTokenFor(pointOfSale.barPosUser, tokenHandler);
+    const selfServiceToken = await signTokenFor(selfServicePos!.user, tokenHandler);
 
     const controller = new TerminalPaymentController({ specification, roleManager });
     app.use(json());
@@ -218,6 +245,15 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       adminToken,
       token,
       posToken,
+      barPosToken,
+      selfServiceToken,
+      tokenHandler,
+      owner: catalogue!.owner,
+      selfServicePos: {
+        id: selfServicePos!.id,
+        revision: selfServicePos!.currentRevision,
+        userId: selfServicePos!.user.id,
+      },
       terminalPayments,
       posTerminalPayment,
       terminals,
@@ -259,6 +295,16 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     stubs.splice(0, stubs.length);
   });
 
+  async function cleanupTerminalPayment(id: number): Promise<void> {
+    const created = await ctx.connection.getRepository(TerminalPayment).findOne({
+      where: { id },
+      relations: { temporaryTransaction: true, stripePaymentIntent: true },
+    });
+    await ctx.connection.getRepository(TerminalPayment).remove(created);
+    await ctx.connection.getRepository(TmpTransaction).remove(created.temporaryTransaction);
+    await ctx.connection.getRepository(StripePaymentIntent).remove(created.stripePaymentIntent);
+  }
+
   describe('POST /terminal-payments', () => {
     it('should create a new terminal payment and return HTTP 200 if admin', async () => {
       const countBefore = await TerminalPayment.count();
@@ -279,13 +325,23 @@ describe('TerminalPaymentController', async (): Promise<void> => {
 
       // Cleanup: remove the created terminal payment and its dependent records,
       // so the system is back to its initial state.
-      const created = await ctx.connection.getRepository(TerminalPayment).findOne({
-        where: { id: res.body.id },
-        relations: { temporaryTransaction: true, stripePaymentIntent: true },
-      });
-      await ctx.connection.getRepository(TerminalPayment).remove(created);
-      await ctx.connection.getRepository(TmpTransaction).remove(created.temporaryTransaction);
-      await ctx.connection.getRepository(StripePaymentIntent).remove(created.stripePaymentIntent);
+      await cleanupTerminalPayment(res.body.id);
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should create a new terminal payment for the POS account at a staffed till', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.barPosToken}`)
+        .send({ transaction: ctx.validTransactionRequest });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
+      expect(paymentIntentsCreateStub).to.be.calledOnce;
+
+      await cleanupTerminalPayment(res.body.id);
       expect(await TerminalPayment.count()).to.equal(countBefore);
     });
 
@@ -326,7 +382,8 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     });
 
     it('should return HTTP 400 if transaction fromUser is of wrong type', async () => {
-      const allowedTypes = [UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.MEMBER, UserType.POINT_OF_SALE];
+      // Terminal payments are guest payments and may only use a POINT_OF_SALE account.
+      const allowedTypes = [UserType.POINT_OF_SALE];
       const allTypes: UserType[] = Object.keys(UserType) as UserType[];
       const typesToTest = allTypes.filter((t) => !allowedTypes.includes(t));
       expect(typesToTest.length).to.be.greaterThan(0);
@@ -364,10 +421,211 @@ describe('TerminalPaymentController', async (): Promise<void> => {
             message: `Could not create terminalPayment for user "${u.firstName} (SudoSOS ID: ${u.id})", because their account type is "${u.type}"`,
           });
         }
+        expect(paymentIntentsCreateStub).to.not.be.called;
         expect(await TerminalPayment.count()).to.equal(countBefore);
 
         await User.delete(u.id);
       }
+    });
+
+    it('should return HTTP 400 if the payer is another point of sale\'s POINT_OF_SALE account', async () => {
+      const countBefore = await TerminalPayment.count();
+      const req = {
+        transaction: {
+          ...ctx.validTransactionRequest,
+          from: ctx.selfServicePos.userId,
+          createdBy: ctx.selfServicePos.userId,
+        },
+      };
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.barPosToken}`)
+        .send(req);
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TERMINAL_PAYMENT',
+        message: 'Terminal payments must be booked on the point of sale\'s own POINT_OF_SALE account.',
+      });
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 403 for a self-service point of sale', async () => {
+      const countBefore = await TerminalPayment.count();
+      const req = {
+        transaction: {
+          ...ctx.validTransactionRequest,
+          from: ctx.selfServicePos.userId,
+          createdBy: ctx.selfServicePos.userId,
+          pointOfSale: {
+            id: ctx.selfServicePos.id,
+            revision: ctx.selfServicePos.revision,
+          },
+        },
+      };
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.selfServiceToken}`)
+        .send(req);
+
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'POS_REQUIRES_AUTHENTICATION',
+        message: 'This point of sale requires authentication at the point of sale.',
+      });
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 403 if the caller is not an authorised cashier for the point of sale', async () => {
+      const countBefore = await TerminalPayment.count();
+      const stranger = await User.save({
+        firstName: 'Stranger',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: false,
+      } as User);
+      const strangerToken = await ctx.tokenHandler.signToken(
+        { user: stranger, roles: ['Point of Sale'] }, 'not-cashier',
+      );
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .send({ transaction: ctx.validTransactionRequest });
+
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'NOT_POS_CASHIER',
+        message: 'Not authorized to create transactions for other users on this point of sale.',
+      });
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+
+      await User.delete(stranger.id);
+    });
+
+    it('should allow an authorised cashier on a staffed point of sale', async () => {
+      const countBefore = await TerminalPayment.count();
+      const cashier = await User.save({
+        firstName: 'Cashier',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: false,
+      } as User);
+      const membership = await OrganMembership.save({
+        user: cashier,
+        organ: ctx.owner,
+        index: 0,
+      } as OrganMembership);
+      const cashierToken = await ctx.tokenHandler.signToken(
+        { user: cashier, roles: ['Point of Sale'] }, 'cashier',
+      );
+
+      try {
+        const res = await request(ctx.app)
+          .post('/terminal-payments')
+          .set('Authorization', `Bearer ${cashierToken}`)
+          .send({
+            transaction: {
+              ...ctx.validTransactionRequest,
+              createdBy: cashier.id,
+            },
+          });
+
+        expect(res.status).to.equal(200);
+        expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
+        await cleanupTerminalPayment(res.body.id);
+        expect(await TerminalPayment.count()).to.equal(countBefore);
+      } finally {
+        await OrganMembership.remove(membership);
+        await User.delete(cashier.id);
+      }
+    });
+
+    it('should allow a LOCAL_ADMIN as createdBy on a staffed point of sale', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          transaction: {
+            ...ctx.validTransactionRequest,
+            createdBy: ctx.adminUser.id,
+          },
+        });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
+      await cleanupTerminalPayment(res.body.id);
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 400 UNSUPPORTED_USER_TYPE even when createdBy is a LOCAL_ADMIN', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          transaction: {
+            ...ctx.validTransactionRequest,
+            from: ctx.localUser.id,
+            createdBy: ctx.adminUser.id,
+          },
+        });
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('UNSUPPORTED_USER_TYPE');
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 403 NOT_POS_CASHIER when createdBy is not authorised for the POS', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          transaction: {
+            ...ctx.validTransactionRequest,
+            createdBy: ctx.localUser.id,
+          },
+        });
+
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('NOT_POS_CASHIER');
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 403 POS_REQUIRES_AUTHENTICATION even for an admin on a self-service POS', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          transaction: {
+            ...ctx.validTransactionRequest,
+            from: ctx.selfServicePos.userId,
+            createdBy: ctx.selfServicePos.userId,
+            pointOfSale: {
+              id: ctx.selfServicePos.id,
+              revision: ctx.selfServicePos.revision,
+            },
+          },
+        });
+
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('POS_REQUIRES_AUTHENTICATION');
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
     });
 
     it('should return HTTP 403 if the user is not allowed to create a terminal payment', async () => {

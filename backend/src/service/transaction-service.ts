@@ -369,7 +369,7 @@ export default class TransactionService extends WithManager {
    * Owners, the POS's dedicated account, members of the owning organ, and users holding any
    * of the POS's `cashierRoles` are authorized.
    */
-  private async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
+  public async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
     if (user.id === pos.owner.id) {
       return true;
     }
@@ -493,6 +493,7 @@ export default class TransactionService extends WithManager {
    * @param isUpdate - whether this verification is for updating an existing transaction
    * @param actor - optional authenticated caller initiating the transaction
    * @param posTokenPosId - optional `posId` claim from a POS-bound lesser JWT
+   * @param verifyOptions - optional verification flags
    * @returns {Promise<{valid: boolean, context?: TransactionContext, reason?: TransactionVerificationFailureReason}>}
    */
   public async verifyTransaction(
@@ -500,6 +501,7 @@ export default class TransactionService extends WithManager {
     isUpdate?: boolean,
     actor?: User,
     posTokenPosId?: number,
+    verifyOptions?: { skipPosAuthorization?: boolean },
   ): Promise<{ valid: boolean; context?: TransactionContext; reason?: TransactionVerificationFailureReason }> {
     const context: TransactionContext = {
       users: new Map(),
@@ -659,7 +661,7 @@ export default class TransactionService extends WithManager {
       return { valid: false };
     }
 
-    if (!isUpdate) {
+    if (!isUpdate && !verifyOptions?.skipPosAuthorization) {
       const posAuth = await this.verifyPosAuthorization(
         pointOfSale, req.from, req.createdBy, context, actor, posTokenPosId,
       );

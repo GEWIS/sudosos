@@ -34,7 +34,6 @@ import TerminalPaymentService from '../service/terminal-payment-service';
 import StripeService from '../service/stripe-service';
 import { asNumber } from '../helpers/validators';
 import { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
-import { UserType } from '../entity/user/user';
 import WebSocketService from '../service/websocket-service';
 import { runInBackground } from '../helpers/background-tasks';
 import {
@@ -114,6 +113,7 @@ export default class TerminalPaymentController extends BaseController {
    * payment that should be created.
    * @return {TerminalPaymentResponse} 200 - Terminal Payment
    * @return {TerminalPaymentErrorResponse} 400 - Validation failure (`INVALID_TERMINAL_PAYMENT`, `UNSUPPORTED_USER_TYPE`)
+   * @return {TerminalPaymentErrorResponse} 403 - POS authorization error (`POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async createTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
@@ -121,25 +121,44 @@ export default class TerminalPaymentController extends BaseController {
     const request = req.body as CreateTerminalPaymentRequest;
 
     try {
-      const { valid, context } = await new TerminalPaymentService().verifyTerminalPaymentRequest(
+      const { valid, context, reason } = await new TerminalPaymentService().verifyTerminalPaymentRequest(
         request, req.token.user, req.token.posId,
       );
 
       if (!valid) {
-        sendError<TerminalPaymentErrorResponse>(
-          res, 400, 'INVALID_TERMINAL_PAYMENT', 'Could not validate terminalPayment.',
-        );
-        return;
-      }
-
-      const allowedUserTypes = [UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.MEMBER, UserType.POINT_OF_SALE];
-      const fromUser = context.users.get(request.transaction.from);
-      if (!allowedUserTypes.includes(fromUser?.type)) {
-        sendError<TerminalPaymentErrorResponse>(
-          res, 400, 'UNSUPPORTED_USER_TYPE',
-          `Could not create terminalPayment for user "${fromUser.toString()}", because their account type is "${fromUser.type}"`,
-        );
-        return;
+        switch (reason) {
+          case 'UNSUPPORTED_USER_TYPE': {
+            const fromUser = context?.users.get(request.transaction.from);
+            sendError<TerminalPaymentErrorResponse>(
+              res, 400, 'UNSUPPORTED_USER_TYPE',
+              `Could not create terminalPayment for user "${fromUser?.toString()}", because their account type is "${fromUser?.type}"`,
+            );
+            return;
+          }
+          case 'INVALID_GUEST_PAYER':
+            sendError<TerminalPaymentErrorResponse>(
+              res, 400, 'INVALID_TERMINAL_PAYMENT',
+              'Terminal payments must be booked on the point of sale\'s own POINT_OF_SALE account.',
+            );
+            return;
+          case 'POS_REQUIRES_AUTHENTICATION':
+            sendError<TerminalPaymentErrorResponse>(
+              res, 403, 'POS_REQUIRES_AUTHENTICATION',
+              'This point of sale requires authentication at the point of sale.',
+            );
+            return;
+          case 'NOT_POS_CASHIER':
+            sendError<TerminalPaymentErrorResponse>(
+              res, 403, 'NOT_POS_CASHIER',
+              'Not authorized to create transactions for other users on this point of sale.',
+            );
+            return;
+          default:
+            sendError<TerminalPaymentErrorResponse>(
+              res, 400, 'INVALID_TERMINAL_PAYMENT', 'Could not validate terminalPayment.',
+            );
+            return;
+        }
       }
 
       // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.

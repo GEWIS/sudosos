@@ -6557,6 +6557,8 @@ export interface TerminalPaymentErrorResponse {
 export const TerminalPaymentErrorResponseCodeEnum = {
     InvalidTerminalPayment: 'INVALID_TERMINAL_PAYMENT',
     UnsupportedUserType: 'UNSUPPORTED_USER_TYPE',
+    PosRequiresAuthentication: 'POS_REQUIRES_AUTHENTICATION',
+    NotPosCashier: 'NOT_POS_CASHIER',
     TerminalPaymentNotFound: 'TERMINAL_PAYMENT_NOT_FOUND',
     TerminalPaymentAlreadyPaid: 'TERMINAL_PAYMENT_ALREADY_PAID',
     TerminalPaymentCancelled: 'TERMINAL_PAYMENT_CANCELLED',
