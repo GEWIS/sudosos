@@ -74,7 +74,7 @@ export function register(program: Command): void {
           order: { revision: 'DESC' },
         });
         const original = (await loadTill())[0].containers[0].products[0];
-        const product = await ProductService.updateProduct({
+        const product = await new ProductService().updateProduct({
           id: original.product.id, vat: original.vat.id, category: original.category.id,
           name: 'Scenario item', alcoholPercentage: 0, priceInclVat: dinero({ amount: 125 }).toObject(),
         });
@@ -95,7 +95,7 @@ export function register(program: Command): void {
         if (!valid || !context) throw new Error('Invalid scenario purchase');
         const transaction = await transactions.createTransaction(req, context);
         const seller = await manager.findOneByOrFail(User, { id: to });
-        const page = await UserService.getUserFinancialMutations(seller, {}, { take: 5, skip: 0 });
+        const page = await new UserService().getUserFinancialMutations(seller, {}, { take: 5, skip: 0 });
         const sale = page.records.find((row) => row.type === 'transaction' && row.mutation.id === transaction.id);
         if (!sale || !('value' in sale.mutation)) throw new Error('Missing seller transaction');
         if (anchor) {

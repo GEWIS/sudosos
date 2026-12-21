@@ -37,6 +37,7 @@ function lineRows(rows: Array<[number, string, number, number]>) {
     product: { id, name, revision: 1, priceInclVat: money(total / amount), vat: { id: 1, percentage: 9, hidden: false } },
     amount,
     totalPriceInclVat: money(total),
+    invoiceId: null,
   }));
 }
 

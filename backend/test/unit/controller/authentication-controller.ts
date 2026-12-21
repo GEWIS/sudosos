@@ -630,6 +630,25 @@ describe('AuthenticationController', async (): Promise<void> => {
         expect(res.status).to.equal(204);
       });
     });
+    it('should match the email case-insensitively and ignore surrounding whitespace', async () => {
+      const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
+      try {
+        await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+          // eslint-disable-next-line no-param-reassign
+          user.type = UserType.LOCAL_USER;
+          await User.save(user);
+
+          const res = await request(ctx.app)
+            .post('/authentication/local/reset')
+            .send({ accountMail: `  ${user.email.toUpperCase()} ` } as ResetLocalRequest);
+          expect(res.status).to.equal(204);
+          expect(await ResetToken.count({ where: { userId: user.id } })).to.equal(1);
+          expect(notifyStub.calledOnce).to.be.true;
+        });
+      } finally {
+        notifyStub.restore();
+      }
+    });
     it('should return an HTTP 204 is user does not exist', async () => {
       const req: ResetLocalRequest = {
         accountMail: 'fake@sudosos.nl',

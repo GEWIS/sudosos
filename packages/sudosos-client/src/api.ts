@@ -1744,7 +1744,8 @@ export interface ContainerErrorResponse {
 
 export const ContainerErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
-    ContainerNotFound: 'CONTAINER_NOT_FOUND'
+    ContainerNotFound: 'CONTAINER_NOT_FOUND',
+    OwnerNotFound: 'OWNER_NOT_FOUND'
 } as const;
 
 export type ContainerErrorResponseCodeEnum = typeof ContainerErrorResponseCodeEnum[keyof typeof ContainerErrorResponseCodeEnum];
@@ -6374,6 +6375,12 @@ export interface SubTransactionRowResponse {
      * @memberof SubTransactionRowResponse
      */
     'totalPriceInclVat': DineroObjectResponse;
+    /**
+     * The invoice this row is on, or null
+     * @type {number}
+     * @memberof SubTransactionRowResponse
+     */
+    'invoiceId': number | null;
 }
 /**
  * 
@@ -6829,7 +6836,15 @@ export interface TransferErrorResponse {
 
 export const TransferErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
-    InvalidTransfer: 'INVALID_TRANSFER',
+    MissingParty: 'MISSING_PARTY',
+    SameParty: 'SAME_PARTY',
+    InvalidAmount: 'INVALID_AMOUNT',
+    UserNotFound: 'USER_NOT_FOUND',
+    UserTypeNotAllowed: 'USER_TYPE_NOT_ALLOWED',
+    DescriptionRequired: 'DESCRIPTION_REQUIRED',
+    DescriptionTooLong: 'DESCRIPTION_TOO_LONG',
+    VatGroupNotFound: 'VAT_GROUP_NOT_FOUND',
+    InvalidCreatedAt: 'INVALID_CREATED_AT',
     TransferNotFound: 'TRANSFER_NOT_FOUND',
     TransferReferenced: 'TRANSFER_REFERENCED',
     PdfGenerationFailed: 'PDF_GENERATION_FAILED'
@@ -6844,13 +6859,13 @@ export type TransferErrorResponseCodeEnum = typeof TransferErrorResponseCodeEnum
  */
 export interface TransferRequest {
     /**
-     * Date on which the transfer should be created
+     * Date on which the transfer should be created. Must not be in the future; defaults to now.
      * @type {string}
      * @memberof TransferRequest
      */
     'createdAt'?: string;
     /**
-     * Description of the transfer.
+     * Description of the transfer. Must not be blank; at most 255 characters after trimming.
      * @type {string}
      * @memberof TransferRequest
      */
@@ -21422,8 +21437,8 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
          * 
          * @summary Return all seller payouts
          * @param {number} [requestedById] Requested by user ID
-         * @param {string} [fromDate] Lower bound on seller payout creation date (inclusive)
-         * @param {string} [tillDate] Upper bound on seller payout creation date (exclusive)
+         * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
+         * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
          * @param {number} [take] Number of write-offs to return
          * @param {number} [skip] Number of write-offs to skip
          * @param {*} [options] Override http request option.
@@ -21680,8 +21695,8 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Return all seller payouts
          * @param {number} [requestedById] Requested by user ID
-         * @param {string} [fromDate] Lower bound on seller payout creation date (inclusive)
-         * @param {string} [tillDate] Upper bound on seller payout creation date (exclusive)
+         * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
+         * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
          * @param {number} [take] Number of write-offs to return
          * @param {number} [skip] Number of write-offs to skip
          * @param {*} [options] Override http request option.
@@ -21872,14 +21887,14 @@ export interface SellerPayoutsApiGetAllSellerPayoutsRequest {
     readonly requestedById?: number
 
     /**
-     * Lower bound on seller payout creation date (inclusive)
+     * Only return seller payouts whose endDate is after this date (exclusive)
      * @type {string}
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */
     readonly fromDate?: string
 
     /**
-     * Upper bound on seller payout creation date (exclusive)
+     * Only return seller payouts whose startDate is before this date (exclusive)
      * @type {string}
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */

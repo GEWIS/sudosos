@@ -24,13 +24,13 @@ import { expect } from 'chai';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource, IsNull } from 'typeorm';
-import { AppDataSource } from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import TransferRequest from '../../../src/controller/request/transfer-request';
 import Database from '../../../src/database/database';
-import Transfer from '../../../src/entity/transactions/transfer';
-import User from '../../../src/entity/user/user';
+import Transfer, { TransferCategory } from '../../../src/entity/transactions/transfer';
+import User, { UserType } from '../../../src/entity/user/user';
 import BalanceService from '../../../src/service/balance-service';
-import TransferService, { TransferCategory } from '../../../src/service/transfer-service';
+import TransferService, { TRANSFER_DESCRIPTION_MAX_LENGTH } from '../../../src/service/transfer-service';
 import Invoice from '../../../src/entity/invoices/invoice';
 import Swagger from '../../../src/start/swagger';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
@@ -442,34 +442,107 @@ describe('TransferService', async (): Promise<void> => {
       ...overrides,
     });
     const verify = (req: TransferRequest) => new TransferService().verifyTransferRequest(req);
+    const expectReason = async (req: TransferRequest, reason: string) => {
+      expect(await verify(req)).to.deep.equal({ valid: false, reason });
+    };
 
     it('should accept a transfer between two users and from or to the void', async () => {
-      expect(await verify(request())).to.be.true;
-      expect(await verify(request({ fromId: undefined }))).to.be.true;
-      expect(await verify(request({ toId: undefined }))).to.be.true;
+      expect(await verify(request())).to.deep.equal({ valid: true });
+      expect(await verify(request({ fromId: undefined }))).to.deep.equal({ valid: true });
+      expect(await verify(request({ toId: undefined }))).to.deep.equal({ valid: true });
+    });
+
+    it('should reject a transfer without sender and receiver', async () => {
+      await expectReason(request({ fromId: undefined, toId: undefined }), 'MISSING_PARTY');
+    });
+
+    it('should reject a transfer from a user to that same user', async () => {
+      await expectReason(request({ toId: ctx.users[0].id }), 'SAME_PARTY');
     });
 
     it('should reject an unknown user on either side', async () => {
-      expect(await verify(request({ toId: 999999 }))).to.be.false;
-      expect(await verify(request({ fromId: 999999 }))).to.be.false;
+      await expectReason(request({ toId: 999999 }), 'USER_NOT_FOUND');
+      await expectReason(request({ fromId: 999999 }), 'USER_NOT_FOUND');
     });
 
     it('should reject a deleted user', async () => {
       const deleted = await User.save({ firstName: 'Deleted', type: ctx.users[0].type, active: false, deleted: true });
-      expect(await verify(request({ toId: deleted.id }))).to.be.false;
+      await expectReason(request({ toId: deleted.id }), 'USER_NOT_FOUND');
+    });
+
+    it('should reject point of sale and integration users on either side', async () => {
+      for (const type of [UserType.POINT_OF_SALE, UserType.INTEGRATION]) {
+        const user = await User.save({ firstName: `Transfer ${type}`, type, active: true });
+        await expectReason(request({ toId: user.id }), 'USER_TYPE_NOT_ALLOWED');
+        await expectReason(request({ fromId: user.id }), 'USER_TYPE_NOT_ALLOWED');
+      }
     });
 
     it('should reject an amount that is not positive', async () => {
       for (const amount of [0, -100, 1.5]) {
-        expect(await verify(request({ amount: { ...request().amount, amount } })), `amount ${amount}`).to.be.false;
+        await expectReason(request({ amount: { ...request().amount, amount } }), 'INVALID_AMOUNT');
       }
+    });
+
+    it('should reject a missing or blank description', async () => {
+      for (const description of [undefined, '', '   ']) {
+        await expectReason(request({ description }), 'DESCRIPTION_REQUIRED');
+      }
+    });
+
+    it('should reject a description longer than the column after trimming', async () => {
+      const max = 'a'.repeat(TRANSFER_DESCRIPTION_MAX_LENGTH);
+      expect(await verify(request({ description: ` ${max} ` }))).to.deep.equal({ valid: true });
+      await expectReason(request({ description: `${max}a` }), 'DESCRIPTION_TOO_LONG');
     });
 
     it('should reject a deleted VAT group', async () => {
       const vat = await VatGroup.save({ name: 'Deleted VAT', percentage: 9, deleted: true, hidden: false });
-      expect(await verify(request({ vatId: vat.id }))).to.be.false;
+      await expectReason(request({ vatId: vat.id }), 'VAT_GROUP_NOT_FOUND');
       await expect(new TransferService().createTransfer(request({ vatId: vat.id })))
         .to.eventually.be.rejectedWith('does not exist or is deleted');
+    });
+
+    it('should reject an invalid or future creation date', async () => {
+      const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      for (const createdAt of ['not a date', future]) {
+        await expectReason(request({ createdAt }), 'INVALID_CREATED_AT');
+      }
+      const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      expect(await verify(request({ createdAt: past }))).to.deep.equal({ valid: true });
+    });
+  });
+
+  describe('postTransfer function: description', () => {
+    it('should store the description trimmed', async () => {
+      const transfer = await new TransferService().postTransfer({
+        amount: { amount: 10, precision: dinero.defaultPrecision, currency: dinero.defaultCurrency },
+        description: '  padded  ',
+        fromId: ctx.users[0].id,
+        toId: undefined,
+      });
+      expect(transfer.description).to.equal('padded');
+    });
+  });
+
+  describe('createTransfer function: backdated', () => {
+    it('should include a transfer backdated before the cached balance right away', async () => {
+      const from = ctx.users[0];
+      const to = ctx.users[1];
+      await new BalanceService().updateBalances({ ids: [from.id, to.id] });
+      const before = await Promise.all([from.id, to.id].map((id) => new BalanceService().getBalance(id)));
+
+      await new TransferService().createTransfer({
+        amount: { amount: 123, precision: dinero.defaultPrecision, currency: dinero.defaultCurrency },
+        description: 'backdated',
+        fromId: from.id,
+        toId: to.id,
+        createdAt: new Date('2000-01-01T00:00:00Z').toISOString(),
+      });
+
+      const [fromAfter, toAfter] = await Promise.all([from.id, to.id].map((id) => new BalanceService().getBalance(id)));
+      expect(fromAfter.amount.amount).to.equal(before[0].amount.amount - 123);
+      expect(toAfter.amount.amount).to.equal(before[1].amount.amount + 123);
     });
   });
 
@@ -850,7 +923,7 @@ describe('TransferService', async (): Promise<void> => {
         version: 1,
       } as Transfer);
 
-      await TransferService.invalidateBalanceCaches(transfer as Transfer);
+      await new TransferService().invalidateBalanceCaches(transfer as Transfer);
 
       expect(clearStub).to.have.been.calledOnce;
       const calledWith = clearStub.getCall(0).args[0];
@@ -864,7 +937,7 @@ describe('TransferService', async (): Promise<void> => {
       transfer.from = null;
       transfer.to = user;
 
-      await TransferService.invalidateBalanceCaches(transfer);
+      await new TransferService().invalidateBalanceCaches(transfer);
 
       expect(clearStub).to.have.been.calledOnce;
       const calledWith = clearStub.getCall(0).args[0];
@@ -877,7 +950,7 @@ describe('TransferService', async (): Promise<void> => {
       transfer.from = user;
       transfer.to = null;
 
-      await TransferService.invalidateBalanceCaches(transfer);
+      await new TransferService().invalidateBalanceCaches(transfer);
 
       expect(clearStub).to.have.been.calledOnce;
       const calledWith = clearStub.getCall(0).args[0];
@@ -889,7 +962,7 @@ describe('TransferService', async (): Promise<void> => {
       transfer.from = null as any;
       transfer.to = null as any;
 
-      await TransferService.invalidateBalanceCaches(transfer);
+      await new TransferService().invalidateBalanceCaches(transfer);
 
       expect(clearStub).to.not.have.been.called;
     });

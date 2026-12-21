@@ -149,8 +149,7 @@ export default class AuthenticationSecureController extends BaseController {
     this.logger.trace('authentication.refresh_token');
 
     try {
-      const userOptions = UserService.getOptions({ id: req.token.user.id, allowPos: true });
-      const user = await User.findOne(userOptions);
+      const user = await User.findOne(UserService.getOptions({ id: req.token.user.id, allowPos: true }));
       if (!user) {
         sendError<AuthErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
@@ -194,8 +193,7 @@ export default class AuthenticationSecureController extends BaseController {
 
     try {
       const pointOfSaleId = Number(req.params.id);
-      const options = UserService.getOptions({ pointOfSaleId });
-      const user = await User.findOne(options);
+      const user = await User.findOne(UserService.getOptions({ pointOfSaleId }));
       if (!user || !user.pointOfSale) {
         sendError<AuthErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;

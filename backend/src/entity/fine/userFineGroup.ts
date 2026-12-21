@@ -52,6 +52,12 @@
  *    {@link FineHandoutEvent}, one {@link Fine} per eligible user, one debit
  *    {@link transfers!Transfer | Transfer} per fine, and one notification per fined user.
  *
+ * ### Settling
+ * When a user's balance reaches zero or above, {@link users!User | User.currentFines} is
+ * nulled, whatever moved the balance: an incoming transfer, or a purchase that was
+ * corrected or deleted
+ * ({@link debtors!DebtorService.clearSettledFines | clearSettledFines}).
+ *
  * ### Waiving
  * `POST /users/{id}/fines/waive` creates a credit
  * {@link transfers!Transfer | Transfer} on the user's {@link UserFineGroup} as

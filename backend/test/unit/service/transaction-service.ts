@@ -27,7 +27,8 @@ import log4js, { Logger } from 'log4js';
 import dinero from 'dinero.js';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Transaction from '../../../src/entity/transactions/transaction';
-import Database, { AppDataSource } from '../../../src/database/database';
+import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import TransactionService, {
   InsufficientBalanceError,
   InvoicedTransactionError,
@@ -66,6 +67,7 @@ import Role from '../../../src/entity/rbac/role';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { InvalidInputError } from '../../../src/errors';
+import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -1272,31 +1274,191 @@ describe('TransactionService', (): void => {
       });
     });
 
+    it('should refuse to change who rang up the transaction', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+
+        const update = { ...withOneMoreOfFirstRow(req), createdBy: seller.id };
+        expect(await new TransactionService().updateTransaction(saved.id, update)).to.be.undefined;
+      });
+    });
+
+    it('should refuse to move the transaction to another point of sale revision', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        const current = await PointOfSaleRevision.findOne({
+          where: { pointOfSale: { id: req.pointOfSale.id }, revision: req.pointOfSale.revision },
+          relations: { containers: { container: true } },
+        });
+        const revised = await new PointOfSaleService().updatePointOfSale({
+          id: req.pointOfSale.id,
+          name: current.name,
+          useAuthentication: current.useAuthentication,
+          containers: current.containers.map((container) => container.container.id),
+        });
+
+        const update = withOneMoreOfFirstRow(req);
+        update.pointOfSale = { id: req.pointOfSale.id, revision: revised.revision };
+        expect(await new TransactionService().updateTransaction(saved.id, update)).to.be.undefined;
+      });
+    });
+
+    it('should refuse to move the transaction onto a deleted buyer', async () => {
+      await inUserContext((await UserFactory()).clone(3), async (seller: User, buyer: User, other: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        await User.update(other.id, { canGoIntoDebt: true, deleted: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+
+        expect(await new TransactionService().updateTransaction(saved.id, { ...req, from: other.id })).to.be.undefined;
+        expect((await Transaction.findOne({ where: { id: saved.id }, relations: { from: true } })).from.id)
+          .to.equal(buyer.id);
+      });
+    });
+
+    it('should allow correcting the transaction of a buyer deleted since', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        await User.update(buyer.id, { deleted: true });
+
+        expect(await new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req))).to.not.be.undefined;
+      });
+    });
+
+    async function invoice(req: TransactionRequest, transactionId: number, sellerId: number) {
+      return AppDataSource.manager.transaction((manager) => new InvoiceService(manager).createInvoice({
+        city: 'city',
+        country: 'country',
+        postalCode: 'postalCode',
+        street: 'street',
+        reference: 'BAC-1',
+        byId: sellerId,
+        addressee: 'Addressee',
+        description: 'Description',
+        forId: req.from,
+        date: new Date(),
+        transactionIDs: [transactionId],
+        amount: req.totalPriceInclVat,
+      }));
+    }
+
     it('should refuse to update a transaction with invoiced rows', async () => {
       await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
         await User.update(buyer.id, { canGoIntoDebt: true });
         const req = await createValidTransactionRequest(buyer.id, seller.id);
         const saved = await create(req);
-        await AppDataSource.manager.transaction((manager) => new InvoiceService(manager).createInvoice({
-          city: 'city',
-          country: 'country',
-          postalCode: 'postalCode',
-          street: 'street',
-          reference: 'BAC-1',
-          byId: seller.id,
-          addressee: 'Addressee',
-          description: 'Description',
-          forId: buyer.id,
-          date: new Date(),
-          transactionIDs: [saved.id],
-          amount: req.totalPriceInclVat,
-        }));
+        await invoice(req, saved.id, seller.id);
 
         await expect(new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req)))
           .to.eventually.be.rejectedWith(InvoicedTransactionError);
         const rows = (await new TransactionService().getSingleTransaction(saved.id))
           .subTransactions.flatMap((sub) => sub.subTransactionRows);
         expect(rows.every((row) => row.invoiceId != null)).to.be.true;
+      });
+    });
+
+    it('should refuse to delete a transaction with invoiced rows', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        await invoice(req, saved.id, seller.id);
+
+        await expect(new TransactionService().deleteTransaction(saved.id))
+          .to.eventually.be.rejectedWith(InvoicedTransactionError);
+        expect(await Transaction.findOne({ where: { id: saved.id } })).to.not.be.null;
+      });
+    });
+
+    it('should show the invoice of each row in the response', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+
+        const service = new TransactionService();
+        const before = await service.asTransactionResponse(await service.getSingleTransaction(saved.id));
+        expect(before.subTransactions.flatMap((sub) => sub.subTransactionRows)
+          .every((row) => row.invoiceId === null)).to.be.true;
+
+        const created = await invoice(req, saved.id, seller.id);
+        const after = await service.asTransactionResponse(await service.getSingleTransaction(saved.id));
+        expect(after.subTransactions.flatMap((sub) => sub.subTransactionRows)
+          .every((row) => row.invoiceId === created.id)).to.be.true;
+      });
+    });
+  });
+
+  describe('Fines after a transaction change', () => {
+    async function create(req: TransactionRequest) {
+      const service = new TransactionService();
+      const { context } = await service.verifyTransaction(req);
+      return service.createTransaction(req, context);
+    }
+
+    async function fine(user: User) {
+      const group = await UserFineGroup.save(Object.assign(new UserFineGroup(), { userId: user.id }));
+      await User.update(user.id, { currentFines: group });
+    }
+
+    async function currentFines(user: User) {
+      return (await User.findOne({ where: { id: user.id }, relations: { currentFines: true } })).currentFines;
+    }
+
+    it('should clear the fines of a buyer whose deleted purchase brings them to zero or above', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount - 100, buyer.id);
+        const saved = await create(req);
+        expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(-100);
+        await fine(buyer);
+
+        await AppDataSource.manager.transaction((manager) => new TransactionService(manager)
+          .deleteTransaction(saved.id));
+
+        expect(await currentFines(buyer)).to.be.null;
+      });
+    });
+
+    it('should keep the fines of a buyer who is still below zero after a deleted purchase', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount - 100, buyer.id);
+        const saved = await create(req);
+        await create(req);
+        await fine(buyer);
+
+        await AppDataSource.manager.transaction((manager) => new TransactionService(manager)
+          .deleteTransaction(saved.id));
+
+        expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(-100);
+        expect(await currentFines(buyer)).to.not.be.null;
+      });
+    });
+
+    it('should clear the fines of the old buyer when a purchase moves to another buyer', async () => {
+      await inUserContext((await UserFactory()).clone(3), async (seller: User, buyer: User, other: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        await User.update(other.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount - 100, buyer.id);
+        const saved = await create(req);
+        await fine(buyer);
+        await fine(other);
+
+        await AppDataSource.manager.transaction((manager) => new TransactionService(manager)
+          .updateTransaction(saved.id, { ...req, from: other.id }));
+
+        expect(await currentFines(buyer)).to.be.null;
+        expect(await currentFines(other)).to.not.be.null;
       });
     });
   });
@@ -1315,7 +1477,7 @@ describe('TransactionService', (): void => {
 
   describe('getRecentlyChargedUsers', () => {
     async function getPOSResponse(pos: PointOfSaleRevision): Promise<PointOfSaleWithContainersResponse> {
-      const [revisions] = await PointOfSaleService.getPointsOfSale({
+      const [revisions] = await new PointOfSaleService().getPointsOfSale({
         pointOfSaleId: pos.pointOfSaleId,
         pointOfSaleRevision: pos.revision,
         returnContainers: true,

@@ -31,7 +31,6 @@ import {
   BeforeUpdate, ManyToMany, JoinTable, PrimaryColumn, JoinColumn,
 } from 'typeorm';
 import PointOfSale from './point-of-sale';
-// eslint-disable-next-line import/no-cycle
 import ContainerRevision from '../container/container-revision';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import { InvariantViolationError } from '../../errors';

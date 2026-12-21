@@ -15,6 +15,7 @@ export function receipt(id: number, lines: readonly Line[], extra: Partial<Trans
     },
     amount: quantity,
     totalPriceInclVat: money(quantity * unitCents),
+    invoiceId: null,
   }));
   const total = rows.reduce((sum, row) => sum + row.totalPriceInclVat.amount, 0);
   return {

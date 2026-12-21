@@ -755,11 +755,13 @@ export type SubTransactionRowRequest = {
 
 export type TransferRequest = {
     /**
-     * Date on which the transfer should be created
+     * Date on which the transfer should be created. Must not be in the future;
+     * defaults to now.
      */
     createdAt?: string;
     /**
-     * Description of the transfer.
+     * Description of the transfer. Must not be blank; at most
+     * 255 characters after trimming.
      */
     description: string;
     amount: DineroObjectRequest;
@@ -1645,7 +1647,7 @@ export type TransferErrorResponse = {
     /**
      * Reason the transfer operation was rejected
      */
-    code: 'INVALID_FILTER' | 'INVALID_TRANSFER' | 'TRANSFER_NOT_FOUND' | 'TRANSFER_REFERENCED' | 'PDF_GENERATION_FAILED';
+    code: 'INVALID_FILTER' | 'MISSING_PARTY' | 'SAME_PARTY' | 'INVALID_AMOUNT' | 'USER_NOT_FOUND' | 'USER_TYPE_NOT_ALLOWED' | 'DESCRIPTION_REQUIRED' | 'DESCRIPTION_TOO_LONG' | 'VAT_GROUP_NOT_FOUND' | 'INVALID_CREATED_AT' | 'TRANSFER_NOT_FOUND' | 'TRANSFER_REFERENCED' | 'PDF_GENERATION_FAILED';
     /**
      * Human-readable error message
      */
@@ -1689,7 +1691,7 @@ export type ContainerErrorResponse = {
     /**
      * Reason the container operation was rejected
      */
-    code: 'INVALID_FILTER' | 'CONTAINER_NOT_FOUND';
+    code: 'INVALID_FILTER' | 'CONTAINER_NOT_FOUND' | 'OWNER_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -2727,6 +2729,10 @@ export type SubTransactionRowResponse = BaseResponse & {
      */
     amount: number;
     totalPriceInclVat: DineroObjectResponse;
+    /**
+     * The invoice this row is on, or null
+     */
+    invoiceId: number | null;
 };
 
 export type PaginatedBaseTransactionResponse = {
@@ -4681,6 +4687,10 @@ export type CreateContainerErrors = {
      * Validation error
      */
     400: ValidationResponse;
+    /**
+     * Owner not found error
+     */
+    404: ContainerErrorResponse;
     /**
      * Internal server error
      */
@@ -7907,11 +7917,11 @@ export type GetAllSellerPayoutsData = {
          */
         requestedById?: number;
         /**
-         * Lower bound on seller payout creation date (inclusive)
+         * Only return seller payouts whose endDate is after this date (exclusive)
          */
         fromDate?: string;
         /**
-         * Upper bound on seller payout creation date (exclusive)
+         * Only return seller payouts whose startDate is before this date (exclusive)
          */
         tillDate?: string;
         /**
@@ -8896,6 +8906,10 @@ export type DeleteTransactionData = {
 
 export type DeleteTransactionErrors = {
     /**
+     * Transaction has invoiced rows (`TRANSACTION_UPDATE_FAILED`)
+     */
+    400: TransactionErrorResponse;
+    /**
      * Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
      */
     404: TransactionErrorResponse;
@@ -9277,7 +9291,9 @@ export type CreateTransferData = {
 
 export type CreateTransferErrors = {
     /**
-     * Validation error
+     * Validation error. A manual transfer needs at least one side,
+     * two different sides, members, organs, local users or invoice accounts as sides, a non-blank description
+     * and a `createdAt` that is not in the future.
      */
     400: TransferErrorResponse;
     /**

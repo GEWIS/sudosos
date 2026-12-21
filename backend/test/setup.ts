@@ -39,11 +39,10 @@ import chaiAsPromised from 'chai-as-promised';
 import chaiSorted from 'chai-sorted';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import dinero from 'dinero.js';
-import log4js from 'log4js';
 import sinonChai from 'sinon-chai';
 import { config } from 'dotenv';
-import '../src/database/database';
 import Config from '../src/config';
+import { getConfiguredLogger } from '../src/helpers/logging';
 import initializeDiskStorage from '../src/files/initialize';
 import { loopbackHost } from './helpers/network-helpers';
 
@@ -180,6 +179,6 @@ dinero.defaultCurrency = 'EUR';
 dinero.defaultPrecision = 2;
 
 // Silent in-dependency logs, unless really wanted by the environment.
-const logger = log4js.getLogger('Console');
+const logger = getConfiguredLogger('Console');
 logger.level = process.env.LOG_LEVEL;
 console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);

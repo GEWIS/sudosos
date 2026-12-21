@@ -44,11 +44,11 @@ import AssignedRole from '../entity/rbac/assigned-role';
 import RoleUserType from '../entity/rbac/role-user-type';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
 import DefaultRoles from '../rbac/default-roles';
 import { findUnknownPermissionReason } from '../rbac/permission-vocabulary';
 import type RoleManager from '../rbac/role-manager';
 import Config from '../config';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { RbacError } from '../errors';
 
 /**
@@ -94,7 +94,7 @@ interface RoleFilterParameters {
   returnPermissions?: boolean;
 }
 
-export default class RBACService {
+export default class RBACService extends WithManager {
   /**
    * Find the permission with the same key (entity, action and relation) as the
    * given one. Attributes are not part of the key: the `permission` table has one
@@ -229,9 +229,9 @@ export default class RBACService {
    * @param params - filter parameters (e.g. `roleId`, `returnPermissions`).
    * @param pagination - pagination options (`take`, `skip`).
    */
-  public static async getRoles(params: RoleFilterParameters = {}, { take, skip }: PaginationParameters = {}): Promise<[Role[], number]> {
-    const options = this.getOptions(params);
-    return Role.findAndCount({ ...options, take, skip });
+  public async getRoles(params: RoleFilterParameters = {}, { take, skip }: PaginationParameters = {}): Promise<[Role[], number]> {
+    const options = RBACService.getOptions(params);
+    return this.manager.findAndCount(Role, { ...options, take, skip });
   }
 
   /**
@@ -242,8 +242,8 @@ export default class RBACService {
    * @param roleId - id of the role to list users for.
    * @param pagination - pagination options (`take`, `skip`).
    */
-  public static async getRoleUsers(roleId: number, { take, skip }: PaginationParameters = {}): Promise<[User[], number]> {
-    return UserService.getUsers({ assignedRoleIds: [roleId] }, { take, skip });
+  public async getRoleUsers(roleId: number, { take, skip }: PaginationParameters = {}): Promise<[User[], number]> {
+    return new UserService(this.manager).getUsers({ assignedRoleIds: [roleId] }, { take, skip });
   }
 
   private static sqliteTransactionQueue: Promise<void> = Promise.resolve();
@@ -255,29 +255,30 @@ export default class RBACService {
    * lock is the first statement, so the transaction's snapshot starts after it.
    * On SQLite, writes are serialized in-process because SQLite uses a single
    * connection and does not support row locks or overlapping transactions.
+   * Joins the transaction of the service's manager if there is one.
    */
-  private static async inRbacTransaction<T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> {
+  private async inRbacTransaction<T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> {
     if (Config.get().database.isSqlite) {
-      const previous = this.sqliteTransactionQueue;
+      const previous = RBACService.sqliteTransactionQueue;
       let release!: () => void;
-      this.sqliteTransactionQueue = new Promise<void>((resolve) => { release = resolve; });
+      RBACService.sqliteTransactionQueue = new Promise<void>((resolve) => { release = resolve; });
       await previous;
       try {
-        return await AppDataSource.manager.transaction(fn);
+        return await runInTransaction(this.manager, fn);
       } finally {
         release();
       }
     }
-    return AppDataSource.manager.transaction(async (manager) => {
+    return runInTransaction(this.manager, async (manager) => {
       await manager.createQueryBuilder(Role, 'role').setLock('pessimistic_write').getMany();
       return fn(manager);
     });
   }
 
-  private static async findCustomRole(
-    manager: EntityManager, roleId: number, systemDefaultMessage: string, withPermissions = false,
+  private async findCustomRole(
+    roleId: number, systemDefaultMessage: string, withPermissions = false,
   ): Promise<Role> {
-    const role = await manager.findOne(Role, { where: { id: roleId }, relations: { permissions: withPermissions } });
+    const role = await this.manager.findOne(Role, { where: { id: roleId }, relations: { permissions: withPermissions } });
     if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.');
     if (role.systemDefault) throw new RbacError('SYSTEM_DEFAULT_ROLE', systemDefaultMessage);
     return role;
@@ -285,14 +286,11 @@ export default class RBACService {
 
   /**
    * Check a role name and return it trimmed.
-   * @param manager - the entity manager to look up existing roles with.
    * @param rawName - the name as the client sent it.
    * @param excludeRoleId - the role being renamed, which may keep its own name.
    * @throws RbacError when the name is empty, too long, taken or reserved.
    */
-  public static async validateRoleName(
-    manager: EntityManager, rawName: unknown, excludeRoleId?: number,
-  ): Promise<string> {
+  public async validateRoleName(rawName: unknown, excludeRoleId?: number): Promise<string> {
     if (typeof rawName !== 'string' || rawName.trim().length === 0) {
       throw new RbacError('INVALID_ROLE_NAME', 'Role name must be a non-empty string.');
     }
@@ -307,7 +305,7 @@ export default class RBACService {
     }
 
     // The unique index on role.name is case-insensitive in MariaDB, so compare the same way.
-    const existing = await manager.findOne(Role, {
+    const existing = await this.manager.findOne(Role, {
       where: { name: Raw((alias) => `LOWER(${alias}) = :lower`, { lower }) },
     });
     if (existing && existing.id !== excludeRoleId) {
@@ -348,8 +346,8 @@ export default class RBACService {
       }
     });
 
-    const duplicates = params.filter((p, index) => this.findPermission(existing, p)
-      || this.findPermission(params.filter((_, i) => i !== index), p));
+    const duplicates = params.filter((p, index) => RBACService.findPermission(existing, p)
+      || RBACService.findPermission(params.filter((_, i) => i !== index), p));
     if (duplicates.length > 0) {
       throw new RbacError('DUPLICATE_PERMISSIONS', `The following permissions are duplicates. Another permission with the same entity, action and relation either already exists on the role or is in the request body: ${JSON.stringify(duplicates)}`);
     }
@@ -366,12 +364,10 @@ export default class RBACService {
    * The role management permissions (as `entity:action`) that at least one custom
    * role grants, with `*` on relation `all`, to at least one holder: a user that is
    * active and not deleted and has the role assigned, or a user type linked to the role.
-   * @param manager - the entity manager to read with.
    * @param exclude - what to leave out, to see the coverage after a change.
    */
-  private static async roleManagementCoverage(
-    manager: EntityManager, exclude: LockoutExclusion = {},
-  ): Promise<Set<string>> {
+  private async roleManagementCoverage(exclude: LockoutExclusion = {}): Promise<Set<string>> {
+    const { manager } = this;
     const canonicalKeys = new Map(
       ROLE_MANAGEMENT_PERMISSIONS.map((p) => [
         `${p.entity.toLowerCase()}:${p.action.toLowerCase()}`,
@@ -420,10 +416,10 @@ export default class RBACService {
    * admins hold Super admin.
    * @throws RbacError with code `ROLE_MANAGEMENT_LOCKOUT`.
    */
-  public static async assertNoLockout(manager: EntityManager, exclude: LockoutExclusion): Promise<void> {
+  public async assertNoLockout(exclude: LockoutExclusion): Promise<void> {
     const [before, after] = await Promise.all([
-      this.roleManagementCoverage(manager),
-      this.roleManagementCoverage(manager, exclude),
+      this.roleManagementCoverage(),
+      this.roleManagementCoverage(exclude),
     ]);
     const lost = Array.from(before).filter((p) => !after.has(p));
     if (lost.length > 0) {
@@ -439,28 +435,23 @@ export default class RBACService {
    * @param roleManager - the role manager to check permissions with.
    * @param actorRoles - the role names of the acting user.
    * @param target - the role (with its permissions) or list of permission rules to check.
-   * @param manager - optional transaction entity manager to query permissions with.
    */
-  public static async permissionsBeyond<T extends PermissionRule>(
-    roleManager: RoleManager, actorRoles: string[], target: T[], manager?: EntityManager,
+  public async permissionsBeyond<T extends PermissionRule>(
+    roleManager: RoleManager, actorRoles: string[], target: T[],
   ): Promise<T[]>;
-  public static async permissionsBeyond(
-    roleManager: RoleManager, actorRoles: string[], target: Role, manager?: EntityManager,
+  public async permissionsBeyond(
+    roleManager: RoleManager, actorRoles: string[], target: Role,
   ): Promise<Permission[]>;
-  public static async permissionsBeyond(
+  public async permissionsBeyond(
     roleManager: RoleManager,
     actorRoles: string[],
     target: Role | PermissionRule[],
-    manager?: EntityManager,
   ): Promise<PermissionRule[]> {
     const permissions = Array.isArray(target)
       ? target
-      : target.permissions
-        ?? await (manager
-          ? manager.find(Permission, { where: { roleId: target.id } })
-          : Permission.find({ where: { roleId: target.id } }));
+      : target.permissions ?? await this.manager.find(Permission, { where: { roleId: target.id } });
     const allowed = await Promise.all(permissions.map((p) => roleManager.can(
-      actorRoles, p.action, p.relation, p.entity, p.attributes, manager,
+      actorRoles, p.action, p.relation, p.entity, p.attributes, this.manager,
     )));
     return permissions.filter((_, i) => !allowed[i]);
   }
@@ -471,9 +462,10 @@ export default class RBACService {
    * @param actor - the user creating the role, for the audit log.
    * @throws RbacError when the name is invalid, taken or reserved.
    */
-  public static async createRole(params: UpdateRoleRequest, actor: User): Promise<Role> {
+  public async createRole(params: UpdateRoleRequest, actor: User): Promise<Role> {
     return this.inRbacTransaction(async (manager) => {
-      const name = await this.validateRoleName(manager, params.name);
+      const rbac = new RBACService(manager);
+      const name = await rbac.validateRoleName(params.name);
       const role = await manager.save(Role, { name, permissions: [] });
       await new AuditService(manager).log(actor, {
         action: AuditAction.ROLE_CREATE,
@@ -493,10 +485,11 @@ export default class RBACService {
    * @throws RbacError when the role does not exist, is a system default role,
    * or the name is invalid, taken or reserved.
    */
-  public static async updateRole(roleId: number, params: UpdateRoleRequest, actor: User): Promise<Role> {
+  public async updateRole(roleId: number, params: UpdateRoleRequest, actor: User): Promise<Role> {
     await this.inRbacTransaction(async (manager) => {
-      const role = await this.findCustomRole(manager, roleId, 'Cannot update system default role.');
-      const name = await this.validateRoleName(manager, params.name, roleId);
+      const rbac = new RBACService(manager);
+      const role = await rbac.findCustomRole(roleId, 'Cannot update system default role.');
+      const name = await rbac.validateRoleName(params.name, roleId);
       const changes = AuditService.diff({ name: role.name }, { name });
       if (role.name !== name) {
         role.ldapGroup = null;
@@ -522,10 +515,11 @@ export default class RBACService {
    * @throws RbacError when the role does not exist, is a system default role,
    * or is the last custom role that lets someone manage roles.
    */
-  public static async removeRole(roleId: number, actor: User): Promise<void> {
+  public async removeRole(roleId: number, actor: User): Promise<void> {
     await this.inRbacTransaction(async (manager) => {
-      const role = await this.findCustomRole(manager, roleId, 'Cannot delete system default role.', true);
-      await this.assertNoLockout(manager, { roleId });
+      const rbac = new RBACService(manager);
+      const role = await rbac.findCustomRole(roleId, 'Cannot delete system default role.', true);
+      await rbac.assertNoLockout({ roleId });
       await manager.remove(role);
       await new AuditService(manager).log(actor, {
         action: AuditAction.ROLE_DELETE,
@@ -553,7 +547,7 @@ export default class RBACService {
    * @throws RbacError when the role does not exist, is a system default role,
    * a permission is invalid or a duplicate, or a permission exceeds what the actor holds.
    */
-  public static async addPermissions(
+  public async addPermissions(
     roleId: number,
     permissions: CreatePermissionParams[],
     actor: User,
@@ -561,11 +555,12 @@ export default class RBACService {
     actorRoles: string[],
   ): Promise<Permission[]> {
     return this.inRbacTransaction(async (manager) => {
-      const role = await this.findCustomRole(manager, roleId, 'Cannot add permission to system default role.', true);
-      this.validatePermissions(permissions, role.permissions);
+      const rbac = new RBACService(manager);
+      const role = await rbac.findCustomRole(roleId, 'Cannot add permission to system default role.', true);
+      RBACService.validatePermissions(permissions, role.permissions);
       if (permissions.length === 0) return [];
 
-      const beyond = await this.permissionsBeyond(roleManager, actorRoles, permissions, manager);
+      const beyond = await rbac.permissionsBeyond(roleManager, actorRoles, permissions);
       if (beyond.length > 0) {
         const missing = beyond.map((p) => `${p.action}:${p.relation}:${p.entity}`).join(', ');
         throw new RbacError('ROLE_ESCALATION', `Cannot add permissions you do not have: ${missing}.`);
@@ -600,16 +595,17 @@ export default class RBACService {
    * system default role, or the permission is the last grant that lets someone
    * manage roles.
    */
-  public static async removePermission(
+  public async removePermission(
     roleId: number, permissionRule: Omit<PermissionRule, 'attributes'>, actor: User,
   ): Promise<void> {
     await this.inRbacTransaction(async (manager) => {
-      await this.findCustomRole(manager, roleId, 'Cannot delete permission from system default role.');
+      const rbac = new RBACService(manager);
+      await rbac.findCustomRole(roleId, 'Cannot delete permission from system default role.');
       const { entity, action, relation } = permissionRule;
       const match = await manager.findOne(Permission, { where: { roleId, entity, action, relation } });
       if (!match) throw new RbacError('PERMISSION_NOT_FOUND', 'Permission not found.');
 
-      await this.assertNoLockout(manager, {
+      await rbac.assertNoLockout({
         permission: {
           roleId: match.roleId,
           entity: match.entity,
@@ -646,7 +642,7 @@ export default class RBACService {
    * @throws RbacError with code `USER_NOT_FOUND`, `ROLE_NOT_FOUND`,
    * `SYSTEM_DEFAULT_ROLE` or `ROLE_ESCALATION`.
    */
-  public static async assignRoleToUser(
+  public async assignRoleToUser(
     userId: number,
     roleId: number,
     actor: User,
@@ -654,12 +650,13 @@ export default class RBACService {
     actorRoles: string[],
   ): Promise<void> {
     await this.inRbacTransaction(async (manager) => {
+      const rbac = new RBACService(manager);
       const user = await manager.findOne(User, UserService.getOptions({ id: userId, allowPos: true }));
       if (!user) throw new RbacError('USER_NOT_FOUND', 'User not found.');
 
-      const role = await this.findCustomRole(manager, roleId, 'Cannot assign system default role.', true);
+      const role = await rbac.findCustomRole(roleId, 'Cannot assign system default role.', true);
 
-      const beyond = await this.permissionsBeyond(roleManager, actorRoles, role, manager);
+      const beyond = await rbac.permissionsBeyond(roleManager, actorRoles, role);
       if (beyond.length > 0) {
         const missing = beyond.map((p) => `${p.action}:${p.relation}:${p.entity}`).join(', ');
         throw new RbacError('ROLE_ESCALATION', `Cannot assign a role with permissions you do not have: ${missing}.`);
@@ -692,15 +689,16 @@ export default class RBACService {
    * @throws RbacError with code `USER_NOT_FOUND`, `ROLE_NOT_FOUND`, or
    * `ROLE_MANAGEMENT_LOCKOUT`.
    */
-  public static async unassignRoleFromUser(userId: number, roleId: number, actor: User): Promise<void> {
+  public async unassignRoleFromUser(userId: number, roleId: number, actor: User): Promise<void> {
     await this.inRbacTransaction(async (manager) => {
-      const user = await manager.findOne(User, { where: { id: userId } });
+      const rbac = new RBACService(manager);
+      const user = await manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true, allowPos: true }));
       if (!user) throw new RbacError('USER_NOT_FOUND', 'User not found.');
       const role = await manager.findOne(Role, { where: { id: roleId } });
       if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.');
       const assignment = await manager.findOne(AssignedRole, { where: { userId: user.id, roleId: role.id } });
       if (!assignment) return;
-      await this.assertNoLockout(manager, { assignment: { roleId: role.id, userId: user.id } });
+      await rbac.assertNoLockout({ assignment: { roleId: role.id, userId: user.id } });
       await manager.delete(AssignedRole, { userId: user.id, roleId: role.id });
       await new AuditService(manager).log(actor, {
         action: AuditAction.ROLE_UNASSIGN,

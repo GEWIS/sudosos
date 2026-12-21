@@ -24,11 +24,13 @@
  * @module audit-logs
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import log4js, { Logger } from 'log4js';
 import { FindManyOptions, FindOptionsWhereProperty } from 'typeorm';
 import WithManager from '../database/with-manager';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import User from '../entity/user/user';
+import UserService from './user-service';
 import { AuditLogEntryResponse } from '../controller/response/audit-log-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { PaginationParameters } from '../helpers/pagination';
@@ -129,8 +131,10 @@ export default class AuditService extends WithManager {
 
   /**
    * The fields whose value differs between two snapshots of the same object, each
-   * with its value before and after. Values are compared as JSON, so an equal
-   * amount or date in a new object counts as unchanged.
+   * with its value before and after. Values are compared by their JSON form,
+   * regardless of key order, so an equal amount or date in a new object counts as
+   * unchanged. A field missing from one snapshot counts as null there, and so does
+   * an undefined value.
    * @param before - the object before the mutation.
    * @param after - the object after the mutation.
    * @returns the changed fields, or undefined when nothing changed.
@@ -138,10 +142,13 @@ export default class AuditService extends WithManager {
   public static diff(
     before: Record<string, unknown>, after: Record<string, unknown>,
   ): Record<string, AuditFieldChange> | undefined {
+    const asJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value ?? null));
     const changes: Record<string, AuditFieldChange> = {};
-    Object.keys(after).forEach((field) => {
-      if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) {
-        changes[field] = { before: before[field] ?? null, after: after[field] ?? null };
+    new Set([...Object.keys(before), ...Object.keys(after)]).forEach((field) => {
+      const previous = asJson(before[field]);
+      const current = asJson(after[field]);
+      if (!isDeepStrictEqual(previous, current)) {
+        changes[field] = { before: previous, after: current };
       }
     });
     return Object.keys(changes).length > 0 ? changes : undefined;
@@ -168,7 +175,7 @@ export default class AuditService extends WithManager {
   public async log(actor: User, event: AuditEvent): Promise<AuditLogEntry> {
     // The actor usually comes from a token, which carries the name as it was at login.
     // Read the current one, so the entry holds the name the actor had at the time.
-    const current = await this.manager.findOne(User, { where: { id: actor.id } });
+    const current = await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowDeleted: true, allowPos: true }));
 
     // Append-only table: insert (not save/upsert) so an id can never update an existing row.
     const { identifiers } = await this.manager.insert(AuditLogEntry, {

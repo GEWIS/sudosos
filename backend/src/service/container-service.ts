@@ -24,7 +24,7 @@
  * @module catalogue/containers
  */
 
-import { EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
+import { FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
 import {
   BaseContainerResponse,
   ContainerResponse,
@@ -41,14 +41,13 @@ import { asBoolean, asNumber, asString } from '../helpers/validators';
 import { CreateContainerParams, UpdateContainerParams } from '../controller/request/container-request';
 import User from '../entity/user/user';
 import { UpdatePointOfSaleParams } from '../controller/request/point-of-sale-request';
-// eslint-disable-next-line import/no-cycle
 import PointOfSaleService from './point-of-sale-service';
-// eslint-disable-next-line import/no-cycle
 import ProductService from './product-service';
 import AuthenticationService from './authentication-service';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
-import { runInTransaction } from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { NotFoundError } from '../errors';
+import UserService from './user-service';
 
 interface ContainerVisibility {
   own: boolean;
@@ -117,7 +116,7 @@ export function parseGetContainerFilters(
 /**
  * Service class for the `container` entity.
  */
-export default class ContainerService {
+export default class ContainerService extends WithManager {
 
   public static revisionToBaseResponse(revision: ContainerRevision): BaseContainerResponse {
     return {
@@ -166,34 +165,38 @@ export default class ContainerService {
    * @param pagination
    * @param user
    */
-  public static async getContainers(
+  public async getContainers(
     filters: ContainerFilterParameters = {}, pagination: PaginationParameters = {}, user?: User,
   ): Promise<[ContainerRevision[], number]> {
     const { take, skip } = pagination;
 
-    const options = await this.getOptions(filters, user);
-    return ContainerRevision.findAndCount({ ...options, take, skip });
+    const options = await ContainerService.getOptions(filters, user);
+    return this.manager.findAndCount(ContainerRevision, { ...options, take, skip });
   }
 
-  public static async getSingleContainer(filters: ContainerFilterParameters = {}): Promise<ContainerRevision | undefined> {
-    const options = await this.getOptions(filters);
-    const container = await ContainerRevision.findOne({ ...options });
+  public async getSingleContainer(filters: ContainerFilterParameters = {}): Promise<ContainerRevision | undefined> {
+    const options = await ContainerService.getOptions(filters);
+    const container = await this.manager.findOne(ContainerRevision, { ...options });
     return container ?? undefined;
   }
 
   /**
    * Creates a new container.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param container - The params that describe the container to be created.
-   * @param manager - The manager of the caller's transaction, if any.
+   * @returns The first revision of the container, or undefined if the owner does not exist.
    */
-  public static async createContainer(container: CreateContainerParams, manager?: EntityManager)
-    : Promise<ContainerRevision> {
-    return runInTransaction(manager, async (m) => {
+  public async createContainer(container: CreateContainerParams)
+    : Promise<ContainerRevision | undefined> {
+    return runInTransaction(this.manager, async (m) => {
+      const owner = await m.findOne(User, UserService.getOptions({ id: container.ownerId }));
+
+      if (!owner) return undefined;
+
       const base = Object.assign(new Container(), {
         public: container.public,
-        owner: { id: container.ownerId },
+        owner,
       });
 
       // Save the base.
@@ -204,7 +207,7 @@ export default class ContainerService {
         id: base.id,
       };
 
-      return this.updateContainer(update, m);
+      return new ContainerService(m).updateContainer(update);
     });
   }
 
@@ -212,12 +215,11 @@ export default class ContainerService {
    * Updates a container by directly creating a revision, and propagates the new
    * revision to the points of sale that hold the container.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param update - The container update
-   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async updateContainer(update: UpdateContainerParams, manager?: EntityManager): Promise<ContainerRevision> {
-    return runInTransaction(manager, async (m) => {
+  public async updateContainer(update: UpdateContainerParams): Promise<ContainerRevision> {
+    return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(Container, { where: { id: update.id } });
 
       if (base == null) throw new NotFoundError('Container not found.');
@@ -250,9 +252,9 @@ export default class ContainerService {
       base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
       base.public = update.public;
       await m.save(base);
-      await this.propagateContainerUpdate(base.id, m);
+      await new ContainerService(m).propagateContainerUpdate(base.id);
 
-      const options = await this.getOptions({ containerId: base.id, returnProducts: true });
+      const options = await ContainerService.getOptions({ containerId: base.id, returnProducts: true });
       return m.findOne(ContainerRevision, { ...options });
     });
   }
@@ -260,13 +262,12 @@ export default class ContainerService {
   /**
    * (Soft) delete a container, and remove it from the points of sale that hold it.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param containerId - The container to delete
-   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async deleteContainer(containerId: number, manager?: EntityManager): Promise<void> {
-    return runInTransaction(manager, async (m) => {
-      const options = await this.getOptions({ containerId: containerId, returnPointsOfSale: true });
+  public async deleteContainer(containerId: number): Promise<void> {
+    return runInTransaction(this.manager, async (m) => {
+      const options = await ContainerService.getOptions({ containerId: containerId, returnPointsOfSale: true });
       const containerRevision = await m.findOne(ContainerRevision, options);
 
       if (containerRevision == null) {
@@ -283,7 +284,7 @@ export default class ContainerService {
         .filter((p, index, self) => (
           index === self.findIndex((p2) => p.pointOfSale.id === p2.pointOfSale.id)
         ));
-      await this.executePropagation(current, m);
+      await new ContainerService(m).executePropagation(current);
 
       await m.softRemove(containerRevision.container);
     });
@@ -293,10 +294,9 @@ export default class ContainerService {
    * Given a set of points of sale, update those point of sale
    * (for example when one of their containers are updated/deleted)
    * @param pointsOfSale - The points of sale to revise
-   * @param manager - The manager of the caller's transaction.
    * @private
    */
-  private static async executePropagation(pointsOfSale: PointOfSaleRevision[], manager: EntityManager) {
+  private async executePropagation(pointsOfSale: PointOfSaleRevision[]) {
     // Deleted points of sale might still be given, so we filter these manually to prevent unnecessary updates
     const pos = pointsOfSale.filter((p) => p.pointOfSale && p.pointOfSale.deletedAt == null);
     for (const p of pos) {
@@ -306,7 +306,7 @@ export default class ContainerService {
         name: p.name,
         id: p.pointOfSale.id,
       };
-      await PointOfSaleService.updatePointOfSale(update, manager);
+      await new PointOfSaleService(this.manager).updatePointOfSale(update);
     }
   }
 
@@ -316,12 +316,11 @@ export default class ContainerService {
    * All POS that contain the previous version of this container
    * will be revised to include the new revision.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param containerId - The container to propagate
-   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async propagateContainerUpdate(containerId: number, manager?: EntityManager): Promise<void> {
-    return runInTransaction(manager, async (m) => {
+  public async propagateContainerUpdate(containerId: number): Promise<void> {
+    return runInTransaction(this.manager, async (m) => {
       const container = await m.findOne(Container, { where: { id: containerId } });
       if (!container) return;
 
@@ -342,7 +341,7 @@ export default class ContainerService {
         withDeleted: true,
       });
 
-      await this.executePropagation(pos, m);
+      await new ContainerService(m).executePropagation(pos);
     });
   }
 

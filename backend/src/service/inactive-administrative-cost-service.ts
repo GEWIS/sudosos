@@ -23,9 +23,9 @@ import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import AuditService from './audit-service';
 import { withSqliteTransactionLock } from '../helpers/database';
 import { lockUsers } from '../helpers/lock-users';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import UserService from './user-service';
-import { FindManyOptions, FindOptionsRelations, In } from 'typeorm';
+import { FindManyOptions, FindOptionsRelations } from 'typeorm';
 import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User, { EligibleInactiveUsers } from '../entity/user/user';
@@ -44,6 +44,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { asBoolean, asNumber } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import {
+  BaseInactiveAdministrativeCostResponse,
   InactiveAdministrativeCostResponse,
   UserToInactiveAdministrativeCostResponse,
 } from '../controller/response/inactive-administrative-cost-response';
@@ -141,8 +142,25 @@ export default class InactiveAdministrativeCostService extends WithManager {
       .getOne();
   }
 
+  public static asBaseInactiveAdministrativeCostResponse(cost: InactiveAdministrativeCost): BaseInactiveAdministrativeCostResponse {
+    return {
+      id: cost.id,
+      createdAt: cost.createdAt.toISOString(),
+      updatedAt: cost.updatedAt.toISOString(),
+      from: parseUserToBaseResponse(cost.from, false),
+      amount: cost.amount.toObject(),
+    };
+  }
+
+  public static asInactiveAdministrativeCostResponse(cost: InactiveAdministrativeCost): InactiveAdministrativeCostResponse {
+    return {
+      ...InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(cost),
+      transfer: TransferService.asTransferResponse(cost.transfer),
+    };
+  }
+
   public static toArrayResponse(inactiveAdministrativeCosts: InactiveAdministrativeCost[]): InactiveAdministrativeCostResponse[] {
-    return inactiveAdministrativeCosts.map(inactiveAdministrativeCost => inactiveAdministrativeCost.toResponse());
+    return inactiveAdministrativeCosts.map(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse);
   }
 
   /**
@@ -191,9 +209,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     : Promise<UserToInactiveAdministrativeCostResponse[]> {
     const { notification } = params;
 
-    const users = await User.find({
-      where: { type: In(EligibleInactiveUsers), deleted: false },
-    });
+    const users = await User.find(UserService.getOptions({ type: EligibleInactiveUsers }));
     const eligibleUserIds: number[] = [];
 
     // First, collect all users eligible based on date criteria and notification status
@@ -247,7 +263,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     await this.manager.delete(Transfer, transfer.id);
 
     // Invalidate balance caches for affected users
-    await TransferService.invalidateBalanceCaches(transfer, this.manager);
+    await new TransferService(this.manager).invalidateBalanceCaches(transfer);
     return inactiveAdministrativeCost;
   }
 
@@ -259,7 +275,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     : Promise<InactiveAdministrativeCost> {
     const { forId } = inactiveAdministrativeCostRequest;
 
-    const user = await this.manager.findOne(User, { where: { id: forId } });
+    const user = await this.manager.findOne(User, UserService.getOptions({ id: forId }));
     if (!user) throw new Error(`User ${forId} does not exist.`);
     const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
     return this.deduct(user, this.getDeductionAmount(dinero(userBalanceResponse.amount)));
@@ -310,12 +326,12 @@ export default class InactiveAdministrativeCostService extends WithManager {
   public async handOutInactiveAdministrativeCost(users: HandoutInactiveAdministrativeCostsRequest, actor: User)
     : Promise<InactiveAdministrativeCost[]> {
     const userIds = [...new Set(users.userIds)];
-    const costs = await withSqliteTransactionLock(() => this.manager.transaction(async (manager) => {
+    const costs = await withSqliteTransactionLock(() => runInTransaction(this.manager, async (manager) => {
       await lockUsers(manager, userIds);
       const service = new InactiveAdministrativeCostService(manager);
       const created: InactiveAdministrativeCost[] = [];
       for (const userId of userIds) {
-        const user = await manager.findOne(User, { where: { id: userId } });
+        const user = await manager.findOne(User, UserService.getOptions({ id: userId }));
         if (!user) throw new Error(`User ${userId} does not exist.`);
         const balance = await new BalanceService(manager).getBalance(user.id);
         const deduction = service.getDeductionAmount(dinero(balance.amount));
@@ -362,7 +378,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     : Promise<void> {
 
     await Promise.all(users.userIds.map(async (u) => {
-      const user = await this.manager.findOne(User, { where: { id: u } });
+      const user = await this.manager.findOne(User, UserService.getOptions({ id: u }));
 
       const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
       const monetaryAmount = this.getDeductionAmount(dinero(userBalanceResponse.amount));
@@ -436,9 +452,9 @@ export default class InactiveAdministrativeCostService extends WithManager {
    */
   private async getHighVATGroup(): Promise<VatGroup> {
     const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as ISettings['highVatGroupId'];
-    const vatGroup = await this.manager.findOne(VatGroup, { where: { id } });
+    const vatGroup = await this.manager.findOne(VatGroup, { where: { id, deleted: false } });
     if (vatGroup) return vatGroup;
-    else throw new ConfigurationError('High vat group not found');
+    else throw new ConfigurationError('High vat group not found or deleted');
   }
 
   /**

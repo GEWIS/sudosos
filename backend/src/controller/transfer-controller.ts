@@ -29,7 +29,13 @@ import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import TransferService, { parseGetTransferAggregateFilters, parseGetTransferFilters, parseGetTransferSummaryFilters } from '../service/transfer-service';
+import TransferService, {
+  parseGetTransferAggregateFilters,
+  parseGetTransferFilters,
+  parseGetTransferSummaryFilters,
+  TRANSFER_DESCRIPTION_MAX_LENGTH,
+  TransferVerificationFailureReason,
+} from '../service/transfer-service';
 import TransferRequest from './request/transfer-request';
 import Transfer from '../entity/transactions/transfer';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
@@ -39,7 +45,33 @@ import TransferPdfService from '../service/pdf/transfer-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { InternalServerErrorResponse, TransferErrorResponse, sendError } from './response/error-response';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
+
+/**
+ * Maps a {@link TransferVerificationFailureReason} to the error message returned with HTTP 400.
+ */
+function verificationFailureMessage(reason: TransferVerificationFailureReason): string {
+  switch (reason) {
+    case 'MISSING_PARTY':
+      return 'A transfer needs a sender, a receiver or both.';
+    case 'SAME_PARTY':
+      return 'A transfer cannot go from a user to that same user.';
+    case 'INVALID_AMOUNT':
+      return 'The amount must be a positive whole number of cents in the default currency.';
+    case 'USER_NOT_FOUND':
+      return 'The sender or receiver does not exist or is deleted.';
+    case 'USER_TYPE_NOT_ALLOWED':
+      return 'The sender or receiver is a user type that cannot hold money.';
+    case 'DESCRIPTION_REQUIRED':
+      return 'A transfer needs a description.';
+    case 'DESCRIPTION_TOO_LONG':
+      return `The description can be at most ${TRANSFER_DESCRIPTION_MAX_LENGTH} characters.`;
+    case 'VAT_GROUP_NOT_FOUND':
+      return 'The VAT group does not exist or is deleted.';
+    case 'INVALID_CREATED_AT':
+      return 'The creation date must be a valid date that is not in the future.';
+  }
+}
 
 /**
  * Controller for the `transfers` module. Exposes CRUD over transfers, aggregate and per-category
@@ -294,7 +326,9 @@ export default class TransferController extends BaseController {
    * - The transfer which should be created
    * @security JWT
    * @return {TransferResponse} 200 - The created transfer entity
-   * @return {TransferErrorResponse} 400 - Validation error
+   * @return {TransferErrorResponse} 400 - Validation error. A manual transfer needs at least one side,
+   * two different sides, members, organs, local users or invoice accounts as sides, a non-blank description
+   * and a `createdAt` that is not in the future.
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async postTransfer(req: RequestWithToken, res: Response) : Promise<void> {
@@ -302,8 +336,9 @@ export default class TransferController extends BaseController {
     this.logger.trace('transfer.create', { request });
 
     try {
-      if (!(await new TransferService().verifyTransferRequest(request))) {
-        sendError<TransferErrorResponse>(res, 400, 'INVALID_TRANSFER', 'Invalid transfer.');
+      const verification = await new TransferService().verifyTransferRequest(request);
+      if (verification.valid === false) {
+        sendError<TransferErrorResponse>(res, 400, verification.reason, verificationFailureMessage(verification.reason));
         return;
       }
 
@@ -315,7 +350,14 @@ export default class TransferController extends BaseController {
           action: AuditAction.TRANSFER_CREATE,
           entityType: AuditEntityType.TRANSFER,
           entityId: created.id,
-          changes: { fromId: request.fromId, toId: request.toId, amount: request.amount },
+          changes: {
+            fromId: request.fromId,
+            toId: request.toId,
+            amount: request.amount,
+            description: created.description,
+            vatId: request.vatId ?? null,
+            createdAt: request.createdAt ?? null,
+          },
         });
         return created;
       });

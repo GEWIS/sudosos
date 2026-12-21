@@ -28,6 +28,7 @@ import UserService, {
 import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
 import { OpenDepositsError, UnknownFinancialMutationCursorError } from '../../../src/errors';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
+import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import WelcomeWithReset from '../../../src/mailer/messages/welcome-with-reset';
@@ -49,10 +50,9 @@ import MemberUser from '../../../src/entity/user/member-user';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import Transaction from '../../../src/entity/transactions/transaction';
-import Transfer from '../../../src/entity/transactions/transfer';
+import Transfer, { TransferCategory } from '../../../src/entity/transactions/transfer';
 import WriteOff from '../../../src/entity/transactions/write-off';
 import TransactionService from '../../../src/service/transaction-service';
-import { TransferCategory } from '../../../src/service/transfer-service';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import UserTypeUpdatedWithReset from '../../../src/mailer/messages/user-type-updated-with-reset';
 import UserTypeUpdated from '../../../src/mailer/messages/user-type-updated';
@@ -402,9 +402,24 @@ describe('UserService', async (): Promise<void> => {
     });
   });
 
+  describe('getOptions', () => {
+    it('should match email case-insensitively and ignore surrounding whitespace', async () => {
+      const user = await User.findOne({ where: { deleted: false, type: UserType.LOCAL_USER } });
+      expect(user?.email).to.be.a('string');
+
+      const found = await User.findOne(UserService.getOptions({ email: ` ${user.email.toUpperCase()} ` }));
+      expect(found?.id).to.equal(user.id);
+    });
+    it('should filter on a list of user types', async () => {
+      const users = await User.find(UserService.getOptions({ type: LocalUserTypes }));
+      expect(users).to.not.be.empty;
+      expect(users.every((u) => LocalUserTypes.includes(u.type))).to.be.true;
+    });
+  });
+
   describe('getUsers', () => {
     it('should return users and count as tuple', async () => {
-      const [records, count] = await UserService.getUsers({}, { take: 10, skip: 0 });
+      const [records, count] = await new UserService().getUsers({}, { take: 10, skip: 0 });
 
       expect(records).to.be.an('array');
       expect(count).to.be.a('number');
@@ -412,7 +427,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should filter by active status', async () => {
-      const [records] = await UserService.getUsers({ active: true }, { take: 100 });
+      const [records] = await new UserService().getUsers({ active: true }, { take: 100 });
 
       records.forEach((user) => {
         expect(user.active).to.be.true;
@@ -420,7 +435,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should filter by user type', async () => {
-      const [records] = await UserService.getUsers({ type: UserType.MEMBER }, { take: 100 });
+      const [records] = await new UserService().getUsers({ type: UserType.MEMBER }, { take: 100 });
 
       records.forEach((user) => {
         expect(user.type).to.equal(UserType.MEMBER);
@@ -429,7 +444,7 @@ describe('UserService', async (): Promise<void> => {
 
     it('should filter by id', async () => {
       const userId = ctx.users[0].id;
-      const [records] = await UserService.getUsers({ id: userId }, { take: 100 });
+      const [records] = await new UserService().getUsers({ id: userId }, { take: 100 });
 
       expect(records.length).to.equal(1);
       expect(records[0].id).to.equal(userId);
@@ -437,7 +452,7 @@ describe('UserService', async (): Promise<void> => {
 
     it('should filter by multiple ids', async () => {
       const userIds = [ctx.users[0].id, ctx.users[1].id];
-      const [records] = await UserService.getUsers({ id: userIds }, { take: 100 });
+      const [records] = await new UserService().getUsers({ id: userIds }, { take: 100 });
 
       expect(records.length).to.equal(2);
       expect(records.map((u) => u.id)).to.include.members(userIds);
@@ -446,7 +461,7 @@ describe('UserService', async (): Promise<void> => {
     it('should filter by organId', async () => {
       if (ctx.organs.length > 0) {
         const organId = ctx.organs[0].id;
-        const [records] = await UserService.getUsers({ organId }, { take: 100 });
+        const [records] = await new UserService().getUsers({ organId }, { take: 100 });
 
         expect(records.length).to.be.greaterThan(0);
       }
@@ -457,14 +472,14 @@ describe('UserService', async (): Promise<void> => {
       const user = ctx.users[0];
       await AssignedRole.save({ userId: user.id, roleId: ctx.roles[0].id });
 
-      const [records] = await UserService.getUsers({ assignedRoleIds: [ctx.roles[0].id] }, { take: 100 });
+      const [records] = await new UserService().getUsers({ assignedRoleIds: [ctx.roles[0].id] }, { take: 100 });
 
       expect(records.some((u) => u.id === user.id)).to.be.true;
     });
 
     it('should search by name', async () => {
       const user = ctx.users[0];
-      const [records] = await UserService.getUsers({ search: user.firstName }, { take: 100 });
+      const [records] = await new UserService().getUsers({ search: user.firstName }, { take: 100 });
 
       expect(records.some((u) => u.id === user.id)).to.be.true;
     });
@@ -472,7 +487,7 @@ describe('UserService', async (): Promise<void> => {
     it('should search by email for local users', async () => {
       const localUser = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
       if (localUser && localUser.email) {
-        const [records] = await UserService.getUsers({ search: localUser.email }, { take: 100 });
+        const [records] = await new UserService().getUsers({ search: localUser.email }, { take: 100 });
 
         expect(records.some((u) => u.id === localUser.id)).to.be.true;
       }
@@ -483,7 +498,7 @@ describe('UserService', async (): Promise<void> => {
       user.deleted = true;
       await user.save();
 
-      const [records] = await UserService.getUsers({}, { take: 100 });
+      const [records] = await new UserService().getUsers({}, { take: 100 });
 
       expect(records.some((u) => u.id === user.id)).to.be.false;
 
@@ -496,7 +511,7 @@ describe('UserService', async (): Promise<void> => {
       user.deleted = true;
       await user.save();
 
-      const [records] = await UserService.getUsers({ allowDeleted: true }, { take: 100 });
+      const [records] = await new UserService().getUsers({ allowDeleted: true }, { take: 100 });
 
       expect(records.some((u) => u.id === user.id)).to.be.true;
 
@@ -509,7 +524,7 @@ describe('UserService', async (): Promise<void> => {
       user.deleted = true;
       await user.save();
       try {
-        const [records] = await UserService.getUsers(
+        const [records] = await new UserService().getUsers(
           { deleted: true, search: user.firstName },
           { take: 100 },
         );
@@ -523,7 +538,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should exclude POINT_OF_SALE users by default', async () => {
-      const [records] = await UserService.getUsers({}, { take: 100 });
+      const [records] = await new UserService().getUsers({}, { take: 100 });
 
       records.forEach((user) => {
         expect(user.type).to.not.equal(UserType.POINT_OF_SALE);
@@ -531,14 +546,14 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should handle empty search results', async () => {
-      const [records] = await UserService.getUsers({ search: 'nonexistentuser12345' }, { take: 100 });
+      const [records] = await new UserService().getUsers({ search: 'nonexistentuser12345' }, { take: 100 });
 
       expect(records.length).to.equal(0);
     });
 
     it('should search with multiple terms', async () => {
       const user = ctx.users[0];
-      const [records] = await UserService.getUsers({ search: `${user.firstName} ${user.lastName}` }, { take: 100 });
+      const [records] = await new UserService().getUsers({ search: `${user.firstName} ${user.lastName}` }, { take: 100 });
 
       expect(records.some((u) => u.id === user.id)).to.be.true;
     });
@@ -546,7 +561,7 @@ describe('UserService', async (): Promise<void> => {
     it('should search by nickname', async () => {
       const user = ctx.users.find((u) => u.nickname);
       if (user && user.nickname) {
-        const [records] = await UserService.getUsers({ search: user.nickname }, { take: 100 });
+        const [records] = await new UserService().getUsers({ search: user.nickname }, { take: 100 });
 
         expect(records.some((u) => u.id === user.id)).to.be.true;
       }
@@ -555,7 +570,7 @@ describe('UserService', async (): Promise<void> => {
     it('should filter by pointOfSaleId', async () => {
       if (ctx.pointsOfSale.length > 0) {
         const pos = ctx.pointsOfSale[0];
-        const [records] = await UserService.getUsers({ pointOfSaleId: pos.id }, { take: 100 });
+        const [records] = await new UserService().getUsers({ pointOfSaleId: pos.id }, { take: 100 });
 
         expect(records.length).to.be.greaterThan(0);
         expect(records.some((u) => u.id === pos.user.id)).to.be.true;
@@ -563,7 +578,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should include POINT_OF_SALE users when type filter is set', async () => {
-      const [records] = await UserService.getUsers({ type: UserType.POINT_OF_SALE }, { take: 100 });
+      const [records] = await new UserService().getUsers({ type: UserType.POINT_OF_SALE }, { take: 100 });
 
       expect(records.length).to.be.greaterThan(0);
       records.forEach((user) => {
@@ -573,7 +588,7 @@ describe('UserService', async (): Promise<void> => {
 
     it('should handle search with id filter intersection', async () => {
       const user = ctx.users[0];
-      const [records] = await UserService.getUsers({
+      const [records] = await new UserService().getUsers({
         id: [user.id, 999999],
         search: user.firstName,
       }, { take: 100 });
@@ -583,7 +598,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should handle search with id filter that results in empty intersection', async () => {
-      const [records] = await UserService.getUsers({
+      const [records] = await new UserService().getUsers({
         id: [999999],
         search: ctx.users[0].firstName,
       }, { take: 100 });
@@ -656,7 +671,7 @@ describe('UserService', async (): Promise<void> => {
       });
 
       it('should find a member by exact numeric GEWIS ID', async () => {
-        const [records] = await UserService.getUsers({ search: '4201' }, { take: 100 });
+        const [records] = await new UserService().getUsers({ search: '4201' }, { take: 100 });
         const ids = records.map((u) => u.id);
 
         expect(ids).to.include(memberA.id);
@@ -666,14 +681,14 @@ describe('UserService', async (): Promise<void> => {
       });
 
       it('should find a member by lowercase and uppercase m-number', async () => {
-        const [lowerRecords] = await UserService.getUsers({ search: 'm4201' }, { take: 100 });
+        const [lowerRecords] = await new UserService().getUsers({ search: 'm4201' }, { take: 100 });
         const lowerIds = lowerRecords.map((u) => u.id);
         expect(lowerIds).to.include(memberA.id);
         expect(lowerIds).to.not.include(memberB.id);
         expect(lowerIds).to.not.include(memberNonPrefix.id);
         expect(lowerIds).to.not.include(localNoMemberId.id);
 
-        const [upperRecords] = await UserService.getUsers({ search: 'M4201' }, { take: 100 });
+        const [upperRecords] = await new UserService().getUsers({ search: 'M4201' }, { take: 100 });
         const upperIds = upperRecords.map((u) => u.id);
         expect(upperIds).to.include(memberA.id);
         expect(upperIds).to.not.include(memberB.id);
@@ -682,14 +697,14 @@ describe('UserService', async (): Promise<void> => {
       });
 
       it('should find members by numeric or m-prefixed GEWIS ID prefix and exclude non-matches', async () => {
-        const [numericPrefix] = await UserService.getUsers({ search: '420' }, { take: 100 });
+        const [numericPrefix] = await new UserService().getUsers({ search: '420' }, { take: 100 });
         const numericIds = numericPrefix.map((u) => u.id);
         expect(numericIds).to.include(memberA.id);
         expect(numericIds).to.include(memberB.id);
         expect(numericIds).to.not.include(memberNonPrefix.id);
         expect(numericIds).to.not.include(localNoMemberId.id);
 
-        const [mPrefix] = await UserService.getUsers({ search: 'm42' }, { take: 100 });
+        const [mPrefix] = await new UserService().getUsers({ search: 'm42' }, { take: 100 });
         const mPrefixIds = mPrefix.map((u) => u.id);
         expect(mPrefixIds).to.include(memberA.id);
         expect(mPrefixIds).to.include(memberB.id);
@@ -698,12 +713,12 @@ describe('UserService', async (): Promise<void> => {
       });
 
       it('should trim surrounding whitespace when matching member ID', async () => {
-        const [records] = await UserService.getUsers({ search: '  m4201  ' }, { take: 100 });
+        const [records] = await new UserService().getUsers({ search: '  m4201  ' }, { take: 100 });
         expect(records.map((u) => u.id)).to.include(memberA.id);
       });
 
       it('should not match member ID for non-m-number alphanumeric queries', async () => {
-        const [records] = await UserService.getUsers({ search: 'm4201x' }, { take: 100 });
+        const [records] = await new UserService().getUsers({ search: 'm4201x' }, { take: 100 });
         expect(records.map((u) => u.id)).to.not.include(memberA.id);
       });
     });
@@ -712,14 +727,14 @@ describe('UserService', async (): Promise<void> => {
   describe('getSingleUser', () => {
     it('should return user by id', async () => {
       const user = ctx.users[0];
-      const result = await UserService.getSingleUser(user.id);
+      const result = await new UserService().getSingleUser(user.id);
 
       expect(result).to.not.be.undefined;
       expect(result.id).to.equal(user.id);
     });
 
     it('should return undefined for non-existent user', async () => {
-      const result = await UserService.getSingleUser(999999);
+      const result = await new UserService().getSingleUser(999999);
 
       expect(result).to.be.undefined;
     });
@@ -735,10 +750,10 @@ describe('UserService', async (): Promise<void> => {
       } as User));
 
       try {
-        const defaultResult = await UserService.getSingleUser(deletedUser.id);
+        const defaultResult = await new UserService().getSingleUser(deletedUser.id);
         expect(defaultResult).to.be.undefined;
 
-        const allowedResult = await UserService.getSingleUser(deletedUser.id, { allowDeleted: true });
+        const allowedResult = await new UserService().getSingleUser(deletedUser.id, { allowDeleted: true });
         expect(allowedResult).to.not.be.undefined;
         expect(allowedResult.id).to.equal(deletedUser.id);
         expect(allowedResult.deleted).to.be.true;
@@ -751,7 +766,7 @@ describe('UserService', async (): Promise<void> => {
   describe('createUser', () => {
     it('should send WelcomeWithReset for local user types', async () => {
       const localType = LocalUserTypes[0];
-      const result = await UserService.createUser({
+      const result = await new UserService().createUser({
         type: localType,
         email: 'test@local.com',
         firstName: 'Test',
@@ -770,7 +785,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should send WelcomeToSudosos for non-local user types', async () => {
-      const result = await UserService.createUser({
+      const result = await new UserService().createUser({
         type: UserType.MEMBER,
         email: 'test@nonlocal.com',
         firstName: 'Test',
@@ -789,7 +804,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should set tosRequired for TOS required types', async () => {
-      const result = await UserService.createUser({
+      const result = await new UserService().createUser({
         type: UserType.MEMBER,
         email: 'test@member.com',
         firstName: 'Test',
@@ -800,11 +815,11 @@ describe('UserService', async (): Promise<void> => {
 
       const user = await User.findOne({ where: { id: result.id } });
       expect(user.tosRequired).to.equal(true);
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
     });
 
     it('should not set tosRequired for non-TOS required types', async () => {
-      const result = await UserService.createUser({
+      const result = await new UserService().createUser({
         type: UserType.ORGAN,
         email: '',
         firstName: 'Test',
@@ -815,11 +830,11 @@ describe('UserService', async (): Promise<void> => {
 
       const user = await User.findOne({ where: { id: result.id } });
       expect(user.tosRequired).to.equal(false);
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
     });
 
     it('should set empty lastName to empty string', async () => {
-      const result = await UserService.createUser({
+      const result = await new UserService().createUser({
         type: UserType.MEMBER,
         email: '',
         firstName: 'Test',
@@ -834,7 +849,7 @@ describe('UserService', async (): Promise<void> => {
     it('should set expiryDate to ~18 months from now for local user types', async () => {
       for (const type of LocalUserTypes) {
         const before = new Date();
-        const result = await UserService.createUser({
+        const result = await new UserService().createUser({
           type,
           email: `test-${type}@local.com`,
           firstName: 'Test',
@@ -856,7 +871,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should not set expiryDate for non-local user types', async () => {
-      const result = await UserService.createUser({
+      const result = await new UserService().createUser({
         type: UserType.MEMBER,
         email: 'test@member.com',
         firstName: 'Test',
@@ -880,7 +895,7 @@ describe('UserService', async (): Promise<void> => {
       const getBalanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
         .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
 
-      const result = await UserService.closeUser(user.id, false);
+      const result = await new UserService().closeUser(user.id, false);
 
       expect(result).to.not.be.undefined;
       expect(result.deleted).to.be.false;
@@ -902,7 +917,7 @@ describe('UserService', async (): Promise<void> => {
       const getBalanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
         .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
 
-      const result = await UserService.closeUser(user.id, true);
+      const result = await new UserService().closeUser(user.id, true);
 
       expect(result).to.not.be.undefined;
       expect(result.deleted).to.be.true;
@@ -920,7 +935,7 @@ describe('UserService', async (): Promise<void> => {
         .resolves({ amount: { amount: 100, currency: 'EUR', precision: 2 } } as any);
 
       try {
-        await UserService.closeUser(user.id, true);
+        await new UserService().closeUser(user.id, true);
         expect.fail('Should have thrown error');
       } catch (error) {
         expect(error.message).to.include('non-zero balance');
@@ -930,7 +945,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should return undefined for non-existent user', async () => {
-      const result = await UserService.closeUser(999999);
+      const result = await new UserService().closeUser(999999);
       expect(result).to.be.undefined;
     });
 
@@ -958,8 +973,8 @@ describe('UserService', async (): Promise<void> => {
       };
 
       /** Delete the way callers do: resolve deposits at Stripe first, then close without Stripe. */
-      const deleteUser = async (id: number) => UserService.closeUser(
-        id, true, undefined, await UserService.resolveOpenDeposits(id),
+      const deleteUser = async (id: number) => new UserService().closeUser(
+        id, true, await new UserService().resolveOpenDeposits(id),
       );
 
       beforeEach(() => {
@@ -1088,7 +1103,7 @@ describe('UserService', async (): Promise<void> => {
         const user = await createUserWithoutBalance();
         const deposit = await createDeposit(user, [StripePaymentIntentState.CREATED]);
 
-        const error = await UserService.closeUser(user.id, true).catch((e) => e);
+        const error = await new UserService().closeUser(user.id, true).catch((e) => e);
 
         expect(error).to.be.instanceOf(OpenDepositsError);
         expect(error.depositIds).to.deep.equal([deposit.id]);
@@ -1100,11 +1115,11 @@ describe('UserService', async (): Promise<void> => {
         const user = await createUserWithoutBalance();
         await createDeposit(user, [StripePaymentIntentState.CREATED]);
         stripe.paymentIntents.retrieve.resolves({ status: 'requires_payment_method' });
-        const resolved = await UserService.resolveOpenDeposits(user.id);
+        const resolved = await new UserService().resolveOpenDeposits(user.id);
         // The cancellation is recorded, so the resolved deposit is no longer open either way.
         const later = await createDeposit(user, [StripePaymentIntentState.CREATED]);
 
-        const error = await UserService.closeUser(user.id, true, undefined, resolved).catch((e) => e);
+        const error = await new UserService().closeUser(user.id, true, resolved).catch((e) => e);
 
         expect(error).to.be.instanceOf(OpenDepositsError);
         expect(error.depositIds).to.deep.equal([later.id]);
@@ -1115,7 +1130,7 @@ describe('UserService', async (): Promise<void> => {
         const user = await createUserWithoutBalance();
         await createDeposit(user, [StripePaymentIntentState.PROCESSING]);
 
-        const result = await UserService.closeUser(user.id, false);
+        const result = await new UserService().closeUser(user.id, false);
 
         expect(result.active).to.be.false;
         expect(result.deleted).to.be.false;
@@ -1134,7 +1149,7 @@ describe('UserService', async (): Promise<void> => {
         active: true,
       };
 
-      const result = await UserService.updateUser(user.id, updateData);
+      const result = await new UserService().updateUser(user.id, updateData);
 
       expect(result.firstName).to.equal('Updated');
       expect(result.lastName).to.equal('Name');
@@ -1146,7 +1161,7 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should return undefined for non-existent user', async () => {
-      const result = await UserService.updateUser(999999, { firstName: 'Test' });
+      const result = await new UserService().updateUser(999999, { firstName: 'Test' });
       expect(result).to.be.undefined;
     });
   });
@@ -1157,14 +1172,14 @@ describe('UserService', async (): Promise<void> => {
       const currentVersion = await TermsOfServiceService.getCurrentVersion();
       await TermsOfServiceAcceptance.delete({ userId: user.id });
 
-      const result = await UserService.acceptToS(user.id, {
+      const result = await new UserService().acceptToS(user.id, {
         extensiveDataProcessing: true, version: currentVersion,
       });
 
       expect(result).to.equal(AcceptTosResult.SUCCESS);
 
       const updatedUser = await User.findOne({ where: { id: user.id } });
-      expect(await TermsOfServiceService.getUserTosStatus(updatedUser)).to.equal(TermsOfServiceStatus.ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(updatedUser)).to.equal(TermsOfServiceStatus.ACCEPTED);
       expect(updatedUser.extensiveDataProcessing).to.be.true;
     });
 
@@ -1172,7 +1187,7 @@ describe('UserService', async (): Promise<void> => {
       const user = ctx.users[0];
       const currentVersion = await TermsOfServiceService.getCurrentVersion();
 
-      const result = await UserService.acceptToS(user.id, {
+      const result = await new UserService().acceptToS(user.id, {
         extensiveDataProcessing: false, version: currentVersion,
       });
 
@@ -1182,7 +1197,7 @@ describe('UserService', async (): Promise<void> => {
     it('should return NOT_CURRENT_VERSION if version is not the current version', async () => {
       const user = ctx.users[0];
 
-      const result = await UserService.acceptToS(user.id, {
+      const result = await new UserService().acceptToS(user.id, {
         extensiveDataProcessing: false, version: '0.1',
       });
 
@@ -1195,21 +1210,21 @@ describe('UserService', async (): Promise<void> => {
       await TermsOfServiceAcceptance.save({
         userId: user.id, versionNumber: '0.9',
       } as TermsOfServiceAcceptance);
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
 
       const currentVersion = await TermsOfServiceService.getCurrentVersion();
-      const result = await UserService.acceptToS(user.id, {
+      const result = await new UserService().acceptToS(user.id, {
         extensiveDataProcessing: true, version: currentVersion,
       });
 
       expect(result).to.equal(AcceptTosResult.SUCCESS);
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
-      const acceptances = await TermsOfServiceService.getAcceptances(user.id);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
+      const acceptances = await new TermsOfServiceService().getAcceptances(user.id);
       expect(acceptances.map((a) => a.versionNumber)).to.have.members(['0.9', currentVersion]);
     });
 
     it('should return USER_NOT_FOUND for non-existent user', async () => {
-      const result = await UserService.acceptToS(999999, {
+      const result = await new UserService().acceptToS(999999, {
         extensiveDataProcessing: false,
         version: await TermsOfServiceService.getCurrentVersion(),
       });
@@ -1261,7 +1276,7 @@ describe('UserService', async (): Promise<void> => {
       try {
         let thrown: unknown;
         try {
-          await UserService.acceptToS(user.id, {
+          await new UserService().acceptToS(user.id, {
             extensiveDataProcessing: false,
             version: currentVersion,
           });
@@ -1276,7 +1291,7 @@ describe('UserService', async (): Promise<void> => {
         failingCleanup.restore();
       }
 
-      const retryResult = await UserService.acceptToS(user.id, {
+      const retryResult = await new UserService().acceptToS(user.id, {
         extensiveDataProcessing: false,
         version: currentVersion,
       });
@@ -1296,10 +1311,10 @@ describe('UserService', async (): Promise<void> => {
 
       expect(user).to.not.be.undefined;
 
-      const result = await UserService.getUserFinancialMutations(user, {}, { take: 100, skip: 0 });
+      const result = await new UserService().getUserFinancialMutations(user, {}, { take: 100, skip: 0 });
 
       expect(result.records.length).to.be.greaterThan(0);
-      expect(result._pagination.count).to.be.greaterThan(0);
+      expect(result.count).to.be.greaterThan(0);
 
       // Verify all records have the correct structure
       result.records.forEach((record) => {
@@ -1312,7 +1327,7 @@ describe('UserService', async (): Promise<void> => {
     it('should sort mutations by creation date descending', async () => {
       const user = ctx.users[0];
 
-      const result = await UserService.getUserFinancialMutations(user, {}, { take: 100, skip: 0 });
+      const result = await new UserService().getUserFinancialMutations(user, {}, { take: 100, skip: 0 });
 
       if (result.records.length > 1) {
         for (let i = 0; i < result.records.length - 1; i += 1) {
@@ -1326,14 +1341,12 @@ describe('UserService', async (): Promise<void> => {
     it('should apply pagination correctly', async () => {
       const user = ctx.users[0];
 
-      const allResults = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
-      const paginatedResults = await UserService.getUserFinancialMutations(user, {}, { take: 5, skip: 2 });
+      const allResults = await new UserService().getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+      const paginatedResults = await new UserService().getUserFinancialMutations(user, {}, { take: 5, skip: 2 });
 
       if (allResults.records.length > 2) {
         expect(paginatedResults.records.length).to.be.at.most(5);
-        expect(paginatedResults._pagination.skip).to.equal(2);
-        expect(paginatedResults._pagination.take).to.equal(5);
-        expect(paginatedResults._pagination.count).to.equal(allResults._pagination.count);
+        expect(paginatedResults.count).to.equal(allResults.count);
       }
     });
 
@@ -1341,13 +1354,13 @@ describe('UserService', async (): Promise<void> => {
       const user = ctx.users[0];
       const key = (r: { type: string, mutation: { id: number } }) => `${r.type}:${r.mutation.id}`;
 
-      const all = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+      const all = await new UserService().getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
       const createdAts = all.records.map((r) => r.mutation.createdAt);
       expect(new Set(createdAts).size).to.be.lessThan(createdAts.length);
 
       for (let take = 1; take <= 5; take += 1) {
         for (let skip = 0; skip < all.records.length; skip += take) {
-          const page = await UserService.getUserFinancialMutations(user, {}, { take, skip });
+          const page = await new UserService().getUserFinancialMutations(user, {}, { take, skip });
           expect(page.records.map(key)).to.deep.equal(all.records.slice(skip, skip + take).map(key));
         }
       }
@@ -1358,7 +1371,7 @@ describe('UserService', async (): Promise<void> => {
       const fromDate = new Date('2022-01-01');
       const tillDate = new Date('2023-12-31');
 
-      const result = await UserService.getUserFinancialMutations(
+      const result = await new UserService().getUserFinancialMutations(
         user,
         { fromDate, tillDate },
         { take: 100, skip: 0 },
@@ -1394,7 +1407,7 @@ describe('UserService', async (): Promise<void> => {
         await WriteOff.save(Object.assign(new WriteOff(), { to: kindUser, amount, transfer: writeOffTransfer }));
       });
 
-      const get = (user: User, kind: FinancialMutationKind[], take = 100, skip = 0) => UserService
+      const get = (user: User, kind: FinancialMutationKind[], take = 100, skip = 0) => new UserService()
         .getUserFinancialMutations(user, { kind }, { take, skip });
 
       it('should only return transactions for kind transaction', async () => {
@@ -1403,30 +1416,30 @@ describe('UserService', async (): Promise<void> => {
         expect(expectedCount).to.be.greaterThan(0);
 
         const result = await get(user, ['transaction'], 1000);
-        expect(result._pagination.count).to.equal(expectedCount);
+        expect(result.count).to.equal(expectedCount);
         expect(result.records).to.have.lengthOf(expectedCount);
         result.records.forEach((r) => expect(r.type).to.equal('transaction'));
 
-        expect((await get(kindUser, ['transaction']))._pagination.count).to.equal(0);
+        expect((await get(kindUser, ['transaction'])).count).to.equal(0);
       });
 
       it('should return every transfer for kind transfer', async () => {
         const result = await get(kindUser, ['transfer']);
-        expect(result._pagination.count).to.equal(5);
+        expect(result.count).to.equal(5);
         expect(result.records).to.have.lengthOf(5);
         result.records.forEach((r) => expect(r.type).to.equal('transfer'));
       });
 
       it('should return all mutations for kinds transaction and transfer', async () => {
         const user = ctx.users[0];
-        const all = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+        const all = await new UserService().getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
         const both = await get(user, ['transaction', 'transfer'], 1000);
-        expect(both._pagination.count).to.equal(all._pagination.count);
+        expect(both.count).to.equal(all.count);
       });
 
       it('should filter on a single transfer category', async () => {
         const result = await get(kindUser, [TransferCategory.MANUAL_CREATION]);
-        expect(result._pagination.count).to.equal(2);
+        expect(result.count).to.equal(2);
         expect(result.records).to.have.lengthOf(2);
         result.records.forEach((r) => {
           expect(r.type).to.equal('transfer');
@@ -1435,20 +1448,20 @@ describe('UserService', async (): Promise<void> => {
         });
 
         const writeOffs = await get(kindUser, [TransferCategory.WRITE_OFF]);
-        expect(writeOffs._pagination.count).to.equal(1);
+        expect(writeOffs.count).to.equal(1);
         expect((writeOffs.records[0].mutation as any).writeOff).to.not.be.null;
       });
 
       it('should combine several transfer categories', async () => {
         const result = await get(kindUser, [TransferCategory.MANUAL_CREATION, TransferCategory.WRITE_OFF]);
-        expect(result._pagination.count).to.equal(3);
+        expect(result.count).to.equal(3);
         expect(result.records).to.have.lengthOf(3);
 
         // The uncategorised user-to-user transfer matches no category, only kind 'transfer'.
         const categories = await get(kindUser, [
           TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION, TransferCategory.WRITE_OFF,
         ]);
-        expect(categories._pagination.count).to.equal(4);
+        expect(categories.count).to.equal(4);
       });
 
       it('should combine transactions with a transfer category', async () => {
@@ -1456,23 +1469,21 @@ describe('UserService', async (): Promise<void> => {
         const transactions = await get(user, ['transaction'], 1000);
         const manual = await get(user, [TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION], 1000);
         const combined = await get(user, ['transaction', TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION], 1000);
-        expect(combined._pagination.count).to.equal(transactions._pagination.count + manual._pagination.count);
-        expect(combined.records).to.have.lengthOf(combined._pagination.count);
+        expect(combined.count).to.equal(transactions.count + manual.count);
+        expect(combined.records).to.have.lengthOf(combined.count);
       });
 
       it('should paginate within the filtered result and count only filtered mutations', async () => {
         const kind: FinancialMutationKind[] = [TransferCategory.MANUAL_CREATION, TransferCategory.WRITE_OFF];
         const all = await get(kindUser, kind);
         const page = await get(kindUser, kind, 2, 1);
-        expect(page._pagination.count).to.equal(3);
-        expect(page._pagination.take).to.equal(2);
-        expect(page._pagination.skip).to.equal(1);
+        expect(page.count).to.equal(3);
         expect(page.records.map((r) => r.mutation.id)).to.deep.equal(all.records.slice(1, 3).map((r) => r.mutation.id));
 
         const user = ctx.users[0];
         const allTransactions = await get(user, ['transaction'], 1000);
         const transactionPage = await get(user, ['transaction'], 3, 2);
-        expect(transactionPage._pagination.count).to.equal(allTransactions._pagination.count);
+        expect(transactionPage.count).to.equal(allTransactions.count);
         expect(transactionPage.records.map((r) => r.mutation.id))
           .to.deep.equal(allTransactions.records.slice(2, 5).map((r) => r.mutation.id));
       });
@@ -1486,10 +1497,10 @@ describe('UserService', async (): Promise<void> => {
         let cursor: string | null = null;
         do {
           const after = cursor === null ? undefined : decodeFinancialMutationCursor(cursor);
-          const page = await UserService.getUserFinancialMutations(user, filters, { take, skip: 0 }, after);
+          const page = await new UserService().getUserFinancialMutations(user, filters, { take, skip: 0 }, after);
           expect(page.records.length).to.be.at.most(take);
           keys.push(...page.records.map(key));
-          cursor = page._pagination.nextCursor;
+          cursor = page.nextCursor;
           expect(keys.length).to.be.at.most(10000);
         } while (cursor !== null);
         return keys;
@@ -1511,7 +1522,7 @@ describe('UserService', async (): Promise<void> => {
         { filters: { kind: ['transaction', TransferCategory.MANUAL_CREATION] } },
       ] as { filters: FinancialMutationsFilterParams }[])('should return every mutation once when following cursors ($filters)', async ({ filters }) => {
         const user = ctx.users[0];
-        const all = await UserService.getUserFinancialMutations(user, filters, { take: 1000, skip: 0 });
+        const all = await new UserService().getUserFinancialMutations(user, filters, { take: 1000, skip: 0 });
         expect(all.records.length).to.be.greaterThan(1);
 
         for (let take = 1; take <= 5; take += 1) {
@@ -1521,38 +1532,38 @@ describe('UserService', async (): Promise<void> => {
 
       it('should only return a next cursor when more mutations follow', async () => {
         const user = ctx.users[0];
-        const { count } = (await UserService.getUserFinancialMutations(user, {}, { take: 0, skip: 0 }))._pagination;
+        const { count } = await new UserService().getUserFinancialMutations(user, {}, { take: 0, skip: 0 });
 
-        const lastPage = await UserService.getUserFinancialMutations(user, {}, { take: count, skip: 0 });
-        expect(lastPage._pagination.nextCursor).to.be.null;
+        const lastPage = await new UserService().getUserFinancialMutations(user, {}, { take: count, skip: 0 });
+        expect(lastPage.nextCursor).to.be.null;
 
-        const page = await UserService.getUserFinancialMutations(user, {}, { take: count - 1, skip: 0 });
+        const page = await new UserService().getUserFinancialMutations(user, {}, { take: count - 1, skip: 0 });
         const last = page.records[count - 2];
-        expect(page._pagination.nextCursor)
+        expect(page.nextCursor)
           .to.equal(encodeFinancialMutationCursor({ type: last.type, id: last.mutation.id }));
 
-        const rest = await UserService.getUserFinancialMutations(
-          user, {}, { take: 10, skip: 0 }, decodeFinancialMutationCursor(page._pagination.nextCursor),
+        const rest = await new UserService().getUserFinancialMutations(
+          user, {}, { take: 10, skip: 0 }, decodeFinancialMutationCursor(page.nextCursor),
         );
         expect(rest.records).to.have.lengthOf(1);
-        expect(rest._pagination.count).to.equal(count);
-        expect(rest._pagination.nextCursor).to.be.null;
+        expect(rest.count).to.equal(count);
+        expect(rest.nextCursor).to.be.null;
       });
 
       it('should not shift the next page when a mutation is inserted', async () => {
         const user = ctx.users[0];
-        const before = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
-        const first = await UserService.getUserFinancialMutations(user, {}, { take: 3, skip: 0 });
+        const before = await new UserService().getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
+        const first = await new UserService().getUserFinancialMutations(user, {}, { take: 3, skip: 0 });
 
         const inserted = await Transfer.save(Object.assign(new Transfer(), {
           fromId: null, toId: user.id, amountInclVat: DineroTransformer.Instance.from(100), description: 'cursor test',
         }));
         try {
-          const next = await UserService.getUserFinancialMutations(
-            user, {}, { take: 3, skip: 0 }, decodeFinancialMutationCursor(first._pagination.nextCursor),
+          const next = await new UserService().getUserFinancialMutations(
+            user, {}, { take: 3, skip: 0 }, decodeFinancialMutationCursor(first.nextCursor),
           );
           expect(next.records.map(key)).to.deep.equal(before.records.slice(3, 6).map(key));
-          expect(next._pagination.count).to.equal(before._pagination.count + 1);
+          expect(next.count).to.equal(before.count + 1);
         } finally {
           await Transfer.delete(inserted.id);
         }
@@ -1577,7 +1588,7 @@ describe('UserService', async (): Promise<void> => {
         await setCreatedAt(Transfer, oldest.id, '2020-01-01 00:00:00.123400');
         const expected = [`transfer:${latest.id}`, `transaction:${middle.id}`, `transfer:${oldest.id}`];
 
-        const all = await UserService.getUserFinancialMutations(user, {}, { take: 10, skip: 0 });
+        const all = await new UserService().getUserFinancialMutations(user, {}, { take: 10, skip: 0 });
         expect(all.records.map(key)).to.deep.equal(expected);
         expect(await walk(user, 1)).to.deep.equal(expected);
         expect(await walk(user, 2)).to.deep.equal(expected);
@@ -1626,16 +1637,16 @@ describe('UserService', async (): Promise<void> => {
         const otherTx = await Transaction.save(Object.assign(new Transaction(), {
           from: other, createdBy: other, pointOfSale: ctx.transactions[0].pointOfSale, subTransactions: [],
         }));
-        await expect(UserService.getUserFinancialMutations(
+        await expect(new UserService().getUserFinancialMutations(
           ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transfer', id: otherTransfer.id },
         )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
-        await expect(UserService.getUserFinancialMutations(
+        await expect(new UserService().getUserFinancialMutations(
           ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transaction', id: otherTx.id },
         )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
       });
 
       it('should throw for a cursor of a mutation that does not exist', async () => {
-        await expect(UserService.getUserFinancialMutations(
+        await expect(new UserService().getUserFinancialMutations(
           ctx.users[0], {}, { take: 10, skip: 0 }, { type: 'transfer', id: 999999 },
         )).to.be.rejectedWith(UnknownFinancialMutationCursorError);
       });
@@ -1662,11 +1673,28 @@ describe('UserService', async (): Promise<void> => {
             index: 1,
           } as OrganMembership);
 
-          const result = await UserService.areInSameOrgan(memberUsers[0].id, memberUsers[1].id);
+          const result = await new UserService().areInSameOrgan(memberUsers[0].id, memberUsers[1].id);
 
           expect(result).to.be.true;
         }
       }
+    });
+
+    it('should return false if the only shared organ is deleted', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (left: User, right: User) => {
+        const organ = await User.save({
+          firstName: 'Deleted',
+          lastName: 'Organ',
+          type: UserType.ORGAN,
+          active: false,
+          deleted: true,
+          tosRequired: false,
+        } as User);
+        await OrganMembership.save({ user: left, organ, index: 0 } as OrganMembership);
+        await OrganMembership.save({ user: right, organ, index: 1 } as OrganMembership);
+
+        expect(await new UserService().areInSameOrgan(left.id, right.id)).to.be.false;
+      });
     });
 
     it('should return false if users are not in same organ', async () => {
@@ -1674,7 +1702,7 @@ describe('UserService', async (): Promise<void> => {
         const user1 = ctx.users[0];
         const user2 = ctx.users[1];
 
-        const result = await UserService.areInSameOrgan(user1.id, user2.id);
+        const result = await new UserService().areInSameOrgan(user1.id, user2.id);
 
         expect(result).to.be.false;
       }
@@ -1686,7 +1714,7 @@ describe('UserService', async (): Promise<void> => {
       const user = ctx.users[0];
       const newType = UserType.ORGAN;
 
-      await UserService.updateUserType(user, newType);
+      await new UserService().updateUserType(user, newType);
 
       await user.reload();
 
@@ -1697,7 +1725,7 @@ describe('UserService', async (): Promise<void> => {
         const user = ctx.users[0];
         const newType = UserType.LOCAL_USER;
 
-        await UserService.updateUserType(user, newType);
+        await new UserService().updateUserType(user, newType);
 
         expect(sendStub.calledOnce).to.be.true;
 
@@ -1711,7 +1739,7 @@ describe('UserService', async (): Promise<void> => {
         const user = ctx.users[0];
         const newType = UserType.MEMBER;
 
-        await UserService.updateUserType(user, newType);
+        await new UserService().updateUserType(user, newType);
 
         expect(sendStub.calledOnce).to.be.true;
 
@@ -1729,7 +1757,7 @@ describe('UserService', async (): Promise<void> => {
         } });
         expect(localAuth).to.not.be.null;
 
-        await UserService.updateUserType(user, newType);
+        await new UserService().updateUserType(user, newType);
 
         localAuth = await LocalAuthenticator.findOne({ where: { user: { id: user.id } }, relations: {
           user: true,
@@ -1749,7 +1777,7 @@ describe('UserService', async (): Promise<void> => {
           expiryNotificationSent: true,
         } as User));
 
-        await UserService.updateUserType(user, UserType.MEMBER);
+        await new UserService().updateUserType(user, UserType.MEMBER);
 
         await user.reload();
         expect(user.type).to.equal(UserType.MEMBER);
@@ -1762,7 +1790,7 @@ describe('UserService', async (): Promise<void> => {
   describe('patchUser', () => {
     it('should be a no-op when called with an empty changes object', async () => {
       const user = ctx.users[0];
-      await expect(UserService.patchUser(user.id, {})).to.be.fulfilled;
+      await expect(new UserService().patchUser(user.id, {})).to.be.fulfilled;
     });
   });
 });

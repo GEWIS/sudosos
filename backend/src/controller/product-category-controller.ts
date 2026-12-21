@@ -114,7 +114,7 @@ export default class ProductCategoryController extends BaseController {
 
     // Handle request
     try {
-      const [categories, count] = await ProductCategoryService
+      const [categories, count] = await new ProductCategoryService()
         .getProductCategories({
           onlyRoot: req.query.onlyRoot === 'true',
           onlyLeaf: req.query.onlyLeaf === 'true',
@@ -146,8 +146,8 @@ export default class ProductCategoryController extends BaseController {
     const body = req.body as ProductCategoryRequest;
     this.logger.trace('product_category.create', { request: body });
     try {
-      if (await ProductCategoryService.verifyProductCategory(body)) {
-        const category = await ProductCategoryService.postProductCategory(body);
+      if (await new ProductCategoryService().verifyProductCategory(body)) {
+        const category = await new ProductCategoryService().postProductCategory(body);
         res.status(201).json(ProductCategoryService.asProductCategoryResponse(category));
       } else {
         sendError<ProductCategoryErrorResponse>(res, 400, 'INVALID_PRODUCT_CATEGORY', 'Invalid productcategory.');
@@ -177,7 +177,7 @@ export default class ProductCategoryController extends BaseController {
     try {
       // check if product in database
       const parsedId = parseInt(id, 10);
-      const [categories] = await ProductCategoryService.getProductCategories({ id: parsedId });
+      const [categories] = await new ProductCategoryService().getProductCategories({ id: parsedId });
       if (categories.length > 0) {
         res.json(ProductCategoryService.asProductCategoryResponse(categories[0]));
       } else {
@@ -211,14 +211,14 @@ export default class ProductCategoryController extends BaseController {
     // handle request
     try {
       const parsedId = Number.parseInt(id, 10);
-      const [existing] = await ProductCategoryService.getProductCategories({ id: parsedId });
+      const [existing] = await new ProductCategoryService().getProductCategories({ id: parsedId });
       if (existing.length === 0) {
         sendError<ProductCategoryErrorResponse>(res, 404, 'PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.');
         return;
       }
 
-      if (await ProductCategoryService.verifyProductCategory(body, parsedId)) {
-        const category = await ProductCategoryService.patchProductCategory(parsedId, body);
+      if (await new ProductCategoryService().verifyProductCategory(body, parsedId)) {
+        const category = await new ProductCategoryService().patchProductCategory(parsedId, body);
         if (category) {
           res.json(ProductCategoryService.asProductCategoryResponse(category));
         } else {
@@ -252,7 +252,7 @@ export default class ProductCategoryController extends BaseController {
     this.logger.trace('product_category.delete', { id });
 
     try {
-      await ProductCategoryService.deleteProductCategory(Number.parseInt(id, 10));
+      await new ProductCategoryService().deleteProductCategory(Number.parseInt(id, 10));
       res.status(204).send();
     } catch (error) {
       if (error instanceof ProductCategoryDeleteError) {

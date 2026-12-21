@@ -35,7 +35,7 @@ import OrganMembership from '../entity/organ/organ-membership';
 import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
 import Config from '../config';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 
 /**
  * The role manager is responsible for the management of registered roles in the system,

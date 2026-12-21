@@ -19,7 +19,7 @@
  */
 
 import {
-  DataSource, IsNull, Not,
+  DataSource, EntityManager, IsNull, Not,
 } from 'typeorm';
 import express, { Application } from 'express';
 import chai from 'chai';
@@ -870,8 +870,8 @@ describe('ProductController', async (): Promise<void> => {
         where: { action: AuditAction.PRODUCT_UPDATE, entityId: String(product.id) },
       });
 
-      const stub = sinon.stub(ProductService, 'updateProduct').callsFake(async (_params, manager) => {
-        await manager.update(Product, { id: product.id }, { currentRevision: before.currentRevision + 99 });
+      const stub = sinon.stub(ProductService.prototype, 'updateProduct').callsFake(async function fake(this: ProductService) {
+        await (this as unknown as { manager: EntityManager }).manager.update(Product, { id: product.id }, { currentRevision: before.currentRevision + 99 });
         return undefined;
       });
       try {
@@ -1585,6 +1585,17 @@ describe('ProductController', async (): Promise<void> => {
     });
     it('postRelation should use the requesting user as the default owner', async () => {
       expect(await ProductController.postRelation(fakeRequest(undefined, [], {}))).to.equal('own');
+    });
+    it('postRelation should not return organ when the self-service organ is deleted', async () => {
+      const req = fakeRequest(undefined, [ctx.selfServiceOrgan], { ownerId: ctx.selfServiceOrgan.id });
+      expect(await ProductController.postRelation(req)).to.equal('organ');
+
+      await User.update(ctx.selfServiceOrgan.id, { deleted: true });
+      try {
+        expect(await ProductController.postRelation(req)).to.equal('all');
+      } finally {
+        await User.update(ctx.selfServiceOrgan.id, { deleted: false });
+      }
     });
     it('should return 404 instead of 403 to a seller updating a product that does not exist', async () => {
       const id = (await Product.count({ withDeleted: true })) + 100;

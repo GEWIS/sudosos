@@ -505,6 +505,20 @@ describe('DebtorController', () => {
   });
 
   describe('POST /fines/handout', () => {
+    it('should return 400 for a deleted user', async () => {
+      const deleted = await User.save(Object.assign(new User(), {
+        firstName: 'Deleted', type: UserType.MEMBER, active: false, deleted: true,
+      }));
+      try {
+        const res = await request(ctx.app)
+          .post('/fines/handout')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ userIds: [deleted.id], referenceDate: new Date() });
+        expect(res.status).to.equal(400);
+      } finally {
+        await User.delete(deleted.id);
+      }
+    });
     it('should correctly hand out fines to given users', async () => {
       const res = await request(ctx.app)
         .post('/fines/handout')

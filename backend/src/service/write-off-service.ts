@@ -113,18 +113,18 @@ export default class WriteOffService extends WithManager {
    * @param pagination - The pagination options.
    * @returns {Promise<[WriteOff[], number]>} - all write-offs and total count
    */
-  public static async getWriteOffs(filters: WriteOffFilterParameters = {}, pagination: PaginationParameters = {}): Promise<[WriteOff[], number]> {
+  public async getWriteOffs(filters: WriteOffFilterParameters = {}, pagination: PaginationParameters = {}): Promise<[WriteOff[], number]> {
     const { take, skip } = pagination;
 
-    const options = this.getOptions(filters);
-    return WriteOff.findAndCount({ ...options, take, skip });
+    const options = WriteOffService.getOptions(filters);
+    return this.manager.findAndCount(WriteOff, { ...options, take, skip });
   }
 
   private async getHighVATGroup(): Promise<VatGroup> {
     const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as ISettings['highVatGroupId'];
-    const vatGroup = await this.manager.findOne(VatGroup, { where: { id } });
+    const vatGroup = await this.manager.findOne(VatGroup, { where: { id, deleted: false } });
     if (vatGroup) return vatGroup;
-    else throw new ConfigurationError('High vat group not found');
+    else throw new ConfigurationError('High vat group not found or deleted');
   }
 
   /**
@@ -178,11 +178,11 @@ export default class WriteOffService extends WithManager {
   public async createWriteOffAndCloseUser(
     user: User, actor: User, resolvedDepositIds?: number[],
   ): Promise<WriteOff> {
-    const resolved = resolvedDepositIds ?? await UserService.resolveOpenDeposits(user.id);
+    const resolved = resolvedDepositIds ?? await new UserService(this.manager).resolveOpenDeposits(user.id);
 
     return runInTransaction(this.manager, async (manager) => {
       const writeOff = await new WriteOffService(manager).createWriteOff(user);
-      await UserService.closeUser(user.id, true, manager, resolved);
+      await new UserService(manager).closeUser(user.id, true, resolved);
       await new AuditService(manager).log(actor, {
         action: AuditAction.WRITE_OFF_CREATE,
         entityType: AuditEntityType.WRITE_OFF,

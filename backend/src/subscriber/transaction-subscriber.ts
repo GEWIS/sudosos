@@ -41,6 +41,7 @@ import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { UserDebtNotificationOptions } from '../notifications';
 import { getConfiguredLogger } from '../helpers/logging';
 import TransactionService from '../service/transaction-service';
+import UserService from '../service/user-service';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { TransactionNotificationOptions } from '../notifications/notification-options';
 import Config from '../config';
@@ -121,7 +122,9 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
     });
     if (!entity) return;
 
-    const user = await manager.findOne(User, { where: { id: entity.from.id } });
+    const user = await manager.findOne(User, UserService.getOptions({
+      id: entity.from.id, allowDeleted: true, allowPos: true,
+    }));
     if (!user) {
       getConfiguredLogger('TransactionSubscriber').error('transaction_subscriber.user_not_found', { transactionId: entity.id });
       return;

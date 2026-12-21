@@ -31,7 +31,7 @@ import Policy from './policy';
 import StripeService from '../service/stripe-service';
 import { RequestWithRawBody } from '../helpers/raw-body';
 import { StripePublicKeyResponse } from './response/stripe-response';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import Stripe from 'stripe';
 import Config from '../config';
 import StripeWebhookService from '../service/stripe-webhook-service';

@@ -108,7 +108,7 @@ export function register(program: Command): void {
           where: { type: UserType.ORGAN, deleted: false },
         });
         if (!owner) throw new Error('No organ found to own the point of sale; run reset first.');
-        const revision = await PointOfSaleService.createPointOfSale({
+        const revision = await new PointOfSaleService().createPointOfSale({
           ownerId: owner.id,
           name: opts.name,
           containers: [],

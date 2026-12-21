@@ -158,7 +158,7 @@ export default class BannerController extends BaseController {
 
     // handle request
     try {
-      const [banners, count] = await BannerService.getBanners(filters, { take, skip });
+      const [banners, count] = await new BannerService().getBanners(filters, { take, skip });
       res.json(toResponse(banners.map(BannerService.asBannerResponse), count, { take, skip }));
     } catch (error) {
       this.logger.error('banner.list.failed', error);
@@ -183,7 +183,7 @@ export default class BannerController extends BaseController {
 
     // handle request
     try {
-      const banner = await BannerService.createBanner(body);
+      const banner = await new BannerService().createBanner(body);
       res.json(BannerService.asBannerResponse(banner));
     } catch (error) {
       this.logger.error('banner.create.failed', error);
@@ -275,7 +275,7 @@ export default class BannerController extends BaseController {
     // handle request
     try {
       // check if banner in database
-      const [banners] = await BannerService.getBanners({ bannerId: Number.parseInt(id, 10) });
+      const [banners] = await new BannerService().getBanners({ bannerId: Number.parseInt(id, 10) });
       if (banners.length > 0) {
         res.json(BannerService.asBannerResponse(banners[0]));
       } else {
@@ -307,7 +307,7 @@ export default class BannerController extends BaseController {
 
     // handle request
     try {
-      const banner = await BannerService.updateBanner(Number.parseInt(id, 10), body);
+      const banner = await new BannerService().updateBanner(Number.parseInt(id, 10), body);
       if (banner) {
         res.json(BannerService.asBannerResponse(banner));
       } else {
@@ -337,7 +337,7 @@ export default class BannerController extends BaseController {
     // handle request
     try {
       // check if banner in database
-      const banner = await BannerService.deleteBanner(Number.parseInt(id, 10), this.fileService);
+      const banner = await new BannerService().deleteBanner(Number.parseInt(id, 10), this.fileService);
       if (banner) {
         res.status(204).send();
       } else {
@@ -378,7 +378,7 @@ export default class BannerController extends BaseController {
 
     // handle request
     try {
-      const [banners, count] = await BannerService.getBanners({ active: true }, { take, skip });
+      const [banners, count] = await new BannerService().getBanners({ active: true }, { take, skip });
       res.json(toResponse(banners.map(BannerService.asBannerResponse), count, { take, skip }));
     } catch (error) {
       this.logger.error('banner.list_active.failed', error);

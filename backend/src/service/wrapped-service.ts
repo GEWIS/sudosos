@@ -19,7 +19,7 @@
  */
 import { EntityManager, EntityTarget, In, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import WrappedResponse from '../controller/response/wrapped-response';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import Wrapped, { WrappedProduct } from '../entity/wrapped';
 import User, { UserType } from '../entity/user/user';
 import Transaction from '../entity/transactions/transaction';
@@ -228,7 +228,7 @@ export default class WrappedService extends WithManager {
     const period = WrappedService.getPeriod(params.year ?? WrappedService.currentYear());
     const scope = { year: period.year, ...(ids && { userId: In(ids) }) };
 
-    await this.manager.transaction(async (manager) => {
+    await runInTransaction(this.manager, async (manager) => {
       const service = new WrappedService(manager);
       const rows = await service.computeWrapped(period, ids);
       const organMembers = await service.computeOrganMembers(period, ids);

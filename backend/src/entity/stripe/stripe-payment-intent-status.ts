@@ -27,7 +27,6 @@
 import {
   Column, Entity, Index, JoinColumn, ManyToOne,
 } from 'typeorm';
-// eslint-disable-next-line import/no-cycle
 import BaseEntity from '../base-entity';
 import StripePaymentIntent from './stripe-payment-intent';
 

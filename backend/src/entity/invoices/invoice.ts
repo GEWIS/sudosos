@@ -40,8 +40,8 @@
  *
  * ### Deleting
  * `DELETE /invoices/{id}`, or a `PATCH` to `DELETED`, adds a credit transfer that reverses the
- * invoice, unlinks the rows so they can be invoiced again, and adds a `DELETED` status. The invoice
- * row is kept.
+ * invoice, copies its entries to {@link DeletedInvoiceEntry}, unlinks the rows so they can be
+ * invoiced, corrected or deleted again, and adds a `DELETED` status. The invoice row is kept.
  *
  * ### Drift
  * The transfer amount is not recomputed. `GET /invoices/drift` lists invoices whose transfers no
@@ -59,15 +59,16 @@
 
 import {
   Column,
-  Entity, JoinColumn, ManyToOne, OneToMany, OneToOne, ManyToMany, JoinTable,
+  Entity, JoinColumn, ManyToOne, OneToMany, OneToOne,
 } from 'typeorm';
 import BaseEntity from '../base-entity';
 import User from '../user/user';
 import Transfer from '../transactions/transfer';
-// eslint-disable-next-line import/no-cycle
 import InvoiceStatus from './invoice-status';
 import InvoicePdf from '../file/invoice-pdf';
 import SubTransactionRow from '../transactions/sub-transaction-row';
+// eslint-disable-next-line import/no-cycle
+import DeletedInvoiceEntry from './deleted-invoice-entry';
 
 
 @Entity()
@@ -188,8 +189,9 @@ export default class Invoice extends BaseEntity {
   @OneToMany(() => SubTransactionRow, (row) => row.invoice, { cascade: false })
   public subTransactionRows: SubTransactionRow[];
 
-  // Force junction table name to match mysql table name
-  @ManyToMany(() => SubTransactionRow, { cascade: false })
-  @JoinTable({ name: 'inv_sub_tra_row_del_inv_sub_tra_row' })
-  public subTransactionRowsDeletedInvoice: SubTransactionRow[];
+  /**
+   * What the invoice billed when it was deleted; empty until then.
+   */
+  @OneToMany(() => DeletedInvoiceEntry, (entry) => entry.invoice, { cascade: false })
+  public deletedEntries: DeletedInvoiceEntry[];
 }

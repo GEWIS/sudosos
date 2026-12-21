@@ -99,12 +99,12 @@ export default class Gewis extends WithManager {
       memberUser = await this.createUserFromWeb(token);
     } else {
       const update = webResponseToUpdate(token);
-      memberUser.user = await UserService.updateUser(memberUser.user.id, { ...update, active: true });
+      memberUser.user = await new UserService(this.manager).updateUser(memberUser.user.id, { ...update, active: true });
     }
 
     // If a LOCAL_USER authenticates through GEWIS, implicitly convert the account back to a MEMBER account
     if (memberUser.user.type === UserType.LOCAL_USER) {
-      await UserService.updateUserType(memberUser.user, UserType.MEMBER);
+      await new UserService(this.manager).updateUserType(memberUser.user, UserType.MEMBER);
     }
     return memberUser;
   }

@@ -26,7 +26,7 @@
 
 import { EntityManager } from 'typeorm';
 import { Logger } from 'log4js';
-import { AppDataSource } from './database';
+import { AppDataSource } from './app-data-source';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 
 /**

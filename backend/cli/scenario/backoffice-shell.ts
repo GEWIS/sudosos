@@ -106,7 +106,7 @@ export function register(program: Command): void {
           where: { firstName: opts.organName, type: UserType.ORGAN },
         });
         if (!organ) {
-          const created = await UserService.createUser({
+          const created = await new UserService().createUser({
             firstName: opts.organName,
             lastName: '',
             email: `${organSlug(opts.organName)}@organ.test`,
@@ -117,9 +117,9 @@ export function register(program: Command): void {
           if (!created) {
             throw new Error(`Failed to create organ "${opts.organName}".`);
           }
-          organ = (await UserService.updateUser(created.id, { active: true })) ?? created;
+          organ = (await new UserService().updateUser(created.id, { active: true })) ?? created;
         } else if (!opts.deletedOrgan && !organ.active && !organ.deleted) {
-          organ = (await UserService.updateUser(organ.id, { active: true })) ?? organ;
+          organ = (await new UserService().updateUser(organ.id, { active: true })) ?? organ;
         }
 
         const existingMemberships = await manager.find(OrganMembership, {
@@ -176,7 +176,7 @@ export function register(program: Command): void {
           relations: { permissions: true },
         });
         if (!role) {
-          role = await RBACService.createRole({ name: opts.roleName }, user);
+          role = await new RBACService().createRole({ name: opts.roleName }, user);
         }
 
         if (parsedPermissions.length > 0) {
@@ -190,7 +190,7 @@ export function register(program: Command): void {
             (p) => !existingKeys.has(`${p.entity.toLowerCase()}:${p.action.toLowerCase()}:${p.relation.toLowerCase()}`),
           );
           if (missingPermissions.length > 0) {
-            await RBACService.addPermissions(
+            await new RBACService().addPermissions(
               role.id,
               missingPermissions,
               user,
@@ -264,7 +264,7 @@ export function register(program: Command): void {
           if (!owner) {
             throw new Error('No organ or admin user found to own the point of sale; run reset first.');
           }
-          const createdRevision = await PointOfSaleService.createPointOfSale({
+          const createdRevision = await new PointOfSaleService().createPointOfSale({
             ownerId: owner.id,
             name: opts.posName,
             containers: [],

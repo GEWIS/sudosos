@@ -164,7 +164,7 @@ export default class PointOfSaleController extends BaseController {
 
     // handle request
     try {
-      const revision = await PointOfSaleService.createPointOfSale(body);
+      const revision = await new PointOfSaleService().createPointOfSale(body);
       res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.create.failed', error);
@@ -201,7 +201,7 @@ export default class PointOfSaleController extends BaseController {
 
     // Handle request
     try {
-      const [revisions, count] = await PointOfSaleService.getPointsOfSale({}, { take, skip });
+      const [revisions, count] = await new PointOfSaleService().getPointsOfSale({}, { take, skip });
       const records = await PointOfSaleService.revisionsToResponses(revisions);
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
@@ -234,7 +234,7 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      const [revisions] = await PointOfSaleService
+      const [revisions] = await new PointOfSaleService()
         .getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
       if (revisions[0]) {
         res.json((await PointOfSaleService.revisionsToResponses([revisions[0]]))[0]);
@@ -271,7 +271,7 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      const [revisions] = await PointOfSaleService.getPointsOfSale({
+      const [revisions] = await new PointOfSaleService().getPointsOfSale({
         pointOfSaleId,
         pointOfSaleRevision,
         returnContainers: true,
@@ -323,7 +323,7 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      const revision = await PointOfSaleService.updatePointOfSale(params);
+      const revision = await new PointOfSaleService().updatePointOfSale(params);
       res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.update.failed', { id }, error);
@@ -361,7 +361,7 @@ export default class PointOfSaleController extends BaseController {
 
     // Handle request
     try {
-      const [revisions, count] = await ContainerService.getContainers({
+      const [revisions, count] = await new ContainerService().getContainers({
         posId: parseInt(id, 10),
       }, { take, skip });
       const records = revisions.map((r) => ContainerService.revisionToResponse(r));
@@ -389,7 +389,7 @@ export default class PointOfSaleController extends BaseController {
     // Handle request
     try {
       const pointOfSaleId = parseInt(id, 10);
-      const [revisions] = await PointOfSaleService.getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
+      const [revisions] = await new PointOfSaleService().getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
       const products = revisions
         .map((r) => PointOfSaleService.revisionToResponse(r) as PointOfSaleWithContainersResponse)
         .flatMap((p) => p.containers)
@@ -487,7 +487,7 @@ export default class PointOfSaleController extends BaseController {
       });
 
       // Get cashiers (no indices needed)
-      const [cashierUsers] = await UserService.getUsers({
+      const [cashierUsers] = await new UserService().getUsers({
         assignedRoleIds: pos.cashierRoles.map((r) => r.id),
       });
       const cashierRecords = cashierUsers.map((u) => asUserResponse(u, true));
@@ -543,7 +543,7 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      await PointOfSaleService.deletePointOfSale(pointOfSaleId);
+      await new PointOfSaleService().deletePointOfSale(pointOfSaleId);
       res.status(204).send();
       return;
     } catch (error) {

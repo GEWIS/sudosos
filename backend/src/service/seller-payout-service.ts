@@ -36,6 +36,7 @@ import { UpdateSellerPayoutRequest } from '../controller/request/seller-payout-r
 import Dinero from 'dinero.js';
 import TransferService from './transfer-service';
 import User from '../entity/user/user';
+import UserService from './user-service';
 import { SellerPayoutResponse } from '../controller/response/seller-payout-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -114,8 +115,7 @@ export default class SellerPayoutService extends WithManager {
     });
     const amount = report.totalInclVat;
 
-    const requestedBy = await this.manager.getRepository(User)
-      .findOne({ where: { id: params.requestedById } });
+    const requestedBy = await this.manager.findOne(User, UserService.getOptions({ id: params.requestedById }));
     if (!requestedBy) {
       throw new NotFoundError(`User with ID "${params.requestedById}" not found.`);
     }
@@ -161,7 +161,7 @@ export default class SellerPayoutService extends WithManager {
     const { transfer } = payout;
     transfer.amountInclVat = amount;
     await this.manager.save(transfer);
-    await TransferService.invalidateBalanceCaches(transfer, this.manager);
+    await new TransferService(this.manager).invalidateBalanceCaches(transfer);
     // The stored PDF is frozen, so mark it stale to re-render it from the reconciled data on the next request.
     if (payout.pdfId) await this.manager.update(SellerPayoutPdf, { id: payout.pdfId }, { hash: '' });
 
@@ -181,7 +181,7 @@ export default class SellerPayoutService extends WithManager {
 
     await this.manager.remove(payout);
     await this.manager.remove(payout.transfer);
-    await TransferService.invalidateBalanceCaches(payout.transfer, this.manager);
+    await new TransferService(this.manager).invalidateBalanceCaches(payout.transfer);
   }
 
   /**

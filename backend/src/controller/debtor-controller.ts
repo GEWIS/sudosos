@@ -40,7 +40,7 @@ import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import FineReportPdfService from '../service/pdf/fine-report-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import {
   DebtorErrorResponse,
   InternalServerErrorResponse,

@@ -27,7 +27,8 @@ import { SwaggerSpecification } from 'swagger-model-validator';
 import { json } from 'body-parser';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 
-import Database, { AppDataSource } from '../../../src/database/database';
+import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import Swagger from '../../../src/start/swagger';
 import InvoicePdfService from '../../../src/service/pdf/invoice-pdf-service';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';

@@ -32,6 +32,8 @@
     "test-js-ci": "cp -r test/static out/test/static && pnpm run test-js",
     "lint": "eslint package.json src test --ext .js --ext .ts",
     "lint-fix": "pnpm run lint --fix",
+    "ratchet": "ts-node cli/metric-ratchet.ts",
+    "ratchet:update": "ts-node cli/metric-ratchet.ts --update",
     "typeorm": "pnpm exec typeorm-ts-node-commonjs",
     "predocs:dev": "typedoc",
     "typedoc": "typedoc",
