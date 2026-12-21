@@ -25,8 +25,8 @@
  *
  * ### Owner, cashiers, and user
  * A POS has three user roles tied to it:
- * - `owner` — the user (typically an organ) that runs the POS. The owner can always open, edit,
- *   and create transactions on it.
+ * - `owner` — the user that runs the POS. A new POS must be owned by an organ. The owner can
+ *   always open, edit, and create transactions on it.
  * - `user` — the dedicated "POS user" that the POS authenticates *as*. Tokens issued to the
  *   POS carry this user, so buyers charged through this POS show up under it.
  * - `cashierRoles` — any user that holds at least one of these roles can create transactions

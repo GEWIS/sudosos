@@ -25,16 +25,15 @@
  */
 
 import { toFail, toPass, ValidationError } from '../../../helpers/specification-validation';
-import { TermsOfServiceStatus, UserType } from '../../../entity/user/user';
+import { UserType } from '../../../entity/user/user';
 import {
   EMPTY_ARRAY,
   INVALID_CUSTOM_ROLE_ID,
   INVALID_ORGAN_ID,
   INVALID_ROLE_ID,
-  INVALID_USER_ID, TOS_NOT_ACCEPTED,
+  INVALID_USER_ID,
   UNKNOWN_USER_ID,
 } from './validation-errors';
-import TermsOfServiceService from '../../../service/terms-of-service-service';
 import UserService from '../../../service/user-service';
 import RBACService from '../../../service/rbac-service';
 
@@ -45,28 +44,12 @@ export const positiveNumber = async (p: number) => {
 
 /**
  * Validates that a user with the given id exists. Does not look at the user's
- * Terms of Service status; use {@link userMustExistAndAcceptTos} for that.
+ * Terms of Service status.
  */
 export const userMustExist = async (p: number) => {
   const user = await new UserService().getSingleUser(p);
   if (user == null) {
     return toFail(INVALID_USER_ID());
-  }
-  return toPass(p);
-};
-
-/**
- * Validates that a user with the given id exists and has accepted the current
- * Terms of Service version (or does not need to).
- */
-export const userMustExistAndAcceptTos = async (p: number) => {
-  const user = await new UserService().getSingleUser(p);
-  if (user == null) {
-    return toFail(INVALID_USER_ID());
-  }
-  const status = await new TermsOfServiceService().getUserTosStatus(user);
-  if (status === TermsOfServiceStatus.NOT_ACCEPTED) {
-    return toFail(TOS_NOT_ACCEPTED());
   }
   return toPass(p);
 };

@@ -30,7 +30,7 @@ export const INVALID_PRODUCT_ID = (id: number) => new ValidationError(`ID (${id}
 
 export const INVALID_PRODUCT_PRICE = () => new ValidationError('Price must be non-negative');
 
-export const INVALID_CONTAINER_ID = (id: number) => new ValidationError(`ID (${id}) is not a valid container id.`);
+export const INVALID_CONTAINER_ID = (id: number | null) => new ValidationError(`ID (${id}) is not a valid container id.`);
 
 export const CONTAINER_NOT_PUBLIC = (id: number) => new ValidationError(`Container (${id}) is not public and not owned by the owner of the point of sale.`);
 
@@ -93,7 +93,5 @@ export const EMPTY_ARRAY = () => new ValidationError('is empty.');
 export const INVALID_ROLE_ID = (id: number) => new ValidationError(`Role with ID ${id} does not exist.`);
 
 export const INVALID_CUSTOM_ROLE_ID = (id: number) => new ValidationError(`Role with ID ${id} is a system default role.`);
-
-export const TOS_NOT_ACCEPTED = () => new ValidationError('must have accepted the Terms of Service.');
 
 export const INVALID_IMAGE_FILE = (message: string) => new ValidationError(`Image file is not valid: ${message}`);

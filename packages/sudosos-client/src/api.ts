@@ -2077,7 +2077,7 @@ export interface CreatePermissionParams {
  */
 export interface CreatePointOfSaleRequest {
     /**
-     * Name of the POS
+     * Name of the POS, trimmed, at most 64 characters
      * @type {string}
      * @memberof CreatePointOfSaleRequest
      */
@@ -2089,13 +2089,13 @@ export interface CreatePointOfSaleRequest {
      */
     'useAuthentication': boolean;
     /**
-     * IDs or Requests of the containers to add to the POS
+     * IDs of the containers to add to the POS
      * @type {Array<number>}
      * @memberof CreatePointOfSaleRequest
      */
     'containers': Array<number>;
     /**
-     * ID of the user who will own the POS.
+     * ID of the organ that will own the POS.
      * @type {number}
      * @memberof CreatePointOfSaleRequest
      */
@@ -4612,17 +4612,17 @@ export interface PermissionVocabularyResponse {
     'attributes': Array<string>;
 }
 /**
- * API Response describing who is associated with a `point of sale`: its owner, the owner\'s organ members, and the cashier users (users holding at least one of the POS\'s cashier roles).
+ * API Response describing who is associated with a `point of sale`: its owner, the owner\'s organ members, and the cashier users (users holding at least one of the POS\'s cashier roles). The `email` of each user is only included if the caller may read the email of all users.
  * @export
  * @interface PointOfSaleAssociateUsersResponse
  */
 export interface PointOfSaleAssociateUsersResponse {
     /**
      * 
-     * @type {BaseUserResponse}
+     * @type {UserResponse}
      * @memberof PointOfSaleAssociateUsersResponse
      */
-    'owner': BaseUserResponse;
+    'owner': UserResponse;
     /**
      * Members that belong to the owner with stable indices
      * @type {Array<UserWithIndex>}
@@ -4631,10 +4631,10 @@ export interface PointOfSaleAssociateUsersResponse {
     'ownerMembers': Array<UserWithIndex>;
     /**
      * Users that belong to at least one cashier role of this point of sale
-     * @type {Array<BaseUserResponse>}
+     * @type {Array<UserResponse>}
      * @memberof PointOfSaleAssociateUsersResponse
      */
-    'cashiers': Array<BaseUserResponse>;
+    'cashiers': Array<UserResponse>;
 }
 /**
  * 
@@ -4659,7 +4659,8 @@ export interface PointOfSaleErrorResponse {
 export const PointOfSaleErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     PosNotFound: 'POS_NOT_FOUND',
-    PosRevisionNotFound: 'POS_REVISION_NOT_FOUND'
+    PosRevisionNotFound: 'POS_REVISION_NOT_FOUND',
+    OwnerNotFound: 'OWNER_NOT_FOUND'
 } as const;
 
 export type PointOfSaleErrorResponseCodeEnum = typeof PointOfSaleErrorResponseCodeEnum[keyof typeof PointOfSaleErrorResponseCodeEnum];
@@ -4717,7 +4718,7 @@ export interface PointOfSaleResponse {
      * @type {BaseUserResponse}
      * @memberof PointOfSaleResponse
      */
-    'owner'?: BaseUserResponse;
+    'owner': BaseUserResponse;
     /**
      * 
      * @type {BaseUserResponse}
@@ -4790,7 +4791,7 @@ export interface PointOfSaleWithContainersResponse {
      * @type {BaseUserResponse}
      * @memberof PointOfSaleWithContainersResponse
      */
-    'owner'?: BaseUserResponse;
+    'owner': BaseUserResponse;
     /**
      * 
      * @type {BaseUserResponse}
@@ -7516,7 +7517,7 @@ export interface UpdatePinRequest {
  */
 export interface UpdatePointOfSaleRequest {
     /**
-     * Name of the POS
+     * Name of the POS, trimmed, at most 64 characters
      * @type {string}
      * @memberof UpdatePointOfSaleRequest
      */
@@ -7528,17 +7529,11 @@ export interface UpdatePointOfSaleRequest {
      */
     'useAuthentication': boolean;
     /**
-     * IDs or Requests of the containers to add to the POS
+     * IDs of the containers the POS should have
      * @type {Array<number>}
      * @memberof UpdatePointOfSaleRequest
      */
     'containers': Array<number>;
-    /**
-     * ID of the POS to update.
-     * @type {number}
-     * @memberof UpdatePointOfSaleRequest
-     */
-    'id': number;
     /**
      * Users that have at least one of the given roles can create transactions in this POS (but not open/close/edit it)
      * @type {Array<number>}
@@ -8430,11 +8425,131 @@ export interface UserTypeTotalBalanceResponse {
     'totalNegative': DineroObjectResponse;
 }
 /**
- * A `BaseUserResponse` augmented with a stable position index, used to keep ordered user lists (e.g. POS owner members) rendering in a consistent order across requests.
+ * 
  * @export
  * @interface UserWithIndex
  */
 export interface UserWithIndex {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof UserWithIndex
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof UserWithIndex
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof UserWithIndex
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof UserWithIndex
+     */
+    'version'?: number;
+    /**
+     * The name of the user.
+     * @type {string}
+     * @memberof UserWithIndex
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof UserWithIndex
+     */
+    'lastName': string;
+    /**
+     * The nickname of the user
+     * @type {string}
+     * @memberof UserWithIndex
+     */
+    'nickname'?: string;
+    /**
+     * Whether the user activated
+     * @type {boolean}
+     * @memberof UserWithIndex
+     */
+    'active': boolean;
+    /**
+     * Whether the user is deleted
+     * @type {boolean}
+     * @memberof UserWithIndex
+     */
+    'deleted': boolean;
+    /**
+     * The type of user
+     * @type {string}
+     * @memberof UserWithIndex
+     */
+    'type': string;
+    /**
+     * If local user, the e-mail of the user
+     * @type {string}
+     * @memberof UserWithIndex
+     */
+    'email'?: string;
+    /**
+     * Whether this user is required to accept the TOS
+     * @type {boolean}
+     * @memberof UserWithIndex
+     */
+    'tosRequired'?: boolean;
+    /**
+     * 
+     * @type {TermsOfServiceStatus}
+     * @memberof UserWithIndex
+     */
+    'acceptedToS'?: TermsOfServiceStatus;
+    /**
+     * Whether data about this user can be used (non-anonymously) for more data science!
+     * @type {boolean}
+     * @memberof UserWithIndex
+     */
+    'extensiveDataProcessing'?: boolean;
+    /**
+     * Whether someone is old enough to drink beer
+     * @type {boolean}
+     * @memberof UserWithIndex
+     */
+    'ofAge'?: boolean;
+    /**
+     * Whether this user can get a negative balance
+     * @type {boolean}
+     * @memberof UserWithIndex
+     */
+    'canGoIntoDebt': boolean;
+    /**
+     * The external id of the user (e.g., GEWIS member ID)
+     * @type {number}
+     * @memberof UserWithIndex
+     */
+    'memberId'?: number;
+    /**
+     * 
+     * @type {BasePointOfSaleInfoResponse}
+     * @memberof UserWithIndex
+     */
+    'pos'?: BasePointOfSaleInfoResponse;
+    /**
+     * ISO date at which the account expires (null for accounts without expiry)
+     * @type {string}
+     * @memberof UserWithIndex
+     */
+    'expiryDate'?: string | null;
+    /**
+     * Whether organ members can manage this organ\'s products and containers
+     * @type {boolean}
+     * @memberof UserWithIndex
+     */
+    'productSelfService'?: boolean;
     /**
      * Stable position index for sorting
      * @type {number}
@@ -8442,6 +8557,8 @@ export interface UserWithIndex {
      */
     'index': number;
 }
+
+
 /**
  * A request body that failed validation. Carries the same `code` and `message` as an `ErrorResponse`, so clients can match every 400 on `code`.
  * @export
