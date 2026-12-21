@@ -68,7 +68,7 @@ import DebtorService from './debtor-service';
 import { asDate, asNumber } from '../helpers/validators';
 import { maxPagination, PaginationParameters } from '../helpers/pagination';
 import { toMySQLString, utcToDate } from '../helpers/timestamps';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 import ProductService from './product-service';
 import { convertToPositional } from '../helpers/params';
@@ -77,7 +77,10 @@ import {
 } from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
-import { InsufficientBalanceError, InvalidInputError, TerminalPaidTransactionError } from '../errors';
+import { InsufficientBalanceError, InvalidInputError, NotFoundError, TerminalPaidTransactionError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 
 export interface TransactionFilterParameters {
   transactionId?: number | number[],
@@ -153,6 +156,17 @@ export class InvoicedTransactionError extends Error {
   public constructor(id: number) {
     super(`Transaction ${id} has invoiced rows and cannot be modified.`);
     this.name = 'InvoicedTransactionError';
+  }
+}
+
+/**
+ * Thrown when a transaction request fails verification. `reason` is set when the
+ * point of sale rules refused it; otherwise the request itself is invalid.
+ */
+export class InvalidTransactionError extends Error {
+  public constructor(public readonly reason?: TransactionVerificationFailureReason) {
+    super(reason ? `Transaction refused: ${reason}.` : 'Invalid transaction.');
+    this.name = 'InvalidTransactionError';
   }
 }
 
@@ -1177,6 +1191,33 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Verify and save a purchase. The buyer is locked first, so concurrent purchases
+   * cannot all pass the same balance check.
+   * @param req - the transaction request to save
+   * @param actor - the authenticated caller creating the transaction
+   * @param posTokenPosId - the `posId` claim of a POS-bound lesser JWT, if any
+   * @throws {InvalidTransactionError} when the request fails verification
+   * @throws {InsufficientBalanceError} when a buyer who cannot go into debt cannot pay
+   */
+  public async purchase(req: TransactionRequest, actor: User, posTokenPosId?: number): Promise<Transaction> {
+    return runInTransactionWithLockedUsers(this.manager, [req.from], async (manager) => {
+      const service = new TransactionService(manager);
+      const verification = await service.verifyTransaction(req, false, actor, posTokenPosId);
+      if (!verification.valid || !verification.context) {
+        throw new InvalidTransactionError(verification.reason);
+      }
+
+      const { context } = verification;
+      const fromUser = context.users.get(req.from)!;
+      if (!fromUser.canGoIntoDebt && !(await service.verifyBalance(req, context.totalCost))) {
+        throw new InsufficientBalanceError(fromUser.id);
+      }
+
+      return service.createTransaction(req, context);
+    });
+  }
+
+  /**
    * Saves a transaction to the database, the transaction request should be verified beforehand
    * @param {TransactionRequest.model} req - the transaction request to save
    * @param context - transaction context with loaded entities (required)
@@ -1218,7 +1259,9 @@ export default class TransactionService extends WithManager {
    * Standard relation tree for loading a full `Transaction` entity via `find`/`findOne`.
    * @param options - Optional extra relations to load
    */
-  public static getRelations(options?: { includeInvoice?: boolean }): FindOptionsRelations<Transaction> {
+  public static getRelations(
+    options?: { includeInvoice?: boolean, includePointOfSaleOwner?: boolean },
+  ): FindOptionsRelations<Transaction> {
     return {
       from: true,
       createdBy: true,
@@ -1240,7 +1283,7 @@ export default class TransactionService extends WithManager {
       },
 
       pointOfSale: {
-        pointOfSale: true,
+        pointOfSale: options?.includePointOfSaleOwner ? { owner: true } : true,
       },
     };
   }
@@ -1248,12 +1291,15 @@ export default class TransactionService extends WithManager {
   /**
    * Gets a single transaction from the database by id
    * @param {integer} id - the id of the requested transaction
+   * @param options - Optional extra relations to load, see {@link getRelations}
    * @returns {Transaction.model} - the requested transaction transaction
    */
-  public async getSingleTransaction(id: number): Promise<Transaction | undefined> {
+  public async getSingleTransaction(
+    id: number, options?: Parameters<typeof TransactionService.getRelations>[0],
+  ): Promise<Transaction | undefined> {
     const transaction = await this.manager.findOne(Transaction, {
       where: { id },
-      relations: TransactionService.getRelations(),
+      relations: TransactionService.getRelations(options),
       withDeleted: true,
     });
 
@@ -1267,26 +1313,72 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * The fields of a transaction recorded in the audit log when it is changed or deleted.
+   * @param transaction - the transaction, with its sub transactions loaded.
+   */
+  private async auditedFields(transaction: Transaction): Promise<Record<string, unknown>> {
+    const response = await this.asTransactionResponse(transaction);
+    return {
+      fromId: transaction.from?.id,
+      createdById: transaction.createdBy?.id,
+      pointOfSaleId: transaction.pointOfSale?.pointOfSaleId,
+      totalPriceInclVat: response?.totalPriceInclVat,
+      // Sorted, because an update recreates the rows and their order is not guaranteed.
+      rows: transaction.subTransactions?.flatMap((sub) => sub.subTransactionRows.map((row) => ({
+        toId: sub.to?.id,
+        productId: row.product?.productId,
+        revision: row.product?.revision,
+        amount: row.amount,
+      }))).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    };
+  }
+
+   /**
    * Updates a transaction in place: its sub transactions are replaced, while the
    * transaction row (and its id and creation time) is kept, so no insert
-   * notifications fire again.
+   * notifications fire again. The audit entry is written in the same transaction.
    *
    * Only the buyer and the rows can change. The request must keep the
    * original `createdBy` and point of sale revision, and cannot move the
    * transaction onto a deleted buyer.
    *
-   * Run it in a transaction that locks the old and new buyer, see
-   * {@link runWithLockedUsers}. A buyer who cannot go into debt is checked
-   * against their balance when they change or when the total goes up.
+   * The old and the new buyer are locked first: the update refunds one and charges
+   * the other. A buyer who cannot go into debt is checked against their balance when
+   * they change or when the total goes up.
    * @param id - requested transaction id
    * @param req - new transaction request
-   * @returns the updated transaction, or undefined when it does not exist or the request is invalid
+   * @param actor - the user updating the transaction, recorded in the audit log
+   * @returns the updated transaction, or undefined when the request is invalid
+   * @throws {NotFoundError} when the transaction does not exist
    * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
    * @throws {InvoicedTransactionError} when any of its rows is on an invoice
    * @throws {InsufficientBalanceError} when the buyer cannot pay the new total
    */
-  public async updateTransaction(id: number, req: TransactionRequest):
+  public async updateTransaction(id: number, req: TransactionRequest, actor: User):
   Promise<Transaction | undefined> {
+    const existing = await this.manager.findOne(Transaction, { where: { id }, relations: { from: true } });
+    if (!existing) throw new NotFoundError(`Transaction ${id} does not exist.`);
+
+    return runInTransactionWithLockedUsers(this.manager, [existing.from.id, req.from], async (manager) => {
+      const service = new TransactionService(manager);
+      const previous = await service.getSingleTransaction(id);
+      if (!previous) throw new NotFoundError(`Transaction ${id} does not exist.`);
+      const previousFields = await service.auditedFields(previous);
+
+      const updated = await service.replaceTransaction(id, req);
+      if (updated) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.TRANSACTION_UPDATE,
+          entityType: AuditEntityType.TRANSACTION,
+          entityId: id,
+          changes: AuditService.diff(previousFields, await service.auditedFields(updated)),
+        });
+      }
+      return updated;
+    });
+  }
+
+  private async replaceTransaction(id: number, req: TransactionRequest): Promise<Transaction | undefined> {
     if (await this.isPaidByTerminal(id)) {
       throw new TerminalPaidTransactionError(id);
     }
@@ -1345,29 +1437,37 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Deletes a transaction
+   * Deletes a transaction, together with the audit entry for it.
    * @param {number} id - the id of the requested transaction
-   * @returns {TransactionResponse.model} - the deleted transaction
+   * @param actor - the user deleting the transaction, recorded in the audit log
+   * @returns the deleted transaction
+   * @throws {NotFoundError} when the transaction does not exist
    * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
    * @throws {InvoicedTransactionError} when any of its rows is on an invoice
    */
-  public async deleteTransaction(id: number):
-  Promise<Transaction | undefined> {
-    if (await this.isPaidByTerminal(id)) {
-      throw new TerminalPaidTransactionError(id);
-    }
+  public async deleteTransaction(id: number, actor: User): Promise<Transaction> {
+    return runInTransaction(this.manager, async (manager) => {
+      const service = new TransactionService(manager);
+      if (await service.isPaidByTerminal(id)) {
+        throw new TerminalPaidTransactionError(id);
+      }
 
-    // get the transaction we should delete
-    const transaction = await this.getSingleTransaction(id);
-    if (transaction) TransactionService.assertNotInvoiced(transaction);
-    await this.manager.delete(Transaction, id);
-
-    // invalidate user balance cache
-    await this.invalidateBalanceCache(transaction);
-    await new DebtorService(this.manager).clearSettledFines(TransactionService.involvedUserIds(transaction));
-
-    // return deleted transaction
-    return transaction;
+      const transaction = await service.getSingleTransaction(id);
+      if (!transaction) throw new NotFoundError(`Transaction ${id} does not exist.`);
+      TransactionService.assertNotInvoiced(transaction);
+      // A deleted transaction leaves nothing to look up later, so keep what it was on the entry itself.
+      const fields = await service.auditedFields(transaction);
+      await manager.delete(Transaction, id);
+      await service.invalidateBalanceCache(transaction);
+      await new DebtorService(manager).clearSettledFines(TransactionService.involvedUserIds(transaction));
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TRANSACTION_DELETE,
+        entityType: AuditEntityType.TRANSACTION,
+        entityId: id,
+        changes: fields,
+      });
+      return transaction;
+    });
   }
 
   /**
