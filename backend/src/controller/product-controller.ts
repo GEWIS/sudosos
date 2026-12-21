@@ -426,7 +426,7 @@ export default class ProductController extends BaseController {
     const ownerId = request.ownerId ?? req.token.user.id;
     if (ownerId === req.token.user.id) return 'own';
     if (userTokenInOrgan(req, ownerId)) {
-      const owner = await new UserService().getSingleUser(ownerId, { allowDeleted: true, allowPos: true });
+      const owner = await new UserService().getSingleUser(ownerId);
       if (owner?.productSelfService) return 'organ';
     }
     return 'all';
