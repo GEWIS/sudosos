@@ -385,7 +385,9 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * (Soft) delete a point of sale. The audit entry is written in the same transaction.
+   * (Soft) delete a point of sale, and close the user it acts as. That revokes the tokens of the
+   * point of sale at once, and its API key is removed. The audit entry is written in the same
+   * transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param pointOfSaleId - The point of sale to delete
@@ -394,11 +396,18 @@ export default class PointOfSaleService extends WithManager {
    */
   public async deletePointOfSale(pointOfSaleId: number, actor: User): Promise<void> {
     return runInTransaction(this.manager, async (m) => {
-      const pointOfSale = await m.findOne(PointOfSale, { where: { id: pointOfSaleId } });
+      const pointOfSale = await m.findOne(PointOfSale, {
+        where: { id: pointOfSaleId }, relations: { user: true },
+      });
       if (pointOfSale == null) {
         throw new NotFoundError('Point of sale not found');
       }
       await m.softRemove(PointOfSale, pointOfSale);
+
+      // Not UserService.closeUser: it checks the balance, which POS users do not have.
+      const { user } = pointOfSale;
+      await m.update(User, user.id, { deleted: true, active: false, canGoIntoDebt: false });
+      await new AuthenticationService(m).deleteKeyAuthenticator(user.id);
       await new AuditService(m).log(actor, {
         action: AuditAction.POINT_OF_SALE_DELETE,
         entityType: AuditEntityType.POINT_OF_SALE,
