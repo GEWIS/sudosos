@@ -48,7 +48,6 @@ import TransactionService from '../service/transaction-service';
 import { PointOfSaleWithContainersResponse } from './response/point-of-sale-response';
 import UserService, { asUserResponse } from '../service/user-service';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
-import { parseUserToResponse } from '../helpers/revision-to-response';
 import { getRequestBody } from '../helpers/request-body';
 import { NotFoundError } from '../errors';
 
@@ -453,7 +452,7 @@ export default class PointOfSaleController extends BaseController {
    * @tags pointofsale - Operations of the point of sale controller
    * @param {integer} id.path.required - The id of the Point of Sale of which to get the associate users.
    * @security JWT
-   * @return {PointOfSaleAssociateUsersResponse} 200 - The requested Point of Sale transactions
+   * @return {PointOfSaleAssociateUsersResponse} 200 - The owner, owner members and cashiers of the Point of Sale
    * @return {PointOfSaleErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -481,12 +480,12 @@ export default class PointOfSaleController extends BaseController {
 
       // Map organ members to response format with indices
       const ownerMembers = organMemberships.map(om => ({
-        ...parseUserToResponse(om.user),
+        ...asUserResponse(om.user, true),
         index: om.index,
       }));
 
       const canSeeEmail = await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email']);
-      const ownerResponse = parseUserToResponse(owner);
+      const ownerResponse = asUserResponse(owner, true);
       if (!canSeeEmail) {
         ownerResponse.email = undefined;
         ownerMembers.forEach((m) => { m.email = undefined; });

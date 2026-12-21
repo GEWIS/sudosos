@@ -222,6 +222,7 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * Returns a point of sale and its owner's organ memberships, for the associates endpoint.
+   * Memberships of deleted users are left out; the rest are sorted by index.
    * @param pointOfSaleId - The point of sale to return.
    */
   public async getPointOfSaleAssociates(
@@ -229,12 +230,13 @@ export default class PointOfSaleService extends WithManager {
   ): Promise<{ pointOfSale: PointOfSale; ownerMembers: OrganMembership[] } | undefined> {
     const pointOfSale = await this.manager.findOne(PointOfSale, {
       where: { id: pointOfSaleId },
-      relations: { cashierRoles: true, owner: true },
+      relations: { cashierRoles: true, ...UserService.getRelations<PointOfSale>({ base: 'owner' }) },
     });
     if (!pointOfSale) return undefined;
     const ownerMembers = await this.manager.find(OrganMembership, {
-      where: { organId: pointOfSale.owner.id },
-      relations: { user: true },
+      where: { organId: pointOfSale.owner.id, user: { deleted: false } },
+      relations: UserService.getRelations<OrganMembership>(),
+      order: { index: 'ASC' },
     });
     return { pointOfSale, ownerMembers };
   }
