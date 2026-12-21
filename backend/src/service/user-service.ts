@@ -429,6 +429,28 @@ export default class UserService extends WithManager {
   }
 
   /**
+   * Returns whether a user with the given ID exists.
+   * @param id - The user ID to check.
+   * @param options - Lookup options, as in {@link getSingleUser}.
+   */
+  public async userExists(
+    id: number, options: { allowDeleted?: boolean, allowPos?: boolean } = {},
+  ): Promise<boolean> {
+    return this.manager.exists(User, UserService.getOptions({ id, ...options }));
+  }
+
+  /**
+   * Returns a user with their current fine group and fines loaded.
+   * @param id - The user to return.
+   */
+  public async getUserWithFines(id: number): Promise<User | undefined> {
+    return this.manager.findOne(User, {
+      ...UserService.getOptions({ id, allowDeleted: true }),
+      relations: { currentFines: { fines: true } },
+    });
+  }
+
+  /**
    * Returns the IDs from the given list that belong to an existing user.
    * @param ids - The candidate user IDs.
    */
