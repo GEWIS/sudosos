@@ -6846,7 +6846,7 @@ export const TransactionErrorResponseCodeEnum = {
     TransactionNotFound: 'TRANSACTION_NOT_FOUND',
     TransactionUpdateFailed: 'TRANSACTION_UPDATE_FAILED',
     TerminalPaidTransaction: 'TERMINAL_PAID_TRANSACTION',
-    PdfGenerationFailed: 'PDF_GENERATION_FAILED',
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
     PosRequiresAuthentication: 'POS_REQUIRES_AUTHENTICATION',
     NotPosCashier: 'NOT_POS_CASHIER'
 } as const;
@@ -7009,7 +7009,8 @@ export const TransferErrorResponseCodeEnum = {
     InvalidCreatedAt: 'INVALID_CREATED_AT',
     TransferNotFound: 'TRANSFER_NOT_FOUND',
     TransferReferenced: 'TRANSFER_REFERENCED',
-    PdfGenerationFailed: 'PDF_GENERATION_FAILED'
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
+    DecoratedTransfer: 'DECORATED_TRANSFER'
 } as const;
 
 export type TransferErrorResponseCodeEnum = typeof TransferErrorResponseCodeEnum[keyof typeof TransferErrorResponseCodeEnum];
