@@ -21436,8 +21436,8 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
          * 
          * @summary Return all seller payouts
          * @param {number} [requestedById] Requested by user ID
-         * @param {string} [fromDate] Lower bound on seller payout creation date (inclusive)
-         * @param {string} [tillDate] Upper bound on seller payout creation date (exclusive)
+         * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
+         * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
          * @param {number} [take] Number of write-offs to return
          * @param {number} [skip] Number of write-offs to skip
          * @param {*} [options] Override http request option.
@@ -21694,8 +21694,8 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Return all seller payouts
          * @param {number} [requestedById] Requested by user ID
-         * @param {string} [fromDate] Lower bound on seller payout creation date (inclusive)
-         * @param {string} [tillDate] Upper bound on seller payout creation date (exclusive)
+         * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
+         * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
          * @param {number} [take] Number of write-offs to return
          * @param {number} [skip] Number of write-offs to skip
          * @param {*} [options] Override http request option.
@@ -21886,14 +21886,14 @@ export interface SellerPayoutsApiGetAllSellerPayoutsRequest {
     readonly requestedById?: number
 
     /**
-     * Lower bound on seller payout creation date (inclusive)
+     * Only return seller payouts whose endDate is after this date (exclusive)
      * @type {string}
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */
     readonly fromDate?: string
 
     /**
-     * Upper bound on seller payout creation date (exclusive)
+     * Only return seller payouts whose startDate is before this date (exclusive)
      * @type {string}
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */
