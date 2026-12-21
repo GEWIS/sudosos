@@ -1247,7 +1247,7 @@ describe('TransactionController', (): void => {
           name: `Test POS ${useAuthentication ? 'auth' : 'no-auth'}`,
           containers: [container.containerId],
           useAuthentication,
-        });
+        }, await User.findOneByOrFail({ id: ownerId }));
         const [created] = await new PointOfSaleService().getPointsOfSale({
           pointOfSaleId: pos.pointOfSaleId,
           returnContainers: true,

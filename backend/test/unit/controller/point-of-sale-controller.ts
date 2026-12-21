@@ -68,6 +68,9 @@ import { ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import MemberUser from '../../../src/entity/user/member-user';
 import UserService, { asUserResponse } from '../../../src/service/user-service';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
+import sinon from 'sinon';
 
 const { expect, request } = chai;
 
@@ -566,7 +569,7 @@ describe('PointOfSaleController', async () => {
       const revision = await new PointOfSaleService().createPointOfSale({
         ...ctx.validPOSRequest,
         ownerId: ctx.organUser.id,
-      });
+      }, ctx.adminUser);
       pointOfSale = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
     });
 
@@ -1160,7 +1163,7 @@ describe('PointOfSaleController', async () => {
       const container = privateContainerOf(ctx.organUser.id, true);
       const created = await new PointOfSaleService().createPointOfSale({
         containers: [container.id], name: 'POS with foreign private container', useAuthentication: true, ownerId: ctx.organUser.id,
-      });
+      }, ctx.adminUser);
 
       try {
         const res = await request(ctx.app)
@@ -1240,6 +1243,117 @@ describe('PointOfSaleController', async () => {
         .send(req);
       expect(res.status).to.eq(200);
       updatePointOfSaleEq(req, res.body as PointOfSaleWithContainersResponse);
+    });
+  });
+  describe('audit log', () => {
+    let pos: PointOfSaleWithContainersResponse;
+
+    const latestEntry = (action: AuditAction, id: number) => AuditLogEntry.findOne({
+      where: { action, entityType: AuditEntityType.POINT_OF_SALE, entityId: String(id) },
+      order: { id: 'DESC' },
+    });
+
+    beforeEach(async () => {
+      const res = await request(ctx.app)
+        .post('/pointsofsale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validPOSRequest);
+      expect(res.status).to.equal(200);
+      pos = res.body as PointOfSaleWithContainersResponse;
+    });
+
+    afterEach(async () => {
+      await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+      await PointOfSale.delete({ id: pos.id });
+    });
+
+    it('should record the creation', async () => {
+      const entry = await latestEntry(AuditAction.POINT_OF_SALE_CREATE, pos.id);
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({
+        name: ctx.validPOSRequest.name,
+        useAuthentication: ctx.validPOSRequest.useAuthentication,
+        ownerId: ctx.validPOSRequest.ownerId,
+        containers: [...ctx.validPOSRequest.containers].sort((a, b) => a - b),
+        cashierRoles: [ctx.bacFeutenRole.id],
+      });
+      // Creating also makes the first revision, which is not an update.
+      expect(await latestEntry(AuditAction.POINT_OF_SALE_UPDATE, pos.id)).to.be.null;
+    });
+    it('should record only the changed fields of an update', async () => {
+      const [removed, ...kept] = [...ctx.validPOSRequest.containers].sort((a, b) => a - b);
+      const res = await request(ctx.app)
+        .patch(`/pointsofsale/${pos.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          id: pos.id,
+          name: 'Audited POS',
+          useAuthentication: pos.useAuthentication,
+          containers: kept,
+          cashierRoleIds: [ctx.bestuurRole.id],
+        });
+      expect(res.status).to.equal(200);
+
+      const entry = await latestEntry(AuditAction.POINT_OF_SALE_UPDATE, pos.id);
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({
+        revision: { before: 1, after: 2 },
+        name: { before: ctx.validPOSRequest.name, after: 'Audited POS' },
+        containers: { before: [removed, ...kept], after: kept },
+        cashierRoles: { before: [ctx.bacFeutenRole.id], after: [ctx.bestuurRole.id] },
+      });
+    });
+    it('should record the deletion', async () => {
+      const res = await request(ctx.app)
+        .delete(`/pointsofsale/${pos.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+
+      const entry = await latestEntry(AuditAction.POINT_OF_SALE_DELETE, pos.id);
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({ revision: 1 });
+    });
+    it('should not record a revision propagated from a container', async () => {
+      const container = pos.containers[0];
+      const res = await request(ctx.app)
+        .patch(`/containers/${container.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: container.name, public: true, products: container.products.map((p) => p.id) });
+      expect(res.status).to.equal(200);
+
+      expect((await PointOfSale.findOne({ where: { id: pos.id } })).currentRevision).to.equal(2);
+      expect(await latestEntry(AuditAction.POINT_OF_SALE_UPDATE, pos.id)).to.be.null;
+    });
+    it('should change nothing if the audit entry cannot be written', async () => {
+      const count = await PointOfSale.count();
+      const posUsers = await User.count({ where: { type: UserType.POINT_OF_SALE } });
+
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const created = await request(ctx.app)
+          .post('/pointsofsale')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(ctx.validPOSRequest);
+        const updated = await request(ctx.app)
+          .patch(`/pointsofsale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ id: pos.id, name: 'Rolled back', useAuthentication: true, containers: [] });
+        const deleted = await request(ctx.app)
+          .delete(`/pointsofsale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect([created.status, updated.status, deleted.status]).to.deep.equal([500, 500, 500]);
+      } finally {
+        stub.restore();
+      }
+
+      // Also shows the point of sale is not deleted: a soft-deleted one is not counted.
+      expect(await PointOfSale.count()).to.equal(count);
+      expect(await User.count({ where: { type: UserType.POINT_OF_SALE } })).to.equal(posUsers);
+      expect((await PointOfSale.findOne({ where: { id: pos.id } })).currentRevision).to.equal(1);
+      expect(await PointOfSaleRevision.count({ where: { pointOfSaleId: pos.id } })).to.equal(1);
     });
   });
   describe('Propagating updates', () => {

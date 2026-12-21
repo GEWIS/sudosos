@@ -1298,7 +1298,7 @@ describe('TransactionService', (): void => {
           name: current.name,
           useAuthentication: current.useAuthentication,
           containers: current.containers.map((container) => container.container.id),
-        });
+        }, seller);
 
         const update = withOneMoreOfFirstRow(req);
         update.pointOfSale = { id: req.pointOfSale.id, revision: revised.revision };

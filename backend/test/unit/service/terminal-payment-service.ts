@@ -106,7 +106,7 @@ describe('TerminalPaymentService', () => {
       name: pointOfSale.barRevision.name,
       containers: [containers.alcoholic.id, containers.nonAlcoholic.id],
       useAuthentication: false,
-    });
+    }, adminUser);
 
     const product = products.grimbergenRevision;
     const productPrice = product.priceInclVat.toObject();

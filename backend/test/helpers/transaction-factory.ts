@@ -153,7 +153,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     name: `POS of ${ownerId}`,
     containers: [container.containerId],
     useAuthentication: false,
-  });
+  }, await User.findOneByOrFail({ id: ownerId }));
   if (!pos) throw new Error(`Cannot create a point of sale for user ${ownerId}`);
 
   // Reload so the response includes the containers and their products.

@@ -245,7 +245,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
   describe('createPointOfSale function', () => {
     it('should create a new PointOfSale', async () => {
       const count = await PointOfSale.count();
-      const revision = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams);
+      const revision = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams, ctx.users[0]);
       const res = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
 
       expect(await PointOfSale.count()).to.equal(count + 1);
@@ -272,7 +272,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         cashierRoleIds: [ctx.roles[1].role.id],
       };
 
-      const revision = await new PointOfSaleService().updatePointOfSale(update);
+      const revision = await new PointOfSaleService().updatePointOfSale(update, ctx.users[0]);
       const response = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
       updateResponseEqual(update, response);
     });
@@ -283,7 +283,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         name: 'Missing POS',
         useAuthentication: false,
       };
-      await expect(new PointOfSaleService().updatePointOfSale(update)).to.be.rejectedWith(NotFoundError);
+      await expect(new PointOfSaleService().updatePointOfSale(update, ctx.users[0])).to.be.rejectedWith(NotFoundError);
     });
     it('should throw NotFoundError and create no revision for a missing container', async () => {
       const pointOfSale = await PointOfSale.findOne({ where: {} });
@@ -295,7 +295,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         useAuthentication: false,
       };
 
-      await expect(new PointOfSaleService().updatePointOfSale(update)).to.be.rejectedWith(NotFoundError, String(missingId));
+      await expect(new PointOfSaleService().updatePointOfSale(update, ctx.users[0])).to.be.rejectedWith(NotFoundError, String(missingId));
       const reloaded = await PointOfSale.findOne({ where: { id: pointOfSale.id } });
       expect(reloaded.currentRevision).to.equal(pointOfSale.currentRevision);
     });
@@ -310,7 +310,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         useAuthentication: false,
       };
 
-      await expect(new PointOfSaleService().updatePointOfSale(update)).to.be.rejectedWith(NotFoundError);
+      await expect(new PointOfSaleService().updatePointOfSale(update, ctx.users[0])).to.be.rejectedWith(NotFoundError);
     });
   });
   describe('deletePointOfSale function', () => {
@@ -322,7 +322,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.be.null;
 
-      await new PointOfSaleService().deletePointOfSale(pointOfSale.id);
+      await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]);
 
       dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
       expect(dbPointOfSale).to.not.be.null;
@@ -341,7 +341,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       // Sanity check
       expect(dbPointOfSale).to.be.null;
 
-      await expect(new PointOfSaleService().deletePointOfSale(pointOfSaleId)).to.eventually.be.rejectedWith('Point of sale not found');
+      await expect(new PointOfSaleService().deletePointOfSale(pointOfSaleId, ctx.users[0])).to.eventually.be.rejectedWith('Point of sale not found');
 
       const deletedPointsOfSale = await PointOfSale.find({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
       expect(deletedPointsOfSale.length).to.equal(ctx.deletedPointsOfSale.length);
@@ -353,13 +353,13 @@ describe('PointOfSaleService', async (): Promise<void> => {
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.be.null;
 
-      await new PointOfSaleService().deletePointOfSale(pointOfSale.id);
+      await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]);
 
       dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.not.be.null;
 
-      await expect(new PointOfSaleService().deletePointOfSale(pointOfSale.id)).to.eventually.be.rejectedWith('Point of sale not found');
+      await expect(new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0])).to.eventually.be.rejectedWith('Point of sale not found');
 
       // Revert state
       await dbPointOfSale.recover();
@@ -367,7 +367,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
   });
   describe('point of sale without containers', () => {
     it('should not attach any containers when updating with an empty container list', async () => {
-      const created = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams);
+      const created = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams, ctx.users[0]);
       const update: UpdatePointOfSaleParams = {
         containers: [],
         id: created.pointOfSale.id,
@@ -376,7 +376,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         cashierRoleIds: [],
       };
 
-      const revision = await new PointOfSaleService().updatePointOfSale(update);
+      const revision = await new PointOfSaleService().updatePointOfSale(update, ctx.users[0]);
       expect(revision).to.not.be.null;
       expect(revision.containers).to.be.empty;
     });

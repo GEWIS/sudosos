@@ -101,7 +101,7 @@ describe('WrappedService', (): void => {
       name: `Bar of ${organ.firstName}`,
       containers: [container.containerId],
       useAuthentication,
-    });
+    }, organ);
     return { organ, container, pointOfSale };
   };
 
