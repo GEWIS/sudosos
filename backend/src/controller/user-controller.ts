@@ -603,7 +603,7 @@ export default class UserController extends BaseController {
 
     try {
       // Include deleted users so admins can audit closed accounts and inspect stale authenticators
-      const exists = await User.exists({ where: { id } });
+      const exists = await User.exists(UserService.getOptions({ id, allowDeleted: true }));
       if (!exists) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -637,7 +637,7 @@ export default class UserController extends BaseController {
 
     try {
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id: parseInt(params.id, 10), deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(params.id, 10) }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -679,7 +679,7 @@ export default class UserController extends BaseController {
 
     try {
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id: parseInt(params.id, 10), deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(params.id, 10) }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -713,7 +713,7 @@ export default class UserController extends BaseController {
 
     try {
       // Get the user object if it exists (include deleted users so admins can unlink stale NFC cards)
-      const user = await User.findOne({ where: { id: parseInt(parameters.id, 10) } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(parameters.id, 10), allowDeleted: true }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -751,7 +751,7 @@ export default class UserController extends BaseController {
     try {
       const userId = parseInt(params.id, 10);
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id: userId, deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: userId }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -786,7 +786,7 @@ export default class UserController extends BaseController {
 
     try {
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id: parseInt(params.id, 10), deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(params.id, 10) }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -825,7 +825,7 @@ export default class UserController extends BaseController {
     try {
       const id = Number.parseInt(parameters.id, 10);
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id, deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -910,7 +910,7 @@ export default class UserController extends BaseController {
     try {
       const organId = asNumber(parameters.id);
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id: organId } });
+      const user = await User.findOne(UserService.getOptions({ id: organId, allowDeleted: true }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -1076,7 +1076,7 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id, deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -1143,7 +1143,7 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id, deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -1375,7 +1375,7 @@ export default class UserController extends BaseController {
     // Handle request
     try {
       const id = parseInt(parameters.id, 10);
-      const owner = await User.findOne({ where: { id, deleted: false } });
+      const owner = await User.findOne(UserService.getOptions({ id }));
       if (owner == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1426,7 +1426,7 @@ export default class UserController extends BaseController {
     // handle request
     try {
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id: parseInt(id, 10), deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(id, 10) }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -1475,7 +1475,7 @@ export default class UserController extends BaseController {
     // handle request
     try {
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id: parseInt(id, 10), deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(id, 10) }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -1543,7 +1543,7 @@ export default class UserController extends BaseController {
     }
 
     try {
-      const user = await User.findOne({ where: { id: parseInt(id, 10) } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(id, 10), allowDeleted: true }));
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1584,7 +1584,7 @@ export default class UserController extends BaseController {
     }
 
     try {
-      const user = await User.findOne({ where: { id: parseInt(id, 10) } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(id, 10), allowDeleted: true }));
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1632,7 +1632,7 @@ export default class UserController extends BaseController {
     }
 
     try {
-      const user = await User.findOne({ where: { id: parseInt(id, 10) } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(id, 10), allowDeleted: true }));
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1680,7 +1680,7 @@ export default class UserController extends BaseController {
     }
 
     try {
-      const user = await User.findOne({ where: { id: parseInt(id, 10) } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(id, 10), allowDeleted: true }));
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1724,7 +1724,7 @@ export default class UserController extends BaseController {
     }
 
     try {
-      const user = await User.findOne({ where: { id: parseInt(id, 10) } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(id, 10), allowDeleted: true }));
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1784,7 +1784,7 @@ export default class UserController extends BaseController {
     // handle request
     try {
       // Get the user object if it exists
-      const user = await User.findOne({ where: { id: parseInt(id, 10), deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(id, 10) }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -1836,7 +1836,7 @@ export default class UserController extends BaseController {
     }
 
     try {
-      const user = await User.findOne({ where: { id: parseInt(id, 10), deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: parseInt(id, 10) }));
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1872,7 +1872,7 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
       // Get the user object if it exists (include deleted users so admins can audit closed accounts)
-      const user = await User.findOne({ where: { id } });
+      const user = await User.findOne(UserService.getOptions({ id, allowDeleted: true }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -1931,7 +1931,7 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
       // Get the user object if it exists (include deleted users so admins can audit closed accounts)
-      const user = await User.findOne({ where: { id } });
+      const user = await User.findOne(UserService.getOptions({ id, allowDeleted: true }));
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
@@ -1968,7 +1968,7 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
 
-      const user = await User.findOne({ where: { id } });
+      const user = await User.findOne(UserService.getOptions({ id, allowDeleted: true }));
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -2004,7 +2004,10 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(rawId, 10);
 
-      const user = await User.findOne({ where: { id }, relations: { currentFines: { fines: true } } });
+      const user = await User.findOne({
+        ...UserService.getOptions({ id, allowDeleted: true }),
+        relations: { currentFines: { fines: true } },
+      });
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -2191,7 +2194,7 @@ export default class UserController extends BaseController {
     try {
       const userId = parseInt(rawUserId, 10);
       
-      const user = await User.findOne({ where: { id: userId } });
+      const user = await User.findOne(UserService.getOptions({ id: userId, allowDeleted: true }));
       if (!user) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
@@ -2240,7 +2243,7 @@ export default class UserController extends BaseController {
     try {
       const userId = parseInt(rawUserId, 10);
       
-      const user = await User.findOne({ where: { id: userId } });
+      const user = await User.findOne(UserService.getOptions({ id: userId, allowDeleted: true }));
       if (!user) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
@@ -2364,8 +2367,7 @@ export default class UserController extends BaseController {
 
     try {
       const userId = parseInt(rawUserId, 10);
-      const userOptions = UserService.getOptions({ id: userId });
-      const user = await User.findOne(userOptions);
+      const user = await User.findOne(UserService.getOptions({ id: userId }));
       if (!user) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;

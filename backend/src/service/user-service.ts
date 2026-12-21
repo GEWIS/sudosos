@@ -53,7 +53,7 @@ import AssignedRole from '../entity/rbac/assigned-role';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeToSudososOptions, WelcomeWithResetOptions } from '../notifications';
 import {
-  Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, QueryFailedError,
+  Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, QueryFailedError, Raw,
 } from 'typeorm';
 import PointOfSaleService from './point-of-sale-service';
 import { UserTypeUpdatedOptions, UserTypeUpdatedWithResetOptions } from '../notifications/notification-options';
@@ -78,7 +78,9 @@ export interface UserFilterParameters {
   id?: number | number[],
   deleted?: boolean,
   allowDeleted?: boolean,
-  type?: UserType,
+  type?: UserType | UserType[],
+  /** Matched case-insensitively, ignoring surrounding whitespace. */
+  email?: string,
   organId?: number,
   assignedRoleIds?: number | number[],
   pointOfSaleId?: number,
@@ -243,13 +245,12 @@ export default class UserService {
       ofAge: 'ofAge',
       id: 'id',
       deleted: 'deleted',
-      type: 'type',
     };
 
     const relations: FindOptionsRelations<User> = UserService.getUserRelations({ pos: true });
 
-    // Build where clause, but handle id separately to support arrays properly
-    const { id, ...otherParams } = params;
+    // Build where clause, but handle id, type and email separately
+    const { id, type, email, ...otherParams } = params;
     const baseWhere = QueryFilter.createFilterWhereClause(filterMapping, otherParams);
 
     // Handle id array properly with In() operator
@@ -266,6 +267,10 @@ export default class UserService {
       ...baseWhere,
       ...(idFilter !== undefined ? { id: idFilter } : {}),
     };
+    if (type !== undefined) where.type = Array.isArray(type) ? In(type) : type;
+    if (email !== undefined) {
+      where.email = Raw((alias) => `LOWER(${alias}) = :email`, { email: email.trim().toLowerCase() });
+    }
 
     // Handle deleted filter
     if (params.allowDeleted) {
@@ -387,10 +392,8 @@ export default class UserService {
       delete processedFilters.search;
     }
 
-    // Get options and execute query
-    const options = this.getOptions(processedFilters);
-    const users = await User.find({ ...options, take, skip });
-    const count = await User.count(options);
+    const users = await User.find({ ...this.getOptions(processedFilters), take, skip });
+    const count = await User.count(this.getOptions(processedFilters));
 
     return [users, count];
   }
@@ -408,8 +411,7 @@ export default class UserService {
     options: { allowDeleted?: boolean } = {},
   ): Promise<User | undefined> {
     const { allowDeleted = false } = options;
-    const queryOptions = this.getOptions({ id, allowDeleted });
-    const user = await User.findOne(queryOptions);
+    const user = await User.findOne(this.getOptions({ id, allowDeleted }));
     if (!user) {
       return undefined;
     }
@@ -542,8 +544,7 @@ export default class UserService {
         .where('u.id = :id', { id: userId }).getOne();
     }
 
-    const options = this.getOptions({ id: userId, allowDeleted: true });
-    const user = await manager.findOne(User, options);
+    const user = await manager.findOne(User, this.getOptions({ id: userId, allowDeleted: true }));
     if (!user) return undefined;
 
     if (deleted) {
@@ -585,14 +586,13 @@ export default class UserService {
 
   public static async updateUser(userId: number, updateUserRequest: UpdateUserRequest):
   Promise<User | undefined> {
-    const options = this.getOptions({ id: userId, allowDeleted: true });
-    const user = await User.findOne(options);
+    const user = await User.findOne(this.getOptions({ id: userId, allowDeleted: true }));
     if (!user) return undefined;
     const { expiryDate, ...fields } = updateUserRequest;
     await this.patchUser(userId, {
       ...fields, expiryDate: typeof expiryDate === 'string' ? new Date(expiryDate) : expiryDate,
     });
-    return (await User.findOne(options)) ?? undefined;
+    return (await User.findOne(this.getOptions({ id: userId, allowDeleted: true }))) ?? undefined;
   }
 
   /**

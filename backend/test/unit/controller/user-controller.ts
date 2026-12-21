@@ -5292,6 +5292,36 @@ describe('UserController', (): void => {
     });
   });
 
+  describe('point of sale and deleted users', () => {
+    const getPosUser = () => User.findOne({ where: { type: UserType.POINT_OF_SALE, deleted: false } });
+
+    it('DELETE /users/:id should return 404 and keep a point of sale user', async () => {
+      const posUser = await getPosUser();
+      const res = await request(ctx.app)
+        .delete(`/users/${posUser.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+
+      const reloaded = await User.findOne({ where: { id: posUser.id } });
+      expect(reloaded.deleted).to.be.false;
+      expect(reloaded.active).to.be.true;
+    });
+    it('PUT /users/:id/authenticator/pin should return 404 for a point of sale user', async () => {
+      const posUser = await getPosUser();
+      const res = await request(ctx.app)
+        .put(`/users/${posUser.id}/authenticator/pin`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ pin: '1000' } as UpdatePinRequest);
+      expect(res.status).to.equal(404);
+    });
+    it('GET /users/:id/transactions should still return the history of a deleted user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/transactions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+    });
+  });
+
   describe('Lesser token restrictions', () => {
     /**
      * Signs a lesser (posId) token for the given user id with roles that pass the
