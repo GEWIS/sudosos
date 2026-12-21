@@ -403,6 +403,21 @@ describe('UserService', async (): Promise<void> => {
     });
   });
 
+  describe('getOptions', () => {
+    it('should match email case-insensitively and ignore surrounding whitespace', async () => {
+      const user = await User.findOne({ where: { deleted: false, type: UserType.LOCAL_USER } });
+      expect(user?.email).to.be.a('string');
+
+      const found = await User.findOne(UserService.getOptions({ email: ` ${user.email.toUpperCase()} ` }));
+      expect(found?.id).to.equal(user.id);
+    });
+    it('should filter on a list of user types', async () => {
+      const users = await User.find(UserService.getOptions({ type: LocalUserTypes }));
+      expect(users).to.not.be.empty;
+      expect(users.every((u) => LocalUserTypes.includes(u.type))).to.be.true;
+    });
+  });
+
   describe('getUsers', () => {
     it('should return users and count as tuple', async () => {
       const [records, count] = await UserService.getUsers({}, { take: 10, skip: 0 });
