@@ -38,7 +38,9 @@ import { PaymentRequestStatus } from '../entity/payment-request/payment-request-
 import User, { UserType } from '../entity/user/user';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import TransferService from './transfer-service';
-import WithManager from '../database/with-manager';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { PaginationParameters } from '../helpers/pagination';
 import { toMySQLString } from '../helpers/timestamps';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -258,7 +260,8 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
-   * Create and persist a new PaymentRequest. Amount is immutable after this.
+   * Create and persist a new PaymentRequest, together with the audit entry for it,
+   * which records `params.createdBy` as the actor. Amount is immutable after this.
    * @throws {InvalidPaymentRequestBeneficiaryError} if `params.for` is ineligible.
    * @throws {InvalidInputError} if `params.expiresAt` is not strictly in the future, if
    *   `params.amount` is not strictly positive, or if `params.description`
@@ -289,7 +292,16 @@ export default class PaymentRequestService extends WithManager {
     request.expiresAt = params.expiresAt;
     request.description = params.description ?? null;
 
-    return this.manager.getRepository(PaymentRequest).save(request);
+    return runInTransaction(this.manager, async (manager) => {
+      const created = await manager.save(PaymentRequest, request);
+      await new AuditService(manager).log(params.createdBy, {
+        action: AuditAction.PAYMENT_REQUEST_CREATE,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: created.id,
+        changes: { forId: params.for.id, amount: params.amount.toObject() },
+      });
+      return created;
+    });
   }
 
   /**
@@ -430,7 +442,15 @@ export default class PaymentRequestService extends WithManager {
     }
     request.cancelledAt = new Date();
     request.cancelledBy = cancelledBy;
-    return this.manager.getRepository(PaymentRequest).save(request);
+    return runInTransaction(this.manager, async (manager) => {
+      const cancelled = await manager.save(PaymentRequest, request);
+      await new AuditService(manager).log(cancelledBy, {
+        action: AuditAction.PAYMENT_REQUEST_CANCEL,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: cancelled.id,
+      });
+      return cancelled;
+    });
   }
 
   /**
@@ -451,9 +471,19 @@ export default class PaymentRequestService extends WithManager {
     reason: string,
     actor: User,
   ): Promise<PaymentRequest> {
-    const current = await this.findForUpdate(request.id);
-    if (!current) throw new Error(`PaymentRequest ${request.id} not found.`);
-    return this.fulfillExternally(current, reason, actor);
+    return runInSerialTransaction(this.manager, async (manager) => {
+      const service = new PaymentRequestService(manager);
+      const current = await service.findForUpdate(request.id);
+      if (!current) throw new Error(`PaymentRequest ${request.id} not found.`);
+      const fulfilled = await service.fulfillExternally(current, reason, actor);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.PAYMENT_REQUEST_MARK_FULFILLED,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: fulfilled.id,
+        changes: { reason },
+      });
+      return fulfilled;
+    });
   }
 
   /**
