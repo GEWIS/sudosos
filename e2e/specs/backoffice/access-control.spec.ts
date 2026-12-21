@@ -4,7 +4,7 @@ import {
   callApiAs,
   type ApiTimelineEvent,
 } from '../../drivers/access-control-driver';
-import { scenario } from '../../fixtures/scenario';
+import { loginMockViaApi, scenario } from '../../fixtures/scenario';
 
 const DESKTOP = { width: 1440, height: 900 };
 
@@ -25,6 +25,7 @@ const NEW_ROLE_HELP =
   'If an AD group with exactly this name is synced, the sync decides who has this role from then on.';
 const DUPLICATE_NAME = 'A role with this name already exists.';
 const EMPTY_ROLE = 'This role has no permissions.';
+const RENAME_WARNING = 'If this role follows an AD group, renaming it stops that.';
 
 interface Box {
   x: number;
@@ -212,6 +213,57 @@ test.describe('backoffice/access-control', () => {
     expect(inspected?.systemDefault).toBe(false);
     expect(inspected?.permissions).toEqual([]);
     expect(inspected?.userIds).toEqual([]);
+  });
+
+  test('S8: renaming a custom role keeps it for everyone who has it', async ({ page }) => {
+    const sam = await arrangeSam('ac-s8-sam@sudosos.test');
+    const anna = await arrangeMember('ac-s8-anna@sudosos.test', 'Anna', 'Treasurer');
+    const treasurer = await scenario.arrangeCustomRole({
+      email: anna.user.email,
+      roleName: 'Treasurer',
+      permissions: ['get:all:Invoice:*'],
+    });
+    const annaToken = (await loginMockViaApi(anna.user.id)).token;
+    expect((await callApiAs(annaToken, 'GET', '/invoices')).status).toBe(200);
+
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openRole(treasurer.role.id);
+    await expect(driver.roleHeading('Treasurer')).toBeVisible();
+    await expect(driver.main().getByText('Custom', { exact: true })).toBeVisible();
+    await expect(driver.tab('Permissions')).toHaveAttribute('aria-selected', 'true');
+    const permissions = driver.permissionsTable();
+    await expect(permissions).toContainText('Invoice');
+    await expect(permissions).toContainText("Everyone's");
+    await expect(permissions).toContainText('All fields');
+    await driver.saveProofScreenshot('backoffice-access-control-s8-custom-role-permissions.png');
+
+    const renameDialog = await driver.openRenameDialog();
+    const nameField = driver.dialogNameField(renameDialog);
+    await expect(nameField).toHaveValue('Treasurer');
+    await expect(driver.dialogButton(renameDialog, 'Rename')).toBeDisabled();
+    await expect(renameDialog).toContainText(RENAME_WARNING);
+    await nameField.fill('Treasury');
+    await expect(driver.dialogButton(renameDialog, 'Rename')).toBeEnabled();
+    await driver.saveProofScreenshot('backoffice-access-control-s8-rename-dialog.png');
+    const renamed = await driver.submitDialog(
+      renameDialog,
+      'Rename',
+      'PATCH',
+      `/rbac/roles/${treasurer.role.id}`,
+    );
+    expect(renamed.status()).toBe(200);
+    await expect(driver.renameDialog()).toHaveCount(0);
+    await expect(driver.roleHeading('Treasury')).toBeVisible();
+
+    expect((await callApiAs(annaToken, 'GET', '/invoices')).status).toBe(200);
+
+    expect(await scenario.inspectRole('Treasurer')).toBeNull();
+    const treasury = await scenario.inspectRole('Treasury');
+    expect(treasury?.id).toBe(treasurer.role.id);
+    expect(treasury?.permissions).toEqual([
+      { action: 'get', relation: 'all', entity: 'Invoice', attributes: ['*'] },
+    ]);
+    expect(treasury?.userIds).toEqual([anna.user.id]);
   });
 
   test('S11: a committee member cannot open access control', async ({ page }) => {
