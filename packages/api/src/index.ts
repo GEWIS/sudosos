@@ -345,3 +345,10 @@ export {
   type ContainersListParams,
   type ProductsListParams,
 } from './domains/catalog';
+export type { PermissionResponse, RoleResponse } from './generated/types.gen';
+export {
+  ROLE_PEOPLE_PAGE_SIZE,
+  useRole,
+  useRolePeople,
+  useRoles,
+} from './domains/rbac';
