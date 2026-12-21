@@ -92,7 +92,7 @@ export default class AsyncValidatorMiddleware {
 
     try {
       const spec = entry.factory();
-      const target = entry.buildTarget ? entry.buildTarget(req) : req.body;
+      const target = entry.buildTarget ? await entry.buildTarget(req) : req.body;
       const result = await validateSpecification(target, spec);
       if (isFail(result)) {
         sendValidationError(res, [String(result.fail.value)]);

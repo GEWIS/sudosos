@@ -50,7 +50,7 @@ import { sendPdfOrHtml } from '../helpers/express-pdf';
 import { attachmentDisposition } from '../files/response';
 import { UpdateInvoiceUserRequest } from './request/user-request';
 import { parseInvoiceUserToResponse } from '../helpers/revision-to-response';
-import { InvalidInputError, InvalidStateTransitionError, NotFoundError, NotImplementedError, PdfError } from '../errors';
+import { ConflictError, InvalidInputError, InvalidStateTransitionError, NotFoundError, PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { sendValidationError } from './response/validation-response';
 import InvoicePdfService from '../service/pdf/invoice-pdf-service';
@@ -73,7 +73,17 @@ export default class InvoiceController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
-    globalAsyncValidatorRegistry.register('CreateInvoiceRequest', createInvoiceRequestSpec);
+    globalAsyncValidatorRegistry.register('CreateInvoiceRequest', createInvoiceRequestSpec, async (req) => {
+      const body = req.body as CreateInvoiceRequest;
+      const defaults = typeof body.forId === 'number'
+        ? await new InvoiceService().getDefaultInvoiceParams(body.forId)
+        : undefined;
+      return {
+        ...defaults,
+        ...body,
+        byId: body.byId ?? req.token.user.id,
+      };
+    });
     globalAsyncValidatorRegistry.register('UpdateInvoiceRequest', updateInvoiceRequestSpec, (req) => ({
       ...req.body,
       invoiceId: parseInt(req.params.id, 10),
@@ -270,10 +280,11 @@ export default class InvoiceController extends BaseController {
    * @security JWT
    * @param {CreateInvoiceRequest} request.body.required -
    * The invoice which should be created
-   * @return {InvoiceResponse} 200 - The created invoice entity
+   * @return {InvoiceResponse} 201 - The created invoice entity
    * @return {ValidationResponse} 400 - Validation error
+   * @return {InvoiceErrorResponse} 404 - Transaction not found (`TRANSACTION_NOT_FOUND`)
+   * @return {InvoiceErrorResponse} 409 - Transaction already invoiced (`INVOICE_CONFLICT`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {InvoiceErrorResponse} 501 - Not implemented
    */
   public async createInvoice(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateInvoiceRequest;
@@ -289,14 +300,21 @@ export default class InvoiceController extends BaseController {
         ...body,
         date: body.date ? new Date(body.date) : new Date(),
         byId: body.byId ?? req.token.user.id,
-        description: body.description ?? '',
       };
 
       const invoice = await new InvoiceService().createInvoice(params, req.token.user);
-      res.json(InvoiceService.asInvoiceResponse(invoice));
+      res.status(201).json(InvoiceService.asInvoiceResponse(invoice));
     } catch (error) {
-      if (error instanceof NotImplementedError) {
-        sendError<InvoiceErrorResponse>(res, 501, 'NOT_IMPLEMENTED', error.message);
+      if (error instanceof InvalidInputError) {
+        sendValidationError(res, [error.message]);
+        return;
+      }
+      if (error instanceof NotFoundError) {
+        sendError<InvoiceErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<InvoiceErrorResponse>(res, 409, 'INVOICE_CONFLICT', error.message);
         return;
       }
       this.logger.error('invoice.create.failed', error);
@@ -355,7 +373,7 @@ export default class InvoiceController extends BaseController {
 
   /**
    * PATCH /invoices/{id}
-   * @summary Adds an invoice to the system.
+   * @summary Updates an invoice in the system.
    * @operationId updateInvoice
    * @tags invoices - Operations of the invoices controller
    * @security JWT
@@ -364,6 +382,7 @@ export default class InvoiceController extends BaseController {
    * The invoice update to process
    * @return {BaseInvoiceResponse} 200 - The updated invoice entity
    * @return {ValidationResponse} 400 - Validation error
+   * @return {InvoiceErrorResponse} 404 - Invoice not found (`INVOICE_NOT_FOUND`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateInvoice(req: RequestWithToken, res: Response): Promise<void> {
@@ -382,9 +401,25 @@ export default class InvoiceController extends BaseController {
       };
 
       const invoice = await new InvoiceService().updateInvoice(params, req.token.user);
+      if (!invoice) {
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
+        return;
+      }
 
       res.json(InvoiceService.asBaseInvoiceResponse(invoice));
     } catch (error) {
+      if (error instanceof InvalidInputError) {
+        sendValidationError(res, [error.message]);
+        return;
+      }
+      if (error instanceof InvalidStateTransitionError) {
+        sendValidationError(res, [INVOICE_IS_DELETED().value]);
+        return;
+      }
+      if (error instanceof NotFoundError) {
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
+        return;
+      }
       this.logger.error('invoice.update.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -609,11 +644,16 @@ export default class InvoiceController extends BaseController {
   public async getEligibleTransactions(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('invoice.list_eligible_transactions', { query: req.query });
 
-    let fromDate, tillDate;
-    let forId;
+    let fromDate: Date;
+    let tillDate: Date | undefined;
+    let forId: number;
     try {
-      forId = asNumber(req.query.forId);
-      fromDate = asDate(req.query.fromDate);
+      const parsedForId = asNumber(req.query.forId);
+      const parsedFromDate = asDate(req.query.fromDate);
+      if (parsedForId === undefined) throw new InvalidInputError('forId is required.');
+      if (parsedFromDate === undefined) throw new InvalidInputError('fromDate is required.');
+      forId = parsedForId;
+      fromDate = parsedFromDate;
       tillDate = req.query.tillDate ? asDate(req.query.tillDate) : undefined;
     } catch (e) {
       sendError<InvoiceErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
@@ -628,6 +668,10 @@ export default class InvoiceController extends BaseController {
       });
       res.json(transactions);
     } catch (error) {
+      if (error instanceof InvalidInputError) {
+        sendError<InvoiceErrorResponse>(res, 400, 'INVALID_FILTER', error.message);
+        return;
+      }
       this.logger.error('invoice.list_eligible_transactions.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

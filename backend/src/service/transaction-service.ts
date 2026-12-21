@@ -831,6 +831,21 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Which of the given transactions were paid by card terminal.
+   * @param ids - the transaction IDs to check
+   * @returns the IDs of the transactions that have a terminal payment
+   */
+  public async getTransactionsPaidByTerminal(ids: number[]): Promise<Set<number>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.manager.createQueryBuilder(Transaction, 'transaction')
+      .innerJoin('TerminalPayment', 'terminalPayment', 'terminalPayment.finalTransactionId = transaction.id')
+      .select('transaction.id', 'id')
+      .where('transaction.id IN (:...ids)', { ids })
+      .getRawMany<{ id: number }>();
+    return new Set(rows.map((row) => Number(row.id)));
+  }
+
+  /**
    * Creates a sub transaction from a sub transaction request
    * @param {SubTransactionRequest.model} req - the sub transaction request to cast
    * @param context - transaction context with loaded entities (required)
@@ -1325,6 +1340,7 @@ export default class TransactionService extends WithManager {
         subTransactions: {
           subTransactionRows: {
             invoice: true,
+            product: true,
           },
           to: true,
         },

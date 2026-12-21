@@ -45,15 +45,18 @@ import {
 import Transaction from '../../../src/entity/transactions/transaction';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import {
-  INVALID_INVOICE_ID,
+  INVALID_INVOICE_AMOUNT,
+  INVALID_INVOICE_USER_TYPE,
   INVALID_TRANSACTION_OWNER,
   INVALID_USER_ID, INVOICE_IS_DELETED,
   INVOICE_IS_PAID, MAX_STRING_SIZE, NO_TRANSACTION_IDS,
+  REQUIRED_VALUE,
   SAME_INVOICE_STATE,
   SUBTRANSACTION_ALREADY_INVOICED,
+  TRANSACTION_PAID_BY_TERMINAL,
   ZERO_LENGTH_STRING,
 } from '../../../src/controller/request/validators/validation-errors';
-import { acceptCurrentTos, inUserContext, INVOICE_USER, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
+import { acceptCurrentTos, inUserContext, INTEGRATION_USER, INVOICE_USER, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
 import BalanceService from '../../../src/service/balance-service';
 import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
@@ -62,7 +65,7 @@ import InvoiceUser from '../../../src/entity/user/invoice-user';
 import { UpdateInvoiceUserRequest } from '../../../src/controller/request/user-request';
 import InvoicePdf from '../../../src/entity/file/invoice-pdf';
 import { truncateAllTables } from '../../helpers/database-helpers';
-import { createInvoiceWithTransfers } from '../../helpers/invoice-helpers';
+import { createInvoiceWithTransfers, markTransactionPaidByTerminal } from '../../helpers/invoice-helpers';
 import Transfer from '../../../src/entity/transactions/transfer';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { createTransactionRequest, requestToTransaction } from '../../helpers/transaction-factory';
@@ -71,7 +74,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import FileService from '../../../src/service/file-service';
-import { PdfError } from '../../../src/errors';
+import { ConflictError, InvalidInputError, NotFoundError, PdfError } from '../../../src/errors';
 
 const { expect, request } = chai;
 
@@ -286,7 +289,7 @@ describe('InvoiceController', async () => {
     });
   });
   async function testValidationOnRoute(type:any, route: string) {
-    async function expectError(req: CreateInvoiceRequest, error: string) {
+    async function expectError(req: CreateInvoiceRequest | CreateInvoiceParams, error: string) {
       // @ts-ignore
       const res = await ((request(ctx.app)[type])(route)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -307,6 +310,94 @@ describe('InvoiceController', async () => {
     it('should verify that forId is a valid user', async () => {
       const req: CreateInvoiceRequest = { ...ctx.validInvoiceRequest, forId: -1, transactionIDs: [1] };
       await expectError(req, INVALID_USER_ID().value);
+    });
+    it('should verify that forId is a user type that can be invoiced', async () => {
+      const organUsers = await (await UserFactory(await ORGAN_USER())).clone(1);
+      const integrationUsers = await (await UserFactory(await INTEGRATION_USER())).clone(1);
+      await inUserContext([...organUsers, ...integrationUsers], async (...users) => {
+        for (const user of users) {
+          const req: CreateInvoiceRequest = { ...ctx.validInvoiceRequest, forId: user.id, transactionIDs: [1] };
+          await expectError(req, INVALID_INVOICE_USER_TYPE().value);
+        }
+      });
+    });
+    it('should require address fields and addressee when the recipient has no invoice defaults', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const { transactions, total } = await requestToTransaction(
+          await createTransactionRequest(debtor.id, creditor.id, 1),
+        );
+        const invoiceRequest: CreateInvoiceRequest = {
+          ...ctx.validInvoiceRequest,
+          forId: debtor.id,
+          byId: creditor.id,
+          transactionIDs: transactions.map((t) => t.tId),
+          amount: { amount: total, currency: 'EUR', precision: 2 },
+        };
+
+        for (const field of ['addressee', 'street', 'postalCode', 'city', 'country'] as const) {
+          const withoutField = { ...invoiceRequest };
+          delete withoutField[field];
+          const res = await request(ctx.app)
+            .post('/invoices')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(withoutField);
+
+          expect(res.status, field).to.equal(400);
+          expect(res.body.errors[0], field).to.include(`${field}: ${REQUIRED_VALUE().value}`);
+        }
+      });
+    });
+    it('should validate the date and maximum field lengths', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const { transactions, total } = await requestToTransaction(
+          await createTransactionRequest(debtor.id, creditor.id, 1),
+        );
+        const invoiceRequest: CreateInvoiceRequest = {
+          ...ctx.validInvoiceRequest,
+          forId: debtor.id,
+          byId: creditor.id,
+          transactionIDs: transactions.map((t) => t.tId),
+          amount: { amount: total, currency: 'EUR', precision: 2 },
+        };
+
+        for (const date of ['garbage', '2026-13-45']) {
+          await expectError({ ...invoiceRequest, date }, 'is not a valid Date.');
+        }
+        for (const field of ['addressee', 'street', 'postalCode', 'city', 'country', 'reference', 'description', 'attention'] as const) {
+          await expectError({ ...invoiceRequest, [field]: 'x'.repeat(256) }, 'is too long.');
+        }
+      });
+    });
+    it('should verify that the amount matches the selected transactions', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const { transactions, total } = await requestToTransaction(
+          await createTransactionRequest(debtor.id, creditor.id, 1),
+        );
+        const req: CreateInvoiceRequest = {
+          ...ctx.validInvoiceRequest,
+          forId: debtor.id,
+          byId: creditor.id,
+          transactionIDs: transactions.map((t) => t.tId),
+          amount: { amount: total + 1, currency: 'EUR', precision: 2 },
+        };
+        await expectError(req, INVALID_INVOICE_AMOUNT().value);
+      });
+    });
+    it('should verify that transactions paid by card terminal cannot be invoiced', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const { transactions, total } = await requestToTransaction(
+          await createTransactionRequest(debtor.id, creditor.id, 1),
+        );
+        await markTransactionPaidByTerminal(transactions[0].tId, creditor);
+        const req: CreateInvoiceRequest = {
+          ...ctx.validInvoiceRequest,
+          forId: debtor.id,
+          byId: creditor.id,
+          transactionIDs: transactions.map((t) => t.tId),
+          amount: { amount: total, currency: 'EUR', precision: 2 },
+        };
+        await expectError(req, TRANSACTION_PAID_BY_TERMINAL([transactions[0].tId]).value);
+      });
     });
     it('should verify that transactionIDs is not empty', async () => {
       const req: CreateInvoiceRequest = { ...ctx.validInvoiceRequest, transactionIDs: [] };
@@ -388,7 +479,7 @@ describe('InvoiceController', async () => {
         expect(res.status).to.equal(403);
       });
     });
-    it('should create an Invoice and return an HTTP 200 if admin', async () => {
+    it('should create an Invoice and return an HTTP 201 if admin', async () => {
       await inUserContext(await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
         // Spent money.
@@ -422,7 +513,7 @@ describe('InvoiceController', async () => {
           expect((await new BalanceService().getBalance(debtor.id)).amount.amount).is.equal(0);
           expect(await Invoice.count()).to.equal(count + 1);
 
-          expect(res.status).to.equal(200);
+          expect(res.status).to.equal(201);
         });
     });
     it('should allow invoicing users with stale ToS acceptance', async () => {
@@ -453,9 +544,136 @@ describe('InvoiceController', async () => {
             .set('Authorization', `Bearer ${ctx.adminToken}`)
             .send(newRequest);
 
-          expect(res.status).to.equal(200);
+          expect(res.status).to.equal(201);
           expect(await Invoice.count()).to.equal(count + 1);
         });
+    });
+    it('should reject whitespace-only required fields and empty date on POST /invoices', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const { transactions, total } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 1),
+          );
+          const baseRequest: CreateInvoiceRequest = {
+            ...ctx.validInvoiceRequest,
+            forId: debtor.id,
+            byId: creditor.id,
+            transactionIDs: transactions.map((t) => t.tId),
+            amount: { amount: total, currency: 'EUR', precision: 2 },
+          };
+
+          const blankRes = await request(ctx.app)
+            .post('/invoices')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ ...baseRequest, street: '   ' });
+          expect(blankRes.status).to.equal(400);
+          expect(blankRes.body.valid).to.be.false;
+          expect(blankRes.body.errors[0]).to.include(ZERO_LENGTH_STRING().value);
+
+          const emptyDateRes = await request(ctx.app)
+            .post('/invoices')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ ...baseRequest, date: '' });
+          expect(emptyDateRes.status).to.equal(400);
+          expect(emptyDateRes.body.valid).to.be.false;
+        },
+      );
+    });
+    it('should fill missing address fields from the recipient invoice defaults', async () => {
+      await inUserContext(
+        await (await UserFactory(await INVOICE_USER())).clone(2),
+        async (debtor: User, creditor: User) => {
+          await InvoiceUser.save(Object.assign(new InvoiceUser(), {
+            userId: debtor.id,
+            street: 'Default street',
+            postalCode: '1234 AB',
+            city: 'Default city',
+            country: 'Default country',
+            automatic: false,
+          }));
+          const { transactions, total } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 1),
+          );
+          const invoiceRequest: CreateInvoiceRequest = {
+            ...ctx.validInvoiceRequest,
+            forId: debtor.id,
+            byId: creditor.id,
+            transactionIDs: transactions.map((t) => t.tId),
+            amount: { amount: total, currency: 'EUR', precision: 2 },
+          };
+          for (const field of ['addressee', 'street', 'postalCode', 'city', 'country'] as const) {
+            delete invoiceRequest[field];
+          }
+
+          const res = await request(ctx.app)
+            .post('/invoices')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(invoiceRequest);
+
+          expect(res.status).to.equal(201);
+          const body = res.body as InvoiceResponse;
+          expect(body.addressee).to.equal(`${debtor.firstName} ${debtor.lastName}`.trim());
+          expect(body.street).to.equal('Default street');
+          expect(body.postalCode).to.equal('1234 AB');
+          expect(body.city).to.equal('Default city');
+          expect(body.country).to.equal('Default country');
+        },
+      );
+    });
+    it('should map service domain errors to 404, 409 and 400 instead of 500', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const { transactions, total } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 1),
+          );
+          const invoiceRequest: CreateInvoiceRequest = {
+            ...ctx.validInvoiceRequest,
+            forId: debtor.id,
+            byId: creditor.id,
+            transactionIDs: transactions.map((t) => t.tId),
+            amount: { amount: total, currency: 'EUR', precision: 2 },
+          };
+          const cases = [
+            {
+              error: new NotFoundError('Transaction not found'),
+              status: 404,
+              body: { code: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found.' },
+            },
+            {
+              error: new ConflictError('Transaction already invoiced'),
+              status: 409,
+              body: { code: 'INVOICE_CONFLICT', message: 'Transaction already invoiced' },
+            },
+            {
+              error: new InvalidInputError('The amount must equal the sum of the selected transactions.'),
+              status: 400,
+              body: {
+                code: 'VALIDATION_ERROR',
+                message: 'The amount must equal the sum of the selected transactions.',
+                valid: false,
+                errors: ['The amount must equal the sum of the selected transactions.'],
+              },
+            },
+          ];
+
+          for (const testCase of cases) {
+            const stub = sinon.stub(InvoiceService.prototype, 'createInvoice').rejects(testCase.error);
+            try {
+              // eslint-disable-next-line no-await-in-loop
+              const res = await request(ctx.app)
+                .post('/invoices')
+                .set('Authorization', `Bearer ${ctx.adminToken}`)
+                .send(invoiceRequest);
+              expect(res.status, testCase.error.name).to.equal(testCase.status);
+              expect(res.body, testCase.error.name).to.deep.equal(testCase.body);
+            } finally {
+              stub.restore();
+            }
+          }
+        },
+      );
     });
     it('should filter on invoice status', async () => {
       const sent = (await Invoice.find({ where: { invoiceStatus: true }, relations: {
@@ -617,6 +835,46 @@ describe('InvoiceController', async () => {
       expect(res.body.valid).to.be.false;
     });
   });
+  describe('GET /invoices/eligible-transactions', () => {
+    it('should require forId and fromDate', async () => {
+      for (const query of [{}, { forId: ctx.localUser.id }, { fromDate: new Date().toISOString() }]) {
+        const res = await request(ctx.app)
+          .get('/invoices/eligible-transactions')
+          .query(query)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+      }
+    });
+    it('should return eligible non-terminal transactions', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const { transactions } = await requestToTransaction(
+          await createTransactionRequest(debtor.id, creditor.id, 2),
+        );
+        await markTransactionPaidByTerminal(transactions[0].tId, creditor);
+
+        const res = await request(ctx.app)
+          .get('/invoices/eligible-transactions')
+          .query({ forId: debtor.id, fromDate: new Date(0).toISOString() })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body).to.have.lengthOf(1);
+        expect(res.body[0].id).to.equal(transactions[1].tId);
+        expect(ctx.specification.validateModel('TransactionResponse', res.body[0], false, true).valid).to.be.true;
+      });
+    });
+    it('should reject malformed query parameters', async () => {
+      const res = await request(ctx.app)
+        .get('/invoices/eligible-transactions')
+        .query({ forId: ctx.localUser.id, fromDate: 'not-a-date' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+    });
+  });
   describe('GET /invoices/{id}', () => {
     it('should return correct model', async () => {
       const invoice = (await Invoice.find())[0];
@@ -774,7 +1032,7 @@ describe('InvoiceController', async () => {
     it('should return an HTTP 400 if an addressing field exceeds 255 characters', async () => {
       const invoice = ctx.invoices.find((i) => InvoiceService.isState(i, InvoiceState.CREATED));
       expect(invoice).to.not.be.undefined;
-      const fields: (keyof UpdateInvoiceRequest)[] = ['addressee', 'street', 'postalCode', 'city', 'country', 'attention', 'reference'];
+      const fields: (keyof UpdateInvoiceRequest)[] = ['addressee', 'street', 'postalCode', 'city', 'country', 'attention', 'reference', 'description'];
 
       for (const field of fields) {
         const res = await request(ctx.app)
@@ -798,6 +1056,57 @@ describe('InvoiceController', async () => {
 
         expect(res.status, field).to.equal(400);
       }
+    });
+    it('should return an HTTP 400 if a required addressing field is empty', async () => {
+      const invoice = ctx.invoices.find((i) => InvoiceService.isState(i, InvoiceState.CREATED));
+      expect(invoice).to.not.be.undefined;
+      const fields: (keyof UpdateInvoiceRequest)[] = ['addressee', 'street', 'postalCode', 'city', 'country', 'reference'];
+
+      for (const field of fields) {
+        const res = await request(ctx.app)
+          .patch(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ [field]: '' });
+
+        expect(res.status, field).to.equal(400);
+      }
+    });
+    it('should return an HTTP 400 if attention or description is null', async () => {
+      const invoice = ctx.invoices.find((i) => InvoiceService.isState(i, InvoiceState.CREATED));
+      expect(invoice).to.not.be.undefined;
+
+      for (const field of ['attention', 'description'] as const) {
+        const res = await request(ctx.app)
+          .patch(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ [field]: null });
+
+        expect(res.status, field).to.equal(400);
+      }
+    });
+    it('should allow clearing description and attention', async () => {
+      const invoice = ctx.invoices.find((i) => InvoiceService.isState(i, InvoiceState.CREATED));
+      expect(invoice).to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .patch(`/invoices/${invoice.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ description: '', attention: '' });
+
+      expect(res.status).to.equal(200);
+      expect((res.body as BaseInvoiceResponse).description).to.equal('');
+      expect((res.body as BaseInvoiceResponse).attention).to.equal('');
+    });
+    it('should reject an amount update', async () => {
+      const invoice = ctx.invoices.find((i) => InvoiceService.isState(i, InvoiceState.CREATED));
+      expect(invoice).to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .patch(`/invoices/${invoice.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ amount: { amount: 100, currency: 'EUR', precision: 2 } });
+
+      expect(res.status).to.equal(400);
     });
     it('should return an HTTP 400 if the date is invalid', async () => {
       const invoice = ctx.invoices.find((i) => InvoiceService.isState(i, InvoiceState.CREATED));
@@ -824,7 +1133,7 @@ describe('InvoiceController', async () => {
 
       expect(res.status).to.equal(400);
     });
-    it('should return an HTTP 400 if invoice does not exist and state is given', async () => {
+    it('should return an HTTP 404 if the invoice does not exist', async () => {
       const id = (await Invoice.count()) + 1;
 
       const res = await request(ctx.app)
@@ -832,8 +1141,11 @@ describe('InvoiceController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ state: 'SENT' });
 
-      expect(res.status).to.equal(400);
-      expect(res.body.errors[0]).to.include(INVALID_INVOICE_ID().value);
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'INVOICE_NOT_FOUND',
+        message: 'Invoice not found.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const invoice = (await Invoice.find())[0];
@@ -913,15 +1225,13 @@ describe('InvoiceController', async () => {
           .includes(i.invoiceStatus[i.invoiceStatus.length - 1].state));
     }
 
-    it('should record every changed field of the update, including the amount', async () => {
+    it('should record every changed field of the update', async () => {
       const [invoice] = await updatableInvoices();
       expect(invoice).to.not.be.undefined;
-      const amount = { amount: invoice.transfer.amountInclVat.getAmount() + 100, precision: 2, currency: 'EUR' as const };
       const updateRequest: UpdateInvoiceRequest = {
         street: `${invoice.street}-updated`,
         attention: `${invoice.attention}-updated`,
         date: '2020-01-01T00:00:00.000Z',
-        amount,
         // Unchanged, so it must not show up in the recorded changes.
         city: invoice.city,
       };
@@ -941,7 +1251,6 @@ describe('InvoiceController', async () => {
         street: { before: invoice.street, after: updateRequest.street },
         attention: { before: invoice.attention, after: updateRequest.attention },
         date: { before: invoice.date.toISOString(), after: updateRequest.date },
-        amount: { before: invoice.transfer.amountInclVat.toObject(), after: amount },
       });
     });
     it('should record a PATCH to DELETED as a deletion', async () => {
