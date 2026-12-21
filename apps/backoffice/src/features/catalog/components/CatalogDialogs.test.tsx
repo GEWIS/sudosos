@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import type {
-  ProductCategoryResponse,
-  ProductResponse,
-  VatGroupResponse,
+import {
+  ApiError,
+  type ProductCategoryResponse,
+  type ProductResponse,
+  type VatGroupResponse,
 } from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import { act } from 'react';
@@ -17,6 +18,7 @@ const apiMocks = vi.hoisted(() => ({
   useCreateContainer: vi.fn(),
   useCreateProductCategory: vi.fn(),
   useUpdateProductCategory: vi.fn(),
+  useDeleteProductCategory: vi.fn(),
   useProductsList: vi.fn(),
 }));
 
@@ -28,6 +30,7 @@ vi.mock('@sudosos/api', async (importOriginal) => {
     useCreateContainer: apiMocks.useCreateContainer,
     useCreateProductCategory: apiMocks.useCreateProductCategory,
     useUpdateProductCategory: apiMocks.useUpdateProductCategory,
+    useDeleteProductCategory: apiMocks.useDeleteProductCategory,
     useProductsList: apiMocks.useProductsList,
   };
 });
@@ -65,6 +68,7 @@ const SAMPLE_PRODUCTS: readonly ProductResponse[] = [
     vat: { id: 2, percentage: 21, hidden: false },
     category: { id: 2, name: 'Beer' },
     owner: { id: 10, firstName: 'BAC', lastName: '' },
+    image: null,
     alcoholPercentage: 5.2,
     featured: true,
     preferred: false,
@@ -87,6 +91,10 @@ describe('Catalog dialogs', () => {
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
+    apiMocks.useDeleteProductCategory.mockReturnValue({
+      isPending: false,
+      mutateAsync: vi.fn(),
+    });
     apiMocks.useProductsList.mockReturnValue({
       isSuccess: true,
       isError: false,
@@ -524,5 +532,77 @@ describe('Catalog dialogs', () => {
       path: { id: 1 },
       body: { name: 'Alcohol', parentCategoryId: null },
     });
+
+    const deleteMutate = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError(409, 'Has children', { code: 'PRODUCT_CATEGORY_HAS_CHILDREN' }),
+      )
+      .mockRejectedValueOnce(new Error('Delete boom'))
+      .mockResolvedValueOnce(undefined);
+    apiMocks.useCreateProductCategory.mockReturnValue({
+      isPending: false,
+      mutateAsync: createMutate,
+    });
+    apiMocks.useDeleteProductCategory.mockReturnValue({
+      isPending: false,
+      mutateAsync: deleteMutate,
+    });
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <CategoryDialog
+            canDelete
+            categories={CATEGORIES}
+            editingCategory={CATEGORIES[2] ?? null}
+            onOpenChange={onOpenChange}
+            open
+          />
+        </I18nextProvider>,
+      );
+    });
+    const clickButton = async (label: string) => {
+      const btn = Array.from(document.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === label,
+      );
+      await act(async () => {
+        btn?.click();
+      });
+    };
+    await clickButton('Delete category');
+    expect(document.body.textContent).toContain('Delete Dark beers?');
+    await clickButton('Cancel');
+    expect(document.body.textContent).toContain('Delete category');
+    await clickButton('Delete category');
+    await clickButton('Delete');
+    expect(document.body.textContent).toContain(
+      'Remove or move subcategories before deleting this category.',
+    );
+    await clickButton('Delete category');
+    await clickButton('Delete');
+    expect(document.body.textContent).toContain('Delete boom');
+    await clickButton('Delete category');
+    await clickButton('Delete');
+    expect(deleteMutate).toHaveBeenCalledWith({ path: { id: 3 } });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    apiMocks.useDeleteProductCategory.mockReturnValue({
+      isPending: true,
+      mutateAsync: deleteMutate,
+    });
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <CategoryDialog
+            canDelete
+            categories={CATEGORIES}
+            editingCategory={CATEGORIES[2] ?? null}
+            onOpenChange={onOpenChange}
+            open
+          />
+        </I18nextProvider>,
+      );
+    });
+    expect(document.body.textContent).toContain('Deleting...');
   });
 });

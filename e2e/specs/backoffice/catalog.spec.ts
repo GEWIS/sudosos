@@ -264,7 +264,9 @@ test.describe('backoffice/catalog', () => {
     expect((await createProductRes).status()).toBe(201);
 
     await expect(driver.heading('S2 Tripel', { level: 1 })).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-catalog-s2-product-detail.png');
+    await driver.saveProofScreenshot('backoffice-catalog-s2-product-detail.png', {
+      maskTimestamps: true,
+    });
 
     await driver.openProduct(seed.products.pilsner.id);
     const beforeCascade = await scenario.inspectCatalog({
@@ -475,7 +477,11 @@ test.describe('backoffice/catalog', () => {
       driver.combobox('Parent category', createDialog),
       `${seed.categories.rootAlcohol.name} / ${seed.categories.beer.name} / ${seed.categories.darkBeer.name}`,
     );
+    const createCategoryRes = driver.waitForApiResponse('POST', '/productcategories');
     await createDialog.getByRole('button', { name: 'Create' }).click();
+    const createdCategoryResponse = await createCategoryRes;
+    expect(createdCategoryResponse.status()).toBe(201);
+    const createdCategory = (await createdCategoryResponse.json()) as { id: number };
 
     await expect(driver.tableRow('S5 Stout')).toContainText(seed.categories.darkBeer.name);
     await driver.saveProofScreenshot('backoffice-catalog-s5-categories.png');
@@ -500,6 +506,34 @@ test.describe('backoffice/catalog', () => {
     await expect(
       page.getByRole('row', { name: new RegExp(`${seed.categories.darkBeer.name}.*S5 Craft Beer`) }),
     ).toBeVisible();
+
+    await page
+      .getByRole('row', { name: new RegExp(`${seed.categories.darkBeer.name}.*S5 Craft Beer`) })
+      .getByRole('button', { name: 'Edit' })
+      .click();
+    const parentDeleteDialog = driver.dialog();
+    await parentDeleteDialog.getByRole('button', { name: 'Delete category' }).click();
+    const conflictDeleteRes = driver.waitForApiResponse(
+      'DELETE',
+      `/productcategories/${seed.categories.darkBeer.id}`,
+    );
+    await parentDeleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    expect((await conflictDeleteRes).status()).toBe(409);
+    await expect(
+      parentDeleteDialog.getByText('Remove or move subcategories before deleting this category.'),
+    ).toBeVisible();
+    await parentDeleteDialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await driver.tableRow('S5 Stout').getByRole('button', { name: 'Edit' }).click();
+    const leafDeleteDialog = driver.dialog();
+    await leafDeleteDialog.getByRole('button', { name: 'Delete category' }).click();
+    const leafDeleteRes = driver.waitForApiResponse(
+      'DELETE',
+      `/productcategories/${createdCategory.id}`,
+    );
+    await leafDeleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    expect((await leafDeleteRes).status()).toBe(204);
+    await expect(driver.tableRow('S5 Stout')).toHaveCount(0);
     expect(traffic.responses.filter((res) => res.status === 403)).toEqual([]);
   });
 

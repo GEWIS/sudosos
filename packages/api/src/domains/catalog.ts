@@ -4,6 +4,7 @@ import {
   createProductCategoryMutation,
   createProductMutation,
   deleteContainerMutation,
+  deleteProductCategoryMutation,
   deleteProductImageMutation,
   deleteProductMutation,
   getAllContainersOptions,
@@ -380,6 +381,22 @@ export const updateProductCategoryOptions = (client: QueryClient, id: number) =>
 
 export function useUpdateProductCategory(id: number) {
   return useMutation(updateProductCategoryOptions(useQueryClient(), id));
+}
+
+export const deleteProductCategoryOptions = (client: QueryClient) => ({
+  ...deleteProductCategoryMutation(),
+  retry: false,
+  networkMode: 'always' as const,
+  onSuccess: () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ALL_CATEGORIES_PREFIX }),
+      client.invalidateQueries({ queryKey: ALL_PRODUCTS_PREFIX }),
+      client.invalidateQueries({ queryKey: SINGLE_PRODUCT_PREFIX }),
+    ]),
+});
+
+export function useDeleteProductCategory() {
+  return useMutation(deleteProductCategoryOptions(useQueryClient()));
 }
 
 export { ALL_VAT_GROUPS_PREFIX };

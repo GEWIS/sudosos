@@ -148,11 +148,12 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
 
 - **Data source:** Loads all pages of `GET /v1/productcategories` (`take=500` loop) to reconstruct full ancestor chains and tree depth client-side, because `parseRequestPagination` defaults to `25` and `ProductCategoryService.getProductCategories` loads only 1 level of `parent` (`product-category-service.ts:104`).
 - **Search filter (`?q=`):** filters categories by name or full ancestor path.
-- **Category hierarchy table/list:** displays categories ordered by tree structure (root categories with indented descendants at unlimited depth, e.g. `Alcohol -> Beer -> Dark beers`), showing Name, Full path, Parent, Level (`Root` / `Child` badge), and `"Edit"` button (when `can('update', 'all', 'ProductCategory', '*')`).
-- Footer note: `"Categories cannot be deleted because historical product revisions reference them."`
-- **Create / Edit Category Dialog (`POST` / `PATCH /v1/productcategories`):**
+- **Category hierarchy table/list:** displays categories ordered by tree structure (root categories with indented descendants at unlimited depth, e.g. `Alcohol -> Beer -> Dark beers`), showing Category (with muted ancestor path subline when filtered), Parent, and `"Edit"` action (when `can('update', 'all', 'ProductCategory', '*')`).
+- Footer note: `"Categories with subcategories or active products cannot be deleted."`
+- **Create / Edit / Delete Category Dialog (`POST` / `PATCH` / `DELETE /v1/productcategories`):**
   - Fields: Name (`1..64` chars, trimmed, unique across all categories), Parent category (`Select`: `"None (root category)"` or any valid non-descendant category; on edit, excludes self and all descendants to prevent cycles).
   - Backed by PR #414 (`BE-product-category-patch`), which drops the unused `product_category_closure` table, keeps plain `parentId` adjacency, accepts nullable `parentCategoryId: number | null` to promote to root, prevents self/ancestor cycles, and allows keeping the same `name` when only changing parent.
+  - Soft-delete (when editing and `can('delete', 'all', 'ProductCategory', '*')`): inline `"Delete category"` action with confirmation calling `DELETE /v1/productcategories/:id` (`204`), mapping `409 PRODUCT_CATEGORY_HAS_CHILDREN` and `409 PRODUCT_CATEGORY_IN_USE` to localized messages while preserving historical product revisions.
 
 ## 5. Acceptance Scenarios
 

@@ -137,7 +137,13 @@ export function ContainersTabContent({
       cell: ({ row }) => (
         <div className="flex items-center justify-end gap-2">
           <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-            {formatCatalogDate(row.original.updatedAt, i18n.language)}
+            {row.original.updatedAt ? (
+              <time dateTime={row.original.updatedAt}>
+                {formatCatalogDate(row.original.updatedAt, i18n.language)}
+              </time>
+            ) : (
+              formatCatalogDate(row.original.updatedAt, i18n.language)
+            )}
           </span>
           <ChevronRight
             aria-hidden="true"

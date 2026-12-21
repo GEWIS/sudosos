@@ -65,6 +65,7 @@ export function CatalogView() {
   const canCreateOrganContainers = can('create', 'organ', 'Container', '*');
   const canCreateCategory = can('create', 'all', 'ProductCategory', '*');
   const canUpdateCategory = can('update', 'all', 'ProductCategory', '*');
+  const canDeleteCategory = can('delete', 'all', 'ProductCategory', '*');
 
   const productsQuery = useProductsList(
     toProductsListParams(search),
@@ -238,6 +239,7 @@ export function CatalogView() {
 
       {canCreateCategory || canUpdateCategory ? (
         <CategoryDialog
+          canDelete={canDeleteCategory}
           categories={categoriesQuery.data ?? []}
           editingCategory={editingCategory}
           onOpenChange={setCategoryDialogOpen}

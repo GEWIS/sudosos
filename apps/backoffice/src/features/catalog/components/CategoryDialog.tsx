@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   useCreateProductCategory,
+  useDeleteProductCategory,
   useUpdateProductCategory,
   type ProductCategoryResponse,
 } from '@sudosos/api';
@@ -28,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import {
   buildCategoryTree,
   catalogErrorMessage,
+  categoryDeleteErrorKey,
   categoryFormSchema,
   selectableParentCategories,
   type CategoryFormValues,
@@ -38,6 +40,7 @@ export interface CategoryDialogProps {
   onOpenChange: (open: boolean) => void;
   categories: readonly ProductCategoryResponse[];
   editingCategory: ProductCategoryResponse | null;
+  canDelete?: boolean;
 }
 
 const ROOT_VALUE = '__root__';
@@ -45,17 +48,21 @@ const ROOT_VALUE = '__root__';
 function CategoryDialogForm({
   categories,
   editingCategory,
+  canDelete,
   onClose,
 }: {
   categories: readonly ProductCategoryResponse[];
   editingCategory: ProductCategoryResponse | null;
+  canDelete: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const createCategory = useCreateProductCategory();
   const updateCategory = useUpdateProductCategory(editingCategory?.id ?? 0);
+  const deleteCategory = useDeleteProductCategory();
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const tree = buildCategoryTree(categories);
   const parentOptions = selectableParentCategories(tree, editingCategory?.id);
@@ -70,7 +77,26 @@ function CategoryDialogForm({
     },
   });
 
-  const isPending = createCategory.isPending || updateCategory.isPending;
+  const isSaving = createCategory.isPending || updateCategory.isPending;
+  const isDeleting = deleteCategory.isPending;
+  const isPending = isSaving || isDeleting;
+
+  async function handleConfirmDelete() {
+    if (!editingCategory) return;
+    setSubmitError(null);
+    try {
+      await deleteCategory.mutateAsync({ path: { id: editingCategory.id } });
+      onClose();
+    } catch (error) {
+      const errorKey = categoryDeleteErrorKey(error);
+      setSubmitError(
+        errorKey === 'failed'
+          ? catalogErrorMessage(error, t('catalog.categories.delete.failed'))
+          : t(`catalog.categories.delete.${errorKey}`),
+      );
+      setConfirmingDelete(false);
+    }
+  }
 
   function translateError(code: string | undefined): string | undefined {
     if (!code) return undefined;
@@ -155,23 +181,73 @@ function CategoryDialogForm({
 
       {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
 
-      <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-        <Button onClick={onClose} type="button" variant="outline">
-          {t('catalog.actions.cancel')}
-        </Button>
-        <Button aria-busy={isPending || undefined} disabled={isPending} type="submit">
-          {isPending ? (
-            <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
-          ) : null}
-          {editingCategory
-            ? isPending
-              ? t('catalog.actions.saving')
-              : t('catalog.actions.save')
-            : isPending
-              ? t('catalog.actions.creating')
-              : t('catalog.actions.create')}
-        </Button>
-      </div>
+      {confirmingDelete && editingCategory ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
+          <p className="text-xs text-muted-foreground">
+            {t('catalog.categories.delete.confirmPrompt', { name: editingCategory.name })}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              disabled={isDeleting}
+              onClick={() => setConfirmingDelete(false)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {t('catalog.actions.cancel')}
+            </Button>
+            <Button
+              aria-busy={isDeleting || undefined}
+              disabled={isDeleting}
+              onClick={() => void handleConfirmDelete()}
+              size="sm"
+              type="button"
+              variant="destructive"
+            >
+              {isDeleting
+                ? t('catalog.actions.deleting')
+                : t('catalog.categories.delete.confirmAction')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-4">
+          <div>
+            {editingCategory && canDelete ? (
+              <Button
+                className="text-destructive hover:bg-destructive-bg hover:text-destructive"
+                disabled={isPending}
+                onClick={() => {
+                  setSubmitError(null);
+                  setConfirmingDelete(true);
+                }}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {t('catalog.categories.delete.button')}
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button disabled={isPending} onClick={onClose} type="button" variant="outline">
+              {t('catalog.actions.cancel')}
+            </Button>
+            <Button aria-busy={isSaving || undefined} disabled={isPending} type="submit">
+              {isSaving ? (
+                <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+              ) : null}
+              {editingCategory
+                ? isSaving
+                  ? t('catalog.actions.saving')
+                  : t('catalog.actions.save')
+                : isSaving
+                  ? t('catalog.actions.creating')
+                  : t('catalog.actions.create')}
+            </Button>
+          </div>
+        </div>
+      )}
     </form>
   );
 }
@@ -181,6 +257,7 @@ export function CategoryDialog({
   onOpenChange,
   categories,
   editingCategory,
+  canDelete = false,
 }: CategoryDialogProps) {
   const { t } = useTranslation();
 
@@ -201,6 +278,7 @@ export function CategoryDialog({
         </DialogHeader>
         {open ? (
           <CategoryDialogForm
+            canDelete={canDelete}
             categories={categories}
             editingCategory={editingCategory}
             key={editingCategory ? `edit-${editingCategory.id}-${editingCategory.name}-${editingCategory.parent?.id ?? 'root'}` : 'create'}

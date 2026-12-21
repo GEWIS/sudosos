@@ -715,7 +715,9 @@ export function ProductDetailContent({
                           {t('catalog.products.summary.created')}
                         </dt>
                         <dd className="tabular-nums text-muted-foreground">
-                          {formatCatalogDate(product.createdAt, i18n.language, true)}
+                          <time className="inline-block min-w-[9rem] text-right" dateTime={product.createdAt}>
+                            {formatCatalogDate(product.createdAt, i18n.language, true)}
+                          </time>
                         </dd>
                       </div>
                       <div className="flex items-center justify-between gap-2">
@@ -723,7 +725,9 @@ export function ProductDetailContent({
                           {t('catalog.products.summary.updated')}
                         </dt>
                         <dd className="tabular-nums text-muted-foreground">
-                          {formatCatalogDate(product.updatedAt, i18n.language, true)}
+                          <time className="inline-block min-w-[9rem] text-right" dateTime={product.updatedAt}>
+                            {formatCatalogDate(product.updatedAt, i18n.language, true)}
+                          </time>
                         </dd>
                       </div>
                     </dl>

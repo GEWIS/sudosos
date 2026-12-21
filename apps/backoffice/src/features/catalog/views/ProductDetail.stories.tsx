@@ -34,6 +34,7 @@ const PRODUCT: ProductResponse = {
   vat: { id: 2, percentage: 21, hidden: false },
   category: { id: 2, name: 'Beer' },
   owner: { id: 10, firstName: 'BAC', lastName: '' },
+  image: null,
   alcoholPercentage: 5.2,
   featured: true,
   preferred: false,

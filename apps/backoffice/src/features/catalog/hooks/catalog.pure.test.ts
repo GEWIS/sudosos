@@ -1,10 +1,16 @@
-import type { ProductCategoryResponse, UserResponse, VatGroupResponse } from '@sudosos/api';
+import {
+  ApiError,
+  type ProductCategoryResponse,
+  type UserResponse,
+  type VatGroupResponse,
+} from '@sudosos/api';
 import { describe, expect, it } from 'vitest';
 import {
   availableCatalogTabs,
   buildCategoryTree,
   catalogErrorMessage,
   catalogItemRelation,
+  categoryDeleteErrorKey,
   categoryFormSchema,
   computePriceExclVatCents,
   createContainerSchema,
@@ -535,5 +541,22 @@ describe('VAT, money, category tree, and image helpers', () => {
     expect(
       parseCatalogSearch({ q: 'abc', owner: '10', category: '2', vat: '3', flag: 'featured', visibility: 'private' }),
     ).toMatchObject({ q: 'abc', owner: 10, category: 2, vat: 3, flag: 'featured', visibility: 'private' });
+    expect(
+      categoryDeleteErrorKey(
+        new ApiError(409, 'Has children', { code: 'PRODUCT_CATEGORY_HAS_CHILDREN' }),
+      ),
+    ).toBe('hasChildren');
+    expect(
+      categoryDeleteErrorKey(new ApiError(409, 'In use', { code: 'PRODUCT_CATEGORY_IN_USE' })),
+    ).toBe('inUse');
+    expect(
+      categoryDeleteErrorKey(
+        new ApiError(404, 'Missing', { code: 'PRODUCT_CATEGORY_NOT_FOUND' }),
+      ),
+    ).toBe('notFound');
+    expect(
+      categoryDeleteErrorKey(new ApiError(500, 'Boom', { code: 'INTERNAL_SERVER_ERROR' })),
+    ).toBe('failed');
+    expect(categoryDeleteErrorKey(new Error('network'))).toBe('failed');
   });
 });
