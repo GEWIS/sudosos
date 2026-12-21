@@ -1282,6 +1282,10 @@ export default class TransactionService extends WithManager {
    * transaction row (and its id and creation time) is kept, so no insert
    * notifications fire again.
    *
+   * Only the buyer and the rows can change. The request must keep the
+   * original `createdBy` and point of sale revision, and cannot move the
+   * transaction onto a deleted buyer.
+   *
    * Run it in a transaction that locks the old and new buyer, see
    * {@link runWithLockedUsers}. A buyer who cannot go into debt is checked
    * against their balance when they change or when the total goes up.
@@ -1302,11 +1306,25 @@ export default class TransactionService extends WithManager {
     if (!existing) return undefined;
     TransactionService.assertNotInvoiced(existing);
 
+    // The point of sale revision also pins every container revision, which
+    // verification checks against it.
+    if (req.createdBy !== existing.createdBy.id
+      || req.pointOfSale?.id !== existing.pointOfSale.pointOfSale.id
+      || req.pointOfSale?.revision !== existing.pointOfSale.revision) {
+      return undefined;
+    }
+
     const verification = await this.verifyTransaction(req, true);
     if (!verification.valid || !verification.context) {
       return undefined;
     }
     const { context } = verification;
+
+    const buyer = context.users.get(req.from)!;
+    const buyerChanged = buyer.id !== existing.from.id;
+    if (buyerChanged && buyer.deleted) {
+      return undefined;
+    }
 
     const oldCost = existing.subTransactions
       .flatMap((sub) => sub.subTransactionRows)
@@ -1316,8 +1334,6 @@ export default class TransactionService extends WithManager {
     await this.manager.delete(SubTransaction, { transaction: { id } });
     await TransactionService.invalidateBalanceCache(existing, this.manager);
 
-    const buyer = context.users.get(req.from)!;
-    const buyerChanged = buyer.id !== existing.from.id;
     if (!buyer.canGoIntoDebt && (buyerChanged || context.totalCost!.greaterThan(oldCost))
       && !(await this.verifyBalance(req, context.totalCost))) {
       throw new InsufficientBalanceError(buyer.id);
