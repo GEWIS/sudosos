@@ -224,8 +224,10 @@ export default class StripeService extends WithManager {
     };
   }
 
-  public static async getProcessingStripeDepositsFromUser(userId: number): Promise<StripeDeposit[]> {
-    const deposits = await StripeDeposit.find({
+  public static async getProcessingStripeDepositsFromUser(
+    userId: number, manager: EntityManager = AppDataSource.manager,
+  ): Promise<StripeDeposit[]> {
+    const deposits = await manager.find(StripeDeposit, {
       where: {
         to: {
           id: userId,
@@ -314,8 +316,10 @@ export default class StripeService extends WithManager {
     return payable;
   }
 
-  public static async getOwnStripeDeposit(id: number, userId: number): Promise<StripeDeposit | undefined> {
-    const deposit = await StripeDeposit.findOne({
+  public static async getOwnStripeDeposit(
+    id: number, userId: number, manager: EntityManager = AppDataSource.manager,
+  ): Promise<StripeDeposit | undefined> {
+    const deposit = await manager.findOne(StripeDeposit, {
       where: { id, to: { id: userId } },
       relations: { stripePaymentIntent: { paymentIntentStatuses: true }, transfer: true },
     });
@@ -355,8 +359,9 @@ export default class StripeService extends WithManager {
   public static async getStripeDeposit(
     id: number,
     relations: FindOptionsRelations<StripeDeposit> = {},
+    manager: EntityManager = AppDataSource.manager,
   ): Promise<StripeDeposit | undefined> {
-    const deposit = await StripeDeposit.findOne({
+    const deposit = await manager.findOne(StripeDeposit, {
       where: { id },
       relations: {
         stripePaymentIntent: { paymentIntentStatuses: true },
