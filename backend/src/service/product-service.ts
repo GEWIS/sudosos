@@ -57,6 +57,10 @@ import ContainerRevision from '../entity/container/container-revision';
 import UserService from './user-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { InvalidInputError, NotFoundError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import FileService from './file-service';
+import type { UploadedFile } from 'express-fileupload';
 
 /**
  * Define product filtering parameters used to filter query results.
@@ -238,13 +242,34 @@ export default class ProductService extends WithManager {
   }
 
   /**
-   * Creates a new product.
+   * The fields of a product revision recorded in the audit log when a product is updated.
+   * @param revision - the revision, with its vat group and category loaded.
+   */
+  private static auditedFields(revision: ProductRevision | null): Record<string, unknown> {
+    if (!revision) return {};
+    return {
+      revision: revision.revision,
+      name: revision.name,
+      priceInclVat: revision.priceInclVat.toObject(),
+      vatId: revision.vat?.id,
+      categoryId: revision.category?.id,
+      // A decimal column, which MariaDB hands back as a string.
+      alcoholPercentage: Number(revision.alcoholPercentage),
+      featured: revision.featured,
+      preferred: revision.preferred,
+      priceList: revision.priceList,
+    };
+  }
+
+  /**
+   * Creates a new product, together with the audit entry for it.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param product - The product to be created.
+   * @param actor - The user creating the product, recorded in the audit log.
    * @returns The first revision of the product, or undefined if the owner does not exist.
    */
-  public async createProduct(product: CreateProductParams): Promise<ProductRevision | undefined> {
+  public async createProduct(product: CreateProductParams, actor: User): Promise<ProductRevision | undefined> {
     return runInTransaction(this.manager, async (m) => {
       const owner = await m.findOne(User, UserService.getOptions({ id: product.ownerId }));
 
@@ -269,18 +294,49 @@ export default class ProductService extends WithManager {
         priceList: product.priceList,
       };
 
-      return new ProductService(m).updateProduct(update);
+      const created = await new ProductService(m).reviseProduct(update);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.PRODUCT_CREATE,
+        entityType: AuditEntityType.PRODUCT,
+        entityId: created.productId,
+        changes: { name: product.name, priceInclVat: product.priceInclVat, ownerId: product.ownerId },
+      });
+      return created;
     });
   }
 
   /**
    * Updates a product by creating a new revision, and propagates the new revision
    * to the containers (and through them the points of sale) that hold the product.
+   * The audit entry is written in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param update - The product update
+   * @param actor - The user updating the product, recorded in the audit log.
+   * @returns The new revision, or undefined if the product does not exist.
    */
-  public async updateProduct(update: UpdateProductParams): Promise<ProductRevision | undefined> {
+  public async updateProduct(update: UpdateProductParams, actor: User): Promise<ProductRevision | undefined> {
+    return runInTransaction(this.manager, async (m) => {
+      const product = await m.findOne(Product, { where: { id: update.id } });
+      if (!product) return undefined;
+
+      const previous = await m.findOne(ProductRevision, {
+        where: { productId: product.id, revision: product.currentRevision },
+        relations: { vat: true, category: true },
+        withDeleted: true,
+      });
+      const updated = await new ProductService(m).reviseProduct(update);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.PRODUCT_UPDATE,
+        entityType: AuditEntityType.PRODUCT,
+        entityId: product.id,
+        changes: AuditService.diff(ProductService.auditedFields(previous), ProductService.auditedFields(updated)),
+      });
+      return updated;
+    });
+  }
+
+  private async reviseProduct(update: UpdateProductParams): Promise<ProductRevision> {
     return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(Product, { where: { id: update.id } });
       if (!base) return undefined;
@@ -375,11 +431,14 @@ export default class ProductService extends WithManager {
 
   /**
    * (Soft) delete a product, and remove it from the containers that hold it.
+   * The audit entry is written in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param productId - The product to delete
+   * @param actor - The user deleting the product, recorded in the audit log.
+   * @throws NotFoundError when the product does not exist.
    */
-  public async deleteProduct(productId: number): Promise<void> {
+  public async deleteProduct(productId: number, actor: User): Promise<void> {
     return runInTransaction(this.manager, async (m) => {
       const options = await ProductService.getOptions({ productId, returnContainers: true });
       const productRevision = await m.findOne(ProductRevision, options);
@@ -397,7 +456,75 @@ export default class ProductService extends WithManager {
       await new ProductService(m).executePropagation(current);
 
       await m.softRemove(productRevision.product);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.PRODUCT_DELETE,
+        entityType: AuditEntityType.PRODUCT,
+        entityId: productId,
+        // A product is soft deleted, so its last revision still says what it was.
+        changes: { revision: productRevision.product.currentRevision },
+      });
     });
+  }
+
+  /**
+   * Replace the image of a product, together with the audit entry for it.
+   * @param productId - The product whose image to replace.
+   * @param file - The validated image.
+   * @param actor - The user uploading the image, recorded on the file and in the audit log.
+   * @param fileService - The file service that stores product images.
+   * @returns whether the product exists.
+   */
+  public async setProductImage(
+    productId: number, file: UploadedFile, actor: User, fileService: FileService,
+  ): Promise<boolean> {
+    return runInTransaction(this.manager, async (m) => {
+      const product = await m.findOne(Product, { where: { id: productId }, relations: { image: true } });
+      if (!product) return false;
+      const previousImage = product.image?.downloadName ?? null;
+      const uploaded = await fileService.uploadEntityImage(product, file, actor, m);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.PRODUCT_UPDATE,
+        entityType: AuditEntityType.PRODUCT,
+        entityId: productId,
+        changes: AuditService.diff({ image: previousImage }, { image: uploaded.downloadName }),
+      });
+      return true;
+    });
+  }
+
+  /**
+   * Remove the image of a product, if it has one, together with the audit entry for it.
+   * @param productId - The product whose image to remove.
+   * @param actor - The user removing the image, recorded in the audit log.
+   * @param fileService - The file service that stores product images.
+   * @returns whether the product exists.
+   */
+  public async deleteProductImage(productId: number, actor: User, fileService: FileService): Promise<boolean> {
+    return runInTransaction(this.manager, async (m) => {
+      const product = await m.findOne(Product, { where: { id: productId }, relations: { image: true } });
+      if (!product) return false;
+      if (!product.image) return true;
+
+      const oldImage = product.image;
+      // Clear the foreign key first because Product.image uses onDelete: RESTRICT.
+      product.image = null;
+      await m.save(product);
+      await fileService.deleteEntityFile(oldImage, m);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.PRODUCT_UPDATE,
+        entityType: AuditEntityType.PRODUCT,
+        entityId: productId,
+        changes: AuditService.diff({ image: oldImage.downloadName }, { image: null }),
+      });
+      return true;
+    });
+  }
+
+  /**
+   * @returns the product with its owner, or null when it does not exist or is deleted.
+   */
+  public async getProductWithOwner(productId: number): Promise<Product | null> {
+    return this.manager.findOne(Product, { where: { id: productId }, relations: { owner: true } });
   }
 
   /**

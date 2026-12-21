@@ -139,7 +139,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     vat: vatGroup.id,
     category: category.id,
     alcoholPercentage: 0,
-  });
+  }, await User.findOneByOrFail({ id: ownerId }));
   if (!product) throw new Error(`Cannot create a product for user ${ownerId}`);
 
   const container = await new ContainerService().createContainer({

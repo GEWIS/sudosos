@@ -361,7 +361,7 @@ describe('ProductService', async (): Promise<void> => {
           currency: 'EUR',
           precision: 2,
         },
-      });
+      }, ctx.users[0]);
 
       try {
         const [allRevs] = await new ProductService().getProducts({});
@@ -562,7 +562,7 @@ describe('ProductService', async (): Promise<void> => {
         },
       };
 
-      const revision = await new ProductService().createProduct(creation);
+      const revision = await new ProductService().createProduct(creation, ctx.users[0]);
       const response = ProductService.revisionToResponse(revision);
       validateProductProperties(response, creation);
       const entity = await Product.findOne({ where: { id: response.id } });
@@ -608,7 +608,7 @@ describe('ProductService', async (): Promise<void> => {
           currency: 'EUR',
         },
       };
-      let revision = await new ProductService().updateProduct(update);
+      let revision = await new ProductService().updateProduct(update, ctx.users[0]);
       let response = ProductService.revisionToResponse(revision);
       validateProductProperties(response, update);
 
@@ -616,7 +616,7 @@ describe('ProductService', async (): Promise<void> => {
         ...update,
         alcoholPercentage: 20,
       };
-      revision = await new ProductService().updateProduct(update2);
+      revision = await new ProductService().updateProduct(update2, ctx.users[0]);
       response = ProductService.revisionToResponse(revision);
       validateProductProperties(response, update2);
 
@@ -664,8 +664,8 @@ describe('ProductService', async (): Promise<void> => {
       stub.onFirstCall().resolves();
 
       try {
-        await new ProductService().updateProduct(update('Interleaved Product A'));
-        await new ProductService().updateProduct(update('Interleaved Product B'));
+        await new ProductService().updateProduct(update('Interleaved Product A'), ctx.users[0]);
+        await new ProductService().updateProduct(update('Interleaved Product B'), ctx.users[0]);
       } finally {
         stub.restore();
       }
@@ -707,7 +707,7 @@ describe('ProductService', async (): Promise<void> => {
         },
       };
 
-      const productRevision = await new ProductService().createProduct(createProduct);
+      const productRevision = await new ProductService().createProduct(createProduct, ctx.users[0]);
       const product = ProductService.revisionToResponse(productRevision);
 
       const createContainer: CreateContainerParams = {
@@ -735,7 +735,7 @@ describe('ProductService', async (): Promise<void> => {
         },
       };
 
-      const updatedRevision = await new ProductService().updateProduct(update);
+      const updatedRevision = await new ProductService().updateProduct(update, ctx.users[0]);
       const updatedProduct = ProductService.revisionToResponse(updatedRevision);
       validateProductProperties(updatedProduct, update);
 
@@ -780,7 +780,7 @@ describe('ProductService', async (): Promise<void> => {
         },
       };
 
-      const productRevision = await new ProductService().createProduct(createProduct);
+      const productRevision = await new ProductService().createProduct(createProduct, ctx.users[0]);
       const product = ProductService.revisionToResponse(productRevision);
 
       const createContainer: CreateContainerParams = {
@@ -817,7 +817,7 @@ describe('ProductService', async (): Promise<void> => {
         },
       };
 
-      await new ProductService().updateProduct(productUpdate);
+      await new ProductService().updateProduct(productUpdate, ctx.users[0]);
       const productFromPos = (await PointOfSaleRevision.findOne({ where: { revision: 2, pointOfSale: { id: pos.pointOfSaleId } }, relations: {
         pointOfSale: true,
 
@@ -856,7 +856,7 @@ describe('ProductService', async (): Promise<void> => {
         preferred: false,
         priceList: false,
         priceInclVat: { amount: 50, currency: 'EUR', precision: 2 },
-      });
+      }, ctx.users[0]);
       const containerRev = await new ContainerService().createContainer({
         name: 'Rollback container', ownerId, products: [productRevision.productId], public: true,
       });
@@ -881,7 +881,7 @@ describe('ProductService', async (): Promise<void> => {
           preferred: false,
           priceList: false,
           priceInclVat: { amount: 60, currency: 'EUR', precision: 2 },
-        })).to.eventually.be.rejectedWith('propagation failed');
+        }, ctx.users[0])).to.eventually.be.rejectedWith('propagation failed');
       } finally {
         stub.restore();
       }
@@ -917,7 +917,7 @@ describe('ProductService', async (): Promise<void> => {
         preferred: false,
         priceList: false,
         priceInclVat: { amount: 50, currency: 'EUR', precision: 2 },
-      });
+      }, ctx.users[0]);
       const containerA = await new ContainerService().createContainer({
         name: 'Rollback container A', ownerId, products: [productRevision.productId], public: true,
       });
@@ -930,7 +930,7 @@ describe('ProductService', async (): Promise<void> => {
       stub.callThrough();
       stub.onSecondCall().rejects(new Error('propagation failed'));
       try {
-        await expect(new ProductService().deleteProduct(productRevision.productId))
+        await expect(new ProductService().deleteProduct(productRevision.productId, ctx.users[0]))
           .to.eventually.be.rejectedWith('propagation failed');
       } finally {
         stub.restore();
@@ -966,7 +966,7 @@ describe('ProductService', async (): Promise<void> => {
       expect(dbProduct).to.not.be.null;
       expect(dbProduct.deletedAt).to.be.null;
 
-      await new ProductService().deleteProduct(product.id);
+      await new ProductService().deleteProduct(product.id, ctx.users[0]);
 
       dbProduct = await Product.findOne({ where: { id: product.id }, withDeleted: true });
       expect(dbProduct).to.not.be.null;
@@ -1008,7 +1008,7 @@ describe('ProductService', async (): Promise<void> => {
       // Sanity check
       expect(dbProduct).to.be.null;
 
-      await expect(new ProductService().deleteProduct(productId)).to.eventually.be.rejectedWith('Product not found!');
+      await expect(new ProductService().deleteProduct(productId, ctx.users[0])).to.eventually.be.rejectedWith('Product not found!');
 
       const deletedProducts = await Product.find({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
       expect(deletedProducts.length).to.equal(ctx.deletedProducts.length);
@@ -1020,13 +1020,13 @@ describe('ProductService', async (): Promise<void> => {
       expect(dbProduct).to.not.be.null;
       expect(dbProduct.deletedAt).to.be.null;
 
-      await new ProductService().deleteProduct(product.id);
+      await new ProductService().deleteProduct(product.id, ctx.users[0]);
 
       dbProduct = await Product.findOne({ where: { id: product.id }, withDeleted: true });
       expect(dbProduct).to.not.be.null;
       expect(dbProduct.deletedAt).to.not.be.null;
 
-      await expect(new ProductService().deleteProduct(product.id)).to.eventually.be.rejectedWith('Product not found!');
+      await expect(new ProductService().deleteProduct(product.id, ctx.users[0])).to.eventually.be.rejectedWith('Product not found!');
 
       // Revert state
       await dbProduct.recover();
