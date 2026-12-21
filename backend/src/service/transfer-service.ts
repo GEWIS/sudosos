@@ -29,7 +29,7 @@ import {
   And, EntityManager, Equal, FindManyOptions, FindOperator, FindOptionsWhere, LessThan, Raw, SelectQueryBuilder,
 } from 'typeorm';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
-import Transfer from '../entity/transactions/transfer';
+import Transfer, { TransferCategory } from '../entity/transactions/transfer';
 import { TransferResponse } from '../controller/response/transfer-response';
 import TransferRequest from '../controller/request/transfer-request';
 import User, { UserType } from '../entity/user/user';
@@ -83,30 +83,6 @@ export interface TransferFilterParameters {
   fromDate?: Date,
   tillDate?: Date,
   category?: TransferCategory | TransferCategory[],
-}
-
-export enum TransferCategory {
-  DEPOSIT = 'deposit',
-  PAYOUT_REQUEST = 'payoutRequest',
-  SELLER_PAYOUT = 'sellerPayout',
-  INVOICE = 'invoice',
-  CREDIT_INVOICE = 'creditInvoice',
-  FINE = 'fine',
-  WAIVED_FINES = 'waivedFines',
-  WRITE_OFF = 'writeOff',
-  INACTIVE_ADMINISTRATIVE_COST = 'inactiveAdministrativeCost',
-  TERMINAL_PAYMENT = 'terminalPayment',
-  PAYMENT_REQUEST = 'paymentRequest',
-  /**
-   * Orphaned transfer with no entity attached where fromId IS NULL — money entering the system
-   * without a linked deposit, invoice, etc.
-   */
-  MANUAL_CREATION = 'manualCreation',
-  /**
-   * Orphaned transfer with no entity attached where toId IS NULL — money leaving the system
-   * without a linked payout request, invoice, etc.
-   */
-  MANUAL_DELETION = 'manualDeletion',
 }
 
 export interface TransferAggregateResult {
