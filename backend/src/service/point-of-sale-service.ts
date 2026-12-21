@@ -48,6 +48,7 @@ import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import OrganMembership from '../entity/organ/organ-membership';
 import UserService from './user-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
+import { AppDataSource } from '../database/app-data-source';
 import { NotFoundError } from '../errors';
 
 /**
@@ -166,9 +167,8 @@ export default class PointOfSaleService extends WithManager {
    */
   public static revisionSubQuery(revision?: number): string {
     if (revision) return `${revision}`;
-    return PointOfSale
-      .getRepository()
-      .createQueryBuilder('pos')
+    return AppDataSource.manager
+      .createQueryBuilder(PointOfSale, 'pos')
       .select('pos.currentRevision')
       .where('pos.id = PointOfSaleRevision.pointOfSaleId').getSql();
   }

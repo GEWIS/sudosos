@@ -68,6 +68,7 @@ import InvoiceUser, { InvoiceUserDefaults } from '../entity/user/invoice-user';
 import { UpdateInvoiceUserRequest } from '../controller/request/user-request';
 import Transfer from '../entity/transactions/transfer';
 import WithManager, { runInSerialTransaction } from '../database/with-manager';
+import { AppDataSource } from '../database/app-data-source';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
 import InvoicePdf from '../entity/file/invoice-pdf';
@@ -687,8 +688,8 @@ export default class InvoiceService extends WithManager {
    * since createdAt alone can tie (MariaDB stores it with second precision).
    */
   public static stateSubQuery(): string {
-    return InvoiceStatus.getRepository()
-      .createQueryBuilder('latestStatus')
+    return AppDataSource.manager
+      .createQueryBuilder(InvoiceStatus, 'latestStatus')
       .select('latestStatus.id')
       .where('latestStatus.invoiceId = `Invoice`.`id`')
       .orderBy('latestStatus.createdAt', 'DESC')

@@ -46,6 +46,7 @@ import ProductService from './product-service';
 import AuthenticationService from './authentication-service';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import WithManager, { runInTransaction } from '../database/with-manager';
+import { AppDataSource } from '../database/app-data-source';
 import { NotFoundError } from '../errors';
 import UserService from './user-service';
 import AuditService from './audit-service';
@@ -154,9 +155,8 @@ export default class ContainerService extends WithManager {
 
   public static revisionSubQuery(revision?: number): string {
     if (revision) return `${revision}`;
-    return Container
-      .getRepository()
-      .createQueryBuilder('container')
+    return AppDataSource.manager
+      .createQueryBuilder(Container, 'container')
       .select('container.currentRevision')
       .where('`container`.`id` = `ContainerRevision`.`containerId`').getSql();
   }
