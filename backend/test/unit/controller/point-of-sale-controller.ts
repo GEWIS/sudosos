@@ -289,6 +289,83 @@ describe('PointOfSaleController', async () => {
       expect(pagination.count).to.equal(activePointOfSaleCount);
       expect(containers.length).to.be.at.most(take);
     });
+
+    describe('filters and sorting', () => {
+      const created: number[] = [];
+      const list = async (query: Record<string, unknown>) => {
+        const res = await request(ctx.app)
+          .get('/pointsofsale')
+          .query(query)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        return res.body as { records: PointOfSaleResponse[], _pagination: PaginationResult };
+      };
+      const idsOf = async (query: Record<string, unknown>) => (await list(query)).records.map((p) => p.id);
+      const create = async (name: string, owner: User, useAuthentication: boolean, containers: number[]) => {
+        const revision = await new PointOfSaleService().createPointOfSale({
+          name, ownerId: owner.id, useAuthentication, containers,
+        }, ctx.adminUser);
+        created.push(revision.pointOfSaleId);
+        return revision.pointOfSaleId;
+      };
+      let kiosk: number;
+      let bar: number;
+      let secondBar: number;
+
+      beforeAll(async () => {
+        const containers = ctx.validPOSRequest.containers;
+        kiosk = await create('qzlist Kiosk', ctx.organUser, true, []);
+        bar = await create('qzlist 100% Bar', ctx.organUser, false, containers.slice(0, 2));
+        secondBar = await create('qzlist 100% Bar', ctx.adminUser, false, containers.slice(0, 1));
+      });
+
+      afterAll(async () => {
+        for (const id of created) await new PointOfSaleService().deletePointOfSale(id, ctx.adminUser);
+      });
+
+      it('should filter on a partial name, without wildcards', async () => {
+        expect(await idsOf({ name: ' qzlist ' })).to.deep.equal([bar, secondBar, kiosk]);
+        expect(await idsOf({ name: 'list 100%' })).to.deep.equal([bar, secondBar]);
+        expect(await idsOf({ name: 'qzlist%Bar' })).to.be.empty;
+      });
+      it('should filter on owner', async () => {
+        expect(await idsOf({ name: 'qzlist', ownerId: ctx.organUser.id })).to.deep.equal([bar, kiosk]);
+        expect(await idsOf({ ownerId: 0 })).to.be.empty;
+      });
+      it('should filter on authentication, also when false', async () => {
+        expect(await idsOf({ name: 'qzlist', useAuthentication: true })).to.deep.equal([kiosk]);
+        expect(await idsOf({ name: 'qzlist', useAuthentication: false })).to.deep.equal([bar, secondBar]);
+      });
+      it('should paginate the filtered points of sale', async () => {
+        const page = await list({ name: 'qzlist', take: 1, skip: 1 });
+        expect(page.records.map((p) => p.id)).to.deep.equal([secondBar]);
+        expect(page._pagination.count).to.equal(3);
+      });
+      it('should return the number of containers', async () => {
+        const { records } = await list({ name: 'qzlist' });
+        expect(records.map((p) => p.containerCount)).to.deep.equal([2, 1, 0]);
+      });
+      it('should keep the order and only match the current name after an update', async () => {
+        await new PointOfSaleService().updatePointOfSale({
+          id: bar, name: 'qzlist 100% Bar', useAuthentication: false, containers: [],
+        }, ctx.adminUser);
+        expect(await idsOf({ name: 'qzlist' })).to.deep.equal([bar, secondBar, kiosk]);
+
+        await new PointOfSaleService().updatePointOfSale({
+          id: kiosk, name: 'qzlist Annex', useAuthentication: true, containers: [],
+        }, ctx.adminUser);
+        expect(await idsOf({ name: 'qzlist Kiosk' })).to.be.empty;
+      });
+      it('should return an HTTP 400 for invalid filters', async () => {
+        for (const query of ['ownerId=abc', 'ownerId=1&ownerId=2', 'name=a&name=b']) {
+          const res = await request(ctx.app)
+            .get(`/pointsofsale?${query}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`);
+          expect(res.status, query).to.equal(400);
+          expect(res.body.code, query).to.equal('INVALID_FILTER');
+        }
+      });
+    });
   });
   describe('GET /pointsofsale/:id', () => {
     it('should return correct model', async () => {

@@ -64,6 +64,7 @@ export interface BasePointOfSaleResponse extends BaseResponse {
  * cashiers of this POS
  * @property {string} theme.required - Key of the theme this POS shows, like grolsch-green. A POS without
  * authentication shows the theme of its owner organ. Null means the default theme. - json:{"nullable":true}
+ * @property {integer} containerCount.required - The number of containers in this POS
  */
 export interface PointOfSaleResponse extends BasePointOfSaleResponse {
   owner: BaseUserResponse,
@@ -72,6 +73,7 @@ export interface PointOfSaleResponse extends BasePointOfSaleResponse {
   useAuthentication: boolean;
   cashierRoles: RoleResponse[]
   theme: string | null;
+  containerCount: number;
 }
 
 /**
