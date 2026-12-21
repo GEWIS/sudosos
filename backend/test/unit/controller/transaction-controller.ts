@@ -1844,7 +1844,7 @@ describe('TransactionController', (): void => {
       });
     });
 
-    it('should return HTTP 400 if PDF generation fails with PdfError', async () => {
+    it('should return HTTP 502 if PDF generation fails with PdfError', async () => {
       createPdfStub.restore();
       createPdfStub = sinon.stub(TransactionPdfService.prototype, 'pdf').rejects(new PdfError('Transaction missing required relations'));
 
@@ -1854,10 +1854,10 @@ describe('TransactionController', (): void => {
         .get(`/transactions/${testTransaction.id}/pdf`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(502);
       expect(res.body).to.deep.equal({
-        code: 'PDF_GENERATION_FAILED',
-        message: 'Transaction missing required relations',
+        code: 'PDF_SERVICE_FAILED',
+        message: 'PDF Generator service failed.',
       });
     });
 

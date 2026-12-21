@@ -29,7 +29,7 @@ import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, TransactionSeeder, UserSeeder } from '../../seed';
-import { PdfError } from '../../../src/errors';
+import { InvariantViolationError, NotFoundError } from '../../../src/errors';
 
 describe('TransactionPdfService', () => {
   let connection: DataSource;
@@ -82,7 +82,7 @@ describe('TransactionPdfService', () => {
       const nonExistentTransaction = Object.assign(new Transaction(), { id: 99999 });
 
       await expect(service.getParameters(nonExistentTransaction)).to.be.rejectedWith(
-        PdfError,
+        NotFoundError,
         'Transaction not found',
       );
     });
@@ -98,7 +98,7 @@ describe('TransactionPdfService', () => {
       } as Transaction);
 
       await expect(service.getParameters(transactionWithoutFrom)).to.be.rejectedWith(
-        PdfError,
+        InvariantViolationError,
         'Transaction missing required relations',
       );
 
@@ -116,7 +116,7 @@ describe('TransactionPdfService', () => {
       } as Transaction);
 
       await expect(service.getParameters(transactionWithoutCreatedBy)).to.be.rejectedWith(
-        PdfError,
+        InvariantViolationError,
         'Transaction missing required relations',
       );
 
