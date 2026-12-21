@@ -34,6 +34,8 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
 import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
+import { InsufficientBalanceError } from '../../../src/errors';
+import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 
 describe('PayoutRequestService', () => {
   let ctx: {
@@ -384,9 +386,26 @@ describe('PayoutRequestService', () => {
       expect(payoutRequest.approvedBy).to.be.null;
     });
 
+    /**
+     * Give the requester of the payout request enough balance to approve it.
+     */
+    async function fund(request: PayoutRequest): Promise<void> {
+      const balance = await new BalanceService().getBalance(request.requestedBy.id);
+      const shortage = request.amount.getAmount() - balance.amount.amount;
+      if (shortage <= 0) return;
+      await new TransferService().createTransfer({
+        amount: { amount: shortage, currency: 'EUR', precision: 2 },
+        toId: request.requestedBy.id,
+        fromId: undefined,
+        description: 'Funding',
+      });
+    }
+
     it('should correctly update status to APPROVED', async () => {
-      const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[5];
+      const request = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[5];
+      const { id } = request;
       const user = ctx.users[1];
+      await fund(request);
 
       const payoutRequest = await new PayoutRequestService()
         .updateStatus(id, PayoutRequestState.APPROVED, user);
@@ -405,8 +424,10 @@ describe('PayoutRequestService', () => {
     });
 
     it('should save no APPROVED status when the payout transfer cannot be created', async () => {
-      const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[6];
+      const request = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[6];
+      const { id } = request;
       const user = ctx.users[1];
+      await fund(request);
       const stub = sinon.stub(TransferService.prototype, 'createTransfer').rejects(new Error('Transfer failed'));
 
       try {
@@ -419,6 +440,30 @@ describe('PayoutRequestService', () => {
       const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id);
       expect(payoutRequest.payoutRequestStatus.map((s) => s.state)).to.not.include(PayoutRequestState.APPROVED);
       expect(payoutRequest.approvedBy).to.be.null;
+    });
+
+    it('should not approve more than the requester\'s balance', async () => {
+      const request = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[7];
+      const balance = await new BalanceService().getBalance(request.requestedBy.id);
+      expect(balance.amount.amount).to.be.lessThan(request.amount.getAmount());
+
+      await expect(new PayoutRequestService().updateStatus(request.id, PayoutRequestState.APPROVED, ctx.users[1]))
+        .to.eventually.be.rejectedWith(InsufficientBalanceError);
+      const after = await new PayoutRequestService().getSinglePayoutRequest(request.id);
+      expect(after.payoutRequestStatus.map((s) => s.state)).to.not.include(PayoutRequestState.APPROVED);
+    });
+
+    it('should record the status change in the audit log', async () => {
+      const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[8];
+      await new PayoutRequestService().updateStatus(id, PayoutRequestState.DENIED, ctx.users[1]);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS, entityId: String(id) },
+      });
+      expect(entry.actor.id).to.equal(ctx.users[1].id);
+      expect(entry.changes).to.deep.equal({
+        state: { before: PayoutRequestState.CREATED, after: PayoutRequestState.DENIED },
+      });
     });
 
     it('should throw error if cannot update to status', async () => {

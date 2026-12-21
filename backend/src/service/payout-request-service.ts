@@ -46,9 +46,13 @@ import TransferService from './transfer-service';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { asDate } from '../helpers/validators';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager from '../database/with-manager';
 import Config from '../config';
-import { InvalidInputError, InvalidStateTransitionError, NotFoundError } from '../errors';
+import { InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError } from '../errors';
+import BalanceService from './balance-service';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 
 export interface PayoutRequestFilters {
   id?: number | number[],
@@ -86,15 +90,22 @@ export function parseGetPayoutRequestsFilters(req: RequestWithToken): PayoutRequ
 }
 
 export default class PayoutRequestService extends WithManager {
+  /**
+   * The state of the latest status, ordered like {@link stateSubQuery}, since createdAt alone can tie.
+   */
+  public static latestState(req: PayoutRequest): PayoutRequestState | undefined {
+    if (!req.payoutRequestStatus?.length) return undefined;
+    return req.payoutRequestStatus.reduce((latest, current) => {
+      const timeDiff = current.createdAt.getTime() - latest.createdAt.getTime();
+      if (timeDiff > 0 || (timeDiff === 0 && current.id > latest.id)) {
+        return current;
+      }
+      return latest;
+    }).state;
+  }
+
   public static asBasePayoutRequestResponse(req: PayoutRequest): BasePayoutRequestResponse {
-    const status = req.payoutRequestStatus && req.payoutRequestStatus.length > 0
-      ? req.payoutRequestStatus.reduce((latest, current) => {
-        const timeDiff = current.createdAt.getTime() - latest.createdAt.getTime();
-        if (timeDiff > 0 || (timeDiff === 0 && current.id > latest.id)) {
-          return current;
-        }
-        return latest;
-      }).state : undefined;
+    const status = PayoutRequestService.latestState(req);
     return {
       id: req.id,
       createdAt: req.createdAt.toISOString(),
@@ -161,15 +172,25 @@ export default class PayoutRequestService extends WithManager {
   }
 
   /**
-   * Create a new payout request together with its CREATED status, in one transaction.
+   * Create a new payout request together with its CREATED status and the audit entry,
+   * in one transaction. The requester is locked first, so concurrent requests cannot
+   * both pass the balance check.
    * @param payoutRequestRequest
-   * @param requestedBy
+   * @param actor - The user creating the request, recorded in the audit log
    * @returns {PayoutRequest} the created payout request entity
+   * @throws NotFoundError when the requester does not exist.
+   * @throws InsufficientBalanceError when the requester's balance is below the amount.
    */
   public async createPayoutRequest(
-    payoutRequestRequest: PayoutRequestRequest, requestedBy: User,
+    payoutRequestRequest: PayoutRequestRequest, actor: User,
   ): Promise<PayoutRequest> {
-    return runInTransaction(this.manager, async (m) => {
+    const { forId } = payoutRequestRequest;
+    return runInTransactionWithLockedUsers(this.manager, [forId], async (m) => {
+      const requestedBy = await m.findOne(User, { where: { id: forId } });
+      if (!requestedBy) throw new NotFoundError(`User with ID ${forId} does not exist`);
+      const balance = await new BalanceService(m).getBalance(forId);
+      if (balance.amount.amount < payoutRequestRequest.amount.amount) throw new InsufficientBalanceError(forId);
+
       const payoutRequest = await m.save(PayoutRequest, Object.assign(new PayoutRequest(), {
         requestedBy,
         amount: Dinero(payoutRequestRequest.amount),
@@ -180,6 +201,12 @@ export default class PayoutRequestService extends WithManager {
         state: PayoutRequestState.CREATED,
         payoutRequest,
       }));
+      await new AuditService(m).log(actor, {
+        action: AuditAction.PAYOUT_REQUEST_CREATE,
+        entityType: AuditEntityType.PAYOUT_REQUEST,
+        entityId: payoutRequest.id,
+        changes: { forId, amount: payoutRequestRequest.amount },
+      });
 
       return new PayoutRequestService(m).getSinglePayoutRequest(payoutRequest.id);
     });
@@ -229,19 +256,27 @@ export default class PayoutRequestService extends WithManager {
   }
 
   /**
-   * Change the status of the payout request. The new status and, on approval, the payout
-   * transfer are written in one transaction, so an approved request always has its transfer.
-   * The transition is checked again inside that transaction, with the request row locked
-   * where the database supports it, so concurrent updates cannot both pass the check.
+   * Change the status of the payout request. The new status, on approval the payout
+   * transfer, and the audit entry are written in one transaction, so an approved request
+   * always has its transfer. The requester is locked, so concurrent approvals cannot both
+   * spend the same balance, and the transition is checked inside that transaction, with
+   * the request row locked where the database supports it, so concurrent updates cannot
+   * both pass the check.
    * @param id ID of payout request
    * @param state State to change payout request to
-   * @param user User who performs the update
-   * @returns {PayoutRequest | undefined} the updated payout request entity, or undefined if not found
+   * @param user User who performs the update, recorded in the audit log
+   * @returns {PayoutRequest} the updated payout request entity
+   * @throws NotFoundError when the payout request does not exist.
+   * @throws InsufficientBalanceError when approving more than the requester's balance.
+   * @throws InvalidStateTransitionError when the request cannot move to the given state.
    */
   public async updateStatus(
     id: number, state: PayoutRequestState, user: User,
-  ): Promise<PayoutRequest | undefined> {
-    return runInTransaction(this.manager, async (m) => {
+  ): Promise<PayoutRequest> {
+    const existing = await this.getSinglePayoutRequest(id);
+    if (existing == null) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
+
+    return runInTransactionWithLockedUsers(this.manager, [existing.requestedBy.id], async (m) => {
       if (!Config.get().database.isSqlite) {
         await m.createQueryBuilder(PayoutRequest, 'pr').setLock('pessimistic_write')
           .where('pr.id = :id', { id }).getOne();
@@ -256,7 +291,16 @@ export default class PayoutRequestService extends WithManager {
 
       if (payoutRequest == null) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
 
-      await new PayoutRequestService(m).canUpdateStatus(id, state);
+      if (state === PayoutRequestState.APPROVED) {
+        const balance = await new BalanceService(m).getBalance(payoutRequest.requestedBy.id);
+        if (balance.amount.amount < payoutRequest.amount.getAmount()) {
+          throw new InsufficientBalanceError(payoutRequest.requestedBy.id);
+        }
+      }
+
+      const service = new PayoutRequestService(m);
+      await service.canUpdateStatus(id, state);
+      const previousState = PayoutRequestService.latestState(await service.getSinglePayoutRequest(id));
 
       await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {
         payoutRequest,
@@ -274,7 +318,13 @@ export default class PayoutRequestService extends WithManager {
         await m.save(PayoutRequest, payoutRequest);
       }
 
-      return new PayoutRequestService(m).getSinglePayoutRequest(payoutRequest.id);
+      await new AuditService(m).log(user, {
+        action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS,
+        entityType: AuditEntityType.PAYOUT_REQUEST,
+        entityId: id,
+        changes: AuditService.diff({ state: previousState }, { state }),
+      });
+      return service.getSinglePayoutRequest(payoutRequest.id);
     });
   }
 
