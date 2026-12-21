@@ -27,6 +27,9 @@ import Swagger from '../../../src/start/swagger';
 import dinero from 'dinero.js';
 import ProductCategory from '../../../src/entity/product/product-category';
 import ProductCategoryService, { ProductCategoryDeleteError } from '../../../src/service/product-category-service';
+import sinon from 'sinon';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
 import Product from '../../../src/entity/product/product';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import User, { UserType } from '../../../src/entity/user/user';
@@ -63,6 +66,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
     connection: DataSource,
     specification: SwaggerSpecification,
     categories: ProductCategory[],
+    actor: User,
   };
 
   beforeAll(async () => {
@@ -70,6 +74,9 @@ describe('ProductCategoryService', async (): Promise<void> => {
     await truncateAllTables(connection);
 
     const categories = await new ProductCategorySeeder().seed();
+    const actor = await User.save({
+      firstName: 'Audit', lastName: 'Actor', type: UserType.LOCAL_USER, active: true, tosRequired: false,
+    } as User);
 
     // start app
     const app = express();
@@ -80,6 +87,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
       connection,
       specification,
       categories,
+      actor,
     };
   });
 
@@ -171,7 +179,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
   describe('postProductCategory function', () => {
     it('should be able to create a new productCategory', async () => {
       const c1: ProductCategoryRequest = { name: 'test' };
-      const c2 = await new ProductCategoryService().postProductCategory(c1);
+      const c2 = await new ProductCategoryService().postProductCategory(c1, ctx.actor);
       expect(c2).to.not.be.null;
       expect(c2.name).to.equal(c1.name);
 
@@ -187,7 +195,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
     it('should be able to create a new productCategory with parent', async () => {
       const parent = ctx.categories[0];
       const c1: ProductCategoryRequest = { name: 'test', parentCategoryId: parent.id };
-      const c2 = await new ProductCategoryService().postProductCategory(c1);
+      const c2 = await new ProductCategoryService().postProductCategory(c1, ctx.actor);
       expect(c2).to.not.be.null;
       expect(c2.name).to.equal(c1.name);
       expect(c2.parent).to.not.be.undefined;
@@ -206,15 +214,15 @@ describe('ProductCategoryService', async (): Promise<void> => {
       await ctx.connection.manager.getRepository(ProductCategory).delete(c2.id);
     });
     it('should trim whitespace and create a 3-level nested hierarchy', async () => {
-      const alcohol = await new ProductCategoryService().postProductCategory({ name: '  Alcohol  ' });
+      const alcohol = await new ProductCategoryService().postProductCategory({ name: '  Alcohol  ' }, ctx.actor);
       const beer = await new ProductCategoryService().postProductCategory({
         name: '  Beer  ',
         parentCategoryId: alcohol.id,
-      });
+      }, ctx.actor);
       const darkBeers = await new ProductCategoryService().postProductCategory({
         name: '  Dark beers  ',
         parentCategoryId: beer.id,
-      });
+      }, ctx.actor);
 
       try {
         expect(alcohol.name).to.equal('Alcohol');
@@ -231,7 +239,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
     });
     it('should not be able to create an invalid productCategory', async () => {
       const c1: ProductCategoryRequest = { name: null };
-      const promise = new ProductCategoryService().postProductCategory(c1);
+      const promise = new ProductCategoryService().postProductCategory(c1, ctx.actor);
       await expect(promise).to.eventually.be.rejected;
 
       const [categories] = await new ProductCategoryService()
@@ -244,7 +252,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
       const category = ctx.categories[0];
       const c1: ProductCategoryRequest = { name: 'test' };
       const c2: ProductCategory = await new ProductCategoryService()
-        .patchProductCategory(category.id, c1);
+        .patchProductCategory(category.id, c1, ctx.actor);
       expect(c2).to.not.be.null;
       expect(c2.name).to.equal(c1.name);
 
@@ -260,22 +268,22 @@ describe('ProductCategoryService', async (): Promise<void> => {
     it('should not be able to patch an invalid productCategory id', async () => {
       const c1: ProductCategoryRequest = { name: 'test' };
       const c2: ProductCategory = await new ProductCategoryService()
-        .patchProductCategory(ctx.categories.length + 1, c1);
+        .patchProductCategory(ctx.categories.length + 1, c1, ctx.actor);
       expect(c2).to.be.undefined;
     });
     it('should rename, reparent, and promote a category to root while returning parent', async () => {
-      const alcohol = await new ProductCategoryService().postProductCategory({ name: 'SvcAlcohol' });
-      const drinks = await new ProductCategoryService().postProductCategory({ name: 'SvcDrinks' });
+      const alcohol = await new ProductCategoryService().postProductCategory({ name: 'SvcAlcohol' }, ctx.actor);
+      const drinks = await new ProductCategoryService().postProductCategory({ name: 'SvcDrinks' }, ctx.actor);
       const beer = await new ProductCategoryService().postProductCategory({
         name: 'SvcBeer',
         parentCategoryId: alcohol.id,
-      });
+      }, ctx.actor);
 
       try {
         // Rename without parentCategoryId preserves existing parent
         const renamed = await new ProductCategoryService().patchProductCategory(beer.id, {
           name: '  SvcCraftBeer  ',
-        });
+        }, ctx.actor);
         expect(renamed.name).to.equal('SvcCraftBeer');
         expect(renamed.parent?.id).to.equal(alcohol.id);
 
@@ -283,7 +291,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
         const reparented = await new ProductCategoryService().patchProductCategory(beer.id, {
           name: 'SvcCraftBeer',
           parentCategoryId: drinks.id,
-        });
+        }, ctx.actor);
         expect(reparented.name).to.equal('SvcCraftBeer');
         expect(reparented.parent?.id).to.equal(drinks.id);
 
@@ -291,7 +299,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
         const promoted = await new ProductCategoryService().patchProductCategory(beer.id, {
           name: 'SvcCraftBeer',
           parentCategoryId: null,
-        });
+        }, ctx.actor);
         expect(promoted.name).to.equal('SvcCraftBeer');
         expect(promoted.parent).to.be.null;
       } finally {
@@ -318,15 +326,15 @@ describe('ProductCategoryService', async (): Promise<void> => {
       expect(await new ProductCategoryService().verifyProductCategory({ name: catA.name })).to.be.false;
     });
     it('should reject self-parenting and indirect ancestor cycles', async () => {
-      const alcohol = await new ProductCategoryService().postProductCategory({ name: 'CycleAlcohol' });
+      const alcohol = await new ProductCategoryService().postProductCategory({ name: 'CycleAlcohol' }, ctx.actor);
       const beer = await new ProductCategoryService().postProductCategory({
         name: 'CycleBeer',
         parentCategoryId: alcohol.id,
-      });
+      }, ctx.actor);
       const darkBeers = await new ProductCategoryService().postProductCategory({
         name: 'CycleDarkBeers',
         parentCategoryId: beer.id,
-      });
+      }, ctx.actor);
 
       try {
         expect(await new ProductCategoryService().verifyProductCategory(
@@ -392,7 +400,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
     };
 
     const expectDeleteError = async (id: number, code: string) => {
-      const error = await new ProductCategoryService().deleteProductCategory(id).catch((e) => e);
+      const error = await new ProductCategoryService().deleteProductCategory(id, ctx.actor).catch((e) => e);
       expect(error).to.be.instanceOf(ProductCategoryDeleteError);
       expect(error.code).to.equal(code);
     };
@@ -400,7 +408,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
     it('should soft delete a productCategory and keep its row', async () => {
       const category = await createCategory();
 
-      const res = await new ProductCategoryService().deleteProductCategory(category.id);
+      const res = await new ProductCategoryService().deleteProductCategory(category.id, ctx.actor);
       expect(res.id).to.equal(category.id);
 
       expect(await ProductCategory.findOne({ where: { id: category.id } })).to.be.null;
@@ -414,7 +422,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
     });
     it('should exclude deleted productCategories from getProductCategories', async () => {
       const category = await createCategory();
-      await new ProductCategoryService().deleteProductCategory(category.id);
+      await new ProductCategoryService().deleteProductCategory(category.id, ctx.actor);
 
       const [byId] = await new ProductCategoryService().getProductCategories({ id: category.id });
       expect(byId).to.be.empty;
@@ -431,12 +439,11 @@ describe('ProductCategoryService', async (): Promise<void> => {
     it('should treat a parent of only deleted children as a deletable leaf', async () => {
       const parent = await createCategory();
       const child = await createCategory(parent);
-      await new ProductCategoryService().deleteProductCategory(child.id);
-
+      await new ProductCategoryService().deleteProductCategory(child.id, ctx.actor);
       const [leafs] = await new ProductCategoryService().getProductCategories({ onlyLeaf: true });
       expect(leafs.map((c) => c.id)).to.include(parent.id);
 
-      await new ProductCategoryService().deleteProductCategory(parent.id);
+      await new ProductCategoryService().deleteProductCategory(parent.id, ctx.actor);
       expect(await ProductCategory.findOne({ where: { id: parent.id } })).to.be.null;
     });
     it('should not be able to delete a productCategory used by the current revision of a product', async () => {
@@ -449,7 +456,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
       const category = await createCategory();
       const product = await createProduct([category, await createCategory()]);
 
-      await new ProductCategoryService().deleteProductCategory(category.id);
+      await new ProductCategoryService().deleteProductCategory(category.id, ctx.actor);
 
       const oldRevision = await ProductRevision.findOne({
         where: { productId: product.id, revision: 1 },
@@ -464,32 +471,170 @@ describe('ProductCategoryService', async (): Promise<void> => {
       const product = await createProduct([category]);
       await Product.softRemove(product);
 
-      await new ProductCategoryService().deleteProductCategory(category.id);
+      await new ProductCategoryService().deleteProductCategory(category.id, ctx.actor);
       expect(await ProductCategory.findOne({ where: { id: category.id } })).to.be.null;
     });
     it('should not be able to delete an invalid or already deleted productCategory id', async () => {
       await expectDeleteError(999999, 'PRODUCT_CATEGORY_NOT_FOUND');
 
       const category = await createCategory();
-      await new ProductCategoryService().deleteProductCategory(category.id);
+      await new ProductCategoryService().deleteProductCategory(category.id, ctx.actor);
       await expectDeleteError(category.id, 'PRODUCT_CATEGORY_NOT_FOUND');
     });
     it('should allow reusing the name of a deleted productCategory', async () => {
       const category = await createCategory();
-      await new ProductCategoryService().deleteProductCategory(category.id);
+      await new ProductCategoryService().deleteProductCategory(category.id, ctx.actor);
 
       expect(await new ProductCategoryService().verifyProductCategory({ name: category.name })).to.be.true;
-      const recreated = await new ProductCategoryService().postProductCategory({ name: category.name });
+      const recreated = await new ProductCategoryService().postProductCategory({ name: category.name }, ctx.actor);
       expect(recreated.id).to.not.equal(category.id);
       expect(recreated.name).to.equal(category.name);
     });
     it('should not accept a deleted productCategory as parent', async () => {
       const parent = await createCategory();
-      await new ProductCategoryService().deleteProductCategory(parent.id);
+      await new ProductCategoryService().deleteProductCategory(parent.id, ctx.actor);
 
       expect(await new ProductCategoryService().verifyProductCategory({
         name: 'Child of deleted', parentCategoryId: parent.id,
       })).to.be.false;
+    });
+  });
+  describe('audit log', () => {
+    const entriesFor = (id: number) => AuditLogEntry.find({
+      where: { entityType: AuditEntityType.PRODUCT_CATEGORY, entityId: String(id) },
+    });
+
+    const cleanUp = async (ids: number[]) => {
+      for (const id of ids) {
+        // eslint-disable-next-line no-await-in-loop
+        await ctx.connection.manager.getRepository(AuditLogEntry).delete({
+          entityType: AuditEntityType.PRODUCT_CATEGORY, entityId: String(id),
+        });
+        // eslint-disable-next-line no-await-in-loop
+        await ctx.connection.manager.getRepository(ProductCategory).delete(id);
+      }
+    };
+
+    it('should record the creation of a category', async () => {
+      const category = await new ProductCategoryService()
+        .postProductCategory({ name: 'AuditCreate' }, ctx.actor);
+      try {
+        const entries = await entriesFor(category.id);
+        expect(entries).to.have.lengthOf(1);
+        expect(entries[0].action).to.equal(AuditAction.PRODUCT_CATEGORY_CREATE);
+        expect(entries[0].actor.id).to.equal(ctx.actor.id);
+        expect(entries[0].entityType).to.equal(AuditEntityType.PRODUCT_CATEGORY);
+        expect(entries[0].entityId).to.equal(String(category.id));
+        expect(entries[0].changes).to.deep.equal({
+          name: 'AuditCreate',
+          parentId: null,
+        });
+      } finally {
+        await cleanUp([category.id]);
+      }
+    });
+
+    it('should record a rename and reparent as one update', async () => {
+      const parentA = await new ProductCategoryService()
+        .postProductCategory({ name: 'AuditParentA' }, ctx.actor);
+      const parentB = await new ProductCategoryService()
+        .postProductCategory({ name: 'AuditParentB' }, ctx.actor);
+      const category = await new ProductCategoryService().postProductCategory({
+        name: 'AuditRename', parentCategoryId: parentA.id,
+      }, ctx.actor);
+      try {
+        const updated = await new ProductCategoryService().patchProductCategory(category.id, {
+          name: 'AuditRenamed', parentCategoryId: parentB.id,
+        }, ctx.actor);
+        expect(updated.parent?.id).to.equal(parentB.id);
+
+        const entries = await AuditLogEntry.find({
+          where: { action: AuditAction.PRODUCT_CATEGORY_UPDATE, entityId: String(category.id) },
+        });
+        expect(entries).to.have.lengthOf(1);
+        expect(entries[0].actor.id).to.equal(ctx.actor.id);
+        expect(entries[0].entityType).to.equal(AuditEntityType.PRODUCT_CATEGORY);
+        expect(entries[0].changes).to.deep.equal({
+          name: { before: 'AuditRename', after: 'AuditRenamed' },
+          parentId: { before: parentA.id, after: parentB.id },
+        });
+      } finally {
+        await cleanUp([category.id, parentA.id, parentB.id]);
+      }
+    });
+
+    it('should record the deletion of a category with its parent', async () => {
+      const parent = await new ProductCategoryService()
+        .postProductCategory({ name: 'AuditDeleteParent' }, ctx.actor);
+      const category = await new ProductCategoryService().postProductCategory({
+        name: 'AuditDeleteChild', parentCategoryId: parent.id,
+      }, ctx.actor);
+      try {
+        await new ProductCategoryService().deleteProductCategory(category.id, ctx.actor);
+
+        const entries = await AuditLogEntry.find({
+          where: { action: AuditAction.PRODUCT_CATEGORY_DELETE, entityId: String(category.id) },
+        });
+        expect(entries).to.have.lengthOf(1);
+        expect(entries[0].actor.id).to.equal(ctx.actor.id);
+        expect(entries[0].entityType).to.equal(AuditEntityType.PRODUCT_CATEGORY);
+        expect(entries[0].changes).to.deep.equal({
+          name: 'AuditDeleteChild',
+          parentId: parent.id,
+        });
+      } finally {
+        await cleanUp([category.id, parent.id]);
+      }
+    });
+
+    it('should not record a refused deletion', async () => {
+      const parent = await new ProductCategoryService()
+        .postProductCategory({ name: 'AuditRefusedParent' }, ctx.actor);
+      const child = await new ProductCategoryService().postProductCategory({
+        name: 'AuditRefusedChild', parentCategoryId: parent.id,
+      }, ctx.actor);
+      try {
+        const error = await new ProductCategoryService()
+          .deleteProductCategory(parent.id, ctx.actor).catch((e) => e);
+        expect(error).to.be.instanceOf(ProductCategoryDeleteError);
+        expect(await AuditLogEntry.count({
+          where: { action: AuditAction.PRODUCT_CATEGORY_DELETE, entityId: String(parent.id) },
+        })).to.equal(0);
+      } finally {
+        await cleanUp([child.id, parent.id]);
+      }
+    });
+
+    it('should roll back the change when the audit entry cannot be written', async () => {
+      const existing = await new ProductCategoryService()
+        .postProductCategory({ name: 'AuditFailExisting' }, ctx.actor);
+      const toDelete = await new ProductCategoryService()
+        .postProductCategory({ name: 'AuditFailDelete' }, ctx.actor);
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const postPromise = new ProductCategoryService()
+          .postProductCategory({ name: 'AuditFailPost' }, ctx.actor);
+        await expect(postPromise).to.eventually.be.rejectedWith('audit failed');
+        expect(await ProductCategory.findOne({
+          where: { name: 'AuditFailPost' }, withDeleted: true,
+        })).to.be.null;
+
+        const patchPromise = new ProductCategoryService()
+          .patchProductCategory(existing.id, { name: 'AuditFailPatched' }, ctx.actor);
+        await expect(patchPromise).to.eventually.be.rejectedWith('audit failed');
+        expect((await ProductCategory.findOne({ where: { id: existing.id } })).name)
+          .to.equal('AuditFailExisting');
+
+        const deletePromise = new ProductCategoryService()
+          .deleteProductCategory(toDelete.id, ctx.actor);
+        await expect(deletePromise).to.eventually.be.rejectedWith('audit failed');
+        const stored = await ProductCategory.findOne({ where: { id: toDelete.id } });
+        expect(stored).to.not.be.null;
+        expect(stored.deletedAt).to.be.null;
+      } finally {
+        stub.restore();
+        await cleanUp([existing.id, toDelete.id]);
+      }
     });
   });
 });

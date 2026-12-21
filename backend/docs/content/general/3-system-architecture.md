@@ -63,10 +63,11 @@ anything it needs to record it must pass explicitly.
 
 Some financial mutations are recorded in `audit_log_entry`, so it stays answerable
 who changed what: invoices, seller payouts, payout requests, write-offs, products,
-containers, points of sale, transfers, changed or deleted transactions, fine handouts
-and deletions, fine waivers, payment requests (creation, cancellation, marking fulfilled
-externally) and inactive administrative costs. Changes to roles and role assignments are
-recorded too. `AuditService.log` writes the entry and emits the matching log
+product categories, containers, points of sale, transfers, changed or deleted
+transactions, fine handouts and deletions, fine waivers, payment requests (creation,
+cancellation, marking fulfilled externally) and inactive administrative costs. Changes
+to roles and role assignments are recorded too. `AuditService.log` writes the entry and
+emits the matching log
 line at the `AUDIT` level. Each entry holds the actor, the name that actor had at
 the time, the action (`invoice.delete`), the kind and id of the mutated object,
 and `changes`. The id is stored as a string, so numeric ids and the uuids of
@@ -118,6 +119,7 @@ failed insert answers 500 and leaves nothing changed. That covers:
   (`InactiveAdministrativeCostService`; a handout writes one entry per charged user)
 - products: create, update, delete (`ProductService`, including the new container and
   point of sale revisions it propagates to)
+- product categories: create, update, delete (`ProductCategoryService`)
 - containers: create, update, delete (`ContainerService`, including the new point of
   sale revisions it propagates to)
 - points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
