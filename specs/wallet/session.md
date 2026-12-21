@@ -81,7 +81,7 @@ The QR link `${URL}/auth/qr/confirm?sessionId=<uuid>` and the reset link `${URL}
   - `/pay/:id` and `/v1/stripe/public` (`wallet/public-pay`).
   - Balance, top-up, activity, profile, PIN/password change for logged-in users, notification preferences (`wallet/balance-and-topup`, `wallet/activity`, `wallet/profile`).
   - Kiosk UI for QR generation and the `qr-confirmed` socket (`pos/till-pairing`); PIN/NFC/EAN (`pos/operator-unlock`). The backend contract they consume changed in #260 (Section 7a).
-  - Toggling maintenance mode (`backoffice/operations`).
+  - Toggling maintenance mode (`backoffice/operations/server-settings`).
   - Non-GEWIS `POST /authentication/LDAP` and `POST /authentication/key` (API integrations).
   - Backend fixes for B3, B5, B7-B10 (Section 7); this slice only flags them.
 

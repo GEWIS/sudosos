@@ -74,7 +74,7 @@
   - Running fine handout rounds, sending debt warnings, deleting individual fines, write-offs, or inactive administrative costs (owned by `backoffice/debt-and-fines`).
   - Editing transactions or creating manual transfers (owned by `backoffice/transactions-transfers`).
   - Managing a user's invoices, `InvoiceUser` address defaults (`GET`/`PUT`/`DELETE /v1/invoices/users/:id`, `N2`), or payment requests (owned by `backoffice/invoices` and `backoffice/payment-requests`).
-  - Triggering or previewing GEWISDB/LDAP syncs (owned by `backoffice/operations`).
+  - Triggering or previewing GEWISDB/LDAP syncs (owned by `backoffice/operations/user-sync`).
   - User notification preference management for other users (self-service lives in `wallet/profile`).
 
 ## 4. Layout, Navigation & Domain Details

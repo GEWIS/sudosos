@@ -1,4 +1,4 @@
-# Slice Spec: `backoffice/server-settings`
+# Slice Spec: `backoffice/operations/server-settings`
 
 - **App:** `backoffice`
 - **Domain:** Operations (`operations`, second iteration of the Operations domain after banners)
@@ -6,9 +6,9 @@
 - **Status:** `Approved`
 - **Baseline:** `next` (`04575881`). Backend citations below are relative to `backend/` unless noted.
 - **Backend controllers:** `src/controller/server-settings-controller.ts` (`PUT /server-settings/maintenance-mode`, `GET/PUT /server-settings/wrapped-enabled`), `src/controller/root-controller.ts` (`GET /ping` for maintenance state). Read-only context: `src/middleware/restriction-middleware.ts`, `src/middleware/token-middleware.ts`, `src/service/websocket-service.ts`, `src/server-settings/server-settings-store.ts`.
-- **Domain docs:** `src/entity/server-setting.ts:22-46`, `src/server-settings/setting-defaults.ts:29-38`, `src/entity/wrapped.ts:60-66`, `src/controller/response/server-status-response.ts:27-33`, `backend/docs/content/general/3-system-architecture.md:162-172`, `docs/backend-nuance-audit.md`, `specs/backoffice/shell.md`, `specs/backoffice/operations.md`.
+- **Domain docs:** `src/entity/server-setting.ts:22-46`, `src/server-settings/setting-defaults.ts:29-38`, `src/entity/wrapped.ts:60-66`, `src/controller/response/server-status-response.ts:27-33`, `backend/docs/content/general/3-system-architecture.md:162-172`, `docs/backend-nuance-audit.md`, `specs/backoffice/shell.md`, `specs/backoffice/operations/banners.md`.
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md` plus fresh-context Nuance Auditor run (`docs/nuance-auditor-prompt.md`) on this draft.
-- **Related work:** depends on `specs/backoffice/shell.md` for authenticated backoffice layout, RBAC-filtered navigation and the maintenance notice. Extends the Operations feature that `specs/backoffice/operations.md` introduced for banners; the maintenance and Wrapped server settings previously listed as deferred there are owned by this spec.
+- **Related work:** depends on `specs/backoffice/shell.md` for authenticated backoffice layout, RBAC-filtered navigation and the maintenance notice. Extends the Operations feature that `specs/backoffice/operations/banners.md` introduced for banners; the maintenance and Wrapped server settings previously listed as deferred there are owned by this spec.
 
 > **Quarantine rule:** Author and implement this slice strictly from backend sources (`backend/src/`, `backend/docs/content/general/`, `backend/test/`, git history), `docs/`, and `specs/`. Do not read or copy legacy `frontend/`.
 
@@ -62,7 +62,7 @@
   - Rendering or consuming the Wrapped flag inside `apps/wallet` (`wallet/wrapped`) or any future dashboard; this slice only owns the stored flag and the backoffice control.
   - User consent `extensiveDataProcessing` and Wrapped computation/deletion (`wallet/profile`, `backoffice/users`, backend cron).
   - POS handling of the `maintenance-mode` WebSocket event and maintenance overlays (`pos/operator-unlock`).
-  - User sync preview (`GET /sync/user`) and live server logs; both remain deferred in `specs/backoffice/operations.md`.
+  - User sync preview (`GET /sync/user`), owned by [`specs/backoffice/operations/user-sync.md`](./user-sync.md).
   - Other keys in `ISettings` (`highVatGroupId`, `administrativeCostValue`, `jwtExpiryDefault`, `jwtExpiryPointOfSale`, `allowGewisSyncDelete`, `strictPosToken`): no API endpoint writes them and changes require a direct database update and restart (`backend/src/entity/server-setting.ts:36-41`).
   - Role and permission management itself (`backoffice/access-control`).
 
@@ -179,7 +179,7 @@
 - [ ] Pure helpers in `hooks/server-settings.pure.ts` have unit tests; no code comments; EN/NL locale keys in exact parity.
 - [ ] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, 0 unhandled suppressions).
 - [ ] Backend hardening entries referenced in Section 8 exist in `specs/BACKEND_ISSUES.md` and mirror `App: backend` Draft cards.
-- [ ] `specs/backoffice/operations.md` links to this spec instead of listing server settings as deferred.
+- [ ] `specs/backoffice/operations/banners.md` links to this spec instead of listing server settings as deferred.
 - [ ] Backport the stale sliding-refresh/RBAC notes: `backend/docs/content/general/3-system-architecture.md:164` says refresh re-signs the payload unchanged (while `src/index.ts:191-208` and `src/service/authentication-service.ts:219-229,708-720` re-derive claims), and `docs/backend-nuance-audit.md` §1/§4 still describe verbatim refresh and the old `RbacAction` union.
 - [ ] GitHub Project Draft card moved to `In Review`.
 
