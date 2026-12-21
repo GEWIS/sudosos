@@ -31,7 +31,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import PointOfSaleService, { PointOfSaleParameters } from '../service/point-of-sale-service';
 import ContainerService from '../service/container-service';
-import { asBoolean, asNumber, asString } from '../helpers/validators';
+import { asNumber } from '../helpers/validators';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import {
   CreatePointOfSaleParams,
@@ -43,6 +43,7 @@ import {
   createPointOfSaleRequestSpecFactory,
   updatePointOfSaleRequestSpecFactory,
 } from './request/validators/point-of-sale-request-spec';
+import { parseGetPointOfSaleFilters } from './request/filters/point-of-sale-filters';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import userTokenInOrgan from '../helpers/token-helper';
 import TransactionService from '../service/transaction-service';
@@ -197,11 +198,7 @@ export default class PointOfSaleController extends BaseController {
     let take;
     let skip;
     try {
-      filters = {
-        name: asString(req.query.name)?.trim() || undefined,
-        ownerId: asNumber(req.query.ownerId),
-        useAuthentication: asBoolean(req.query.useAuthentication),
-      };
+      filters = parseGetPointOfSaleFilters(req);
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
