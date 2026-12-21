@@ -26,6 +26,7 @@
 
 import Config from '../config';
 import { lockRows } from '../helpers/lock-users';
+import { getLatestStatus, latestStatusSubQuery } from '../helpers/latest-status';
 import {
   And,
   EntityManager,
@@ -67,7 +68,6 @@ import InvoiceUser, { InvoiceUserDefaults } from '../entity/user/invoice-user';
 import { UpdateInvoiceUserRequest } from '../controller/request/user-request';
 import Transfer from '../entity/transactions/transfer';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
-import { AppDataSource } from '../database/app-data-source';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
 import InvoicePdf from '../entity/file/invoice-pdf';
@@ -164,21 +164,12 @@ export default class InvoiceService extends WithManager {
     } as InvoiceStatusResponse;
   }
 
-  static getLatestInvoiceStatus(invoiceStatus: InvoiceStatus[]): InvoiceStatus {
-    const sorted = [...invoiceStatus].sort((a, b) => {
-      const diff = b.createdAt.getTime() - a.createdAt.getTime();
-      if (diff !== 0) return diff;
-      return b.id - a.id;
-    });
-    return sorted[0];
-  }
-
   /**
    * Parses an Invoice Object to a BaseInvoiceResponse
    * @param invoice - The Invoice to parse
    */
   public static asBaseInvoiceResponse(invoice: Invoice): BaseInvoiceResponse {
-    const latestStatus = InvoiceService.getLatestInvoiceStatus(invoice.invoiceStatus);
+    const latestStatus = getLatestStatus(invoice.invoiceStatus);
     const history = [...invoice.invoiceStatus].sort((a, b) => (
       a.createdAt.getTime() - b.createdAt.getTime() || a.id - b.id
     ));
@@ -261,7 +252,7 @@ export default class InvoiceService extends WithManager {
   }
 
   static isState(invoice: Invoice, state: InvoiceState): boolean {
-    return InvoiceService.getLatestInvoiceStatus(invoice.invoiceStatus).state === state;
+    return getLatestStatus(invoice.invoiceStatus).state === state;
   }
 
   /**
@@ -269,7 +260,7 @@ export default class InvoiceService extends WithManager {
    */
   private static auditedFields(invoice: Invoice): Record<string, unknown> {
     return {
-      state: InvoiceState[InvoiceService.getLatestInvoiceStatus(invoice.invoiceStatus).state],
+      state: InvoiceState[getLatestStatus(invoice.invoiceStatus).state],
       addressee: invoice.addressee,
       description: invoice.description,
       street: invoice.street,
@@ -451,7 +442,7 @@ export default class InvoiceService extends WithManager {
     if (InvoiceService.isState(base, InvoiceState.PAID)) {
       throw new InvalidInputError('Invoice is paid.');
     }
-    const { state: currentState } = InvoiceService.getLatestInvoiceStatus(base.invoiceStatus);
+    const { state: currentState } = getLatestStatus(base.invoiceStatus);
     if (state && state < currentState) {
       throw new InvalidInputError('Invoice state can only move forward.');
     }
@@ -884,19 +875,8 @@ export default class InvoiceService extends WithManager {
     return [invoices, count];
   }
 
-  /**
-   * The id of the latest status of an invoice, ordered like getLatestInvoiceStatus,
-   * since createdAt alone can tie (MariaDB stores it with second precision).
-   */
-  public static stateSubQuery(): string {
-    return AppDataSource.manager
-      .createQueryBuilder(InvoiceStatus, 'latestStatus')
-      .select('latestStatus.id')
-      .where('latestStatus.invoiceId = `Invoice`.`id`')
-      .orderBy('latestStatus.createdAt', 'DESC')
-      .addOrderBy('latestStatus.id', 'DESC')
-      .limit(1)
-      .getSql();
+  private static stateSubQuery(): string {
+    return latestStatusSubQuery(InvoiceStatus, 'invoiceId', '`Invoice`.`id`');
   }
 
   public static getOptions(params: InvoiceFilterParameters): FindManyOptions<Invoice> {

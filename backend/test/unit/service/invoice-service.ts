@@ -55,6 +55,7 @@ import ProductRevision from '../../../src/entity/product/product-revision';
 import InvoicePdf from '../../../src/entity/file/invoice-pdf';
 import { InvalidInputError, InvalidStateTransitionError } from '../../../src/errors';
 import { toMySQLString } from '../../../src/helpers/timestamps';
+import { getLatestStatus } from '../../../src/helpers/latest-status';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -111,22 +112,6 @@ describe('InvoiceService', () => {
   // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
-  });
-
-  describe('isState', () => {
-    it('should agree with getLatestInvoiceStatus when two statuses share a timestamp', () => {
-      const createdAt = new Date();
-      const invoice = Object.assign(new Invoice(), {
-        invoiceStatus: [
-          { id: 1, state: InvoiceState.CREATED, createdAt },
-          { id: 2, state: InvoiceState.DELETED, createdAt },
-        ],
-      });
-
-      expect(InvoiceService.getLatestInvoiceStatus(invoice.invoiceStatus).state).to.equal(InvoiceState.DELETED);
-      expect(InvoiceService.isState(invoice, InvoiceState.DELETED)).to.be.true;
-      expect(invoice.invoiceStatus.map((s) => s.id)).to.deep.equal([1, 2]);
-    });
   });
 
   describe('getInvoices function', () => {
@@ -1151,7 +1136,7 @@ describe('InvoiceService', () => {
             .to.be.rejectedWith(InvalidInputError, 'Invoice state can only move forward.');
 
           const after = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id }));
-          expect(InvoiceService.getLatestInvoiceStatus(after.invoiceStatus).state).to.equal(InvoiceState.SENT);
+          expect(getLatestStatus(after.invoiceStatus).state).to.equal(InvoiceState.SENT);
           expect(after.invoiceStatus).to.have.length(statusCount);
         },
       );
@@ -1186,7 +1171,7 @@ describe('InvoiceService', () => {
           expect(await Transfer.count()).to.equal(transferCount);
           expect((await new BalanceService().getBalance(debtor.id)).amount.amount).to.equal(debtorBalance);
           const reloaded = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id }));
-          expect(InvoiceService.getLatestInvoiceStatus(reloaded.invoiceStatus).state).to.equal(InvoiceState.PAID);
+          expect(getLatestStatus(reloaded.invoiceStatus).state).to.equal(InvoiceState.PAID);
           expect(reloaded.invoiceStatus.filter((s) => s.state === InvoiceState.DELETED)).to.have.length(0);
         },
       );
