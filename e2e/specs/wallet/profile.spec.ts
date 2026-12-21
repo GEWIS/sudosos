@@ -646,5 +646,5 @@ test('S18: A member downloads a copy of their personal data', async ({ profile: 
 
   await expect(settings.getByRole('alert')).toHaveCount(0);
   await expect(settings.getByRole('status')).toHaveText(EXPORT_DOWNLOADED);
-  await p.proof('profile-s18-data-export');
+  await p.proof('profile-s18-data-export', { maskTimestamps: true });
 });

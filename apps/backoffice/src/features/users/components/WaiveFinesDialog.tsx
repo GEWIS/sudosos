@@ -105,7 +105,9 @@ function WaiveFinesForm({ userId, balance, canWaive, onClose }: WaiveFinesFormPr
         <DialogTitle>
           {canWaive ? t('users.waive.title') : t('users.balance.finesTitle')}
         </DialogTitle>
-        <DialogDescription className="tabular-nums">{headerSubtitle}</DialogDescription>
+        <DialogDescription className="tabular-nums" data-proof-mask={fineSince ? '' : undefined}>
+          {headerSubtitle}
+        </DialogDescription>
       </DialogHeader>
 
       <dl className="space-y-1.5 border-y border-border/70 py-3 text-sm">

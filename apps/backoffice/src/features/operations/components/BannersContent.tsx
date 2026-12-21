@@ -166,8 +166,12 @@ export function BannersContent({
       header: t('operations.banners.table.dates'),
       cell: ({ row }) => (
         <div className="whitespace-nowrap text-xs tabular-nums">
-          <div>{formatDate(row.original.startDate, i18n.language)}</div>
-          <div>{formatDate(row.original.endDate, i18n.language)}</div>
+          <time className="block min-w-[9.5rem]" dateTime={row.original.startDate}>
+            {formatDate(row.original.startDate, i18n.language)}
+          </time>
+          <time className="block min-w-[9.5rem]" dateTime={row.original.endDate}>
+            {formatDate(row.original.endDate, i18n.language)}
+          </time>
         </div>
       ),
     },

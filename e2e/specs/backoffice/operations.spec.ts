@@ -86,10 +86,14 @@ test.describe('backoffice/operations banners', () => {
       await expect(future.getByText('Scheduled', { exact: true })).toBeVisible();
       await current.getByRole('button', { name: `Enlarge ${prefix}current` }).click();
       await expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
-      await driver.saveProofScreenshot('backoffice-operations-s1-enlarged.png');
+      await driver.saveProofScreenshot('backoffice-operations-s1-enlarged.png', {
+        maskTimestamps: true,
+      });
       await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await driver.saveProofScreenshot('backoffice-operations-s1-loaded.png');
+      await driver.saveProofScreenshot('backoffice-operations-s1-loaded.png', {
+        maskTimestamps: true,
+      });
 
       const requests: string[] = [];
       page.on('request', (request) => {
@@ -346,7 +350,9 @@ test.describe('backoffice/operations banners', () => {
       expect(refreshed.banners[0]!.imageExists).toBe(true);
       const firstImage = refreshed.banners[0]!.image!;
       await expect(row.locator('img')).toHaveJSProperty('naturalWidth', 1024);
-      await driver.saveProofScreenshot('backoffice-operations-s5-image.png');
+      await driver.saveProofScreenshot('backoffice-operations-s5-image.png', {
+        maskTimestamps: true,
+      });
 
       await row.getByRole('button', { name: 'Edit' }).click();
       await driver.dialog().locator('#banner-image').setInputFiles(wrongAspectFile);

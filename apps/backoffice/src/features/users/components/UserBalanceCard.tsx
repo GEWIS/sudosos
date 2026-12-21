@@ -113,9 +113,16 @@ export function UserBalanceCard({
                 <Skeleton className="h-4 w-28" data-testid="balance-last-tx-skeleton" />
               ) : (
                 <span className="text-right tabular-nums text-foreground">
-                  {balance?.lastTransactionDate
-                    ? formatDate(balance.lastTransactionDate, i18n.language)
-                    : t('users.balance.noTransactions')}
+                  {balance?.lastTransactionDate ? (
+                    <time
+                      className="inline-block min-w-[6.5rem] text-right"
+                      dateTime={balance.lastTransactionDate}
+                    >
+                      {formatDate(balance.lastTransactionDate, i18n.language)}
+                    </time>
+                  ) : (
+                    t('users.balance.noTransactions')
+                  )}
                 </span>
               )}
             </div>
