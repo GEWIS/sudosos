@@ -106,7 +106,7 @@ export default class SyncController extends BaseController {
       const syncServiceFactory = new UserSyncServiceFactory();
       const syncServices = syncServiceFactory.createSyncServices({
         roleManager: this.roleManager,
-        serviceFilter,
+        serviceFilter: serviceFilter.length > 0 ? serviceFilter : undefined,
       });
 
       if (syncServices.length === 0) {
