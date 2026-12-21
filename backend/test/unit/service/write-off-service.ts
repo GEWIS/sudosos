@@ -127,6 +127,21 @@ describe('WriteOffService', () => {
         expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
       });
     });
+    it('should error if the HIGH VAT group is deleted', async () => {
+      const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as number;
+      await VatGroup.update(id, { deleted: true });
+
+      try {
+        const builder = await (await UserFactory()).addBalance(-100);
+        await inUserContext([await builder.get()], async (user: User) => {
+          await expect((new WriteOffService()).createWriteOffAndCloseUser(user, user))
+            .to.be.rejectedWith('High vat group not found or deleted');
+          expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
+        });
+      } finally {
+        await VatGroup.update(id, { deleted: false });
+      }
+    });
     it('should error and save nothing if HIGH VAT is not set', async () => {
       const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId');
       await ServerSettingsStore.getInstance().setSetting('highVatGroupId', -1);

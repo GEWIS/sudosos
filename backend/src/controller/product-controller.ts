@@ -39,6 +39,7 @@ import CreateProductParams, {
 import Product from '../entity/product/product';
 import ProductRevision from '../entity/product/product-revision';
 import User from '../entity/user/user';
+import UserService from '../service/user-service';
 import FileService from '../service/file-service';
 import { PRODUCT_IMAGE_LOCATION } from '../files/storage';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
@@ -526,7 +527,7 @@ export default class ProductController extends BaseController {
     const ownerId = request.ownerId ?? req.token.user.id;
     if (ownerId === req.token.user.id) return 'own';
     if (userTokenInOrgan(req, ownerId)) {
-      const owner = await User.findOne({ where: { id: ownerId } });
+      const owner = await User.findOne(UserService.getOptions({ id: ownerId }));
       if (owner?.productSelfService) return 'organ';
     }
     return 'all';

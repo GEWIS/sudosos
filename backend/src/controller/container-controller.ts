@@ -46,6 +46,7 @@ import userTokenInOrgan from '../helpers/token-helper';
 import { getRequestBody } from '../helpers/request-body';
 import { ContainerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import User from '../entity/user/user';
+import UserService from '../service/user-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
@@ -250,6 +251,7 @@ export default class ContainerController extends BaseController {
    * @security JWT
    * @return {ContainerWithProductsResponse} 201 - The created container entity
    * @return {ValidationResponse} 400 - Validation error
+   * @return {ContainerErrorResponse} 404 - Owner not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createContainer(req: RequestWithToken, res: Response): Promise<void> {
@@ -266,6 +268,7 @@ export default class ContainerController extends BaseController {
 
       const revision = await AppDataSource.manager.transaction(async (manager) => {
         const created = await ContainerService.createContainer(request, manager);
+        if (!created) return undefined;
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.CONTAINER_CREATE,
           entityType: AuditEntityType.CONTAINER,
@@ -279,6 +282,10 @@ export default class ContainerController extends BaseController {
         });
         return created;
       });
+      if (!revision) {
+        sendError<ContainerErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Container owner not found.');
+        return;
+      }
       res.status(201).json(ContainerService.revisionToResponse(revision));
     } catch (error) {
       this.logger.error('container.create.failed', error);
@@ -445,7 +452,7 @@ export default class ContainerController extends BaseController {
     const request = getRequestBody<CreateContainerRequest>(req);
     if (request.ownerId === req.token.user.id) return 'own';
     if (request.ownerId && userTokenInOrgan(req, request.ownerId)) {
-      const owner = await User.findOne({ where: { id: request.ownerId } });
+      const owner = await User.findOne(UserService.getOptions({ id: request.ownerId }));
       if (owner?.productSelfService) return 'organ';
     }
     return 'all';
