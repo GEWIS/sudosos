@@ -30,7 +30,6 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import WriteOffService, { parseWriteOffFilterParameters } from '../service/write-off-service';
-import WriteOff from '../entity/transactions/write-off';
 import WriteOffRequest from './request/write-off-request';
 import { ConflictError, OpenDepositsError, PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
@@ -145,8 +144,7 @@ export default class WriteOffController extends BaseController {
 
     try {
       const writeOffId = parseInt(id, 10);
-      const options = WriteOffService.getOptions({ writeOffId });
-      const writeOff = await WriteOff.findOne({ ...options });
+      const writeOff = await new WriteOffService().getSingleWriteOff(writeOffId);
       if (!writeOff) {
         sendError<WriteOffErrorResponse>(res, 404, 'WRITE_OFF_NOT_FOUND', 'Unknown write off ID.');
         return;
@@ -219,9 +217,7 @@ export default class WriteOffController extends BaseController {
 
     try {
       const force = !!asBoolean(req.query.force);
-      const writeOff = await WriteOff.findOne({ where: { id: writeOffId }, relations: {
-        transfer: true,
-      } });
+      const writeOff = await new WriteOffService().getSingleWriteOff(writeOffId);
       if (!writeOff) {
         sendError<WriteOffErrorResponse>(res, 404, 'WRITE_OFF_NOT_FOUND', 'Write Off not found.');
         return;
