@@ -1392,18 +1392,31 @@ describe('TransactionController', (): void => {
     return res.body.id;
   }
 
+  /** Buy one more of the first product; everything but the rows and totals stays the same. */
+  function withOneMoreOfFirstRow(req: TransactionRequest): TransactionRequest {
+    const updateReq = JSON.parse(JSON.stringify(req)) as TransactionRequest;
+    const sub = updateReq.subTransactions[0];
+    const row = sub.subTransactionRows[0];
+    const unitPrice = row.totalPriceInclVat.amount / row.amount;
+    row.amount += 1;
+    row.totalPriceInclVat.amount += unitPrice;
+    sub.totalPriceInclVat.amount += unitPrice;
+    updateReq.totalPriceInclVat.amount += unitPrice;
+    return updateReq;
+  }
+
   describe('PATCH /transactions', () => {
     it('should return an HTTP 200 and the updated transaction if the transaction is valid and user is admin', async () => {
+      const id = await createTransaction();
       let res = await request(ctx.app)
-        .get('/transactions/1')
+        .get(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       const toUpdate = res.body;
 
-      // update the first transaction in the database
       res = await request(ctx.app)
-        .patch('/transactions/1')
+        .patch(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send(ctx.validTransReq);
+        .send(withOneMoreOfFirstRow(ctx.validTransReq));
       expect(ctx.specification.validateModel(
         'TransactionResponse',
         res.body,
@@ -1416,16 +1429,7 @@ describe('TransactionController', (): void => {
     });
     it('should record only the changed fields in the audit log', async () => {
       const id = await createTransaction();
-
-      // Buy one more of the first product; everything but the rows and totals stays the same.
-      const updateReq = JSON.parse(JSON.stringify(ctx.validTransReq)) as TransactionRequest;
-      const sub = updateReq.subTransactions[0];
-      const row = sub.subTransactionRows[0];
-      const unitPrice = row.totalPriceInclVat.amount / row.amount;
-      row.amount += 1;
-      row.totalPriceInclVat.amount += unitPrice;
-      sub.totalPriceInclVat.amount += unitPrice;
-      updateReq.totalPriceInclVat.amount += unitPrice;
+      const updateReq = withOneMoreOfFirstRow(ctx.validTransReq);
 
       const res = await request(ctx.app)
         .patch(`/transactions/${id}`)
@@ -1474,6 +1478,15 @@ describe('TransactionController', (): void => {
         .get('/transactions/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.body).to.eql(toUpdate);
+    });
+    it('should return an HTTP 400 if the correction changes who rang it up', async () => {
+      const id = await createTransaction();
+      const res = await request(ctx.app)
+        .patch(`/transactions/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...withOneMoreOfFirstRow(ctx.validTransReq), createdBy: ctx.users[0].id });
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({ code: 'INVALID_TRANSACTION', message: 'Invalid transaction.' });
     });
     it('should return an HTTP 409 if the transaction was paid by card terminal', async () => {
       const id = await createTerminalPaidTransaction();
