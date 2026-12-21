@@ -99,14 +99,13 @@ export default class LdapSyncService extends UserSyncService {
     // But we do return true to indicate that the user is "bound" to the LDAP
     if (user.type === UserType.MEMBER) return true;
 
-    this.logger.trace('ldap_sync.update_user', { id: user.id });
-    user.firstName = ldapUser.displayName;
-    user.lastName = '';
-    user.canGoIntoDebt = false;
-    user.tosRequired = false;
-    user.active = true;
-    
     if (!isDryRun) {
+      this.logger.trace('ldap_sync.update_user', { id: user.id });
+      user.firstName = ldapUser.displayName;
+      user.lastName = '';
+      user.canGoIntoDebt = false;
+      user.tosRequired = false;
+      user.active = true;
       await this.manager.save(user);
     }
 

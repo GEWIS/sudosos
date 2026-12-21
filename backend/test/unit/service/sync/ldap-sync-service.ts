@@ -290,6 +290,14 @@ describe('LdapSyncService', () => {
               }],
             }, []);
 
+            const userBefore = {
+              firstName: organ.firstName,
+              lastName: organ.lastName,
+              canGoIntoDebt: organ.canGoIntoDebt,
+              tosRequired: organ.tosRequired,
+              active: organ.active,
+            };
+
             await ldapSyncService.pre();
             expect(await ldapSyncService.sync(organ, true)).to.be.true;
             
@@ -300,6 +308,13 @@ describe('LdapSyncService', () => {
             expect(dbUserAfter.canGoIntoDebt).to.eq(messedUpState.canGoIntoDebt);
             expect(dbUserAfter.tosRequired).to.eq(messedUpState.tosRequired);
             expect(dbUserAfter.active).to.eq(messedUpState.active);
+
+            // The in-memory entity returned to the preview must also keep its stored values
+            expect(organ.firstName).to.eq(userBefore.firstName);
+            expect(organ.lastName).to.eq(userBefore.lastName);
+            expect(organ.canGoIntoDebt).to.eq(userBefore.canGoIntoDebt);
+            expect(organ.tosRequired).to.eq(userBefore.tosRequired);
+            expect(organ.active).to.eq(userBefore.active);
           },
         );
       });

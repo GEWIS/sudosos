@@ -104,15 +104,14 @@ export default class GewisDBSyncService extends UserSyncService {
 
     const update = webResponseToUpdate(dbMember);
     if (GewisDBSyncService.isUpdateNeeded(memberUser, update)) {
-      this.logger.info('gewisdb_sync.update_user', { userId: memberUser.userId });
-      const user = memberUser.user;
-      user.firstName = update.firstName;
-      user.lastName = update.lastName;
-      user.email = update.email;
-      user.ofAge = update.ofAge;
-      user.active = true;
-      
       if (!isDryRun) {
+        this.logger.info('gewisdb_sync.update_user', { userId: memberUser.userId });
+        const user = memberUser.user;
+        user.firstName = update.firstName;
+        user.lastName = update.lastName;
+        user.email = update.email;
+        user.ofAge = update.ofAge;
+        user.active = true;
         await this.manager.save(user);
       }
       return true;
