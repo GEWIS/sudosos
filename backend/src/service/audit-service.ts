@@ -164,7 +164,6 @@ export default class AuditService extends WithManager {
    * When the caller already runs the mutation in a transaction, construct this
    * service with that transaction's manager: the entry then commits with the
    * mutation, and a rolled back mutation leaves no entry claiming it happened.
-   * Callers that have no transaction to join use {@link logCommitted} instead.
    *
    * The `AUDIT` log line is emitted once the entry is written, which inside a
    * transaction is before it commits. The table is the record; the log line is a
@@ -198,31 +197,6 @@ export default class AuditService extends WithManager {
     });
 
     return entry;
-  }
-
-  /**
-   * Record a financial mutation that has already committed, without letting a
-   * failed insert reach the caller.
-   *
-   * Meant for mutations that cannot share a transaction with their entry, such as
-   * handing out fines, which commits and emails the fined users on its own. Turning a failed insert into an error there would
-   * answer 500 for a change that did happen and invite a retry that repeats it,
-   * so the failure is logged at error level and the caller carries on.
-   * @param actor - the user that performed the mutation.
-   * @param event - the mutation to record.
-   * @returns the entry, or undefined when it could not be recorded.
-   */
-  public async logCommitted(actor: User, event: AuditEvent): Promise<AuditLogEntry | undefined> {
-    try {
-      return await this.log(actor, event);
-    } catch (error) {
-      this.logger.error('audit.log_committed.failed', {
-        action: event.action,
-        entityType: event.entityType,
-        entityId: event.entityId,
-      }, error);
-      return undefined;
-    }
   }
 
   private static getOptions(filters: AuditLogFilterParameters): FindManyOptions<AuditLogEntry> {
