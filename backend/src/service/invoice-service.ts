@@ -67,7 +67,7 @@ import SubTransaction from '../entity/transactions/sub-transaction';
 import InvoiceUser, { InvoiceUserDefaults } from '../entity/user/invoice-user';
 import { UpdateInvoiceUserRequest } from '../controller/request/user-request';
 import Transfer from '../entity/transactions/transfer';
-import WithManager, { runInSerialTransaction } from '../database/with-manager';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import { AppDataSource } from '../database/app-data-source';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
@@ -489,23 +489,80 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Create or replace the invoice defaults of the user.
-   * @throws NotFoundError when the user does not exist or is deleted.
-   * @throws InvalidInputError when the user is not of type INVOICE or ORGAN.
+   * The invoice user defaults recorded in the audit log when they are put or deleted.
    */
-  public async putInvoiceUser(userId: number, defaults: UpdateInvoiceUserRequest): Promise<InvoiceUser> {
-    const user = await this.getInvoiceableUser(userId);
-    return this.manager.save(InvoiceUser, Object.assign(new InvoiceUser(), { ...defaults, user }));
+  private static invoiceUserAuditedFields(invoiceUser?: InvoiceUser): Record<string, unknown> {
+    if (!invoiceUser) return {};
+    return {
+      street: invoiceUser.street,
+      postalCode: invoiceUser.postalCode,
+      city: invoiceUser.city,
+      country: invoiceUser.country,
+      automatic: invoiceUser.automatic,
+    };
   }
 
   /**
-   * Delete the invoice defaults of the user.
-   * @returns whether the user had invoice defaults.
+   * Create or replace the invoice defaults of the user, together with the audit entry for it.
+   * @param userId - The user whose defaults to replace.
+   * @param defaults - The new billing address defaults.
+   * @param actor - The user changing the defaults, recorded in the audit log.
+   * @returns the stored invoice defaults.
+   * @throws NotFoundError when the user does not exist or is deleted.
+   * @throws InvalidInputError when the user is not of type INVOICE or ORGAN.
    */
-  public async deleteInvoiceUser(userId: number): Promise<boolean> {
-    if (!(await this.manager.exists(InvoiceUser, { where: { userId } }))) return false;
-    await this.manager.delete(InvoiceUser, { userId });
-    return true;
+  public async putInvoiceUser(
+    userId: number, defaults: UpdateInvoiceUserRequest, actor: User,
+  ): Promise<InvoiceUser> {
+    return runInTransaction(this.manager, async (manager) => {
+      const service = new InvoiceService(manager);
+      const user = await service.getInvoiceableUser(userId);
+      const previous = await manager.findOne(InvoiceUser, { where: { userId } });
+      const saved = await manager.save(InvoiceUser, Object.assign(new InvoiceUser(), {
+        street: defaults.street,
+        postalCode: defaults.postalCode,
+        city: defaults.city,
+        country: defaults.country,
+        automatic: defaults.automatic,
+        userId: user.id,
+        user,
+      }));
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.INVOICE_USER_UPDATE,
+        entityType: AuditEntityType.INVOICE_USER,
+        entityId: userId,
+        changes: AuditService.diff(
+          InvoiceService.invoiceUserAuditedFields(previous),
+          InvoiceService.invoiceUserAuditedFields(saved),
+        ),
+      });
+      return saved;
+    });
+  }
+
+  /**
+   * Delete the invoice defaults of the user, together with the audit entry for it.
+   * @param userId - The user whose defaults to delete.
+   * @param actor - The user deleting the defaults, recorded in the audit log.
+   * @returns whether the user had invoice defaults.
+   * @throws NotFoundError when the user does not exist or is deleted.
+   * @throws InvalidInputError when the user is not of type INVOICE or ORGAN.
+   */
+  public async deleteInvoiceUser(userId: number, actor: User): Promise<boolean> {
+    return runInTransaction(this.manager, async (manager) => {
+      const service = new InvoiceService(manager);
+      await service.getInvoiceableUser(userId);
+      const invoiceUser = await manager.findOne(InvoiceUser, { where: { userId } });
+      if (!invoiceUser) return false;
+      await manager.delete(InvoiceUser, { userId });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.INVOICE_USER_DELETE,
+        entityType: AuditEntityType.INVOICE_USER,
+        entityId: userId,
+        changes: AuditService.diff(InvoiceService.invoiceUserAuditedFields(invoiceUser), {}),
+      });
+      return true;
+    });
   }
 
   /**

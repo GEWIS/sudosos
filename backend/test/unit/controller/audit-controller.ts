@@ -108,6 +108,12 @@ describe('AuditController', () => {
       expect(properties.entityType.enum).to.have.members(Object.values(AuditEntityType));
     });
 
+    it('should offer every action and entity type on ExportedAuditLogEntryResponse', () => {
+      const { properties } = schemaOf('ExportedAuditLogEntryResponse');
+      expect(properties.action.enum).to.have.members(Object.values(AuditAction));
+      expect(properties.entityType.enum).to.have.members(Object.values(AuditEntityType));
+    });
+
     it('should offer the same values as query parameters', () => {
       const parameters = (ctx.specification as unknown as {
         paths: Record<string, { get: { parameters: { name: string, schema?: { enum?: string[] } }[] } }>,

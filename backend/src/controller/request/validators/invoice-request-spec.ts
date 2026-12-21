@@ -27,6 +27,7 @@
 import {
   BaseInvoice, CreateInvoiceParams, UpdateInvoiceParams,
 } from '../invoice-request';
+import { UpdateInvoiceUserRequest } from '../user-request';
 import {
   Specification,
   toFail,
@@ -42,6 +43,7 @@ import {
   INVALID_TRANSACTION_OWNER,
   INVOICE_IS_DELETED, INVOICE_IS_PAID, NO_TRANSACTION_IDS, NULL_VALUE,
   SAME_INVOICE_STATE, SUBTRANSACTION_ALREADY_INVOICED,
+  ZERO_LENGTH_STRING,
 } from './validation-errors';
 import { InvoiceState } from '../../../entity/invoices/invoice-status';
 import InvoiceService from '../../../service/invoice-service';
@@ -109,11 +111,23 @@ const notNull = (p: string) => {
   return toPass(p);
 };
 
+const notBlank = (p: string) => {
+  if (typeof p === 'string' && p.trim() === '') return toFail(ZERO_LENGTH_STRING());
+  return toPass(p);
+};
+
 /**
  * Specification for an optional update of a NOT NULL varchar(255) column.
  */
 function requiredColumnSpec(): Specification<string, ValidationError> {
   return [notNull, maxLength(255)] as Specification<string, ValidationError>;
+}
+
+/**
+ * Specification for a required, non-empty NOT NULL varchar(255) column.
+ */
+function requiredNonEmptyColumnSpec(): Specification<string, ValidationError> {
+  return [notNull, ...stringSpec(), notBlank, maxLength(255)] as Specification<string, ValidationError>;
 }
 
 /**
@@ -164,5 +178,19 @@ export function createInvoiceRequestSpec(): Specification<CreateInvoiceParams, V
     [stringSpec(), 'country', new ValidationError('country:')],
     [stringSpec(), 'reference', new ValidationError('reference:')],
     [stringSpec(), 'description', new ValidationError('description:')],
+  ];
+}
+
+/**
+ * Specification for an UpdateInvoiceUserRequest.
+ * Registered with the async validator middleware; validates the billing address
+ * defaults against the non-empty varchar(255) columns of InvoiceUser.
+ */
+export function updateInvoiceUserRequestSpec(): Specification<UpdateInvoiceUserRequest, ValidationError> {
+  return [
+    [requiredNonEmptyColumnSpec(), 'street', new ValidationError('street:')],
+    [requiredNonEmptyColumnSpec(), 'postalCode', new ValidationError('postalCode:')],
+    [requiredNonEmptyColumnSpec(), 'city', new ValidationError('city:')],
+    [requiredNonEmptyColumnSpec(), 'country', new ValidationError('country:')],
   ];
 }

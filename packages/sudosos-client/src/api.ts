@@ -199,6 +199,8 @@ export const AuditLogEntryResponseActionEnum = {
     InvoiceCreate: 'invoice.create',
     InvoiceUpdate: 'invoice.update',
     InvoiceDelete: 'invoice.delete',
+    InvoiceUserUpdate: 'invoice_user.update',
+    InvoiceUserDelete: 'invoice_user.delete',
     SellerPayoutCreate: 'seller_payout.create',
     SellerPayoutUpdate: 'seller_payout.update',
     SellerPayoutDelete: 'seller_payout.delete',
@@ -236,6 +238,7 @@ export const AuditLogEntryResponseActionEnum = {
 export type AuditLogEntryResponseActionEnum = typeof AuditLogEntryResponseActionEnum[keyof typeof AuditLogEntryResponseActionEnum];
 export const AuditLogEntryResponseEntityTypeEnum = {
     Invoice: 'Invoice',
+    InvoiceUser: 'InvoiceUser',
     SellerPayout: 'SellerPayout',
     PayoutRequest: 'PayoutRequest',
     WriteOff: 'WriteOff',
@@ -2432,6 +2435,8 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     InvoiceCreate: 'invoice.create',
     InvoiceUpdate: 'invoice.update',
     InvoiceDelete: 'invoice.delete',
+    InvoiceUserUpdate: 'invoice_user.update',
+    InvoiceUserDelete: 'invoice_user.delete',
     SellerPayoutCreate: 'seller_payout.create',
     SellerPayoutUpdate: 'seller_payout.update',
     SellerPayoutDelete: 'seller_payout.delete',
@@ -2469,6 +2474,7 @@ export const ExportedAuditLogEntryResponseActionEnum = {
 export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
 export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     Invoice: 'Invoice',
+    InvoiceUser: 'InvoiceUser',
     SellerPayout: 'SellerPayout',
     PayoutRequest: 'PayoutRequest',
     WriteOff: 'WriteOff',
@@ -9141,14 +9147,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role'}
+     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9216,6 +9222,8 @@ export const GetAllAuditLogEntriesActionEnum = {
     InvoiceCreate: 'invoice.create',
     InvoiceUpdate: 'invoice.update',
     InvoiceDelete: 'invoice.delete',
+    InvoiceUserUpdate: 'invoice_user.update',
+    InvoiceUserDelete: 'invoice_user.delete',
     SellerPayoutCreate: 'seller_payout.create',
     SellerPayoutUpdate: 'seller_payout.update',
     SellerPayoutDelete: 'seller_payout.delete',
@@ -9255,6 +9263,7 @@ export type GetAllAuditLogEntriesActionEnum = typeof GetAllAuditLogEntriesAction
  */
 export const GetAllAuditLogEntriesEntityTypeEnum = {
     Invoice: 'Invoice',
+    InvoiceUser: 'InvoiceUser',
     SellerPayout: 'SellerPayout',
     PayoutRequest: 'PayoutRequest',
     WriteOff: 'WriteOff',

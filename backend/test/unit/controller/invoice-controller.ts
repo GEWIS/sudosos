@@ -35,7 +35,7 @@ import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { BaseInvoiceResponse, InvoiceResponse } from '../../../src/controller/response/invoice-response';
 import Invoice from '../../../src/entity/invoices/invoice';
-import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import {
   CreateInvoiceParams,
   CreateInvoiceRequest,
@@ -46,7 +46,7 @@ import {
   INVALID_INVOICE_ID,
   INVALID_TRANSACTION_OWNER,
   INVALID_USER_ID, INVOICE_IS_DELETED,
-  INVOICE_IS_PAID, NO_TRANSACTION_IDS,
+  INVOICE_IS_PAID, MAX_STRING_SIZE, NO_TRANSACTION_IDS,
   SAME_INVOICE_STATE,
   SUBTRANSACTION_ALREADY_INVOICED,
   ZERO_LENGTH_STRING,
@@ -1135,9 +1135,85 @@ describe('InvoiceController', async () => {
 
         expect(res.status).to.equal(404);
         expect(res.body).to.deep.equal({
-          code: 'INVOICE_USER_NOT_FOUND',
-          message: 'Invoice User not found.',
+          code: 'USER_NOT_FOUND',
+          message: 'User not found.',
         });
+      });
+      it('should return an HTTP 404 if the user has no invoice defaults', async () => {
+        await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
+          async (user: User) => {
+            const res = await request(ctx.app)
+              .delete(`/invoices/users/${user.id}`)
+              .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+            expect(res.status).to.equal(404);
+            expect(res.body).to.deep.equal({
+              code: 'INVOICE_USER_NOT_FOUND',
+              message: 'Invoice User not found.',
+            });
+            expect(await AuditLogEntry.count({
+              where: { action: AuditAction.INVOICE_USER_DELETE, entityId: String(user.id) },
+            })).to.equal(0);
+          });
+      });
+      it('should return an HTTP 400 and keep defaults if user is not of type INVOICE or ORGAN', async () => {
+        await inUserContext(await (await UserFactory()).clone(1),
+          async (user: User) => {
+            await InvoiceUser.save(Object.assign(new InvoiceUser(), {
+              automatic: false,
+              city: 'city',
+              country: 'country',
+              postalCode: 'postalCode',
+              street: 'street',
+              userId: user.id,
+            }));
+
+            const res = await request(ctx.app)
+              .delete(`/invoices/users/${user.id}`)
+              .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+            expect(res.status).to.equal(400);
+            expect(res.body).to.deep.equal({
+              code: 'INVALID_USER_TYPE',
+              message: `User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`,
+            });
+            expect(await InvoiceUser.findOne({ where: { userId: user.id } })).to.not.be.null;
+            expect(await AuditLogEntry.count({
+              where: { action: AuditAction.INVOICE_USER_DELETE, entityId: String(user.id) },
+            })).to.equal(0);
+          });
+      });
+      it('should record who deleted the defaults', async () => {
+        await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
+          async (user: User) => {
+            await InvoiceUser.save(Object.assign(new InvoiceUser(), {
+              automatic: false,
+              city: 'city',
+              country: 'country',
+              postalCode: 'postalCode',
+              street: 'street',
+              userId: user.id,
+            }));
+
+            const res = await request(ctx.app)
+              .delete(`/invoices/users/${user.id}`)
+              .set('Authorization', `Bearer ${ctx.adminToken}`);
+            expect(res.status).to.equal(204);
+
+            const entry = await AuditLogEntry.findOne({
+              where: { action: AuditAction.INVOICE_USER_DELETE, entityId: String(user.id) },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.actor.id).to.equal(ctx.adminUser.id);
+            expect(entry.entityType).to.equal(AuditEntityType.INVOICE_USER);
+            expect(entry.changes).to.deep.equal({
+              street: { before: 'street', after: null },
+              postalCode: { before: 'postalCode', after: null },
+              city: { before: 'city', after: null },
+              country: { before: 'country', after: null },
+              automatic: { before: false, after: null },
+            });
+          });
       });
     });
     describe('PUT /invoices/users/{id}', () => {
@@ -1296,6 +1372,199 @@ describe('InvoiceController', async () => {
           code: 'INVALID_USER_TYPE',
           message: `User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`,
         });
+      });
+      it('should reject address fields longer than 255 characters without saving or auditing', async () => {
+        await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
+          async (user: User) => {
+            await InvoiceUser.save(Object.assign(new InvoiceUser(), {
+              automatic: false,
+              city: 'city',
+              country: 'country',
+              postalCode: 'postalCode',
+              street: 'street',
+              userId: user.id,
+            }));
+            const update: UpdateInvoiceUserRequest = {
+              automatic: false,
+              city: 'city',
+              country: 'country',
+              postalCode: 'postalCode',
+              street: 'street',
+            };
+            for (const field of ['street', 'postalCode', 'city', 'country'] as const) {
+              // eslint-disable-next-line no-await-in-loop
+              const res = await request(ctx.app)
+                .put(`/invoices/users/${user.id}`)
+                .set('Authorization', `Bearer ${ctx.adminToken}`)
+                .send({ ...update, [field]: 'a'.repeat(256) });
+
+              expect(res.status).to.equal(400);
+              expect(res.body.valid).to.be.false;
+              expect(res.body.errors[0]).to.include(`${field}:`);
+              expect(res.body.errors[0]).to.include(MAX_STRING_SIZE().value);
+            }
+
+            const stored = await InvoiceUser.findOne({ where: { userId: user.id } });
+            expect(stored.street).to.equal(update.street);
+            expect(await AuditLogEntry.count({
+              where: { action: AuditAction.INVOICE_USER_UPDATE, entityId: String(user.id) },
+            })).to.equal(0);
+          });
+      });
+      it('should reject empty address fields without saving or auditing', async () => {
+        await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
+          async (user: User) => {
+            const update: UpdateInvoiceUserRequest = {
+              automatic: false,
+              city: 'city',
+              country: 'country',
+              postalCode: 'postalCode',
+              street: 'street',
+            };
+            for (const field of ['street', 'postalCode', 'city', 'country'] as const) {
+              // eslint-disable-next-line no-await-in-loop
+              const res = await request(ctx.app)
+                .put(`/invoices/users/${user.id}`)
+                .set('Authorization', `Bearer ${ctx.adminToken}`)
+                .send({ ...update, [field]: '' });
+
+              expect(res.status).to.equal(400);
+              expect(res.body.valid).to.be.false;
+              expect(res.body.errors[0]).to.include(`${field}:`);
+              expect(res.body.errors[0]).to.include(ZERO_LENGTH_STRING().value);
+            }
+
+            expect(await InvoiceUser.findOne({ where: { userId: user.id } })).to.be.null;
+            expect(await AuditLogEntry.count({
+              where: { action: AuditAction.INVOICE_USER_UPDATE, entityId: String(user.id) },
+            })).to.equal(0);
+          });
+      });
+      it('should reject whitespace-only address fields without saving or auditing', async () => {
+        await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
+          async (user: User) => {
+            const update: UpdateInvoiceUserRequest = {
+              automatic: false,
+              city: 'city',
+              country: 'country',
+              postalCode: 'postalCode',
+              street: 'street',
+            };
+            for (const field of ['street', 'postalCode', 'city', 'country'] as const) {
+              // eslint-disable-next-line no-await-in-loop
+              const res = await request(ctx.app)
+                .put(`/invoices/users/${user.id}`)
+                .set('Authorization', `Bearer ${ctx.adminToken}`)
+                .send({ ...update, [field]: '   ' });
+
+              expect(res.status).to.equal(400);
+              expect(res.body.valid).to.be.false;
+              expect(res.body.errors[0]).to.include(`${field}:`);
+              expect(res.body.errors[0]).to.include(ZERO_LENGTH_STRING().value);
+            }
+
+            expect(await InvoiceUser.findOne({ where: { userId: user.id } })).to.be.null;
+            expect(await AuditLogEntry.count({
+              where: { action: AuditAction.INVOICE_USER_UPDATE, entityId: String(user.id) },
+            })).to.equal(0);
+          });
+      });
+      it('should record null changes when defaults are unchanged', async () => {
+        await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
+          async (user: User) => {
+            const defaults: UpdateInvoiceUserRequest = {
+              automatic: true,
+              city: 'Eindhoven',
+              country: 'Nederland',
+              postalCode: '5612 AE',
+              street: 'Groene Loper 5',
+            };
+            await InvoiceUser.save(Object.assign(new InvoiceUser(), {
+              ...defaults,
+              userId: user.id,
+            }));
+
+            const res = await request(ctx.app)
+              .put(`/invoices/users/${user.id}`)
+              .set('Authorization', `Bearer ${ctx.adminToken}`)
+              .send(defaults);
+            expect(res.status).to.equal(200);
+
+            const entry = await AuditLogEntry.findOne({
+              where: { action: AuditAction.INVOICE_USER_UPDATE, entityId: String(user.id) },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.changes).to.be.null;
+          });
+      });
+      it('should record the created defaults and actor', async () => {
+        await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
+          async (user: User) => {
+            const update: UpdateInvoiceUserRequest = {
+              automatic: false,
+              city: 'Eindhoven',
+              country: 'Nederland',
+              postalCode: '5612 AE',
+              street: 'Groene Loper 5',
+            };
+
+            const res = await request(ctx.app)
+              .put(`/invoices/users/${user.id}`)
+              .set('Authorization', `Bearer ${ctx.adminToken}`)
+              .send(update);
+            expect(res.status).to.equal(200);
+
+            const entry = await AuditLogEntry.findOne({
+              where: { action: AuditAction.INVOICE_USER_UPDATE, entityId: String(user.id) },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.actor.id).to.equal(ctx.adminUser.id);
+            expect(entry.entityType).to.equal(AuditEntityType.INVOICE_USER);
+            expect(entry.changes).to.deep.equal({
+              street: { before: null, after: update.street },
+              postalCode: { before: null, after: update.postalCode },
+              city: { before: null, after: update.city },
+              country: { before: null, after: update.country },
+              automatic: { before: null, after: update.automatic },
+            });
+          });
+      });
+      it('should record only the changed defaults and actor', async () => {
+        await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
+          async (user: User) => {
+            await InvoiceUser.save(Object.assign(new InvoiceUser(), {
+              automatic: true,
+              city: 'Eindhoven',
+              country: 'Nederland',
+              postalCode: '5612 AE',
+              street: 'Groene Loper 5',
+              userId: user.id,
+            }));
+            const update: UpdateInvoiceUserRequest = {
+              automatic: false,
+              city: 'Amsterdam',
+              country: 'Nederland',
+              postalCode: '5612 AE',
+              street: 'Groene Loper 5',
+            };
+
+            const res = await request(ctx.app)
+              .put(`/invoices/users/${user.id}`)
+              .set('Authorization', `Bearer ${ctx.adminToken}`)
+              .send(update);
+            expect(res.status).to.equal(200);
+
+            const entry = await AuditLogEntry.findOne({
+              where: { action: AuditAction.INVOICE_USER_UPDATE, entityId: String(user.id) },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.actor.id).to.equal(ctx.adminUser.id);
+            expect(entry.entityType).to.equal(AuditEntityType.INVOICE_USER);
+            expect(entry.changes).to.deep.equal({
+              city: { before: 'Eindhoven', after: 'Amsterdam' },
+              automatic: { before: true, after: false },
+            });
+          });
       });
     });
   });
