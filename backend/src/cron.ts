@@ -40,10 +40,10 @@ import UserNotificationPreferenceService from './service/user-notification-prefe
 import WrappedService from './service/wrapped-service';
 import UserExpiryService from './service/user-expiry-service';
 import Config from './config';
-import { applyConfiguredLogLevel } from './helpers/logging';
 import Redis from 'ioredis';
 import Mailer from './mailer';
 import { initRedisConnection } from './helpers/redis-connection';
+import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 
 class CronApplication {
   logger: Logger;
@@ -56,8 +56,15 @@ class CronApplication {
 
   redisConnection: Redis | undefined;
 
+  mailer: Mailer;
+
   public async stop(): Promise<void> {
+    this.logger.info('cron.stopping');
     this.tasks.forEach((task) => task.stop());
+    // The mail queue uses the shared Redis connection, so close it before quitting it.
+    if (this.mailer) {
+      await this.mailer.close();
+    }
     if (this.redisConnection) {
       await this.redisConnection.quit();
     }
@@ -66,16 +73,14 @@ class CronApplication {
   }
 }
 
-async function createCronTasks(): Promise<void> {
+async function createCronTasks(): Promise<CronApplication> {
   const config = Config.get();
   const application = new CronApplication();
-  application.connection = await Database.initialize();
-  application.logger = log4js.getLogger('Application');
-  applyConfiguredLogLevel(application.logger);
+  application.logger = getAppLogger('Application');
   application.logger.info('cron.starting');
+  application.connection = await Database.initialize();
 
   const logger = getAppLogger('Console (cron)');
-  applyConfiguredLogLevel(logger);
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
   // Set up monetary value configuration.
@@ -84,7 +89,7 @@ async function createCronTasks(): Promise<void> {
 
   application.redisConnection = await initRedisConnection(logger);
 
-  new Mailer(application.redisConnection);
+  application.mailer = new Mailer(application.redisConnection);
 
   // Initialize database-stored settings
   const store = ServerSettingsStore.getInstance();
@@ -155,18 +160,26 @@ async function createCronTasks(): Promise<void> {
 
     const userSyncer = cron.schedule('41 1 * * *', async () => {
       logger.debug('cron.user_sync.started');
-      const results = await syncManager.run();
-      logger.debug('cron.user_sync.finished', {
-        passed: results.passed.length,
-        failed: results.failed.length,
-        skipped: results.skipped.length,
-      });
+      try {
+        const results = await syncManager.run();
+        logger.debug('cron.user_sync.finished', {
+          passed: results.passed.length,
+          failed: results.failed.length,
+          skipped: results.skipped.length,
+        });
+      } catch (error) {
+        logger.error('cron.user_sync.failed', error);
+      }
     });
     application.tasks.push(userSyncer);
 
     const userFetcher = cron.schedule('*/15 * * * *', async () => {
       logger.debug('cron.user_fetch.started');
-      await syncManager.fetch();
+      try {
+        await syncManager.fetch();
+      } catch (error) {
+        logger.error('cron.user_fetch.failed', error);
+      }
     });
     application.tasks.push(userFetcher);
   } else {
@@ -174,13 +187,17 @@ async function createCronTasks(): Promise<void> {
   }
 
   application.logger.info('cron.tasks_registered');
+  return application;
 }
 
 if (require.main === module) {
   // Only execute the application directly if this is the main execution file.
-  createCronTasks().catch((e) => {
+  createCronTasks().then((application) => {
+    registerShutdownHandlers(() => application.stop(), application.logger);
+  }).catch((e) => {
     const logger = log4js.getLogger('cron');
     logger.level = process.env.LOG_LEVEL ?? 'info';
     logger.fatal('cron.start_failed', e);
+    process.exit(1);
   });
 }

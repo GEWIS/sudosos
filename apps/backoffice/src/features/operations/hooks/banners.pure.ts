@@ -86,7 +86,7 @@ export function bannerDateStatus(
 }
 
 export function isBannerVisibleInPos(
-  banner: Pick<BannerFormValues, 'active' | 'startDate' | 'endDate'> & { image?: string },
+  banner: Pick<BannerFormValues, 'active' | 'startDate' | 'endDate'> & { image?: string | null },
   now: Date = new Date(),
 ): boolean {
   const start = parseTime(banner.startDate);

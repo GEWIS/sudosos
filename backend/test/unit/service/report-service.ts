@@ -26,6 +26,8 @@ import ReportService, { BuyerReportService, ReportParameters, SalesReportService
 import { expect } from 'chai';
 import TransactionService from '../../../src/service/transaction-service';
 import Container from '../../../src/entity/container/container';
+import ProductCategory from '../../../src/entity/product/product-category';
+import ProductRevision from '../../../src/entity/product/product-revision';
 import { Report } from '../../../src/entity/report/report';
 import { TransactionSeeder, UserSeeder } from '../../seed';
 
@@ -377,6 +379,39 @@ describe('ReportService', () => {
           expect(entry.container.revision).to.equal(loaded.subTransactions[0].container.revision);
         } finally {
           await Container.getRepository().restore(container.id);
+        }
+      });
+    });
+
+    it('should keep sales in a category after the category is deleted', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const transaction = (await createTransactions(debtor.id, creditor.id, 1)).transactions[0];
+        const loaded = await new TransactionService().getSingleTransaction(transaction.tId);
+        const row = loaded.subTransactions[0].subTransactionRows[0];
+        const revision = await ProductRevision.findOne({
+          where: { productId: row.product.product.id, revision: row.product.revision },
+          relations: { category: true },
+          withDeleted: true,
+        });
+        const { category } = revision;
+        await ProductCategory.getRepository().softDelete(category.id);
+
+        try {
+          const report = await new SalesReportService().getReport({
+            fromDate: new Date(2000, 0, 0),
+            tillDate: new Date(2050, 0, 0),
+            forId: creditor.id,
+          });
+          expect(report.totalInclVat.getAmount()).to.equal(transaction.amount);
+          checkReport(report);
+
+          const response = ReportService.reportToResponse(report);
+          const entry = response.data.categories.find((c) => c.category.id === category.id);
+          expect(entry).to.exist;
+          expect(entry.category.name).to.equal(category.name);
+          expect(entry.category.deletedAt).to.be.a('string');
+        } finally {
+          await ProductCategory.getRepository().restore(category.id);
         }
       });
     });

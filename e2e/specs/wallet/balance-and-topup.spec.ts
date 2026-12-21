@@ -273,7 +273,7 @@ test('S6e: a second top-up while the first is processing is credited once', asyn
   await expect(w.status(/Processing/)).toContainText(money(2000));
 });
 test('S7: an account without top-up rights sees its balance but cannot top up', async ({ wallet: w, page }) => {
-  const id = await w.login(2500, 'LOCAL_ADMIN');
+  const id = await w.login(2500, 'INVOICE');
   await expect(w.items()).toHaveCount(1);
   await expect(w.button('Top up')).toHaveCount(0);
   expect(

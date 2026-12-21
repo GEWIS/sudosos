@@ -26,7 +26,7 @@
  */
 
 import { Response } from 'express';
-import type { RbacErrorCode } from '../../service/rbac-service';
+import type { RbacAssignmentErrorCode, RbacErrorCode } from '../../errors';
 
 /**
  * @typedef {object} ErrorResponse
@@ -253,11 +253,12 @@ export type PaymentRequestErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PayoutRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,PAYOUT_REQUEST_NOT_FOUND,USER_NOT_FOUND,INSUFFICIENT_BALANCE,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_AMOUNT,PAYOUT_REQUEST_NOT_FOUND,USER_NOT_FOUND,INSUFFICIENT_BALANCE,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PayoutRequestErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
+| 'INVALID_AMOUNT'
 | 'PAYOUT_REQUEST_NOT_FOUND'
 | 'USER_NOT_FOUND'
 | 'INSUFFICIENT_BALANCE'
@@ -356,13 +357,15 @@ export type PointOfSaleErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} ProductCategoryErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_PRODUCT_CATEGORY,PRODUCT_CATEGORY_NOT_FOUND - Reason the product category operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_PRODUCT_CATEGORY,PRODUCT_CATEGORY_NOT_FOUND,PRODUCT_CATEGORY_HAS_CHILDREN,PRODUCT_CATEGORY_IN_USE - Reason the product category operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type ProductCategoryErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'INVALID_PRODUCT_CATEGORY'
 | 'PRODUCT_CATEGORY_NOT_FOUND'
+| 'PRODUCT_CATEGORY_HAS_CHILDREN'
+| 'PRODUCT_CATEGORY_IN_USE'
 >;
 
 /**
@@ -378,11 +381,13 @@ export type ProductErrorResponse = ErrorResponse<
 >;
 
 /**
+ * `VALIDATION_ERROR` comes from the request body validation and is a
+ * `ValidationResponse`, which also carries `valid` and `errors`.
  * @typedef {object} RbacErrorResponse
- * @property {string} code.required - enum:ROLE_NOT_FOUND,PERMISSION_NOT_FOUND,SYSTEM_DEFAULT_ROLE,DUPLICATE_PERMISSIONS,INVALID_ROLE_NAME,DUPLICATE_ROLE_NAME,RESERVED_ROLE_NAME,INVALID_PERMISSION,ROLE_ESCALATION,ROLE_MANAGEMENT_LOCKOUT - Reason the RBAC operation was rejected
+ * @property {string} code.required - enum:VALIDATION_ERROR,ROLE_NOT_FOUND,PERMISSION_NOT_FOUND,SYSTEM_DEFAULT_ROLE,DUPLICATE_PERMISSIONS,INVALID_ROLE_NAME,DUPLICATE_ROLE_NAME,RESERVED_ROLE_NAME,INVALID_PERMISSION,UNKNOWN_PERMISSION,ROLE_ESCALATION,ROLE_MANAGEMENT_LOCKOUT - Reason the RBAC operation was rejected
  * @property {string} message.required - Human-readable error message
  */
-export type RbacErrorResponse = ErrorResponse<RbacErrorCode>;
+export type RbacErrorResponse = ErrorResponse<RbacErrorCode | 'VALIDATION_ERROR'>;
 
 /**
  * @typedef {object} UserNotificationPreferenceErrorResponse
@@ -397,11 +402,14 @@ export type UserNotificationPreferenceErrorResponse = ErrorResponse<
 >;
 
 /**
+ * `VALIDATION_ERROR` comes from request body validation and is a
+ * `ValidationResponse`, which also carries `valid` and `errors`.
  * @typedef {object} UserErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,UNKNOWN_USER_TYPE,USER_NOT_FOUND,ROLE_NOT_FOUND,SYSTEM_DEFAULT_ROLE,NO_SAVED_NFC,NFC_NOT_FOUND,INVALID_USER_TYPE,EMAIL_ALREADY_IN_USE,DELETE_VIA_PATCH_FORBIDDEN,INVALID_FIELD,INVALID_EXPIRY_DATE,CANNOT_DELETE_SELF,NON_ZERO_BALANCE,NO_FINES,INVALID_WAIVE_AMOUNT,WRAPPED_NOT_FOUND,INVALID_THEME_CHOICE,INVALID_THEME,INVALID_USER_TYPE_CHANGE,USER_ALREADY_HAS_TYPE,MISSING_EMAIL,MISSING_MEMBER_ID,PDF_SERVICE_FAILED,ROLE_ESCALATION,ROLE_MANAGEMENT_LOCKOUT - Reason the user operation was rejected
+ * @property {string} code.required - enum:VALIDATION_ERROR,INVALID_FILTER,UNKNOWN_USER_TYPE,USER_NOT_FOUND,ROLE_NOT_FOUND,SYSTEM_DEFAULT_ROLE,NO_SAVED_NFC,NFC_NOT_FOUND,INVALID_USER_TYPE,EMAIL_ALREADY_IN_USE,DELETE_VIA_PATCH_FORBIDDEN,INVALID_FIELD,INVALID_EXPIRY_DATE,CANNOT_DELETE_SELF,NON_ZERO_BALANCE,NO_FINES,INVALID_WAIVE_AMOUNT,WRAPPED_NOT_FOUND,INVALID_THEME_CHOICE,INVALID_THEME,INVALID_USER_TYPE_CHANGE,USER_ALREADY_HAS_TYPE,MISSING_EMAIL,MISSING_MEMBER_ID,PDF_SERVICE_FAILED,ROLE_ESCALATION,ROLE_MANAGEMENT_LOCKOUT - Reason the user operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type UserErrorResponse = ErrorResponse<
+| 'VALIDATION_ERROR'
 | 'INVALID_FILTER'
 | 'UNKNOWN_USER_TYPE'
 | 'USER_NOT_FOUND'
@@ -466,6 +474,20 @@ export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVI
 export type AuditErrorResponse = ErrorResponse<'INVALID_FILTER'>;
 
 /**
+ * Sent by the global error middleware when the request body cannot be read
+ * (too large, unsupported encoding, aborted, ...). Not documented as a Swagger
+ * schema, since it is not specific to any route.
+ */
+export type RequestBodyErrorResponse = ErrorResponse<'PAYLOAD_TOO_LARGE' | 'INVALID_REQUEST_BODY'>;
+
+/**
+ * @typedef {object} StripeDepositLimitResponse
+ * @property {string} code.required - enum:AMOUNT_TOO_LOW,AMOUNT_TOO_HIGH - Violated top-up limit
+ * @property {string} message.required - Description of the limit violation
+ */
+export type StripeDepositLimitResponse = ErrorResponse<'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH'>;
+
+/**
  * Send a structured `{ code, message }` JSON error response.
  * Pass a narrower `ErrorResponse` subtype as `T` to type-check `code` against that response's enum.
  */
@@ -476,4 +498,27 @@ export function sendError<T extends ErrorResponse = ErrorResponse>(
   message: string,
 ): void {
   res.status(status).json({ code, message } satisfies ErrorResponse<T['code']>);
+}
+
+const RBAC_ERROR_STATUS: Record<RbacErrorCode | RbacAssignmentErrorCode, 400 | 403 | 404 | 409> = {
+  ROLE_NOT_FOUND: 404,
+  PERMISSION_NOT_FOUND: 404,
+  USER_NOT_FOUND: 404,
+  SYSTEM_DEFAULT_ROLE: 400,
+  DUPLICATE_PERMISSIONS: 400,
+  INVALID_ROLE_NAME: 400,
+  DUPLICATE_ROLE_NAME: 400,
+  RESERVED_ROLE_NAME: 400,
+  INVALID_PERMISSION: 400,
+  UNKNOWN_PERMISSION: 400,
+  ROLE_ESCALATION: 403,
+  ROLE_MANAGEMENT_LOCKOUT: 409,
+};
+
+/**
+ * The HTTP status an RBAC error code is answered with.
+ * @param code - the RBAC error code.
+ */
+export function rbacErrorStatus(code: RbacErrorCode | RbacAssignmentErrorCode): 400 | 403 | 404 | 409 {
+  return RBAC_ERROR_STATUS[code];
 }

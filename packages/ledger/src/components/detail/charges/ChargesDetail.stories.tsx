@@ -115,7 +115,7 @@ export const Fine: Story = {
 
 export const FineWithZeroAmount: Story = transferStory(
   'a fine of zero says nothing was taken',
-  fineTransfer(122, { amount: money(0), amountInclVat: money(0) }),
+  fineTransfer(122, { amountInclVat: money(0) }),
   ['Nothing was taken from your balance for this fine.', fineRule],
   [],
   0,

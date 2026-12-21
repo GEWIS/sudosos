@@ -19,7 +19,7 @@ function listed(title: string, mutation: ReturnType<typeof transfer>): GalleryCa
 }
 
 const fine = listed('Fine', fineTransfer(110));
-const fineZero = listed('Fine', fineTransfer(122, { amount: money(0), amountInclVat: money(0) }));
+const fineZero = listed('Fine', fineTransfer(122, { amountInclVat: money(0) }));
 const fineWithoutDescription = listed('Fine', fineTransfer(123, { description: '' }));
 const finesWaived = listed('Fines waived', finesWaivedTransfer(111));
 const inactivityFee = listed('Inactivity fee', inactivityFeeTransfer(112));

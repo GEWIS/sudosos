@@ -48,10 +48,12 @@ import { asNumber } from '../helpers/validators';
 import userTokenInOrgan from '../helpers/token-helper';
 import { validateImageUpload } from '../helpers/image-validation';
 import { isFail } from '../helpers/specification-validation';
+import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
 import AuditService from '../service/audit-service';
 import { AppDataSource } from '../database/database';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { InvariantViolationError } from '../errors';
 
 /**
  * The fields of a product revision recorded in the audit log when a product is updated.
@@ -110,7 +112,7 @@ export default class ProductController extends BaseController {
   /**
    * @inheritdoc
    */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {
@@ -284,9 +286,10 @@ export default class ProductController extends BaseController {
         const previous = await manager.findOne(ProductRevision, {
           where: { productId, revision: product.currentRevision },
           relations: { vat: true, category: true },
+          withDeleted: true,
         });
         const updated = await ProductService.updateProduct(params, manager);
-        if (!updated) throw new Error('Could not update product.');
+        if (!updated) throw new InvariantViolationError('Could not update product.');
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PRODUCT_UPDATE,
           entityType: AuditEntityType.PRODUCT,
@@ -393,14 +396,16 @@ export default class ProductController extends BaseController {
           return;
         }
         const previousImage = product.image?.downloadName ?? null;
-        const uploaded = await this.fileService.uploadEntityImage(
-          product, validation.pass, req.token.user,
-        );
-        await new AuditService().logCommitted(req.token.user, {
-          action: AuditAction.PRODUCT_UPDATE,
-          entityType: AuditEntityType.PRODUCT,
-          entityId: productId,
-          changes: AuditService.diff({ image: previousImage }, { image: uploaded.downloadName }),
+        await AppDataSource.transaction(async (manager) => {
+          const uploaded = await this.fileService.uploadEntityImage(
+            product, validation.pass, req.token.user, manager,
+          );
+          await new AuditService(manager).log(req.token.user, {
+            action: AuditAction.PRODUCT_UPDATE,
+            entityType: AuditEntityType.PRODUCT,
+            entityId: productId,
+            changes: AuditService.diff({ image: previousImage }, { image: uploaded.downloadName }),
+          });
         });
         res.status(204).send();
       } else {
@@ -441,15 +446,17 @@ export default class ProductController extends BaseController {
 
       if (product.image) {
         const oldImage = product.image;
-        // Clear the foreign key first because Product.image uses onDelete: RESTRICT.
-        product.image = null;
-        await product.save();
-        await this.fileService.deleteEntityFile(oldImage);
-        await new AuditService().logCommitted(req.token.user, {
-          action: AuditAction.PRODUCT_UPDATE,
-          entityType: AuditEntityType.PRODUCT,
-          entityId: productId,
-          changes: AuditService.diff({ image: oldImage.downloadName }, { image: null }),
+        await AppDataSource.transaction(async (manager) => {
+          // Clear the foreign key first because Product.image uses onDelete: RESTRICT.
+          product.image = null;
+          await manager.save(product);
+          await this.fileService.deleteEntityFile(oldImage, manager);
+          await new AuditService(manager).log(req.token.user, {
+            action: AuditAction.PRODUCT_UPDATE,
+            entityType: AuditEntityType.PRODUCT,
+            entityId: productId,
+            changes: AuditService.diff({ image: oldImage.downloadName }, { image: null }),
+          });
         });
       }
 
@@ -515,7 +522,7 @@ export default class ProductController extends BaseController {
    * @return whether product is connected to user token
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
-    const request = req.body as CreateProductRequest;
+    const request = getRequestBody<CreateProductRequest>(req);
     const ownerId = request.ownerId ?? req.token.user.id;
     if (ownerId === req.token.user.id) return 'own';
     if (userTokenInOrgan(req, ownerId)) {

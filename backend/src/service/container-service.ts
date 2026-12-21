@@ -48,6 +48,7 @@ import ProductService from './product-service';
 import AuthenticationService from './authentication-service';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import { runInTransaction } from '../database/with-manager';
+import { NotFoundError } from '../errors';
 
 interface ContainerVisibility {
   own: boolean;
@@ -176,7 +177,8 @@ export default class ContainerService {
 
   public static async getSingleContainer(filters: ContainerFilterParameters = {}): Promise<ContainerRevision | undefined> {
     const options = await this.getOptions(filters);
-    return ContainerRevision.findOne({ ...options });
+    const container = await ContainerRevision.findOne({ ...options });
+    return container ?? undefined;
   }
 
   /**
@@ -218,7 +220,7 @@ export default class ContainerService {
     return runInTransaction(manager, async (m) => {
       const base = await m.findOne(Container, { where: { id: update.id } });
 
-      if (base == null) throw new Error('Container not found.');
+      if (base == null) throw new NotFoundError('Container not found.');
 
       // Get the latest revisions of the products that are not deleted.
       const opt = await ProductService.getOptions({});
@@ -268,7 +270,7 @@ export default class ContainerService {
       const containerRevision = await m.findOne(ContainerRevision, options);
 
       if (containerRevision == null) {
-        throw new Error('Container not found');
+        throw new NotFoundError('Container not found');
       }
 
       // Propagate deletion to points of sale: explicitly remove this (just deleted) container

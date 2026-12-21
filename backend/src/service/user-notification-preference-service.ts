@@ -37,6 +37,7 @@ import {
   UserNotificationPreferenceRequestParams,
 } from '../controller/request/user-notification-preference-request';
 import { NotificationTypeRegistry, NotificationTypes } from '../notifications/notification-types';
+import { InvalidInputError, MandatoryNotificationPreferenceError } from '../errors';
 
 /**
  * This is the module page of the notification-service.
@@ -86,8 +87,6 @@ export function parseUserNotificationPreferenceFilters(req: RequestWithToken): U
   };
 }
 
-export class MandatoryNotificationPreferenceError extends Error {}
-
 export default class UserNotificationPreferenceService extends WithManager {
   /**
    * Parses an UserNotificationPreference Object to a BaseUserNotificationPreferenceResponse
@@ -126,11 +125,11 @@ export default class UserNotificationPreferenceService extends WithManager {
     const { userId, type, channel, enabled } = requestParams;
 
     if (!UserNotificationPreferenceService.isNotificationType(type)) {
-      throw new Error('Type is not a notification type');
+      throw new InvalidInputError('Type is not a notification type');
     }
 
     if (!UserNotificationPreferenceService.isNotificationChannel(channel)) {
-      throw new Error('channel is nto a notification channel');
+      throw new InvalidInputError('Channel is not a notification channel');
     }
 
     const user = await this.manager.findOne(User, { where: { id: userId } });

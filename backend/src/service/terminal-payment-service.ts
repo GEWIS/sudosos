@@ -26,7 +26,8 @@
 
 import { EntityManager, FindOptionsRelations } from 'typeorm';
 import { CreateTerminalPaymentRequest, ProcessTerminalPaymentRequest } from '../controller/request/terminal-payment-request';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
+import { withSqliteTransactionLock } from '../helpers/database';
 import TmpTransaction from '../entity/transactions/terminal/tmp-transaction';
 import TransactionService, { TransactionContext } from './transaction-service';
 import StripeService from './stripe-service';
@@ -37,6 +38,7 @@ import TransferService from './transfer-service';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import User from '../entity/user/user';
+import { ConflictError, InvalidInputError, InvalidStateTransitionError, InvariantViolationError, NotFoundError } from '../errors';
 
 /**
  * The relations needed to turn a TerminalPayment into a
@@ -65,7 +67,7 @@ const TERMINAL_PAYMENT_RELATIONS: FindOptionsRelations<TerminalPayment> = {
     },
   },
   transfer: true,
-  stripePaymentIntent: true,
+  stripePaymentIntent: { paymentIntentStatuses: true },
   createdBy: true,
 };
 
@@ -123,13 +125,14 @@ export default class TerminalPaymentService extends WithManager {
 
   /**
    * Find the TerminalPayment with the given ID
-   * @returns The TerminalPayment if found. Null if not found.
+   * @returns The TerminalPayment if found. Undefined if not found.
    */
-  public async getTerminalPayment(id: number): Promise<TerminalPayment | null> {
-    return this.manager.getRepository(TerminalPayment).findOne({
+  public async getTerminalPayment(id: number): Promise<TerminalPayment | undefined> {
+    const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { id },
       relations: TERMINAL_PAYMENT_RELATIONS,
     });
+    return terminalPayment ?? undefined;
   }
 
   /**
@@ -137,13 +140,14 @@ export default class TerminalPaymentService extends WithManager {
    * Used after a webhook has been processed, to report the payment's new state
    * to subscribers.
    * @param paymentIntentId The database ID of the {@link StripePaymentIntent}.
-   * @returns The TerminalPayment if found. Null if not found.
+   * @returns The TerminalPayment if found. Undefined if not found.
    */
-  public async getTerminalPaymentByPaymentIntentId(paymentIntentId: number): Promise<TerminalPayment | null> {
-    return this.manager.getRepository(TerminalPayment).findOne({
+  public async getTerminalPaymentByPaymentIntentId(paymentIntentId: number): Promise<TerminalPayment | undefined> {
+    const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { stripePaymentIntent: { id: paymentIntentId } },
       relations: TERMINAL_PAYMENT_RELATIONS,
     });
+    return terminalPayment ?? undefined;
   }
 
   /**
@@ -165,6 +169,11 @@ export default class TerminalPaymentService extends WithManager {
   /**
    * Create a new TerminalPayment. Save the transaction as a temporary,
    * immutable record to the database.
+   *
+   * The payment intent is created at Stripe first; the temporary transaction,
+   * the intent and the TerminalPayment are then saved in one transaction, so
+   * Stripe is never called with a transaction open. Call this outside a
+   * transaction for the same reason.
    * @param params
    * @param context Transaction context returned by the transaction
    * validator.
@@ -172,10 +181,9 @@ export default class TerminalPaymentService extends WithManager {
   public async createTerminalPayment(params: CreateTerminalPaymentRequest, context: TransactionContext) {
     const tmpTransaction: TmpTransaction | undefined = await this.transactionService.asTransaction(params.transaction, context);
     if (!tmpTransaction) {
-      throw new Error('Could not transform transaction request into a transaction entity');
+      throw new InvalidInputError('Could not transform transaction request into a transaction entity');
     }
 
-    const savedTmpTransaction = await this.manager.save(TmpTransaction, tmpTransaction);
     const totalCost: DineroFactory.Dinero = tmpTransaction.subTransactions.reduce((prevTotalSt, st) => {
       const strTotal = st.subTransactionRows.reduce((prevTotalStr, str) => {
         return prevTotalStr.add(str.product.priceInclVat.multiply(str.amount));
@@ -183,21 +191,28 @@ export default class TerminalPaymentService extends WithManager {
       return prevTotalSt.add(strTotal);
     }, DineroFactory());
 
-    const { stripePaymentIntent } = await this.stripeService.createStripePaymentIntent(savedTmpTransaction.from, totalCost, 'terminal');
-
-    const tp = await this.manager.getRepository(TerminalPayment).save({
-      stripePaymentIntent,
-      temporaryTransaction: savedTmpTransaction,
-      createdBy: savedTmpTransaction.createdBy,
-    } as TerminalPayment);
-    const dbTerminalPayment = await this.getTerminalPayment(tp.id);
+    const { linked: tp } = await this.stripeService.createStripePaymentIntent(
+      tmpTransaction.from, totalCost, 'terminal', undefined,
+      async (manager, stripePaymentIntent) => {
+        const savedTmpTransaction = await manager.save(TmpTransaction, tmpTransaction);
+        return manager.getRepository(TerminalPayment).save({
+          stripePaymentIntent,
+          temporaryTransaction: savedTmpTransaction,
+          createdBy: savedTmpTransaction.createdBy,
+        } as TerminalPayment);
+      },
+    );
+    const dbTerminalPayment = await this.getTerminalPayment(tp!.id);
 
     return dbTerminalPayment!;
   }
 
   /**
-   * Send the payment to the terminal: record which reader is handling it and
-   * instruct Stripe to start collecting the payment.
+   * Send the payment to the terminal: instruct Stripe to start collecting the
+   * payment, then record which reader is handling it. A declined payment is sent
+   * again with the same payment intent, as Stripe advises. Stripe is called before
+   * anything is saved, so no transaction is open during the call, and a
+   * failed start leaves no reader recorded. Call this outside a transaction.
    * @param id ID of the TerminalPayment to process.
    * @param params Request holding the Stripe terminal ID to process with.
    * @returns The updated TerminalPayment.
@@ -205,23 +220,29 @@ export default class TerminalPaymentService extends WithManager {
   public async startTerminalPayment(id: number, params: ProcessTerminalPaymentRequest): Promise<TerminalPayment> {
     const tp = await this.getTerminalPayment(id);
     if (!tp) {
-      throw new Error(`TerminalPayment with ID "${id}" not found`);
+      throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
     }
 
     const terminal = await this.stripeService.getSingleTerminal(params.stripeTerminalId);
     if (!terminal) {
-      throw new Error(`Stripe Terminal with ID "${params.stripeTerminalId}" not found`);
+      throw new NotFoundError(`Stripe Terminal with ID "${params.stripeTerminalId}" not found`);
     }
+
+    await this.stripeService.startTerminalPayment(terminal.id, tp.stripePaymentIntent.stripeId);
 
     tp.processedByTerminal = terminal.id;
     await this.manager.save(tp);
-
-    await this.stripeService.startTerminalPayment(terminal.id, tp.stripePaymentIntent.stripeId);
     return tp;
   }
 
   /**
-   * Cancel a CREATED or PROCESSING terminal payment. Removes the temporary transaction.
+   * Cancel a CREATED, PROCESSING or DECLINED terminal payment. Removes the temporary transaction.
+   *
+   * With `sendStripeCancellation`, the reader action and payment intent are
+   * cancelled at Stripe before the database is changed, so Stripe is never
+   * called with a transaction open; call it outside a transaction. If the
+   * database change then fails, Stripe's `payment_intent.canceled` webhook
+   * cancels the TerminalPayment instead.
    * @param id ID of the TerminalPayment
    * @param sendStripeCancellation Whether the corresponding PaymentIntent must
    * also be cancelled at Stripe. Defaults to true, but should be false when
@@ -229,53 +250,96 @@ export default class TerminalPaymentService extends WithManager {
    * @returns The cancelled TerminalPayment.
    */
   public async cancelTerminalPayment(id: number, sendStripeCancellation = true): Promise<TerminalPayment> {
-    const tp = await this.getTerminalPayment(id);
-    if (!tp) throw new Error(`TerminalPayment with ID "${id}" not found`);
+    const initial = await this.getTerminalPayment(id);
+    if (!initial) throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
 
-    if (tp.getState() !== TerminalPaymentState.CREATED && tp.getState() !== TerminalPaymentState.PROCESSING) {
-      throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}" or "${TerminalPaymentState.PROCESSING}"`);
-    }
-
-    const transaction = tp.temporaryTransaction;
-    tp.temporaryTransaction = null;
-    await this.manager.save(tp);
-    await this.manager.getRepository(TmpTransaction).remove(transaction);
-
-    if (sendStripeCancellation && tp.processedByTerminal) {
-      await this.stripeService.cancelTerminalAction(tp.processedByTerminal);
+    if (!initial.isOpen()) {
+      throw new InvalidStateTransitionError(`TerminalPayment has state "${initial.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
     }
 
     if (sendStripeCancellation) {
-      tp.stripePaymentIntent = await this.stripeService.cancelPaymentIntent(tp.stripePaymentIntent);
+      if (initial.processedByTerminal) {
+        await this.stripeService.cancelTerminalAction(initial.processedByTerminal);
+      }
+      await this.stripeService.cancelPaymentIntent(initial.stripePaymentIntent);
     }
 
-    return tp;
+    const detach = async (manager: EntityManager): Promise<TerminalPayment> => {
+      // Serialise with the success webhook, which holds the same lock while it settles the payment.
+      await new StripeService(manager).lockPaymentIntent({ terminalPaymentId: id });
+      const tp = await new TerminalPaymentService(manager).getTerminalPayment(id);
+      if (!tp) throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
+      if (!tp.isOpen()) {
+        throw new InvalidStateTransitionError(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
+      }
+      const transaction = tp.temporaryTransaction;
+      tp.temporaryTransaction = null;
+      await manager.save(tp);
+      await manager.getRepository(TmpTransaction).remove(transaction);
+      return tp;
+    };
+
+    // Callers already inside a transaction (e.g. StripeWebhookService) already hold the SQLite transaction lock.
+    if (this.manager.queryRunner?.isTransactionActive) {
+      return detach(this.manager);
+    }
+    return withSqliteTransactionLock(() => runInTransaction(this.manager, detach));
   }
 
   /**
-   * Create the transaction and corresponding transfer in the database
-   * @param paymentIntent PaymentIntent that has been paid
+   * Take a PROCESSING terminal payment off its reader after the card was
+   * declined there. The payment keeps its temporary transaction and its
+   * payment intent, so its state becomes DECLINED (given the FAILED intent
+   * status has been recorded): the cashier sends it to a reader again, or
+   * cancels it.
+   *
+   * Nothing is cancelled at Stripe: the reader action has already ended, and
+   * Stripe advises processing a declined PaymentIntent again rather than
+   * creating a new one.
+   * @param id ID of the TerminalPayment
+   * @returns The declined TerminalPayment.
    */
-  public async handleTerminalPaymentSuccess(paymentIntent: StripePaymentIntent) {
-    if (!paymentIntent.terminalPayment) throw new Error('Given paymentIntent does not have a TerminalPayment');
-
-    const tp = await this.getTerminalPayment(paymentIntent.terminalPayment!.id);
-    if (!tp) throw new Error(`TerminalPayment with ID "${paymentIntent.terminalPayment.id}" not found!`);
+  public async declineTerminalPayment(id: number): Promise<TerminalPayment> {
+    const tp = await this.getTerminalPayment(id);
+    if (!tp) throw new Error(`TerminalPayment with ID "${id}" not found`);
 
     if (tp.getState() !== TerminalPaymentState.PROCESSING) {
       throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}"`);
     }
+
+    tp.processedByTerminal = null;
+    await this.manager.save(tp);
+    return tp;
+  }
+
+  /**
+   * Create the transaction and corresponding transfer in the database. A
+   * DECLINED payment is accepted too: its intent can still succeed after the
+   * reader has stopped, and the customer has then paid.
+   * @param paymentIntent PaymentIntent that has been paid
+   */
+  public async handleTerminalPaymentSuccess(paymentIntent: StripePaymentIntent) {
+    if (!paymentIntent.terminalPayment) throw new InvariantViolationError('Given paymentIntent does not have a TerminalPayment');
+
+    const tp = await this.getTerminalPayment(paymentIntent.terminalPayment!.id);
+    if (!tp) throw new NotFoundError(`TerminalPayment with ID "${paymentIntent.terminalPayment.id}" not found!`);
+
+    if (tp.getState() !== TerminalPaymentState.PROCESSING && tp.getState() !== TerminalPaymentState.DECLINED) {
+      throw new InvalidStateTransitionError(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
+    }
     const { temporaryTransaction } = tp;
     if (!temporaryTransaction) {
-      throw new Error('No temporary transaction found to convert to an actual transaction.');
+      throw new InvariantViolationError('No temporary transaction found to convert to an actual transaction.');
     }
 
     // Transform the temporary transaction into an actual transaction
     const transactionService = new TransactionService(this.manager);
     const transactionReq = transactionService.asTransactionRequest(temporaryTransaction);
-    const { valid, context } = await transactionService.verifyTransaction(transactionReq);
-    if (!valid) throw new Error('Stored transaction is invalid');
-    if (!context) throw new Error('No context given');
+    // The card is already charged, so only check that the stored purchase is well-formed: users
+    // going inactive or POS access changing after the payment started must not block it.
+    const { valid, context } = await transactionService.verifyTransaction(transactionReq, true);
+    if (!valid) throw new ConflictError('Stored transaction is invalid');
+    if (!context) throw new InvariantViolationError('No context given');
     tp.finalTransaction = await transactionService.createTransaction(transactionReq, context);
 
     // Create the transfer that pays for the transaction

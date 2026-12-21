@@ -48,6 +48,7 @@ import {
   UserToInactiveAdministrativeCostResponse,
 } from '../../../src/controller/response/inactive-administrative-cost-response';
 import BalanceService from '../../../src/service/balance-service';
+import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 import {
   CreateInactiveAdministrativeCostRequest, HandoutInactiveAdministrativeCostsRequest,
 } from '../../../src/controller/request/inactive-administrative-cost-request';
@@ -481,16 +482,58 @@ describe('InactiveAdministrativeCostService', () => {
   });
 
   describe('handOutInactiveAdministrativeCost', async (): Promise<void> => {
-    it('should mail all given users', async () => {
+    it('should charge and mail only the given users with money left', async () => {
       const users = ctx.users.slice(8);
       const userIds = users.map((u) => u.id);
+      const balances = await Promise.all(userIds.map((id) => new BalanceService().getBalance(id)));
+      const withMoney = userIds.filter((id, i) => balances[i].amount.amount > 0);
+      expect(withMoney.length).to.be.greaterThan(0);
+      expect(withMoney.length).to.be.lessThan(userIds.length);
 
       const handoutRequest: HandoutInactiveAdministrativeCostsRequest = { userIds };
 
-      await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(handoutRequest);
-      await User.find({ where: { id: In(userIds) } });
+      const costs = await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(handoutRequest, ctx.users[0]);
 
-      expect(rootStubs.queueAdd.callCount).to.equal(users.length);
+      expect(costs.map((c) => c.fromId)).to.have.members(withMoney);
+      expect(costs.every((c) => c.amount.getAmount() > 0)).to.be.true;
+      expect(rootStubs.queueAdd.callCount).to.equal(withMoney.length);
+    });
+    it('should charge a user listed twice only once, and audit the cost', async () => {
+      const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
+      const user = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, administrativeCostValue * 3);
+
+      await inUserContext([user], async () => {
+        const costs = await new InactiveAdministrativeCostService()
+          .handOutInactiveAdministrativeCost({ userIds: [user.id, user.id] }, ctx.users[0]);
+
+        expect(costs).to.have.length(1);
+        expect(await InactiveAdministrativeCost.count({ where: { fromId: user.id } })).to.equal(1);
+        expect(await AuditLogEntry.count({ where: {
+          action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_CREATE, entityId: String(costs[0].id),
+        } })).to.equal(1);
+      });
+    });
+    it('should hand out nothing and notify nobody when one of the costs fails', async () => {
+      const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
+      const first = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, administrativeCostValue * 3);
+      const second = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, administrativeCostValue * 3);
+
+      await inUserContext([first, second], async () => {
+        const notifySpy = sandbox.spy(Notifier.getInstance(), 'notify');
+        const createTransfer = sandbox.stub(TransferService.prototype, 'createTransfer');
+        createTransfer.callThrough();
+        createTransfer.onSecondCall().rejects(new Error('Transfer failed'));
+
+        await expect(new InactiveAdministrativeCostService()
+          .handOutInactiveAdministrativeCost({ userIds: [first.id, second.id] }, ctx.users[0]))
+          .to.eventually.be.rejectedWith('Transfer failed');
+        // Give any write still running for the other user the chance to land.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(await InactiveAdministrativeCost.count({ where: { fromId: In([first.id, second.id]) } })).to.equal(0);
+        expect((await new BalanceService().getBalance(first.id)).amount.amount).to.equal(administrativeCostValue * 3);
+        expect(notifySpy).to.not.have.been.called;
+      });
     });
     it('should notify with the deducted amount and the balance after deduction', async () => {
       const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
@@ -501,7 +544,7 @@ describe('InactiveAdministrativeCostService', () => {
       await inUserContext([user], async () => {
         const notifySpy = sandbox.spy(Notifier.getInstance(), 'notify');
 
-        await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost({ userIds: [user.id] });
+        await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost({ userIds: [user.id] }, ctx.users[0]);
 
         const payload = notifySpy.getCalls().find((c) => c.args[0].userId === user.id).args[0];
         const params = payload.params as UserGotInactiveAdministrativeCostOptions;
@@ -528,7 +571,7 @@ describe('InactiveAdministrativeCostService', () => {
 
         const notifySpy = sandbox.spy(Notifier.getInstance(), 'notify');
 
-        await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost({ userIds: [user.id] });
+        await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost({ userIds: [user.id] }, ctx.users[0]);
 
         const payload = notifySpy.getCalls().find((c) => c.args[0].userId === user.id).args[0];
         const params = payload.params as UserGotInactiveAdministrativeCostOptions;

@@ -24,6 +24,7 @@
  * @module users
  */
 
+import { runWithLockedUsers } from '../helpers/lock-users';
 import { Response } from 'express';
 import validator from 'validator';
 import log4js, { Logger } from 'log4js';
@@ -40,7 +41,7 @@ import BaseUserRequest, {
   UpdateUserRequest,
 } from './request/user-request';
 import { maxPagination, parseRequestPagination, toResponse } from '../helpers/pagination';
-import { decodeFinancialMutationCursor, UnknownFinancialMutationCursorError } from '../helpers/financial-mutation-cursor';
+import { decodeFinancialMutationCursor } from '../helpers/financial-mutation-cursor';
 import ProductService, { parseGetProductFilters } from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
 import TransactionService, { parseGetTransactionsFilters } from '../service/transaction-service';
@@ -49,7 +50,7 @@ import TransferService, { parseGetTransferFilters } from '../service/transfer-se
 import PaymentRequestService, { parseGetPaymentRequestsFilters } from '../service/payment-request-service';
 import AuthenticationService from '../service/authentication-service';
 import TokenHandler from '../authentication/token-handler';
-import RBACService, { isRbacAssignmentError } from '../service/rbac-service';
+import RBACService from '../service/rbac-service';
 import { updatePinRequestSpecFactory } from './request/validators/update-pin-request-spec';
 import UpdatePinRequest from './request/update-pin-request';
 import UserService, {
@@ -82,6 +83,7 @@ import {
   OpenDepositsErrorResponse,
   UpdateLocalErrorResponse,
   UserErrorResponse,
+  rbacErrorStatus,
   sendError,
 } from './response/error-response';
 import { randomBytes } from 'crypto';
@@ -92,7 +94,8 @@ import { AppDataSource } from '../database/database';
 import ReportService, { BuyerReportService, SalesReportService } from '../service/report-service';
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
-import { OpenDepositsError, PdfError } from '../errors';
+import { getRequestBody } from '../helpers/request-body';
+import { InvalidInputError, isRbacAssignmentError, OpenDepositsError, PdfError, UnknownFinancialMutationCursorError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import WrappedService from '../service/wrapped-service';
@@ -448,7 +451,7 @@ export default class UserController extends BaseController {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['settings']),
           handler: this.patchUserSettings.bind(this),
-          body: { modelName: 'PatchUserSettingsRequest', allowExtraProperties: false },
+          body: { modelName: 'PatchUserSettingsRequest' },
         },
       },
       '/:id(\\d+)/organ-settings': {
@@ -459,14 +462,14 @@ export default class UserController extends BaseController {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'OrganSetting', ['*']),
           handler: this.patchOrganSettings.bind(this),
-          body: { modelName: 'PatchOrganSettingsRequest', allowExtraProperties: false },
+          body: { modelName: 'PatchOrganSettingsRequest' },
         },
       },
       '/:id(\\d+)/usertype': {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['type']),
           handler: this.patchUserType.bind(this),
-          body: { modelName: 'PatchUserTypeRequest', allowExtraProperties: false },
+          body: { modelName: 'PatchUserTypeRequest' },
         },
       },
     };
@@ -486,14 +489,7 @@ export default class UserController extends BaseController {
   }
 
   static getAttributes(req: RequestWithToken): string[] {
-    const attributes: string[] = [];
-    const body = req.body as BaseUserRequest;
-    for (const key in body) {
-      if (body.hasOwnProperty(key)) {
-        attributes.push(key);
-      }
-    }
-    return attributes;
+    return Object.keys(getRequestBody<BaseUserRequest>(req));
   }
 
   /**
@@ -566,6 +562,7 @@ export default class UserController extends BaseController {
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
    * @return {PaginatedUserResponse} 200 - A list of all users
+   * @return {UserErrorResponse} 400 - Validation error
    * @return {UserErrorResponse} 404 - Nonexistent usertype
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -655,7 +652,7 @@ export default class UserController extends BaseController {
         userId: user.id,
         params: new ChangedPinOptions(),
       });
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_pin.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -692,7 +689,7 @@ export default class UserController extends BaseController {
 
       await new AuthenticationService().setUserAuthenticationNfc(user,
         updateNfcRequest.nfcCode.toString(), NfcAuthenticator);
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_nfc.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -730,7 +727,7 @@ export default class UserController extends BaseController {
       }
 
       await NfcAuthenticator.delete(parseInt(parameters.id, 10));
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.delete_nfc.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -799,7 +796,7 @@ export default class UserController extends BaseController {
 
 
       await KeyAuthenticator.delete(parseInt(params.id, 10));
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.delete_key.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -875,7 +872,7 @@ export default class UserController extends BaseController {
 
       await authService.setUserAuthenticationHash(user,
         updateLocalRequest.password, LocalAuthenticator);
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_local_password.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1157,17 +1154,21 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const balance = await new BalanceService().getBalance(id);
-      if (balance.amount.amount !== 0) {
+      // Resolve deposits at Stripe before the user is locked; closing checks again inside the lock.
+      const resolvedDepositIds = await UserService.resolveOpenDeposits(id);
+
+      const deleted = await runWithLockedUsers([id], async (manager) => {
+        const balance = await new BalanceService(manager).getBalance(id);
+        if (balance.amount.amount !== 0) return false;
+        await UserService.closeUser(id, true, manager, resolvedDepositIds);
+        await manager.delete(NfcAuthenticator, id);
+        return true;
+      });
+      if (!deleted) {
         sendError<UserErrorResponse>(res, 400, 'NON_ZERO_BALANCE', 'Cannot delete user with non-zero balance.');
         return;
       }
-
-      await AppDataSource.manager.transaction(async (manager) => {
-        await UserService.closeUser(id, true, manager);
-        await manager.delete(NfcAuthenticator, id);
-      });
-      res.status(204).json('User deleted');
+      res.status(204).send();
     } catch (error) {
       if (error instanceof OpenDepositsError) {
         sendError<OpenDepositsErrorResponse>(res, 409, 'DEPOSIT_PENDING', error.message);
@@ -1254,7 +1255,7 @@ export default class UserController extends BaseController {
           );
           return;
         case AcceptTosResult.SUCCESS:
-          res.status(204).json();
+          res.status(204).send();
           return;
       }
     } catch (error) {
@@ -1923,7 +1924,7 @@ export default class UserController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
       if (req.query.cursor !== undefined) {
-        if (req.query.skip !== undefined) throw new Error('Cannot combine cursor and skip.');
+        if (req.query.skip !== undefined) throw new InvalidInputError('Cannot combine cursor and skip.');
         cursor = decodeFinancialMutationCursor(req.query.cursor);
       }
     } catch (e) {
@@ -2069,7 +2070,7 @@ export default class UserController extends BaseController {
       res.status(204).send();
     } catch (error) {
       if (isRbacAssignmentError(error)) {
-        sendError<UserErrorResponse>(res, error.status, error.code, error.message);
+        sendError<UserErrorResponse>(res, rbacErrorStatus(error.code), error.code, error.message);
         return;
       }
       this.logger.error('user.delete_role.failed', { userId, roleId }, error);
@@ -2101,7 +2102,7 @@ export default class UserController extends BaseController {
       res.status(204).send();
     } catch (error) {
       if (isRbacAssignmentError(error)) {
-        sendError<UserErrorResponse>(res, error.status, error.code, error.message);
+        sendError<UserErrorResponse>(res, rbacErrorStatus(error.code), error.code, error.message);
         return;
       }
       this.logger.error('user.add_role.failed', { userId, roleId }, error);

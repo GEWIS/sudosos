@@ -138,19 +138,20 @@ export default class WrappedService extends WithManager {
   /**
    * Get the Wrapped of a user for the given year, or their most recent one.
    */
-  public async getWrappedForUser(userId: number, year?: number): Promise<Wrapped | null> {
-    return this.manager.findOne(Wrapped, {
+  public async getWrappedForUser(userId: number, year?: number): Promise<Wrapped | undefined> {
+    const wrapped = await this.manager.findOne(Wrapped, {
       where: { userId, year },
       order: { year: 'DESC' },
       relations: { organs: { organ: true } },
     });
+    return wrapped ?? undefined;
   }
 
   /**
    * Get the current Wrapped of a user, computing it when it does not exist yet.
-   * Returns null for users that cannot have a Wrapped.
+   * Returns undefined for users that cannot have a Wrapped.
    */
-  public async ensureWrappedForUser(userId: number): Promise<Wrapped | null> {
+  public async ensureWrappedForUser(userId: number): Promise<Wrapped | undefined> {
     const year = WrappedService.currentYear();
     const existing = await this.getWrappedForUser(userId, year);
     if (existing) return existing;
@@ -515,7 +516,9 @@ export default class WrappedService extends WithManager {
   }
 
   private async getCategoryNames(): Promise<Map<number, string>> {
+    // withDeleted: purchases from before a category was deleted still need its name.
     const categories = await this.manager.createQueryBuilder(ProductCategory, 'category')
+      .withDeleted()
       .select('category.id', 'id')
       .addSelect('category.name', 'name')
       .getRawMany<{ id: number, name: string }>();

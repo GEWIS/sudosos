@@ -26,6 +26,7 @@
 
 import { Request } from 'express';
 import Config from '../config';
+import { InvalidInputError } from '../errors';
 
 export const PAGINATION_DEFAULT = 25;
 export const PAGINATION_MAX = 500;
@@ -78,10 +79,10 @@ export function validateRequestPagination(req: Request): boolean {
  * variables. If one of them (or all of them) is not defined, default values are set.
  *
  * @param req
- * @throws {Error} pagination query parameters are not positive integers or undefined
+ * @throws {InvalidInputError} pagination query parameters are not positive integers or undefined
  */
 export function parseRequestPagination(req: Request): { take: number, skip: number } {
-  if (!validateRequestPagination(req)) throw Error('Invalid pagination parameters');
+  if (!validateRequestPagination(req)) throw new InvalidInputError('Invalid pagination parameters');
 
   const maxTake = maxPagination();
 
@@ -100,7 +101,7 @@ export function parseRequestPagination(req: Request): { take: number, skip: numb
     if (!Number.isNaN(parsedTake) && parsedTake >= 0) take = Math.min(parsedTake, maxTake);
   }
 
-  // Parse and validate the take URL parameter
+  // Parse and validate the skip URL parameter
   if (urlParams.skip != null && typeof urlParams.skip !== 'object') {
     const parsedSkip = parseInt(urlParams.skip, 10);
     if (!Number.isNaN(parsedSkip) && parsedSkip >= 0) skip = parsedSkip;

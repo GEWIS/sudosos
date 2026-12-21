@@ -43,6 +43,7 @@ import { asDate, asNumber } from '../helpers/validators';
 import { SalesReportService } from './report-service';
 import WithManager from '../database/with-manager';
 import SellerPayoutPdf from '../entity/file/seller-payout-pdf';
+import { NotFoundError } from '../errors';
 
 export interface SellerPayoutFilterParameters {
   sellerPayoutId?: number;
@@ -116,7 +117,7 @@ export default class SellerPayoutService extends WithManager {
     const requestedBy = await this.manager.getRepository(User)
       .findOne({ where: { id: params.requestedById } });
     if (!requestedBy) {
-      throw new Error(`User with ID "${params.requestedById}" not found.`);
+      throw new NotFoundError(`User with ID "${params.requestedById}" not found.`);
     }
 
     const transfer = await new TransferService(this.manager).createTransfer({
@@ -147,7 +148,7 @@ export default class SellerPayoutService extends WithManager {
   public async updateSellerPayout(id: number, params: UpdateSellerPayoutRequest): Promise<SellerPayout> {
     let [[payout]] = await this.getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
     if (!payout) {
-      throw new Error(`Payout with ID "${id}" not found.`);
+      throw new NotFoundError(`Payout with ID "${id}" not found.`);
     }
 
     const { amount: amountReq, ...rest } = params;
@@ -160,6 +161,7 @@ export default class SellerPayoutService extends WithManager {
     const { transfer } = payout;
     transfer.amountInclVat = amount;
     await this.manager.save(transfer);
+    await TransferService.invalidateBalanceCaches(transfer, this.manager);
     // The stored PDF is frozen, so mark it stale to re-render it from the reconciled data on the next request.
     if (payout.pdfId) await this.manager.update(SellerPayoutPdf, { id: payout.pdfId }, { hash: '' });
 
@@ -174,11 +176,12 @@ export default class SellerPayoutService extends WithManager {
   public async deleteSellerPayout(id: number) {
     const [[payout]] = await this.getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
     if (!payout) {
-      throw new Error(`Payout with ID "${id}" not found.`);
+      throw new NotFoundError(`Payout with ID "${id}" not found.`);
     }
 
     await this.manager.remove(payout);
     await this.manager.remove(payout.transfer);
+    await TransferService.invalidateBalanceCaches(payout.transfer, this.manager);
   }
 
   /**
@@ -193,7 +196,7 @@ export default class SellerPayoutService extends WithManager {
 
     const relations: FindOptionsRelations<SellerPayout> = {
       requestedBy: true,
-      transfer: params.returnTransfer,
+      transfer: params.returnTransfer ? { from: true, to: true } : false,
     };
 
     const whereOptions: FindOptionsWhere<SellerPayout> = QueryFilter.createFilterWhereClause(filterMapping, params);

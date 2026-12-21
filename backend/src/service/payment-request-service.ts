@@ -29,6 +29,8 @@
  * @module stripe/payment-request-service
  */
 
+import Config from '../config';
+import log4js from 'log4js';
 import { Dinero } from 'dinero.js';
 import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
 import PaymentRequest from '../entity/payment-request/payment-request';
@@ -46,6 +48,7 @@ import {
 } from '../controller/response/payment-request-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { asNumber } from '../helpers/validators';
+import { IllegalPaymentRequestTransitionError, InvalidInputError, InvalidPaymentRequestBeneficiaryError, InvariantViolationError } from '../errors';
 
 /**
  * User types allowed to be the beneficiary of a PaymentRequest. Anything not
@@ -107,29 +110,6 @@ export interface PaymentRequestFilterParameters {
 }
 
 /**
- * Thrown when a PaymentRequest cannot be created or paid because the
- * beneficiary user is ineligible (soft-deleted, point-of-sale, etc.).
- */
-export class InvalidPaymentRequestBeneficiaryError extends Error {
-  public constructor(reason: string) {
-    super(`Invalid PaymentRequest beneficiary: ${reason}`);
-    this.name = 'InvalidPaymentRequestBeneficiaryError';
-  }
-}
-
-/**
- * Thrown when a state transition on a PaymentRequest is illegal — e.g.
- * cancelling an already-paid request, or starting payment on a cancelled
- * or expired one.
- */
-export class IllegalPaymentRequestTransitionError extends Error {
-  public constructor(reason: string) {
-    super(`Illegal PaymentRequest transition: ${reason}`);
-    this.name = 'IllegalPaymentRequestTransitionError';
-  }
-}
-
-/**
  * Parse a list-PaymentRequests query into {@link PaymentRequestFilterParameters}.
  * Throws on any malformed value so the controller can return 400 — same
  * strictness as the inline parser this replaced.
@@ -144,32 +124,32 @@ export function parseGetPaymentRequestsFilters(
     try {
       filters.forId = asNumber(q.forId);
     } catch {
-      throw new Error('Invalid forId');
+      throw new InvalidInputError('Invalid forId');
     }
   }
   if (typeof q.createdById === 'string') {
     try {
       filters.createdById = asNumber(q.createdById);
     } catch {
-      throw new Error('Invalid createdById');
+      throw new InvalidInputError('Invalid createdById');
     }
   }
   if (typeof q.status === 'string' && q.status.length > 0) {
     const allowed = Object.values(PaymentRequestStatus) as string[];
     const tokens = q.status.split(',').map((s) => s.trim().toUpperCase());
     for (const t of tokens) {
-      if (!allowed.includes(t)) throw new Error(`Invalid status: ${t}`);
+      if (!allowed.includes(t)) throw new InvalidInputError(`Invalid status: ${t}`);
     }
     filters.status = tokens as PaymentRequestStatus[];
   }
   if (typeof q.fromDate === 'string') {
     const d = new Date(q.fromDate);
-    if (Number.isNaN(d.getTime())) throw new Error('Invalid fromDate');
+    if (Number.isNaN(d.getTime())) throw new InvalidInputError('Invalid fromDate');
     filters.fromDate = d;
   }
   if (typeof q.tillDate === 'string') {
     const d = new Date(q.tillDate);
-    if (Number.isNaN(d.getTime())) throw new Error('Invalid tillDate');
+    if (Number.isNaN(d.getTime())) throw new InvalidInputError('Invalid tillDate');
     filters.tillDate = d;
   }
   return filters;
@@ -280,7 +260,7 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Create and persist a new PaymentRequest. Amount is immutable after this.
    * @throws {InvalidPaymentRequestBeneficiaryError} if `params.for` is ineligible.
-   * @throws {Error} if `params.expiresAt` is not strictly in the future, if
+   * @throws {InvalidInputError} if `params.expiresAt` is not strictly in the future, if
    *   `params.amount` is not strictly positive, or if `params.description`
    *   exceeds {@link PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH}.
    */
@@ -288,16 +268,16 @@ export default class PaymentRequestService extends WithManager {
     PaymentRequestService.validatePayable(params.for);
 
     if (!params.expiresAt || params.expiresAt.getTime() <= Date.now()) {
-      throw new Error('PaymentRequest expiresAt must be strictly in the future.');
+      throw new InvalidInputError('PaymentRequest expiresAt must be strictly in the future.');
     }
     if (!params.amount || params.amount.getAmount() <= 0) {
-      throw new Error('PaymentRequest amount must be strictly positive.');
+      throw new InvalidInputError('PaymentRequest amount must be strictly positive.');
     }
     if (
       params.description != null
       && params.description.length > PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH
     ) {
-      throw new Error(
+      throw new InvalidInputError(
         `PaymentRequest description must be at most ${PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH} characters.`,
       );
     }
@@ -314,10 +294,10 @@ export default class PaymentRequestService extends WithManager {
 
   /**
    * Fetch a single PaymentRequest by id, including its relations. Returns
-   * `null` when no request with that id exists.
+   * `undefined` when no request with that id exists.
    */
-  public async getPaymentRequest(id: string): Promise<PaymentRequest | null> {
-    return this.manager.getRepository(PaymentRequest).findOne({
+  public async getPaymentRequest(id: string): Promise<PaymentRequest | undefined> {
+    const request = await this.manager.getRepository(PaymentRequest).findOne({
       where: { id },
       relations: {
         for: true,
@@ -326,6 +306,7 @@ export default class PaymentRequestService extends WithManager {
         fulfilledBy: true,
       },
     });
+    return request ?? undefined;
   }
 
   /**
@@ -334,11 +315,12 @@ export default class PaymentRequestService extends WithManager {
    * that the public response intentionally omits. Keeps the unauthenticated
    * route lean since anyone holding a link can hit it.
    */
-  public async getPublicPaymentRequest(id: string): Promise<PaymentRequest | null> {
-    return this.manager.getRepository(PaymentRequest).findOne({
+  public async getPublicPaymentRequest(id: string): Promise<PaymentRequest | undefined> {
+    const request = await this.manager.getRepository(PaymentRequest).findOne({
       where: { id },
       relations: { for: true },
     });
+    return request ?? undefined;
   }
 
   /**
@@ -427,7 +409,7 @@ export default class PaymentRequestService extends WithManager {
             break;
           default:
             // Exhaustive: a new PaymentRequestStatus value must be added above.
-            throw new Error(`Unknown PaymentRequestStatus: ${status as string}`);
+            throw new InvariantViolationError(`Unknown PaymentRequestStatus: ${status as string}`);
         }
       });
     }));
@@ -469,6 +451,28 @@ export default class PaymentRequestService extends WithManager {
     reason: string,
     actor: User,
   ): Promise<PaymentRequest> {
+    const current = await this.findForUpdate(request.id);
+    if (!current) throw new Error(`PaymentRequest ${request.id} not found.`);
+    return this.fulfillExternally(current, reason, actor);
+  }
+
+  /**
+   * Read a payment request with a write lock for the rest of the open transaction.
+   * A locking read sees settlements committed by concurrent requests or Stripe
+   * webhooks, and holds them off until this transaction ends.
+   */
+  private async findForUpdate(id: string): Promise<PaymentRequest | null> {
+    return this.manager.findOne(PaymentRequest, {
+      where: { id },
+      ...(Config.get().database.isSqlite ? {} : { lock: { mode: 'pessimistic_write' as const } }),
+    });
+  }
+
+  private async fulfillExternally(
+    request: PaymentRequest,
+    reason: string,
+    actor: User,
+  ): Promise<PaymentRequest> {
     if (request.status !== PaymentRequestStatus.PENDING) {
       throw new IllegalPaymentRequestTransitionError(
         `cannot mark-fulfilled request in state ${request.status}`,
@@ -476,10 +480,10 @@ export default class PaymentRequestService extends WithManager {
     }
     const trimmedReason = reason?.trim();
     if (!trimmedReason) {
-      throw new Error('markFulfilledExternally requires a non-empty reason for audit.');
+      throw new InvalidInputError('markFulfilledExternally requires a non-empty reason for audit.');
     }
     if (!actor) {
-      throw new Error('markFulfilledExternally requires an actor (the admin performing the action).');
+      throw new InvalidInputError('markFulfilledExternally requires an actor (the admin performing the action).');
     }
 
     // Transfer.description is varchar(255). Validate up-front so the caller
@@ -489,12 +493,12 @@ export default class PaymentRequestService extends WithManager {
     const maxReasonLength = TRANSFER_DESCRIPTION_MAX_LENGTH - descriptionPrefix.length;
     if (maxReasonLength <= 0) {
       // Defensive: would only trigger if id widths grow beyond expectation.
-      throw new Error(
+      throw new InvariantViolationError(
         'markFulfilledExternally audit prefix exceeds the transfer description limit.',
       );
     }
     if (trimmedReason.length > maxReasonLength) {
-      throw new Error(
+      throw new InvalidInputError(
         `markFulfilledExternally reason must be at most ${maxReasonLength} characters to fit within the transfer description limit.`,
       );
     }
@@ -554,8 +558,8 @@ export default class PaymentRequestService extends WithManager {
    */
   public async settlePaidStripeIntent(
     paymentIntent: StripePaymentIntent,
-  ): Promise<PaymentRequest | null> {
-    if (!paymentIntent.paymentRequestAttempt) return null;
+  ): Promise<PaymentRequest | undefined> {
+    if (!paymentIntent.paymentRequestAttempt) return undefined;
     const request = paymentIntent.paymentRequestAttempt.paymentRequest;
 
     await new TransferService(this.manager).createTransfer({
@@ -565,6 +569,18 @@ export default class PaymentRequestService extends WithManager {
       fromId: undefined,
     }, request);
 
-    return this.markPaid(request);
+    try {
+      return await this.markPaid(request);
+    } catch (error) {
+      // The money was received, so keep the credit even when the request was
+      // cancelled in the meantime; only its state stays out of sync.
+      if (!(error instanceof IllegalPaymentRequestTransitionError)) throw error;
+      log4js.getLogger('PaymentRequestService').error(
+        'payment_request.settle.illegal_transition',
+        { paymentRequestId: request.id, stripeId: paymentIntent.stripeId },
+        error,
+      );
+      return request;
+    }
   }
 }

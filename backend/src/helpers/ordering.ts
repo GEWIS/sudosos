@@ -18,6 +18,8 @@
  *  @license
  */
 
+import { InvalidInputError } from '../errors';
+
 /**
  * This is the module page of the ordering.
  *
@@ -27,20 +29,19 @@
 export enum OrderingDirection {
   ASC = 'ASC',
   DESC = 'DESC',
-  asc = 'asc',
-  desc = 'desc',
 }
 
 /**
  * Convert the given input to an OrderingDirection object or undefined if correct. Throw error otherwise
- * @throws TypeError input not a valid OrderingDirection
- * @param input
+ * @throws {InvalidInputError} input not a valid OrderingDirection
+ * @param input - case-insensitive, so both `asc` and `ASC` are accepted.
  */
 export function asOrderingDirection(input?: any): OrderingDirection | undefined {
   if (input === undefined) return undefined;
-  if (!Object.values(OrderingDirection).includes(input as any)) {
-    throw new TypeError(`Input '${input}' is not a valid OrderingDirection`);
+  const normalized = typeof input === 'string' ? input.toUpperCase() : input;
+  if (!Object.values(OrderingDirection).includes(normalized)) {
+    throw new InvalidInputError(`Input '${input}' is not a valid OrderingDirection`);
   }
 
-  return input as OrderingDirection;
+  return normalized as OrderingDirection;
 }

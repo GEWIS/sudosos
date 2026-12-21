@@ -30,9 +30,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { CreateTerminalPaymentRequest, ProcessTerminalPaymentRequest } from './request/terminal-payment-request';
-import { AppDataSource } from '../database/database';
 import TerminalPaymentService from '../service/terminal-payment-service';
-import { TerminalPaymentResponse } from './response/terminal-payment-response';
 import StripeService from '../service/stripe-service';
 import { asNumber } from '../helpers/validators';
 import { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
@@ -143,13 +141,9 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      let result: TerminalPaymentResponse;
-
-      await AppDataSource.transaction(async (manager) => {
-        const service = new TerminalPaymentService(manager);
-        const terminalPayment = await service.createTerminalPayment(request, context);
-        result = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment, context);
-      });
+      // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
+      const terminalPayment = await new TerminalPaymentService().createTerminalPayment(request, context);
+      const result = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment, context);
 
       res.status(200).json(result);
     } catch (error) {
@@ -244,7 +238,7 @@ export default class TerminalPaymentController extends BaseController {
       // Restarting a processing terminal payment is OK, as it can be used to
       // force-restart a terminal payment, for example when you reboot the
       // terminal reader and payment is not yet done. SudoSOS does not get
-      // events like these.
+      // events like these. A declined payment is restarted the same way.
 
       const terminal = await new StripeService().getSingleTerminal(request.stripeTerminalId);
       if (!terminal) {
@@ -261,9 +255,8 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      await AppDataSource.transaction(async (manager) => {
-        await new TerminalPaymentService(manager).startTerminalPayment(id, request);
-      });
+      // Not wrapped in a transaction: the service calls Stripe, which must not hold a database lock.
+      await service.startTerminalPayment(id, request);
       void this.emitStateChange(id);
       res.status(204).send();
     } catch (error) {
@@ -274,14 +267,14 @@ export default class TerminalPaymentController extends BaseController {
 
   /**
   * DELETE /terminal-payments/{id}
-  * @summary Cancel a Terminal Payment that is created/processing
+  * @summary Cancel a Terminal Payment that is created/processing/declined
   * @operationId cancelTerminalPayment
   * @tags terminalPayments - Operations of the Terminal Payment Controller
   * @security JWT
   * @param {integer} id.path.required - The ID of the terminal payment
   * @return {TerminalPaymentResponse} 200 - Terminal Payment
   * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
-  * @return {TerminalPaymentErrorResponse} 422 - TerminalPayment not created/processing (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+  * @return {TerminalPaymentErrorResponse} 422 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async cancelTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
@@ -301,7 +294,7 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      if (terminalPayment.getState() !== TerminalPaymentState.CREATED && terminalPayment.getState() !== TerminalPaymentState.PROCESSING) {
+      if (!terminalPayment.isOpen()) {
         sendError<TerminalPaymentErrorResponse>(
           res, 422, 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
           `Terminal Payment cannot be cancelled, because it has state "${terminalPayment.getState()}"`,
@@ -309,9 +302,8 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      await AppDataSource.transaction(async (manager) => {
-        terminalPayment = await new TerminalPaymentService(manager).cancelTerminalPayment(id);
-      });
+      // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
+      terminalPayment = await service.cancelTerminalPayment(id);
 
       const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       void this.emitStateChange(id);
@@ -328,7 +320,7 @@ export default class TerminalPaymentController extends BaseController {
   * @operationId getStripeTerminals
   * @tags terminalPayments - Operations of the Terminal Payment Controller
   * @security JWT
-  * @return {Array.<StripePaymentTerminalResponse[]>} 200 - Stripe Terminals
+  * @return {Array.<StripePaymentTerminalResponse>} 200 - Stripe Terminals
   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
   */
   public async getStripeTerminals(req: RequestWithToken, res: Response): Promise<void> {

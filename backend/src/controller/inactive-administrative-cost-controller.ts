@@ -75,7 +75,7 @@ export default class InactiveAdministrativeCostController extends BaseController
   /**
      * @inheritDoc
      */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {
@@ -137,10 +137,12 @@ export default class InactiveAdministrativeCostController extends BaseController
    * GET /inactive-administrative-costs
    * @summary Returns all inactive administrative costs in the system.
    * @operationId getAllInactiveAdministrativeCosts
-   * @tags inactiveAdministrativeCosts - Operations of the invoices controller
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {integer} fromId.query - Filter on the id of the user
    * @param {integer} inactiveAdministrativeCostId.query - Filter on the id of entity
+   * @param {integer} take.query - How many inactive administrative costs the endpoint should return
+   * @param {integer} skip.query - How many inactive administrative costs should be skipped (for pagination)
    * @return {PaginatedInactiveAdministrativeCostResponse} 200 - All existing inactive administrative costs
    * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation Error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -181,7 +183,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @summary Returns a single inactive administrative cost entity
    * @operationId getInactiveAdministrativeCosts
    * @param {integer} id.path.required - The id of the requested inactive administrative cost
-   * @tags inactiveAdministrativeCosts - Operations of the invoices controller
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @return {InactiveAdministrativeCostResponse} 200 - All existing inactive administrative cost
    * @return {InactiveAdministrativeCostErrorResponse} 404 - InactiveAdministrativeCost not found
@@ -372,7 +374,7 @@ export default class InactiveAdministrativeCostController extends BaseController
     this.logger.trace('inactive_administrative_cost.handout', { request: body });
 
     try {
-      const inactiveAdministrativeCosts = await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(body);
+      const inactiveAdministrativeCosts = await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(body, req.token.user);
       const response = InactiveAdministrativeCostService.toArrayResponse(inactiveAdministrativeCosts);
 
       res.status(200).send(response);

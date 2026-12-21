@@ -67,7 +67,7 @@ import {
  * @promote
  */
 export default class AuthenticationSecureController extends BaseController {
-  private logger: Logger = log4js.getLogger('AuthenticationController');
+  private logger: Logger = log4js.getLogger('AuthenticationSecureController');
 
   /**
    * Reference to the token handler of the application.
@@ -113,18 +113,21 @@ export default class AuthenticationSecureController extends BaseController {
       },
       '/pin': {
         POST: {
+          body: { modelName: 'AuthenticationPinRequest' },
           policy: async () => Promise.resolve(true),
           handler: this.pinLogin.bind(this),
         },
       },
       '/nfc': {
         POST: {
+          body: { modelName: 'AuthenticationNfcRequest' },
           policy: async () => Promise.resolve(true),
           handler: this.nfcLogin.bind(this),
         },
       },
       '/ean': {
         POST: {
+          body: { modelName: 'AuthenticationEanRequest' },
           policy: async () => Promise.resolve(true),
           handler: this.eanLogin.bind(this),
         },
@@ -272,7 +275,7 @@ export default class AuthenticationSecureController extends BaseController {
       });
 
       // Only sockets authenticated as this point of sale are in the session's room.
-      WebSocketService.emitQRConfirmed(qrAuthenticator, AuthenticationService.asAuthenticationResponse(result));
+      await WebSocketService.emitQRConfirmed(qrAuthenticator, AuthenticationService.asAuthenticationResponse(result));
       res.status(200).json({ message: 'QR code confirmed successfully.' });
     } catch (error) {
       this.logger.error('authentication.qr_confirm.failed', error);
@@ -288,6 +291,7 @@ export default class AuthenticationSecureController extends BaseController {
    * @security JWT
    * @param {AuthenticationPinRequest} request.body.required - The PIN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
+   * @return {ValidationResponse} 400 - Validation error
    * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
@@ -327,6 +331,7 @@ export default class AuthenticationSecureController extends BaseController {
    * @security JWT
    * @param {AuthenticationNfcRequest} request.body.required - The NFC login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
+   * @return {ValidationResponse} 400 - Validation error
    * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
@@ -386,6 +391,7 @@ export default class AuthenticationSecureController extends BaseController {
    * @security JWT
    * @param {AuthenticationEanRequest} request.body.required - The EAN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
+   * @return {ValidationResponse} 400 - Validation error
    * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */

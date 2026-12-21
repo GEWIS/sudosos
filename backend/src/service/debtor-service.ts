@@ -117,6 +117,7 @@ import WithManager from '../database/with-manager';
 import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
+import { InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
 
 export interface CalculateFinesParams {
   userTypes?: UserType[];
@@ -214,11 +215,12 @@ export default class DebtorService extends WithManager {
    * Return the fine handout event with the given id. Includes all its fines with the corresponding user
    */
   public async getSingleFineHandoutEvent(id: number): Promise<FineHandoutEvent | undefined> {
-    return this.manager.findOne(FineHandoutEvent, {
+    const event = await this.manager.findOne(FineHandoutEvent, {
       where: { id },
       relations: { fines: { userFineGroup: { user: true } } },
       order: { createdAt: 'DESC' },
     });
+    return event ?? undefined;
   }
 
   /**
@@ -229,7 +231,7 @@ export default class DebtorService extends WithManager {
    * have a negative balance (the first date determines the size of the fine).
    */
   public async calculateFinesOnDate({ userTypes, userIds, referenceDates }: CalculateFinesParams): Promise<UserToFineResponse[]> {
-    if (referenceDates.length === 0) throw new Error('No reference dates given.');
+    if (referenceDates.length === 0) throw new InvalidInputError('No reference dates given.');
 
     const balances = await Promise.all(referenceDates.map((date) => new BalanceService().getBalances({
       maxBalance: DineroTransformer.Instance.from(-500),
@@ -288,8 +290,13 @@ export default class DebtorService extends WithManager {
 
       const notifications: { user: User, notificationOption: UserGotFinedOptions }[] = [];
 
-      // Create and save the fine information
-      let fines: Fine[] = await Promise.all(balanceRecords.map(async (b) => {
+      // Create and save the fine information. Sequential: the transaction's manager runs one query at a time.
+      const fines: Fine[] = [];
+      /* eslint-disable no-await-in-loop */
+      for (const b of balanceRecords) {
+        const amount = calculateFine(b.amount);
+        // A balance above -5 euros yields no fine, so do not create a transfer, fine or notification for it.
+        if (amount.isZero()) continue;
         const previousFine = previousFineGroup?.fines.find((fine) => fine.userFineGroup.userId === b.id);
         const user = await manager.findOne(User, { where: { id: b.id }, relations: {
           currentFines: {
@@ -297,7 +304,6 @@ export default class DebtorService extends WithManager {
             fines: true,
           },
         } });
-        const amount = calculateFine(b.amount);
 
         let userFineGroup = user.currentFines;
         if (userFineGroup == undefined) {
@@ -307,10 +313,8 @@ export default class DebtorService extends WithManager {
             fines: [],
           });
           userFineGroup = await manager.save(UserFineGroup, userFineGroup);
-          if (amount.getAmount() > 0) {
-            user.currentFines = userFineGroup;
-            await manager.save(User, user);
-          }
+          user.currentFines = userFineGroup;
+          await manager.save(User, user);
         }
 
         const transfer = await (new TransferService(manager)).createTransfer({
@@ -327,15 +331,16 @@ export default class DebtorService extends WithManager {
           DineroTransformer.Instance.from(b.amount.amount),
         ) });
 
-        return Object.assign(new Fine(), {
+        fines.push(Object.assign(new Fine(), {
           fineHandoutEvent,
           userFineGroup,
-          amount: calculateFine(b.amount),
+          amount,
           referenceBalance: DineroTransformer.Instance.from(b.amount.amount),
           previousFine,
           transfer,
-        });
-      }));
+        }));
+      }
+      /* eslint-enable no-await-in-loop */
       return { fines: await manager.save(fines), fineHandoutEvent, notifications: notifications };
     });
 
@@ -358,10 +363,10 @@ export default class DebtorService extends WithManager {
    * Throws an Error if the 'fines' relation is not loaded on the provided fine handout event.
    * @param fineHandoutEvent - The fine handout event to delete
    * @returns the fines that were deleted.
-   * @throws Error if the 'fines' relation is not loaded
+   * @throws {InvariantViolationError} if the 'fines' relation is not loaded
    */
   public async deleteFineHandout(fineHandoutEvent: FineHandoutEvent): Promise<Fine[]> {
-    if (!Array.isArray(fineHandoutEvent.fines)) throw new Error('fine relation not loaded');
+    if (!Array.isArray(fineHandoutEvent.fines)) throw new InvariantViolationError('fine relation not loaded');
 
     const deleted: Fine[] = [];
     for (const fine of fineHandoutEvent.fines) {
@@ -379,7 +384,7 @@ export default class DebtorService extends WithManager {
    */
   public async deleteFine(id: number): Promise<Fine | undefined> {
     const fine = await this.manager.findOne(Fine, { where: { id }, relations: {
-      transfer: true,
+      transfer: { from: true, to: true },
 
       userFineGroup: {
         fines: true,
@@ -393,6 +398,8 @@ export default class DebtorService extends WithManager {
     // remove() clears the primary key, but callers still need to know which fine this was.
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
+    // Clear before the balance check below, which would otherwise still count the fine.
+    await TransferService.invalidateBalanceCaches(transfer, this.manager);
     if (userFineGroup.fines.length === 1) {
       await this.manager.remove(UserFineGroup, userFineGroup);
     }
@@ -416,20 +423,21 @@ export default class DebtorService extends WithManager {
   public async waiveFines(userId: number, params: WaiveFinesParams): Promise<UserFineGroup> {
     const user: User = await this.manager.findOne(User, {
       where: { id: userId },
-      relations: { currentFines: { fines: true, waivedTransfer: true } },
+      relations: { currentFines: { fines: true, waivedTransfer: { from: true, to: true } } },
     });
-    if (user == null) throw new Error(`User with ID ${userId} does not exist`);
+    if (user == null) throw new NotFoundError(`User with ID ${userId} does not exist`);
     if (user.currentFines == null) return;
 
     const userFineGroup = user.currentFines;
     const amount = userFineGroup.fines.reduce((sum, f) => sum.add(f.amount), dinero({ amount: 0 }));
 
-    if (params.amount.amount <= 0) throw new Error('Amount to waive cannot be zero or negative.');
-    if (params.amount.amount > amount.getAmount()) throw new Error('Amount to waive cannot be greater than the total amount of fines.');
+    if (params.amount.amount <= 0) throw new InvalidInputError('Amount to waive cannot be zero or negative.');
+    if (params.amount.amount > amount.getAmount()) throw new InvalidInputError('Amount to waive cannot be greater than the total amount of fines.');
 
     // If the fine is already partially waived, delete the old transfer
     if (userFineGroup.waivedTransfer) {
       await this.manager.remove(Transfer, userFineGroup.waivedTransfer);
+      await TransferService.invalidateBalanceCaches(userFineGroup.waivedTransfer, this.manager);
     }
 
     // Create the transfer for the waived amount
@@ -466,7 +474,7 @@ export default class DebtorService extends WithManager {
     await Promise.all(fines.map(async (f) => {
       const user = await this.manager.findOne(User, { where: { id: f.id } });
       const balance = f.balances[0];
-      if (balance == null) throw new Error('Missing balance');
+      if (balance == null) throw new InvariantViolationError('Missing balance');
 
       return Notifier.getInstance().notify({
         type: NotificationTypes.UserWillGetFined,
@@ -523,7 +531,7 @@ export default class DebtorService extends WithManager {
     });
 
     transfers.forEach((transfer) => {
-      if (transfer.fine != null && transfer.waivedFines != null) throw new Error('Transfer has both fine and waived fine');
+      if (transfer.fine != null && transfer.waivedFines != null) throw new InvariantViolationError('Transfer has both fine and waived fine');
       if (transfer.fine != null) {
         handedOut = handedOut.add(transfer.fine.amount);
         count.count++;

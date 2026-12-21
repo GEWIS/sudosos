@@ -20,6 +20,7 @@
 
 import express, { Application } from 'express';
 import chai, { expect } from 'chai';
+import sinon from 'sinon';
 import { DataSource, Not } from 'typeorm';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import log4js, { Logger } from 'log4js';
@@ -27,7 +28,14 @@ import dinero from 'dinero.js';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database, { AppDataSource } from '../../../src/database/database';
-import TransactionService, { parseGetTransactionsFilters } from '../../../src/service/transaction-service';
+import TransactionService, {
+  InsufficientBalanceError,
+  InvoicedTransactionError,
+  parseGetTransactionsFilters,
+} from '../../../src/service/transaction-service';
+import WebSocketService from '../../../src/service/websocket-service';
+import InvoiceService from '../../../src/service/invoice-service';
+import BalanceService from '../../../src/service/balance-service';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import { verifyBaseTransactionEntity } from '../validators';
 import Swagger from '../../../src/start/swagger';
@@ -39,20 +47,25 @@ import {
 import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import User, { UserType } from '../../../src/entity/user/user';
-import { createValidTransactionRequest, createValidTransactionRequestPOS, requestToTransaction } from '../../helpers/transaction-factory';
+import { createValidTransactionRequest, createValidTransactionRequestPOS, getPOSOwnedBy, requestToTransaction } from '../../helpers/transaction-factory';
 import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import { PointOfSaleWithContainersResponse } from '../../../src/controller/response/point-of-sale-response';
 import { toMySQLString } from '../../../src/helpers/timestamps';
+import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
-import { inUserContext, UserFactory } from '../../helpers/user-factory';
+import { inUserContext, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import { calculateBalance } from '../../helpers/balance';
 import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, TransactionSeeder, UserSeeder } from '../../seed';
 import { BaseTransactionResponse } from '../../../src/controller/response/transaction-response';
 import Container from '../../../src/entity/container/container';
+import Role from '../../../src/entity/rbac/role';
+import OrganMembership from '../../../src/entity/organ/organ-membership';
+import { SELLER_ROLE } from '../../../src/rbac/default-roles';
+import { InvalidInputError } from '../../../src/errors';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -301,6 +314,68 @@ describe('TransactionService', (): void => {
         ],
       };
       expect((await new TransactionService().verifyTransaction(badToReq)).valid).to.be.false;
+    });
+    it('should only grant Seller cashier access for the system default Seller role', async () => {
+      await inUserContext(
+        (await UserFactory()).clone(3),
+        async (owner: User, member: User, buyer: User) => {
+          const [organ] = await (await UserFactory(await ORGAN_USER())).clone(1);
+          await OrganMembership.save(
+            Object.assign(new OrganMembership(), { userId: member.id, organId: organ.id, index: 0 }),
+          );
+
+          const pos = await getPOSOwnedBy(owner.id);
+          const posEntity = await PointOfSale.findOne({
+            where: { id: pos.id },
+            relations: { cashierRoles: true },
+          });
+          expect(posEntity).to.not.be.null;
+
+          const req = await createValidTransactionRequestPOS(buyer.id, owner.id, 1, pos);
+          req.createdBy = member.id;
+
+          const existingSeller = await Role.findOne({ where: { name: SELLER_ROLE } });
+          if (existingSeller) {
+            await Role.remove(existingSeller);
+          }
+
+          let customSeller: Role | undefined;
+          let systemSeller: Role | undefined;
+          try {
+            customSeller = await Role.save({ name: SELLER_ROLE, systemDefault: false });
+            posEntity.cashierRoles = [customSeller];
+            await posEntity.save();
+
+            const customResult = await new TransactionService().verifyTransaction(req, false, member);
+            expect(customResult.valid).to.be.false;
+            expect(customResult.reason).to.equal('NOT_POS_CASHIER');
+
+            posEntity.cashierRoles = [];
+            await posEntity.save();
+            await Role.remove(customSeller);
+            customSeller = undefined;
+
+            systemSeller = await Role.save({ name: SELLER_ROLE, systemDefault: true });
+            posEntity.cashierRoles = [systemSeller];
+            await posEntity.save();
+
+            const systemResult = await new TransactionService().verifyTransaction(req, false, member);
+            expect(systemResult.valid).to.be.true;
+          } finally {
+            posEntity.cashierRoles = [];
+            await posEntity.save();
+            if (customSeller) {
+              await Role.remove(customSeller);
+            }
+            if (systemSeller) {
+              await Role.remove(systemSeller);
+            }
+            if (existingSeller) {
+              await Role.save({ name: existingSeller.name, systemDefault: existingSeller.systemDefault });
+            }
+          }
+        },
+      );
     });
   });
 
@@ -698,7 +773,7 @@ describe('TransactionService', (): void => {
 
       expect(() => parseGetTransactionsFilters({
         query: { transactionId: ['1', 'abc'] },
-      } as unknown as RequestWithToken)).to.throw(TypeError);
+      } as unknown as RequestWithToken)).to.throw(InvalidInputError);
     });
 
     it('should filter on point of sale', async () => {
@@ -969,6 +1044,54 @@ describe('TransactionService', (): void => {
       const updatedUser = await User.findOne({ where: { id: ctx.validTransReq.from } });
       expect(updatedUser.inactiveNotificationSend).to.be.eq(false);
     });
+    it('should keep the inactive notification flag when the transaction rolls back', async () => {
+      const user = await User.findOne({ where: { id: ctx.validTransReq.from } });
+      user.inactiveNotificationSend = true;
+      await user.save();
+
+      await expect(AppDataSource.manager.transaction(async (manager) => {
+        const transactionService = new TransactionService(manager);
+        const verification = await transactionService.verifyTransaction(ctx.validTransReq);
+        await transactionService.createTransaction(ctx.validTransReq, verification.context!);
+        throw new Error('Rollback');
+      })).to.be.rejectedWith('Rollback');
+
+      const updatedUser = await User.findOne({ where: { id: ctx.validTransReq.from } });
+      expect(updatedUser.inactiveNotificationSend).to.be.eq(true);
+      updatedUser.inactiveNotificationSend = false;
+      await updatedUser.save();
+    });
+    it('should announce the transaction only once its database transaction commits', async () => {
+      const emit = sinon.stub(WebSocketService, 'emitTransactionCreated').resolves();
+      try {
+        await AppDataSource.manager.transaction(async (manager) => {
+          const transactionService = new TransactionService(manager);
+          const verification = await transactionService.verifyTransaction(ctx.validTransReq);
+          await transactionService.createTransaction(ctx.validTransReq, verification.context!);
+          await new Promise((resolve) => setImmediate(resolve));
+          expect(emit).to.not.have.been.called;
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(emit).to.have.been.calledOnce;
+      } finally {
+        emit.restore();
+      }
+    });
+    it('should not announce a transaction that is rolled back', async () => {
+      const emit = sinon.stub(WebSocketService, 'emitTransactionCreated').resolves();
+      try {
+        await expect(AppDataSource.manager.transaction(async (manager) => {
+          const transactionService = new TransactionService(manager);
+          const verification = await transactionService.verifyTransaction(ctx.validTransReq);
+          await transactionService.createTransaction(ctx.validTransReq, verification.context!);
+          throw new Error('Rollback');
+        })).to.be.rejectedWith('Rollback');
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(emit).to.not.have.been.called;
+      } finally {
+        emit.restore();
+      }
+    });
   });
 
   describe('Delete a transaction', () => {
@@ -1034,6 +1157,10 @@ describe('TransactionService', (): void => {
       updateReq.subTransactions[0].totalPriceInclVat.amount += price;
       updateReq.totalPriceInclVat.amount += price;
 
+      // The seeded buyer cannot go into debt, and the update raises the total.
+      const { amount: balance } = await new BalanceService().getBalance(updateReq.from);
+      await generateBalance(Math.max(0, -balance.amount) + updateReq.totalPriceInclVat.amount, updateReq.from);
+
       const updatedTransaction = await new TransactionService().updateTransaction(
         savedTransaction.id, updateReq,
       );
@@ -1079,6 +1206,98 @@ describe('TransactionService', (): void => {
             .to.eql(updateReq.subTransactions[i].subTransactionRows[j].totalPriceInclVat);
         }
       }
+    });
+  });
+
+  describe('Update a transaction in place', () => {
+    async function create(req: TransactionRequest) {
+      const service = new TransactionService();
+      const { context } = await service.verifyTransaction(req);
+      return service.createTransaction(req, context);
+    }
+
+    function withOneMoreOfFirstRow(req: TransactionRequest): TransactionRequest {
+      const updateReq = JSON.parse(JSON.stringify(req)) as TransactionRequest;
+      const row = updateReq.subTransactions[0].subTransactionRows[0];
+      const price = row.totalPriceInclVat.amount / row.amount;
+      row.amount += 1;
+      row.totalPriceInclVat.amount += price;
+      updateReq.subTransactions[0].totalPriceInclVat.amount += price;
+      updateReq.totalPriceInclVat.amount += price;
+      return updateReq;
+    }
+
+    it('should keep the transaction row instead of inserting a new one', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        const before = await Transaction.findOne({ where: { id: saved.id } });
+
+        await new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req));
+
+        const after = await Transaction.findOne({ where: { id: saved.id } });
+        expect(after.createdAt.getTime()).to.equal(before.createdAt.getTime());
+        expect(after.version).to.equal(before.version + 1);
+      });
+    });
+
+    it('should reject raising the total beyond the balance of a buyer who cannot go into debt', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: false });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount, buyer.id);
+        const saved = await create(req);
+
+        const update = withOneMoreOfFirstRow(req);
+        await expect(AppDataSource.manager.transaction((manager) => new TransactionService(manager)
+          .updateTransaction(saved.id, update))).to.eventually.be.rejectedWith(InsufficientBalanceError);
+
+        const unchanged = await new TransactionService().getSingleTransaction(saved.id);
+        expect(unchanged.subTransactions[0].subTransactionRows[0].amount)
+          .to.equal(req.subTransactions[0].subTransactionRows[0].amount);
+      });
+    });
+
+    it('should allow lowering the total of a buyer who cannot go into debt', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = withOneMoreOfFirstRow(await createValidTransactionRequest(buyer.id, seller.id));
+        const saved = await create(req);
+        await User.update(buyer.id, { canGoIntoDebt: false });
+
+        const lower = await createValidTransactionRequest(buyer.id, seller.id);
+        const updated = await new TransactionService().updateTransaction(saved.id, lower);
+        expect(updated).to.not.be.undefined;
+      });
+    });
+
+    it('should refuse to update a transaction with invoiced rows', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        await AppDataSource.manager.transaction((manager) => new InvoiceService(manager).createInvoice({
+          city: 'city',
+          country: 'country',
+          postalCode: 'postalCode',
+          street: 'street',
+          reference: 'BAC-1',
+          byId: seller.id,
+          addressee: 'Addressee',
+          description: 'Description',
+          forId: buyer.id,
+          date: new Date(),
+          transactionIDs: [saved.id],
+          amount: req.totalPriceInclVat,
+        }));
+
+        await expect(new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req)))
+          .to.eventually.be.rejectedWith(InvoicedTransactionError);
+        const rows = (await new TransactionService().getSingleTransaction(saved.id))
+          .subTransactions.flatMap((sub) => sub.subTransactionRows);
+        expect(rows.every((row) => row.invoiceId != null)).to.be.true;
+      });
     });
   });
 

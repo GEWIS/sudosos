@@ -213,6 +213,27 @@ export interface InspectedBannersResult {
   imageCount: number;
 }
 
+const cachedAdminTokens = new Map<string, string>();
+
+async function getAdminToken(backendUrl: string): Promise<string> {
+  const cached = cachedAdminTokens.get(backendUrl);
+  if (cached) return cached;
+  const loginRes = await fetch(`${backendUrl}/authentication/mock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: 1, nonce: randomUUID() }),
+  });
+  if (!loginRes.ok) {
+    throw new Error(`Admin mock login for setMaintenance failed with ${loginRes.status}`);
+  }
+  const { token } = (await loginRes.json()) as { token?: string };
+  if (!token) {
+    throw new Error('Admin mock login for setMaintenance returned no JWT token');
+  }
+  cachedAdminTokens.set(backendUrl, token);
+  return token;
+}
+
 export const scenario = {
   reset() {
     return runScenario<{ ok: true; seededUsers: number }>(['reset']);
@@ -354,11 +375,21 @@ export const scenario = {
     return runScenario<InspectedResetTokenResult>(['inspect-reset-token', '--email', email]);
   },
 
-  setMaintenance(enabled: boolean) {
-    return runScenario<{ ok: true; maintenanceMode: boolean }>([
-      'set-maintenance',
-      enabled ? '--on' : '--off',
-    ]);
+  async setMaintenance(enabled: boolean): Promise<{ ok: true; maintenanceMode: boolean }> {
+    const { backendUrl } = getVerifyEnv();
+    const token = await getAdminToken(backendUrl);
+    const updateRes = await fetch(`${backendUrl}/server-settings/maintenance-mode`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ enabled }),
+    });
+    if (!updateRes.ok) {
+      throw new Error(`PUT /server-settings/maintenance-mode failed with ${updateRes.status}`);
+    }
+    return { ok: true, maintenanceMode: enabled };
   },
 
   arrangeQrSession(params: { name?: string; cancelled?: boolean } = {}) {

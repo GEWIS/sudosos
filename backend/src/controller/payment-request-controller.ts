@@ -28,6 +28,7 @@
  * @module stripe/payment-request
  */
 
+import { withSqliteTransactionLock } from '../helpers/database';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import Dinero from 'dinero.js';
@@ -35,9 +36,8 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
+import { getRequestBody } from '../helpers/request-body';
 import PaymentRequestService, {
-  IllegalPaymentRequestTransitionError,
-  InvalidPaymentRequestBeneficiaryError,
   parseGetPaymentRequestsFilters,
 } from '../service/payment-request-service';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
@@ -56,6 +56,7 @@ import {
   PaymentRequestErrorResponse,
   sendError,
 } from './response/error-response';
+import { IllegalPaymentRequestTransitionError, InvalidInputError, InvalidPaymentRequestBeneficiaryError } from '../errors';
 
 export default class PaymentRequestController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestController');
@@ -80,7 +81,7 @@ export default class PaymentRequestController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'create',
-            await PaymentRequestController.getRelation(req),
+            PaymentRequestController.postRelation(req),
             'PaymentRequest', ['*'],
           ),
           handler: this.createPaymentRequest.bind(this),
@@ -155,17 +156,18 @@ export default class PaymentRequestController extends BaseController {
   }
 
   /**
-   * Determine "own" vs "all" for RBAC. Creation takes the `forId` from the
-   * body; state transitions look up the request by id and compare against
-   * the caller. The lookup is cached on `req` via
-   * {@link loadPaymentRequest} so the subsequent handler does not re-query.
+   * Relation for creating a payment request, based on the beneficiary in the body.
+   */
+  public static postRelation(req: RequestWithToken): string {
+    const body = getRequestBody<CreatePaymentRequestRequest>(req);
+    return body.forId === req.token.user.id ? 'own' : 'all';
+  }
+
+  /**
+   * Relation for an existing payment request, based only on the `:id` in the
+   * path. The lookup is cached on `req` via {@link loadPaymentRequest}.
    */
   public static async getRelation(req: RequestWithToken): Promise<string> {
-    const body = req.body as Partial<CreatePaymentRequestRequest> | undefined;
-    if (body && body.forId != null) {
-      return body.forId === req.token.user.id ? 'own' : 'all';
-    }
-
     const request = await PaymentRequestController.loadPaymentRequest(
       req as RequestWithToken & { paymentRequest?: PaymentRequest | null },
     );
@@ -267,7 +269,7 @@ export default class PaymentRequestController extends BaseController {
     let expiresAt: Date;
     try {
       expiresAt = new Date(body.expiresAt);
-      if (Number.isNaN(expiresAt.getTime())) throw new Error('Invalid expiresAt');
+      if (Number.isNaN(expiresAt.getTime())) throw new InvalidInputError('Invalid expiresAt');
     } catch {
       sendError<PaymentRequestErrorResponse>(
         res, 400, 'INVALID_EXPIRES_AT', 'Invalid expiresAt; must be a valid ISO-8601 timestamp.',
@@ -424,7 +426,7 @@ export default class PaymentRequestController extends BaseController {
         sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
-      const updated = await AppDataSource.manager.transaction(async (manager) => {
+      const updated = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
         const result = await new PaymentRequestService(manager).markFulfilledExternally(request, body.reason, req.token.user);
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PAYMENT_REQUEST_MARK_FULFILLED,
@@ -433,7 +435,7 @@ export default class PaymentRequestController extends BaseController {
           changes: { reason: body.reason },
         });
         return result;
-      });
+      }));
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(updated));
     } catch (e) {
       if (e instanceof IllegalPaymentRequestTransitionError) {

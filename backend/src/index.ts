@@ -24,6 +24,7 @@
  * @module internal/application
  */
 
+import helmet from 'helmet';
 import 'reflect-metadata';
 import * as http from 'http';
 import * as util from 'util';
@@ -42,11 +43,13 @@ import Swagger from './start/swagger';
 import TokenHandler from './authentication/token-handler';
 import TokenMiddleware from './middleware/token-middleware';
 import RequestContextMiddleware from './middleware/request-context-middleware';
+import ErrorMiddleware from './middleware/error-middleware';
 import AuthenticationController from './controller/authentication-controller';
 import AuthenticationService from './service/authentication-service';
 import UserService from './service/user-service';
 import User, { UserType } from './entity/user/user';
 import RoleManager from './rbac/role-manager';
+import DefaultRoles from './rbac/default-roles';
 import BannerController from './controller/banner-controller';
 import { BaseControllerOptions } from './controller/base-controller';
 import UserController from './controller/user-controller';
@@ -81,7 +84,6 @@ import ServerSettingsStore from './server-settings/server-settings-store';
 import SellerPayoutController from './controller/seller-payout-controller';
 import { ISettings } from './entity/server-setting';
 import ServerSettingsController from './controller/server-settings-controller';
-import TransactionSummaryController from './controller/transaction-summary-controller';
 import SyncController from './controller/sync-controller';
 import getAppLogger from './helpers/logging';
 import WebSocketService from './service/websocket-service';
@@ -94,8 +96,8 @@ import Mailer from './mailer';
 import Redis from 'ioredis';
 import TermsOfServiceController from './controller/terms-of-service-controller';
 import Config from './config';
-import { applyConfiguredLogLevel } from './helpers/logging';
 import { initRedisConnection } from './helpers/redis-connection';
+import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 import TerminalPaymentController from './controller/terminal-payment-controller';
 import AuditController from './controller/audit-controller';
 
@@ -120,6 +122,8 @@ export class Application {
 
   redisConnection: Redis | undefined;
 
+  mailer: Mailer;
+
   public async stop(): Promise<void> {
     this.logger.info('application.stopping');
     await util.promisify(this.server.close).bind(this.server)();
@@ -127,7 +131,11 @@ export class Application {
       await this.webSocketService.close();
     }
     this.tasks.forEach((task) => task.stop());
-    this.workers.forEach((worker) => worker.close());
+    // BullMQ handles use the shared Redis connection, so close them before quitting it.
+    await Promise.all(this.workers.map((worker) => worker.close()));
+    if (this.mailer) {
+      await this.mailer.close();
+    }
     if (this.redisConnection) {
       await this.redisConnection.quit();
     }
@@ -224,8 +232,7 @@ export default async function createApp(): Promise<Application> {
   application.connection = await Database.initialize();
 
   // Silent in-dependency logs unless really wanted by the environment.
-  const logger = log4js.getLogger('Console');
-  applyConfiguredLogLevel(logger);
+  const logger = getAppLogger('Console');
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
   // Set up monetary value configuration.
@@ -241,25 +248,31 @@ export default async function createApp(): Promise<Application> {
   application.app = express();
   // Registered first, so that requests rejected by later middleware are correlatable too.
   application.app.use(new RequestContextMiddleware().getMiddleware());
-  application.specification = await Swagger.initialize(application.app);
-  application.app.use(json({
-    verify: extractRawBody,
+  application.app.use(helmet({
+    // Product images and banners are loaded by the dashboard and POS from another origin.
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    // A development server has no HTTPS, so upgraded requests for the Swagger UI would fail.
+    contentSecurityPolicy: config.app.isDevelopment
+      ? { directives: { upgradeInsecureRequests: null } }
+      : undefined,
   }));
+  application.specification = await Swagger.initialize(application.app);
+  // Only Stripe needs the unparsed body, to verify the webhook signature. A body parsed
+  // here is skipped by the general JSON parser below.
+  application.app.use('/v1/stripe/webhook', json({ verify: extractRawBody }));
+  application.app.use(json());
   application.app.use(fileUpload({
     limits: {
       fileSize: MAX_UPLOAD_FILE_SIZE,
     },
+    // Without this, an oversized file is cut off at the limit and handled as if complete.
+    abortOnLimit: true,
   }));
 
   application.app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
   });
-
-  application.app.use('/v1', new RootController({
-    specification: application.specification,
-    roleManager: application.roleManager,
-  }).getRouter());
 
   // Product images
   if (config.app.isDevelopment) {
@@ -271,12 +284,18 @@ export default async function createApp(): Promise<Application> {
     application.app.use('/static/writeOffs', express.static('data/write_offs'));
   }
 
+  // Production syncs the system roles from the cron process; a development server has no cron.
+  if (config.app.isDevelopment) await DefaultRoles.synchronize();
   application.roleManager = await new RoleManager().initialize();
 
   const options: BaseControllerOptions = {
     specification: application.specification,
     roleManager: application.roleManager,
   };
+
+  application.redisConnection = await initRedisConnection(application.logger);
+
+  application.app.use('/v1', new RootController(options, application.redisConnection).getRouter());
   if (config.stripe.enabled) {
     application.app.use('/v1/stripe', new StripeWebhookController(options).getRouter());
     application.app.use('/v1/payment-requests-public', new PaymentRequestPublicController(options).getRouter());
@@ -306,13 +325,10 @@ export default async function createApp(): Promise<Application> {
   });
   application.webSocketService = webSocketService;
 
-  application.redisConnection = await initRedisConnection(logger);
-
-  new Mailer(application.redisConnection);
+  application.mailer = new Mailer(application.redisConnection);
 
   application.tasks = [];
 
-  // REMOVE LATER
   application.app.use('/v1/rbac', new RbacController(options).getRouter());
   application.app.use('/v1/authentication', new AuthenticationSecureController(options, tokenHandler).getRouter());
   application.app.use('/v1/authentication/qr', new AuthenticationQRController(options, tokenHandler).getRouter());
@@ -324,9 +340,6 @@ export default async function createApp(): Promise<Application> {
   application.app.use('/v1/products', new ProductController(options).getRouter());
   application.app.use('/v1/productcategories', new ProductCategoryController(options).getRouter());
   application.app.use('/v1/pointsofsale', new PointOfSaleController(options).getRouter());
-  // Controller with more specific endpoints should go before generic controllers, otherwise
-  // the specific endpoints all return 405 (somehow).
-  application.app.use('/v1/transactions/summary', new TransactionSummaryController(options).getRouter());
   application.app.use('/v1/transactions', new TransactionController(options).getRouter());
   application.app.use('/v1/transfers', new TransferController(options).getRouter());
   application.app.use('/v1/inactive-administrative-costs', new InactiveAdministrativeCostController(options).getRouter());
@@ -351,6 +364,9 @@ export default async function createApp(): Promise<Application> {
     application.app.use('/v1/test', new TestController(options).getRouter());
   }
 
+  // Registered last, so that errors passed to next(err) by any router get a structured response.
+  application.app.use(new ErrorMiddleware().getMiddleware());
+
   webSocketService.initiateWebSocket(application.redisConnection);
 
   application.workers = application.redisConnection
@@ -358,7 +374,7 @@ export default async function createApp(): Promise<Application> {
     : [];
 
   // Start express application.
-  logger.info('application.listening', { port: config.app.httpPort });
+  application.logger.info('application.listening', { port: config.app.httpPort });
   application.server = application.app.listen(config.app.httpPort);
   application.logger.info('application.started');
   return application;
@@ -366,9 +382,12 @@ export default async function createApp(): Promise<Application> {
 
 if (require.main === module) {
   // Only execute the application directly if this is the main execution file.
-  createApp().catch((e) => {
+  createApp().then((application) => {
+    registerShutdownHandlers(() => application.stop(), application.logger);
+  }).catch((e) => {
     const logger = log4js.getLogger('index');
     logger.level = process.env.LOG_LEVEL ?? 'info';
     logger.fatal('application.start_failed', e);
+    process.exit(1);
   });
 }

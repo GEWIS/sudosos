@@ -30,6 +30,7 @@ import LdapSyncService from './ldap-sync-service';
 import GewisDBSyncService from '../../../gewis/service/gewisdb-sync-service';
 import User from '../../../entity/user/user';
 import Config from '../../../config';
+import { ConfigurationError } from '../../../errors';
 
 /**
  * User-specific sync service types.
@@ -66,7 +67,7 @@ export default class UserSyncServiceFactory extends SyncServiceFactory<User, Use
     // Create LDAP sync service if enabled and requested
     if (servicesToCreate.includes(UserSyncServiceType.LDAP) && availableServices.ldap) {
       if (!roleManager) {
-        throw new Error('RoleManager is required for LDAP sync service');
+        throw new ConfigurationError('RoleManager is required for LDAP sync service');
       }
       const ldapSyncService = new LdapSyncService(roleManager, undefined, manager);
       syncServices.push(ldapSyncService);
@@ -115,7 +116,7 @@ export default class UserSyncServiceFactory extends SyncServiceFactory<User, Use
     const invalidServices = filterArray.filter(service => !supportedServices.includes(service));
     
     if (invalidServices.length > 0) {
-      throw new Error(`Unsupported sync service types: ${invalidServices.join(', ')}. Supported types: ${supportedServices.join(', ')}`);
+      throw new ConfigurationError(`Unsupported sync service types: ${invalidServices.join(', ')}. Supported types: ${supportedServices.join(', ')}`);
     }
 
     return filterArray;

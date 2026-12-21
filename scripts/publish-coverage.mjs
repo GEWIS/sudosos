@@ -66,12 +66,14 @@ lines.push('');
 
 let changed = [];
 if (!dryRun) {
-  const files = JSON.parse(
-    execFileSync('gh', ['api', '--paginate', '--slurp', `repos/${repo}/pulls/${pr}/files?per_page=100`], {
-      encoding: 'utf8',
-    }),
-  ).flat();
-  changed = files.map((f) => f.filename).filter((name) => current.files.has(name)).sort();
+  const files = execFileSync(
+    'gh',
+    ['api', '--paginate', '--jq', '.[].filename', `repos/${repo}/pulls/${pr}/files?per_page=100`],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  )
+    .split('\n')
+    .filter(Boolean);
+  changed = files.filter((name) => current.files.has(name)).sort();
 }
 if (changed.length > 0) {
   lines.push(`<details><summary>Changed files (${changed.length})</summary>`, '');

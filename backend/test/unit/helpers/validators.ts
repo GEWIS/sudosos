@@ -22,6 +22,7 @@ import { asArrayOfUserTypes, asNumber, asReturnFileType, asString, asUserType, i
 import { ReturnFileType } from '../../../src/helpers/pdf';
 import { expect } from 'chai';
 import { UserType } from '../../../src/entity/user/user';
+import { InvalidInputError } from '../../../src/errors';
 
 describe('Validators', (): void => {
   describe('isNumber / asNumber', (): void => {
@@ -31,8 +32,8 @@ describe('Validators', (): void => {
       expect(isNumber(Infinity)).to.be.false;
       expect(isNumber(-Infinity)).to.be.false;
       expect(isNumber(NaN)).to.be.false;
-      expect(() => asNumber('Infinity')).to.throw(TypeError);
-      expect(() => asNumber('-Infinity')).to.throw(TypeError);
+      expect(() => asNumber('Infinity')).to.throw(InvalidInputError);
+      expect(() => asNumber('-Infinity')).to.throw(InvalidInputError);
     });
   });
   describe('asString', (): void => {
@@ -43,10 +44,10 @@ describe('Validators', (): void => {
     it('should return string inputs as-is', () => {
       expect(asString('Beer')).to.equal('Beer');
     });
-    it('should throw TypeError for non-string inputs', () => {
-      expect(() => asString(['a', 'b'])).to.throw(TypeError);
-      expect(() => asString(123)).to.throw(TypeError);
-      expect(() => asString({ a: '1' })).to.throw(TypeError);
+    it('should throw InvalidInputError for non-string inputs', () => {
+      expect(() => asString(['a', 'b'])).to.throw(InvalidInputError);
+      expect(() => asString(123)).to.throw(InvalidInputError);
+      expect(() => asString({ a: '1' })).to.throw(InvalidInputError);
     });
   });
   describe('asUserType', (): void => {
@@ -100,10 +101,10 @@ describe('Validators', (): void => {
       expect(asReturnFileType('HTML')).to.equal(ReturnFileType.HTML);
     });
     it('should throw for invalid input', () => {
-      expect(() => asReturnFileType('DOCX')).to.throw(TypeError);
-      expect(() => asReturnFileType('TEX')).to.throw(TypeError);
-      expect(() => asReturnFileType(1)).to.throw(TypeError);
-      expect(() => asReturnFileType(['PDF'])).to.throw(TypeError);
+      expect(() => asReturnFileType('DOCX')).to.throw(InvalidInputError);
+      expect(() => asReturnFileType('TEX')).to.throw(InvalidInputError);
+      expect(() => asReturnFileType(1)).to.throw(InvalidInputError);
+      expect(() => asReturnFileType(['PDF'])).to.throw(InvalidInputError);
     });
   });
 });

@@ -20,6 +20,7 @@
 import createSMTPTransporter from '../mailer/transporter';
 import type { Mail, SendMailOptions } from 'nodemailer';
 import log4js from 'log4js';
+import { applyConfiguredLogLevel } from '../helpers/logging';
 import { ConnectionOptions, Job, Worker } from 'bullmq';
 import Redis from 'ioredis';
 
@@ -58,6 +59,13 @@ export const processMailJob = async (
 };
 
 /**
+ * Without an `error` listener, BullMQ crashes the process on worker errors such as a lost Redis connection.
+ */
+export const handleWorkerError = (err: Error): void => {
+  logger.error('mail_worker.error', err);
+};
+
+/**
  * Event handler invoked when a mail job completes.
  */
 export const handleJobCompleted = (job: Job<SendMailOptions>): void => {
@@ -75,6 +83,7 @@ export const handleJobFailed = (
 };
 
 export const startMailWorker = (redisConnection: Redis) => {
+  applyConfiguredLogLevel(logger);
   const worker = new Worker<SendMailOptions>(
     'mail-queue',
     (job) => processMailJob(job),
@@ -86,6 +95,7 @@ export const startMailWorker = (redisConnection: Redis) => {
 
   worker.on('completed', handleJobCompleted);
   worker.on('failed', handleJobFailed);
+  worker.on('error', handleWorkerError);
 
   logger.info('mail_worker.started');
 

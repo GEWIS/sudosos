@@ -41,7 +41,7 @@ import ServerSettingsStore from './server-settings/server-settings-store';
 import UserNotificationPreferenceService from './service/user-notification-preference-service';
 import WrappedService from './service/wrapped-service';
 import Config from './config';
-import { applyConfiguredLogLevel } from './helpers/logging';
+import getAppLogger from './helpers/logging';
 
 class MaintenanceApplication {
   logger: Logger;
@@ -157,9 +157,8 @@ async function runMaintenance(): Promise<void> {
   try {
     // Initialize application
     const application = new MaintenanceApplication();
+    application.logger = getAppLogger('Maintenance');
     application.connection = await Database.initialize();
-    application.logger = log4js.getLogger('Maintenance');
-    applyConfiguredLogLevel(application.logger);
     application.logger.info('maintenance.started');
 
     console.log = (message: any, ...additional: any[]) => application.logger.debug(message, ...additional);

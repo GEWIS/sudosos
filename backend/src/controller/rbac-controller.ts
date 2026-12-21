@@ -28,12 +28,15 @@ import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
-import RBACService, { isRbacWriteError } from '../service/rbac-service';
+import RBACService from '../service/rbac-service';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { CreatePermissionParams, UpdateRoleRequest } from './request/rbac-request';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import { InternalServerErrorResponse, RbacErrorResponse, sendError } from './response/error-response';
+import { InternalServerErrorResponse, RbacErrorResponse, rbacErrorStatus, sendError } from './response/error-response';
 import { asUserResponse } from '../service/user-service';
+import { PERMISSION_VOCABULARY } from '../rbac/permission-vocabulary';
+import PermissionVocabularyResponse from './response/rbac/permission-vocabulary-response';
+import { isRbacWriteError } from '../errors';
 
 /**
  * Controller for the `rbac` module. Read/write surface for {@link rbac!Role | Role} records
@@ -63,7 +66,7 @@ export default class RbacController extends BaseController {
    */
   private handleWriteError(res: Response, error: unknown, logMessage: string, logContext: object = {}): void {
     if (isRbacWriteError(error)) {
-      sendError<RbacErrorResponse>(res, error.status, error.code, error.message);
+      sendError<RbacErrorResponse>(res, rbacErrorStatus(error.code), error.code, error.message);
       return;
     }
     this.logger.error(logMessage, logContext, error);
@@ -71,13 +74,32 @@ export default class RbacController extends BaseController {
   }
 
   /**
+   * Whether the requester may read role definitions: as a role manager (`Role`)
+   * or as someone who can see the role assignments of every user (`Roles`).
+   * @param req - the request to check.
+   */
+  private async canGetRoles(req: RequestWithToken): Promise<boolean> {
+    const [canGetRole, canGetRoles] = await Promise.all([
+      this.roleManager.can(req.token.roles, 'get', 'all', 'Role', ['*']),
+      this.roleManager.can(req.token.roles, 'get', 'all', 'Roles', ['*']),
+    ]);
+    return canGetRole || canGetRoles;
+  }
+
+  /**
    * @inheritdoc
    */
   public getPolicy(): Policy {
     return {
+      '/vocabulary': {
+        GET: {
+          policy: async (req) => this.canGetRoles(req),
+          handler: this.getPermissionVocabulary.bind(this),
+        },
+      },
       '/roles': {
         GET: {
-          policy: async () => true,
+          policy: async (req) => this.canGetRoles(req),
           handler: this.getAllRoles.bind(this),
         },
         POST: {
@@ -88,7 +110,7 @@ export default class RbacController extends BaseController {
       },
       '/roles/:id(\\d+)': {
         GET: {
-          policy: async () => true,
+          policy: async (req) => this.canGetRoles(req),
           handler: this.getSingleRole.bind(this),
         },
         PATCH: {
@@ -103,13 +125,7 @@ export default class RbacController extends BaseController {
       },
       '/roles/:id(\\d+)/users': {
         GET: {
-          policy: async (req) => {
-            const [canGetRole, canGetRoles] = await Promise.all([
-              this.roleManager.can(req.token.roles, 'get', 'all', 'Role', ['*']),
-              this.roleManager.can(req.token.roles, 'get', 'all', 'Roles', ['*']),
-            ]);
-            return canGetRole || canGetRoles;
-          },
+          policy: async (req) => this.canGetRoles(req),
           handler: this.getRoleUsers.bind(this),
         },
       },
@@ -155,6 +171,26 @@ export default class RbacController extends BaseController {
   }
 
   /**
+   * GET /rbac/vocabulary
+   * @summary Get every resource and action pair that permissions are checked for
+   * @operationId getPermissionVocabulary
+   * @tags rbac - Operations of rbac controller
+   * @security JWT
+   * @return {Array<PermissionVocabularyResponse>} 200 - The permission vocabulary, sorted by entity and action
+   */
+  public async getPermissionVocabulary(req: RequestWithToken, res: Response): Promise<void> {
+    this.logger.trace('rbac.get_vocabulary');
+
+    const responses: PermissionVocabularyResponse[] = PERMISSION_VOCABULARY.map((e) => ({
+      entity: e.entity,
+      action: e.action,
+      relations: [...e.relations],
+      attributes: [...e.attributes],
+    }));
+    res.json(responses);
+  }
+
+  /**
    * GET /rbac/roles/{id}
    * @summary Get a single existing role with its permissions
    * @operationId getSingleRole
@@ -190,6 +226,8 @@ export default class RbacController extends BaseController {
    * @operationId getRoleUsers
    * @tags rbac - Operations of the rbac controller
    * @param {integer} id.path.required - The ID of the role that the users are linked to
+   * @param {integer} take.query - How many users the endpoint should return
+   * @param {integer} skip.query - How many users should be skipped (for pagination)
    * @security JWT
    * @return {PaginatedUserResponse} 200 - A list of all users linked to this role
    * @return {RbacErrorResponse} 404 - Role not found error
@@ -308,7 +346,7 @@ export default class RbacController extends BaseController {
    * @param {integer} id.path.required - The ID of the role which should get the new permissions
    * @param {Array.<CreatePermissionParams>} request.body.required - The permissions that need to be added
    * @return {Array.<PermissionResponse>} 200 - The created permissions
-   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or an invalid or duplicate permission
+   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or an invalid, duplicate, or unknown (`UNKNOWN_PERMISSION`) permission
    * @return {RbacErrorResponse} 403 - One or more permissions exceed what the requester holds
    * @return {RbacErrorResponse} 404 - Role not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error

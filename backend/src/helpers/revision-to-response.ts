@@ -171,7 +171,6 @@ export function parseRawUserToResponse(user: RawUser, timestamps = false): UserR
     ofAge: user.ofAge === 1,
     canGoIntoDebt: user.canGoIntoDebt === 1,
     memberId: user.memberId,
-    gewisId: user.memberId, // Deprecated: kept for backward compatibility
   };
 }
 

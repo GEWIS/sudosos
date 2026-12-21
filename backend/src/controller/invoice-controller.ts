@@ -24,6 +24,7 @@
  * @module invoicing
  */
 
+import { withSqliteTransactionLock } from '../helpers/database';
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
@@ -52,6 +53,7 @@ import { NotImplementedError, PdfError } from '../errors';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { PdfUrlResponse } from './response/simple-file-response';
+import { sendValidationError } from './response/validation-response';
 import InvoicePdfService from '../service/pdf/invoice-pdf-service';
 import {
   InternalServerErrorResponse,
@@ -104,7 +106,7 @@ export default class InvoiceController extends BaseController {
   /**
     * @inheritDoc
     */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {
@@ -280,7 +282,7 @@ export default class InvoiceController extends BaseController {
    */
   public async createInvoice(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateInvoiceRequest;
-    this.logger.trace('invoice.create', { request: body });
+    this.logger.trace('invoice.create', { forId: body.forId, byId: body.byId });
 
     // handle request
     try {
@@ -295,7 +297,7 @@ export default class InvoiceController extends BaseController {
         description: body.description ?? '',
       };
 
-      const invoice: Invoice = await AppDataSource.manager.transaction(async (manager) => {
+      const invoice: Invoice = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
         const created = await new InvoiceService(manager).createInvoice(params);
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.INVOICE_CREATE,
@@ -303,7 +305,7 @@ export default class InvoiceController extends BaseController {
           entityId: created.id,
         });
         return created;
-      });
+      }));
       res.json(InvoiceService.asInvoiceResponse(invoice));
     } catch (error) {
       if (error instanceof NotImplementedError) {
@@ -332,7 +334,7 @@ export default class InvoiceController extends BaseController {
     const body = req.body as UpdateInvoiceRequest;
     const { id } = req.params;
     const invoiceId = parseInt(id, 10);
-    this.logger.trace('invoice.update', { id, request: body });
+    this.logger.trace('invoice.update', { id, byId: body.byId, state: body.state });
 
     try {
       // Default byId to token user id.
@@ -402,11 +404,11 @@ export default class InvoiceController extends BaseController {
         return;
       }
       if (InvoiceService.isState(existing, InvoiceState.DELETED)) {
-        res.status(400).json({ valid: false, errors: [INVOICE_IS_DELETED().value] });
+        sendValidationError(res, [INVOICE_IS_DELETED().value]);
         return;
       }
 
-      const invoice = await AppDataSource.manager.transaction(async (manager) => {
+      const invoice = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
         const deleted = await new InvoiceService(manager).deleteInvoice(invoiceId, req.token.user.id);
         if (deleted) {
           await new AuditService(manager).log(req.token.user, {
@@ -416,7 +418,7 @@ export default class InvoiceController extends BaseController {
           });
         }
         return deleted;
-      });
+      }));
       if (!invoice) {
         sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
         return;
@@ -490,7 +492,7 @@ export default class InvoiceController extends BaseController {
       }
 
       await InvoiceUser.delete(userId);
-      res.status(204).json();
+      res.status(204).send();
     } catch (error) {
       this.logger.error('invoice_user.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -560,7 +562,7 @@ export default class InvoiceController extends BaseController {
     const { id } = req.params;
     const body = req.body as UpdateInvoiceUserRequest;
     const userId = parseInt(id, 10);
-    this.logger.trace('invoice_user.update', { id, request: body });
+    this.logger.trace('invoice_user.update', { id });
 
     try {
       const user = await User.findOne({ where: { id: userId, deleted: false } });

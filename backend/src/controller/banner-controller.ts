@@ -339,7 +339,7 @@ export default class BannerController extends BaseController {
       // check if banner in database
       const banner = await BannerService.deleteBanner(Number.parseInt(id, 10), this.fileService);
       if (banner) {
-        res.status(204).json();
+        res.status(204).send();
       } else {
         sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
       }

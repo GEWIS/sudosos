@@ -39,7 +39,7 @@ export interface BannerFormBody {
   endDate: string;
 }
 
-export function bannerImageUrl(image: string | undefined): string | null {
+export function bannerImageUrl(image: string | null | undefined): string | null {
   return image && image.length > 0 ? `/static/banners/${encodeURIComponent(image)}` : null;
 }
 

@@ -30,7 +30,7 @@ The system-level diagram lives in **[System Architecture](/general/3-system-arch
 ## LDAP/AD (organs, groups, roles)
 
 - **Source of truth**: GEWIS LDAP / Active Directory groups.
-- **What we sync**: organ accounts and role assignments based on group membership.
+- **What we sync**: organ accounts and role assignments based on group membership. A group maps to the custom role with the same name; system default roles are never synced, and deleted users are never assigned. Only the difference with the current assignments is written, in one transaction.
 - **Where the code lives**: `src/service/sync/user/ldap-sync-service.ts`
 - **How it runs**: enabled via environment config (`ENABLE_LDAP=true`) and run by the sync manager (see `src/maintenance.ts` for development).
 

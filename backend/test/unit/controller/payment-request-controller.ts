@@ -273,6 +273,23 @@ describe('PaymentRequestController', (): void => {
       expect(res.status).to.equal(403);
     });
 
+    it('should not let a forId in the body grant own access to someone else\'s request', async () => {
+      const foreign = ctx.paymentRequests[0];
+      const res = await request(ctx.app)
+        .get(`/payment-requests/${foreign.id}`)
+        .set('Authorization', `Bearer ${ctx.otherUserToken}`)
+        .send({ forId: ctx.otherUser.id });
+      expect(res.status).to.equal(403);
+
+      for (const action of ['cancel', 'start']) {
+        const write = await request(ctx.app)
+          .post(`/payment-requests/${foreign.id}/${action}`)
+          .set('Authorization', `Bearer ${ctx.otherUserToken}`)
+          .send({ forId: ctx.otherUser.id });
+        expect(write.status).to.equal(403);
+      }
+    });
+
     it('should return 200 for admin regardless of ownership', async () => {
       const req = ctx.paymentRequests[0];
       const res = await request(ctx.app)

@@ -35,6 +35,7 @@ import ProductRevision from '../product/product-revision';
 // eslint-disable-next-line import/no-cycle
 import PointOfSaleRevision from '../point-of-sale/point-of-sale-revision';
 import BaseEntityWithoutId from '../base-entity-without-id';
+import { InvariantViolationError } from '../../errors';
 
 /**
  * TypeORM entity for the `container_revisions` table.
@@ -85,6 +86,6 @@ export default class ContainerRevision extends BaseEntityWithoutId {
   @BeforeUpdate()
   // eslint-disable-next-line class-methods-use-this
   denyUpdate() {
-    throw new Error('Immutable entities cannot be updated.');
+    throw new InvariantViolationError('Immutable entities cannot be updated.');
   }
 }

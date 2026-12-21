@@ -31,18 +31,13 @@
 import { EntityManager } from 'typeorm';
 import Transaction from '../entity/transactions/transaction';
 import Transfer from '../entity/transactions/transfer';
+import { InvalidInputError } from '../errors';
 
 export type FinancialMutationType = 'transaction' | 'transfer';
 
 export interface FinancialMutationCursor {
   type: FinancialMutationType;
   id: number;
-}
-
-export class UnknownFinancialMutationCursorError extends Error {
-  constructor() {
-    super('Unknown cursor.');
-  }
 }
 
 const CURSOR_PATTERN = /^(transaction|transfer):([1-9]\d*)$/;
@@ -53,16 +48,16 @@ export function encodeFinancialMutationCursor(cursor: FinancialMutationCursor): 
 }
 
 /**
- * @throws {Error} if the input is not a cursor produced by {@link encodeFinancialMutationCursor}
+ * @throws {InvalidInputError} if the input is not a cursor produced by {@link encodeFinancialMutationCursor}
  */
 export function decodeFinancialMutationCursor(input: unknown): FinancialMutationCursor {
-  if (typeof input !== 'string') throw new Error('Invalid cursor.');
+  if (typeof input !== 'string') throw new InvalidInputError('Invalid cursor.');
   const match = CURSOR_PATTERN.exec(Buffer.from(input, 'base64url').toString('utf8'));
-  if (!match) throw new Error('Invalid cursor.');
+  if (!match) throw new InvalidInputError('Invalid cursor.');
   const id = Number(match[2]);
-  if (!Number.isSafeInteger(id) || id > MAX_CURSOR_ID) throw new Error('Invalid cursor.');
+  if (!Number.isSafeInteger(id) || id > MAX_CURSOR_ID) throw new InvalidInputError('Invalid cursor.');
   const parsed: FinancialMutationCursor = { type: match[1] as FinancialMutationType, id };
-  if (encodeFinancialMutationCursor(parsed) !== input) throw new Error('Invalid cursor.');
+  if (encodeFinancialMutationCursor(parsed) !== input) throw new InvalidInputError('Invalid cursor.');
   return parsed;
 }
 

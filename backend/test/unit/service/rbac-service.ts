@@ -19,7 +19,7 @@
  */
 
 import { PermissionDefinition } from '../../../src/rbac/role-definitions';
-import RBACService, { RbacError } from '../../../src/service/rbac-service';
+import RBACService from '../../../src/service/rbac-service';
 import Permission from '../../../src/entity/rbac/permission';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import { expect } from 'chai';
@@ -35,6 +35,7 @@ import { RbacSeeder, UserSeeder } from '../../seed';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import UserService from '../../../src/service/user-service';
 import RoleManager from '../../../src/rbac/role-manager';
+import { RbacError } from '../../../src/errors';
 
 const all = { all: new Set<string>(['*']) };
 const own = { own: new Set<string>(['*']) };
@@ -305,6 +306,66 @@ describe('RBACService', () => {
       expect(users.length).to.be.equal(1);
       expect(count).to.equal(totalAssignments);
     });
+
+    it('should return pages in a stable order by user id', async () => {
+      const roleId = ctx.roles[0].role.id;
+      const [allUsers, count] = await RBACService.getRoleUsers(roleId);
+      const allIds = allUsers.map((u) => u.id);
+      expect(allIds).to.deep.equal([...allIds].sort((a, b) => b - a));
+
+      const take = 3;
+      const pagedIds: number[] = [];
+      for (let skip = 0; skip < count; skip += take) {
+        const [page] = await RBACService.getRoleUsers(roleId, { take, skip });
+        pagedIds.push(...page.map((u) => u.id));
+      }
+      expect(pagedIds).to.deep.equal(allIds);
+    });
+
+    it('should not return or count deleted and point of sale users', async () => {
+      const role = await Role.save(Object.assign(new Role(), { name: 'role-users-filter-test', systemDefault: false }));
+      const [visible, deleted, pos] = await User.save([
+        Object.assign(new User(), {
+          firstName: 'Visible', type: UserType.LOCAL_USER, active: true, tosRequired: false,
+        }),
+        Object.assign(new User(), {
+          firstName: 'Deleted', type: UserType.LOCAL_USER, active: false, deleted: true,
+          tosRequired: false,
+        }),
+        Object.assign(new User(), {
+          firstName: 'POS', type: UserType.POINT_OF_SALE, active: true, tosRequired: false,
+        }),
+      ]);
+      const assignments = await AssignedRole.save([visible, deleted, pos].map((u) => Object.assign(new AssignedRole(), {
+        userId: u.id, roleId: role.id,
+      })));
+
+      try {
+        const [users, count] = await RBACService.getRoleUsers(role.id);
+        expect(users.map((u) => u.id)).to.deep.equal([visible.id]);
+        expect(count).to.equal(1);
+
+        const [page, pageCount] = await RBACService.getRoleUsers(role.id, { take: 1, skip: 0 });
+        expect(page.map((u) => u.id)).to.deep.equal([visible.id]);
+        expect(pageCount).to.equal(1);
+      } finally {
+        await AssignedRole.remove(assignments);
+        await Role.remove(role);
+        await User.remove([visible, deleted, pos]);
+      }
+    });
+
+    it('should return an empty list and zero count for a role with no assignments', async () => {
+      const role = await Role.save(Object.assign(new Role(), { name: 'role-users-empty-test', systemDefault: false }));
+
+      try {
+        const [users, count] = await RBACService.getRoleUsers(role.id);
+        expect(users).to.deep.equal([]);
+        expect(count).to.equal(0);
+      } finally {
+        await Role.remove(role);
+      }
+    });
   });
 
   describe('#createRole', () => {
@@ -340,6 +401,19 @@ describe('RBACService', () => {
 
       // Cleanup
       await Role.update(role.id, { name: existingRole.name });
+    });
+    it('should clear ldapGroup when renaming an LDAP-managed role', async () => {
+      const managedRole = await Role.save(Object.assign(new Role(), {
+        name: 'LDAP managed rename role',
+        ldapGroup: 'LDAP managed rename role',
+      }));
+      try {
+        const updated = await RBACService.updateRole(managedRole.id, { name: 'Renamed local role' }, ctx.users[0]);
+        expect(updated.name).to.equal('Renamed local role');
+        expect(updated.ldapGroup).to.be.null;
+      } finally {
+        await Role.delete(managedRole.id);
+      }
     });
     it('should throw when role does not exist', async () => {
       const roleId = ctx.roles.length + 1;
@@ -421,7 +495,7 @@ describe('RBACService', () => {
       const targetRole = await Role.save({ name: 'Target role for escalation' });
       await Permission.save([
         { roleId: actorRole.id, entity: 'Permission', action: 'create', relation: 'all', attributes: ['*'] },
-        { roleId: actorRole.id, entity: 'Product', action: 'get', relation: 'all', attributes: ['*'] },
+        { roleId: actorRole.id, entity: 'User', action: 'get', relation: 'all', attributes: ['*'] },
       ]);
 
       try {
@@ -432,13 +506,13 @@ describe('RBACService', () => {
           roleManager,
           [actorRole.name],
         )).to.eventually.be.rejectedWith(RbacError, /Cannot add permissions you do not have/)
-          .and.include({ code: 'ROLE_ESCALATION', status: 403 });
+          .and.include({ code: 'ROLE_ESCALATION' });
 
         expect(await Permission.count({ where: { roleId: targetRole.id } })).to.equal(0);
 
         const added = await RBACService.addPermissions(
           targetRole.id,
-          [{ entity: 'Product', action: 'get', relation: 'own', attributes: ['name'] }],
+          [{ entity: 'User', action: 'get', relation: 'own', attributes: ['email'] }],
           actor,
           roleManager,
           [actorRole.name],
@@ -592,7 +666,7 @@ describe('RBACService', () => {
       try {
         await expect(RBACService.unassignRoleFromUser(activeManager.id, role.id, actor))
           .to.eventually.be.rejectedWith(RbacError, /Role:update/)
-          .and.include({ code: 'ROLE_MANAGEMENT_LOCKOUT', status: 409 });
+          .and.include({ code: 'ROLE_MANAGEMENT_LOCKOUT' });
         expect(await AssignedRole.findOne({ where: { userId: activeManager.id, roleId: role.id } })).to.not.be.null;
       } finally {
         await Role.remove(role);
@@ -613,7 +687,7 @@ describe('RBACService', () => {
       const [actor] = ctx.users;
       const role = await Role.save({ name: 'Case permission role' });
       await RBACService.addPermissions(role.id, [
-        { entity: 'Product', action: 'get', relation: 'all', attributes: ['name'] },
+        { entity: 'Product', action: 'get', relation: 'all', attributes: ['*'] },
       ], actor, allowAllRoleManager, ['Admin']);
 
       await expect(RBACService.addPermissions(role.id, [
@@ -628,7 +702,7 @@ describe('RBACService', () => {
       });
       expect(addAudit).to.not.be.null;
       expect(addAudit.changes).to.deep.equal({
-        permissions: [{ entity: 'Product', action: 'get', relation: 'all', attributes: ['name'] }],
+        permissions: [{ entity: 'Product', action: 'get', relation: 'all', attributes: ['*'] }],
       });
 
       await RBACService.updateRole(role.id, { name: 'Case permission role renamed' }, actor);
@@ -645,6 +719,35 @@ describe('RBACService', () => {
       expect(await AuditLogEntry.findOne({
         where: { action: AuditAction.ROLE_DELETE, entityId: String(role.id) },
       })).to.not.be.null;
+    });
+    it('should reject permissions outside the vocabulary with UNKNOWN_PERMISSION', async () => {
+      const [actor] = ctx.users;
+      const role = await Role.save({ name: 'Vocabulary check role' });
+
+      try {
+        await expect(RBACService.addPermissions(role.id, [
+          { entity: 'Invoice', action: 'get', relation: 'all', attributes: ['*'] },
+          { entity: 'Bier', action: 'drink', relation: 'all', attributes: ['*'] },
+        ], actor, allowAllRoleManager, ['Admin']))
+          .to.eventually.be.rejectedWith(RbacError, /Bier\/drink\/all/)
+          .and.include({ code: 'UNKNOWN_PERMISSION' });
+
+        await expect(RBACService.addPermissions(role.id, [
+          { entity: 'Invoice', action: 'get', relation: 'everyone', attributes: ['*'] },
+        ], actor, allowAllRoleManager, ['Admin']))
+          .to.eventually.be.rejectedWith(RbacError, /Invoice\/get\/everyone/)
+          .and.include({ code: 'UNKNOWN_PERMISSION' });
+
+        await expect(RBACService.addPermissions(role.id, [
+          { entity: 'Invoice', action: 'get', relation: 'all', attributes: ['Vaasje'] },
+        ], actor, allowAllRoleManager, ['Admin']))
+          .to.eventually.be.rejectedWith(RbacError, /Vaasje/)
+          .and.include({ code: 'UNKNOWN_PERMISSION' });
+
+        expect(await Permission.count({ where: { roleId: role.id } })).to.equal(0);
+      } finally {
+        await Role.remove(role);
+      }
     });
     it('should exclude permission case-insensitively in assertNoLockout', async () => {
       const [user] = ctx.users;

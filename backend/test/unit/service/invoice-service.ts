@@ -506,6 +506,26 @@ describe('InvoiceService', () => {
         },
       );
     });
+    it('should mark the stored PDF stale when only the amount changes', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          const pdf = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
+            downloadName: 'issued.pdf', location: 'issued.pdf', createdBy: creditor, hash: 'issued',
+          }));
+          await Invoice.update(invoice.id, { pdfId: pdf.id });
+
+          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice({
+              byId: creditor.id,
+              invoiceId: invoice.id,
+              amount: { amount: 100, currency: 'EUR' as Currency, precision: 2 },
+            }));
+          expect((await InvoicePdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
+        },
+      );
+    });
     it('should update the postalCode if update.postalCode is provided', async () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
@@ -901,7 +921,7 @@ describe('InvoiceService', () => {
 
           const response = InvoiceService.asBaseInvoiceResponse(deletedInvoice);
           expect(response.creditTransfer).to.not.be.undefined;
-          expect(response.creditTransfer.amount.amount).to.equal(originalAmount);
+          expect(response.creditTransfer.amountInclVat.amount).to.equal(originalAmount);
         },
       );
     });

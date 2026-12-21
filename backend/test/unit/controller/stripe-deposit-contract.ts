@@ -58,6 +58,7 @@ describe('Stripe deposit contract', () => {
   const app: Application = express();
   const createIntent = sinon.stub();
   const retrieveIntent = sinon.stub();
+  const cancelIntent = sinon.stub();
   const amount = money(1950).toObject();
   const tokenHandler = new TokenHandler({
     algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
@@ -73,7 +74,7 @@ describe('Stripe deposit contract', () => {
     adminToken = await signTokenFor(adminUser, tokenHandler);
 
     sinon.stub(StripeFactory, 'create').returns({
-      paymentIntents: { create: createIntent, retrieve: retrieveIntent },
+      paymentIntents: { create: createIntent, retrieve: retrieveIntent, cancel: cancelIntent },
     } as unknown as Stripe);
     const controller = new StripeController({ specification, roleManager });
     app.use(json());
@@ -96,7 +97,9 @@ describe('Stripe deposit contract', () => {
 
     beforeEach(() => {
       createIntent.reset();
+      cancelIntent.reset();
       createIntent.resolves({ id: 'pi_test', client_secret: 'secret_test' });
+      cancelIntent.resolves({ status: 'canceled' });
     });
 
     it('creates an intent for the JWT user and returns its secret and deposit ID', async () => {
@@ -125,9 +128,35 @@ describe('Stripe deposit contract', () => {
       try {
         expect((await post({ amount })).status).to.equal(500);
         expect(await StripePaymentIntent.countBy({ stripeId: 'pi_prelink' })).to.equal(0);
+        expect(cancelIntent).to.have.been.calledOnceWith('pi_prelink');
       } finally {
         connection.subscribers.splice(connection.subscribers.indexOf(subscriber), 1);
       }
+    });
+
+    it('checks the cap again after calling Stripe and cancels the intent when it no longer fits', async () => {
+      createIntent.callsFake(async () => {
+        // Another process starts a deposit while this one waits on Stripe.
+        const stripePaymentIntent = await StripePaymentIntent.save({
+          stripeId: 'pi_elsewhere', amount: money(14000), paymentIntentStatuses: [],
+        });
+        await StripeDeposit.save({ to: localUser, stripePaymentIntent });
+        return { id: 'pi_raced', client_secret: 'secret_raced' };
+      });
+
+      const res = await post({ amount });
+
+      expect(res.status).to.equal(422);
+      expect(res.body.code).to.equal('AMOUNT_TOO_HIGH');
+      expect(await StripePaymentIntent.countBy({ stripeId: 'pi_raced' })).to.equal(0);
+      expect(cancelIntent).to.have.been.calledOnceWith('pi_raced');
+    });
+
+    it('does not call Stripe when the cap check refuses', async () => {
+      const res = await post({ amount: money(15001).toObject() });
+
+      expect(res.status).to.equal(422);
+      expect(createIntent).not.to.have.been.called;
     });
 
     it.each([
@@ -157,7 +186,10 @@ describe('Stripe deposit contract', () => {
 
     it('requires authentication and deposit creation permission', async () => {
       expect((await request(app).post('/stripe/deposit').send({ amount })).status).to.equal(401);
-      const res = await request(app).post('/stripe/deposit').set('Authorization', `Bearer ${adminToken}`).send({ amount });
+      // Invoice accounts are not authorized buyers, so they cannot top up.
+      const invoiceUser = await User.save({ firstName: 'Invoice', type: UserType.INVOICE, active: true });
+      const invoiceToken = await signTokenFor(invoiceUser, tokenHandler);
+      const res = await request(app).post('/stripe/deposit').set('Authorization', `Bearer ${invoiceToken}`).send({ amount });
       expect(res.status).to.equal(403);
       expect(createIntent).not.to.have.been.called;
     });

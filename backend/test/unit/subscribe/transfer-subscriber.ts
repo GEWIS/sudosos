@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, InsertEvent } from 'typeorm';
 import User from '../../../src/entity/user/user';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
@@ -34,6 +34,8 @@ import Fine from '../../../src/entity/fine/fine';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
+import TransferSubscriber from '../../../src/subscriber/transfer-subscriber';
+import sinon from 'sinon';
 
 describe('TransferSubscriber', (): void => {
   let ctx: {
@@ -179,6 +181,35 @@ describe('TransferSubscriber', (): void => {
       dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
       } });
+      expect(dbUser.currentFines).to.not.be.null;
+    });
+    it('should not throw when the receiving user does not exist', async () => {
+      const event = {
+        entity: { id: 1, toId: 999999 } as Transfer,
+        manager: ctx.connection.manager,
+      } as unknown as InsertEvent<Transfer>;
+
+      await expect(new TransferSubscriber().afterInsert(event)).to.eventually.be.fulfilled;
+    });
+    it('should not throw when the receiving user has no balance', async () => {
+      const user = ctx.usersInDebt[3];
+      expect(user).to.not.be.undefined;
+      await new DebtorService().handOutFines({ userIds: [user.id], referenceDate: new Date() }, ctx.users[0]);
+
+      // Users excluded from balance reporting (e.g. point of sale users) get no balance back.
+      const stub = sinon.stub(BalanceService.prototype, 'getBalance').resolves(undefined);
+      try {
+        const event = {
+          entity: { id: 1, toId: user.id } as Transfer,
+          manager: ctx.connection.manager,
+        } as unknown as InsertEvent<Transfer>;
+
+        await expect(new TransferSubscriber().afterInsert(event)).to.eventually.be.fulfilled;
+      } finally {
+        stub.restore();
+      }
+
+      const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
       expect(dbUser.currentFines).to.not.be.null;
     });
   });

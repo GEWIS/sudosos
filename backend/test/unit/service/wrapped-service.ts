@@ -213,7 +213,7 @@ describe('WrappedService', (): void => {
 
       try {
         await update();
-        expect(await wrappedOf(ctx.carol)).to.be.null;
+        expect(await wrappedOf(ctx.carol)).to.be.undefined;
       } finally {
         await User.update(ctx.carol.id, { extensiveDataProcessing: true });
       }
@@ -390,6 +390,20 @@ describe('WrappedService', (): void => {
 
       const { categories } = await wrappedOf(ctx.alice);
       expect(categories.map((c) => [c.name, c.totalInclVat])).to.deep.equal([['Food', 250], ['Drinks', 150]]);
+    });
+
+    it('should keep the name of a deleted product category', async () => {
+      await buy(ctx.alice, new Date(YEAR, 5, 1, 12), [[ctx.snack, 1]]);
+      await ProductCategory.getRepository().softDelete(ctx.snack.category.id);
+
+      try {
+        await update();
+
+        const { categories } = await wrappedOf(ctx.alice);
+        expect(categories.map((c) => [c.name, c.totalInclVat])).to.deep.equal([['Food', 250]]);
+      } finally {
+        await ProductCategory.getRepository().restore(ctx.snack.category.id);
+      }
     });
 
     it('should count the transactions per hour of the day', async () => {
@@ -591,7 +605,7 @@ describe('WrappedService', (): void => {
 
       expect((await ctx.service.getWrappedForUser(ctx.alice.id)).year).to.equal(YEAR);
       expect((await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 1)).year).to.equal(YEAR - 1);
-      expect(await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 2)).to.be.null;
+      expect(await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 2)).to.be.undefined;
     });
   });
 

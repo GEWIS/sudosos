@@ -716,7 +716,7 @@ describe('AuthenticationSecureController', () => {
       });
 
       // Call WebSocketService.emitQRConfirmed directly
-      WebSocketService.emitQRConfirmed(pendingQr, mockToken);
+      await WebSocketService.emitQRConfirmed(pendingQr, mockToken);
 
       // Verify the WebSocket methods were called correctly
       expect(mockToMethod.calledOnceWith(`qr-session-${pendingQr.sessionId}`)).to.be.true;

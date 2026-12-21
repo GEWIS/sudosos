@@ -153,7 +153,7 @@ function describeTransfer(mutation: TransferResponse, key: LedgerKey, accountId:
   const toAccount = mutation.to?.id === accountId;
   if (!fromAccount && !toAccount) return { key, kind: 'unreadable', date, reason: 'notOwnEntry' };
 
-  const cents = readCents(mutation.amountInclVat ?? mutation.amount);
+  const cents = readCents(mutation.amountInclVat);
   if (cents === undefined) return { key, kind: 'unreadable', date, reason: 'unsupportedMoney' };
 
   if (fromAccount && toAccount) {

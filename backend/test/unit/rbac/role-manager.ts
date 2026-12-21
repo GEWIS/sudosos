@@ -19,15 +19,21 @@
  */
 
 import { expect } from 'chai';
+import sinon from 'sinon';
 import RoleManager from '../../../src/rbac/role-manager';
+import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { ActionDefinition, AllowedAttribute } from '../../../src/rbac/role-definitions';
 import { SeededRole } from '../../seed/rbac-seeder';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { UserFactory, ORGAN_USER } from '../../helpers/user-factory';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { RbacSeeder } from '../../seed';
+import Role from '../../../src/entity/rbac/role';
+import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import User from '../../../src/entity/user/user';
+import Config from '../../../src/config';
 
 describe('RoleManager', (): void => {
   let ctx: {
@@ -103,6 +109,11 @@ describe('RoleManager', (): void => {
       const r = ctx.manager.can(['Role2'], 'create', ['own', 'created'], 'Entity2', [...ctx.attrOne]);
       await expect(r).to.eventually.be.true;
     });
+    it('should not modify the given relations array', async () => {
+      const relations = ['own', 'created'];
+      await ctx.manager.can(['Role2'], 'create', relations, 'Entity2', [...ctx.attrOne]);
+      expect(relations).to.deep.equal(['own', 'created']);
+    });
     it('should support querying all relation', async () => {
       const r = ctx.manager.can(['Role2'], 'create', 'all', 'Entity2', [...ctx.attrOne]);
       await expect(r).to.eventually.be.true;
@@ -139,6 +150,15 @@ describe('RoleManager', (): void => {
       const r = ctx.manager.can(['Role1'], 'create', 'own', 'Entity1', []);
       await expect(r).to.eventually.be.true;
     });
+    it('should enforce permissions in development too', async () => {
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({ ...original, app: { ...original.app, isDevelopment: true } });
+      try {
+        await expect(ctx.manager.can(['Role1'], 'delete', 'own', 'Entity1', [])).to.eventually.be.false;
+      } finally {
+        stub.restore();
+      }
+    });
   });
 
   describe('#getRoles', () => {
@@ -173,6 +193,48 @@ describe('RoleManager', (): void => {
       expect(roleNames).to.contain('Role1');
       expect(roleNames).to.contain('Role2');
     });
+    it('should use knownOrgans without re-querying organs', async () => {
+      const [user] = await (await UserFactory()).clone(1);
+      const [organ] = await (await UserFactory(await ORGAN_USER())).clone(1);
+      const [seller] = await new RbacSeeder().seed([{
+        name: SELLER_ROLE,
+        permissions: {},
+        systemDefault: true,
+        assignmentCheck: async () => false,
+      }]);
+      await OrganMembership.save(
+        Object.assign(new OrganMembership(), { userId: user.id, organId: organ.id, index: 0 }),
+      );
+
+      const getUserOrgansSpy = sinon.spy(ctx.manager, 'getUserOrgans');
+      try {
+        const rolesWithKnownOrgans = await ctx.manager.getRoles(user, false, [organ]);
+        expect(rolesWithKnownOrgans.map((r) => r.name)).to.contain(SELLER_ROLE);
+        expect(getUserOrgansSpy.called).to.be.false;
+
+        const rolesWithEmptyOrgans = await ctx.manager.getRoles(user, false, []);
+        expect(rolesWithEmptyOrgans.map((r) => r.name)).to.not.contain(SELLER_ROLE);
+        expect(getUserOrgansSpy.called).to.be.false;
+      } finally {
+        getUserOrgansSpy.restore();
+        await Role.remove(seller.role);
+      }
+    });
+    it('should not grant a custom role named Seller or push null for organ members', async () => {
+      const [member] = await (await UserFactory()).clone(1);
+      const [organ] = await (await UserFactory(await ORGAN_USER())).clone(1);
+      await OrganMembership.save(
+        Object.assign(new OrganMembership(), { userId: member.id, organId: organ.id, index: 0 }),
+      );
+      const customSeller = await Role.save({ name: SELLER_ROLE, systemDefault: false });
+
+      try {
+        const roles = await ctx.manager.getRoles(member);
+        expect(roles).to.deep.equal([]);
+      } finally {
+        await Role.remove(customSeller);
+      }
+    });
   });
 
   describe('#getUserOrgans', () => {
@@ -189,6 +251,58 @@ describe('RoleManager', (): void => {
 
       const organs = await ctx.manager.getUserOrgans(member);
       expect(organs.map((o) => o.id)).to.deep.equal([activeOrgan.id]);
+    });
+  });
+  describe('#setRoleUsers', () => {
+    it('should replace the assignments of a custom role with only the difference, skipping deleted users', async () => {
+      const [kept, removed, added, deleted] = await (await UserFactory()).clone(4);
+      await User.update(deleted.id, { deleted: true });
+      const role = await Role.save({ name: 'LDAP synced role' });
+      const past = new Date('2020-01-01T00:00:00.000Z');
+      await AssignedRole.save([
+        AssignedRole.create({ roleId: role.id, userId: kept.id, createdAt: past }),
+        AssignedRole.create({ roleId: role.id, userId: removed.id }),
+      ]);
+      const keptBefore = await AssignedRole.findOne({ where: { roleId: role.id, userId: kept.id } });
+      expect(keptBefore.createdAt.getTime()).to.be.below(Date.now() - 60_000);
+
+      await ctx.manager.setRoleUsers([kept, added, { ...deleted, deleted: true } as User], role.name);
+
+      const assignments = await AssignedRole.find({ where: { roleId: role.id } });
+      expect(assignments.map((a) => a.userId).sort()).to.deep.equal([kept.id, added.id].sort());
+      // The kept assignment was never deleted and re-inserted.
+      const keptAfter = assignments.find((a) => a.userId === kept.id);
+      expect(keptAfter.createdAt.getTime()).to.equal(keptBefore.createdAt.getTime());
+      await Role.remove(role);
+    });
+    it('should roll back deletions when saving new assignments fails', async () => {
+      const [kept, removed, added] = await (await UserFactory()).clone(3);
+      const role = await Role.save({ name: 'LDAP rollback role' });
+      await AssignedRole.save([{ roleId: role.id, userId: kept.id }, { roleId: role.id, userId: removed.id }]);
+
+      const saveStub = sinon.stub(EntityManager.prototype, 'save').rejects(new Error('save failed'));
+      try {
+        await expect(ctx.manager.setRoleUsers([kept, added], role.name)).to.be.rejectedWith('save failed');
+      } finally {
+        saveStub.restore();
+      }
+
+      try {
+        const assignments = await AssignedRole.find({ where: { roleId: role.id } });
+        expect(assignments.map((a) => a.userId).sort()).to.deep.equal([kept.id, removed.id].sort());
+      } finally {
+        await Role.remove(role);
+      }
+    });
+    it('should leave system default roles alone', async () => {
+      const [user] = await (await UserFactory()).clone(1);
+      const role = await Role.save({ name: 'LDAP system role', systemDefault: true });
+
+      const result = await ctx.manager.setRoleUsers([user], role.name);
+
+      expect(result).to.be.undefined;
+      expect(await AssignedRole.count({ where: { roleId: role.id } })).to.equal(0);
+      await Role.remove(role);
     });
   });
 });

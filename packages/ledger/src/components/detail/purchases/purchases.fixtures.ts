@@ -73,21 +73,18 @@ export const purchasePaidByCard: TransactionResponse = { ...purchase, id: 57, pa
 
 export const cardPayment = transfer(104, {
   description: 'Terminal Payment for transaction "57"',
-  amount: money(850),
   amountInclVat: money(850),
   terminalPayment: { id: 4, transactionId: 57 },
 });
 
 export const unlinkedCardPayment = transfer(105, {
   description: 'Terminal Payment for transaction "12"',
-  amount: money(850),
   amountInclVat: money(850),
   terminalPayment: { id: 5 },
 });
 
 export const cardPaymentForDeletedPurchase = transfer(106, {
   description: 'Terminal Payment for transaction "62"',
-  amount: money(850),
   amountInclVat: money(850),
   terminalPayment: { id: 6, transactionId: 62 },
 });

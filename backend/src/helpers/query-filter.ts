@@ -69,15 +69,9 @@ export default class QueryFilter {
       const value = params[param];
       if (value !== undefined) {
         if (Array.isArray(value)) {
-          let parsed: string[];
-          if (value.length === 0) {
-            parsed = ['NULL'];
-          } else if (value.length > 0 && typeof value[0] === 'string') {
-            parsed = value.map((s) => `"${s}"`);
-          } else {
-            parsed = value;
-          }
-          query.andWhere(`${mapping[param]} in (${parsed.toString()})`);
+          // An empty list matches nothing; `IN ()` is not valid SQL.
+          if (value.length === 0) query.andWhere('1 = 0');
+          else query.andWhere(`${mapping[param]} IN (:...${param})`);
         } else {
           query.andWhere(`${mapping[param]} = :${param}`);
         }

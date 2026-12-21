@@ -224,8 +224,6 @@ export const AuditLogEntryResponseActionEnum = {
     PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
-    VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update',
     RoleCreate: 'role.create',
     RoleUpdate: 'role.update',
     RoleDelete: 'role.delete',
@@ -250,7 +248,6 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup',
     Role: 'Role'
 } as const;
 
@@ -492,12 +489,6 @@ export interface AuthenticationResponse {
      * @memberof AuthenticationResponse
      */
     'user': UserResponse;
-    /**
-     * The RBAC roles that the user has. (DEPRECATED)
-     * @type {Array<string>}
-     * @memberof AuthenticationResponse
-     */
-    'roles': Array<string>;
     /**
      * The organs that the user is a member of.
      * @type {Array<UserResponse>}
@@ -817,7 +808,7 @@ export interface BannerResponse {
      * @type {string}
      * @memberof BannerResponse
      */
-    'image'?: string;
+    'image'?: string | null;
     /**
      * How long the banner should be shown (in seconds)
      * @type {number}
@@ -891,25 +882,6 @@ export interface BaseContainerResponse {
      * @memberof BaseContainerResponse
      */
     'revision': number;
-}
-/**
- * 
- * @export
- * @interface BaseContainerSummaryResponse
- */
-export interface BaseContainerSummaryResponse {
-    /**
-     * 
-     * @type {DineroObjectResponse}
-     * @memberof BaseContainerSummaryResponse
-     */
-    'totalInclVat': DineroObjectResponse;
-    /**
-     * 
-     * @type {number}
-     * @memberof BaseContainerSummaryResponse
-     */
-    'amountOfProducts': number;
 }
 /**
  * 
@@ -1183,13 +1155,13 @@ export interface BasePaymentRequestResponse {
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
-    'paidAt'?: string;
+    'paidAt'?: string | null;
     /**
      * ISO-8601 timestamp the request was cancelled (null if not cancelled).
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
-    'cancelledAt'?: string;
+    'cancelledAt'?: string | null;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1207,7 +1179,7 @@ export interface BasePaymentRequestResponse {
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
-    'description'?: string;
+    'description'?: string | null;
     /**
      * Derived lifecycle status.
      * @type {string}
@@ -1831,111 +1803,6 @@ export interface ContainerResponse {
      * @memberof ContainerResponse
      */
     'owner': BaseUserResponse;
-}
-/**
- * 
- * @export
- * @interface ContainerSummaryRecord
- */
-export interface ContainerSummaryRecord {
-    /**
-     * 
-     * @type {DineroObjectResponse}
-     * @memberof ContainerSummaryRecord
-     */
-    'totalInclVat': DineroObjectResponse;
-    /**
-     * 
-     * @type {number}
-     * @memberof ContainerSummaryRecord
-     */
-    'amountOfProducts': number;
-    /**
-     * 
-     * @type {ContainerSummaryRecordAllOfUser}
-     * @memberof ContainerSummaryRecord
-     */
-    'user': ContainerSummaryRecordAllOfUser;
-    /**
-     * 
-     * @type {number}
-     * @memberof ContainerSummaryRecord
-     */
-    'containerId': number;
-}
-/**
- * 
- * @export
- * @interface ContainerSummaryRecordAllOfUser
- */
-export interface ContainerSummaryRecordAllOfUser {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'id': number;
-    /**
-     * The creation Date of the entity.
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'createdAt'?: string;
-    /**
-     * The last update Date of the entity.
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'updatedAt'?: string;
-    /**
-     * The version of the entity.
-     * @type {number}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'version'?: number;
-    /**
-     * The name of the user.
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'firstName': string;
-    /**
-     * The last name of the user
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'lastName': string;
-    /**
-     * The nickname of the user
-     * @type {string}
-     * @memberof ContainerSummaryRecordAllOfUser
-     */
-    'nickname'?: string;
-}
-/**
- * 
- * @export
- * @interface ContainerSummaryResponse
- */
-export interface ContainerSummaryResponse {
-    /**
-     * 
-     * @type {DineroObjectResponse}
-     * @memberof ContainerSummaryResponse
-     */
-    'totalInclVat': DineroObjectResponse;
-    /**
-     * 
-     * @type {number}
-     * @memberof ContainerSummaryResponse
-     */
-    'amountOfProducts': number;
-    /**
-     * All summaries matching the request, excluding all people who have extensiveDataProcessing disabled.
-     * @type {Array<ContainerSummaryRecord>}
-     * @memberof ContainerSummaryResponse
-     */
-    'summaries': Array<ContainerSummaryRecord>;
 }
 /**
  * 
@@ -2589,8 +2456,6 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
-    VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update',
     RoleCreate: 'role.create',
     RoleUpdate: 'role.update',
     RoleDelete: 'role.delete',
@@ -2615,7 +2480,6 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup',
     Role: 'Role'
 } as const;
 
@@ -2719,7 +2583,7 @@ export interface ExportedPaymentRequestResponse {
      * @type {string}
      * @memberof ExportedPaymentRequestResponse
      */
-    'description'?: string;
+    'description'?: string | null;
     /**
      * 
      * @type {BaseUserResponse}
@@ -4314,7 +4178,7 @@ export interface PatchUserSettingsRequest {
      * @type {object}
      * @memberof PatchUserSettingsRequest
      */
-    'dashboardTheme'?: object;
+    'dashboardTheme'?: object | null;
     /**
      * ISO language code or undefined
      * @type {string}
@@ -4428,6 +4292,7 @@ export interface PayoutRequestErrorResponse {
 
 export const PayoutRequestErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
+    InvalidAmount: 'INVALID_AMOUNT',
     PayoutRequestNotFound: 'PAYOUT_REQUEST_NOT_FOUND',
     UserNotFound: 'USER_NOT_FOUND',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
@@ -4649,6 +4514,37 @@ export interface PermissionResponse {
      * @memberof PermissionResponse
      */
     'actions': Array<ActionResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface PermissionVocabularyResponse
+ */
+export interface PermissionVocabularyResponse {
+    /**
+     * The name of the entity the permission is about.
+     * @type {string}
+     * @memberof PermissionVocabularyResponse
+     */
+    'entity': string;
+    /**
+     * The action on the entity.
+     * @type {string}
+     * @memberof PermissionVocabularyResponse
+     */
+    'action': string;
+    /**
+     * Every relation a check can pass for this pair.    Always contains \'all\'.
+     * @type {Array<string>}
+     * @memberof PermissionVocabularyResponse
+     */
+    'relations': Array<string>;
+    /**
+     * The named attributes a check asks for, besides \'*\'.    Empty when every check asks for all attributes, so only \'*\' grants access.
+     * @type {Array<string>}
+     * @memberof PermissionVocabularyResponse
+     */
+    'attributes': Array<string>;
 }
 /**
  * API Response describing who is associated with a `point of sale`: its owner, the owner\'s organ members, and the cashier users (users holding at least one of the POS\'s cashier roles).
@@ -4905,7 +4801,9 @@ export interface ProductCategoryErrorResponse {
 export const ProductCategoryErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     InvalidProductCategory: 'INVALID_PRODUCT_CATEGORY',
-    ProductCategoryNotFound: 'PRODUCT_CATEGORY_NOT_FOUND'
+    ProductCategoryNotFound: 'PRODUCT_CATEGORY_NOT_FOUND',
+    ProductCategoryHasChildren: 'PRODUCT_CATEGORY_HAS_CHILDREN',
+    ProductCategoryInUse: 'PRODUCT_CATEGORY_IN_USE'
 } as const;
 
 export type ProductCategoryErrorResponseCodeEnum = typeof ProductCategoryErrorResponseCodeEnum[keyof typeof ProductCategoryErrorResponseCodeEnum];
@@ -4971,6 +4869,12 @@ export interface ProductCategoryResponse {
      * @memberof ProductCategoryResponse
      */
     'parent'?: ProductCategoryResponse;
+    /**
+     * When the category was deleted, or omitted if it is not deleted. Deleted categories still show up through old product revisions and reports.
+     * @type {string}
+     * @memberof ProductCategoryResponse
+     */
+    'deletedAt'?: string;
 }
 /**
  * 
@@ -5078,7 +4982,7 @@ export interface ProductResponse {
      * @type {string}
      * @memberof ProductResponse
      */
-    'image'?: string | null;
+    'image': string | null;
     /**
      * The percentage of alcohol in this product.
      * @type {number}
@@ -5139,7 +5043,7 @@ export interface PublicPaymentRequestResponse {
      * @type {string}
      * @memberof PublicPaymentRequestResponse
      */
-    'description'?: string;
+    'description'?: string | null;
     /**
      * Derived lifecycle status.
      * @type {string}
@@ -5268,7 +5172,7 @@ export const QRStatusResponseStatusEnum = {
 export type QRStatusResponseStatusEnum = typeof QRStatusResponseStatusEnum[keyof typeof QRStatusResponseStatusEnum];
 
 /**
- * 
+ * `VALIDATION_ERROR` comes from the request body validation and is a `ValidationResponse`, which also carries `valid` and `errors`.
  * @export
  * @interface RbacErrorResponse
  */
@@ -5288,6 +5192,7 @@ export interface RbacErrorResponse {
 }
 
 export const RbacErrorResponseCodeEnum = {
+    ValidationError: 'VALIDATION_ERROR',
     RoleNotFound: 'ROLE_NOT_FOUND',
     PermissionNotFound: 'PERMISSION_NOT_FOUND',
     SystemDefaultRole: 'SYSTEM_DEFAULT_ROLE',
@@ -5296,11 +5201,52 @@ export const RbacErrorResponseCodeEnum = {
     DuplicateRoleName: 'DUPLICATE_ROLE_NAME',
     ReservedRoleName: 'RESERVED_ROLE_NAME',
     InvalidPermission: 'INVALID_PERMISSION',
+    UnknownPermission: 'UNKNOWN_PERMISSION',
     RoleEscalation: 'ROLE_ESCALATION',
     RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT'
 } as const;
 
 export type RbacErrorResponseCodeEnum = typeof RbacErrorResponseCodeEnum[keyof typeof RbacErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
+ * @interface ReadinessResponse
+ */
+export interface ReadinessResponse {
+    /**
+     * Whether the server can handle requests
+     * @type {boolean}
+     * @memberof ReadinessResponse
+     */
+    'ready': boolean;
+    /**
+     * Whether the database answers queries
+     * @type {string}
+     * @memberof ReadinessResponse
+     */
+    'database': ReadinessResponseDatabaseEnum;
+    /**
+     * Whether Redis answers commands. `disabled` when the server runs without Redis (outside production).
+     * @type {string}
+     * @memberof ReadinessResponse
+     */
+    'redis': ReadinessResponseRedisEnum;
+}
+
+export const ReadinessResponseDatabaseEnum = {
+    Up: 'up',
+    Down: 'down'
+} as const;
+
+export type ReadinessResponseDatabaseEnum = typeof ReadinessResponseDatabaseEnum[keyof typeof ReadinessResponseDatabaseEnum];
+export const ReadinessResponseRedisEnum = {
+    Up: 'up',
+    Down: 'down',
+    Disabled: 'disabled'
+} as const;
+
+export type ReadinessResponseRedisEnum = typeof ReadinessResponseRedisEnum[keyof typeof ReadinessResponseRedisEnum];
 
 /**
  * 
@@ -5483,11 +5429,11 @@ export interface ReportProductEntryResponse {
      */
     'product': BaseProductResponse;
     /**
-     * image (nullable)
+     * image
      * @type {string}
      * @memberof ReportProductEntryResponse
      */
-    'image'?: string;
+    'image'?: string | null;
 }
 /**
  * 
@@ -5654,6 +5600,12 @@ export interface RoleResponse {
      * @memberof RoleResponse
      */
     'userTypes'?: Array<string>;
+    /**
+     * The AD group whose membership the LDAP sync applies to this role, if any
+     * @type {string}
+     * @memberof RoleResponse
+     */
+    'ldapGroup'?: string | null;
 }
 /**
  * 
@@ -5685,6 +5637,12 @@ export interface RoleWithPermissionsResponse {
      * @memberof RoleWithPermissionsResponse
      */
     'userTypes'?: Array<string>;
+    /**
+     * The AD group whose membership the LDAP sync applies to this role, if any
+     * @type {string}
+     * @memberof RoleWithPermissionsResponse
+     */
+    'ldapGroup'?: string | null;
     /**
      * The permissions with regards to the entity.
      * @type {Array<PermissionResponse>}
@@ -6526,7 +6484,7 @@ export interface TerminalPaymentResponse {
      */
     'createdBy': BaseUserResponse;
     /**
-     * The state of the terminal payment. One of \'created\', \'processing\', \'paid\' or \'cancelled\'.
+     * The state of the terminal payment. One of \'created\', \'processing\', \'declined\', \'paid\' or \'cancelled\'.
      * @type {string}
      * @memberof TerminalPaymentResponse
      */
@@ -6960,16 +6918,10 @@ export interface TransferResponse {
     'description': string;
     /**
      * 
-     * @type {Dinero}
+     * @type {DineroObjectResponse}
      * @memberof TransferResponse
      */
-    'amountInclVat': Dinero;
-    /**
-     * 
-     * @type {Dinero}
-     * @memberof TransferResponse
-     */
-    'amount': Dinero;
+    'amountInclVat': DineroObjectResponse;
     /**
      * 
      * @type {BaseUserResponse}
@@ -7777,7 +7729,7 @@ export interface UserDataExportResponse {
     'notifications': Array<ExportedNotificationLogResponse>;
 }
 /**
- * 
+ * `VALIDATION_ERROR` comes from request body validation and is a `ValidationResponse`, which also carries `valid` and `errors`.
  * @export
  * @interface UserErrorResponse
  */
@@ -7797,6 +7749,7 @@ export interface UserErrorResponse {
 }
 
 export const UserErrorResponseCodeEnum = {
+    ValidationError: 'VALIDATION_ERROR',
     InvalidFilter: 'INVALID_FILTER',
     UnknownUserType: 'UNKNOWN_USER_TYPE',
     UserNotFound: 'USER_NOT_FOUND',
@@ -8028,12 +7981,6 @@ export interface UserResponse {
      */
     'memberId'?: number;
     /**
-     * The m-Number of the user (deprecated, use externalId instead. Will be removed after 01/06/2026)
-     * @type {number}
-     * @memberof UserResponse
-     */
-    'gewisId'?: number;
-    /**
      * 
      * @type {BasePointOfSaleInfoResponse}
      * @memberof UserResponse
@@ -8071,7 +8018,7 @@ export interface UserSettingsResponse {
      * @type {object}
      * @memberof UserSettingsResponse
      */
-    'dashboardTheme': object;
+    'dashboardTheme': object | null;
     /**
      * ISO language code (e.g., \"nl-NL\", \"en-US\") or undefined
      * @type {string}
@@ -8271,11 +8218,23 @@ export interface UserWithIndex {
     'index': number;
 }
 /**
- * 
+ * A request body that failed validation. Carries the same `code` and `message` as an `ErrorResponse`, so clients can match every 400 on `code`.
  * @export
  * @interface ValidationResponse
  */
 export interface ValidationResponse {
+    /**
+     * Machine-readable error code
+     * @type {string}
+     * @memberof ValidationResponse
+     */
+    'code': ValidationResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ValidationResponse
+     */
+    'message': string;
     /**
      * Whether the request passed validation.
      * @type {boolean}
@@ -8289,6 +8248,13 @@ export interface ValidationResponse {
      */
     'errors': Array<string>;
 }
+
+export const ValidationResponseCodeEnum = {
+    ValidationError: 'VALIDATION_ERROR'
+} as const;
+
+export type ValidationResponseCodeEnum = typeof ValidationResponseCodeEnum[keyof typeof ValidationResponseCodeEnum];
+
 /**
  * API Response for a complete VAT declaration — one result table for a given year and period, containing one {@link VatDeclarationRow} per VAT group.
  * @export
@@ -9066,14 +9032,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'voucher_group.create' | 'voucher_group.update' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'VoucherGroup' | 'Role'}
+     * @type {'Invoice' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9166,8 +9132,6 @@ export const GetAllAuditLogEntriesActionEnum = {
     PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
     InactiveAdministrativeCostCreate: 'inactive_administrative_cost.create',
     InactiveAdministrativeCostDelete: 'inactive_administrative_cost.delete',
-    VoucherGroupCreate: 'voucher_group.create',
-    VoucherGroupUpdate: 'voucher_group.update',
     RoleCreate: 'role.create',
     RoleUpdate: 'role.update',
     RoleDelete: 'role.delete',
@@ -9194,7 +9158,6 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    VoucherGroup: 'VoucherGroup',
     Role: 'Role'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
@@ -14501,10 +14464,12 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
          * @summary Returns all inactive administrative costs in the system.
          * @param {number} [fromId] Filter on the id of the user
          * @param {number} [inactiveAdministrativeCostId] Filter on the id of entity
+         * @param {number} [take] How many inactive administrative costs the endpoint should return
+         * @param {number} [skip] How many inactive administrative costs should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllInactiveAdministrativeCosts: async (fromId?: number, inactiveAdministrativeCostId?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllInactiveAdministrativeCosts: async (fromId?: number, inactiveAdministrativeCostId?: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/inactive-administrative-costs`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -14527,6 +14492,14 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
 
             if (inactiveAdministrativeCostId !== undefined) {
                 localVarQueryParameter['inactiveAdministrativeCostId'] = inactiveAdministrativeCostId;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
             }
 
 
@@ -14830,11 +14803,13 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
          * @summary Returns all inactive administrative costs in the system.
          * @param {number} [fromId] Filter on the id of the user
          * @param {number} [inactiveAdministrativeCostId] Filter on the id of entity
+         * @param {number} [take] How many inactive administrative costs the endpoint should return
+         * @param {number} [skip] How many inactive administrative costs should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllInactiveAdministrativeCosts(fromId?: number, inactiveAdministrativeCostId?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInactiveAdministrativeCostResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInactiveAdministrativeCosts(fromId, inactiveAdministrativeCostId, options);
+        async getAllInactiveAdministrativeCosts(fromId?: number, inactiveAdministrativeCostId?: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInactiveAdministrativeCostResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInactiveAdministrativeCosts(fromId, inactiveAdministrativeCostId, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getAllInactiveAdministrativeCosts']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -14957,7 +14932,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
          * @throws {RequiredError}
          */
         getAllInactiveAdministrativeCosts(requestParameters: InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCostsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedInactiveAdministrativeCostResponse> {
-            return localVarFp.getAllInactiveAdministrativeCosts(requestParameters.fromId, requestParameters.inactiveAdministrativeCostId, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllInactiveAdministrativeCosts(requestParameters.fromId, requestParameters.inactiveAdministrativeCostId, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -15069,6 +15044,20 @@ export interface InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCosts
      * @memberof InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCosts
      */
     readonly inactiveAdministrativeCostId?: number
+
+    /**
+     * How many inactive administrative costs the endpoint should return
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCosts
+     */
+    readonly take?: number
+
+    /**
+     * How many inactive administrative costs should be skipped (for pagination)
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCosts
+     */
+    readonly skip?: number
 }
 
 /**
@@ -15209,7 +15198,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
      * @memberof InactiveAdministrativeCostsApi
      */
     public getAllInactiveAdministrativeCosts(requestParameters: InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCostsRequest = {}, options?: RawAxiosRequestConfig) {
-        return InactiveAdministrativeCostsApiFp(this.configuration).getAllInactiveAdministrativeCosts(requestParameters.fromId, requestParameters.inactiveAdministrativeCostId, options).then((request) => request(this.axios, this.basePath));
+        return InactiveAdministrativeCostsApiFp(this.configuration).getAllInactiveAdministrativeCosts(requestParameters.fromId, requestParameters.inactiveAdministrativeCostId, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -18365,7 +18354,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deletePointOfSale(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deletePointOfSale(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deletePointOfSale(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PointofsaleApi.deletePointOfSale']?.[index]?.url;
@@ -18509,7 +18498,7 @@ export const PointofsaleApiFactory = function (configuration?: Configuration, ba
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deletePointOfSale(requestParameters: PointofsaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deletePointOfSale(requestParameters: PointofsaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deletePointOfSale(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -18961,6 +18950,44 @@ export const ProductCategoriesApiAxiosParamCreator = function (configuration?: C
             };
         },
         /**
+         * A category can only be deleted when it has no child categories and no product uses it in its current revision. Old product revisions and reports keep the category.
+         * @summary (Soft) delete the given productcategory. Cannot be undone.
+         * @param {number} id The id of the productcategory which should be deleted
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteProductCategory: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('deleteProductCategory', 'id', id)
+            const localVarPath = `/productcategories/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * 
          * @summary Returns all existing productcategories
          * @param {boolean} [onlyRoot] Whether to return only root categories
@@ -19120,6 +19147,19 @@ export const ProductCategoriesApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
+         * A category can only be deleted when it has no child categories and no product uses it in its current revision. Old product revisions and reports keep the category.
+         * @summary (Soft) delete the given productcategory. Cannot be undone.
+         * @param {number} id The id of the productcategory which should be deleted
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deleteProductCategory(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteProductCategory(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ProductCategoriesApi.deleteProductCategory']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
          * 
          * @summary Returns all existing productcategories
          * @param {boolean} [onlyRoot] Whether to return only root categories
@@ -19183,6 +19223,16 @@ export const ProductCategoriesApiFactory = function (configuration?: Configurati
             return localVarFp.createProductCategory(requestParameters.productCategoryRequest, options).then((request) => request(axios, basePath));
         },
         /**
+         * A category can only be deleted when it has no child categories and no product uses it in its current revision. Old product revisions and reports keep the category.
+         * @summary (Soft) delete the given productcategory. Cannot be undone.
+         * @param {ProductCategoriesApiDeleteProductCategoryRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteProductCategory(requestParameters: ProductCategoriesApiDeleteProductCategoryRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.deleteProductCategory(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
          * 
          * @summary Returns all existing productcategories
          * @param {ProductCategoriesApiGetAllProductCategoriesRequest} requestParameters Request parameters.
@@ -19227,6 +19277,20 @@ export interface ProductCategoriesApiCreateProductCategoryRequest {
      * @memberof ProductCategoriesApiCreateProductCategory
      */
     readonly productCategoryRequest: ProductCategoryRequest
+}
+
+/**
+ * Request parameters for deleteProductCategory operation in ProductCategoriesApi.
+ * @export
+ * @interface ProductCategoriesApiDeleteProductCategoryRequest
+ */
+export interface ProductCategoriesApiDeleteProductCategoryRequest {
+    /**
+     * The id of the productcategory which should be deleted
+     * @type {number}
+     * @memberof ProductCategoriesApiDeleteProductCategory
+     */
+    readonly id: number
 }
 
 /**
@@ -19316,6 +19380,18 @@ export class ProductCategoriesApi extends BaseAPI {
      */
     public createProductCategory(requestParameters: ProductCategoriesApiCreateProductCategoryRequest, options?: RawAxiosRequestConfig) {
         return ProductCategoriesApiFp(this.configuration).createProductCategory(requestParameters.productCategoryRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * A category can only be deleted when it has no child categories and no product uses it in its current revision. Old product revisions and reports keep the category.
+     * @summary (Soft) delete the given productcategory. Cannot be undone.
+     * @param {ProductCategoriesApiDeleteProductCategoryRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ProductCategoriesApi
+     */
+    public deleteProductCategory(requestParameters: ProductCategoriesApiDeleteProductCategoryRequest, options?: RawAxiosRequestConfig) {
+        return ProductCategoriesApiFp(this.configuration).deleteProductCategory(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -20437,12 +20513,48 @@ export const RbacApiAxiosParamCreator = function (configuration?: Configuration)
         },
         /**
          * 
-         * @summary Get all users linked to a specific role
-         * @param {number} id The ID of the role that the users are linked to
+         * @summary Get every resource and action pair that permissions are checked for
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getRoleUsers: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getPermissionVocabulary: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/rbac/vocabulary`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Get all users linked to a specific role
+         * @param {number} id The ID of the role that the users are linked to
+         * @param {number} [take] How many users the endpoint should return
+         * @param {number} [skip] How many users should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getRoleUsers: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getRoleUsers', 'id', id)
             const localVarPath = `/rbac/roles/{id}/users`
@@ -20461,6 +20573,14 @@ export const RbacApiAxiosParamCreator = function (configuration?: Configuration)
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
 
 
     
@@ -20635,13 +20755,27 @@ export const RbacApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get all users linked to a specific role
-         * @param {number} id The ID of the role that the users are linked to
+         * @summary Get every resource and action pair that permissions are checked for
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getRoleUsers(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getRoleUsers(id, options);
+        async getPermissionVocabulary(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PermissionVocabularyResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getPermissionVocabulary(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['RbacApi.getPermissionVocabulary']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Get all users linked to a specific role
+         * @param {number} id The ID of the role that the users are linked to
+         * @param {number} [take] How many users the endpoint should return
+         * @param {number} [skip] How many users should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getRoleUsers(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getRoleUsers(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['RbacApi.getRoleUsers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -20734,13 +20868,22 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
         },
         /**
          * 
+         * @summary Get every resource and action pair that permissions are checked for
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getPermissionVocabulary(options?: RawAxiosRequestConfig): AxiosPromise<Array<PermissionVocabularyResponse>> {
+            return localVarFp.getPermissionVocabulary(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get all users linked to a specific role
          * @param {RbacApiGetRoleUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         getRoleUsers(requestParameters: RbacApiGetRoleUsersRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserResponse> {
-            return localVarFp.getRoleUsers(requestParameters.id, options).then((request) => request(axios, basePath));
+            return localVarFp.getRoleUsers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -20861,6 +21004,20 @@ export interface RbacApiGetRoleUsersRequest {
      * @memberof RbacApiGetRoleUsers
      */
     readonly id: number
+
+    /**
+     * How many users the endpoint should return
+     * @type {number}
+     * @memberof RbacApiGetRoleUsers
+     */
+    readonly take?: number
+
+    /**
+     * How many users should be skipped (for pagination)
+     * @type {number}
+     * @memberof RbacApiGetRoleUsers
+     */
+    readonly skip?: number
 }
 
 /**
@@ -20966,6 +21123,17 @@ export class RbacApi extends BaseAPI {
 
     /**
      * 
+     * @summary Get every resource and action pair that permissions are checked for
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof RbacApi
+     */
+    public getPermissionVocabulary(options?: RawAxiosRequestConfig) {
+        return RbacApiFp(this.configuration).getPermissionVocabulary(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Get all users linked to a specific role
      * @param {RbacApiGetRoleUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -20973,7 +21141,7 @@ export class RbacApi extends BaseAPI {
      * @memberof RbacApi
      */
     public getRoleUsers(requestParameters: RbacApiGetRoleUsersRequest, options?: RawAxiosRequestConfig) {
-        return RbacApiFp(this.configuration).getRoleUsers(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+        return RbacApiFp(this.configuration).getRoleUsers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -21039,6 +21207,36 @@ export const RootApiAxiosParamCreator = function (configuration?: Configuration)
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * 
+         * @summary Check whether the backend can handle requests
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ready: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/ready`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -21061,6 +21259,18 @@ export const RootApiFp = function(configuration?: Configuration) {
             const operationBasePath = operationServerMap['RootApi.ping']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
+        /**
+         * 
+         * @summary Check whether the backend can handle requests
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async ready(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ReadinessResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.ready(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['RootApi.ready']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
     }
 };
 
@@ -21079,6 +21289,15 @@ export const RootApiFactory = function (configuration?: Configuration, basePath?
          */
         ping(options?: RawAxiosRequestConfig): AxiosPromise<ServerStatusResponse> {
             return localVarFp.ping(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Check whether the backend can handle requests
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ready(options?: RawAxiosRequestConfig): AxiosPromise<ReadinessResponse> {
+            return localVarFp.ready(options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -21099,6 +21318,17 @@ export class RootApi extends BaseAPI {
      */
     public ping(options?: RawAxiosRequestConfig) {
         return RootApiFp(this.configuration).ping(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Check whether the backend can handle requests
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof RootApi
+     */
+    public ready(options?: RawAxiosRequestConfig) {
+        return RootApiFp(this.configuration).ready(options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -21440,7 +21670,7 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deleteSellerPayout(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async deleteSellerPayout(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deleteSellerPayout(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SellerPayoutsApi.deleteSellerPayout']?.[index]?.url;
@@ -21544,7 +21774,7 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteSellerPayout(requestParameters: SellerPayoutsApiDeleteSellerPayoutRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        deleteSellerPayout(requestParameters: SellerPayoutsApiDeleteSellerPayoutRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deleteSellerPayout(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -21983,7 +22213,7 @@ export const ServerSettingsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async setMaintenanceMode(updateMaintenanceModeRequest: UpdateMaintenanceModeRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async setMaintenanceMode(updateMaintenanceModeRequest: UpdateMaintenanceModeRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.setMaintenanceMode(updateMaintenanceModeRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ServerSettingsApi.setMaintenanceMode']?.[index]?.url;
@@ -21996,7 +22226,7 @@ export const ServerSettingsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async setWrappedEnabled(updateWrappedEnabledRequest: UpdateWrappedEnabledRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+        async setWrappedEnabled(updateWrappedEnabledRequest: UpdateWrappedEnabledRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.setWrappedEnabled(updateWrappedEnabledRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ServerSettingsApi.setWrappedEnabled']?.[index]?.url;
@@ -22028,7 +22258,7 @@ export const ServerSettingsApiFactory = function (configuration?: Configuration,
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        setMaintenanceMode(requestParameters: ServerSettingsApiSetMaintenanceModeRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        setMaintenanceMode(requestParameters: ServerSettingsApiSetMaintenanceModeRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.setMaintenanceMode(requestParameters.updateMaintenanceModeRequest, options).then((request) => request(axios, basePath));
         },
         /**
@@ -22038,7 +22268,7 @@ export const ServerSettingsApiFactory = function (configuration?: Configuration,
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        setWrappedEnabled(requestParameters: ServerSettingsApiSetWrappedEnabledRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+        setWrappedEnabled(requestParameters: ServerSettingsApiSetWrappedEnabledRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.setWrappedEnabled(requestParameters.updateWrappedEnabledRequest, options).then((request) => request(axios, basePath));
         },
     };
@@ -22612,7 +22842,7 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
     return {
         /**
          * 
-         * @summary Cancel a Terminal Payment that is created/processing
+         * @summary Cancel a Terminal Payment that is created/processing/declined
          * @param {number} id The ID of the terminal payment
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -22816,7 +23046,7 @@ export const TerminalPaymentsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Cancel a Terminal Payment that is created/processing
+         * @summary Cancel a Terminal Payment that is created/processing/declined
          * @param {number} id The ID of the terminal payment
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -22891,7 +23121,7 @@ export const TerminalPaymentsApiFactory = function (configuration?: Configuratio
     return {
         /**
          * 
-         * @summary Cancel a Terminal Payment that is created/processing
+         * @summary Cancel a Terminal Payment that is created/processing/declined
          * @param {TerminalPaymentsApiCancelTerminalPaymentRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -23013,7 +23243,7 @@ export interface TerminalPaymentsApiStartTerminalPaymentRequest {
 export class TerminalPaymentsApi extends BaseAPI {
     /**
      * 
-     * @summary Cancel a Terminal Payment that is created/processing
+     * @summary Cancel a Terminal Payment that is created/processing/declined
      * @param {TerminalPaymentsApiCancelTerminalPaymentRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -23364,136 +23594,6 @@ export class TestOperationsOfTheTestControllerApi extends BaseAPI {
      */
     public helloworld(options?: RawAxiosRequestConfig) {
         return TestOperationsOfTheTestControllerApiFp(this.configuration).helloworld(options).then((request) => request(this.axios, this.basePath));
-    }
-}
-
-
-
-/**
- * TransactionSummariesApi - axios parameter creator
- * @export
- */
-export const TransactionSummariesApiAxiosParamCreator = function (configuration?: Configuration) {
-    return {
-        /**
-         * 
-         * @summary Returns a summary of all purchases within a container
-         * @param {number} id The ID of the container
-         * @param {*} [options] Override http request option.
-         * @deprecated
-         * @throws {RequiredError}
-         */
-        getSingleContainerSummary: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('getSingleContainerSummary', 'id', id)
-            const localVarPath = `/transactions/summary/container/{id}`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-    }
-};
-
-/**
- * TransactionSummariesApi - functional programming interface
- * @export
- */
-export const TransactionSummariesApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = TransactionSummariesApiAxiosParamCreator(configuration)
-    return {
-        /**
-         * 
-         * @summary Returns a summary of all purchases within a container
-         * @param {number} id The ID of the container
-         * @param {*} [options] Override http request option.
-         * @deprecated
-         * @throws {RequiredError}
-         */
-        async getSingleContainerSummary(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ContainerSummaryResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getSingleContainerSummary(id, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['TransactionSummariesApi.getSingleContainerSummary']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-    }
-};
-
-/**
- * TransactionSummariesApi - factory interface
- * @export
- */
-export const TransactionSummariesApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = TransactionSummariesApiFp(configuration)
-    return {
-        /**
-         * 
-         * @summary Returns a summary of all purchases within a container
-         * @param {TransactionSummariesApiGetSingleContainerSummaryRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @deprecated
-         * @throws {RequiredError}
-         */
-        getSingleContainerSummary(requestParameters: TransactionSummariesApiGetSingleContainerSummaryRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<ContainerSummaryResponse>> {
-            return localVarFp.getSingleContainerSummary(requestParameters.id, options).then((request) => request(axios, basePath));
-        },
-    };
-};
-
-/**
- * Request parameters for getSingleContainerSummary operation in TransactionSummariesApi.
- * @export
- * @interface TransactionSummariesApiGetSingleContainerSummaryRequest
- */
-export interface TransactionSummariesApiGetSingleContainerSummaryRequest {
-    /**
-     * The ID of the container
-     * @type {number}
-     * @memberof TransactionSummariesApiGetSingleContainerSummary
-     */
-    readonly id: number
-}
-
-/**
- * TransactionSummariesApi - object-oriented interface
- * @export
- * @class TransactionSummariesApi
- * @extends {BaseAPI}
- */
-export class TransactionSummariesApi extends BaseAPI {
-    /**
-     * 
-     * @summary Returns a summary of all purchases within a container
-     * @param {TransactionSummariesApiGetSingleContainerSummaryRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @deprecated
-     * @throws {RequiredError}
-     * @memberof TransactionSummariesApi
-     */
-    public getSingleContainerSummary(requestParameters: TransactionSummariesApiGetSingleContainerSummaryRequest, options?: RawAxiosRequestConfig) {
-        return TransactionSummariesApiFp(this.configuration).getSingleContainerSummary(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -30796,7 +30896,7 @@ export const VatGroupsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getVatDeclarationAmounts(year: number, period: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedVatGroupResponse>> {
+        async getVatDeclarationAmounts(year: number, period: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VatDeclarationResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getVatDeclarationAmounts(year, period, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['VatGroupsApi.getVatDeclarationAmounts']?.[index]?.url;
@@ -30863,7 +30963,7 @@ export const VatGroupsApiFactory = function (configuration?: Configuration, base
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getVatDeclarationAmounts(requestParameters: VatGroupsApiGetVatDeclarationAmountsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedVatGroupResponse> {
+        getVatDeclarationAmounts(requestParameters: VatGroupsApiGetVatDeclarationAmountsRequest, options?: RawAxiosRequestConfig): AxiosPromise<VatDeclarationResponse> {
             return localVarFp.getVatDeclarationAmounts(requestParameters.year, requestParameters.period, options).then((request) => request(axios, basePath));
         },
         /**

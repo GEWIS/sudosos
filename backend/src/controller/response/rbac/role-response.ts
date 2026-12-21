@@ -32,6 +32,7 @@ import PermissionResponse from './permission-response';
  * @property {string} name.required - The name of the role.
  * @property {boolean} systemDefault.required - Whether the role is a system default role
  * @property {Array.<string>} userTypes - The user types this role is default for
+ * @property {string} ldapGroup - The AD group whose membership the LDAP sync applies to this role, if any - json:{"nullable":true}
  */
 
 /**
@@ -43,5 +44,6 @@ export default interface RoleResponse {
   name: string;
   systemDefault: boolean;
   userTypes?: string[];
+  ldapGroup: string | null;
   permissions?: PermissionResponse[];
 }

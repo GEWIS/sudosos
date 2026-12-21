@@ -22,6 +22,7 @@
  * @module seller-payouts
  */
 
+import { runWithLockedUsers } from '../helpers/lock-users';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
@@ -296,17 +297,15 @@ export default class SellerPayoutController extends BaseController {
         return;
       }
 
-      const service = new SellerPayoutService();
-      const [requestedByPayouts] = await service.getSellerPayouts({
-        requestedById: requestedBy.id, fromDate: startDate, tillDate: endDate,
-      });
-      if (requestedByPayouts.length > 0) {
-        sendError<SellerPayoutErrorResponse>(res, 400, 'OVERLAPPING_WINDOW', `New seller payout time window overlaps with the time windows of SellerPayouts ${requestedByPayouts.map((r) => `"${r.id}"`).join(', ')}.`);
-        return;
-      }
+      // Lock the seller so two payouts for overlapping windows cannot both pass the overlap check.
+      const outcome = await runWithLockedUsers([requestedBy.id], async (manager) => {
+        const service = new SellerPayoutService(manager);
+        const [requestedByPayouts] = await service.getSellerPayouts({
+          requestedById: requestedBy.id, fromDate: startDate, tillDate: endDate,
+        });
+        if (requestedByPayouts.length > 0) return { overlapping: requestedByPayouts };
 
-      const payout = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new SellerPayoutService(manager).createSellerPayout({
+        const created = await service.createSellerPayout({
           requestedById: requestedBy.id,
           startDate,
           endDate,
@@ -318,8 +317,13 @@ export default class SellerPayoutController extends BaseController {
           entityId: created.id,
           changes: { requestedById: requestedBy.id, amount: created.amount.toObject() },
         });
-        return created;
+        return { payout: created };
       });
+      if ('overlapping' in outcome) {
+        sendError<SellerPayoutErrorResponse>(res, 400, 'OVERLAPPING_WINDOW', `New seller payout time window overlaps with the time windows of SellerPayouts ${outcome.overlapping.map((r) => `"${r.id}"`).join(', ')}.`);
+        return;
+      }
+      const { payout } = outcome;
 
       res.json(SellerPayoutService.asSellerPayoutResponse(payout));
     } catch (error) {
@@ -383,7 +387,7 @@ export default class SellerPayoutController extends BaseController {
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout that should be updated
-   * @return {string} 204 - Success
+   * @return 204 - Success
    * @return {SellerPayoutErrorResponse} 404 - Seller payout not found.
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
@@ -410,7 +414,7 @@ export default class SellerPayoutController extends BaseController {
         });
       });
 
-      res.status(204).json(null);
+      res.status(204).send();
     } catch (error) {
       this.logger.error('seller_payout.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

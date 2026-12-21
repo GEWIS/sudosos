@@ -19,6 +19,7 @@
  */
 
 import { createBasePdf } from './base.html';
+import { escapeHtml } from './escape';
 
 export interface ITransactionItem {
   description: string;
@@ -76,7 +77,7 @@ export function createTransactionPdf(options: ITransactionPdf): string {
 
     return `
       <tr>
-        <td>${item.description}</td>
+        <td>${escapeHtml(item.description)}</td>
         <td class="qty">${qty}</td>
         <td class="price">${formatCurrencyNl(item.unitPriceExclVat)}</td>
         <td>${item.vatRate}%</td>
@@ -90,13 +91,13 @@ export function createTransactionPdf(options: ITransactionPdf): string {
   const meta = `
     <div class="card">
       <h3>From</h3>
-      <p>${options.fromUserFirstName} ${options.fromUserLastName}</p>
-      <div class="small">User ID: ${options.fromId}</div>
+      <p>${escapeHtml(options.fromUserFirstName)} ${escapeHtml(options.fromUserLastName)}</p>
+      <div class="small">User ID: ${escapeHtml(options.fromId)}</div>
     </div>
     <div class="card">
       <h3>Created by</h3>
-      <p>${options.createdByUserFirstName} ${options.createdByUserLastName}</p>
-      <div class="small">Date: ${options.date}</div>
+      <p>${escapeHtml(options.createdByUserFirstName)} ${escapeHtml(options.createdByUserLastName)}</p>
+      <div class="small">Date: ${escapeHtml(options.date)}</div>
     </div>
   `;
 
@@ -161,7 +162,7 @@ export function createTransactionPdf(options: ITransactionPdf): string {
     pageTitle: 'Transaction PDF',
     headerTitle: 'Transaction Info',
     headerRightTitle: 'Transaction ID',
-    headerRightSub: options.transactionId,
+    headerRightSub: escapeHtml(options.transactionId),
     meta,
     details,
   });

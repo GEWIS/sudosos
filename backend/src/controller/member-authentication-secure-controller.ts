@@ -75,6 +75,7 @@ export default class MemberAuthenticationSecureController extends BaseController
     return {
       '/member/pin': {
         POST: {
+          body: { modelName: 'MemberAuthenticationPinRequest' },
           policy: async () => Promise.resolve(true),
           handler: this.memberPINLogin.bind(this),
         },
@@ -90,12 +91,13 @@ export default class MemberAuthenticationSecureController extends BaseController
    * @security JWT
    * @param {MemberAuthenticationPinRequest} request.body.required - The PIN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
+   * @return {ValidationResponse} 400 - Validation error
    * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `USER_NOT_FOUND`, `INVALID_CREDENTIALS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async memberPINLogin(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as MemberAuthenticationPinRequest;
-    this.logger.trace('authentication.member_pin_login', { memberId: body.memberId });
+    this.logger.trace('authentication.member_pin_login');
 
     try {
       // Verify the caller is a POS user

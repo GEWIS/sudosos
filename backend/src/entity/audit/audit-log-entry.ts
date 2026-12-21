@@ -48,7 +48,6 @@ export enum AuditEntityType {
   USER_FINE_GROUP = 'UserFineGroup',
   PAYMENT_REQUEST = 'PaymentRequest',
   INACTIVE_ADMINISTRATIVE_COST = 'InactiveAdministrativeCost',
-  VOUCHER_GROUP = 'VoucherGroup',
   ROLE = 'Role',
 }
 
@@ -86,8 +85,6 @@ export enum AuditAction {
   PAYMENT_REQUEST_MARK_FULFILLED = 'payment_request.mark_fulfilled',
   INACTIVE_ADMINISTRATIVE_COST_CREATE = 'inactive_administrative_cost.create',
   INACTIVE_ADMINISTRATIVE_COST_DELETE = 'inactive_administrative_cost.delete',
-  VOUCHER_GROUP_CREATE = 'voucher_group.create',
-  VOUCHER_GROUP_UPDATE = 'voucher_group.update',
   ROLE_CREATE = 'role.create',
   ROLE_UPDATE = 'role.update',
   ROLE_DELETE = 'role.delete',

@@ -38,6 +38,7 @@ import { UserType } from '../entity/user/user';
 import WithManager from '../database/with-manager';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
 import Config from '../config';
+import { InvalidInputError, InvariantViolationError } from '../errors';
 
 export enum BalanceOrderColumn {
   ID = 'id',
@@ -70,14 +71,24 @@ export interface GetBalanceParameters extends UpdateBalanceParameters {
  * Converts the input to an VatDeclarationPeriod
  * @param input - The input which should be converted.
  * @returns VatDeclarationPeriod - The parsed VatDeclarationPeriod.
- * @throws TypeError - If the input is not a valid VatDeclarationPeriod
+ * @throws {InvalidInputError} - If the input is not a valid VatDeclarationPeriod
  */
 export function asBalanceOrderColumn(input: any): BalanceOrderColumn | undefined {
   if (!input) return undefined;
   if (!Object.values(BalanceOrderColumn).includes(input)) {
-    throw new TypeError(`Input '${input}' is not a valid BalanceOrderColumn.`);
+    throw new InvalidInputError(`Input '${input}' is not a valid BalanceOrderColumn.`);
   }
   return input;
+}
+
+/**
+ * A row count for LIMIT or OFFSET, which some drivers cannot bind as a parameter.
+ * @throws {TypeError} when the value is not a non-negative integer
+ */
+function asSqlCount(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0) throw new TypeError(`Invalid row count '${value}'.`);
+  return n;
 }
 
 export default class BalanceService extends WithManager {
@@ -218,8 +229,7 @@ export default class BalanceService extends WithManager {
   public async getBalances({
     ids, date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderDirection, orderBy, allowDeleted, inactive,
   }: GetBalanceParameters, pagination: PaginationParameters = {}): Promise<[BalanceResponse[], number]> {
-    // Return the empty response if request has no ids.
-    if (ids?.length === 0) {
+    if (ids?.length === 0 || userTypes?.length === 0) {
       return [[], 0];
     }
 
@@ -349,30 +359,45 @@ export default class BalanceService extends WithManager {
       + 'left join `member_user` mu on mu.userId = userBalance.id '
       + `where u.type not in ('${UserType.POINT_OF_SALE}') `;
 
-    if (minBalance !== undefined) query += `and userBalance.amount >= ${minBalance.getAmount()} `;
-    if (maxBalance !== undefined) query += `and userBalance.amount <= ${maxBalance.getAmount()} `;
+    const where = (clause: string, value: unknown) => {
+      query += clause;
+      parameters.push(value);
+    };
+    if (minBalance !== undefined) where('and userBalance.amount >= ? ', minBalance.getAmount());
+    if (maxBalance !== undefined) where('and userBalance.amount <= ? ', maxBalance.getAmount());
     if (hasFine === false) query += 'and f.fine is null ';
     if (hasFine === true) query += 'and f.fine is not null ';
-    if (minFine !== undefined) query += `and f.fine >= ${minFine.getAmount()} `;
-    if (maxFine !== undefined) query += `and f.fine <= ${maxFine.getAmount()} `;
-    if (userTypes !== undefined) query += `and u.type in (${userTypes.map((t) => `'${t}'`).join(',')}) `;
+    if (minFine !== undefined) where('and f.fine >= ? ', minFine.getAmount());
+    if (maxFine !== undefined) where('and f.fine <= ? ', maxFine.getAmount());
+    if (userTypes !== undefined) {
+      query += `and u.type in (${userTypes.map(() => '?').join(',')}) `;
+      parameters.push(...userTypes);
+    }
     if (!allowDeleted) query += 'and u.deleted = 0 ';
     if (inactive) query += 'and u.active = 0 ';
 
-    if (orderBy !== undefined) query += `order by ${orderBy} ${orderDirection ?? ''} `;
+    // Column and direction names cannot be bound as parameters, so only known values get in.
+    if (orderBy !== undefined) {
+      if (!Object.values(BalanceOrderColumn).includes(orderBy)) throw new TypeError(`Invalid order column '${orderBy}'.`);
+      const direction = orderDirection?.toUpperCase();
+      if (direction !== undefined && direction !== 'ASC' && direction !== 'DESC') {
+        throw new TypeError(`Invalid order direction '${orderDirection}'.`);
+      }
+      query += `order by ${orderBy} ${direction ?? ''} `;
+    }
 
     const take = pagination.skip || pagination.take ? pagination.take || defaultPagination() : pagination.take;
     const skip = pagination.skip;
 
     let recordsQuery = `${query}`;
-    if (take) recordsQuery += `limit ${take} `;
-    if (skip) recordsQuery += `offset ${skip} `;
+    if (take) recordsQuery += `limit ${asSqlCount(take)} `;
+    if (skip) recordsQuery += `offset ${asSqlCount(skip)} `;
 
     // Query through the manager, not its connection, so a caller inside a database
     // transaction sees its own uncommitted transfers and transactions.
     const balances = await manager.query(recordsQuery, parameters);
     if (balances.length > 0 && balances[0].amount === undefined) {
-      throw new Error('No balance returned');
+      throw new InvariantViolationError('No balance returned');
     }
     const count = take || skip ?
       (await manager.query(query, parameters)).length

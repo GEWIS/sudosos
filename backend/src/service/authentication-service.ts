@@ -25,7 +25,6 @@
 import bcrypt from 'bcrypt';
 // @ts-ignore
 import { filter } from 'ldap-escape';
-import log4js, { Logger } from 'log4js';
 import { EntityManager, FindOptionsRelations, FindOptionsWhere, In, LessThanOrEqual, MoreThan } from 'typeorm';
 import { randomBytes } from 'crypto';
 import OrganSettingsStore, { OrganBranding } from '../organ-settings/organ-settings-store';
@@ -46,11 +45,11 @@ import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import PinAuthenticator from '../entity/authenticator/pin-authenticator';
 import RBACService from './rbac-service';
 import Role from '../entity/rbac/role';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
 import Config from '../config';
-import { applyConfiguredLogLevel } from '../helpers/logging';
+import { getConfiguredLogger } from '../helpers/logging';
 import TermsOfServiceService from './terms-of-service-service';
 import { DeletedUserError } from '../errors';
 
@@ -200,8 +199,7 @@ export default class AuthenticationService extends WithManager {
       }
     } catch (error) {
       // Log error but don't throw
-      const logger = log4js.getLogger('AuthenticationService');
-      logger.warn('authentication.migrate_pin.failed', error);
+      getConfiguredLogger('AuthenticationService').warn('authentication.migrate_pin.failed', error);
     }
   }
 
@@ -223,6 +221,7 @@ export default class AuthenticationService extends WithManager {
       user,
       acceptedToS,
       roles: roles.map((r) => r.name),
+      roleIds: roles.map((r) => r.id),
       organs,
       overrideMaintenance,
       posId,
@@ -274,7 +273,6 @@ export default class AuthenticationService extends WithManager {
       user: asUserResponse(user, true),
       organs: organs.map((organ) => asUserResponse(organ, false)),
       organBranding: (organBranding ?? []).map((b) => OrganSettingsStore.toBrandingResponse(b)),
-      roles: roles.map((r) => r.name),
       token,
       acceptedToS,
       rolesWithPermissions: roles.map((r) => RBACService.asRoleResponse(r)),
@@ -398,8 +396,7 @@ export default class AuthenticationService extends WithManager {
    */
   public async LDAPAuthentication(uid: string, password: string,
     onNewUser: (ADUser: LDAPUser) => Promise<User>): Promise<User | undefined> {
-    const logger: Logger = log4js.getLogger('LDAP');
-    applyConfiguredLogLevel(logger);
+    const logger = getConfiguredLogger('AuthenticationService');
 
     const ldapSettings = getLDAPSettings();
     const client = await getLDAPConnection();
@@ -484,6 +481,11 @@ export default class AuthenticationService extends WithManager {
    * @param organ - The organ account that the users become members of.
    */
   public async setMemberAuthenticator(users: User[], organ: User) {
+    await runInTransaction(this.manager, (manager) => (
+      new AuthenticationService(manager).replaceMemberships(users, organ)));
+  }
+
+  private async replaceMemberships(users: User[], organ: User) {
     // Get existing memberships BEFORE deleting anything
     const existingMemberships = await this.manager
       .find(OrganMembership, { where: { organ: { id: organ.id } } });
@@ -519,19 +521,17 @@ export default class AuthenticationService extends WithManager {
       await this.manager.delete(OrganMembership, { organ });
     }
 
-    const promises: Promise<OrganMembership>[] = [];
+    const memberships: OrganMembership[] = [];
 
     // First, recreate memberships for staying users with their preserved indices
     // This ensures their indices are definitely in usedIndices before processing new users
     users.filter(user => existingIndices.has(user.id)).forEach((user) => {
       const index = existingIndices.get(user.id)!;
-      
-      const authenticator = Object.assign(new OrganMembership(), {
+      memberships.push(Object.assign(new OrganMembership(), {
         userId: user.id,
         organId: organ.id,
         index,
-      });
-      promises.push(this.manager.save(OrganMembership, authenticator));
+      }));
     });
 
     // Then, create memberships for new users with lowest available indices
@@ -539,16 +539,18 @@ export default class AuthenticationService extends WithManager {
     users.filter(user => !existingIndices.has(user.id)).forEach((user) => {
       const index = findLowestAvailable();
       usedIndices.add(index);
-      
-      const authenticator = Object.assign(new OrganMembership(), {
+      memberships.push(Object.assign(new OrganMembership(), {
         userId: user.id,
         organId: organ.id,
         index,
-      });
-      promises.push(this.manager.save(OrganMembership, authenticator));
+      }));
     });
 
-    await Promise.all(promises);
+    // Sequential: a transaction's manager runs one query at a time.
+    for (const membership of memberships) {
+      // eslint-disable-next-line no-await-in-loop
+      await this.manager.save(OrganMembership, membership);
+    }
   }
 
   /**
@@ -703,8 +705,7 @@ export default class AuthenticationService extends WithManager {
     // Save in background without awaiting
     this.manager.save(User, user).catch((error) => {
       // Log error but don't block
-      const logger: Logger = log4js.getLogger('AuthenticationService');
-      logger.error('authentication.save_last_seen.failed', error);
+      getConfiguredLogger('AuthenticationService').error('authentication.save_last_seen.failed', error);
     });
 
     const [froles, organs] = await Promise.all([
