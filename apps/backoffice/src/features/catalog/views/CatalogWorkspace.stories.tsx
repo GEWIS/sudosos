@@ -148,7 +148,7 @@ const onSelectProduct = fn();
 const onSelectContainer = fn();
 
 const defaultArgs: CatalogWorkspaceContentProps = {
-  availableTabs: ['products', 'containers', 'categories'],
+  availableTabs: ['containers', 'products', 'categories'],
   activeTab: 'products',
   search: parseCatalogSearch({ tab: 'products' }),
   selfServiceNotice: null,

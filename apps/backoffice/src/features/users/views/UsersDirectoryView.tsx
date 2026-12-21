@@ -1,6 +1,8 @@
 import { useSession, useUsersList } from '@sudosos/api';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import { CreateAccountDialog, type CreateAccountOutcome } from '../components/CreateAccountDialog';
 import {
   UsersDirectoryContent,
@@ -22,6 +24,7 @@ declare module '@tanstack/react-router' {
 const REQUIRED_LIST_ATTRIBUTES = ['id', 'firstName', 'lastName'] as const;
 
 export function UsersDirectoryView() {
+  const { t } = useTranslation();
   const { can } = useSession();
   const navigate = useNavigate();
   const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
@@ -67,6 +70,7 @@ export function UsersDirectoryView() {
     void navigate({
       to: '/users/$userId',
       params: { userId: String(userId) },
+      state: breadcrumbLinkState([{ label: t('users.actions.backToUsers'), to: '/users' }]),
     });
   }
 

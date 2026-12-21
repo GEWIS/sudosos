@@ -24,6 +24,7 @@ import { Link } from '@tanstack/react-router';
 import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import {
   buildPaginationItems,
   formatUserFullName,
@@ -125,6 +126,7 @@ export function UsersDirectoryContent({
               onSelectUser(user.id);
             }}
             params={{ userId: String(user.id) }}
+            state={breadcrumbLinkState([{ label: t('users.actions.backToUsers'), to: '/users' }])}
             to="/users/$userId"
           >
             {fullName}

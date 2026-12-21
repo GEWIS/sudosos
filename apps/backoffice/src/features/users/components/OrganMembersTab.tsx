@@ -17,6 +17,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
 import { formatUserFullName, formatUserIdentifier } from '../hooks/users.pure';
 
 export interface OrganMembersTabProps {
@@ -24,6 +25,7 @@ export interface OrganMembersTabProps {
   page: number;
   canSeeEmail: boolean;
   onChangePage: (page: number) => void;
+  memberLinkTrail?: readonly BreadcrumbCrumb[];
 }
 
 const SKELETON_ROWS = [0, 1, 2, 3, 4] as const;
@@ -33,10 +35,15 @@ export function OrganMembersTab({
   page,
   canSeeEmail,
   onChangePage,
+  memberLinkTrail,
 }: OrganMembersTabProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data, isPending, isError, refetch } = useOrganMembers(organId, page);
+  const linkState = useMemo(
+    () => (memberLinkTrail ? breadcrumbLinkState(memberLinkTrail) : undefined),
+    [memberLinkTrail],
+  );
 
   const columns = useMemo<ColumnDef<UserResponse>[]>(() => {
     const base: ColumnDef<UserResponse>[] = [
@@ -47,6 +54,7 @@ export function OrganMembersTab({
           <Link
             className="font-medium text-foreground underline-offset-4 transition-colors duration-100 hover:text-accent-text hover:underline motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             params={{ userId: String(row.original.id) }}
+            state={linkState}
             to="/users/$userId"
           >
             {formatUserFullName(row.original)}
@@ -99,7 +107,7 @@ export function OrganMembersTab({
     });
 
     return base;
-  }, [canSeeEmail, t]);
+  }, [canSeeEmail, linkState, t]);
 
   const records = data?.records ?? [];
   const totalCount = data?._pagination.count ?? 0;
@@ -145,6 +153,7 @@ export function OrganMembersTab({
               void navigate({
                 to: '/users/$userId',
                 params: { userId: String(member.id) },
+                state: linkState,
               });
             }}
           />

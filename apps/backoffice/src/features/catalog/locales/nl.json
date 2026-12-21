@@ -218,7 +218,16 @@
       "addAction": "Toevoegen",
       "noMatches": "Geen overeenkomende producten beschikbaar om toe te voegen.",
       "noReadPermission": "Je hebt geen rechten om producten op te halen om nieuwe items toe te voegen.",
-      "crossOrganHint": "Producten van elk orgaan kunnen worden toegevoegd; omzet gaat altijd naar de containereigenaar."
+      "crossOrganHint": "Producten van elk orgaan kunnen worden toegevoegd; omzet gaat altijd naar de containereigenaar.",
+      "viewModeLabel": "Productweergave",
+      "gridView": "Rasterweergave",
+      "listView": "Lijstweergave",
+      "createNewAction": "Nieuw product",
+      "createTitle": "Nieuw product",
+      "createDescription": "Maak een product aan en voeg het direct aan deze container toe.",
+      "backToProducts": "Terug naar producten",
+      "createAndAdd": "Aanmaken en toevoegen",
+      "createdAndAdded": "{{name}} aangemaakt en aan container toegevoegd."
     },
     "sellerCard": {
       "cardTitle": "Verkoper en omzet",

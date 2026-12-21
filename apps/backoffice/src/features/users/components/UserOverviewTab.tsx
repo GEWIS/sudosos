@@ -12,6 +12,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -20,11 +21,11 @@ import {
   FormField,
   Input,
   Label,
-  Switch,
 } from '@sudosos/ui';
 import { CheckCircle2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
 import {
   buildUpdateUserDiff,
   formatUserFullName,
@@ -56,6 +57,7 @@ interface ProfileFormProps {
   canUpdateField: (field: keyof EditableUserFormValues) => boolean;
   saved: boolean;
   onSavedChange: (saved: boolean) => void;
+  suppressLeaveGuard: boolean;
 }
 
 const OPTIONAL_EMAIL_TYPES = new Set(['ORGAN', 'INTEGRATION', 'VOUCHER']);
@@ -82,7 +84,7 @@ function ReadOnlyTextField({
   );
 }
 
-function SwitchSettingRow({
+function CheckboxSettingRow({
   id,
   label,
   hint,
@@ -108,11 +110,11 @@ function SwitchSettingRow({
         </Label>
         {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
       </div>
-      <Switch
+      <Checkbox
         checked={checked}
         disabled={disabled}
         id={id}
-        onCheckedChange={onCheckedChange}
+        onCheckedChange={(next) => onCheckedChange(next === true)}
       />
     </div>
   );
@@ -123,6 +125,7 @@ function ProfileSettingsForm({
   canUpdateField,
   saved,
   onSavedChange,
+  suppressLeaveGuard,
 }: ProfileFormProps) {
   const { t } = useTranslation();
   const baseId = useId();
@@ -232,8 +235,11 @@ function ProfileSettingsForm({
     }
   }
 
+  const isDirty = diff !== null;
+
   return (
     <form className="space-y-4" noValidate onSubmit={(event) => void handleSubmit(event)}>
+      <UnsavedChangesGuard dirty={hasAnyEditableField && isDirty && !suppressLeaveGuard} />
       <div className="grid gap-6 md:grid-cols-2 md:items-start">
         <div className="flex flex-col gap-3">
           {canUpdateField('firstName') ? (
@@ -354,28 +360,28 @@ function ProfileSettingsForm({
         </div>
 
         <div className="flex flex-col divide-y divide-border/60 border-t border-border pt-4 md:border-t-0 md:border-l md:border-border/70 md:pt-0 md:pl-6">
-          <SwitchSettingRow
+          <CheckboxSettingRow
             checked={values.active}
             disabled={!canUpdateField('active') || updateUser.isPending}
             id={`${baseId}-active`}
             label={t('users.overview.active')}
             onCheckedChange={(checked) => setField('active', checked)}
           />
-          <SwitchSettingRow
+          <CheckboxSettingRow
             checked={values.ofAge}
             disabled={!canUpdateField('ofAge') || updateUser.isPending}
             id={`${baseId}-ofAge`}
             label={t('users.overview.ofAge')}
             onCheckedChange={(checked) => setField('ofAge', checked)}
           />
-          <SwitchSettingRow
+          <CheckboxSettingRow
             checked={values.canGoIntoDebt}
             disabled={!canUpdateField('canGoIntoDebt') || updateUser.isPending}
             id={`${baseId}-canGoIntoDebt`}
             label={t('users.overview.canGoIntoDebt')}
             onCheckedChange={(checked) => setField('canGoIntoDebt', checked)}
           />
-          <SwitchSettingRow
+          <CheckboxSettingRow
             checked={values.extensiveDataProcessing}
             disabled={!canUpdateField('extensiveDataProcessing') || updateUser.isPending}
             id={`${baseId}-extensiveDataProcessing`}
@@ -383,7 +389,7 @@ function ProfileSettingsForm({
             onCheckedChange={(checked) => setField('extensiveDataProcessing', checked)}
           />
           {isOrgan ? (
-            <SwitchSettingRow
+            <CheckboxSettingRow
               checked={values.productSelfService}
               disabled={!canUpdateField('productSelfService') || updateUser.isPending}
               hint={t('users.overview.productSelfServiceHint')}
@@ -408,10 +414,7 @@ function ProfileSettingsForm({
       ) : null}
 
       {hasAnyEditableField ? (
-        <div className="flex flex-wrap items-center gap-3 border-t border-border/70 pt-3">
-          <Button className="h-9" disabled={diff === null || updateUser.isPending} type="submit">
-            {updateUser.isPending ? t('users.actions.saving') : t('users.actions.save')}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
           {saved ? (
             <p
               className="inline-flex items-center gap-1.5 text-sm font-medium text-success"
@@ -421,6 +424,13 @@ function ProfileSettingsForm({
               {t('users.overview.saved')}
             </p>
           ) : null}
+          <Button
+            className="ml-auto h-9"
+            disabled={diff === null || updateUser.isPending}
+            type="submit"
+          >
+            {updateUser.isPending ? t('users.actions.saving') : t('users.actions.save')}
+          </Button>
         </div>
       ) : null}
     </form>
@@ -505,8 +515,11 @@ export function UserOverviewTab({
     setDeleteDialogOpen(nextOpen);
   }
 
+  const [leavingAfterDelete, setLeavingAfterDelete] = useState(false);
+
   async function handleConfirmDelete() {
     if (deleteUser.isPending) return;
+    setLeavingAfterDelete(true);
     try {
       await deleteUser.mutateAsync({
         path: { id: user.id },
@@ -514,6 +527,7 @@ export function UserOverviewTab({
       handleDeleteDialogChange(false);
       onDeleted();
     } catch {
+      setLeavingAfterDelete(false);
       return;
     }
   }
@@ -530,6 +544,7 @@ export function UserOverviewTab({
             key={formKey}
             onSavedChange={setProfileSaved}
             saved={profileSaved}
+            suppressLeaveGuard={deleteUser.isPending || leavingAfterDelete}
             user={user}
           />
         </CardContent>

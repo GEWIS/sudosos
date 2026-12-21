@@ -33,6 +33,7 @@ import {
   sameNumberSet,
   selectableParentCategories,
   selectableVatGroups,
+  suggestVatGroupId,
   toCatalogSearchParams,
   toContainersListParams,
   toProductsListParams,
@@ -136,7 +137,11 @@ describe('catalog search params and tab resolution', () => {
     });
   });
 
-  it('resolves permitted tabs in canonical order', () => {
+  it('resolves permitted tabs in canonical order with containers first', () => {
+    expect(availableCatalogTabs(() => true)).toEqual(['containers', 'products', 'categories']);
+    expect(resolveCatalogTab(undefined, ['containers', 'products', 'categories'])).toBe(
+      'containers',
+    );
     const tabs = availableCatalogTabs((action, relation, resource) => {
       return action === 'get' && relation === 'all' && resource === 'ProductCategory';
     });
@@ -300,6 +305,23 @@ describe('VAT, money, category tree, and image helpers', () => {
     expect(parseAlcoholInput('5,2')).toBe(5.2);
     expect(sameNumberSet([1, 2], [2, 1])).toBe(true);
     expect(sameNumberSet([1, 2], [1, 3])).toBe(false);
+
+    const vatFixtures: VatGroupResponse[] = [
+      { id: 1, name: 'Zero', percentage: 0, hidden: false, deleted: false },
+      { id: 2, name: 'Low', percentage: 9, hidden: false, deleted: false },
+      { id: 3, name: 'High', percentage: 21, hidden: false, deleted: false },
+      { id: 4, name: 'Legacy', percentage: 6, hidden: true, deleted: false },
+    ];
+    expect(suggestVatGroupId(vatFixtures, 0)).toBe('2');
+    expect(suggestVatGroupId(vatFixtures, 5)).toBe('3');
+    expect(suggestVatGroupId([], 0)).toBe('');
+    expect(suggestVatGroupId([vatFixtures[0]!], 0)).toBe('1');
+    expect(suggestVatGroupId([vatFixtures[0]!, { ...vatFixtures[1]!, percentage: 12 }], 0)).toBe(
+      '2',
+    );
+    expect(suggestVatGroupId([vatFixtures[0]!, { ...vatFixtures[1]!, percentage: 12 }], 8)).toBe(
+      '2',
+    );
   });
 
   it('covers remaining search, filter, image, category, and organ edge branches', () => {

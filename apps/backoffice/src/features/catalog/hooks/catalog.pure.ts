@@ -35,6 +35,7 @@ export interface CategoryTreeNode {
   category: ProductCategoryResponse;
   parentId: number | null;
   parentName: string | null;
+  parentPath: string | null;
   depth: number;
   path: string;
   isRoot: boolean;
@@ -133,8 +134,8 @@ export function toCatalogSearchParams(search: CatalogSearch): Record<string, str
 
 export function availableCatalogTabs(can: CanCheck): CatalogTab[] {
   const tabs: CatalogTab[] = [];
-  if (can('get', 'all', 'Product', '*')) tabs.push('products');
   if (can('get', 'all', 'Container', '*')) tabs.push('containers');
+  if (can('get', 'all', 'Product', '*')) tabs.push('products');
   if (can('get', 'all', 'ProductCategory', '*')) tabs.push('categories');
   return tabs;
 }
@@ -312,6 +313,23 @@ export function selectableVatGroups(
   return result.sort((a, b) => a.group.percentage - b.group.percentage || a.group.id - b.group.id);
 }
 
+export function suggestVatGroupId(
+  vatGroups: readonly VatGroupResponse[],
+  alcoholPercentage: number,
+): string {
+  const visible = selectableVatGroups(vatGroups).map((entry) => entry.group);
+  if (visible.length === 0) return '';
+  if (alcoholPercentage > 0) {
+    const exactHigh = visible.find((group) => group.percentage === 21);
+    const chosen = exactHigh ?? visible[visible.length - 1];
+    return chosen ? String(chosen.id) : '';
+  }
+  const exactLow = visible.find((group) => group.percentage === 9);
+  const firstNonZero = visible.find((group) => group.percentage > 0);
+  const chosen = exactLow ?? firstNonZero ?? visible[0];
+  return chosen ? String(chosen.id) : '';
+}
+
 export function buildCategoryTree(
   categories: readonly ProductCategoryResponse[],
 ): CategoryTreeNode[] {
@@ -355,6 +373,7 @@ export function buildCategoryTree(
       category,
       parentId,
       parentName,
+      parentPath: ancestorNames.length > 0 ? ancestorNames.join(' > ') : null,
       depth,
       path: pathNames.join(' / '),
       isRoot: depth === 0,

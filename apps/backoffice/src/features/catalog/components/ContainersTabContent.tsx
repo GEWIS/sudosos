@@ -21,6 +21,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import {
   CATALOG_PAGE_SIZE_OPTIONS,
   formatCatalogDate,
@@ -66,6 +67,10 @@ export function ContainersTabContent({
   const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
   const showClear = hasActiveContainerFilters(search);
 
+  const containersRootState = breadcrumbLinkState([
+    { label: t('catalog.breadcrumb'), to: '/catalog', search: { tab: 'containers' } },
+  ]);
+
   function handleSelectContainer(containerId: number) {
     if (onSelectContainer) {
       onSelectContainer(containerId);
@@ -74,6 +79,7 @@ export function ContainersTabContent({
     void navigate({
       to: '/catalog/containers/$containerId',
       params: { containerId: String(containerId) },
+      state: containersRootState,
     });
   }
 
@@ -101,6 +107,7 @@ export function ContainersTabContent({
               onSelectContainer(container.id);
             }}
             params={{ containerId: String(container.id) }}
+            state={containersRootState}
             to="/catalog/containers/$containerId"
           >
             {container.name}

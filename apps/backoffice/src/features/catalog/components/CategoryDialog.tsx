@@ -16,11 +16,6 @@ import {
   FormField,
   Input,
   Label,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from '@sudosos/ui';
 import { LoaderCircle } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -34,6 +29,7 @@ import {
   selectableParentCategories,
   type CategoryFormValues,
 } from '../hooks/catalog.pure';
+import { CategorySelect } from './CategorySelect';
 
 export interface CategoryDialogProps {
   open: boolean;
@@ -158,23 +154,15 @@ function CategoryDialogForm({
           control={form.control}
           name="parentCategoryId"
           render={({ field }) => (
-            <Select onValueChange={field.onChange} value={field.value}>
-              <SelectTrigger
-                aria-label={t('catalog.categories.dialog.parent')}
-                className="h-9"
-                id={`${id}-parent`}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ROOT_VALUE}>{t('catalog.categories.noParent')}</SelectItem>
-                {parentOptions.map((node) => (
-                  <SelectItem key={node.category.id} value={String(node.category.id)}>
-                    {node.path}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <CategorySelect
+              ariaLabel={t('catalog.categories.dialog.parent')}
+              extraOption={{ value: ROOT_VALUE, label: t('catalog.categories.noParent') }}
+              id={`${id}-parent`}
+              nodes={parentOptions}
+              onValueChange={field.onChange}
+              triggerClassName="h-9"
+              value={field.value}
+            />
           )}
         />
       </div>

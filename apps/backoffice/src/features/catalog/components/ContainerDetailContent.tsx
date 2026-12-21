@@ -1,8 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import type {
   ContainerWithProductsResponse,
+  ProductCategoryResponse,
   ProductResponse,
   UpdateContainerRequest,
+  VatGroupResponse,
 } from '@sudosos/api';
 import {
   Alert,
@@ -12,6 +14,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -23,19 +26,30 @@ import {
   Label,
   Money,
   Skeleton,
-  Switch,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, X } from 'lucide-react';
+import { LayoutGrid, List, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import {
+  BackofficeBreadcrumb,
+  useBackofficeBreadcrumbTrail,
+} from '../../../layouts/BackofficeBreadcrumb';
+import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
+import {
+  breadcrumbLinkState,
+  crumbKey,
+  extendBreadcrumbTrail,
+  type BreadcrumbCrumb,
+} from '../../../layouts/breadcrumb.pure';
 import {
   catalogErrorMessage,
   editContainerSchema,
   organDisplayName,
   sameNumberSet,
   type EditContainerFormValues,
+  type OrganChoice,
 } from '../hooks/catalog.pure';
 import { AddProductsDialog, ProductThumbnail } from './AddProductsDialog';
 
@@ -51,6 +65,10 @@ export interface ContainerDetailContentProps {
   canDelete: boolean;
   canListProducts: boolean;
   canOpenUsers: boolean;
+  canCreateProduct?: boolean;
+  createProductOrgans?: readonly OrganChoice[];
+  createProductCategories?: readonly ProductCategoryResponse[];
+  createProductVatGroups?: readonly VatGroupResponse[];
   lockedOrganName?: string | null;
   isSaving: boolean;
   isDeleting: boolean;
@@ -139,6 +157,41 @@ export function ContainerDetailSkeleton() {
   );
 }
 
+function ContainerProductTileMedia({
+  product,
+  alt,
+}: {
+  product: ProductResponse;
+  alt: string;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="relative overflow-hidden rounded-sm bg-muted/40">
+      <ProductThumbnail
+        alt={alt}
+        className="aspect-square w-full rounded-sm text-sm"
+        image={product.image}
+        name={product.name}
+      />
+      {product.featured || product.preferred ? (
+        <div className="pointer-events-none absolute bottom-1 left-1 flex flex-wrap gap-1">
+          {product.featured ? (
+            <span className="rounded-sm bg-background/90 px-1.5 py-0.5 text-[10px] font-medium leading-none text-foreground backdrop-blur-xs">
+              {t('catalog.products.badges.featured')}
+            </span>
+          ) : null}
+          {product.preferred ? (
+            <span className="rounded-sm bg-background/90 px-1.5 py-0.5 text-[10px] font-medium leading-none text-foreground backdrop-blur-xs">
+              {t('catalog.products.badges.preferred')}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 interface ContainerEditWorkspaceProps {
   container: ContainerWithProductsResponse;
   availableProducts: readonly ProductResponse[];
@@ -148,13 +201,19 @@ interface ContainerEditWorkspaceProps {
   canDelete: boolean;
   canListProducts: boolean;
   canOpenUsers: boolean;
+  canCreateProduct: boolean;
+  createProductOrgans: readonly OrganChoice[];
+  createProductCategories: readonly ProductCategoryResponse[];
+  createProductVatGroups: readonly VatGroupResponse[];
   isSaving: boolean;
   isDeleting: boolean;
+  suppressLeaveGuard: boolean;
   savedRevision: number | null;
   deleteError: string | null;
   onClearSaved: () => void;
   onSave: (body: UpdateContainerRequest) => Promise<ContainerWithProductsResponse>;
   onRequestDelete: () => void;
+  nextTrail: readonly BreadcrumbCrumb[];
 }
 
 function ContainerEditWorkspace({
@@ -166,19 +225,26 @@ function ContainerEditWorkspace({
   canDelete,
   canListProducts,
   canOpenUsers,
+  canCreateProduct,
+  createProductOrgans,
+  createProductCategories,
+  createProductVatGroups,
   isSaving,
   isDeleting,
+  suppressLeaveGuard,
   savedRevision,
   deleteError,
   onClearSaved,
   onSave,
   onRequestDelete,
+  nextTrail,
 }: ContainerEditWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const [assignedProducts, setAssignedProducts] = useState<readonly ProductResponse[]>(
     () => container.products,
   );
+  const [productView, setProductView] = useState<'grid' | 'list'>('grid');
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -236,29 +302,66 @@ function ContainerEditWorkspace({
 
   return (
     <>
+      <UnsavedChangesGuard dirty={canEdit && isDirty && !suppressLeaveGuard} />
       <form
         className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start"
         noValidate
         onSubmit={(event) => void form.handleSubmit(handleSubmit)(event)}
       >
         <Card className="min-w-0">
-          <CardHeader className="flex min-h-14 flex-row items-center justify-between gap-3 pb-3">
+          <CardHeader className="flex min-h-14 flex-row flex-wrap items-center justify-between gap-3 pb-3">
             <CardTitle>
               {t('catalog.containers.productsCard.cardTitle')}
               <span className="ml-2 font-mono text-xs font-normal tabular-nums text-muted-foreground">
                 {assignedProducts.length}
               </span>
             </CardTitle>
-            {canEdit && canListProducts && assignedProducts.length > 0 ? (
-              <Button
-                onClick={() => setAddDialogOpen(true)}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {t('catalog.containers.productsCard.addLabel')}
-              </Button>
-            ) : null}
+            <div className="flex items-center gap-2">
+              {assignedProducts.length > 0 ? (
+                <div
+                  aria-label={t('catalog.containers.productsCard.viewModeLabel')}
+                  className="inline-flex items-center rounded-lg border border-border/70 bg-muted/30 p-0.5"
+                  role="group"
+                >
+                  <button
+                    aria-label={t('catalog.containers.productsCard.gridView')}
+                    aria-pressed={productView === 'grid'}
+                    className={
+                      productView === 'grid'
+                        ? 'inline-flex size-7 items-center justify-center rounded-md bg-background text-foreground shadow-xs'
+                        : 'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground'
+                    }
+                    onClick={() => setProductView('grid')}
+                    type="button"
+                  >
+                    <LayoutGrid aria-hidden="true" className="size-3.5" />
+                  </button>
+                  <button
+                    aria-label={t('catalog.containers.productsCard.listView')}
+                    aria-pressed={productView === 'list'}
+                    className={
+                      productView === 'list'
+                        ? 'inline-flex size-7 items-center justify-center rounded-md bg-background text-foreground shadow-xs'
+                        : 'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground'
+                    }
+                    onClick={() => setProductView('list')}
+                    type="button"
+                  >
+                    <List aria-hidden="true" className="size-3.5" />
+                  </button>
+                </div>
+              ) : null}
+              {canEdit && canListProducts && assignedProducts.length > 0 ? (
+                <Button
+                  onClick={() => setAddDialogOpen(true)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {t('catalog.containers.productsCard.addLabel')}
+                </Button>
+              ) : null}
+            </div>
           </CardHeader>
 
           <CardContent className="pb-5">
@@ -278,8 +381,61 @@ function ContainerEditWorkspace({
                   </Button>
                 ) : null}
               </div>
+            ) : productView === 'grid' ? (
+              <ul
+                className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5"
+                data-testid="container-products-grid"
+              >
+                {assignedProducts.map((product) => (
+                  <li
+                    className="group relative flex flex-col rounded-md border border-border/60 bg-muted/15 p-1.5 transition-colors hover:border-border"
+                    key={product.id}
+                  >
+                    {canEdit ? (
+                      <Button
+                        aria-label={`${t('catalog.actions.remove')} ${product.name}`}
+                        className="absolute top-2.5 right-2.5 z-10 size-6 rounded-sm bg-background/85 px-0 text-muted-foreground opacity-80 backdrop-blur-xs transition-opacity hover:bg-background hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
+                        onClick={() => handleRemoveProduct(product.id)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <X aria-hidden="true" className="size-3" />
+                      </Button>
+                    ) : null}
+                    {canListProducts ? (
+                      <Link
+                        aria-label={product.name}
+                        className="flex min-w-0 flex-col gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        params={{ productId: String(product.id) }}
+                        state={breadcrumbLinkState(nextTrail)}
+                        title={product.name}
+                        to="/catalog/products/$productId"
+                      >
+                        <ContainerProductTileMedia alt="" product={product} />
+                        <span className="block truncate px-0.5 text-xs font-medium text-foreground underline-offset-4 group-hover:text-accent-text group-hover:underline">
+                          {product.name}
+                        </span>
+                      </Link>
+                    ) : (
+                      <div className="flex min-w-0 flex-col gap-1.5">
+                        <ContainerProductTileMedia
+                          alt={t('catalog.products.image.alt', { name: product.name })}
+                          product={product}
+                        />
+                        <span
+                          className="block truncate px-0.5 text-xs font-medium text-foreground"
+                          title={product.name}
+                        >
+                          {product.name}
+                        </span>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <ul className="divide-y divide-border/60">
+              <ul className="divide-y divide-border/60" data-testid="container-products-list">
                 {assignedProducts.map((product) => (
                   <li
                     className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
@@ -296,6 +452,7 @@ function ContainerEditWorkspace({
                           <Link
                             className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:text-accent-text hover:underline"
                             params={{ productId: String(product.id) }}
+                            state={breadcrumbLinkState(nextTrail)}
                             to="/catalog/products/$productId"
                           >
                             {product.name}
@@ -390,13 +547,13 @@ function ContainerEditWorkspace({
                         {t('catalog.containers.form.publicHint')}
                       </p>
                     </div>
-                    <Switch
+                    <Checkbox
                       checked={field.value}
                       disabled={!canEdit || isSaving}
                       id={`${id}-public`}
                       onCheckedChange={(checked) => {
                         onClearSaved();
-                        field.onChange(checked);
+                        field.onChange(checked === true);
                       }}
                     />
                   </div>
@@ -414,6 +571,7 @@ function ContainerEditWorkspace({
                         <Link
                           className="underline-offset-4 hover:text-accent-text hover:underline"
                           params={{ userId: String(container.owner.id) }}
+                          state={breadcrumbLinkState(nextTrail)}
                           to="/users/$userId"
                         >
                           {ownerName}
@@ -430,37 +588,42 @@ function ContainerEditWorkspace({
               </div>
 
               {canEdit ? (
-                <div className="space-y-2 border-t border-border/70 pt-3">
+                <div className="space-y-2.5 border-t border-border/70 pt-3">
                   {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
-                  <Button className="h-9 w-full" disabled={!isDirty || isSaving} type="submit">
-                    {isSaving ? t('catalog.actions.saving') : t('catalog.actions.save')}
-                  </Button>
                   {savedRevision !== null ? (
                     <p className="text-xs font-medium text-success" role="status">
                       {t('catalog.containers.form.saved')}
                     </p>
-                  ) : null}
-                  <p className="text-xs text-muted-foreground">
-                    {t('catalog.containers.form.revisionNotice')}
-                  </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {t('catalog.containers.form.revisionNotice')}
+                    </p>
+                  )}
+                  <div className="flex justify-end">
+                    <Button className="h-9" disabled={!isDirty || isSaving} type="submit">
+                      {isSaving ? t('catalog.actions.saving') : t('catalog.actions.save')}
+                    </Button>
+                  </div>
                 </div>
               ) : null}
 
               {canDelete ? (
-                <div className="space-y-2 border-t border-border/70 pt-3">
+                <div className="space-y-2.5 border-t border-border/70 pt-3">
                   {deleteError ? <Alert variant="destructive">{deleteError}</Alert> : null}
                   <p className="text-xs text-muted-foreground">
                     {t('catalog.containers.delete.description')}
                   </p>
-                  <Button
-                    disabled={isDeleting}
-                    onClick={onRequestDelete}
-                    size="sm"
-                    type="button"
-                    variant="destructive"
-                  >
-                    {t('catalog.containers.delete.button')}
-                  </Button>
+                  <div className="flex justify-end">
+                    <Button
+                      disabled={isDeleting}
+                      onClick={onRequestDelete}
+                      size="sm"
+                      type="button"
+                      variant="destructive"
+                    >
+                      {t('catalog.containers.delete.button')}
+                    </Button>
+                  </div>
                 </div>
               ) : null}
             </CardContent>
@@ -471,7 +634,12 @@ function ContainerEditWorkspace({
       {canEdit && canListProducts ? (
         <AddProductsDialog
           assignedCount={assignedProducts.length}
+          canCreateProduct={canCreateProduct}
           candidates={pickerCandidates}
+          createProductCategories={createProductCategories}
+          createProductOrgans={createProductOrgans}
+          createProductVatGroups={createProductVatGroups}
+          defaultOwnerId={container.owner.id}
           onAddProduct={handleAddProduct}
           onOpenChange={setAddDialogOpen}
           onProductSearchChange={onProductSearchChange}
@@ -493,6 +661,10 @@ export function ContainerDetailContent({
   canDelete,
   canListProducts,
   canOpenUsers,
+  canCreateProduct = false,
+  createProductOrgans = [],
+  createProductCategories = [],
+  createProductVatGroups = [],
   lockedOrganName,
   isSaving,
   isDeleting,
@@ -504,6 +676,7 @@ export function ContainerDetailContent({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [savedRevision, setSavedRevision] = useState<number | null>(null);
+  const [leavingAfterDelete, setLeavingAfterDelete] = useState(false);
 
   async function handleSave(body: UpdateContainerRequest) {
     setSavedRevision(null);
@@ -514,27 +687,40 @@ export function ContainerDetailContent({
 
   async function handleConfirmDelete() {
     setDeleteError(null);
+    setLeavingAfterDelete(true);
     try {
       await onDelete();
       setDeleteDialogOpen(false);
     } catch (error) {
+      setLeavingAfterDelete(false);
       setDeleteError(catalogErrorMessage(error, t('catalog.containers.delete.failed')));
       setDeleteDialogOpen(false);
     }
   }
 
+  const fallbackCrumb: BreadcrumbCrumb = {
+    label: t('catalog.breadcrumb'),
+    to: '/catalog',
+    search: { tab: 'containers' },
+  };
+  const currentCrumbKey = container
+    ? crumbKey({
+        to: '/catalog/containers/$containerId',
+        params: { containerId: String(container.id) },
+      })
+    : undefined;
+  const trail = useBackofficeBreadcrumbTrail(fallbackCrumb, currentCrumbKey);
+  const nextTrail = container
+    ? extendBreadcrumbTrail(trail, {
+        label: container.name,
+        to: '/catalog/containers/$containerId',
+        params: { containerId: String(container.id) },
+      })
+    : trail;
+
   return (
     <div className="flex flex-col gap-3" data-testid="catalog-container-detail">
-      <div>
-        <Link
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          search={{ tab: 'containers' }}
-          to="/catalog"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          {t('catalog.breadcrumb')}
-        </Link>
-      </div>
+      <BackofficeBreadcrumb currentKey={currentCrumbKey} fallback={fallbackCrumb} />
 
       {state === 'loading' ? (
         <ContainerDetailSkeleton />
@@ -580,21 +766,27 @@ export function ContainerDetailContent({
 
           <ContainerEditWorkspace
             availableProducts={availableProducts}
+            canCreateProduct={canCreateProduct}
             canDelete={canDelete}
             canEdit={canEdit}
             canListProducts={canListProducts}
             canOpenUsers={canOpenUsers}
             container={container}
+            createProductCategories={createProductCategories}
+            createProductOrgans={createProductOrgans}
+            createProductVatGroups={createProductVatGroups}
             deleteError={deleteError}
             isDeleting={isDeleting}
             isSaving={isSaving}
             key={`${container.id}-${container.revision}`}
+            nextTrail={nextTrail}
             onClearSaved={() => setSavedRevision(null)}
             onProductSearchChange={onProductSearchChange}
             onRequestDelete={() => setDeleteDialogOpen(true)}
             onSave={handleSave}
             productSearch={productSearch}
             savedRevision={savedRevision}
+            suppressLeaveGuard={isDeleting || leavingAfterDelete}
           />
 
           <Dialog onOpenChange={setDeleteDialogOpen} open={deleteDialogOpen}>
