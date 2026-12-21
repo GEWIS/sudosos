@@ -372,15 +372,16 @@ describe('invalid token events', () => {
     expires: String(Math.floor(Date.now() / 1000) + expiresInSeconds),
   });
 
-  it('rejects the sent token on the token middleware 403 only', () => {
+  it('rejects the sent token on the token middleware 401 only', () => {
     const base = { sentToken: 'sent', storedToken: stored('sent', 3600) };
     const invalidTokenBody = JSON.stringify({
       code: 'INVALID_TOKEN',
       message: 'Invalid token supplied.',
     });
-    expect(rejectedToken({ ...base, status: 403, body: invalidTokenBody })).toBe('sent');
-    expect(rejectedToken({ ...base, status: 403, body: '{"message":"Forbidden"}' })).toBeNull();
-    expect(rejectedToken({ ...base, status: 403, body: 'Invalid token supplied.' })).toBeNull();
+    expect(rejectedToken({ ...base, status: 401, body: invalidTokenBody })).toBe('sent');
+    expect(rejectedToken({ ...base, status: 401, body: '{"message":"Unauthorized"}' })).toBeNull();
+    expect(rejectedToken({ ...base, status: 401, body: 'Invalid token supplied.' })).toBeNull();
+    expect(rejectedToken({ ...base, status: 403, body: invalidTokenBody })).toBeNull();
     expect(rejectedToken({ ...base, status: 500, body: invalidTokenBody })).toBeNull();
   });
 
@@ -427,8 +428,8 @@ describe('invalid token events', () => {
 });
 
 describe('QR confirm status refresh', () => {
-  it('refreshes QR status only on 400 (no longer pending)', () => {
-    expect(shouldRefreshQrStatus(new ApiError(400, 'Session is not pending.'))).toBe(true);
+  it('refreshes QR status only on 409 (no longer pending)', () => {
+    expect(shouldRefreshQrStatus(new ApiError(409, 'Session is not pending.'))).toBe(true);
     expect(shouldRefreshQrStatus(new ApiError(503, 'Maintenance'))).toBe(false);
     expect(shouldRefreshQrStatus(new ApiError(0, 'Network'))).toBe(false);
     expect(shouldRefreshQrStatus(new ApiError(410, 'Expired'))).toBe(false);
@@ -510,7 +511,7 @@ describe('session hydration and corrupt storage recovery', () => {
     const request = vi.fn()
       .mockResolvedValueOnce(accepted)
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
-      .mockResolvedValueOnce(new Response(null, { status: 400 }))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ status: 'ACCEPTED', currentVersion: '1.0' }))
       .mockResolvedValueOnce(Response.json(fresh));
     vi.stubGlobal('fetch', request);
@@ -532,7 +533,7 @@ describe('session hydration and corrupt storage recovery', () => {
       .mockResolvedValueOnce(
         Response.json(
           { code: 'ALREADY_ACCEPTED', message: 'Already accepted this version of the ToS.' },
-          { status: 400 },
+          { status: 409 },
         ),
       )
       .mockResolvedValueOnce(Response.json(fresh));
@@ -546,7 +547,7 @@ describe('session hydration and corrupt storage recovery', () => {
       .mockResolvedValueOnce(
         Response.json(
           { code: 'NOT_CURRENT_VERSION', message: 'Given version is not the current TOS version.' },
-          { status: 400 },
+          { status: 409 },
         ),
       )
       .mockResolvedValueOnce(Response.json({ status: 'NOT_ACCEPTED', currentVersion: '2.0' }));

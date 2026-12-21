@@ -36,7 +36,7 @@ afterEach(() => {
 describe('gewiswebCallback loader', () => {
   it('preserves a backoffice next target when token exchange fails and clears pending login state', async () => {
     storeGewiswebLogin({ nonce: 'nonce-1', next: '/backoffice/?ref=1' });
-    mocks.signInWithGewisweb.mockRejectedValue(new ApiError(403, 'Invalid signature'));
+    mocks.signInWithGewisweb.mockRejectedValue(new ApiError(401, 'Invalid signature'));
 
     const router = createWalletRouter({
       history: createMemoryHistory({ initialEntries: ['/auth/gewisweb/callback#token=bad.sig.token'] }),
@@ -93,7 +93,7 @@ describe('gewiswebCallback loader', () => {
 
   it('defaults next to / when a wallet GEWIS Web login fails', async () => {
     storeGewiswebLogin({ nonce: 'nonce-4', next: '/backoffice/login' });
-    mocks.signInWithGewisweb.mockRejectedValue(new ApiError(403, 'Invalid signature'));
+    mocks.signInWithGewisweb.mockRejectedValue(new ApiError(401, 'Invalid signature'));
 
     const router = createWalletRouter({
       history: createMemoryHistory({ initialEntries: ['/auth/gewisweb/callback#token=bad.sig.token'] }),

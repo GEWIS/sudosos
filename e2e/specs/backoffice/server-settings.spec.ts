@@ -602,12 +602,12 @@ test.describe('backoffice/server-settings', () => {
     const deletedWrapped = await putSettings('/server-settings/wrapped-enabled', deletedAuth.token, {
       enabled: true,
     });
-    expect(deletedWrapped.status).toBe(403);
+    expect(deletedWrapped.status).toBe(401);
     expect(await deletedWrapped.json()).toMatchObject({ code: 'INVALID_TOKEN' });
     const deletedMaintenance = await putSettings('/server-settings/maintenance-mode', deletedAuth.token, {
       enabled: true,
     });
-    expect(deletedMaintenance.status).toBe(403);
+    expect(deletedMaintenance.status).toBe(401);
     expect(await deletedMaintenance.json()).toMatchObject({ code: 'INVALID_TOKEN' });
     expect(await scenario.inspectServerSettings()).toMatchObject({
       maintenanceMode: false,

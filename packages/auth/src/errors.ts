@@ -11,14 +11,14 @@ function genericKey(error: unknown): AuthMessageKey {
 
 export function loginErrorKey(error: unknown, method: 'local' | 'ldap' = 'local'): AuthMessageKey {
   if (error instanceof MaintenanceModeError) return 'local.maintenanceBlocked';
-  if (error instanceof ApiError && error.status === 403) {
+  if (error instanceof ApiError && error.status === 401) {
     return method === 'ldap' ? 'ldap.invalidCredentials' : 'local.invalidCredentials';
   }
   return genericKey(error);
 }
 
 export function passwordResetErrorKey(error: unknown): AuthMessageKey {
-  if (error instanceof ApiError && error.status === 403) {
+  if (error instanceof ApiError && error.status === 401) {
     return error.message === 'Token expired.' ? 'reset.expired' : 'reset.invalid';
   }
   return genericKey(error);
@@ -31,7 +31,7 @@ export function acceptTermsErrorKey(error: unknown): AuthMessageKey {
 
 export function gewiswebErrorKey(error: unknown): AuthMessageKey {
   if (error instanceof MaintenanceModeError) return 'local.maintenanceBlocked';
-  if (error instanceof ApiError && error.status === 403) return 'gewisweb.failed';
+  if (error instanceof ApiError && error.status === 401) return 'gewisweb.failed';
   return genericKey(error);
 }
 

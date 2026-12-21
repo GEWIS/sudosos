@@ -188,7 +188,7 @@ export async function acceptTermsOfService(
 
   if (!accepted.response?.ok) {
     const error = toApiError(accepted.error, accepted.response);
-    if (error.status !== 400) throw error;
+    if (error.status !== 409) throw error;
     const code =
       typeof error.details === 'object' && error.details && 'code' in error.details
         ? error.details.code
@@ -248,7 +248,7 @@ export function useResetPasswordWithToken() {
 }
 
 export function shouldRefreshQrStatus(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 400;
+  return error instanceof ApiError && error.status === 409;
 }
 
 export function useConfirmQrSession() {

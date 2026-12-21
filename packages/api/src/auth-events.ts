@@ -120,11 +120,13 @@ export function rejectedToken(input: {
   storedToken: StoredToken | null;
   nowMs?: number;
 }): string | null {
-  if (input.status === 403) {
-    return isInvalidTokenBody(input.body) ? input.sentToken : null;
+  if (input.status !== 401) {
+    return null;
+  }
+  if (isInvalidTokenBody(input.body)) {
+    return input.sentToken;
   }
   if (
-    input.status === 401 &&
     input.storedToken &&
     isTokenExpired(Number(input.storedToken.expires), input.nowMs)
   ) {

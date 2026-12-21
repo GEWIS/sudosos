@@ -164,7 +164,7 @@ for (const [name, liveAmount, liveError, staleAmount, shiftedBalance, staleError
     await scenario.arrangeUser({ email, balanceCents: shiftedBalance });
     w.expectedPosts++;
     const refreshed = w.tab.waitForResponse('**/balances');
-    expect((await w.submitAndWait('Top up', 'POST', '/stripe/deposit')).status()).toBe(422);
+    expect((await w.submitAndWait('Top up', 'POST', '/stripe/deposit')).status()).toBe(400);
     await refreshed;
     await w.balance(shiftedBalance);
     await expect(w.amount()).toHaveAttribute('aria-invalid', 'true');
@@ -332,7 +332,7 @@ test('S9: a deleted account is signed out on refresh', async ({ wallet: w }) => 
   await scenario.deleteUser(email);
   const denied = w.tab.waitForResponse('**/balances');
   await w.refresh();
-  expect((await denied).status()).toBe(403);
+  expect((await denied).status()).toBe(401);
   await expect(w.heading('Sign in to SudoSOS')).toBeVisible();
   expect(await w.storedToken()).toBeNull();
   await ledger(id, 0);

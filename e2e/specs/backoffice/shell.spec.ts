@@ -426,7 +426,7 @@ test.describe('backoffice/shell', () => {
         res.request().method() === 'POST',
     );
     await wallet.open(`/auth/gewisweb/callback#token=${badToken}`);
-    expect((await failedExchangePromise).status()).toBe(403);
+    expect((await failedExchangePromise).status()).toBe(401);
 
     await expect(backoffice.alert()).toHaveText('Signing in with GEWIS failed. Please try again.');
     const backLink = backoffice.link('Back to sign-in');

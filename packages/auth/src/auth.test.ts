@@ -101,8 +101,8 @@ describe('@sudosos/auth schemas', () => {
 
 describe('@sudosos/auth error mapping', () => {
   it('shows one message for every rejected login', () => {
-    expect(loginErrorKey(new ApiError(403, 'Invalid credentials.'))).toBe('local.invalidCredentials');
-    expect(loginErrorKey(new ApiError(403, 'Invalid credentials.'), 'ldap')).toBe(
+    expect(loginErrorKey(new ApiError(401, 'Invalid credentials.'))).toBe('local.invalidCredentials');
+    expect(loginErrorKey(new ApiError(401, 'Invalid credentials.'), 'ldap')).toBe(
       'ldap.invalidCredentials',
     );
     expect(loginErrorKey(new MaintenanceModeError())).toBe('local.maintenanceBlocked');
@@ -111,8 +111,8 @@ describe('@sudosos/auth error mapping', () => {
   });
 
   it('tells expired reset links from invalid ones', () => {
-    expect(passwordResetErrorKey(new ApiError(403, 'Token expired.'))).toBe('reset.expired');
-    expect(passwordResetErrorKey(new ApiError(403, 'Invalid request.'))).toBe('reset.invalid');
+    expect(passwordResetErrorKey(new ApiError(401, 'Token expired.'))).toBe('reset.expired');
+    expect(passwordResetErrorKey(new ApiError(401, 'Invalid request.'))).toBe('reset.invalid');
     expect(passwordResetErrorKey(new ApiError(503, 'Maintenance'))).toBe('maintenance.body');
   });
 
