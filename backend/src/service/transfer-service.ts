@@ -50,6 +50,7 @@ import SellerPayoutService from './seller-payout-service';
 import WithManager from '../database/with-manager';
 import BalanceService from './balance-service';
 import PaymentRequestService from './payment-request-service';
+import InactiveAdministrativeCostService from './inactive-administrative-cost-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
@@ -192,7 +193,8 @@ export default class TransferService extends WithManager {
       fine: transfer.fine ? DebtorService.asFineResponse(transfer.fine) : null,
       waivedFines: transfer.waivedFines ? DebtorService.asUserFineGroupResponse(transfer.waivedFines) : null,
       writeOff: transfer.writeOff ? WriteOffService.asBaseWriteOffResponse(transfer.writeOff) : null,
-      inactiveAdministrativeCost: transfer.inactiveAdministrativeCost ? transfer.inactiveAdministrativeCost.toBaseResponse() : null,
+      inactiveAdministrativeCost: transfer.inactiveAdministrativeCost
+        ? InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(transfer.inactiveAdministrativeCost) : null,
       sellerPayout: transfer.sellerPayout ? SellerPayoutService.asSellerPayoutResponse(transfer.sellerPayout) : null,
       vat: transfer.vat ? parseVatGroupToResponse(transfer.vat) : null,
       creditInvoice: transfer.creditInvoice ? InvoiceService.asBaseInvoiceResponse(transfer.creditInvoice) : null,
