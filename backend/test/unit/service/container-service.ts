@@ -197,6 +197,39 @@ describe('ContainerService', async (): Promise<void> => {
           .filter((c) => c.container.deletedAt == null)
           .map((c) => `${c.containerId}-${c.revision}`));
     });
+    it('should exclude containers only on an older revision when only a POS id is specified', async () => {
+      const owner = ctx.users[0];
+      const service = new ContainerService();
+      const kept = await service.createContainer({
+        products: [1], public: true, name: 'Kept container', ownerId: owner.id,
+      }, owner);
+      const dropped = await service.createContainer({
+        products: [1], public: true, name: 'Dropped container', ownerId: owner.id,
+      }, owner);
+      const pos = await new PointOfSaleService().createPointOfSale({
+        containers: [kept.containerId, dropped.containerId],
+        name: 'Scoped POS',
+        useAuthentication: true,
+        ownerId: owner.id,
+      }, owner);
+
+      await new PointOfSaleService().revisePointOfSale({
+        id: pos.pointOfSaleId,
+        containers: [kept.containerId],
+        name: 'Scoped POS',
+        useAuthentication: true,
+      });
+
+      const [revisions, count] = await service.getContainers({ posId: pos.pointOfSaleId });
+      expect(revisions.map((r) => r.containerId)).to.deep.equal([kept.containerId]);
+      expect(count).to.equal(1);
+
+      // Cleanup
+      await PointOfSaleRevision.delete({ pointOfSaleId: pos.pointOfSaleId });
+      await PointOfSale.delete({ id: pos.pointOfSaleId });
+      await ContainerRevision.delete({ containerId: In([kept.containerId, dropped.containerId]) });
+      await Container.delete({ id: In([kept.containerId, dropped.containerId]) });
+    });
     it('should return no containers for a POS that does not exist or is deleted', async () => {
       const missing = await new ContainerService().getContainers({
         posId: ctx.pointsOfSale.length + ctx.deletedPointsOfSale.length + 1,

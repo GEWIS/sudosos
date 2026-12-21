@@ -24,7 +24,7 @@
  * @module catalogue/containers
  */
 
-import { EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
+import { FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
 import {
   BaseContainerResponse,
   ContainerResponse,
@@ -45,7 +45,6 @@ import AuthenticationService from './authentication-service';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import WithManager, { runInTransaction } from '../database/with-manager';
-import { AppDataSource } from '../database/app-data-source';
 import { NotFoundError } from '../errors';
 import UserService from './user-service';
 import AuditService from './audit-service';
@@ -88,7 +87,7 @@ export interface ContainerFilterParameters {
   /**
    * Filter based on container owner.
    */
-  ownerId?: number;
+  ownerId?: number | number[];
   /**
    * Filter on containers related to the given user.
    */
@@ -150,12 +149,15 @@ export default class ContainerService extends WithManager {
   ): Promise<[ContainerRevision[], number]> {
     const { take, skip } = pagination;
 
-    const options = await ContainerService.getOptions(filters, user, this.manager);
+    const ownerId = user
+      ? (await new AuthenticationService(this.manager).getMemberAuthenticators(user)).map((u) => u.id)
+      : filters.ownerId;
+    const options = ContainerService.getOptions({ ...filters, ownerId });
     return this.manager.findAndCount(ContainerRevision, { ...options, take, skip });
   }
 
   public async getSingleContainer(filters: ContainerFilterParameters = {}): Promise<ContainerRevision | undefined> {
-    const options = await ContainerService.getOptions(filters, undefined, this.manager);
+    const options = ContainerService.getOptions(filters);
     const container = await this.manager.findOne(ContainerRevision, { ...options });
     return container ?? undefined;
   }
@@ -260,7 +262,7 @@ export default class ContainerService extends WithManager {
       if (base == null) throw new NotFoundError('Container not found.');
 
       // Get the latest revisions of the products that are not deleted.
-      const opt = await ProductService.getOptions({});
+      const opt = ProductService.getOptions({});
       const productWhere = opt.where as FindOptionsWhere<ProductRevision>;
       const where: FindOptionsWhere<ProductRevision> = {
         ...productWhere,
@@ -290,7 +292,7 @@ export default class ContainerService extends WithManager {
       await m.save(base);
       await new ContainerService(m).propagateContainerUpdate(base.id);
 
-      const options = await ContainerService.getOptions({ containerId: base.id, returnProducts: true });
+      const options = ContainerService.getOptions({ containerId: base.id, returnProducts: true });
       return m.findOne(ContainerRevision, { ...options });
     });
   }
@@ -306,7 +308,7 @@ export default class ContainerService extends WithManager {
    */
   public async deleteContainer(containerId: number, actor: User): Promise<void> {
     return runInTransaction(this.manager, async (m) => {
-      const options = await ContainerService.getOptions({ containerId: containerId, returnPointsOfSale: true });
+      const options = ContainerService.getOptions({ containerId: containerId, returnPointsOfSale: true });
       const containerRevision = await m.findOne(ContainerRevision, options);
 
       if (containerRevision == null) {
@@ -433,14 +435,8 @@ export default class ContainerService extends WithManager {
   /**
    * Returns the options for the query
    * @param params
-   * @param user
-   * @param manager
    */
-  public static async getOptions(
-    params: ContainerFilterParameters,
-    user?: User,
-    manager: EntityManager = AppDataSource.manager,
-  ): Promise<FindManyOptions<ContainerRevision>> {
+  public static getOptions(params: ContainerFilterParameters): FindManyOptions<ContainerRevision> {
     const filterMapping: FilterMapping = {
       containerId: 'containerId',
       containerName: '%name%',
@@ -467,11 +463,8 @@ export default class ContainerService extends WithManager {
     };
 
     let owner: FindOptionsWhere<User> = {};
-    if (user) {
-      const organIds = (await new AuthenticationService().getMemberAuthenticators(user)).map((u) => u.id);
-      owner = { id: In(organIds) };
-    } else if (params.ownerId !== undefined) {
-      owner = { id: params.ownerId };
+    if (params.ownerId !== undefined) {
+      owner = { id: Array.isArray(params.ownerId) ? In(params.ownerId) : params.ownerId };
     }
 
     let revisionFilter: any = {};
@@ -480,27 +473,15 @@ export default class ContainerService extends WithManager {
       revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery(params.containerRevision)})`);
     }
 
-    let posRevision = params.posRevision;
-    let matchesPointOfSale = true;
-    // Without an explicit POS revision, scope to the POS's current revision.
-    if (params.posId !== undefined && posRevision === undefined) {
-      const pointOfSale = await manager.findOne(PointOfSale, {
-        where: { id: params.posId },
-      });
-      if (pointOfSale?.currentRevision == null) {
-        matchesPointOfSale = false;
-      } else {
-        posRevision = pointOfSale.currentRevision;
-      }
-    }
-
     let where: FindOptionsWhere<ContainerRevision> = {
       ...QueryFilter.createFilterWhereClause(filterMapping, params),
-      ...(!matchesPointOfSale ? { containerId: In([]) } : {}),
       ...revisionFilter,
       pointsOfSale: {
         pointOfSaleId: params.posId,
-        revision: posRevision,
+        revision: params.posRevision ?? (params.posId === undefined ? undefined : Raw(
+          (alias) => `${alias} = (${currentRevisionSubQuery(PointOfSale, ':posId')})`,
+          { posId: params.posId },
+        )),
       },
       container: {
         deletedAt: IsNull(),

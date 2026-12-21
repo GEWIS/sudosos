@@ -115,8 +115,7 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
 
   private async sendNotifications(manager: EntityManager, transactionId: number): Promise<void> {
     const entity = await manager.findOne(Transaction, {
-      where: { id: transactionId },
-      relations: TransactionService.getRelations(),
+      ...TransactionService.getOptions({ id: transactionId }),
       // Revisions referenced by the transaction may have been soft-deleted since.
       withDeleted: true,
     });

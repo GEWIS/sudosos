@@ -175,7 +175,7 @@ export default class AuditService extends WithManager {
     return entry;
   }
 
-  private static getOptions(filters: AuditLogFilterParameters): FindManyOptions<AuditLogEntry> {
+  public static getOptions(filters: AuditLogFilterParameters): FindManyOptions<AuditLogEntry> {
     return {
       where: {
         actor: { id: filters.actorId },
