@@ -29,6 +29,7 @@ import {
   createProductCategoryOptions,
   createProductOptions,
   deleteContainerOptions,
+  deleteProductCategoryOptions,
   deleteProductImageOptions,
   deleteProductOptions,
   productDetailOptions,
@@ -45,6 +46,7 @@ import {
   useCreateProductCategory,
   useDeleteContainer,
   useDeleteProduct,
+  useDeleteProductCategory,
   useDeleteProductImage,
   useProduct,
   useProductCategories,
@@ -299,6 +301,7 @@ describe('catalog domain mutation invalidations and hooks', () => {
     invalidateSpy.mockClear();
     await createProductCategoryOptions(client).onSuccess();
     await updateProductCategoryOptions(client, 5).onSuccess();
+    await deleteProductCategoryOptions(client).onSuccess();
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: [{ _id: 'getAllProductCategories' }],
     });
@@ -306,6 +309,7 @@ describe('catalog domain mutation invalidations and hooks', () => {
       queryKey: getSingleProductCategoryQueryKey({ path: { id: 5 } }),
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [{ _id: 'getAllProducts' }] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [{ _id: 'getSingleProduct' }] });
 
     expect(getAllProductsQueryKey()).toBeDefined();
     expect(getAllContainersQueryKey()).toBeDefined();
@@ -336,6 +340,7 @@ describe('catalog domain mutation invalidations and hooks', () => {
       useDeleteContainer();
       useCreateProductCategory();
       useUpdateProductCategory(1);
+      useDeleteProductCategory();
       return <div>ok</div>;
     }
 

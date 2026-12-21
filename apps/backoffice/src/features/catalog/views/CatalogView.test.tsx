@@ -26,6 +26,7 @@ const apiMocks = vi.hoisted(() => ({
   useCreateContainer: vi.fn(),
   useCreateProductCategory: vi.fn(),
   useUpdateProductCategory: vi.fn(),
+  useDeleteProductCategory: vi.fn(),
 }));
 
 vi.mock('@sudosos/api', async (importOriginal) => {
@@ -42,6 +43,7 @@ vi.mock('@sudosos/api', async (importOriginal) => {
     useCreateContainer: apiMocks.useCreateContainer,
     useCreateProductCategory: apiMocks.useCreateProductCategory,
     useUpdateProductCategory: apiMocks.useUpdateProductCategory,
+    useDeleteProductCategory: apiMocks.useDeleteProductCategory,
   };
 });
 
@@ -65,6 +67,7 @@ describe('CatalogView', () => {
     apiMocks.useCreateContainer.mockReturnValue(idleMutation());
     apiMocks.useCreateProductCategory.mockReturnValue(idleMutation());
     apiMocks.useUpdateProductCategory.mockReturnValue(idleMutation());
+    apiMocks.useDeleteProductCategory.mockReturnValue(idleMutation());
     apiMocks.useProductsList.mockReturnValue({
       isError: false,
       isSuccess: true,

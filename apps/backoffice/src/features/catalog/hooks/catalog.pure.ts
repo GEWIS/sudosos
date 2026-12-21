@@ -1,5 +1,6 @@
 import {
   activeOrgans,
+  ApiError,
   CATALOG_PAGE_SIZE,
   type CanCheck,
   type ContainersListParams,
@@ -516,6 +517,23 @@ export function sameNumberSet(a: readonly number[], b: readonly number[]): boole
   const sortedA = [...a].sort((x, y) => x - y);
   const sortedB = [...b].sort((x, y) => x - y);
   return sortedA.every((value, index) => value === sortedB[index]);
+}
+
+export type CategoryDeleteErrorKey = 'hasChildren' | 'inUse' | 'notFound' | 'failed';
+
+export function categoryDeleteErrorKey(error: unknown): CategoryDeleteErrorKey {
+  if (
+    error instanceof ApiError &&
+    typeof error.details === 'object' &&
+    error.details !== null &&
+    'code' in error.details &&
+    typeof error.details.code === 'string'
+  ) {
+    if (error.details.code === 'PRODUCT_CATEGORY_HAS_CHILDREN') return 'hasChildren';
+    if (error.details.code === 'PRODUCT_CATEGORY_IN_USE') return 'inUse';
+    if (error.details.code === 'PRODUCT_CATEGORY_NOT_FOUND') return 'notFound';
+  }
+  return 'failed';
 }
 
 export function catalogErrorMessage(error: unknown, fallback: string): string {

@@ -183,7 +183,7 @@ describe('Catalog tabs and detail components', () => {
           {
             ...PRODUCT,
             vat: { id: 99, percentage: 15, hidden: false },
-            image: undefined,
+            image: null,
             alcoholPercentage: 0,
           },
         ]}
@@ -246,7 +246,7 @@ describe('Catalog tabs and detail components', () => {
         organs={ORGANS}
         products={[
           PRODUCT,
-          { ...PRODUCT, id: 99, name: '   ', image: undefined, alcoholPercentage: 0, featured: false, preferred: false, priceList: false },
+          { ...PRODUCT, id: 99, name: '   ', image: null, alcoholPercentage: 0, featured: false, preferred: false, priceList: false },
         ]}
         search={parseCatalogSearch({})}
         showCategoryFilter={false}

@@ -264,7 +264,16 @@
       "child": "Subcategorie"
     },
     "noParent": "Geen (hoofdcategorie)",
-    "immutableNote": "Categorieen kunnen niet worden verwijderd omdat historische producten ernaar verwijzen.",
+    "immutableNote": "Categorieen met subcategorieen of actieve producten kunnen niet worden verwijderd.",
+    "delete": {
+      "button": "Categorie verwijderen",
+      "confirmPrompt": "{{name}} verwijderen? Historische producten behouden deze categorie.",
+      "confirmAction": "Verwijderen",
+      "hasChildren": "Verwijder of verplaats eerst subcategorieen voordat je deze categorie verwijdert.",
+      "inUse": "Deze categorie wordt nog gebruikt door actieve producten.",
+      "notFound": "Deze categorie is al verwijderd.",
+      "failed": "Categorie kon niet worden verwijderd."
+    },
     "emptyTitle": "Geen categorieen gevonden",
     "emptyDescription": "Er komen geen productcategorieen overeen met je zoekopdracht.",
     "errorTitle": "Categorieen konden niet worden geladen",
