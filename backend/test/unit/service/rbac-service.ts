@@ -284,7 +284,7 @@ describe('RBACService', () => {
       const assignments = ctx.assignments.filter((asg) => asg.roleId == roleId);
       const userIds = assignments.map((asg) => asg.userId);
 
-      const [expectedUsers] = await UserService.getUsers({ id: userIds });
+      const [expectedUsers] = await new UserService().getUsers({ id: userIds });
 
       const [users, count] = await RBACService.getRoleUsers(roleId);
       expect(users.map((u) => u.id)).to.deep.equal(expectedUsers.map((u) => u.id));

@@ -563,14 +563,14 @@ describe('WrappedService', (): void => {
       await update({ year: YEAR - 1 });
       await update();
 
-      await UserService.updateUser(ctx.bob.id, { extensiveDataProcessing: false });
+      await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: false });
 
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect(await WrappedOrganMember.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect((await wrappedOf(ctx.carol)).transactionCount).to.equal(1);
       } finally {
-        await UserService.updateUser(ctx.bob.id, { extensiveDataProcessing: true });
+        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true });
       }
     });
 
@@ -578,21 +578,21 @@ describe('WrappedService', (): void => {
       await update();
       await TermsOfServiceAcceptance.delete({ userId: ctx.bob.id });
 
-      await UserService.acceptToS(ctx.bob.id, {
+      await new UserService().acceptToS(ctx.bob.id, {
         extensiveDataProcessing: false, version: await TermsOfServiceService.getCurrentVersion(),
       });
 
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
       } finally {
-        await UserService.updateUser(ctx.bob.id, { extensiveDataProcessing: true });
+        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true });
       }
     });
 
     it('should keep the Wrapped when other properties of the user change', async () => {
       await update();
 
-      await UserService.updateUser(ctx.bob.id, { nickname: 'Bobby' });
+      await new UserService().updateUser(ctx.bob.id, { nickname: 'Bobby' });
 
       expect(await wrappedOf(ctx.bob)).to.not.be.null;
     });

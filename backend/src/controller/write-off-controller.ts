@@ -188,7 +188,7 @@ export default class WriteOffController extends BaseController {
       }
 
       // Resolve deposits at Stripe before the user is locked; closing checks again inside the lock.
-      const resolvedDepositIds = await UserService.resolveOpenDeposits(user.id);
+      const resolvedDepositIds = await new UserService().resolveOpenDeposits(user.id);
 
       const writeOff = await runWithLockedUsers([user.id], async (manager) => {
         const balance = await new BalanceService(manager).getBalance(user.id);

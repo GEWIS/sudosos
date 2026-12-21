@@ -178,11 +178,11 @@ export default class WriteOffService extends WithManager {
   public async createWriteOffAndCloseUser(
     user: User, actor: User, resolvedDepositIds?: number[],
   ): Promise<WriteOff> {
-    const resolved = resolvedDepositIds ?? await UserService.resolveOpenDeposits(user.id);
+    const resolved = resolvedDepositIds ?? await new UserService(this.manager).resolveOpenDeposits(user.id);
 
     return runInTransaction(this.manager, async (manager) => {
       const writeOff = await new WriteOffService(manager).createWriteOff(user);
-      await UserService.closeUser(user.id, true, manager, resolved);
+      await new UserService(manager).closeUser(user.id, true, resolved);
       await new AuditService(manager).log(actor, {
         action: AuditAction.WRITE_OFF_CREATE,
         entityType: AuditEntityType.WRITE_OFF,

@@ -2133,7 +2133,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(400);
     });
     it('should return 404 with USER_NOT_FOUND when user does not exist', async () => {
-      const stub = sinon.stub(UserService, 'acceptToS').resolves(AcceptTosResult.USER_NOT_FOUND);
+      const stub = sinon.stub(UserService.prototype, 'acceptToS').resolves(AcceptTosResult.USER_NOT_FOUND);
       try {
         const res = await request(ctx.app)
           .post('/users/acceptToS')
@@ -2149,7 +2149,7 @@ describe('UserController', (): void => {
       }
     });
     it('should return 500 with INTERNAL_SERVER_ERROR on unexpected service error', async () => {
-      const stub = sinon.stub(UserService, 'acceptToS').rejects(new Error('Database error'));
+      const stub = sinon.stub(UserService.prototype, 'acceptToS').rejects(new Error('Database error'));
       try {
         const res = await request(ctx.app)
           .post('/users/acceptToS')

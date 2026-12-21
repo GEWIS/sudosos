@@ -38,7 +38,7 @@
  *   whether the token's user is a member of a given organ, which gives the `organ` relation on
  *   that organ's resources. For products and containers, the organ must also have
  *   `productSelfService` enabled.
- * - `UserService.areInSameOrgan()` checks whether two users share at least one organ.
+ * - `new UserService().areInSameOrgan()` checks whether two users share at least one organ.
  *
  * `GET /users/{id}/members` lists the members of an organ.
  *

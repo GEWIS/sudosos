@@ -142,14 +142,14 @@ export default class LdapSyncService extends UserSyncService {
         await this.manager.delete(OrganMembership, { organId: user.id });
       }
       try {
-        const resolvedDepositIds = shouldDelete ? await UserService.resolveOpenDeposits(user.id) : [];
-        await UserService.closeUser(user.id, shouldDelete, this.manager, resolvedDepositIds);
+        const resolvedDepositIds = shouldDelete ? await new UserService(this.manager).resolveOpenDeposits(user.id) : [];
+        await new UserService(this.manager).closeUser(user.id, shouldDelete, resolvedDepositIds);
       } catch (e) {
         if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
         // An open deposit blocks deletion; deactivate the account so it cannot
         // keep being used while the deposit settles.
         this.logger.warn('ldap_sync.down.open_deposits', { id: user.id, depositIds: e.depositIds });
-        await UserService.closeUser(user.id, false, this.manager);
+        await new UserService(this.manager).closeUser(user.id, false);
       }
     }
   }

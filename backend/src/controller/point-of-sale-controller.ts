@@ -487,7 +487,7 @@ export default class PointOfSaleController extends BaseController {
       });
 
       // Get cashiers (no indices needed)
-      const [cashierUsers] = await UserService.getUsers({
+      const [cashierUsers] = await new UserService().getUsers({
         assignedRoleIds: pos.cashierRoles.map((r) => r.id),
       });
       const cashierRecords = cashierUsers.map((u) => asUserResponse(u, true));

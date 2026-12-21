@@ -53,7 +53,7 @@ import AssignedRole from '../entity/rbac/assigned-role';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeToSudososOptions, WelcomeWithResetOptions } from '../notifications';
 import {
-  Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, QueryFailedError, Raw,
+  Brackets, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, QueryFailedError, Raw,
 } from 'typeorm';
 import PointOfSaleService from './point-of-sale-service';
 import { UserTypeUpdatedOptions, UserTypeUpdatedWithResetOptions } from '../notifications/notification-options';
@@ -62,10 +62,10 @@ import PinAuthenticator from '../entity/authenticator/pin-authenticator';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
-import { AppDataSource } from '../database/app-data-source';
 import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
 import Config from '../config';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { ConflictError, InvalidInputError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
 
 /**
@@ -197,7 +197,7 @@ export async function asUserResponses(users: User[], timestamps = false): Promis
   return users.map((user) => asUserResponse(user, timestamps, statuses.get(user.id)));
 }
 
-export default class UserService {
+export default class UserService extends WithManager {
 
   private static getUserRelations(options: { pos?: boolean } = {}): FindOptionsRelations<User> {
     const { pos = false } = options;
@@ -302,7 +302,7 @@ export default class UserService {
    * @param filters - Query filters to apply
    * @param pagination - Pagination to adhere to
    */
-  public static async getUsers(
+  public async getUsers(
     filters: UserFilterParameters = {}, pagination: PaginationParameters = {},
   ): Promise<[User[], number]> {
     const { take, skip } = pagination;
@@ -343,7 +343,7 @@ export default class UserService {
       const memberIdMatch = processedFilters.search.trim().match(/^m?(\d+)$/i);
       const memberIdTerm = memberIdMatch ? `${memberIdMatch[1]}%` : undefined;
 
-      const searchBuilder = User.createQueryBuilder('user')
+      const searchBuilder = this.manager.createQueryBuilder(User, 'user')
         .leftJoin('user.memberUser', 'memberUser')
         .select('user.id', 'id')
         .where('user.type != :posType', { posType: UserType.POINT_OF_SALE });
@@ -392,8 +392,8 @@ export default class UserService {
       delete processedFilters.search;
     }
 
-    const users = await User.find({ ...this.getOptions(processedFilters), take, skip });
-    const count = await User.count(this.getOptions(processedFilters));
+    const users = await this.manager.find(User, { ...UserService.getOptions(processedFilters), take, skip });
+    const count = await this.manager.count(User, UserService.getOptions(processedFilters));
 
     return [users, count];
   }
@@ -406,12 +406,12 @@ export default class UserService {
    * @returns User if exists
    * @returns undefined if user does not exist
    */
-  public static async getSingleUser(
+  public async getSingleUser(
     id: number,
     options: { allowDeleted?: boolean } = {},
   ): Promise<User | undefined> {
     const { allowDeleted = false } = options;
-    const user = await User.findOne(this.getOptions({ id, allowDeleted }));
+    const user = await this.manager.findOne(User, UserService.getOptions({ id, allowDeleted }));
     if (!user) {
       return undefined;
     }
@@ -424,10 +424,10 @@ export default class UserService {
    * @param email - Email address to check
    * @param excludeUserId - Optional user ID to ignore (for self-updates)
    */
-  public static async isLocalEmailTaken(email: string, excludeUserId?: number): Promise<boolean> {
+  public async isLocalEmailTaken(email: string, excludeUserId?: number): Promise<boolean> {
     const normalized = email?.trim().toLowerCase();
     if (!normalized) return false;
-    const qb = User.createQueryBuilder('user')
+    const qb = this.manager.createQueryBuilder(User, 'user')
       .select('user.id')
       .where('LOWER(user.email) = :email', { email: normalized })
       .andWhere('user.deleted = :deleted', { deleted: false })
@@ -443,7 +443,7 @@ export default class UserService {
    * @param createUserRequest - The user to create
    * @returns The created user
    */
-  public static async createUser(createUserRequest: CreateUserRequest): Promise<User | undefined> {
+  public async createUser(createUserRequest: CreateUserRequest): Promise<User | undefined> {
     // Check if user needs to accept TOS.
     const tosRequired = TOSRequired.includes(createUserRequest.type);
 
@@ -453,7 +453,7 @@ export default class UserService {
       expiryDate.setMonth(expiryDate.getMonth() + 18);
     }
 
-    const user = await User.save({
+    const user = await this.manager.save(User, {
       ...createUserRequest,
       lastName: createUserRequest.lastName || '',
       tosRequired,
@@ -462,7 +462,7 @@ export default class UserService {
 
     // Local users will receive a reset link.
     if (LocalUserTypes.includes(user.type)) {
-      const resetTokenInfo = await new AuthenticationService().createResetToken(user);
+      const resetTokenInfo = await new AuthenticationService(this.manager).createResetToken(user);
       await Notifier.getInstance().notify({
         type: NotificationTypes.WelcomeWithReset,
         userId: user.id,
@@ -486,13 +486,13 @@ export default class UserService {
    * method exists, never its secret.
    * @param userId - The ID of the user.
    */
-  public static async getAuthenticatorStatus(userId: number): Promise<AuthenticatorStatusResponse> {
+  public async getAuthenticatorStatus(userId: number): Promise<AuthenticatorStatusResponse> {
     const [pin, nfc, local, key, ldap] = await Promise.all([
-      PinAuthenticator.exists({ where: { userId } }),
-      NfcAuthenticator.exists({ where: { userId } }),
-      LocalAuthenticator.exists({ where: { userId } }),
-      KeyAuthenticator.exists({ where: { userId } }),
-      LDAPAuthenticator.exists({ where: { userId } }),
+      this.manager.exists(PinAuthenticator, { where: { userId } }),
+      this.manager.exists(NfcAuthenticator, { where: { userId } }),
+      this.manager.exists(LocalAuthenticator, { where: { userId } }),
+      this.manager.exists(KeyAuthenticator, { where: { userId } }),
+      this.manager.exists(LDAPAuthenticator, { where: { userId } }),
     ]);
     return { pin, nfc, local, key, ldap };
   }
@@ -507,11 +507,11 @@ export default class UserService {
    * @throws OpenDepositsError if a deposit to the user is processing or paid.
    * @returns The IDs of the open deposits that can no longer credit the user.
    */
-  public static async resolveOpenDeposits(userId: number): Promise<number[]> {
-    const openDeposits = await StripeService.getOpenStripeDeposits(userId);
+  public async resolveOpenDeposits(userId: number): Promise<number[]> {
+    const openDeposits = await StripeService.getOpenStripeDeposits(userId, this.manager);
     // Only reach Stripe when needed: servers without Stripe settings can still delete users.
     if (openDeposits.length === 0) return [];
-    const payable = await new StripeService().cancelOpenStripeDeposits(openDeposits);
+    const payable = await new StripeService(this.manager).cancelOpenStripeDeposits(openDeposits);
     if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
     return openDeposits.map((d) => d.id);
   }
@@ -528,23 +528,22 @@ export default class UserService {
    *
    * @param {number} userId - The ID of the user to close the account for.
    * @param deleted - Whether the user is being deleted or not.
-   * @param manager - Entity manager to use, e.g. the manager of a running transaction.
    * @param resolvedDepositIds - Open deposits that {@link resolveOpenDeposits} resolved.
    * @throws {ConflictError} if the user has a non-zero balance and is being deleted.
    * @throws OpenDepositsError if the user is being deleted while a deposit to them is still open.
    * @returns {Promise<void>} - A promise that resolves when the user account has been closed.
    */
-  public static async closeUser(
-    userId: number, deleted = false, manager: EntityManager = AppDataSource.manager,
-    resolvedDepositIds: number[] = [],
+  public async closeUser(
+    userId: number, deleted = false, resolvedDepositIds: number[] = [],
   ): Promise<User | undefined> {
+    const { manager } = this;
     if (deleted && manager.queryRunner?.isTransactionActive && !Config.get().database.isSqlite) {
       // Deposit starts lock the same row, so none can begin between the check below and commit.
       await manager.createQueryBuilder(User, 'u').setLock('pessimistic_write')
         .where('u.id = :id', { id: userId }).getOne();
     }
 
-    const user = await manager.findOne(User, this.getOptions({ id: userId, allowDeleted: true }));
+    const user = await manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true }));
     if (!user) return undefined;
 
     if (deleted) {
@@ -570,29 +569,29 @@ export default class UserService {
   /**
    * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal.
    */
-  public static async patchUser(
+  public async patchUser(
     userId: number, changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent'>>,
   ): Promise<void> {
     if (Object.keys(changes).length === 0) return;
     if (changes.extensiveDataProcessing === false) {
-      await AppDataSource.transaction(async (manager) => {
+      await runInTransaction(this.manager, async (manager) => {
         await manager.update(User, userId, changes);
         await new WrappedService(manager).deleteWrappedForUser(userId);
       });
     } else {
-      await User.update(userId, changes);
+      await this.manager.update(User, userId, changes);
     }
   }
 
-  public static async updateUser(userId: number, updateUserRequest: UpdateUserRequest):
+  public async updateUser(userId: number, updateUserRequest: UpdateUserRequest):
   Promise<User | undefined> {
-    const user = await User.findOne(this.getOptions({ id: userId, allowDeleted: true }));
+    const user = await this.manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true }));
     if (!user) return undefined;
     const { expiryDate, ...fields } = updateUserRequest;
     await this.patchUser(userId, {
       ...fields, expiryDate: typeof expiryDate === 'string' ? new Date(expiryDate) : expiryDate,
     });
-    return (await User.findOne(this.getOptions({ id: userId, allowDeleted: true }))) ?? undefined;
+    return (await this.manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true }))) ?? undefined;
   }
 
   /**
@@ -601,15 +600,15 @@ export default class UserService {
    * @param params
    * @returns The result of processing the request
    */
-  public static async acceptToS(userId: number, params: AcceptTosRequest): Promise<AcceptTosResult> {
+  public async acceptToS(userId: number, params: AcceptTosRequest): Promise<AcceptTosResult> {
     const currentVersion = await TermsOfServiceService.getCurrentVersion();
     if (params.version !== currentVersion) return AcceptTosResult.NOT_CURRENT_VERSION;
 
     class AlreadyAcceptedError extends Error {}
 
     try {
-      return await AppDataSource.transaction(async (manager) => {
-        const user = await manager.findOne(User, this.getOptions({ id: userId }));
+      return await runInTransaction(this.manager, async (manager) => {
+        const user = await manager.findOne(User, UserService.getOptions({ id: userId }));
         if (!user) return AcceptTosResult.USER_NOT_FOUND;
 
         const existing = await manager.findOne(TermsOfServiceAcceptance, {
@@ -653,13 +652,13 @@ export default class UserService {
    * pages cheap, and inserted mutations do not shift the next page.
    * @throws {UnknownFinancialMutationCursorError} if the cursor's mutation does not exist
    */
-  public static async getUserFinancialMutations(
+  public async getUserFinancialMutations(
     user: User,
     filters: FinancialMutationsFilterParams = {},
     paginationParameters: PaginationParameters = {},
     after?: FinancialMutationCursor,
   ): Promise<{ records: FinancialMutationResponse[], count: number, nextCursor: string | null }> {
-    if (after && !(await financialMutationCursorExists(AppDataSource.manager, after, user.id))) {
+    if (after && !(await financialMutationCursorExists(this.manager, after, user.id))) {
       throw new UnknownFinancialMutationCursorError();
     }
 
@@ -676,13 +675,13 @@ export default class UserService {
     const includeTransfers = transferCategories === undefined || transferCategories.length > 0;
 
     const [transactionRecords, transactionCount]: [BaseTransactionResponse[], number] = includeTransactions
-      ? await (new TransactionService()).getTransactions(queryFilters, pagination, user, after)
+      ? await new TransactionService(this.manager).getTransactions(queryFilters, pagination, user, after)
       : [[], 0];
     const transferFilters = transferCategories === undefined
       ? queryFilters
       : { ...queryFilters, category: transferCategories };
     const [transferRecords, transferCount]: [Transfer[], number] = includeTransfers
-      ? await (new TransferService()).getTransfers(transferFilters, pagination, user, after)
+      ? await new TransferService(this.manager).getTransfers(transferFilters, pagination, user, after)
       : [[], 0];
 
     const mutations = new Map<string, FinancialMutationResponse>();
@@ -711,7 +710,7 @@ export default class UserService {
    * `createdAt` keeps microseconds that a JavaScript Date drops: sorting in memory could
    * disagree with the cursor conditions and skip or repeat mutations.
    */
-  private static async orderFinancialMutations(
+  private async orderFinancialMutations(
     transactionIds: number[], transferIds: number[],
   ): Promise<FinancialMutationCursor[]> {
     const asCursors = (type: FinancialMutationType, ids: number[]) => ids.map((id) => ({ type, id }));
@@ -719,7 +718,7 @@ export default class UserService {
     if (transferIds.length === 0) return asCursors('transaction', transactionIds);
     if (transactionIds.length === 0) return asCursors('transfer', transferIds);
 
-    const { manager } = AppDataSource;
+    const { manager } = this;
     const { driver } = manager.connection;
     const select = (entity: typeof Transaction | typeof Transfer, rank: number, ids: number[]) => {
       const table = driver.escape(manager.connection.getMetadata(entity).tableName);
@@ -746,8 +745,8 @@ export default class UserService {
    * @param left - User to check
    * @param right - User to check
    */
-  public static async areInSameOrgan(left: number, right: number) {
-    const organIds = async (userId: number) => (await OrganMembership.find({
+  public async areInSameOrgan(left: number, right: number) {
+    const organIds = async (userId: number) => (await this.manager.find(OrganMembership, {
       where: { userId, organ: { deleted: false, type: UserType.ORGAN } },
     })).map((m) => m.organId);
 
@@ -756,14 +755,14 @@ export default class UserService {
     return rightIds.some((id) => leftIds.includes(id));
   }
 
-  public static async updateUserType(user: User, toType: UserType) {
+  public async updateUserType(user: User, toType: UserType) {
     const fromType = user.type;
     user.type = toType;
     if (toType === UserType.MEMBER) {
       user.expiryDate = null;
       user.expiryNotificationSent = false;
     }
-    await user.save();
+    await this.manager.save(user);
 
     switch (toType) {
       case UserType.LOCAL_USER:
@@ -780,11 +779,11 @@ export default class UserService {
         return;
       case UserType.MEMBER:
         // When an account is converted to a member account, remove local authenticator if it exists
-        const localAuthenticator = await LocalAuthenticator.findOne({ where: { user: { id: user.id } }, relations: {
+        const localAuthenticator = await this.manager.findOne(LocalAuthenticator, { where: { user: { id: user.id } }, relations: {
           user: true,
         } });
         if (localAuthenticator) {
-          await localAuthenticator.remove();
+          await this.manager.remove(localAuthenticator);
         }
 
         // Notify the user of the change made to their account
