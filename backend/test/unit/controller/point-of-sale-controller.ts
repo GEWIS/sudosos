@@ -303,6 +303,18 @@ describe('PointOfSaleController', async () => {
       expect((res.body as PointOfSaleResponse).id).to.equal(1);
       expect(res.status).to.equal(200);
     });
+    it('should include the dedicated point of sale user', async () => {
+      const pos = await PointOfSale.findOne({
+        where: { owner: { id: ctx.organUser.id } },
+        relations: { user: true },
+      });
+      expect(pos).to.not.be.undefined;
+      const res = await request(ctx.app)
+        .get(`/pointsofsale/${pos.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body as PointOfSaleResponse).user.id).to.equal(pos.user.id);
+    });
     it('should return an HTTP 200 and the point of sale if connected via organ', async () => {
       const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
       expect(pos).to.not.be.undefined;
@@ -953,8 +965,10 @@ describe('PointOfSaleController', async () => {
       pointOfSaleEq(ctx.validPOSRequest, body);
       const databaseProduct = await PointOfSale.findOne({
         where: { id: body.id, currentRevision: body.revision },
+        relations: { user: true },
       });
       expect(databaseProduct).to.exist;
+      expect(body.user.id).to.equal(databaseProduct.user.id);
 
       expect(res.status).to.equal(200);
     });

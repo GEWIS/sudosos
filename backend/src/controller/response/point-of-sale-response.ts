@@ -56,6 +56,7 @@ export interface BasePointOfSaleResponse extends BaseResponse {
  * API Response for the `point of sale` entity.
  * @typedef {allOf|BasePointOfSaleResponse} PointOfSaleResponse
  * @property {BaseUserResponse} owner - The owner of the point-of-sale.
+ * @property {BaseUserResponse} user.required - The dedicated user account this POS authenticates as.
  * @property {number} revision.required - Revision of the POS
  * @property {boolean} useAuthentication.required - Whether this POS requires users to
  * authenticate themselves before making a transaction
@@ -66,6 +67,7 @@ export interface BasePointOfSaleResponse extends BaseResponse {
  */
 export interface PointOfSaleResponse extends BasePointOfSaleResponse {
   owner: BaseUserResponse,
+  user: BaseUserResponse,
   revision: number,
   useAuthentication: boolean;
   cashierRoles: RoleResponse[]

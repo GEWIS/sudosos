@@ -122,6 +122,11 @@ export default class PointOfSaleService extends WithManager {
         firstName: revision.pointOfSale.owner.firstName,
         lastName: revision.pointOfSale.owner.lastName,
       },
+      user: {
+        id: revision.pointOfSale.user.id,
+        firstName: revision.pointOfSale.user.firstName,
+        lastName: revision.pointOfSale.user.lastName,
+      },
       cashierRoles: revision.pointOfSale.cashierRoles.map((r) => RBACService.asRoleResponse(r)),
       theme: PointOfSaleService.themeFor(revision, ownerTheme),
     };
@@ -348,6 +353,7 @@ export default class PointOfSaleService extends WithManager {
     const relations: FindOptionsRelations<PointOfSaleRevision> = {
       pointOfSale: {
         owner: true,
+        user: true,
         cashierRoles: true,
       },
     };

@@ -22,7 +22,7 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { DataSource, Not } from 'typeorm';
+import { DataSource, IsNull, Not } from 'typeorm';
 import { json } from 'body-parser';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import UserController from '../../../src/controller/user-controller';
@@ -103,6 +103,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
+import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticator';
 import AuthenticationService from '../../../src/service/authentication-service';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import Permission from '../../../src/entity/rbac/permission';
@@ -2280,6 +2281,46 @@ describe('UserController', (): void => {
         ldap: false,
       });
     });
+    it('should return HTTP 200 when admin queries authenticators of a point of sale user', async () => {
+      const pos = await PointOfSale.findOne({ where: {}, relations: { user: true } });
+      expect(pos?.user).to.not.be.undefined;
+      const posUser = pos.user;
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(posUser, 'pos-key', KeyAuthenticator);
+      try {
+        const res = await request(ctx.app)
+          .get(`/users/${posUser.id}/authenticators`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect(res.body).to.deep.equal({
+          pin: false,
+          nfc: false,
+          local: false,
+          key: true,
+          ldap: false,
+        });
+      } finally {
+        await authService.deleteKeyAuthenticator(posUser.id);
+      }
+    });
+    it('should return HTTP 403 when a non-admin or POS user queries authenticators of a point of sale user', async () => {
+      const pos = await PointOfSale.findOne({ where: {}, relations: { user: true } });
+      expect(pos?.user).to.not.be.undefined;
+      const posToken = await signTokenFor(pos.user, ctx.tokenHandler);
+
+      const posRes = await request(ctx.app)
+        .get(`/users/${pos.user.id}/authenticators`)
+        .set('Authorization', `Bearer ${posToken}`);
+      expect(posRes.status).to.equal(403);
+
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        const res = await request(ctx.app)
+          .get(`/users/${pos.user.id}/authenticators`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(403);
+      });
+    });
   });
   describe('PUT /users/{id}/authenticator/pin', () => {
     it('should return an HTTP 204 if authorized', async () => {
@@ -2839,6 +2880,58 @@ describe('UserController', (): void => {
         .send();
       expect(res.status).to.equal(404);
     });
+    it('should return an HTTP 200 for a point of sale user', async () => {
+      const pos = await PointOfSale.findOne({ where: {}, relations: { user: true } });
+      expect(pos?.user).to.not.be.undefined;
+      const posUser = pos.user;
+      const authService = new AuthenticationService();
+      try {
+        const res = await request(ctx.app)
+          .post(`/users/${posUser.id}/authenticator/key`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send();
+        expect(res.status).to.equal(200);
+        expect(res.body.key).to.be.a('string').and.not.be.empty;
+        expect(await authService.getKeyAuthenticator(posUser.id)).to.not.be.null;
+      } finally {
+        await authService.deleteKeyAuthenticator(posUser.id);
+      }
+    });
+    it('should return HTTP 404 when minting a key for a soft-deleted point of sale', async () => {
+      const deletedPos = await PointOfSale.findOne({
+        where: { deletedAt: Not(IsNull()) },
+        withDeleted: true,
+        relations: { user: true },
+      });
+      expect(deletedPos?.user).to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .post(`/users/${deletedPos.user.id}/authenticator/key`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send();
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
+    });
+    it('should return HTTP 403 when a non-admin or POS user tries to mint a POS key', async () => {
+      const pos = await PointOfSale.findOne({ where: {}, relations: { user: true } });
+      expect(pos?.user).to.not.be.undefined;
+      const posToken = await signTokenFor(pos.user, ctx.tokenHandler);
+
+      const posRes = await request(ctx.app)
+        .post(`/users/${pos.user.id}/authenticator/key`)
+        .set('Authorization', `Bearer ${posToken}`)
+        .send();
+      expect(posRes.status).to.equal(403);
+
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        const res = await request(ctx.app)
+          .post(`/users/${pos.user.id}/authenticator/key`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send();
+        expect(res.status).to.equal(403);
+      });
+    });
   });
   describe('DELETE /users/{id}/authenticator/key', () => {
     it('should return an HTTP 204 if authorized', async () => {
@@ -2869,6 +2962,39 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send();
       expect(res.status).to.equal(404);
+    });
+    it('should return an HTTP 204 for a point of sale user', async () => {
+      const pos = await PointOfSale.findOne({ where: {}, relations: { user: true } });
+      expect(pos?.user).to.not.be.undefined;
+      const posUser = pos.user;
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(posUser, 'pos-key', KeyAuthenticator);
+      const res = await request(ctx.app)
+        .delete(`/users/${posUser.id}/authenticator/key`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send();
+      expect(res.status).to.equal(204);
+      expect(await authService.getKeyAuthenticator(posUser.id)).to.be.null;
+    });
+    it('should return HTTP 403 when a non-admin or POS user tries to delete a POS key', async () => {
+      const pos = await PointOfSale.findOne({ where: {}, relations: { user: true } });
+      expect(pos?.user).to.not.be.undefined;
+      const posToken = await signTokenFor(pos.user, ctx.tokenHandler);
+
+      const posRes = await request(ctx.app)
+        .delete(`/users/${pos.user.id}/authenticator/key`)
+        .set('Authorization', `Bearer ${posToken}`)
+        .send();
+      expect(posRes.status).to.equal(403);
+
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        const res = await request(ctx.app)
+          .delete(`/users/${pos.user.id}/authenticator/key`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send();
+        expect(res.status).to.equal(403);
+      });
     });
   });
 
