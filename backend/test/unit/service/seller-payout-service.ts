@@ -311,7 +311,7 @@ describe('SellerPayoutService', () => {
         requestedById: organ.id,
         reference: 'TEST',
       };
-      const sellerPayout = await service.createSellerPayout(params);
+      const sellerPayout = await service.createSellerPayout(params, ctx.users[0]);
       // Somehow a ~200ms difference between two dates, so just round to seconds
 
       const expectedStartDate = Math.floor(params.startDate.getTime() / 1000);
@@ -349,7 +349,7 @@ describe('SellerPayoutService', () => {
         requestedById: ctx.users.length + 1000,
         reference: 'TEST',
       };
-      await expect(service.createSellerPayout(params)).to.eventually.be
+      await expect(service.createSellerPayout(params, ctx.users[0])).to.eventually.be
         .rejectedWith(`User with ID "${params.requestedById}" not found.`);
     });
   });
@@ -363,7 +363,7 @@ describe('SellerPayoutService', () => {
       const service = new SellerPayoutService();
       const sellerPayout = await service.updateSellerPayout(oldSellerPayout.id, {
         amount,
-      });
+      }, ctx.users[0]);
 
       expect(sellerPayout.amount.getAmount()).to.equal(amount.amount);
       expect(sellerPayout.transfer.amountInclVat.getAmount()).to.equal(amount.amount);
@@ -379,10 +379,10 @@ describe('SellerPayoutService', () => {
 
       await new SellerPayoutService().updateSellerPayout(payout.id, {
         amount: payout.amount.add(dinero({ amount: 100 })).toObject(),
-      });
+      }, ctx.users[0]);
 
       expect((await new BalanceService().getBalance(sellerId)).amount.amount).to.equal(before - 100);
-      await new SellerPayoutService().updateSellerPayout(payout.id, { amount: payout.amount.toObject() });
+      await new SellerPayoutService().updateSellerPayout(payout.id, { amount: payout.amount.toObject() }, ctx.users[0]);
     });
     it('should mark the stored PDF stale', async () => {
       const oldSellerPayout = ctx.sellerPayouts[0];
@@ -393,7 +393,7 @@ describe('SellerPayoutService', () => {
 
       await new SellerPayoutService().updateSellerPayout(oldSellerPayout.id, {
         amount: oldSellerPayout.amount.toObject(),
-      });
+      }, ctx.users[0]);
       expect((await SellerPayoutPdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
 
       // Cleanup
@@ -403,7 +403,7 @@ describe('SellerPayoutService', () => {
       const id = (await SellerPayout.count()) + 41;
       expect(await SellerPayout.findOne({ where: { id } })).to.be.null;
       const service = new SellerPayoutService();
-      await expect(service.updateSellerPayout(id, { amount: ctx.sellerPayouts[0].amount.toObject() }))
+      await expect(service.updateSellerPayout(id, { amount: ctx.sellerPayouts[0].amount.toObject() }, ctx.users[0]))
         .to.eventually.be.rejectedWith(`Payout with ID "${id}" not found.`);
     });
   });
@@ -417,7 +417,7 @@ describe('SellerPayoutService', () => {
       const { amountInclVat } = await Transfer.findOne({ where: { id: payout.transfer.id } });
 
       const service = new SellerPayoutService();
-      await service.deleteSellerPayout(payout.id);
+      await service.deleteSellerPayout(payout.id, ctx.users[0]);
       expect((await new BalanceService().getBalance(sellerId)).amount.amount)
         .to.equal(balanceBefore + amountInclVat.getAmount());
 
@@ -430,7 +430,7 @@ describe('SellerPayoutService', () => {
       const id = (await SellerPayout.count()) + 41;
       const service = new SellerPayoutService();
       expect(await SellerPayout.findOne({ where: { id } })).to.be.null;
-      await expect(service.deleteSellerPayout(id)).to.eventually.be
+      await expect(service.deleteSellerPayout(id, ctx.users[0])).to.eventually.be
         .rejectedWith(`Payout with ID "${id}" not found.`);
     });
   });

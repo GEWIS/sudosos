@@ -84,3 +84,20 @@ export async function runWithLockedUsers<T>(
     return work(manager);
   }));
 }
+
+/**
+ * Like {@link runWithLockedUsers}, but joins the caller's transaction when
+ * `manager` belongs to one: the users are then locked inside it.
+ * @param manager - The manager of the caller's transaction, if any.
+ * @param userIds - The users whose rows to lock.
+ * @param work - The work to run with the transaction's manager.
+ */
+export async function runInTransactionWithLockedUsers<T>(
+  manager: EntityManager | undefined,
+  userIds: (number | undefined)[],
+  work: (manager: EntityManager) => Promise<T>,
+): Promise<T> {
+  if (!manager?.queryRunner?.isTransactionActive) return runWithLockedUsers(userIds, work);
+  await lockUsers(manager, userIds);
+  return work(manager);
+}
