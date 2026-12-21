@@ -32,7 +32,6 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import BannerService, { BannerFilterParameters } from '../service/banner-service';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import bannerRequestSpec from './request/validators/banner-request-spec';
-import Banner from '../entity/banner';
 import FileService from '../service/file-service';
 import { BANNER_IMAGE_LOCATION } from '../files/storage';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
@@ -234,9 +233,7 @@ export default class BannerController extends BaseController {
     const bannerId = parseInt(id, 10);
 
     try {
-      const banner = await Banner.findOne({ where: { id: bannerId }, relations: {
-        image: true,
-      } });
+      const banner = await new BannerService().getSingleBanner(bannerId);
       if (banner) {
         const validation = await validateImageUpload(file, 'banner');
         if (isFail(validation)) {
@@ -275,9 +272,9 @@ export default class BannerController extends BaseController {
     // handle request
     try {
       // check if banner in database
-      const [banners] = await new BannerService().getBanners({ bannerId: Number.parseInt(id, 10) });
-      if (banners.length > 0) {
-        res.json(BannerService.asBannerResponse(banners[0]));
+      const banner = await new BannerService().getSingleBanner(Number.parseInt(id, 10));
+      if (banner) {
+        res.json(BannerService.asBannerResponse(banner));
       } else {
         sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
       }
