@@ -65,17 +65,25 @@ export function BackofficeNotFound() {
 
   return (
     <BackofficeLayout>
-      <div className="flex flex-col gap-6">
-        <PageHeader title={t('shell.notFound.title')} />
-        <Card>
-          <CardContent className="flex flex-col items-start gap-4 p-6">
-            <p className="text-sm text-muted-foreground">{t('shell.notFound.body')}</p>
-            <Button asChild>
-              <Link to="/">{t('shell.notFound.backToOverview')}</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+      <BackofficeNotFoundContent />
     </BackofficeLayout>
+  );
+}
+
+export function BackofficeNotFoundContent() {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title={t('shell.notFound.title')} />
+      <Card>
+        <CardContent className="flex flex-col items-start gap-4 p-6">
+          <p className="text-sm text-muted-foreground">{t('shell.notFound.body')}</p>
+          <Button asChild>
+            <Link to="/">{t('shell.notFound.backToOverview')}</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
