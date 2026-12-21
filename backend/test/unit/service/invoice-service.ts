@@ -533,6 +533,22 @@ describe('InvoiceService', () => {
         },
       );
     });
+    it('should mark the stored PDF stale when the invoice is deleted', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          const pdf = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
+            downloadName: 'issued.pdf', location: 'issued.pdf', createdBy: creditor, hash: 'issued',
+          }));
+          await Invoice.update(invoice.id, { pdfId: pdf.id });
+
+          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .deleteInvoice(invoice.id, creditor));
+          expect((await InvoicePdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
+        },
+      );
+    });
     it('should update the postalCode if update.postalCode is provided', async () => {
       await inUserContext(
         await (await UserFactory()).clone(2),

@@ -65,7 +65,8 @@ flowchart TD
 - `GET /invoices/eligible-transactions` (discover what can be invoiced)
 - `POST /invoices` (create)
 - `GET /invoices/:id` and `GET /invoices` (read)
-- `GET /invoices/:id/pdf` (PDF)
+- `POST /invoices/preview` (stateless draft PDF or HTML)
+- `GET /invoices/:id/pdf` (render/store a PDF) and `GET /invoices/:id/pdf/download` (authenticated PDF download)
 - `PATCH /invoices/:id` (state changes, updates)
 - `DELETE /invoices/:id` (delete/cancel invoice)
 

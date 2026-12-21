@@ -66,6 +66,8 @@ export interface IInvoicePdf {
   reference: string;
   /** Numeric identifier (Invoice.id), shown as "Sequence number". */
   identifier: string;
+  /** Watermark stamped on every page of a cancelled invoice. */
+  watermark?: string;
   /** ISO date string, displayed as the issue date. */
   date: string;
   /** ISO date string, displayed as the payment due date. */
@@ -125,6 +127,7 @@ export function createInvoicePdf(options: IInvoicePdf): string {
   return createDocumentPdf({
     bandLabel: 'Invoice',
     reference: options.reference,
+    watermark: options.watermark,
     recipientHtml,
     metaRows: [
       { lbl: 'Date', v: escapeHtml(options.date) },

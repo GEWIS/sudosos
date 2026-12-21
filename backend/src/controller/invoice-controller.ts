@@ -43,8 +43,11 @@ import {
   updateInvoiceUserRequestSpec,
 } from './request/validators/invoice-request-spec';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
-import { asBoolean, asDate, asInvoiceState, asNumber } from '../helpers/validators';
+import { asBoolean, asDate, asInvoiceState, asNumber, asReturnFileType } from '../helpers/validators';
 import { INVOICE_IS_DELETED } from './request/validators/validation-errors';
+import { ReturnFileType } from '../helpers/pdf';
+import { sendPdfOrHtml } from '../helpers/express-pdf';
+import { attachmentDisposition } from '../files/response';
 import { UpdateInvoiceUserRequest } from './request/user-request';
 import { parseInvoiceUserToResponse } from '../helpers/revision-to-response';
 import { InvalidInputError, InvalidStateTransitionError, NotFoundError, NotImplementedError, PdfError } from '../errors';
@@ -132,6 +135,21 @@ export default class InvoiceController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get',
             asBoolean(req.query.force) ? 'all' : await InvoiceController.getRelation(req), 'Invoice', ['*']),
           handler: this.getInvoicePDF.bind(this),
+        },
+      },
+      '/:id(\\d+)/pdf/download': {
+        GET: {
+          // Forcing re-renders a frozen PDF, so only those who can see all invoices may do it.
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get',
+            asBoolean(req.query.force) ? 'all' : await InvoiceController.getRelation(req), 'Invoice', ['*']),
+          handler: this.downloadInvoicePDF.bind(this),
+        },
+      },
+      '/preview': {
+        POST: {
+          body: { modelName: 'CreateInvoiceRequest' },
+          policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'Invoice', ['*']),
+          handler: this.previewInvoice.bind(this),
         },
       },
       '/eligible-transactions': {
@@ -287,6 +305,55 @@ export default class InvoiceController extends BaseController {
   }
 
   /**
+   * POST /invoices/preview
+   * @summary Compiles a draft invoice PDF without persisting anything.
+   * @operationId previewInvoice
+   * @tags invoices - Operations of the invoices controller
+   * @security JWT
+   * @param {CreateInvoiceRequest} request.body.required - The invoice to preview
+   * @param {string} fileType.query - enum:PDF,HTML - The output format (default PDF)
+   * @returns {string} 200 - The compiled draft invoice - application/pdf
+   * @return {ValidationResponse} 400 - Validation error
+   * @return {InvoiceErrorResponse} 400 - Invalid file type
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {InvoiceErrorResponse} 502 - PDF Generator service failed
+   */
+  public async previewInvoice(req: RequestWithToken, res: Response): Promise<void> {
+    const body = req.body as CreateInvoiceRequest;
+    this.logger.trace('invoice.preview', { forId: body.forId });
+
+    let fileType: ReturnFileType;
+    try {
+      fileType = asReturnFileType(req.query.fileType);
+    } catch (e) {
+      sendError<InvoiceErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+
+    try {
+      const userDefinedDefaults = await new InvoiceService().getDefaultInvoiceParams(body.forId);
+      const params: CreateInvoiceParams = {
+        ...userDefinedDefaults,
+        ...body,
+        date: body.date ? new Date(body.date) : new Date(),
+        byId: body.byId ?? req.token.user.id,
+        description: body.description ?? '',
+      };
+
+      const invoice = await new InvoiceService().previewInvoice(params);
+      const buffer = await new InvoicePdfService().output(invoice, fileType);
+      sendPdfOrHtml(res, buffer, `invoice-preview-${params.reference || 'draft'}`, fileType);
+    } catch (error) {
+      this.logger.error('invoice.preview.failed', error);
+      if (error instanceof PdfError) {
+        sendError<InvoiceErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
+        return;
+      }
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
    * PATCH /invoices/{id}
    * @summary Adds an invoice to the system.
    * @operationId updateInvoice
@@ -387,6 +454,46 @@ export default class InvoiceController extends BaseController {
       res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
     } catch (error) {
       this.logger.error('invoice.get_pdf.failed', error);
+      if (error instanceof PdfError) {
+        sendError<InvoiceErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
+        return;
+      }
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /invoices/{id}/pdf/download
+   * @summary Download an invoice pdf.
+   * @operationId downloadInvoicePdf
+   * @tags invoices - Operations of the invoices controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the invoice to download
+   * @param {boolean} force.query - Force creation of pdf
+   * @returns {string} 200 - The requested invoice PDF - application/pdf
+   * @return {InvoiceErrorResponse} 404 - Invoice not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {InvoiceErrorResponse} 502 - PDF Generator service failed
+   */
+  public async downloadInvoicePDF(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    const invoiceId = parseInt(id, 10);
+    this.logger.trace('invoice.download_pdf', { id });
+
+    try {
+      const invoice = await new InvoiceService().getSingleInvoice(invoiceId, true);
+      if (!invoice) {
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
+        return;
+      }
+
+      const { data } = await new InvoicePdfService().download(invoice, !!asBoolean(req.query.force));
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', attachmentDisposition(`invoice-${invoice.id}.pdf`));
+      res.setHeader('Content-Length', data.byteLength.toString());
+      res.status(200).send(data);
+    } catch (error) {
+      this.logger.error('invoice.download_pdf.failed', error);
       if (error instanceof PdfError) {
         sendError<InvoiceErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;

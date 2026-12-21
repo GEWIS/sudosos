@@ -68,6 +68,11 @@ export const useInvoiceStore = defineStore('invoice', {
         return pdf;
       });
     },
+    async downloadInvoicePdf(id: number, force = false): Promise<Blob> {
+      return await ApiService.invoices
+        .downloadInvoicePdf({ id, force }, { responseType: 'arraybuffer' })
+        .then((res) => new Blob([res.data], { type: 'application/pdf' }));
+    },
     async fetchInvoice(id: number): Promise<InvoiceResponse> {
       return await ApiService.invoices.getSingleInvoice({ id }).then((res: { data: InvoiceResponse }) => {
         const invoice = res.data;

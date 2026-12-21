@@ -97,7 +97,7 @@ export default class FileService {
   /**
    * Read and return the given file from storage
    */
-  private async readFile(file: BaseFile): Promise<Buffer> {
+  public async getFile(file: BaseFile): Promise<Buffer> {
     return this.fileStorage.getFile(file);
   }
 
@@ -136,7 +136,7 @@ export default class FileService {
       return undefined;
     }
 
-    const data = await this.readFile(file);
+    const data = await this.getFile(file);
     return { file, data };
   }
 

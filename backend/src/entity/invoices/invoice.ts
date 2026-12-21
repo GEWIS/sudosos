@@ -48,8 +48,10 @@
  * longer match their rows.
  *
  * ### PDF
+ * `POST /invoices/preview` compiles a draft without storing an invoice or file.
  * `GET /invoices/{id}/pdf` renders and stores an {@link InvoicePdf}. Pass `?force=true` to render
- * it again.
+ * it again. `GET /invoices/{id}/pdf/download` streams the stored PDF to an authenticated caller.
+ * Deleted invoices carry a CANCELLED watermark.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/invoices).
  *
