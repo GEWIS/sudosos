@@ -18,7 +18,6 @@
  *  @license
  */
 
-import PointOfSale from '../../entity/point-of-sale/point-of-sale';
 import PointOfSaleService from '../point-of-sale-service';
 import JsonWebToken from '../../authentication/json-web-token';
 
@@ -35,13 +34,7 @@ export async function getPointOfSaleRelation(
   token: JsonWebToken,
   pointOfSaleId: number,
 ): Promise<'all' | 'organ' | 'own'> {
-  const pos = await PointOfSale.findOne({
-    where: { id: pointOfSaleId },
-    relations: {
-      owner: true,
-      user: true,
-    },
-  });
+  const pos = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
 
   if (!pos) return 'all';
 

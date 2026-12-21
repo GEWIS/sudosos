@@ -399,7 +399,7 @@ export default class WebSocketService {
 
     try {
       const token = await this.tokenHandler.verifyToken(tokenString);
-      const user = await User.findOne(UserService.getOptions({ id: token.user.id, allowPos: true }));
+      const user = await new UserService().getSingleUser(token.user.id, { allowPos: true });
 
       if (user && !(user.type === UserType.LOCAL_ADMIN && !user.active)) {
         client.data.user = user;
@@ -589,7 +589,7 @@ export default class WebSocketService {
 
   private async isSocketAuthValid(socketData: Partial<SocketData>): Promise<boolean> {
     if (!socketData.user || !socketData.token || WebSocketService.isTokenExpired(socketData.token)) return false;
-    const user = await User.findOne(UserService.getOptions({ id: socketData.user.id, allowPos: true }));
+    const user = await new UserService().getSingleUser(socketData.user.id, { allowPos: true });
     return !!user && !(user.type === UserType.LOCAL_ADMIN && !user.active);
   }
 
@@ -645,7 +645,7 @@ export default class WebSocketService {
    * @param userId - the authenticated user's id.
    */
   private async loadFreshUserAuth(userId: number): Promise<FreshUserAuth | null> {
-    const user = await User.findOne(UserService.getOptions({ id: userId, allowPos: true }));
+    const user = await new UserService().getSingleUser(userId, { allowPos: true });
     if (!user || (user.type === UserType.LOCAL_ADMIN && !user.active)) return null;
     const organs = await this.roleManager.getUserOrgans(user);
     const froles = await this.roleManager.getRoles(user, false, organs);

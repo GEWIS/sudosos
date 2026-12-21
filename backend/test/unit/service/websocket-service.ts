@@ -26,8 +26,9 @@ import Config from '../../../src/config';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
-import User, { UserType } from '../../../src/entity/user/user';
+import { UserType } from '../../../src/entity/user/user';
 import QRService from '../../../src/service/qr-service';
+import UserService from '../../../src/service/user-service';
 import { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 import type { Redis } from 'ioredis';
 import type { AddressInfo } from 'net';
@@ -533,7 +534,7 @@ describe('WebSocketService', () => {
     // Connects a socket authenticated as the given user and resolves once connected.
     const connectAs = (userId: number): Promise<any> => new Promise((resolve, reject) => {
       verifyTokenStub.resolves({ user: { id: userId }, roles: [] } as any);
-      sinon.stub(User, 'findOne').resolves({ id: userId } as any);
+      sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: userId } as any);
       const client = io(getUrl(), {
         auth: { token: 'test-token' },
         reconnection: false,
@@ -832,7 +833,7 @@ describe('WebSocketService', () => {
       const token = { user: { id: 1 }, roles: [] } as any;
       verifyTokenStub.resolves(token);
 
-      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
 
       webSocketService.registerRoom({
         pattern: 'auth_test:{id}:events',
@@ -869,7 +870,7 @@ describe('WebSocketService', () => {
       const token = { user: { id: 1 }, roles: [] } as any;
       verifyTokenStub.resolves(token);
 
-      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
 
       webSocketService.registerRoom({
         pattern: 'auth_test:{id}:denied',
@@ -907,7 +908,7 @@ describe('WebSocketService', () => {
 
     it('should emit an error and not join the room when the subscribe policy throws', async () => {
       verifyTokenStub.resolves({ user: { id: 1 }, roles: [] } as any);
-      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
 
       webSocketService.registerRoom({
         pattern: 'auth_test:{id}:throws',
@@ -946,7 +947,7 @@ describe('WebSocketService', () => {
       ['inactive local admin', 21, { id: 21, type: UserType.LOCAL_ADMIN, active: false }],
     ])('should reject authentication on connect for %s', async (_label, userId, foundUser) => {
       verifyTokenStub.resolves({ user: { id: userId }, roles: [] } as any);
-      const findUserStub = sinon.stub(User, 'findOne').resolves(foundUser as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves(foundUser as any);
 
       webSocketService.registerRoom({
         pattern: 'auth_connect:{id}:events',
@@ -967,7 +968,8 @@ describe('WebSocketService', () => {
         });
 
         expect(findUserStub.calledOnce).to.be.true;
-        expect((findUserStub.firstCall.args[0]?.where as { deleted?: boolean })?.deleted).to.equal(false);
+        expect(findUserStub.firstCall.args[0]).to.equal(userId);
+        expect(findUserStub.firstCall.args[1]).to.deep.equal({ allowPos: true });
 
         const error = new Promise<any>((resolve) => authClient.once('error', resolve));
         authClient.emit('subscribe', `auth_connect:${userId}:events`);
@@ -986,7 +988,7 @@ describe('WebSocketService', () => {
     it('should stop sending events to a socket whose role was removed after it joined', asPromise((done) => {
       const token = { user: { id: 1 }, roles: ['Watcher'] } as any;
       verifyTokenStub.resolves(token);
-      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
       getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
 
       webSocketService.registerRoom({
@@ -1044,7 +1046,7 @@ describe('WebSocketService', () => {
     it('should stop sending events to a socket once its token expires', asPromise((done) => {
       const token = { user: { id: 1 }, roles: ['Watcher'], exp: Math.floor(Date.now() / 1000) + 3600 } as any;
       verifyTokenStub.resolves(token);
-      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 1 } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
       getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
 
       webSocketService.registerRoom({
@@ -1101,7 +1103,7 @@ describe('WebSocketService', () => {
     it('should refresh organ memberships on emit and keep sockets subscribed on transient errors', asPromise((done) => {
       const token = { user: { id: 2 }, roles: ['Seller'], organs: [{ id: 42 }] } as any;
       verifyTokenStub.resolves(token);
-      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 2 } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 2 } as any);
       getRolesStub.resolves([{ id: 11, name: 'Seller' }]);
       getUserOrgansStub.resolves([{ id: 42 }]);
 
@@ -1178,7 +1180,7 @@ describe('WebSocketService', () => {
         posId: 202,
         exp: inAnHour + 2,
       } as any);
-      const findUserStub = sinon.stub(User, 'findOne').resolves({ id: 5, firstName: 'Fresh' } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 5, firstName: 'Fresh' } as any);
       getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
       getUserOrgansStub.resolves([]);
 
@@ -1270,7 +1272,7 @@ describe('WebSocketService', () => {
       const eventName = `user_state_revoke:${initialUser.id}:event`;
 
       verifyTokenStub.resolves({ user: { id: initialUser.id }, roles: [] } as any);
-      const findUserStub = sinon.stub(User, 'findOne').resolves(initialUser as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves(initialUser as any);
 
       webSocketService.registerRoom({
         pattern: 'user_state_revoke:{id}:events',
