@@ -192,7 +192,8 @@ export default class PayoutRequestController extends BaseController {
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The created payout request.
    * @return {ValidationResponse} 400 - Validation error
-   * @return {PayoutRequestErrorResponse} 400 - Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`, `INSUFFICIENT_BALANCE`)
+   * @return {PayoutRequestErrorResponse} 400 - Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`)
+   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
@@ -213,7 +214,7 @@ export default class PayoutRequestController extends BaseController {
         return;
       }
       if (e instanceof InsufficientBalanceError) {
-        sendError<PayoutRequestErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+        sendError<PayoutRequestErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -231,9 +232,9 @@ export default class PayoutRequestController extends BaseController {
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The updated payout request
    * @return {ValidationResponse} 400 - Validation error
-   * @return {PayoutRequestErrorResponse} 400 - Validation error
    * @return {PayoutRequestErrorResponse} 403 - Forbidden state change
    * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
+   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance or invalid state transition (`INSUFFICIENT_BALANCE`, `INVALID_STATE_TRANSITION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updatePayoutRequestStatus(req: RequestWithToken, res: Response): Promise<void> {
@@ -274,11 +275,11 @@ export default class PayoutRequestController extends BaseController {
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(updatedPayoutRequest));
     } catch (e) {
       if (e instanceof InsufficientBalanceError) {
-        sendError<PayoutRequestErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+        sendError<PayoutRequestErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
       if (e instanceof InvalidStateTransitionError) {
-        sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_STATE_TRANSITION', e.message);
+        sendError<PayoutRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;
       }
       if (e instanceof NotFoundError) {

@@ -55,7 +55,7 @@ const FAKE_UNAVAILABLE_READER_ID = 'fake_unavailable_reader_id_do_not_use';
 
 // Fake Stripe terminal readers backing the stubbed `terminal.readers.list` call.
 // One reader is idle (available) and one is mid-action (unavailable), so both the
-// success and the "terminal unavailable" (HTTP 422) branches can be exercised.
+// success and the "terminal unavailable" (HTTP 409) branches can be exercised.
 const FAKE_READERS: Stripe.Terminal.Reader[] = [
   {
     id: FAKE_READER_ID,
@@ -822,7 +822,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(readersProcessIntentStub).to.not.be.called;
     });
 
-    it('should return HTTP 422 if the TerminalPayment is already paid', async () => {
+    it('should return HTTP 409 if the TerminalPayment is already paid', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PAID,
       );
@@ -833,7 +833,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID });
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'TERMINAL_PAYMENT_ALREADY_PAID',
         message: 'TerminalPayment already paid.',
@@ -841,7 +841,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(readersProcessIntentStub).to.not.be.called;
     });
 
-    it('should return HTTP 422 if the TerminalPayment is cancelled', async () => {
+    it('should return HTTP 409 if the TerminalPayment is cancelled', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CANCELLED,
       );
@@ -852,7 +852,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'TERMINAL_PAYMENT_CANCELLED',
         message: 'TerminalPayment is cancelled.',
@@ -883,7 +883,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .update(terminalPayment!.id, { processedByTerminal: null });
     });
 
-    it('should return HTTP 422 if the Stripe terminal is unavailable', async () => {
+    it('should return HTTP 409 if the Stripe terminal is unavailable', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
       );
@@ -894,7 +894,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID });
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'TERMINAL_UNAVAILABLE',
         message: 'Terminal unavailable (is it in use?)',
@@ -957,7 +957,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(paymentIntentsCancelStub).to.not.be.called;
     });
 
-    it('should return HTTP 422 if the terminal payment is not created/processing/declined', async () => {
+    it('should return HTTP 409 if the terminal payment is not created/processing/declined', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PAID,
       );
@@ -967,7 +967,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .delete(`/terminal-payments/${terminalPayment!.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
         message: `Terminal Payment cannot be cancelled, because it has state "${TerminalPaymentState.PAID}"`,

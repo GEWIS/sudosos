@@ -2269,6 +2269,12 @@ export interface CreateUserRequest {
     'type': string;
 }
 /**
+ * @type CreateWriteOff409Response
+ * @export
+ */
+export type CreateWriteOff409Response = OpenDepositsErrorResponse | WriteOffErrorResponse;
+
+/**
  * 
  * @export
  * @interface DebtorErrorResponse
@@ -2296,6 +2302,18 @@ export const DebtorErrorResponseCodeEnum = {
 } as const;
 
 export type DebtorErrorResponseCodeEnum = typeof DebtorErrorResponseCodeEnum[keyof typeof DebtorErrorResponseCodeEnum];
+
+/**
+ * @type DeleteUser409Response
+ * @export
+ */
+export type DeleteUser409Response = OpenDepositsErrorResponse | UserErrorResponse;
+
+/**
+ * @type Deposit400Response
+ * @export
+ */
+export type Deposit400Response = StripeDepositLimitResponse | ValidationResponse;
 
 /**
  * 

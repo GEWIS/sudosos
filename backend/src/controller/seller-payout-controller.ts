@@ -257,6 +257,7 @@ export default class SellerPayoutController extends BaseController {
    * @param {CreateSellerPayoutRequest} request.body.required - New seller payout
    * @return {SellerPayoutResponse} 200 - The created seller payout
    * @return {SellerPayoutErrorResponse} 400 - Validation error.
+   * @return {SellerPayoutErrorResponse} 409 - The time window overlaps an existing seller payout (`OVERLAPPING_WINDOW`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async createSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
@@ -301,7 +302,7 @@ export default class SellerPayoutController extends BaseController {
         return;
       }
       if (error instanceof ConflictError) {
-        sendError<SellerPayoutErrorResponse>(res, 400, 'OVERLAPPING_WINDOW', error.message);
+        sendError<SellerPayoutErrorResponse>(res, 409, 'OVERLAPPING_WINDOW', error.message);
         return;
       }
       this.logger.error('seller_payout.create.failed', error);

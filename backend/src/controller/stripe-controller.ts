@@ -128,11 +128,10 @@ export default class StripeController extends BaseController {
    * @param {StripeRequest} request.body.required - The deposit that should be created
    * @param {string} Idempotency-Key.header - Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
    * @return {StripePaymentIntentResponse} 200 - Payment Intent information
-   * @return {ValidationResponse} 400 - Invalid amount, currency, precision or Idempotency-Key
+   * @return {ValidationResponse|StripeDepositLimitResponse} 400 - Invalid amount/currency/precision/Idempotency-Key, or below the minimum / above the balance cap (`AMOUNT_TOO_LOW`, `AMOUNT_TOO_HIGH`)
    * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`)
    * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
    * @return {IdempotencyKeyErrorResponse} 409 - The Idempotency-Key was already used with another amount
-   * @return {StripeDepositLimitResponse} 422 - Below the minimum without settling debt exactly, or above the balance cap including open deposits
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`)
    * @security JWT
@@ -165,9 +164,9 @@ export default class StripeController extends BaseController {
         }
         // Limits follow the ToS. Open deposits count against the maximum.
         if (result.error === 'AMOUNT_TOO_LOW') {
-          sendError<StripeDepositLimitResponse>(res, 422, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.');
+          sendError<StripeDepositLimitResponse>(res, 400, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.');
         } else {
-          sendError<StripeDepositLimitResponse>(res, 422, 'AMOUNT_TOO_HIGH', 'Top-up amount is too high.');
+          sendError<StripeDepositLimitResponse>(res, 400, 'AMOUNT_TOO_HIGH', 'Top-up amount is too high.');
         }
         return;
       }

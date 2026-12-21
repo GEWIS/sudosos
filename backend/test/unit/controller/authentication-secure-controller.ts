@@ -466,7 +466,7 @@ describe('AuthenticationSecureController', () => {
       expect(mockEmitMethod.called).to.be.false;
     });
 
-    it('should return 400 for already confirmed session', async () => {
+    it('should return 409 for already confirmed session', async () => {
       const confirmedQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.CONFIRMED);
       expect(confirmedQr).to.not.be.undefined;
 
@@ -476,7 +476,7 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${confirmedQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'SESSION_NOT_PENDING',
         message: 'Session is no longer pending.',
@@ -487,7 +487,7 @@ describe('AuthenticationSecureController', () => {
       expect(mockEmitMethod.called).to.be.false;
     });
 
-    it('should return 400 for cancelled session', async () => {
+    it('should return 409 for cancelled session', async () => {
       const cancelledQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.CANCELLED);
       expect(cancelledQr).to.not.be.undefined;
 
@@ -497,7 +497,7 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${cancelledQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'SESSION_NOT_PENDING',
         message: 'Session is no longer pending.',
@@ -672,7 +672,7 @@ describe('AuthenticationSecureController', () => {
       expect(params.posId).to.equal(pendingQr.pointOfSale.id);
     });
 
-    it('should return 400 and emit nothing when another confirm claimed the session first', async () => {
+    it('should return 409 and emit nothing when another confirm claimed the session first', async () => {
       const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
       qrServiceStub.get.resolves(pendingQr);
       qrServiceStub.confirm.resolves(false);
@@ -681,7 +681,7 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'SESSION_NOT_PENDING',
         message: 'Session is no longer pending.',

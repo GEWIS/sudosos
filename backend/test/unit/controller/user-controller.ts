@@ -1357,7 +1357,7 @@ describe('UserController', (): void => {
       expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
     });
 
-    it('should give HTTP 400 if user has a non-zero balance', async () => {
+    it('should give HTTP 409 if user has a non-zero balance', async () => {
       const userId = 24;
       const balance = await new BalanceService().getBalance(userId);
       expect(balance.amount.amount).to.not.equal(0);
@@ -1365,7 +1365,7 @@ describe('UserController', (): void => {
       const res = await request(ctx.app)
         .delete(`/users/${userId}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'NON_ZERO_BALANCE',
         message: 'Cannot delete user with non-zero balance.',
@@ -2095,7 +2095,7 @@ describe('UserController', (): void => {
       });
       expect(acceptance).to.not.be.null;
     });
-    it('should return 400 if ToS version already accepted', async () => {
+    it('should return 409 if ToS version already accepted', async () => {
       const { id } = ctx.users[0];
 
       // Sanity check
@@ -2106,13 +2106,13 @@ describe('UserController', (): void => {
         .post('/users/acceptToS')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'ALREADY_ACCEPTED',
         message: 'User already accepted this ToS version.',
       });
     });
-    it('should return 400 if version is not the current version', async () => {
+    it('should return 409 if version is not the current version', async () => {
       const res = await request(ctx.app)
         .post('/users/acceptToS')
         .set('Authorization', `Bearer ${ctx.userToken}`)
@@ -2120,7 +2120,7 @@ describe('UserController', (): void => {
           ...body,
           version: '0.1',
         } as AcceptTosRequest);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'NOT_CURRENT_VERSION',
         message: 'Given version is not the current Terms of Service version.',
@@ -3256,13 +3256,13 @@ describe('UserController', (): void => {
         message: 'Amount to waive cannot be more than the total amount of fines.',
       });
     });
-    it('should return 400 if user has no fines', async () => {
+    it('should return 409 if user has no fines', async () => {
       const user = ctx.users.find((u) => u.currentFines == null);
       expect((await User.findOne({ where: { id: user.id }, relations: { currentFines: true } })).currentFines).to.be.null;
       const res = await request(ctx.app)
         .post(`/users/${user.id}/fines/waive`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'NO_FINES',
         message: 'User has no fines.',
@@ -5274,7 +5274,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(403);
     });
 
-    it('should return HTTP 422 if user is of invalid type', async () => {
+    it('should return HTTP 400 if user is of invalid type', async () => {
       const user = ctx.users.find((u) => u.type === UserType.ORGAN);
       if (!user) return;
 
@@ -5283,14 +5283,14 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: 'MEMBER' });
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
         code: 'INVALID_USER_TYPE_CHANGE',
         message: 'It is not possible to change the user type for users of this type.',
       });
     });
 
-    it('should return HTTP 422 if trying to update to invalid type', async () => {
+    it('should return HTTP 400 if trying to update to invalid type', async () => {
       const user = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
       if (!user) return;
 
@@ -5299,7 +5299,7 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: 'Organ' });
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(400);
       expect(res.body.code).to.equal('INVALID_USER_TYPE_CHANGE');
       expect(res.body.message).to.contain('User type can only be changed to [');
     });
@@ -5320,30 +5320,56 @@ describe('UserController', (): void => {
       });
     });
 
-    it('should return HTTP 400 if user has no email set', async () => {
-      const user = ctx.users.find((u) => u.email === '' && u.type === UserType.LOCAL_USER);
-      if (!user) return;
+    it('should return HTTP 409 if user has no email set', async () => {
+      const user = await User.save({
+        firstName: 'NoEmail',
+        lastName: 'Local',
+        type: UserType.LOCAL_USER,
+        email: '',
+        active: true,
+        tosRequired: true,
+      } as User);
 
-      const res = await request(ctx.app)
-        .patch(`/users/${user.id}/usertype`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ userType: 'MEMBER' });
+      try {
+        const res = await request(ctx.app)
+          .patch(`/users/${user.id}/usertype`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ userType: 'MEMBER' });
 
-      expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot change user type of user without email.');
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'MISSING_EMAIL',
+          message: 'Cannot change user type of user without email.',
+        });
+      } finally {
+        await User.delete(user.id);
+      }
     });
 
-    it('should return HTTP 400 if the user has no memberId', async () => {
-      const user = ctx.users.find((u) => u.email === '' && u.type === UserType.LOCAL_USER);
-      if (!user) return;
+    it('should return HTTP 409 if the user has no memberId', async () => {
+      const user = await User.save({
+        firstName: 'NoMemberId',
+        lastName: 'Local',
+        type: UserType.LOCAL_USER,
+        email: 'no-member-id@example.test',
+        active: true,
+        tosRequired: true,
+      } as User);
 
-      const res = await request(ctx.app)
-        .patch(`/users/${user.id}/usertype`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ userType: 'MEMBER' });
+      try {
+        const res = await request(ctx.app)
+          .patch(`/users/${user.id}/usertype`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ userType: 'MEMBER' });
 
-      expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot change to MEMBER since no memberId is associated to this user.');
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'MISSING_MEMBER_ID',
+          message: 'Cannot change to MEMBER since no memberId is associated to this user.',
+        });
+      } finally {
+        await User.delete(user.id);
+      }
     });
 
     it('should return HTTP 409 when converting a member to LOCAL_USER if email is already used by a local account', async () => {

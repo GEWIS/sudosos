@@ -354,8 +354,8 @@ export default class TransferController extends BaseController {
      * @param {integer} id.path.required - The id of the transfer which should be deleted
      * @security JWT
      * @return 204 - Transfer successfully deleted
-     * @return {TransferErrorResponse} 400 - Cannot delete transfer because it is referenced by another entity
      * @return {TransferErrorResponse} 404 - Not found error
+     * @return {TransferErrorResponse} 409 - Cannot delete transfer because it is referenced by another entity (`TRANSFER_REFERENCED`)
      * @return {InternalServerErrorResponse} 500 - Internal server error
      */
   public async deleteTransfer(req: RequestWithToken, res: Response): Promise<void> {
@@ -371,7 +371,7 @@ export default class TransferController extends BaseController {
       if (error instanceof NotFoundError) {
         sendError<TransferErrorResponse>(res, 404, 'TRANSFER_NOT_FOUND', 'Transfer not found.');
       } else if (error instanceof ConflictError) {
-        sendError<TransferErrorResponse>(res, 400, 'TRANSFER_REFERENCED', 'Cannot delete transfer because it is referenced by another entity.');
+        sendError<TransferErrorResponse>(res, 409, 'TRANSFER_REFERENCED', 'Cannot delete transfer because it is referenced by another entity.');
       } else {
         this.logger.error('transfer.delete.failed', error);
         sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

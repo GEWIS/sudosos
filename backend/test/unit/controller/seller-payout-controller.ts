@@ -580,7 +580,7 @@ describe('SellerPayoutController', () => {
         message: 'EndDate cannot be in the future.',
       });
     });
-    it('should return an HTTP 400 if time window overlaps with other seller payout', async () => {
+    it('should return an HTTP 409 if time window overlaps with other seller payout', async () => {
       const previousSellerPayout = ctx.sellerPayouts[0];
       const invalidReq: CreateSellerPayoutRequest = {
         ...req,
@@ -594,7 +594,7 @@ describe('SellerPayoutController', () => {
         .post('/seller-payouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidReq);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'OVERLAPPING_WINDOW',
         message: `New seller payout time window overlaps with the time windows of SellerPayouts "${previousSellerPayout.id}".`,

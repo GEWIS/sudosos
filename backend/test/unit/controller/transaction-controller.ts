@@ -1039,7 +1039,7 @@ describe('TransactionController', (): void => {
         .send(badReq);
       expect(res.status).to.equal(400);
     });
-    it('should return an HTTP 403 if the user has insufficient balance and cannot go into debt', async () => {
+    it('should return an HTTP 409 if the user has insufficient balance and cannot go into debt', async () => {
       const noDebtUser = await User.save({
         firstName: 'noDebt',
         lastName: 'user',
@@ -1059,7 +1059,7 @@ describe('TransactionController', (): void => {
         .post('/transactions')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(badReq);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_BALANCE',
         message: 'Insufficient balance.',
@@ -1086,7 +1086,7 @@ describe('TransactionController', (): void => {
         .send(purchase);
       const statuses = (await Promise.all([send(), send(), send(), send()])).map((res) => res.status).sort();
 
-      expect(statuses).to.deep.equal([200, 403, 403, 403]);
+      expect(statuses).to.deep.equal([200, 409, 409, 409]);
       expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(0);
     });
 
@@ -1626,7 +1626,7 @@ describe('TransactionController', (): void => {
       });
       expect(await Transaction.findOne({ where: { id } })).to.not.be.null;
     });
-    it('should return an HTTP 400 if the transaction has invoiced rows', async () => {
+    it('should return an HTTP 409 if the transaction has invoiced rows', async () => {
       const row = await SubTransactionRow.findOne({
         where: { invoiceId: Not(IsNull()) },
         relations: { subTransaction: { transaction: true } },
@@ -1635,7 +1635,7 @@ describe('TransactionController', (): void => {
       const res = await request(ctx.app)
         .delete(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'TRANSACTION_UPDATE_FAILED',
         message: 'Transaction has invoiced rows and cannot be modified.',

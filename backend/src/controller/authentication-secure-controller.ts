@@ -220,8 +220,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
    * @return 200 - Successfully confirmed
-   * @return {QRErrorResponse} 400 - Session is no longer pending (`SESSION_NOT_PENDING`)
    * @return {QRErrorResponse} 404 - Session or user not found (`SESSION_NOT_FOUND`, `USER_NOT_FOUND`)
+   * @return {QRErrorResponse} 409 - Session is no longer pending (`SESSION_NOT_PENDING`)
    * @return {QRErrorResponse} 410 - Session expired (`SESSION_EXPIRED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
@@ -243,7 +243,7 @@ export default class AuthenticationSecureController extends BaseController {
       }
 
       if (qrAuthenticator.status !== QRAuthenticatorStatus.PENDING) {
-        sendError<QRErrorResponse>(res, 400, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
+        sendError<QRErrorResponse>(res, 409, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
         return;
       }
 
@@ -255,7 +255,7 @@ export default class AuthenticationSecureController extends BaseController {
 
       // Claim the session before signing, so a concurrent confirm cannot also succeed.
       if (!await service.confirm(qrAuthenticator, user)) {
-        sendError<QRErrorResponse>(res, 400, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
+        sendError<QRErrorResponse>(res, 409, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
         return;
       }
 

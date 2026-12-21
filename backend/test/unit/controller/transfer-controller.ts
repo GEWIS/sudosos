@@ -656,7 +656,7 @@ describe('TransferController', async (): Promise<void> => {
       });
     });
 
-    it('should return HTTP 400 when trying to delete a transfer with relations', async () => {
+    it('should return HTTP 409 when trying to delete a transfer with relations', async () => {
       const transfer = await Transfer.save({
         fromId: ctx.users[0].id,
         amountInclVat: DineroTransformer.Instance.from(100),
@@ -676,7 +676,7 @@ describe('TransferController', async (): Promise<void> => {
         .delete(`/transfers/${transfer.id}`)
         .set('Authorization', `Bearer ${adminToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'TRANSFER_REFERENCED',
         message: 'Cannot delete transfer because it is referenced by another entity.',

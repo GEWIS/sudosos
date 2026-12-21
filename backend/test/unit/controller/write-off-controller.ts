@@ -320,7 +320,7 @@ describe('WriteOffController', () => {
         message: 'User not found.',
       });
     });
-    it('should return a 403 if the user has positive balance', async () => {
+    it('should return a 409 if the user has positive balance', async () => {
       const amount = 1000;
       const buider = await (await UserFactory()).addBalance(amount);
       await inUserContext([await buider.get()], async (user: User) => {
@@ -328,7 +328,7 @@ describe('WriteOffController', () => {
           .post('/writeoffs')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ toId: user.id });
-        expect(res.status).to.equal(400);
+        expect(res.status).to.equal(409);
         expect(res.body).to.deep.equal({
           code: 'USER_HAS_BALANCE',
           message: 'User has balance, cannot create write off.',

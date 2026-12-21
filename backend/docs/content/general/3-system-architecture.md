@@ -36,6 +36,21 @@ Most endpoints follow the same shape:
 
 Both `RequestValidatorMiddleware` and `AsyncValidatorMiddleware` return `{ valid: false, errors: string[] }` on failure so callers see a consistent 400 shape.
 
+**Error status codes**
+
+| Status | Meaning |
+|---|---|
+| 400 | The request or a value in it is invalid. |
+| 401 | The credentials or token are missing, wrong or expired. |
+| 403 | The caller is known but may not do this. |
+| 404 | The resource does not exist. |
+| 409 | The request is fine but the current state blocks it. |
+| 410 | A QR session expired. |
+| 502 | An external service failed. |
+| 503 | Maintenance mode or a disabled service. |
+
+Clients should branch on `code`, not on `message`.
+
 The practical rule: **controllers should stay thin**. Structural validation belongs in the middleware layers; deeper domain rules belong in a service or, when they need to run before the handler, in a spec registered with `AsyncValidatorRegistry`.
 
 ## Logging

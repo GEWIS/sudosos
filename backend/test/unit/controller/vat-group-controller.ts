@@ -441,7 +441,7 @@ describe('VatGroupController', () => {
 
       expect(res.status).to.equal(400);
     });
-    it('should return HTTP 400 if soft deleting when VAT group has products', async () => {
+    it('should return HTTP 409 if soft deleting when VAT group has products', async () => {
       const id = 1;
 
       const res = await request(ctx.app)
@@ -452,7 +452,7 @@ describe('VatGroupController', () => {
           deleted: true,
         } as UpdateVatGroupRequest);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'VAT_GROUP_IN_USE',
         message: 'Cannot set "deleted" to true, because the VAT group is still used by one or more products.',

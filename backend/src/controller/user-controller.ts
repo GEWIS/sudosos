@@ -1128,9 +1128,9 @@ export default class UserController extends BaseController {
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return 204 - User successfully deleted
-   * @return {UserErrorResponse} 400 - Cannot delete yourself, or user has a non-zero balance
+   * @return {UserErrorResponse} 400 - Cannot delete yourself (`CANNOT_DELETE_SELF`)
    * @return {UserErrorResponse} 404 - User not found
-   * @return {OpenDepositsErrorResponse} 409 - A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
+   * @return {OpenDepositsErrorResponse|UserErrorResponse} 409 - Open Stripe deposit (`DEPOSIT_PENDING`) or non-zero balance (`NON_ZERO_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteUser(req: RequestWithToken, res: Response): Promise<void> {
@@ -1151,7 +1151,7 @@ export default class UserController extends BaseController {
         return;
       }
       if (error instanceof ConflictError) {
-        sendError<UserErrorResponse>(res, 400, 'NON_ZERO_BALANCE', 'Cannot delete user with non-zero balance.');
+        sendError<UserErrorResponse>(res, 409, 'NON_ZERO_BALANCE', 'Cannot delete user with non-zero balance.');
         return;
       }
       if (error instanceof OpenDepositsError) {
@@ -1206,7 +1206,7 @@ export default class UserController extends BaseController {
    * @param {AcceptTosRequest} request.body.required - "Tosrequest body"
    * @security JWT
    * @return 204 - ToS accepted
-   * @return {AcceptTosErrorResponse} 400 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
+   * @return {AcceptTosErrorResponse} 409 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
    * @return {UserErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
@@ -1225,7 +1225,7 @@ export default class UserController extends BaseController {
         case AcceptTosResult.NOT_CURRENT_VERSION:
           sendError<AcceptTosErrorResponse>(
             res,
-            400,
+            409,
             'NOT_CURRENT_VERSION',
             'Given version is not the current Terms of Service version.',
           );
@@ -1233,7 +1233,7 @@ export default class UserController extends BaseController {
         case AcceptTosResult.ALREADY_ACCEPTED:
           sendError<AcceptTosErrorResponse>(
             res,
-            400,
+            409,
             'ALREADY_ACCEPTED',
             'User already accepted this ToS version.',
           );
@@ -1984,8 +1984,9 @@ export default class UserController extends BaseController {
    * @operationId waiveUserFines
    * @security JWT
    * @return 204 - Success
-   * @return {UserErrorResponse} 400 - User has no fines or invalid waive amount.
+   * @return {UserErrorResponse} 400 - Invalid waive amount (`INVALID_WAIVE_AMOUNT`)
    * @return {UserErrorResponse} 404 - User not found error.
+   * @return {UserErrorResponse} 409 - User has no fines (`NO_FINES`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async waiveUserFines(req: RequestWithToken, res: Response): Promise<void> {
@@ -2002,7 +2003,7 @@ export default class UserController extends BaseController {
         return;
       }
       if (user.currentFines == null) {
-        sendError<UserErrorResponse>(res, 400, 'NO_FINES', 'User has no fines.');
+        sendError<UserErrorResponse>(res, 409, 'NO_FINES', 'User has no fines.');
         return;
       }
 
@@ -2334,10 +2335,9 @@ export default class UserController extends BaseController {
    * @param {PatchUserTypeRequest} request.body.required - The user type to update to
    * @security JWT
    * @return {UserResponse} 200 - The updated user
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {UserErrorResponse} 400 - Bad request
-   * @return {UserErrorResponse} 409 - Conflict error
-   * @return {UserErrorResponse} 422 - Unprocessable entity
+   * @return {UserErrorResponse} 400 - Invalid user type change (`INVALID_USER_TYPE_CHANGE`)
+   * @return {UserErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
+   * @return {UserErrorResponse} 409 - User already has this type (`USER_ALREADY_HAS_TYPE`), missing email (`MISSING_EMAIL`), missing member ID (`MISSING_MEMBER_ID`), or the email is already in use (`EMAIL_ALREADY_IN_USE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   private async patchUserType(req: RequestWithToken, res: Response): Promise<void> {
@@ -2355,12 +2355,12 @@ export default class UserController extends BaseController {
       const allowedTypes = [UserType.MEMBER, UserType.LOCAL_USER];
 
       if (!allowedTypes.includes(user.type)) {
-        sendError<UserErrorResponse>(res, 422, 'INVALID_USER_TYPE_CHANGE', 'It is not possible to change the user type for users of this type.');
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE_CHANGE', 'It is not possible to change the user type for users of this type.');
         return;
       }
 
       if (!allowedTypes.includes(body.userType)) {
-        sendError<UserErrorResponse>(res, 422, 'INVALID_USER_TYPE_CHANGE', `User type can only be changed to [${allowedTypes}].`);
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE_CHANGE', `User type can only be changed to [${allowedTypes}].`);
         return;
       }
 
@@ -2370,12 +2370,12 @@ export default class UserController extends BaseController {
       }
 
       if (!user.email) {
-        sendError<UserErrorResponse>(res, 400, 'MISSING_EMAIL', 'Cannot change user type of user without email.');
+        sendError<UserErrorResponse>(res, 409, 'MISSING_EMAIL', 'Cannot change user type of user without email.');
         return;
       }
 
       if (body.userType === UserType.MEMBER && !user.memberUser) {
-        sendError<UserErrorResponse>(res, 400, 'MISSING_MEMBER_ID', 'Cannot change to MEMBER since no memberId is associated to this user.');
+        sendError<UserErrorResponse>(res, 409, 'MISSING_MEMBER_ID', 'Cannot change to MEMBER since no memberId is associated to this user.');
         return;
       }
 

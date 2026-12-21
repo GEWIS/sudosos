@@ -205,7 +205,8 @@ export default class TransactionController extends BaseController {
    * @security JWT
    * @return {TransactionResponse} 200 - The created transaction entity
    * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
-   * @return {TransactionErrorResponse} 403 - Insufficient balance, invalid POS token, or POS authorization error (`INVALID_POS_TOKEN`, `INSUFFICIENT_BALANCE`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
+   * @return {TransactionErrorResponse} 403 - Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
+   * @return {TransactionErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async createTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -234,7 +235,7 @@ export default class TransactionController extends BaseController {
         return;
       }
       if (error instanceof InsufficientBalanceError) {
-        sendError<TransactionErrorResponse>(res, 403, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+        sendError<TransactionErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
       this.logger.error('transaction.create.failed', error);
@@ -285,10 +286,10 @@ export default class TransactionController extends BaseController {
    * The updated transaction
    * @security JWT
    * @return {TransactionResponse} 200 - The requested transaction entity
-   * @return {TransactionErrorResponse} 400 - Validation error, invoiced rows or insufficient balance (`INVALID_TRANSACTION`, `TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`)
+   * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
    * @return {RestrictionErrorResponse} 403 - Lesser tokens cannot update transactions (`LESSER_TOKEN_FORBIDDEN`)
    * @return {TransactionErrorResponse} 404 - Not found error (`TRANSACTION_NOT_FOUND`)
-   * @return {TransactionErrorResponse} 409 - Transaction was paid by card terminal (`TERMINAL_PAID_TRANSACTION`)
+   * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows, insufficient balance, or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`, `TERMINAL_PAID_TRANSACTION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async updateTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -319,12 +320,12 @@ export default class TransactionController extends BaseController {
       }
       if (error instanceof InvoicedTransactionError) {
         sendError<TransactionErrorResponse>(
-          res, 400, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
+          res, 409, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
         );
         return;
       }
       if (error instanceof InsufficientBalanceError) {
-        sendError<TransactionErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+        sendError<TransactionErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
       this.logger.error('transaction.update.failed', error);
@@ -340,9 +341,8 @@ export default class TransactionController extends BaseController {
    * @param {integer} id.path.required - The id of the transaction which should be deleted
    * @security JWT
    * @return 204 - No content
-   * @return {TransactionErrorResponse} 400 - Transaction has invoiced rows (`TRANSACTION_UPDATE_FAILED`)
    * @return {TransactionErrorResponse} 404 - Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
-   * @return {TransactionErrorResponse} 409 - Transaction was paid by card terminal (`TERMINAL_PAID_TRANSACTION`)
+   * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `TERMINAL_PAID_TRANSACTION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   // eslint-disable-next-line class-methods-use-this
@@ -368,7 +368,7 @@ export default class TransactionController extends BaseController {
       }
       if (error instanceof InvoicedTransactionError) {
         sendError<TransactionErrorResponse>(
-          res, 400, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
+          res, 409, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
         );
         return;
       }
