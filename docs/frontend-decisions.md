@@ -9,7 +9,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A rotation that changes claims triggers one explicit refresh.** A `Set-Authorization` token for the same `user.id` and `posId` with other roles, organs, ToS status or `overrideMaintenance` is not stored: its permissions are unknown. The tab makes one explicit refresh instead and stores that body's token and permissions together, so an admin's role change reaches an open tab within half a token lifetime, not at its expiry (`http.ts`, `session.tsx`).
 - **An explicit refresh ignores sliding rotation.** Otherwise the rotation would store a token with the old claims before the caller stores the fresh response (`client-setup.ts`).
 - **Each tab sends its own token.** The request interceptor attaches the token of the tab's mounted `SessionProvider`, never a token another tab stored. Without a provider (boot restore, tests) it uses the stored token (`auth-events.ts`).
-- **A rejected token.** `403 { code: "INVALID_TOKEN" }` rejects the token the request sent: a bad signature, an expired token, an inactive `LOCAL_ADMIN` or a deleted user (`backend/src/middleware/token-middleware.ts`). A `401` means no token was sent, for example because another tab signed out. Either signs this tab out only if the rejected token is still the stored one (`auth-events.ts`).
+- **A rejected token.** `401 { code: "INVALID_TOKEN" }` rejects the token the request sent: a bad signature, an expired token, an inactive `LOCAL_ADMIN` or a deleted user (`backend/src/middleware/token-middleware.ts`). A `401` with another code (such as `INVALID_CREDENTIALS` on sign-in or `MISSING_TOKEN` when no token was sent) does not trigger logout unless the stored token is already expired or storage was cleared by another tab; in all cases, logout only fires if the rejected token is still the stored or active one (`auth-events.ts`, `client-setup.ts`).
 
 ## Session (`packages/api`)
 
@@ -33,7 +33,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 
 - **Accepting** updates the database and returns no token. The refresh afterwards updates the claims (`TermsOfServiceGate.tsx`, `domains/auth.ts`).
 - **A retried accept** may start with a token the first POST already rotated. The submission is pinned to the stored pre-ToS token of the member whose form is on screen (`domains/auth.ts`).
-- **After a `400`,** `GET /users/:id/tos` decides: already accepted (a retry) refreshes, and a newer version asks again (`domains/auth.ts`).
+- **After a `409`,** `GET /users/:id/tos` decides: already accepted (a retry) refreshes, and a newer version asks again (`domains/auth.ts`).
 - **The version** comes from the loaded terms, never from input (`schemas.ts`).
 - **The consent box** starts at the user's stored choice, so accepting a new version never silently withdraws earlier consent (`TermsOfServiceGate.tsx`).
 - **The pre-ToS layout** renders only `/tos` and nothing that reads data a pre-ToS token may not read. Both wallet and backoffice wait for the first `GET /ping` (`!maintenance.isPending`) and omit `<Outlet />` (`TermsOfServiceGate`) while `maintenance.active`, because `GET /terms-of-service/latest` is pre-auth without `availableDuringMaintenance: true` and returns 503 for every session during maintenance (`apps/wallet/src/layouts/PreTosLayout.tsx`, `apps/backoffice/src/layouts/PreTosLayout.tsx`).
@@ -88,13 +88,13 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Password reset.** The email links `/passwordreset?email=&token=` (`backend/src/mailer/password-reset-link.ts`).
   - The guard moves both into memory and out of history.
   - The mail sent after a user's type changes has no token; then only a new link helps.
-  - The reset request always answers 204, and every local login failure is the same 403, so accounts cannot be enumerated. Setting a password answers `403 Token expired.` or `403 Invalid request.`
+  - The reset request always answers 204, and every local login failure is the same 401, so accounts cannot be enumerated. Setting a password answers `401 Token expired.` or `401 Invalid request.`
   - Password strength mirrors `validator.isStrongPassword` defaults, because the backend does not check it on reset (`credential-handoff.ts`, `errors.ts`, `schemas.ts`).
 - **QR confirm.**
   - It never confirms on load.
   - The backend computes `EXPIRED`, so the client needs no clock, and a late confirm answers 410.
   - The status does not say who confirmed, so only this page's own confirm counts as success.
-  - Only a `400` on confirm refetches the status.
+  - Only a `409` on confirm refetches the status.
   - The till gets a token scoped to itself, and the panel is keyed by session id so a second code starts fresh (`QrConfirmPanel.tsx`, `qr-view.ts`, `domains/auth.ts`).
 
 ## Top-up (`apps/wallet`, `packages/api`)
