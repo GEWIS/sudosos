@@ -30,6 +30,7 @@ import { FindManyOptions, FindOptionsWhereProperty } from 'typeorm';
 import WithManager from '../database/with-manager';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import User from '../entity/user/user';
+import UserService from './user-service';
 import { AuditLogEntryResponse } from '../controller/response/audit-log-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { PaginationParameters } from '../helpers/pagination';
@@ -174,7 +175,7 @@ export default class AuditService extends WithManager {
   public async log(actor: User, event: AuditEvent): Promise<AuditLogEntry> {
     // The actor usually comes from a token, which carries the name as it was at login.
     // Read the current one, so the entry holds the name the actor had at the time.
-    const current = await this.manager.findOne(User, { where: { id: actor.id } });
+    const current = await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowDeleted: true, allowPos: true }));
 
     // Append-only table: insert (not save/upsert) so an id can never update an existing row.
     const { identifiers } = await this.manager.insert(AuditLogEntry, {

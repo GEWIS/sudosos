@@ -25,7 +25,7 @@
  */
 
 import dinero, { Dinero } from 'dinero.js';
-import { In, Not } from 'typeorm';
+import { Not } from 'typeorm';
 import WithManager from '../database/with-manager';
 import User, { UserType } from '../entity/user/user';
 import Role from '../entity/rbac/role';
@@ -373,8 +373,8 @@ export default class UserDataExportService extends WithManager {
 
   private async lookupUserTypes(ids: number[]): Promise<Map<number, UserType>> {
     const rows = await this.manager.find(User, {
-      where: { id: In(ids) },
-      select: { id: true, type: true },
+      ...UserService.getOptions({ id: ids, allowDeleted: true, allowPos: true }),
+      relations: {}, select: { id: true, type: true },
     });
     return new Map(rows.map((row) => [row.id, row.type]));
   }

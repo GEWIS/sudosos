@@ -26,6 +26,7 @@ import { FindManyOptions, FindOptionsRelations, In, Not } from 'typeorm';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
 import QueryFilter from '../helpers/query-filter';
 import User from '../entity/user/user';
+import UserService from './user-service';
 import { PaginationParameters } from '../helpers/pagination';
 import {
   BaseUserNotificationPreferenceResponse,
@@ -131,7 +132,7 @@ export default class UserNotificationPreferenceService extends WithManager {
       throw new InvalidInputError('Channel is not a notification channel');
     }
 
-    const user = await this.manager.findOne(User, { where: { id: userId } });
+    const user = await this.manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true, allowPos: true }));
 
     const newUserNotificationPreference: UserNotificationPreference = Object.assign(new UserNotificationPreference(), {
       userId: userId,
@@ -164,7 +165,7 @@ export default class UserNotificationPreferenceService extends WithManager {
    */
   public async getPaginatedUserNotificationPreferences(params: UserNotificationPreferenceFilterParams = {},
     pagination: PaginationParameters = {}): Promise<[UserNotificationPreference[], number]> {
-    if (params.userId !== undefined && await this.manager.existsBy(User, { id: params.userId })) {
+    if (params.userId !== undefined && await this.manager.exists(User, UserService.getOptions({ id: params.userId, allowDeleted: true, allowPos: true }))) {
       await this.ensureUserPreferences(params.userId);
     }
     const { take, skip } = pagination;
@@ -229,7 +230,9 @@ export default class UserNotificationPreferenceService extends WithManager {
   public async syncAllUserNotificationPreferences(): Promise<void> {
     await this.manager.delete(UserNotificationPreference, { type: Not(In(Object.values(NotificationTypes))) });
     await this.manager.delete(UserNotificationPreference, { channel: Not(In(Object.values(NotificationChannels))) });
-    const users = await this.manager.find(User, { select: { id: true } });
+    const users = await this.manager.find(User, {
+      ...UserService.getOptions({ allowDeleted: true, allowPos: true }), relations: {}, select: { id: true },
+    });
     for (const user of users) {
       await this.ensureUserPreferences(user.id);
     }
