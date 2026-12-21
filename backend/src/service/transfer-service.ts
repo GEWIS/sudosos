@@ -26,7 +26,7 @@
 
 import dinero, { Dinero } from 'dinero.js';
 import {
-  And, EntityManager, Equal, FindManyOptions, FindOperator, FindOptionsWhere, LessThan, Raw, SelectQueryBuilder,
+  And, Equal, FindManyOptions, FindOperator, FindOptionsWhere, LessThan, Raw, SelectQueryBuilder,
 } from 'typeorm';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Transfer, { TransferCategory } from '../entity/transactions/transfer';
@@ -544,17 +544,15 @@ export default class TransferService extends WithManager {
 
     await this.manager.delete(Transfer, id);
 
-    await TransferService.invalidateBalanceCaches(transfer, this.manager);
+    await this.invalidateBalanceCaches(transfer);
     return transfer;
   }
 
   /**
    * Invalidates the balance cache of both sides of a transfer.
    * @param transfer - the transfer whose users to invalidate.
-   * @param manager - the manager to clear the cache with, so that a caller running in a
-   * database transaction does not wait on its own locks from a second connection.
    */
-  public static async invalidateBalanceCaches(transfer: Transfer, manager?: EntityManager): Promise<void> {
+  public async invalidateBalanceCaches(transfer: Transfer): Promise<void> {
     // both the from and to users' balances are affected by a transfer
     const userIds: number[] = [];
     if (transfer.from?.id !== undefined) {
@@ -565,7 +563,7 @@ export default class TransferService extends WithManager {
     }
 
     if (userIds.length > 0) {
-      await new BalanceService(manager).clearBalanceCache(userIds);
+      await new BalanceService(this.manager).clearBalanceCache(userIds);
     }
   }
 }

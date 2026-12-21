@@ -66,7 +66,7 @@ describe('WriteOffService', () => {
 
   describe('getWriteOffs function', () => {
     it('should return all write-offs with no input specification', async () => {
-      const [records, count] = await WriteOffService.getWriteOffs();
+      const [records, count] = await new WriteOffService().getWriteOffs();
       expect(records.length).to.equal(ctx.writeOffs.length);
       expect(count).to.equal(ctx.writeOffs.length);
       expect(records.map(writeOff => writeOff.id)).to.deep.equalInAnyOrder(ctx.writeOffs.map(writeOff => writeOff.id));
