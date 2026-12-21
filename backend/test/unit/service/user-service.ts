@@ -1299,7 +1299,7 @@ describe('UserService', async (): Promise<void> => {
       const result = await UserService.getUserFinancialMutations(user, {}, { take: 100, skip: 0 });
 
       expect(result.records.length).to.be.greaterThan(0);
-      expect(result._pagination.count).to.be.greaterThan(0);
+      expect(result.count).to.be.greaterThan(0);
 
       // Verify all records have the correct structure
       result.records.forEach((record) => {
@@ -1331,9 +1331,7 @@ describe('UserService', async (): Promise<void> => {
 
       if (allResults.records.length > 2) {
         expect(paginatedResults.records.length).to.be.at.most(5);
-        expect(paginatedResults._pagination.skip).to.equal(2);
-        expect(paginatedResults._pagination.take).to.equal(5);
-        expect(paginatedResults._pagination.count).to.equal(allResults._pagination.count);
+        expect(paginatedResults.count).to.equal(allResults.count);
       }
     });
 
@@ -1403,16 +1401,16 @@ describe('UserService', async (): Promise<void> => {
         expect(expectedCount).to.be.greaterThan(0);
 
         const result = await get(user, ['transaction'], 1000);
-        expect(result._pagination.count).to.equal(expectedCount);
+        expect(result.count).to.equal(expectedCount);
         expect(result.records).to.have.lengthOf(expectedCount);
         result.records.forEach((r) => expect(r.type).to.equal('transaction'));
 
-        expect((await get(kindUser, ['transaction']))._pagination.count).to.equal(0);
+        expect((await get(kindUser, ['transaction'])).count).to.equal(0);
       });
 
       it('should return every transfer for kind transfer', async () => {
         const result = await get(kindUser, ['transfer']);
-        expect(result._pagination.count).to.equal(5);
+        expect(result.count).to.equal(5);
         expect(result.records).to.have.lengthOf(5);
         result.records.forEach((r) => expect(r.type).to.equal('transfer'));
       });
@@ -1421,12 +1419,12 @@ describe('UserService', async (): Promise<void> => {
         const user = ctx.users[0];
         const all = await UserService.getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
         const both = await get(user, ['transaction', 'transfer'], 1000);
-        expect(both._pagination.count).to.equal(all._pagination.count);
+        expect(both.count).to.equal(all.count);
       });
 
       it('should filter on a single transfer category', async () => {
         const result = await get(kindUser, [TransferCategory.MANUAL_CREATION]);
-        expect(result._pagination.count).to.equal(2);
+        expect(result.count).to.equal(2);
         expect(result.records).to.have.lengthOf(2);
         result.records.forEach((r) => {
           expect(r.type).to.equal('transfer');
@@ -1435,20 +1433,20 @@ describe('UserService', async (): Promise<void> => {
         });
 
         const writeOffs = await get(kindUser, [TransferCategory.WRITE_OFF]);
-        expect(writeOffs._pagination.count).to.equal(1);
+        expect(writeOffs.count).to.equal(1);
         expect((writeOffs.records[0].mutation as any).writeOff).to.not.be.null;
       });
 
       it('should combine several transfer categories', async () => {
         const result = await get(kindUser, [TransferCategory.MANUAL_CREATION, TransferCategory.WRITE_OFF]);
-        expect(result._pagination.count).to.equal(3);
+        expect(result.count).to.equal(3);
         expect(result.records).to.have.lengthOf(3);
 
         // The uncategorised user-to-user transfer matches no category, only kind 'transfer'.
         const categories = await get(kindUser, [
           TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION, TransferCategory.WRITE_OFF,
         ]);
-        expect(categories._pagination.count).to.equal(4);
+        expect(categories.count).to.equal(4);
       });
 
       it('should combine transactions with a transfer category', async () => {
@@ -1456,23 +1454,21 @@ describe('UserService', async (): Promise<void> => {
         const transactions = await get(user, ['transaction'], 1000);
         const manual = await get(user, [TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION], 1000);
         const combined = await get(user, ['transaction', TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION], 1000);
-        expect(combined._pagination.count).to.equal(transactions._pagination.count + manual._pagination.count);
-        expect(combined.records).to.have.lengthOf(combined._pagination.count);
+        expect(combined.count).to.equal(transactions.count + manual.count);
+        expect(combined.records).to.have.lengthOf(combined.count);
       });
 
       it('should paginate within the filtered result and count only filtered mutations', async () => {
         const kind: FinancialMutationKind[] = [TransferCategory.MANUAL_CREATION, TransferCategory.WRITE_OFF];
         const all = await get(kindUser, kind);
         const page = await get(kindUser, kind, 2, 1);
-        expect(page._pagination.count).to.equal(3);
-        expect(page._pagination.take).to.equal(2);
-        expect(page._pagination.skip).to.equal(1);
+        expect(page.count).to.equal(3);
         expect(page.records.map((r) => r.mutation.id)).to.deep.equal(all.records.slice(1, 3).map((r) => r.mutation.id));
 
         const user = ctx.users[0];
         const allTransactions = await get(user, ['transaction'], 1000);
         const transactionPage = await get(user, ['transaction'], 3, 2);
-        expect(transactionPage._pagination.count).to.equal(allTransactions._pagination.count);
+        expect(transactionPage.count).to.equal(allTransactions.count);
         expect(transactionPage.records.map((r) => r.mutation.id))
           .to.deep.equal(allTransactions.records.slice(2, 5).map((r) => r.mutation.id));
       });
@@ -1489,7 +1485,7 @@ describe('UserService', async (): Promise<void> => {
           const page = await UserService.getUserFinancialMutations(user, filters, { take, skip: 0 }, after);
           expect(page.records.length).to.be.at.most(take);
           keys.push(...page.records.map(key));
-          cursor = page._pagination.nextCursor;
+          cursor = page.nextCursor;
           expect(keys.length).to.be.at.most(10000);
         } while (cursor !== null);
         return keys;
@@ -1521,22 +1517,22 @@ describe('UserService', async (): Promise<void> => {
 
       it('should only return a next cursor when more mutations follow', async () => {
         const user = ctx.users[0];
-        const { count } = (await UserService.getUserFinancialMutations(user, {}, { take: 0, skip: 0 }))._pagination;
+        const { count } = await UserService.getUserFinancialMutations(user, {}, { take: 0, skip: 0 });
 
         const lastPage = await UserService.getUserFinancialMutations(user, {}, { take: count, skip: 0 });
-        expect(lastPage._pagination.nextCursor).to.be.null;
+        expect(lastPage.nextCursor).to.be.null;
 
         const page = await UserService.getUserFinancialMutations(user, {}, { take: count - 1, skip: 0 });
         const last = page.records[count - 2];
-        expect(page._pagination.nextCursor)
+        expect(page.nextCursor)
           .to.equal(encodeFinancialMutationCursor({ type: last.type, id: last.mutation.id }));
 
         const rest = await UserService.getUserFinancialMutations(
-          user, {}, { take: 10, skip: 0 }, decodeFinancialMutationCursor(page._pagination.nextCursor),
+          user, {}, { take: 10, skip: 0 }, decodeFinancialMutationCursor(page.nextCursor),
         );
         expect(rest.records).to.have.lengthOf(1);
-        expect(rest._pagination.count).to.equal(count);
-        expect(rest._pagination.nextCursor).to.be.null;
+        expect(rest.count).to.equal(count);
+        expect(rest.nextCursor).to.be.null;
       });
 
       it('should not shift the next page when a mutation is inserted', async () => {
@@ -1549,10 +1545,10 @@ describe('UserService', async (): Promise<void> => {
         }));
         try {
           const next = await UserService.getUserFinancialMutations(
-            user, {}, { take: 3, skip: 0 }, decodeFinancialMutationCursor(first._pagination.nextCursor),
+            user, {}, { take: 3, skip: 0 }, decodeFinancialMutationCursor(first.nextCursor),
           );
           expect(next.records.map(key)).to.deep.equal(before.records.slice(3, 6).map(key));
-          expect(next._pagination.count).to.equal(before._pagination.count + 1);
+          expect(next.count).to.equal(before.count + 1);
         } finally {
           await Transfer.delete(inserted.id);
         }

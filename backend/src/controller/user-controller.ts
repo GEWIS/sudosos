@@ -40,7 +40,9 @@ import BaseUserRequest, {
   PatchUserTypeRequest,
   UpdateUserRequest,
 } from './request/user-request';
-import { maxPagination, parseRequestPagination, toResponse } from '../helpers/pagination';
+import {
+  maxPagination, parseRequestPagination, toCursorResponse, toResponse,
+} from '../helpers/pagination';
 import { decodeFinancialMutationCursor } from '../helpers/financial-mutation-cursor';
 import ProductService, { parseGetProductFilters } from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
@@ -542,10 +544,7 @@ export default class UserController extends BaseController {
       if (!await this.canSeeEmail(req, 'all')) {
         records.forEach((u) => { u.email = undefined; });
       }
-      res.status(200).json({
-        _pagination: { take, skip, count },
-        records,
-      });
+      res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.list.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -928,10 +927,7 @@ export default class UserController extends BaseController {
       if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
         records.forEach((u) => { u.email = undefined; });
       }
-      res.status(200).json({
-        _pagination: { take, skip, count },
-        records,
-      });
+      res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_organ_members.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1942,8 +1938,8 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const mutations = await UserService.getUserFinancialMutations(user, filters, { take, skip }, cursor);
-      res.status(200).json(mutations);
+      const { records, count, nextCursor } = await UserService.getUserFinancialMutations(user, filters, { take, skip }, cursor);
+      res.status(200).json(toCursorResponse(records, count, { take, skip }, nextCursor));
     } catch (error) {
       if (error instanceof UnknownFinancialMutationCursorError) {
         sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', error.message);

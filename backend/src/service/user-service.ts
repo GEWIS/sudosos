@@ -35,10 +35,7 @@ import TermsOfServiceService from './terms-of-service-service';
 import OrganMembership from '../entity/organ/organ-membership';
 import { CreateUserRequest, UpdateUserRequest } from '../controller/request/user-request';
 import TransactionService, { TransactionFilterParameters } from './transaction-service';
-import {
-  FinancialMutationResponse,
-  PaginatedFinancialMutationResponse,
-} from '../controller/response/financial-mutation-response';
+import { FinancialMutationResponse } from '../controller/response/financial-mutation-response';
 import TransferService, { TransferCategory, TransferFilterParameters } from './transfer-service';
 import { BaseTransactionResponse } from '../controller/response/transaction-response';
 import Transfer from '../entity/transactions/transfer';
@@ -661,7 +658,7 @@ export default class UserService {
     filters: FinancialMutationsFilterParams = {},
     paginationParameters: PaginationParameters = {},
     after?: FinancialMutationCursor,
-  ): Promise<PaginatedFinancialMutationResponse> {
+  ): Promise<{ records: FinancialMutationResponse[], count: number, nextCursor: string | null }> {
     if (after && !(await financialMutationCursorExists(AppDataSource.manager, after, user.id))) {
       throw new UnknownFinancialMutationCursorError();
     }
@@ -703,13 +700,9 @@ export default class UserService {
     const last = page[page.length - 1];
 
     return {
-      _pagination: {
-        take,
-        skip,
-        count: transactionCount + transferCount,
-        nextCursor: last && order.length > skip + take ? encodeFinancialMutationCursor(last) : null,
-      },
       records: page.map((m) => mutations.get(`${m.type}:${m.id}`)),
+      count: transactionCount + transferCount,
+      nextCursor: last && order.length > skip + take ? encodeFinancialMutationCursor(last) : null,
     };
   }
 
