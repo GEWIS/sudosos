@@ -134,7 +134,8 @@ export default class UserService extends WithManager {
    * @param user - User entity with loaded relations (especially memberUser)
    * @param timestamps - Whether to include createdAt and updatedAt
    * @param acceptedToS - The user's computed TOS status. When omitted, acceptedToS
-   * is left undefined; use {@link UserService.asUserResponses} to populate it for a list of users.
+   * is left undefined; for a list of users, look the statuses up with
+   * TermsOfServiceService.getUsersTosStatus.
    */
   public static asUserResponse(
     user: User, timestamps = false, acceptedToS?: TermsOfServiceStatus,
@@ -162,17 +163,6 @@ export default class UserService extends WithManager {
       expiryDate: user.expiryDate ? user.expiryDate.toISOString() : null,
       productSelfService: user.productSelfService,
     };
-  }
-
-  /**
-   * Parses a list of User entities to UserResponses, computing each user's TOS
-   * status against the current version with a single batched lookup.
-   * @param users - User entities with loaded relations (especially memberUser)
-   * @param timestamps - Whether to include createdAt and updatedAt
-   */
-  public static async asUserResponses(users: User[], timestamps = false): Promise<UserResponse[]> {
-    const statuses = await new TermsOfServiceService().getUsersTosStatus(users);
-    return users.map((user) => UserService.asUserResponse(user, timestamps, statuses.get(user.id)));
   }
 
   private static getUserRelations(options: { pos?: boolean } = {}): FindOptionsRelations<User> {

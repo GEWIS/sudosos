@@ -134,7 +134,6 @@ export interface TransactionContext {
   containers: Map<string, ContainerRevision>;
   products: Map<string, ProductRevision>;
   totalCost?: Dinero.Dinero;
-  subTransactionCosts?: Map<number, Dinero.Dinero>; // Indexed by subtransaction index
 }
 
 /**
@@ -167,6 +166,14 @@ export class InvalidTransactionError extends Error {
     super(reason ? `Transaction refused: ${reason}.` : 'Invalid transaction.');
     this.name = 'InvalidTransactionError';
   }
+}
+
+/** Sums the price of the given sub transaction rows, including VAT. */
+export function sumSubTransactionRows(rows: SubTransactionRow[]): Dinero.Dinero {
+  return rows.reduce(
+    (sum, row) => sum.add(row.product.priceInclVat.multiply(row.amount)),
+    dinero({ amount: 0 }),
+  );
 }
 
 export default class TransactionService extends WithManager {
@@ -584,21 +591,6 @@ export default class TransactionService extends WithManager {
       return { valid: false };
     }
 
-    // Calculate cost per subtransaction and cache in context
-    context.subTransactionCosts = new Map<number, Dinero.Dinero>();
-    req.subTransactions.forEach((sub, index) => {
-      const subRows = sub.subTransactionRows;
-      const subCost = subRows.reduce((total, row) => {
-        const productKey = `${row.product.id}-${row.product.revision}`;
-        const product = context.products.get(productKey);
-        if (product) {
-          return total.add(product.priceInclVat.multiply(row.amount));
-        }
-        return total;
-      }, dinero({ amount: 0 }));
-      context.subTransactionCosts.set(index, subCost);
-    });
-
     const allowDeleted = verifyOptions?.allowDeletedCatalogue ?? false;
     const notDeleted = allowDeleted ? {} : { deletedAt: IsNull() };
 
@@ -767,52 +759,26 @@ export default class TransactionService extends WithManager {
 
 
   /**
-   * Creates a transaction response from a transaction (using cached cost)
+   * Creates a transaction response from a transaction
    * @returns {TransactionResponse.model} - the transaction response
    * @param transaction
-   * @param totalCost - Optional pre-calculated total cost
-   * @param context - Optional transaction context with cached entities and costs
-   * @param paidByTerminal - Optional known terminal payment status, looked up if omitted
+   * @param paidByTerminal - from isPaidByTerminal, or getTransactionsPaidByTerminal for a list
    */
-  public async asTransactionResponse(
+  public static asTransactionResponse(
     transaction: Transaction,
-    totalCost?: Dinero.Dinero,
-    context?: TransactionContext,
-    paidByTerminal?: boolean,
-  ): Promise<TransactionResponse | undefined> {
+    paidByTerminal: boolean,
+  ): TransactionResponse | undefined {
     if (!transaction) {
       return undefined;
     }
 
-    // Use cached cost if provided, otherwise calculate
-    let cost: Dinero.Dinero;
-    if (totalCost) {
-      cost = totalCost;
-    } else {
-      const rows: SubTransactionRowRequest[] = [];
-      transaction.subTransactions.forEach(
-        (sub) => sub.subTransactionRows.forEach((row) => rows.push(
-          {
-            product: {
-              id: row.product.product.id,
-              revision: row.product.revision,
-            },
-            amount: row.amount,
-            totalPriceInclVat: undefined,
-          } as SubTransactionRowRequest,
-        )),
-      );
-      cost = await this.getTotalCost(rows);
-    }
-
-    // Use cached subtransaction costs from context if available
-    const subTransactionCosts = context?.subTransactionCosts;
-    const subTransactions = await Promise.all(transaction.subTransactions.map(
-      async (subTransaction, index) => {
-        const cachedSubCost = subTransactionCosts?.get(index);
-        return this.asSubTransactionResponse(subTransaction, cachedSubCost);
-      },
-    ));
+    const subTransactions = transaction.subTransactions.map(
+      (subTransaction) => TransactionService.asSubTransactionResponse(subTransaction),
+    );
+    const cost = transaction.subTransactions.reduce(
+      (total, subTransaction) => total.add(sumSubTransactionRows(subTransaction.subTransactionRows)),
+      dinero({ amount: 0 }),
+    );
 
     return {
       id: transaction.id,
@@ -823,7 +789,7 @@ export default class TransactionService extends WithManager {
       subTransactions,
       pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(transaction.pointOfSale),
       totalPriceInclVat: { ...cost.toObject() } as DineroObjectResponse,
-      paidByTerminal: paidByTerminal ?? await this.isPaidByTerminal(transaction.id),
+      paidByTerminal,
     } as TransactionResponse;
   }
 
@@ -889,35 +855,15 @@ export default class TransactionService extends WithManager {
    * Creates a sub transaction response from a sub transaction
    * @returns {SubTransactionResponse.model} - the sub transaction response
    * @param subTransaction
-   * @param cachedCost - Optional pre-calculated cost to avoid recalculation
    */
-  public async asSubTransactionResponse(
+  public static asSubTransactionResponse(
     subTransaction: SubTransaction,
-    cachedCost?: Dinero.Dinero,
-  ): Promise<SubTransactionResponse | undefined> {
+  ): SubTransactionResponse | undefined {
     if (!subTransaction) {
       return undefined;
     }
 
-    // Use cached cost if provided, otherwise calculate
-    let cost: Dinero.Dinero;
-    if (cachedCost) {
-      cost = cachedCost;
-    } else {
-      // get sub transaction rows to calculate total cost
-      const rows: SubTransactionRowRequest[] = [];
-      subTransaction.subTransactionRows.forEach((row) => rows.push(
-        {
-          product: {
-            id: row.product.product.id,
-            revision: row.product.revision,
-          },
-          amount: row.amount,
-          totalPriceInclVat: undefined,
-        } as SubTransactionRowRequest,
-      ));
-      cost = await this.getTotalCost(rows);
-    }
+    const cost = sumSubTransactionRows(subTransaction.subTransactionRows);
 
     return {
       id: subTransaction.id,
@@ -1265,7 +1211,7 @@ export default class TransactionService extends WithManager {
     // Announce the transaction only once it is committed, so listeners never see one that is rolled back
     // or cannot be read yet. The response is built now, with this manager, which can already see it.
     // A terminal payment links its final transaction only after creation, so it cannot be paid by terminal yet.
-    const transactionResponse = await this.asTransactionResponse(savedTransaction, context.totalCost, context, false);
+    const transactionResponse = TransactionService.asTransactionResponse(savedTransaction, false);
     if (transactionResponse) {
       await afterCommit(this.manager, () => {
         // Fire-and-forget: a failed emission must not fail transaction creation.
@@ -1364,13 +1310,16 @@ export default class TransactionService extends WithManager {
    * The fields of a transaction recorded in the audit log when it is changed or deleted.
    * @param transaction - the transaction, with its sub transactions loaded.
    */
-  private async auditedFields(transaction: Transaction): Promise<Record<string, unknown>> {
-    const response = await this.asTransactionResponse(transaction);
+  private static auditedFields(transaction: Transaction): Record<string, unknown> {
+    const total = transaction.subTransactions.reduce(
+      (sum, sub) => sum.add(sumSubTransactionRows(sub.subTransactionRows)),
+      dinero({ amount: 0 }),
+    );
     return {
       fromId: transaction.from?.id,
       createdById: transaction.createdBy?.id,
       pointOfSaleId: transaction.pointOfSale?.pointOfSaleId,
-      totalPriceInclVat: response?.totalPriceInclVat,
+      totalPriceInclVat: { ...total.toObject() },
       // Sorted, because an update recreates the rows and their order is not guaranteed.
       rows: transaction.subTransactions?.flatMap((sub) => sub.subTransactionRows.map((row) => ({
         toId: sub.to?.id,
@@ -1411,7 +1360,7 @@ export default class TransactionService extends WithManager {
       const service = new TransactionService(manager);
       const previous = await service.getSingleTransaction(id);
       if (!previous) throw new NotFoundError(`Transaction ${id} does not exist.`);
-      const previousFields = await service.auditedFields(previous);
+      const previousFields = TransactionService.auditedFields(previous);
 
       const updated = await service.replaceTransaction(id, req);
       if (updated) {
@@ -1419,7 +1368,7 @@ export default class TransactionService extends WithManager {
           action: AuditAction.TRANSACTION_UPDATE,
           entityType: AuditEntityType.TRANSACTION,
           entityId: id,
-          changes: AuditService.diff(previousFields, await service.auditedFields(updated)),
+          changes: AuditService.diff(previousFields, TransactionService.auditedFields(updated)),
         });
       }
       return updated;
@@ -1504,7 +1453,7 @@ export default class TransactionService extends WithManager {
       if (!transaction) throw new NotFoundError(`Transaction ${id} does not exist.`);
       TransactionService.assertNotInvoiced(transaction);
       // A deleted transaction leaves nothing to look up later, so keep what it was on the entry itself.
-      const fields = await service.auditedFields(transaction);
+      const fields = TransactionService.auditedFields(transaction);
       await manager.delete(Transaction, id);
       await service.invalidateBalanceCache(transaction);
       await new DebtorService(manager).clearSettledFines(TransactionService.involvedUserIds(transaction));

@@ -698,9 +698,7 @@ export default class InvoiceService extends WithManager {
       return rows.length > 0 && rows.every((row) => row.invoice == null && row.invoiceId == null);
     });
 
-    return Promise.all(eligible.map((transaction) => transactionService.asTransactionResponse(
-      transaction, undefined, undefined, false,
-    )));
+    return eligible.map((transaction) => TransactionService.asTransactionResponse(transaction, false));
   }
 
   /**

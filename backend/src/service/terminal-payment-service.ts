@@ -102,16 +102,10 @@ export default class TerminalPaymentService extends WithManager {
    * embedded transaction is taken from the final transaction when the payment
    * has succeeded, otherwise from the temporary transaction (if any).
    * @param tp The entity to convert.
-   * @param context Optional transaction context to reuse when building the
-   * embedded transaction response.
    */
-  public static async asTerminalPaymentResponse(
+  public static asTerminalPaymentResponse(
     tp: TerminalPayment,
-    context?: TransactionContext,
-    manager?: EntityManager,
-  ): Promise<TerminalPaymentResponse> {
-    const transactionService = new TransactionService(manager);
-    const totalCost = tp.stripePaymentIntent.amount;
+  ): TerminalPaymentResponse {
     return {
       id: tp.id,
       createdAt: tp.createdAt.toISOString(),
@@ -119,9 +113,9 @@ export default class TerminalPaymentService extends WithManager {
       version: tp.version,
       amount: tp.stripePaymentIntent.amount.toObject(),
       transaction: tp.temporaryTransaction
-        ? await transactionService.asTransactionResponse(tp.temporaryTransaction, totalCost, context, false)
+        ? TransactionService.asTransactionResponse(tp.temporaryTransaction, false)
         : (tp.finalTransaction
-          ? await transactionService.asTransactionResponse(tp.finalTransaction, totalCost, context, true)
+          ? TransactionService.asTransactionResponse(tp.finalTransaction, true)
           : undefined ),
       transfer: tp.transfer ? TransferService.asTransferResponse(tp.transfer) : undefined,
       createdBy: UserService.asBaseUserResponse(tp.createdBy, false),

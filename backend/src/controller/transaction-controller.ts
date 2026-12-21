@@ -224,7 +224,7 @@ export default class TransactionController extends BaseController {
       }
 
       const transaction = await new TransactionService().purchase(body, req.token.user, req.token.posId);
-      res.json(await new TransactionService().asTransactionResponse(transaction, undefined, undefined, false));
+      res.json(TransactionService.asTransactionResponse(transaction, false));
     } catch (error) {
       if (error instanceof InvalidTransactionError) {
         if (error.reason) {
@@ -269,7 +269,9 @@ export default class TransactionController extends BaseController {
         return;
       }
 
-      res.status(200).json(await transactionService.asTransactionResponse(transaction));
+      res.status(200).json(TransactionService.asTransactionResponse(
+        transaction, await transactionService.isPaidByTerminal(transaction.id),
+      ));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('transaction.get.failed', e);
@@ -305,7 +307,7 @@ export default class TransactionController extends BaseController {
         return;
       }
 
-      res.status(200).json(await new TransactionService().asTransactionResponse(transaction, undefined, undefined, false));
+      res.status(200).json(TransactionService.asTransactionResponse(transaction, false));
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');

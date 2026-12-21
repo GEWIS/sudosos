@@ -538,7 +538,8 @@ export default class UserController extends BaseController {
 
     try {
       const [users, count] = await new UserService().getUsers(filters, { take, skip });
-      const records = await UserService.asUserResponses(users, true);
+      const tosStatuses = await new TermsOfServiceService().getUsersTosStatus(users);
+      const records = users.map((u) => UserService.asUserResponse(u, true, tosStatuses.get(u.id)));
       if (!await this.canSeeEmail(req, 'all')) {
         records.forEach((u) => { u.email = undefined; });
       }
@@ -922,7 +923,8 @@ export default class UserController extends BaseController {
       }
 
       const [members, count] = await new UserService().getUsers({ organId }, { take, skip });
-      const records = await UserService.asUserResponses(members, true);
+      const tosStatuses = await new TermsOfServiceService().getUsersTosStatus(members);
+      const records = members.map((u) => UserService.asUserResponse(u, true, tosStatuses.get(u.id)));
       if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
         records.forEach((u) => { u.email = undefined; });
       }
@@ -1468,9 +1470,10 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const [revisions, count] = await new PointOfSaleService()
-        .getPointsOfSale({}, { take, skip }, user);
-      const records = await PointOfSaleService.asPointOfSaleResponses(revisions);
+      const service = new PointOfSaleService();
+      const [revisions, count] = await service.getPointsOfSale({}, { take, skip }, user);
+      const details = await service.getDetails(revisions);
+      const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r, details.get(r)));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_points_of_sale.failed', error);

@@ -4231,7 +4231,10 @@ describe('UserController', (): void => {
 
       await Promise.all(exported.map(async (transaction) => {
         const raw = JSON.parse(JSON.stringify(
-          await service.asTransactionResponse(await service.getSingleTransaction(transaction.id)),
+          TransactionService.asTransactionResponse(
+            await service.getSingleTransaction(transaction.id),
+            await service.isPaidByTerminal(transaction.id),
+          ),
         ));
         raw.from = expectedRef(raw.from);
         raw.createdBy = expectedRef(raw.createdBy);
