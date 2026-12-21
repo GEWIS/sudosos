@@ -334,7 +334,7 @@ export default class ProductService extends WithManager {
         name: c.name,
         id: c.containerId,
       };
-      await ContainerService.updateContainer(update, this.manager);
+      await new ContainerService(this.manager).updateContainer(update);
     }
   }
 

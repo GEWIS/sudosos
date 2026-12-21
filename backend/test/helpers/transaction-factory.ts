@@ -142,7 +142,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
   });
   if (!product) throw new Error(`Cannot create a product for user ${ownerId}`);
 
-  const container = await ContainerService.createContainer({
+  const container = await new ContainerService().createContainer({
     ownerId,
     name: `Container of ${ownerId}`,
     public: true,

@@ -1433,7 +1433,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const [revisions, count] = await ContainerService
+      const [revisions, count] = await new ContainerService()
         .getContainers(filters, { take, skip }, user);
       const records = revisions.map((r) => ContainerService.revisionToResponse(r));
       res.json(toResponse(records, count, { take, skip }));

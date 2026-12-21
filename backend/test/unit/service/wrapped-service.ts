@@ -90,7 +90,7 @@ describe('WrappedService', (): void => {
   }));
 
   const createShop = async (organ: User, products: ProductRevision[], useAuthentication = false): Promise<Shop> => {
-    const container = await ContainerService.createContainer({
+    const container = await new ContainerService().createContainer({
       ownerId: organ.id,
       name: `Fridge of ${organ.firstName}`,
       public: true,
