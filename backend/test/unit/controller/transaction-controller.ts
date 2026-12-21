@@ -1222,7 +1222,7 @@ describe('TransactionController', (): void => {
           category: 1,
           alcoholPercentage: 0,
         });
-        const container = await ContainerService.createContainer({
+        const container = await new ContainerService().createContainer({
           ownerId,
           name: 'Test Bar Container',
           public: true,

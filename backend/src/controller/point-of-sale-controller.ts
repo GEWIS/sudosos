@@ -361,7 +361,7 @@ export default class PointOfSaleController extends BaseController {
 
     // Handle request
     try {
-      const [revisions, count] = await ContainerService.getContainers({
+      const [revisions, count] = await new ContainerService().getContainers({
         posId: parseInt(id, 10),
       }, { take, skip });
       const records = revisions.map((r) => ContainerService.revisionToResponse(r));

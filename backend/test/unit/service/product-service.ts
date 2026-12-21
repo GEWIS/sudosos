@@ -717,7 +717,7 @@ describe('ProductService', async (): Promise<void> => {
         public: true,
       };
 
-      const containerRev = await ContainerService.createContainer(createContainer);
+      const containerRev = await new ContainerService().createContainer(createContainer);
 
       const update: UpdateProductParams = {
         id: product.id,
@@ -790,7 +790,7 @@ describe('ProductService', async (): Promise<void> => {
         public: true,
       };
 
-      const containerRev = await ContainerService.createContainer(createContainer);
+      const containerRev = await new ContainerService().createContainer(createContainer);
 
       const createPOS: CreatePointOfSaleParams = {
         containers: [containerRev.containerId],
@@ -857,7 +857,7 @@ describe('ProductService', async (): Promise<void> => {
         priceList: false,
         priceInclVat: { amount: 50, currency: 'EUR', precision: 2 },
       });
-      const containerRev = await ContainerService.createContainer({
+      const containerRev = await new ContainerService().createContainer({
         name: 'Rollback container', ownerId, products: [productRevision.productId], public: true,
       });
       const pos = await PointOfSaleService.createPointOfSale({
@@ -918,15 +918,15 @@ describe('ProductService', async (): Promise<void> => {
         priceList: false,
         priceInclVat: { amount: 50, currency: 'EUR', precision: 2 },
       });
-      const containerA = await ContainerService.createContainer({
+      const containerA = await new ContainerService().createContainer({
         name: 'Rollback container A', ownerId, products: [productRevision.productId], public: true,
       });
-      const containerB = await ContainerService.createContainer({
+      const containerB = await new ContainerService().createContainer({
         name: 'Rollback container B', ownerId, products: [productRevision.productId], public: true,
       });
 
       // The first container is revised, the second fails.
-      const stub = sinon.stub(ContainerService, 'updateContainer');
+      const stub = sinon.stub(ContainerService.prototype, 'updateContainer');
       stub.callThrough();
       stub.onSecondCall().rejects(new Error('propagation failed'));
       try {
@@ -954,8 +954,8 @@ describe('ProductService', async (): Promise<void> => {
 
   describe('deleteProduct function', () => {
     it('should soft delete product and propagate to containers', async () => {
-      const stub = sinon.stub(ContainerService, 'updateContainer').callsFake(async (params): Promise<ContainerRevision> => {
-        const [revisions] = await ContainerService.getContainers({ containerId: params.id, returnProducts: true });
+      const stub = sinon.stub(ContainerService.prototype, 'updateContainer').callsFake(async (params): Promise<ContainerRevision> => {
+        const [revisions] = await new ContainerService().getContainers({ containerId: params.id, returnProducts: true });
         return revisions[0];
       });
 
@@ -987,8 +987,8 @@ describe('ProductService', async (): Promise<void> => {
       for (let i = 0; i < stub.callCount; i += 1) {
         const call = stub.getCall(i);
         const container = containerRevisions[i];
-        // The second argument is the manager of the delete's transaction.
-        expect(call.args[1]).to.be.instanceOf(EntityManager);
+        // The service runs on the manager of the delete's transaction.
+        expect((call.thisValue as unknown as { manager: EntityManager }).manager).to.be.instanceOf(EntityManager);
         expect(call.args[0]).to.deep.equalInAnyOrder({
           id: container.containerId,
           name: container.name,
