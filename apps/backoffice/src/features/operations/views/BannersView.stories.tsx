@@ -1,8 +1,24 @@
+import {
+  createSudososQueryClient,
+  SudososApiProvider,
+  type BackofficeAccessInput,
+  type SessionUser,
+} from '@sudosos/api';
+import { authLocales } from '@sudosos/auth';
 import { createSudososI18n } from '@sudosos/i18n';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { expect, fn, userEvent, within } from 'storybook/test';
+import { BackofficeShellFrame } from '../../../layouts/BackofficeLayout';
 import {
   BannersContent,
   type BannersContentProps,
@@ -11,7 +27,82 @@ import { parseBannerListSearch } from '../hooks/banners.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 
-const i18n = createSudososI18n({ en: { operations: en }, nl: { operations: nl } });
+const shellLocale = {
+  shell: {
+    title: 'Backoffice',
+    goToWallet: 'Go to Wallet',
+    nav: {
+      label: 'Backoffice navigation',
+      open: 'Open navigation',
+      close: 'Close navigation',
+      drawerTitle: 'Navigation',
+      drawerDescription: 'Navigate between backoffice sections.',
+      overview: 'Overview',
+    },
+  },
+};
+
+const i18n = createSudososI18n(authLocales, {
+  en: { operations: en, ...shellLocale },
+  nl: { operations: nl, ...shellLocale },
+});
+
+const SHELL_USER: SessionUser = {
+  id: 1,
+  type: 'LOCAL_ADMIN',
+  firstName: 'Ada',
+  lastName: 'Admin',
+  email: 'ada@sudosos.nl',
+};
+
+const SHELL_ACCESS: BackofficeAccessInput = {
+  user: SHELL_USER,
+  token: `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ user: { id: 1 } }))}.sig`,
+  can: () => true,
+};
+
+function BannersShellStory({
+  children,
+  maintenanceActive = false,
+}: {
+  children: ReactNode;
+  maintenanceActive?: boolean;
+}) {
+  const [queryClient] = useState(() => createSudososQueryClient());
+  const [router] = useState(() => {
+    const content = (
+      <BackofficeShellFrame
+        access={SHELL_ACCESS}
+        currentPathname="/operations/banners"
+        maintenanceActive={maintenanceActive}
+        navItems={[]}
+        onRetryHydration={() => {}}
+        onSignOut={() => {}}
+        user={SHELL_USER}
+        view="ready"
+      >
+        {children}
+      </BackofficeShellFrame>
+    );
+    const root = createRootRoute({ component: () => <Outlet /> });
+    const home = createRoute({ getParentRoute: () => root, path: '/', component: () => content });
+    const splat = createRoute({ getParentRoute: () => root, path: '$', component: () => content });
+    return createRouter({
+      routeTree: root.addChildren([home, splat]),
+      history: createMemoryHistory({ initialEntries: ['/operations/banners'] }),
+    });
+  });
+
+  return (
+    <I18nextProvider i18n={i18n}>
+      <SudososApiProvider queryClient={queryClient}>
+        <div className="min-h-dvh bg-background text-foreground">
+          <RouterProvider router={router} />
+        </div>
+      </SudososApiProvider>
+    </I18nextProvider>
+  );
+}
 
 const banners: BannersContentProps['banners'] = [
   {
@@ -59,7 +150,7 @@ function StabilitySwapHarness(props: BannersContentProps) {
   const [loaded, setLoaded] = useState(false);
 
   return (
-    <div>
+    <div className="flex flex-col lg:min-h-0 lg:flex-1">
       <button
         className="sr-only"
         data-testid="toggle-loaded"
@@ -101,13 +192,18 @@ const meta: Meta<typeof BannersContent> = {
   title: 'Backoffice/Operations/Banners',
   component: BannersContent,
   decorators: [
-    (Story) => (
-      <I18nextProvider i18n={i18n}>
-        <div className="mx-auto max-w-[90rem] p-6">
+    (Story, context) =>
+      context.parameters.shellFrame ? (
+        <BannersShellStory maintenanceActive={Boolean(context.parameters.maintenanceActive)}>
           <Story />
-        </div>
-      </I18nextProvider>
-    ),
+        </BannersShellStory>
+      ) : (
+        <I18nextProvider i18n={i18n}>
+          <div className="mx-auto flex max-w-[90rem] flex-col p-6 lg:h-dvh lg:min-h-[45rem]">
+            <Story />
+          </div>
+        </I18nextProvider>
+      ),
   ],
   parameters: { layout: 'fullscreen' },
   globals: { viewport: { value: 'desktop' } },
@@ -270,5 +366,48 @@ export const LoadingToLoadedStability: Story = {
     await expect(cardAfter.top).toBeCloseTo(cardBefore.top, 0);
     await expect(cardAfter.width).toBeCloseTo(cardBefore.width, 0);
     await expect(cardAfter.height).toBeCloseTo(cardBefore.height, 0);
+  },
+};
+
+const MANY_BANNERS: BannersContentProps['banners'] = Array.from({ length: 25 }, (_, index) => ({
+  ...banners[index % banners.length]!,
+  id: index + 1,
+  name: `Banner Campaign ${index + 1}`,
+  image: undefined,
+}));
+
+export const FullHdShellFit: Story = {
+  globals: { viewport: { value: 'fullHd' } },
+  parameters: { shellFrame: true },
+  args: {
+    banners: MANY_BANNERS,
+    pagination: { take: 25, skip: 0, count: MANY_BANNERS.length },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Banner Campaign 1')).toBeVisible();
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBe(doc.clientHeight);
+    await expect(doc.scrollWidth).toBe(doc.clientWidth);
+    const body = canvas.getByTestId('banners-table-card').querySelector('.overflow-auto');
+    await expect(body).not.toBeNull();
+    await expect(body!.scrollHeight).toBeGreaterThan(body!.clientHeight);
+  },
+};
+
+export const DesktopShellFitWithMaintenanceBanner: Story = {
+  globals: { viewport: { value: 'desktop' } },
+  parameters: { shellFrame: true, maintenanceActive: true },
+  args: {
+    banners: MANY_BANNERS,
+    pagination: { take: 25, skip: 0, count: MANY_BANNERS.length },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Banner Campaign 1')).toBeVisible();
+    await expect(canvas.getByRole('status')).toHaveTextContent('SudoSOS is in maintenance');
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBe(doc.clientHeight);
+    await expect(doc.scrollWidth).toBe(doc.clientWidth);
   },
 };

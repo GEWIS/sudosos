@@ -120,11 +120,17 @@ export function CatalogWorkspaceContent({
   }
 
   return (
-    <div className="flex flex-col gap-4" data-testid="catalog-workspace">
-      <PageHeader actions={headerAction} title={t('catalog.title')} />
+    <div
+      className="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
+      data-testid="catalog-workspace"
+      data-viewport-fit={activeTab !== null ? '' : undefined}
+    >
+      <PageHeader actions={headerAction} className="shrink-0" title={t('catalog.title')} />
 
       {selfServiceNotice?.kind === 'locked' ? (
-        <Alert variant="info">{t('catalog.selfService.lockedNotice')}</Alert>
+        <Alert className="shrink-0" variant="info">
+          {t('catalog.selfService.lockedNotice')}
+        </Alert>
       ) : null}
 
       {activeTab === null ? (
@@ -134,11 +140,12 @@ export function CatalogWorkspaceContent({
         />
       ) : (
         <Tabs
+          className="lg:min-h-0 lg:flex-1"
           onValueChange={(value) => onTabChange(value as CatalogTab)}
           value={activeTab}
           variant="underline"
         >
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border">
             <TabsList className="-mb-px w-auto border-b-0">
               {availableTabs.map((tab) => (
                 <TabsTrigger key={tab} value={tab}>
@@ -159,7 +166,7 @@ export function CatalogWorkspaceContent({
           </div>
 
           {availableTabs.includes('products') ? (
-            <TabsContent className="mt-4 flex flex-col gap-4" value="products">
+            <TabsContent className="mt-4 flex flex-col gap-4 lg:min-h-0 lg:flex-1" value="products">
               <ProductsTabContent
                 categories={categories}
                 onClearFilters={onClearFilters}
@@ -179,7 +186,10 @@ export function CatalogWorkspaceContent({
           ) : null}
 
           {availableTabs.includes('containers') ? (
-            <TabsContent className="mt-4 flex flex-col gap-4" value="containers">
+            <TabsContent
+              className="mt-4 flex flex-col gap-4 lg:min-h-0 lg:flex-1"
+              value="containers"
+            >
               <ContainersTabContent
                 containers={containers}
                 onClearFilters={onClearFilters}
@@ -196,7 +206,10 @@ export function CatalogWorkspaceContent({
           ) : null}
 
           {availableTabs.includes('categories') ? (
-            <TabsContent className="mt-4 flex flex-col gap-4" value="categories">
+            <TabsContent
+              className="mt-4 flex flex-col gap-4 lg:min-h-0 lg:flex-1"
+              value="categories"
+            >
               <CategoriesTabContent
                 canUpdate={canUpdateCategory}
                 categories={categories}

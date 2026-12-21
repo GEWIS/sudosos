@@ -105,7 +105,7 @@ export function BackofficeShellFrame({
   const showNavigation = view === 'ready';
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-dvh flex-col lg:has-[[data-viewport-fit]]:h-dvh lg:has-[[data-viewport-fit]]:min-h-[45rem]">
       <Topbar
         brand={
           <div className="flex items-center gap-2">
@@ -144,13 +144,14 @@ export function BackofficeShellFrame({
             <BackofficeBrandLink />
           </div>
         }
+        className="shrink-0"
         containerClassName="max-w-none"
         utilities={<BackofficeMenu user={user} />}
       />
 
       {view === 'ready' && maintenanceActive ? (
         <MaintenanceNotice
-          className="sticky top-14 z-30"
+          className="sticky top-14 z-30 shrink-0"
           containerClassName="max-w-none"
           layout="banner"
         />
@@ -167,20 +168,20 @@ export function BackofficeShellFrame({
       ) : view === 'hydrating' ? (
         <BackofficeHydratingState />
       ) : (
-        <div className="flex flex-1">
+        <div className="flex min-h-0 flex-1">
           <BackofficeSidebar
             access={access}
-            className="hidden lg:flex"
+            className="hidden min-h-0 lg:flex"
             currentPathname={currentPathname}
             navItems={navItems}
           />
-          <main className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col gap-6 px-4 py-6 lg:px-8">
+          <main className="mx-auto flex min-h-0 min-w-0 w-full max-w-[90rem] flex-1 flex-col gap-6 px-4 py-6 lg:px-8">
             {children ?? <Outlet />}
           </main>
         </div>
       )}
 
-      <BackofficeFooter />
+      <BackofficeFooter className="shrink-0" />
     </div>
   );
 }

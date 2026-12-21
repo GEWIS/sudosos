@@ -1,9 +1,14 @@
-import type {
-  ContainerResponse,
-  ProductCategoryResponse,
-  ProductResponse,
-  VatGroupResponse,
+import {
+  createSudososQueryClient,
+  SudososApiProvider,
+  type BackofficeAccessInput,
+  type ContainerResponse,
+  type ProductCategoryResponse,
+  type ProductResponse,
+  type SessionUser,
+  type VatGroupResponse,
 } from '@sudosos/api';
+import { authLocales } from '@sudosos/auth';
 import { createSudososI18n } from '@sudosos/i18n';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
@@ -17,6 +22,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { expect, fn, userEvent, within } from 'storybook/test';
+import { BackofficeShellFrame } from '../../../layouts/BackofficeLayout';
 import {
   CatalogWorkspaceContent,
   type CatalogWorkspaceContentProps,
@@ -25,7 +31,39 @@ import { parseCatalogSearch } from '../hooks/catalog.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 
-const i18n = createSudososI18n({ en: { catalog: en }, nl: { catalog: nl } });
+const shellLocale = {
+  shell: {
+    title: 'Backoffice',
+    goToWallet: 'Go to Wallet',
+    nav: {
+      label: 'Backoffice navigation',
+      open: 'Open navigation',
+      close: 'Close navigation',
+      drawerTitle: 'Navigation',
+      drawerDescription: 'Navigate between backoffice sections.',
+      overview: 'Overview',
+    },
+  },
+};
+
+const i18n = createSudososI18n(authLocales, {
+  en: { catalog: en, ...shellLocale },
+  nl: { catalog: nl, ...shellLocale },
+});
+
+const SHELL_USER: SessionUser = {
+  id: 1,
+  type: 'LOCAL_ADMIN',
+  firstName: 'Ada',
+  lastName: 'Admin',
+  email: 'ada@sudosos.nl',
+};
+
+const SHELL_ACCESS: BackofficeAccessInput = {
+  user: SHELL_USER,
+  token: `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ user: { id: 1 } }))}.sig`,
+  can: () => true,
+};
 
 const VAT_GROUPS: readonly VatGroupResponse[] = [
   { id: 1, name: 'Low', percentage: 9, hidden: false, deleted: false },
@@ -96,28 +134,53 @@ const SAMPLE_CONTAINERS: readonly ContainerResponse[] = [
   },
 ];
 
-function StoryRouter({ children }: { children: ReactNode }) {
+function StoryRouter({
+  children,
+  shellFrame = false,
+  maintenanceActive = false,
+}: {
+  children: ReactNode;
+  shellFrame?: boolean;
+  maintenanceActive?: boolean;
+}) {
+  const [queryClient] = useState(() => createSudososQueryClient());
   const [router] = useState(() => {
+    const content = shellFrame ? (
+      <BackofficeShellFrame
+        access={SHELL_ACCESS}
+        currentPathname="/catalog"
+        maintenanceActive={maintenanceActive}
+        navItems={[]}
+        onRetryHydration={() => {}}
+        onSignOut={() => {}}
+        user={SHELL_USER}
+        view="ready"
+      >
+        {children}
+      </BackofficeShellFrame>
+    ) : (
+      <>{children}</>
+    );
     const root = createRootRoute({ component: () => <Outlet /> });
     const index = createRoute({
       getParentRoute: () => root,
       path: '/',
-      component: () => <>{children}</>,
+      component: () => content,
     });
     const catalog = createRoute({
       getParentRoute: () => root,
       path: '/catalog',
-      component: () => <>{children}</>,
+      component: () => content,
     });
     const product = createRoute({
       getParentRoute: () => root,
       path: '/catalog/products/$productId',
-      component: () => <>{children}</>,
+      component: () => content,
     });
     const container = createRoute({
       getParentRoute: () => root,
       path: '/catalog/containers/$containerId',
-      component: () => <>{children}</>,
+      component: () => content,
     });
     return createRouter({
       routeTree: root.addChildren([index, catalog, product, container]),
@@ -125,9 +188,21 @@ function StoryRouter({ children }: { children: ReactNode }) {
     });
   });
 
+  if (shellFrame) {
+    return (
+      <I18nextProvider i18n={i18n}>
+        <SudososApiProvider queryClient={queryClient}>
+          <div className="min-h-dvh bg-background text-foreground">
+            <RouterProvider router={router} />
+          </div>
+        </SudososApiProvider>
+      </I18nextProvider>
+    );
+  }
+
   return (
     <I18nextProvider i18n={i18n}>
-      <div className="mx-auto max-w-[90rem] p-6">
+      <div className="mx-auto flex max-w-[90rem] flex-col p-6 lg:h-dvh lg:min-h-[45rem]">
         <RouterProvider router={router} />
       </div>
     </I18nextProvider>
@@ -185,7 +260,7 @@ const defaultArgs: CatalogWorkspaceContentProps = {
 function StabilitySwapHarness(args: CatalogWorkspaceContentProps) {
   const [loaded, setLoaded] = useState(false);
   return (
-    <div>
+    <div className="flex flex-col lg:min-h-0 lg:flex-1">
       <button
         className="sr-only"
         data-testid="toggle-loaded"
@@ -208,8 +283,11 @@ const meta: Meta<typeof CatalogWorkspaceContent> = {
   title: 'Backoffice/Catalog/CatalogWorkspace',
   component: CatalogWorkspaceContent,
   decorators: [
-    (Story) => (
-      <StoryRouter>
+    (Story, context) => (
+      <StoryRouter
+        maintenanceActive={Boolean(context.parameters.maintenanceActive)}
+        shellFrame={Boolean(context.parameters.shellFrame)}
+      >
         <Story />
       </StoryRouter>
     ),
@@ -370,5 +448,48 @@ export const LoadingToLoadedStability: Story = {
     await expect(bodyAfter.top).toBeCloseTo(bodyBefore.top, 0);
     await expect(bodyAfter.width).toBeCloseTo(bodyBefore.width, 0);
     await expect(bodyAfter.height).toBeCloseTo(bodyBefore.height, 0);
+  },
+};
+
+const MANY_PRODUCTS: readonly ProductResponse[] = Array.from({ length: 25 }, (_, index) => ({
+  ...SAMPLE_PRODUCTS[index % SAMPLE_PRODUCTS.length]!,
+  id: index + 1,
+  name: `Catalog Product ${index + 1}`,
+}));
+
+export const FullHdShellFit: Story = {
+  globals: { viewport: { value: 'fullHd' } },
+  parameters: { shellFrame: true },
+  args: {
+    products: MANY_PRODUCTS,
+    productsTotal: MANY_PRODUCTS.length,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: 'Catalog Product 1' })).toBeVisible();
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBe(doc.clientHeight);
+    await expect(doc.scrollWidth).toBe(doc.clientWidth);
+    const body = canvas.getByTestId('catalog-products-body');
+    await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  },
+};
+
+export const DesktopShellFitWithMaintenanceBanner: Story = {
+  globals: { viewport: { value: 'desktop' } },
+  parameters: { shellFrame: true, maintenanceActive: true },
+  args: {
+    products: MANY_PRODUCTS,
+    productsTotal: MANY_PRODUCTS.length,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: 'Catalog Product 1' })).toBeVisible();
+    await expect(canvas.getByRole('status')).toHaveTextContent('SudoSOS is in maintenance');
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBe(doc.clientHeight);
+    await expect(doc.scrollWidth).toBe(doc.clientWidth);
+    const body = canvas.getByTestId('catalog-products-body');
+    await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
   },
 };

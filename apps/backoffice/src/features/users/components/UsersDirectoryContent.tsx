@@ -230,7 +230,10 @@ export function UsersDirectoryContent({
   ];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
+      data-viewport-fit={canList ? '' : undefined}
+    >
       <PageHeader
         actions={
           canCreate && canList ? (
@@ -240,11 +243,14 @@ export function UsersDirectoryContent({
             </Button>
           ) : undefined
         }
+        className="shrink-0"
         title={t('users.title')}
       />
 
       {activationWarning ? (
-        <Alert variant="warning">{t('users.create.activationWarning')}</Alert>
+        <Alert className="shrink-0" variant="warning">
+          {t('users.create.activationWarning')}
+        </Alert>
       ) : null}
 
       {!canList && canCreate ? (
@@ -262,7 +268,7 @@ export function UsersDirectoryContent({
         </Card>
       ) : canList ? (
         <>
-          <Card data-testid="users-filters-card">
+          <Card className="shrink-0" data-testid="users-filters-card">
             <CardContent className="p-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
                 <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
@@ -385,9 +391,12 @@ export function UsersDirectoryContent({
             </CardContent>
           </Card>
 
-          <Card className="overflow-hidden" data-testid="users-directory-card">
-            <CardContent className="flex flex-col justify-between p-0">
-              <div className="min-h-0 overflow-auto lg:h-[calc(100vh-24rem)] lg:min-h-[20rem]">
+          <Card
+            className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+            data-testid="users-directory-card"
+          >
+            <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
+              <div className="min-h-0 overflow-auto lg:flex-1">
                 {state === 'loading' ? (
                   <div
                     aria-busy="true"
@@ -446,7 +455,7 @@ export function UsersDirectoryContent({
               </div>
 
               <div
-                className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3"
+                className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3"
                 data-testid="users-pagination"
               >
                 <div className="flex flex-wrap items-center gap-4">
