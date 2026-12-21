@@ -55,6 +55,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
 
 const { expect, request } = chai;
 
@@ -549,6 +550,22 @@ describe('DebtorController', () => {
       expect(entry.entityType).to.equal(AuditEntityType.FINE_HANDOUT_EVENT);
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
       expect(entry.changes).to.deep.equal({ userIds, referenceDate: referenceDate.toISOString() });
+    });
+    it('should hand out no fines when the audit entry cannot be written', async () => {
+      const eventCount = await FineHandoutEvent.count();
+      const fineCount = await Fine.count();
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
+      try {
+        const res = await request(ctx.app)
+          .post('/fines/handout')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+      expect(await FineHandoutEvent.count()).to.equal(eventCount);
+      expect(await Fine.count()).to.equal(fineCount);
     });
     it('should return 403 if user is not admin', async () => {
       const res = await request(ctx.app)

@@ -90,9 +90,6 @@ import {
 } from './response/error-response';
 import { randomBytes } from 'crypto';
 import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/app-data-source';
 import ReportService, { BuyerReportService, SalesReportService } from '../service/report-service';
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
@@ -2029,15 +2026,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      await AppDataSource.manager.transaction(async (manager) => {
-        const userFineGroup = await new DebtorService(manager).waiveFines(id, { amount: amountToWaive } as WaiveFinesParams);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.FINE_WAIVE,
-          entityType: AuditEntityType.USER_FINE_GROUP,
-          entityId: userFineGroup.id,
-          changes: { userId: id, amount: amountToWaive },
-        });
-      });
+      await new DebtorService().waiveFines(id, { amount: amountToWaive } as WaiveFinesParams, req.token.user);
       res.status(204).send();
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
