@@ -215,7 +215,7 @@ export default class AuthenticationService extends WithManager {
   public async makeJsonWebToken(
     user: User, roles: Role[], organs: User[], overrideMaintenance: boolean, posId?: number,
   ): Promise<JsonWebToken> {
-    const acceptedToS = await TermsOfServiceService.getUserTosStatus(user);
+    const acceptedToS = await new TermsOfServiceService(this.manager).getUserTosStatus(user);
 
     return {
       user,

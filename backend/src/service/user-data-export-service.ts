@@ -318,7 +318,7 @@ export default class UserDataExportService extends WithManager {
       transfers, payoutRequests, paymentRequests, auditLog, createdPaymentRequests, wrapped,
       balance, deposits, notifications,
     ] = await Promise.all([
-      TermsOfServiceService.getUserTosResponse(user),
+      new TermsOfServiceService(this.manager).getUserTosResponse(user),
       UserService.getAuthenticatorStatus(user.id),
       this.manager.find(OrganMembership, { where: { userId: user.id }, relations: { organ: true } }),
       new UserSettingsStore().getAllSettings(user.id),

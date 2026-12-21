@@ -498,7 +498,7 @@ describe('TransactionSubscriber', () => {
           p.userId === candidateUser.id && p.type === NotificationTypes.TransactionNotificationSelf,
         );
         if (pref && candidateUser.active
-          && await TermsOfServiceService.getUserTosStatus(candidateUser) !== TermsOfServiceStatus.NOT_ACCEPTED) {
+          && await new TermsOfServiceService().getUserTosStatus(candidateUser) !== TermsOfServiceStatus.NOT_ACCEPTED) {
           user = candidateUser;
           notificationPreference = pref;
           break;
@@ -554,7 +554,7 @@ describe('TransactionSubscriber', () => {
           const pref = ctx.notificationPreferences.find((p) =>
             p.userId === candidate.id && p.type === NotificationTypes.TransactionNotificationSelf);
           if (!pref || !candidate.active
-            || await TermsOfServiceService.getUserTosStatus(candidate) === TermsOfServiceStatus.NOT_ACCEPTED) continue;
+            || await new TermsOfServiceService().getUserTosStatus(candidate) === TermsOfServiceStatus.NOT_ACCEPTED) continue;
           await new UserNotificationPreferenceService().updateUserNotificationPreference({
             userNotificationPreferenceId: pref.id, enabled: true,
           });

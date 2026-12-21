@@ -193,7 +193,7 @@ export function asUserResponse(
  * @param timestamps - Whether to include createdAt and updatedAt
  */
 export async function asUserResponses(users: User[], timestamps = false): Promise<UserResponse[]> {
-  const statuses = await TermsOfServiceService.getUsersTosStatus(users);
+  const statuses = await new TermsOfServiceService().getUsersTosStatus(users);
   return users.map((user) => asUserResponse(user, timestamps, statuses.get(user.id)));
 }
 
