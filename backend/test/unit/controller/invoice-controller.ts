@@ -42,6 +42,7 @@ import {
   UpdateInvoiceRequest,
 } from '../../../src/controller/request/invoice-request';
 import Transaction from '../../../src/entity/transactions/transaction';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import {
   INVALID_INVOICE_ID,
   INVALID_TRANSACTION_OWNER,
@@ -523,6 +524,18 @@ describe('InvoiceController', async () => {
 
       expect(res.status).to.equal(404);
     });
+    it('should return an HTTP 404 instead of 403 for an invoice user requesting an unknown invoice', async () => {
+      const count = await Invoice.count();
+      const invoice = await Invoice.findOne({ where: { id: count + 1 } });
+      expect(invoice).to.be.null;
+
+      const res = await request(ctx.app)
+        .get(`/invoices/${count + 1}`)
+        .set('Authorization', `Bearer ${ctx.invoiceToken}`);
+
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('INVOICE_NOT_FOUND');
+    });
     it('should include creditTransfer in the response for a deleted invoice', async () => {
       await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
         const transactionRequests: TransactionRequest[] = await createTransactionRequest(debtor.id, creditor.id, 1);
@@ -971,6 +984,60 @@ describe('InvoiceController', async () => {
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
+    });
+  });
+
+  describe('GET /invoices/drift', () => {
+    it('should return a paginated drift response', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+        const cents = invoice.transfer.amountInclVat.getAmount();
+        await Transfer.update(invoice.transfer.id, {
+          amountInclVat: DineroTransformer.Instance.from(cents + 200),
+        });
+
+        try {
+          const res = await request(ctx.app)
+            .get('/invoices/drift')
+            .query({ take: 1, skip: 0 })
+            .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+          expect(res.status).to.equal(200);
+          expect(ctx.specification.validateModel(
+            'PaginatedInvoiceDriftResponse', res.body, false, true,
+          ).valid).to.be.true;
+          // eslint-disable-next-line no-underscore-dangle
+          const pagination = res.body._pagination as PaginationResult;
+          expect(pagination.take).to.equal(1);
+          expect(pagination.skip).to.equal(0);
+          expect(pagination.count).to.be.at.least(1);
+          expect(res.body.records.length).to.be.at.most(1);
+          expect(res.body.records.map((r: { invoice: BaseInvoiceResponse }) => r.invoice.id)).to.not.be.empty;
+        } finally {
+          await Transfer.update(invoice.transfer.id, {
+            amountInclVat: DineroTransformer.Instance.from(cents),
+          });
+        }
+      });
+    });
+    it('should return an HTTP 400 for invalid pagination', async () => {
+      const res = await request(ctx.app)
+        .get('/invoices/drift')
+        .query({ take: 'not-a-number' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_FILTER',
+        message: 'Invalid pagination parameters',
+      });
+    });
+    it('should return an HTTP 403 if not admin', async () => {
+      const res = await request(ctx.app)
+        .get('/invoices/drift')
+        .set('Authorization', `Bearer ${ctx.token}`);
+
+      expect(res.status).to.equal(403);
     });
   });
 

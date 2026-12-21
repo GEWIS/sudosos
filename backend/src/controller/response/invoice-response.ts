@@ -34,10 +34,12 @@ import { DineroObjectResponse } from './dinero-response';
 
 /**
  * @typedef {object} InvoiceStatusResponse
+ * @property {string} createdAt.required - When the invoice entered this state (ISO 8601).
  * @property {BaseUserResponse} changedBy.required - The user that changed the invoice status.
  * @property {string} state.required - enum:CREATED,SENT,PAID,DELETED - The state of the invoice
  */
 export interface InvoiceStatusResponse {
+  createdAt: string,
   changedBy: BaseUserResponse,
   state: keyof typeof InvoiceState,
 }
@@ -49,6 +51,7 @@ export interface InvoiceStatusResponse {
  * @property {DineroObject} priceInclVat.required - The price per product.
  * @property {number} vatPercentage.required - The percentage of VAT applied to this entry
  * @property {boolean} custom.required - If the entry is a custom entry or not.
+ * @property {integer} transactionId.required - The transaction this entry was invoiced from, or null for an older deleted entry whose row is gone - json:{"nullable":true}
  */
 export interface InvoiceEntryResponse {
   description: string,
@@ -56,6 +59,7 @@ export interface InvoiceEntryResponse {
   priceInclVat: DineroObject
   vatPercentage: number;
   custom: boolean;
+  transactionId: number | null;
 }
 
 /**
@@ -66,6 +70,7 @@ export interface InvoiceEntryResponse {
  * @property {string} attention.required - Special attention to the addressee
  * @property {string} description.required - Description of the invoice.
  * @property {InvoiceStatusResponse} currentState.required - The current state of the invoice.
+ * @property {Array<InvoiceStatusResponse>} history.required - All states of the invoice in chronological order.
  * @property {string} street.required - Street of the invoice.
  * @property {string} postalCode.required - Postal code of the invoice.
  * @property {string} city.required -  City of the invoice.
@@ -83,6 +88,7 @@ export interface BaseInvoiceResponse extends BaseResponse {
   attention: string,
   description: string,
   currentState: InvoiceStatusResponse,
+  history: InvoiceStatusResponse[],
   street: string;
   postalCode: string;
   city: string;
@@ -124,7 +130,7 @@ export interface PaginatedInvoiceResponse {
  * @typedef {object} InvoiceDriftResponse
  * @property {BaseInvoiceResponse} invoice.required - The invoice whose transfer amount has drifted.
  * @property {DineroObjectResponse} actualAmount.required - The transfer amount currently recorded.
- * @property {DineroObjectResponse} expectedAmount.required - For non-deleted invoices: sum of sub-transaction row totals. For deleted invoices: the credit transfer amount.
+ * @property {DineroObjectResponse} expectedAmount.required - For non-deleted invoices: sum of sub-transaction row totals. For deleted invoices: the credit transfer amount, or 0 when no credit transfer exists.
  * @property {DineroObjectResponse} deltaAmount.required - The difference between actual and expected (actual − expected).
  */
 export interface InvoiceDriftResponse {
@@ -132,4 +138,14 @@ export interface InvoiceDriftResponse {
   actualAmount: DineroObjectResponse;
   expectedAmount: DineroObjectResponse;
   deltaAmount: DineroObjectResponse;
+}
+
+/**
+ * @typedef {object} PaginatedInvoiceDriftResponse
+ * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {Array<InvoiceDriftResponse>} records.required - Returned invoices with drift
+ */
+export interface PaginatedInvoiceDriftResponse {
+  _pagination: PaginationResult,
+  records: InvoiceDriftResponse[],
 }

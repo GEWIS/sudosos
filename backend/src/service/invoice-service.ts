@@ -128,18 +128,28 @@ export interface InvoiceDriftResult {
   deltaAmount: Dinero;
 }
 
+interface DriftedInvoiceRow {
+  id: number;
+  actual: number | string;
+  expected: number | string;
+}
+
 export default class InvoiceService extends WithManager {
   /**
    * Parses an invoiced row, or its copy on a deleted invoice, to a InvoiceEntryResponse
    * @param row
    */
   private static asInvoiceEntryResponse(row: SubTransactionRow | DeletedInvoiceEntry): InvoiceEntryResponse {
+    const transactionId = row instanceof SubTransactionRow
+      ? row.subTransaction?.transaction?.id ?? null
+      : row.transactionId ?? null;
     return {
       description: row.product.name,
       amount: row.amount,
       priceInclVat: row.product.priceInclVat.toObject(),
       vatPercentage: row.product.vat.percentage,
       custom: false,
+      transactionId,
     };
   }
 
@@ -149,6 +159,7 @@ export default class InvoiceService extends WithManager {
    */
   private static asInvoiceStatusResponse(invoiceStatus: InvoiceStatus): InvoiceStatusResponse {
     return {
+      createdAt: invoiceStatus.createdAt.toISOString(),
       state: InvoiceState[invoiceStatus.state],
       changedBy: parseUserToBaseResponse(invoiceStatus.changedBy, false),
     } as InvoiceStatusResponse;
@@ -169,6 +180,9 @@ export default class InvoiceService extends WithManager {
    */
   public static asBaseInvoiceResponse(invoice: Invoice): BaseInvoiceResponse {
     const latestStatus = InvoiceService.getLatestInvoiceStatus(invoice.invoiceStatus);
+    const history = [...invoice.invoiceStatus].sort((a, b) => (
+      a.createdAt.getTime() - b.createdAt.getTime() || a.id - b.id
+    ));
     return {
       id: invoice.id,
       createdAt: invoice.createdAt.toISOString(),
@@ -183,6 +197,7 @@ export default class InvoiceService extends WithManager {
       description: invoice.description,
       pdf: invoice.pdf ? invoice.pdf.downloadName : undefined,
       currentState: InvoiceService.asInvoiceStatusResponse(latestStatus),
+      history: history.map(InvoiceService.asInvoiceStatusResponse),
       city: invoice.city,
       country: invoice.country,
       postalCode: invoice.postalCode,
@@ -197,9 +212,14 @@ export default class InvoiceService extends WithManager {
    */
   public static asInvoiceResponse(invoice: Invoice)
     : InvoiceResponse {
-    const invoiceEntries = InvoiceService.isState(invoice, InvoiceState.DELETED)
-      ? invoice.deletedEntries.map(InvoiceService.asInvoiceEntryResponse)
-      : invoice.subTransactionRows.map(InvoiceService.asInvoiceEntryResponse);
+    const rows: Array<SubTransactionRow | DeletedInvoiceEntry> = InvoiceService.isState(invoice, InvoiceState.DELETED)
+      ? [...(invoice.deletedEntries ?? [])]
+      : [...(invoice.subTransactionRows ?? [])];
+    rows.sort((a, b) => (
+      (a instanceof SubTransactionRow ? a.id : a.subTransactionRowId)
+      - (b instanceof SubTransactionRow ? b.id : b.subTransactionRowId)
+    ));
+    const invoiceEntries = rows.map(InvoiceService.asInvoiceEntryResponse);
 
     return {
       ...InvoiceService.asBaseInvoiceResponse(invoice),
@@ -331,6 +351,7 @@ export default class InvoiceService extends WithManager {
       product: row.product,
       amount: row.amount,
       subTransactionRowId: row.id,
+      transactionId: row.subTransaction?.transaction?.id ?? null,
     }));
     await this.manager.save(DeletedInvoiceEntry, invoice.deletedEntries);
     await this.removeSubTransactionInvoice(invoice);
@@ -785,6 +806,9 @@ export default class InvoiceService extends WithManager {
         product: {
           vat: true,
         },
+        subTransaction: {
+          transaction: true,
+        },
       };
       relations.deletedEntries = {
         product: {
@@ -821,6 +845,7 @@ export default class InvoiceService extends WithManager {
               to: true,
               invoiceStatus: { changedBy: true },
               transfer: { to: true, from: true },
+              creditTransfer: { to: true, from: true },
               pdf: true,
             },
           },
@@ -844,55 +869,100 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Returns all invoices with a transfer amount drift:
-   * - Non-deleted invoices: transfer.amountInclVat != sum(row.amount * row.product.priceInclVat)
-   * - Deleted invoices: transfer.amountInclVat != creditTransfer.amountInclVat
-   *   (the credit transfer should fully reverse the original)
+   * Returns the drifted invoices and their expected/actual amounts in pages.
+   * A deleted invoice without a credit transfer counts as drifted with an expected amount of 0:
+   * its original transfer was never reversed.
    */
-  public async findDriftedInvoices(): Promise<InvoiceDriftResult[]> {
+  private async queryDriftedInvoiceRows(
+    pagination?: PaginationParameters,
+  ): Promise<{ rows: DriftedInvoiceRow[], count: number }> {
+    const builder = this.manager.createQueryBuilder(Invoice, 'Invoice')
+      .innerJoin('Invoice.transfer', 'transfer')
+      .leftJoin(InvoiceStatus, 'status', `status.id = (${InvoiceService.stateSubQuery()})`)
+      .leftJoin('Invoice.creditTransfer', 'creditTransfer')
+      .leftJoin('Invoice.subTransactionRows', 'row')
+      .leftJoin('row.product', 'product')
+      .select('Invoice.id', 'id')
+      .addSelect('transfer.amountInclVat', 'actual')
+      .addSelect(
+        'CASE WHEN status.state = :deletedState THEN COALESCE(creditTransfer.amountInclVat, 0) '
+        + 'ELSE COALESCE(SUM(row.amount * product.priceInclVat), 0) END',
+        'expected',
+      )
+      .addSelect('Invoice.createdAt', 'invoiceCreatedAt')
+      .groupBy('Invoice.id')
+      .addGroupBy('Invoice.createdAt')
+      .addGroupBy('transfer.id')
+      .addGroupBy('transfer.amountInclVat')
+      .addGroupBy('status.state')
+      .addGroupBy('creditTransfer.id')
+      .addGroupBy('creditTransfer.amountInclVat')
+      .setParameter('deletedState', InvoiceState.DELETED);
+
+    const [baseSql, baseParams] = builder.getQueryAndParameters();
+    const driftedSql = `SELECT * FROM (${baseSql}) AS drift WHERE drift.actual <> drift.expected`;
+    const [{ total }] = await this.manager.query(
+      `SELECT COUNT(*) AS total FROM (${driftedSql}) AS drifted`,
+      baseParams,
+    );
+
+    const { take, skip } = pagination ?? {};
+    let pageSql = `${driftedSql} ORDER BY drift.invoiceCreatedAt DESC, drift.id DESC`;
+    const pageParams = [...baseParams];
+    if (take !== undefined || skip !== undefined) {
+      pageSql += ' LIMIT ? OFFSET ?';
+      pageParams.push(take ?? Number(total), skip ?? 0);
+    }
+    const rows = await this.manager.query(pageSql, pageParams) as DriftedInvoiceRow[];
+    return { rows, count: Number(total) };
+  }
+
+  private async hydrateDriftedInvoices(rows: DriftedInvoiceRow[]): Promise<InvoiceDriftResult[]> {
+    if (rows.length === 0) return [];
+
     const invoices = await this.manager.find(Invoice, {
+      where: { id: In(rows.map((row) => Number(row.id))) },
       relations: {
         to: true,
         invoiceStatus: true,
         transfer: { to: true, from: true },
         creditTransfer: { to: true, from: true },
         pdf: true,
-        subTransactionRows: { product: true },
       },
     });
+    const byId = new Map(invoices.map((invoice) => [invoice.id, invoice]));
 
-    const results: InvoiceDriftResult[] = [];
+    return rows.flatMap((row) => {
+      const invoice = byId.get(Number(row.id));
+      if (!invoice) return [];
+      const actualCents = Number(row.actual);
+      const expectedCents = Number(row.expected);
+      return [{
+        invoice,
+        actualAmount: DineroTransformer.Instance.from(actualCents),
+        expectedAmount: DineroTransformer.Instance.from(expectedCents),
+        deltaAmount: DineroTransformer.Instance.from(actualCents - expectedCents),
+      }];
+    });
+  }
 
-    for (const invoice of invoices) {
-      if (!invoice.transfer) continue;
+  /**
+   * Returns all invoices with a transfer amount drift:
+   * - Non-deleted invoices: transfer.amountInclVat != sum(row.amount * row.product.priceInclVat)
+   * - Deleted invoices: transfer.amountInclVat != creditTransfer.amountInclVat
+   *   (the credit transfer should fully reverse the original)
+   * A deleted invoice without a credit transfer is reported with an expected amount of 0.
+   */
+  public async findDriftedInvoices(): Promise<InvoiceDriftResult[]> {
+    const { rows } = await this.queryDriftedInvoiceRows();
+    return this.hydrateDriftedInvoices(rows);
+  }
 
-      const actualCents = invoice.transfer.amountInclVat.getAmount();
-      let expectedCents: number;
-
-      if (InvoiceService.isState(invoice, InvoiceState.DELETED)) {
-        // For deleted invoices the credit transfer should fully reverse the original
-        if (!invoice.creditTransfer) continue;
-        expectedCents = invoice.creditTransfer.amountInclVat.getAmount();
-      } else {
-        expectedCents = invoice.subTransactionRows.reduce(
-          (sum, row) => sum + row.amount * row.product.priceInclVat.getAmount(),
-          0,
-        );
-      }
-
-      const deltaCents = actualCents - expectedCents;
-
-      if (deltaCents !== 0) {
-        results.push({
-          invoice,
-          actualAmount: DineroTransformer.Instance.from(actualCents),
-          expectedAmount: DineroTransformer.Instance.from(expectedCents),
-          deltaAmount: DineroTransformer.Instance.from(deltaCents),
-        });
-      }
-    }
-
-    return results;
+  public async getPaginatedDriftedInvoices(
+    pagination: PaginationParameters = {},
+  ): Promise<[InvoiceDriftResult[], number]> {
+    const { rows, count } = await this.queryDriftedInvoiceRows(pagination);
+    return [await this.hydrateDriftedInvoices(rows), count];
   }
 
   public static asInvoiceDriftResponse(result: InvoiceDriftResult): InvoiceDriftResponse {

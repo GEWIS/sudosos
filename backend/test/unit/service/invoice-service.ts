@@ -1153,6 +1153,28 @@ describe('InvoiceService', () => {
       );
     });
 
+    it('should report a deleted invoice without a credit transfer as drifted against zero', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          const originalCents = invoice.transfer.amountInclVat.getAmount();
+          await AppDataSource.manager.transaction(async (manager) => {
+            await new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
+          });
+          await AppDataSource.query('UPDATE `invoice` SET `creditTransferId` = NULL WHERE `id` = ?', [invoice.id]);
+
+          const results = await new InvoiceService().findDriftedInvoices();
+          const match = results.find((r) => r.invoice.id === invoice.id);
+
+          expect(match).to.not.be.undefined;
+          expect(match.actualAmount.getAmount()).to.equal(originalCents);
+          expect(match.expectedAmount.getAmount()).to.equal(0);
+          expect(match.deltaAmount.getAmount()).to.equal(originalCents);
+        },
+      );
+    });
+
     it('should return a deleted invoice when its credit transfer does not match the original transfer', async () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
@@ -1201,6 +1223,36 @@ describe('InvoiceService', () => {
           expect(response.deltaAmount.amount).to.equal(200);
           expect(response.actualAmount.amount).to.equal(cents + 200);
           expect(response.expectedAmount.amount).to.equal(cents);
+        },
+      );
+    });
+  });
+
+  describe('getPaginatedDriftedInvoices', () => {
+    it('should return a page and the total drifted count', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const first = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          const second = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          for (const invoice of [first, second]) {
+            const cents = invoice.transfer.amountInclVat.getAmount();
+            // eslint-disable-next-line no-await-in-loop
+            await Transfer.update(invoice.transfer.id, {
+              amountInclVat: DineroTransformer.Instance.from(cents + 100),
+            });
+          }
+
+          const [all, allCount] = await new InvoiceService().getPaginatedDriftedInvoices();
+          const ids = all.map((result) => result.invoice.id);
+          expect(ids).to.include(first.id);
+          expect(ids).to.include(second.id);
+          expect(allCount).to.equal(all.length);
+
+          const [page, count] = await new InvoiceService().getPaginatedDriftedInvoices({ take: 1, skip: 1 });
+          expect(count).to.equal(allCount);
+          expect(page).to.have.lengthOf(1);
+          expect(page[0].invoice.id).to.equal(ids[1]);
         },
       );
     });
@@ -1303,6 +1355,81 @@ describe('InvoiceService', () => {
           });
 
           expect(eligible).to.deep.equal([]);
+        },
+      );
+    });
+  });
+
+  describe('Invoice response mapping', () => {
+    it('should include createdAt and the full status history in chronological order', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager).updateInvoice({
+            byId: creditor.id,
+            invoiceId: invoice.id,
+            state: InvoiceState.SENT,
+          }, ctx.users[0]));
+          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager).updateInvoice({
+            byId: creditor.id,
+            invoiceId: invoice.id,
+            state: InvoiceState.PAID,
+          }, ctx.users[0]));
+
+          const loaded = await new InvoiceService().getSingleInvoice(invoice.id, true);
+          const response = InvoiceService.asInvoiceResponse(loaded);
+
+          expect(response.currentState.createdAt).to.be.a('string');
+          expect(response.history.map((status) => status.state)).to.deep.equal(['CREATED', 'SENT', 'PAID']);
+          expect(response.history.every((status) => !Number.isNaN(Date.parse(status.createdAt)))).to.be.true;
+          expect(response.currentState.state).to.equal('PAID');
+        },
+      );
+    });
+
+    it('should include the source transaction id on every entry and sort entries by row id', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 3);
+          const rows = await AppDataSource.manager.find(SubTransactionRow, {
+            where: { invoiceId: invoice.id },
+            relations: { subTransaction: { transaction: true } },
+          });
+          const expected = [...rows]
+            .sort((a, b) => a.id - b.id)
+            .map((row) => row.subTransaction.transaction.id);
+
+          const loaded = await new InvoiceService().getSingleInvoice(invoice.id, true);
+          const response = InvoiceService.asInvoiceResponse(loaded);
+
+          expect(response.invoiceEntries).to.have.lengthOf(expected.length);
+          expect(response.invoiceEntries.map((entry) => entry.transactionId)).to.deep.equal(expected);
+        },
+      );
+    });
+
+    it('should keep the source transaction id on deleted invoice entries after the row is deleted', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 2);
+          const expected = [...invoice.subTransactionRows]
+            .sort((a, b) => a.id - b.id)
+            .map((row) => row.subTransaction.transaction.id);
+          const transactionIds = [...new Set(expected)].sort((a, b) => a - b);
+          const deleted = await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .deleteInvoice(invoice.id, creditor));
+
+          for (const transactionId of transactionIds) {
+            // eslint-disable-next-line no-await-in-loop
+            await new TransactionService().deleteTransaction(transactionId, creditor);
+          }
+
+          const loaded = await new InvoiceService().getSingleInvoice(deleted.id, true);
+          const response = InvoiceService.asInvoiceResponse(loaded);
+          expect(response.invoiceEntries.map((entry) => entry.transactionId)).to.deep.equal(expected);
         },
       );
     });
