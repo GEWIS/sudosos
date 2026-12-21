@@ -36,6 +36,7 @@ import Banner from '../entity/banner';
 import BannerImage from '../entity/file/banner-image';
 import Pdf from '../entity/file/pdf-file';
 import { AppDataSource } from '../database/app-data-source';
+import { runInTransaction } from '../database/with-manager';
 import { EntityManager } from 'typeorm';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 import { getConfiguredLogger } from '../helpers/logging';
@@ -175,7 +176,7 @@ export default class FileService {
     });
 
     try {
-      await manager.transaction(async (m) => {
+      await runInTransaction(manager, async (m) => {
         await m.save(PdfType, pdf);
         if (!old) await m.save(entity.constructor as new () => T, Object.assign(entity, { pdf }));
       });
@@ -229,7 +230,7 @@ export default class FileService {
     });
 
     try {
-      await manager.transaction(async (m) => {
+      await runInTransaction(manager, async (m) => {
         await m.save(ImageType, nextImage);
         if (!old) {
           // eslint-disable-next-line no-param-reassign

@@ -672,7 +672,7 @@ export default class AuthenticationService extends WithManager {
         return persistIfAllowed(this.manager, false);
       }
 
-      return this.manager.transaction((manager) => persistIfAllowed(manager, true));
+      return runInTransaction(this.manager, (manager) => persistIfAllowed(manager, true));
     });
   }
 

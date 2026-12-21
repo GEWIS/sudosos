@@ -23,7 +23,7 @@ import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import AuditService from './audit-service';
 import { withSqliteTransactionLock } from '../helpers/database';
 import { lockUsers } from '../helpers/lock-users';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import UserService from './user-service';
 import { FindManyOptions, FindOptionsRelations } from 'typeorm';
 import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
@@ -326,7 +326,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
   public async handOutInactiveAdministrativeCost(users: HandoutInactiveAdministrativeCostsRequest, actor: User)
     : Promise<InactiveAdministrativeCost[]> {
     const userIds = [...new Set(users.userIds)];
-    const costs = await withSqliteTransactionLock(() => this.manager.transaction(async (manager) => {
+    const costs = await withSqliteTransactionLock(() => runInTransaction(this.manager, async (manager) => {
       await lockUsers(manager, userIds);
       const service = new InactiveAdministrativeCostService(manager);
       const created: InactiveAdministrativeCost[] = [];
