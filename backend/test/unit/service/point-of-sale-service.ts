@@ -24,6 +24,7 @@ import { SwaggerSpecification } from 'swagger-model-validator';
 import { json } from 'body-parser';
 import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
+import sinon from 'sinon';
 import User, { UserType } from '../../../src/entity/user/user';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import Container from '../../../src/entity/container/container';
@@ -39,6 +40,11 @@ import { CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../../../src/c
 import AuthenticationService from '../../../src/service/authentication-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
+import Product from '../../../src/entity/product/product';
+import ProductOrdering from '../../../src/entity/point-of-sale/product-ordering';
+import QRAuthenticator, { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
+import QRService from '../../../src/service/qr-service';
+import AuditService from '../../../src/service/audit-service';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import RbacSeeder, { SeededRole } from '../../seed/rbac-seeder';
@@ -85,6 +91,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
     app: Application,
     specification: SwaggerSpecification,
     users: User[],
+    products: Product[],
     pointsOfSale: PointOfSale[],
     deletedPointsOfSale: PointOfSale[],
     validPOSParams: CreatePointOfSaleParams,
@@ -101,6 +108,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
 
     const users = await new UserSeeder().seed();
     const {
+      products,
       productRevisions,
     } = await new ProductSeeder().seed(users);
     const {
@@ -141,6 +149,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       app,
       specification,
       users,
+      products,
       pointsOfSale: pointsOfSale.filter((p) => p.deletedAt == null),
       deletedPointsOfSale: pointsOfSale.filter((p) => p.deletedAt != null),
       validPOSParams,
@@ -387,6 +396,69 @@ describe('PointOfSaleService', async (): Promise<void> => {
       // Revert state
       await dbPointOfSale.recover();
       await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
+    });
+    it('should cancel open QR sessions and remove only its product orderings', async () => {
+      const pointOfSale = ctx.pointsOfSale[0];
+      const otherPointOfSale = ctx.pointsOfSale[1];
+      const session = await new QRService().create(pointOfSale);
+      const otherSession = await new QRService().create(otherPointOfSale);
+      const ordering = Object.assign(new ProductOrdering(), {
+        posId: pointOfSale.id,
+        productId: ctx.products[0].id,
+        order: 1,
+      });
+      const otherOrdering = Object.assign(new ProductOrdering(), {
+        posId: otherPointOfSale.id,
+        productId: ctx.products[1].id,
+        order: 1,
+      });
+      await ctx.connection.getRepository(ProductOrdering).save([ordering, otherOrdering]);
+
+      try {
+        await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]);
+
+        const updatedSession = await QRAuthenticator.findOne({ where: { sessionId: session.sessionId } });
+        expect(updatedSession.status).to.equal(QRAuthenticatorStatus.CANCELLED);
+        const updatedOtherSession = await QRAuthenticator.findOne({ where: { sessionId: otherSession.sessionId } });
+        expect(updatedOtherSession.status).to.equal(QRAuthenticatorStatus.PENDING);
+        expect(await ctx.connection.getRepository(ProductOrdering).find({ where: { posId: pointOfSale.id } })).to.be.empty;
+        expect(await ctx.connection.getRepository(ProductOrdering).find({ where: { posId: otherPointOfSale.id } })).to.have.length(1);
+      } finally {
+        const dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true, relations: { user: true } });
+        if (dbPointOfSale.deletedAt != null) {
+          await dbPointOfSale.recover();
+          await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
+        }
+        await ctx.connection.getRepository(ProductOrdering).delete({ posId: otherPointOfSale.id });
+        await QRAuthenticator.delete({ sessionId: session.sessionId });
+        await QRAuthenticator.delete({ sessionId: otherSession.sessionId });
+      }
+    });
+    it('should keep the point of sale, session and orderings when the audit write fails', async () => {
+      const pointOfSale = ctx.pointsOfSale[0];
+      const session = await new QRService().create(pointOfSale);
+      const ordering = Object.assign(new ProductOrdering(), {
+        posId: pointOfSale.id,
+        productId: ctx.products[0].id,
+        order: 1,
+      });
+      await ctx.connection.getRepository(ProductOrdering).save(ordering);
+      const logStub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+
+      try {
+        await expect(new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]))
+          .to.eventually.be.rejectedWith('audit failed');
+
+        const dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
+        expect(dbPointOfSale.deletedAt).to.be.null;
+        const updatedSession = await QRAuthenticator.findOne({ where: { sessionId: session.sessionId } });
+        expect(updatedSession.status).to.equal(QRAuthenticatorStatus.PENDING);
+        expect(await ctx.connection.getRepository(ProductOrdering).find({ where: { posId: pointOfSale.id } })).to.have.length(1);
+      } finally {
+        logStub.restore();
+        await ctx.connection.getRepository(ProductOrdering).delete({ posId: pointOfSale.id });
+        await QRAuthenticator.delete({ sessionId: session.sessionId });
+      }
     });
   });
   describe('point of sale without containers', () => {

@@ -52,6 +52,8 @@ import { AppDataSource } from '../database/app-data-source';
 import { NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import ProductOrdering from '../entity/point-of-sale/product-ordering';
+import QRService from './qr-service';
 
 /**
  * Define point of sale filtering parameters used to filter query results.
@@ -425,8 +427,8 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * (Soft) delete a point of sale, and close the user it acts as. That revokes the tokens of the
-   * point of sale at once, and its API key is removed. The audit entry is written in the same
-   * transaction.
+   * point of sale at once. Its API key and product order are removed, and its open QR login
+   * sessions are cancelled. The audit entry is written in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param pointOfSaleId - The point of sale to delete
@@ -447,6 +449,8 @@ export default class PointOfSaleService extends WithManager {
       const { user } = pointOfSale;
       await m.update(User, user.id, { deleted: true, active: false, canGoIntoDebt: false });
       await new AuthenticationService(m).deleteKeyAuthenticator(user.id);
+      await new QRService(m).cancelPendingSessions(pointOfSaleId);
+      await m.delete(ProductOrdering, { posId: pointOfSaleId });
       await new AuditService(m).log(actor, {
         action: AuditAction.POINT_OF_SALE_DELETE,
         entityType: AuditEntityType.POINT_OF_SALE,

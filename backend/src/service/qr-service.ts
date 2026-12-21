@@ -126,4 +126,23 @@ export default class QRService extends WithManager {
     qr.cancelled = true;
     await this.manager.save(QRAuthenticator, qr);
   }
+
+  /**
+   * Cancels all pending sessions of a point of sale. Confirmed and expired sessions keep
+   * their status. `confirm` also claims a session with a conditional update on `cancelled`,
+   * so a confirmation that already loaded its session can no longer succeed.
+   * @param {number} pointOfSaleId - The point of sale whose pending sessions are cancelled.
+   * @returns {Promise<void>}
+   */
+  async cancelPendingSessions(pointOfSaleId: number): Promise<void> {
+    const now = new Date();
+    await this.manager.createQueryBuilder()
+      .update(QRAuthenticator)
+      .set({ cancelled: true })
+      .where('pointOfSaleId = :pointOfSaleId', { pointOfSaleId })
+      .andWhere('confirmedAt IS NULL')
+      .andWhere('cancelled = :cancelled', { cancelled: false })
+      .andWhere('expiresAt > :now', { now })
+      .execute();
+  }
 }
