@@ -60,7 +60,7 @@ export const usePointOfSaleStore = defineStore('pointOfSale', {
     async fetchRecentUsers(): Promise<void> {
       try {
         const response = await userApiService.user.getRecentlyChargedUsers({ take: 10 });
-        this.recentUsers = response.data;
+        this.recentUsers = response.data.records;
       } catch (error) {
         console.error('Failed to fetch recent users', error);
         if (this.recentUsers === null) {
