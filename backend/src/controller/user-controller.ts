@@ -2065,7 +2065,7 @@ export default class UserController extends BaseController {
     const roleId = parseInt(rawRoleId, 10);
 
     try {
-      await RBACService.unassignRoleFromUser(userId, roleId, req.token.user);
+      await new RBACService().unassignRoleFromUser(userId, roleId, req.token.user);
       res.status(204).send();
     } catch (error) {
       if (isRbacAssignmentError(error)) {
@@ -2097,7 +2097,7 @@ export default class UserController extends BaseController {
     const { roleId } = req.body as AddRoleRequest;
 
     try {
-      await RBACService.assignRoleToUser(userId, roleId, req.token.user, this.roleManager, req.token.roles);
+      await new RBACService().assignRoleToUser(userId, roleId, req.token.user, this.roleManager, req.token.roles);
       res.status(204).send();
     } catch (error) {
       if (isRbacAssignmentError(error)) {
