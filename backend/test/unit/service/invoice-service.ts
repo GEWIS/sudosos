@@ -53,7 +53,7 @@ import DineroTransformer from '../../../src/entity/transformer/dinero-transforme
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import InvoicePdf from '../../../src/entity/file/invoice-pdf';
-import { InvalidInputError } from '../../../src/errors';
+import { InvalidInputError, InvalidStateTransitionError } from '../../../src/errors';
 import { toMySQLString } from '../../../src/helpers/timestamps';
 
 chai.use(deepEqualInAnyOrder);
@@ -804,7 +804,7 @@ describe('InvoiceService', () => {
         async (debtor: User, creditor: User) => {
           const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
           await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
-            .updateInvoice(makeParamsState(invoice.addressee, invoice.description, creditor, invoice.id, InvoiceState.DELETED), ctx.users[0]));
+            .deleteInvoice(invoice.id, ctx.users[0]));
 
           await expect(AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
             .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, reference: 'Changed' }, ctx.users[0])))
@@ -841,13 +841,9 @@ describe('InvoiceService', () => {
             1,
           );
 
-          const { addressee, description } = invoice;
-
           // Test if attributes were updated
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).updateInvoice(
-              makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED), ctx.users[0],
-            );
+            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
           });
           expect(InvoiceService.isState(updatedInvoice, InvoiceState.DELETED)).to.be.true;
 
@@ -911,11 +907,8 @@ describe('InvoiceService', () => {
             });
           });
 
-          const { addressee, description } = invoice;
-          const updatedInvoice = await AppDataSource.manager.transaction( (manager) => {
-            return new InvoiceService(manager).updateInvoice(
-              makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED), ctx.users[0],
-            );
+          const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
+            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
           });
           expect(InvoiceService.isState(updatedInvoice, InvoiceState.DELETED)).to.be.true;
           expect(entriesOf(updatedInvoice.deletedEntries))
@@ -949,12 +942,8 @@ describe('InvoiceService', () => {
           const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
           const subTransactionRows = invoice.subTransactionRows;
 
-          const { addressee, description } = invoice;
-
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).updateInvoice(
-              makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED), ctx.users[0],
-            );
+            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
           });
 
           expect(entriesOf(subTransactionRows))
@@ -968,10 +957,9 @@ describe('InvoiceService', () => {
         async (debtor: User, creditor: User) => {
           const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 2);
           const entries = entriesOf(invoice.subTransactionRows);
-          const { addressee, description } = invoice;
 
-          await AppDataSource.manager.transaction(async (manager) => new InvoiceService(manager).updateInvoice(
-            makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED), creditor,
+          await AppDataSource.manager.transaction(async (manager) => new InvoiceService(manager).deleteInvoice(
+            invoice.id, creditor,
           ));
           const transactions = await Transaction.find({
             where: { subTransactions: { subTransactionRows: { id: In(invoice.subTransactionRows.map((row) => row.id)) } } },
@@ -1015,14 +1003,9 @@ describe('InvoiceService', () => {
           });
           const transferCount = await Transfer.count();
 
-          // The second deletion may either throw or return undefined, but must not touch any money.
-          try {
-            await AppDataSource.manager.transaction(async (manager) => {
-              return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
-            });
-          } catch {
-            // Rejecting is fine.
-          }
+          await expect(AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .deleteInvoice(invoice.id, creditor)))
+            .to.be.rejectedWith(InvalidStateTransitionError, 'Invoice is deleted.');
 
           expect(await Transfer.count()).to.equal(transferCount);
           const reloaded = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id }));
@@ -1057,6 +1040,97 @@ describe('InvoiceService', () => {
 
           const response = InvoiceService.asBaseInvoiceResponse(loaded);
           expect(response.creditTransfer).to.be.undefined;
+        },
+      );
+    });
+    it('should reject updating an invoice state to DELETED without deleting the invoice', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          const transferCount = await Transfer.count();
+
+          await expect(AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice(makeParamsState(invoice.addressee, invoice.description, creditor, invoice.id, InvoiceState.DELETED), ctx.users[0])))
+            .to.be.rejectedWith(InvalidInputError, 'Invoice state cannot be set to DELETED; delete the invoice instead.');
+
+          expect(await Transfer.count()).to.equal(transferCount);
+          const reloaded = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id }));
+          expect(reloaded.invoiceStatus.filter((s) => s.state === InvoiceState.DELETED)).to.have.length(0);
+          expect(InvoiceService.isState(reloaded, InvoiceState.DELETED)).to.be.false;
+        },
+      );
+    });
+    it('should reject moving an invoice state backwards', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice(makeParamsState(invoice.addressee, invoice.description, creditor, invoice.id, InvoiceState.SENT), ctx.users[0]));
+          const reloaded = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id }));
+          const statusCount = reloaded.invoiceStatus.length;
+
+          await expect(AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice(makeParamsState(invoice.addressee, invoice.description, creditor, invoice.id, InvoiceState.CREATED), ctx.users[0])))
+            .to.be.rejectedWith(InvalidInputError, 'Invoice state can only move forward.');
+
+          const after = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id }));
+          expect(InvoiceService.getLatestInvoiceStatus(after.invoiceStatus).state).to.equal(InvoiceState.SENT);
+          expect(after.invoiceStatus).to.have.length(statusCount);
+        },
+      );
+    });
+    it('should allow moving an invoice state from CREATED directly to PAID', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+
+          const updatedInvoice = await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice(makeParamsState(invoice.addressee, invoice.description, creditor, invoice.id, InvoiceState.PAID), ctx.users[0]));
+
+          expect(InvoiceService.isState(updatedInvoice, InvoiceState.PAID)).to.be.true;
+        },
+      );
+    });
+    it('should reject deleting a paid invoice without touching money or state', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice(makeParamsState(invoice.addressee, invoice.description, creditor, invoice.id, InvoiceState.PAID), ctx.users[0]));
+          const transferCount = await Transfer.count();
+          const debtorBalance = (await new BalanceService().getBalance(debtor.id)).amount.amount;
+
+          await expect(AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .deleteInvoice(invoice.id, ctx.users[0])))
+            .to.be.rejectedWith(InvalidStateTransitionError, 'Invoice is paid.');
+
+          expect(await Transfer.count()).to.equal(transferCount);
+          expect((await new BalanceService().getBalance(debtor.id)).amount.amount).to.equal(debtorBalance);
+          const reloaded = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id }));
+          expect(InvoiceService.getLatestInvoiceStatus(reloaded.invoiceStatus).state).to.equal(InvoiceState.PAID);
+          expect(reloaded.invoiceStatus.filter((s) => s.state === InvoiceState.DELETED)).to.have.length(0);
+        },
+      );
+    });
+    it('should reject deleting an invoice whose recipient is deleted', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          await User.update(debtor.id, { deleted: true });
+          const transferCount = await Transfer.count();
+
+          await expect(AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .deleteInvoice(invoice.id, ctx.users[0])))
+            .to.be.rejectedWith(InvalidStateTransitionError, 'Invoice recipient is deleted.');
+
+          expect(await Transfer.count()).to.equal(transferCount);
+          const reloaded = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id }));
+          expect(reloaded.invoiceStatus.filter((s) => s.state === InvoiceState.DELETED)).to.have.length(0);
         },
       );
     });

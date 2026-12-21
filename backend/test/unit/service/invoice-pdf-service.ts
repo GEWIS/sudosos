@@ -294,11 +294,7 @@ describe('InvoicePdfService', async (): Promise<void> => {
         expect(params.watermark).to.be.undefined;
 
         const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
-          return new InvoiceService(manager).updateInvoice({
-            byId: invoice.to.id,
-            invoiceId: invoice.id,
-            state: InvoiceState.DELETED,
-          }, ctx.users[0]);
+          return new InvoiceService(manager).deleteInvoice(invoice.id, ctx.users[0]);
         });
 
         const newParams = await pdfService.getParameters(updatedInvoice);

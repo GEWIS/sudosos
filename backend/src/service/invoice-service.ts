@@ -298,7 +298,7 @@ export default class InvoiceService extends WithManager {
    * @param invoiceId
    * @param actor - The user deleting the invoice, recorded on its status and in the audit log
    * @returns the deleted invoice, or undefined when it does not exist.
-   * @throws InvalidStateTransitionError when the invoice is already deleted.
+   * @throws InvalidStateTransitionError when the invoice is already deleted, is paid, or its recipient is deleted.
    */
   public async deleteInvoice(invoiceId: number, actor: User): Promise<Invoice | undefined> {
     return runInSerialTransaction(this.manager, async (manager) => {
@@ -319,8 +319,12 @@ export default class InvoiceService extends WithManager {
   private async removeInvoice(invoiceId: number, byId: number): Promise<Invoice | undefined> {
     // Two deletions of one invoice would each post a credit transfer: run them one after another.
     await lockRows(this.manager, Invoice, [invoiceId]);
-    if (await this.isDeletedByCommittedStatus(invoiceId)) {
-      throw new InvalidStateTransitionError(`Invoice ${invoiceId} is already deleted`);
+    const terminalState = await this.getCommittedTerminalState(invoiceId);
+    if (terminalState === InvoiceState.DELETED) {
+      throw new InvalidStateTransitionError('Invoice is deleted.');
+    }
+    if (terminalState === InvoiceState.PAID) {
+      throw new InvalidStateTransitionError('Invoice is paid.');
     }
 
     // Find base invoice.
@@ -328,7 +332,21 @@ export default class InvoiceService extends WithManager {
     if (!invoice) return undefined;
 
     if (InvoiceService.isState(invoice, InvoiceState.DELETED)) {
-      throw new InvalidStateTransitionError(`Invoice ${invoiceId} is already deleted`);
+      throw new InvalidStateTransitionError('Invoice is deleted.');
+    }
+    if (InvoiceService.isState(invoice, InvoiceState.PAID)) {
+      throw new InvalidStateTransitionError('Invoice is paid.');
+    }
+
+    // Lock the recipient row so a concurrent soft-delete cannot race past the check below.
+    await lockRows(this.manager, User, [invoice.to.id]);
+    const recipientQuery = this.manager.createQueryBuilder(User, 'user')
+      .select('user.deleted')
+      .where('user.id = :id', { id: invoice.to.id });
+    if (!Config.get().database.isSqlite) recipientQuery.setLock('pessimistic_read');
+    const recipient = await recipientQuery.getOne();
+    if (!recipient || recipient.deleted) {
+      throw new InvalidStateTransitionError('Invoice recipient is deleted.');
     }
 
     // Extract amount from transfer
@@ -379,28 +397,28 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Whether the invoice has a DELETED status, including one committed after this
-   * transaction's MariaDB snapshot was taken: the read is a locking one, which
-   * always sees the latest committed rows.
+   * Returns DELETED or PAID when the invoice already has a committed terminal status,
+   * including one committed after this transaction's MariaDB snapshot was taken.
    */
-  private async isDeletedByCommittedStatus(invoiceId: number): Promise<boolean> {
+  private async getCommittedTerminalState(invoiceId: number): Promise<InvoiceState | null> {
     const query = this.manager.createQueryBuilder(InvoiceStatus, 'status')
       .where('status.invoiceId = :invoiceId', { invoiceId })
-      .andWhere('status.state = :state', { state: InvoiceState.DELETED });
+      .andWhere('status.state IN (:...states)', { states: [InvoiceState.DELETED, InvoiceState.PAID] });
     if (!Config.get().database.isSqlite) query.setLock('pessimistic_read');
-    return (await query.getOne()) != null;
+    const status = await query.getOne();
+    return status?.state ?? null;
   }
 
   /**
-   * Updates the Invoice, together with the audit entry for it. Updating the state to
-   * DELETED deletes the invoice, see {@link deleteInvoice}.
+   * Updates the Invoice, together with the audit entry for it.
    *
    * It is not possible to change the amount or details of the transfer itself.
    *
    * @param update
    * @param actor - The user updating the invoice, recorded in the audit log
    * @returns the updated invoice, or undefined when it does not exist.
-   * @throws InvalidInputError when the invoice is deleted or paid, or the requested state equals the current state.
+   * @throws InvalidInputError when the invoice is deleted or paid, the requested state is DELETED or
+   * equals the current state, or the requested state moves backwards.
    */
   public async updateInvoice(update: UpdateInvoiceParams, actor: User): Promise<Invoice | undefined> {
     return runInSerialTransaction(this.manager, async (manager) => {
@@ -414,19 +432,13 @@ export default class InvoiceService extends WithManager {
       const updated = await service.applyInvoiceUpdate(update);
       if (!updated || !previous) return updated;
 
-      if (update.state === InvoiceState.DELETED) {
-        // A DELETED state deletes the invoice and applies none of the other fields,
-        // so this is recorded the way DELETE /invoices/{id} is.
-        await InvoiceService.logDeletion(manager, invoiceId, actor);
-      } else {
-        const [current] = await service.getInvoices({ invoiceId });
-        await new AuditService(manager).log(actor, {
-          action: AuditAction.INVOICE_UPDATE,
-          entityType: AuditEntityType.INVOICE,
-          entityId: invoiceId,
-          changes: AuditService.diff(InvoiceService.auditedFields(previous), InvoiceService.auditedFields(current)),
-        });
-      }
+      const [current] = await service.getInvoices({ invoiceId });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.INVOICE_UPDATE,
+        entityType: AuditEntityType.INVOICE,
+        entityId: invoiceId,
+        changes: AuditService.diff(InvoiceService.auditedFields(previous), InvoiceService.auditedFields(current)),
+      });
       return updated;
     });
   }
@@ -437,6 +449,9 @@ export default class InvoiceService extends WithManager {
 
     // Return undefined if base does not exist.
     if (!base) return undefined;
+    if (state === InvoiceState.DELETED) {
+      throw new InvalidInputError('Invoice state cannot be set to DELETED; delete the invoice instead.');
+    }
     if (state && InvoiceService.isState(base, state)) {
       throw new InvalidInputError('Update state is same as current state.');
     }
@@ -446,11 +461,12 @@ export default class InvoiceService extends WithManager {
     if (InvoiceService.isState(base, InvoiceState.PAID)) {
       throw new InvalidInputError('Invoice is paid.');
     }
+    const { state: currentState } = InvoiceService.getLatestInvoiceStatus(base.invoiceStatus);
+    if (state && state < currentState) {
+      throw new InvalidInputError('Invoice state can only move forward.');
+    }
 
     if (state) {
-      // Deleting is a special case of an update.
-      if (state === InvoiceState.DELETED) return this.removeInvoice(base.id, byId);
-
       const invoiceStatus: InvoiceStatus = Object.assign(new InvoiceStatus(), {
         invoice: base,
         changedBy: byId,
