@@ -113,7 +113,7 @@ export function CategoriesTabContent({
 
   return (
     <>
-      <Card data-testid="catalog-categories-filters">
+      <Card className="shrink-0" data-testid="catalog-categories-filters">
         <CardContent className="p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex w-full flex-col gap-1.5 sm:max-w-md">
@@ -154,10 +154,13 @@ export function CategoriesTabContent({
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden" data-testid="catalog-categories-card">
-        <CardContent className="flex flex-col justify-between p-0">
+      <Card
+        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+        data-testid="catalog-categories-card"
+      >
+        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
           <div
-            className="min-h-0 overflow-auto lg:h-[calc(100vh-27rem)] lg:min-h-[20rem]"
+            className="min-h-0 overflow-auto lg:flex-1"
             data-testid="catalog-categories-body"
           >
             {state === 'loading' ? (

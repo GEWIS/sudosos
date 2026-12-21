@@ -10,6 +10,7 @@ const preview: Preview = {
       options: {
         phone: { name: 'Phone 390 × 844', styles: { width: '390px', height: '844px' }, type: 'mobile' },
         desktop: { name: 'Desktop 1280 × 800', styles: { width: '1280px', height: '800px' }, type: 'desktop' },
+        fullHd: { name: 'Full HD 1920 x 1080', styles: { width: '1920px', height: '1080px' }, type: 'desktop' },
       },
     },
     controls: {

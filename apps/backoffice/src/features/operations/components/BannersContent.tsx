@@ -252,7 +252,7 @@ export function BannersContent({
   ];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1" data-viewport-fit="">
       <PageHeader
         actions={
           canCreate ? (
@@ -261,10 +261,11 @@ export function BannersContent({
             </Button>
           ) : undefined
         }
+        className="shrink-0"
         title={t('operations.banners.title')}
       />
 
-      <Card data-testid="banners-filters-card">
+      <Card className="shrink-0" data-testid="banners-filters-card">
         <CardContent className="p-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="flex flex-col gap-1.5">
@@ -336,9 +337,12 @@ export function BannersContent({
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden" data-testid="banners-table-card">
-        <CardContent className="flex flex-col justify-between p-0">
-          <div className="min-h-0 overflow-auto lg:h-[calc(100vh-22rem)] lg:min-h-[20rem]">
+      <Card
+        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+        data-testid="banners-table-card"
+      >
+        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
+          <div className="min-h-0 overflow-auto lg:flex-1">
             {state === 'loading' ? (
               <div className="w-full" data-testid="banners-loading-table">
                 <table aria-busy="true" className="w-full caption-bottom text-sm">
@@ -396,7 +400,7 @@ export function BannersContent({
           </div>
 
           <div
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3 text-sm"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3 text-sm"
             data-testid="banners-pagination"
           >
             <div className="flex items-center gap-3">

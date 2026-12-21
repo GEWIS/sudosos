@@ -31,7 +31,7 @@ function RootLayout() {
   const { resolvedTheme } = useSessionTheme('sudosos-red', isGewisTheme);
   useApplyTheme(resolvedTheme);
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground">
       <Outlet />
     </div>
   );

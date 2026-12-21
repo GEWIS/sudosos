@@ -232,7 +232,7 @@ export function ProductsTabContent({
 
   return (
     <>
-      <Card data-testid="catalog-products-filters">
+      <Card className="shrink-0" data-testid="catalog-products-filters">
         <CardContent className="p-4">
           <div className={filterGridClass}>
             <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
@@ -376,10 +376,13 @@ export function ProductsTabContent({
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden" data-testid="catalog-products-card">
-        <CardContent className="flex flex-col justify-between p-0">
+      <Card
+        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+        data-testid="catalog-products-card"
+      >
+        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
           <div
-            className="min-h-0 overflow-auto lg:h-[calc(100vh-27rem)] lg:min-h-[20rem]"
+            className="min-h-0 overflow-auto lg:flex-1"
             data-testid="catalog-products-body"
           >
             {state === 'loading' ? (
@@ -475,7 +478,7 @@ export function ProductsTabContent({
           </div>
 
           <div
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3"
             data-testid="catalog-products-pagination"
           >
             <div className="flex flex-wrap items-center gap-4">
