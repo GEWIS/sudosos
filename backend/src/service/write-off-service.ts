@@ -52,7 +52,8 @@ import VatGroup from '../entity/vat-group';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import Transfer from '../entity/transactions/transfer';
 import { ISettings } from '../entity/server-setting';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager from '../database/with-manager';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 
 export interface WriteOffFilterParameters {
   /**
@@ -163,24 +164,23 @@ export default class WriteOffService extends WithManager {
   }
 
   /**
-   * Creates a write-off for the given user and closes the account, in one database transaction,
-   * together with the audit entry for it.
+   * Creates a write-off for the given user and closes the account, in one database transaction
+   * that locks the user, together with the audit entry for it.
    * Open Stripe deposits are resolved before starting the write transaction so Stripe network
    * I/O does not hold a database lock and payable deposits abort before creating a write-off.
-   * Callers that check the balance first should resolve deposits outside, then run both the
-   * check and this call inside one transaction that locks the user (passing `resolvedDepositIds`).
    * If any step fails, nothing is saved.
    * @param user - The user to create the write-off for
    * @param actor - The user creating the write-off, recorded in the audit log
    * @param resolvedDepositIds - Open deposits already resolved outside a transaction via {@link UserService.resolveOpenDeposits}
    * @throws OpenDepositsError if a deposit to the user is processing or paid.
+   * @throws ConflictError if the user's balance is not negative.
    */
   public async createWriteOffAndCloseUser(
     user: User, actor: User, resolvedDepositIds?: number[],
   ): Promise<WriteOff> {
     const resolved = resolvedDepositIds ?? await new UserService(this.manager).resolveOpenDeposits(user.id);
 
-    return runInTransaction(this.manager, async (manager) => {
+    return runInTransactionWithLockedUsers(this.manager, [user.id], async (manager) => {
       const writeOff = await new WriteOffService(manager).createWriteOff(user);
       await new UserService(manager).closeUser(user.id, true, resolved);
       await new AuditService(manager).log(actor, {

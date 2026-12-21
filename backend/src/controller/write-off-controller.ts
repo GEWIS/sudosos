@@ -23,7 +23,6 @@
  */
 
 import UserService from '../service/user-service';
-import { runWithLockedUsers } from '../helpers/lock-users';
 import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import log4js, { Logger } from 'log4js';
@@ -33,13 +32,10 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import WriteOffService, { parseWriteOffFilterParameters } from '../service/write-off-service';
 import WriteOff from '../entity/transactions/write-off';
 import WriteOffRequest from './request/write-off-request';
-import User from '../entity/user/user';
-import BalanceService from '../service/balance-service';
-import { PdfError } from '../errors';
+import { ConflictError, OpenDepositsError, PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { asBoolean } from '../helpers/validators';
 import WriteOffPdfService from '../service/pdf/write-off-pdf-service';
-import { OpenDepositsError } from '../errors';
 import {
   InternalServerErrorResponse,
   OpenDepositsErrorResponse,
@@ -181,28 +177,19 @@ export default class WriteOffController extends BaseController {
     this.logger.trace('write_off.create', { request: body });
 
     try {
-      const user = await User.findOne(UserService.getOptions({ id: body.toId }));
+      const user = await new UserService().getSingleUser(body.toId, { allowPos: true });
       if (!user) {
         sendError<WriteOffErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
-      // Resolve deposits at Stripe before the user is locked; closing checks again inside the lock.
-      const resolvedDepositIds = await new UserService().resolveOpenDeposits(user.id);
-
-      const writeOff = await runWithLockedUsers([user.id], async (manager) => {
-        const balance = await new BalanceService(manager).getBalance(user.id);
-        if (balance.amount.amount >= 0) return undefined;
-
-        return new WriteOffService(manager).createWriteOffAndCloseUser(user, req.token.user, resolvedDepositIds);
-      });
-      if (!writeOff) {
+      const writeOff = await new WriteOffService().createWriteOffAndCloseUser(user, req.token.user);
+      res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
+    } catch (error) {
+      if (error instanceof ConflictError) {
         sendError<WriteOffErrorResponse>(res, 400, 'USER_HAS_BALANCE', 'User has balance, cannot create write off.');
         return;
       }
-
-      res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
-    } catch (error) {
       if (error instanceof OpenDepositsError) {
         sendError<OpenDepositsErrorResponse>(res, 409, 'DEPOSIT_PENDING', error.message);
         return;
