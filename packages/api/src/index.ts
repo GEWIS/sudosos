@@ -350,9 +350,11 @@ export {
   rbacErrorKind,
   ROLE_PEOPLE_PAGE_SIZE,
   useCreateRole,
+  useRenameRole,
   useRole,
   useRoleCashierPointsOfSale,
   useRolePeople,
   useRoles,
   type RbacErrorKind,
+  type RenameRoleVariables,
 } from './domains/rbac';

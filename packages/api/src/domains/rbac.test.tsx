@@ -15,6 +15,7 @@ import {
   POINTS_OF_SALE_PAGE_SIZE,
   rbacErrorKind,
   roleCashierPointsOfSaleOptions,
+  renameRoleOptions,
   roleDetailKey,
   ROLE_PEOPLE_PAGE_SIZE,
   rolePeopleOptions,
@@ -44,9 +45,13 @@ function seeded() {
 describe('rbac domain mutations', () => {
   it('never retries and always reaches the network', () => {
     const { client } = seeded();
-    const options = createRoleOptions(client);
-    expect(options.retry).toBe(false);
-    expect(options.networkMode).toBe('always');
+    for (const options of [
+      createRoleOptions(client),
+      renameRoleOptions(client),
+    ]) {
+      expect(options.retry).toBe(false);
+      expect(options.networkMode).toBe('always');
+    }
   });
 
   it('creating a role invalidates the roles list and that role detail', async () => {
@@ -56,6 +61,14 @@ describe('rbac domain mutations', () => {
     expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
     expect(client.getQueryState(keys.otherDetail)?.isInvalidated).toBe(false);
     expect(client.getQueryState(keys.people)?.isInvalidated).toBe(false);
+  });
+
+  it('renaming a role invalidates the roles list and that role detail', async () => {
+    const { client, keys } = seeded();
+    await renameRoleOptions(client).onSuccess({ id: 3, name: 'Board' } as never, { roleId: 3, name: 'Board' });
+    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.otherDetail)?.isInvalidated).toBe(false);
   });
 });
 

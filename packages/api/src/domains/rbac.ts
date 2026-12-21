@@ -15,6 +15,7 @@ import {
 import {
   createRole,
   getAllPointsOfSale,
+  updateRole,
 } from '../generated/sdk.gen';
 import type { PointOfSaleResponse, RoleResponse } from '../generated/types.gen';
 import { ApiError } from '../http';
@@ -30,6 +31,11 @@ export type RbacErrorKind =
   | 'changed-concurrently'
   | 'user-not-found'
   | 'failed';
+
+export interface RenameRoleVariables {
+  roleId: number;
+  name: string;
+}
 
 export function rbacErrorKind(error: unknown): RbacErrorKind {
   if (!(error instanceof ApiError)) return 'failed';
@@ -127,6 +133,24 @@ export const createRoleOptions = (client: QueryClient) => ({
     ]),
 });
 
+export const renameRoleOptions = (client: QueryClient) => ({
+  mutationFn: async ({ roleId, name }: RenameRoleVariables): Promise<RoleResponse> => {
+    const { data } = await updateRole({ path: { id: roleId }, body: { name }, throwOnError: true });
+    return data as RoleResponse;
+  },
+  retry: false,
+  networkMode: 'always' as const,
+  onSuccess: (_role: RoleResponse, { roleId }: RenameRoleVariables) =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: rolesListKey() }),
+      client.invalidateQueries({ queryKey: roleDetailKey(roleId) }),
+    ]),
+});
+
 export function useCreateRole() {
   return useMutation(createRoleOptions(useQueryClient()));
+}
+
+export function useRenameRole() {
+  return useMutation(renameRoleOptions(useQueryClient()));
 }
