@@ -41,7 +41,8 @@
  *
  * ### Visibility
  * - `public: true` - any point of sale may include the container.
- * - `public: false` - only points of sale owned by the container's owner may include it.
+ * - `public: false` - only points of sale owned by the container's owner may include it. Making
+ *   a public container private removes it from the points of sale of other owners.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/containers).
  *

@@ -409,7 +409,8 @@ export default class ContainerService extends WithManager {
    * Propagates the container update to all point of sales.
    *
    * All POS that contain the previous version of this container
-   * will be revised to include the new revision.
+   * will be revised to include the new revision. A private container is instead removed
+   * from the POS of other owners, as those may not hold it.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param containerId - The container to propagate
@@ -432,9 +433,14 @@ export default class ContainerService extends WithManager {
 
       const pos = await m.find(PointOfSaleRevision, {
         where: outdated.map((p) => ({ pointOfSaleId: p.pointOfSaleId, revision: p.revision })),
-        relations: { pointOfSale: true, containers: true },
+        relations: { pointOfSale: { owner: true }, containers: true },
         withDeleted: true,
       });
+
+      if (!container.public) {
+        pos.filter((p) => p.pointOfSale.owner.id !== container.owner.id)
+          .forEach((p) => { p.containers = p.containers.filter((c) => c.containerId !== containerId); });
+      }
 
       await new ContainerService(m).executePropagation(pos);
     });

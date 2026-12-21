@@ -51,6 +51,8 @@ import sinon from 'sinon';
 
 import { ContainerSeeder, PointOfSaleSeeder, UserSeeder } from '../../seed';
 import { InvalidInputError } from '../../../src/errors';
+import { isFail, validateSpecification } from '../../../src/helpers/specification-validation';
+import { updatePointOfSaleRequestSpecFactory } from '../../../src/controller/request/validators/point-of-sale-request-spec';
 
 /**
  * Test if all the container responses are part of the container set array.
@@ -673,6 +675,69 @@ describe('ContainerService', async (): Promise<void> => {
       await ContainerRevision.delete({ containerId: container.containerId });
       await Container.delete({ id: container2.containerId });
       await Container.delete({ id: container.containerId });
+    });
+    it('should remove a container that becomes private from the POS of other owners only', async () => {
+      const [owner, otherOwner] = ctx.users;
+      const service = new ContainerService();
+      const flipped = await service.createContainer({
+        products: [1], public: true, name: 'Flipped container', ownerId: owner.id,
+      }, owner);
+      const kept = await service.createContainer({
+        products: [1], public: true, name: 'Kept container', ownerId: owner.id,
+      }, owner);
+      const containers = [flipped.containerId, kept.containerId];
+      const ownPos = await new PointOfSaleService().createPointOfSale({
+        containers, name: 'Own POS', useAuthentication: true, ownerId: owner.id,
+      });
+      const otherPos = await new PointOfSaleService().createPointOfSale({
+        containers, name: 'Other POS', useAuthentication: false, ownerId: otherOwner.id,
+      });
+
+      const update = { id: flipped.containerId, name: 'Flipped container', products: [1] };
+      await service.updateContainer({ ...update, public: false }, owner);
+
+      const containersOf = async (pointOfSaleId: number, revision: number) => {
+        const posRevision = await PointOfSaleRevision.findOne({
+          where: { pointOfSaleId, revision }, relations: { containers: true },
+        });
+        return posRevision.containers.map((c) => ({ id: c.containerId, revision: c.revision }));
+      };
+      const currentRevision = async (id: number) => (await PointOfSale.findOne({ where: { id } })).currentRevision;
+
+      expect(await currentRevision(ownPos.pointOfSaleId)).to.equal(2);
+      expect(await containersOf(ownPos.pointOfSaleId, 2)).to.deep.equalInAnyOrder([
+        { id: flipped.containerId, revision: 2 }, { id: kept.containerId, revision: 1 },
+      ]);
+
+      expect(await currentRevision(otherPos.pointOfSaleId)).to.equal(2);
+      expect(await containersOf(otherPos.pointOfSaleId, 2)).to.deep.equal([{ id: kept.containerId, revision: 1 }]);
+      const otherRevision = await PointOfSaleRevision.findOne({ where: { pointOfSaleId: otherPos.pointOfSaleId, revision: 2 } });
+      expect(otherRevision.name).to.equal('Other POS');
+      expect(otherRevision.useAuthentication).to.be.false;
+      // The other POS can still be edited with the containers it holds.
+      const validation = await validateSpecification({
+        id: otherPos.pointOfSaleId,
+        name: 'Other POS',
+        useAuthentication: false,
+        containers: (await containersOf(otherPos.pointOfSaleId, 2)).map((c) => c.id),
+        cashierRoleIds: [],
+      }, updatePointOfSaleRequestSpecFactory());
+      expect(isFail(validation)).to.be.false;
+      // The old revision still says what the POS sold before.
+      expect(await containersOf(otherPos.pointOfSaleId, 1)).to.deep.equalInAnyOrder([
+        { id: flipped.containerId, revision: 1 }, { id: kept.containerId, revision: 1 },
+      ]);
+
+      // Making the container public again does not attach it to the other POS.
+      await service.updateContainer({ ...update, public: true }, owner);
+      expect(await currentRevision(ownPos.pointOfSaleId)).to.equal(3);
+      expect(await currentRevision(otherPos.pointOfSaleId)).to.equal(2);
+
+      // Cleanup
+      await PointOfSaleRevision.delete({ pointOfSaleId: In([ownPos.pointOfSaleId, otherPos.pointOfSaleId]) });
+      await PointOfSale.delete({ id: In([ownPos.pointOfSaleId, otherPos.pointOfSaleId]) });
+      await ContainerRevision.delete({ containerId: In(containers) });
+      await Container.delete({ id: In(containers) });
     });
   });
   describe('deleteContainer function', () => {
