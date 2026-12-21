@@ -55,6 +55,7 @@ import InvoiceService from '../../../src/service/invoice-service';
 import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
+import { stubStripeClient } from '../../helpers/stripe-helpers';
 
 describe('TransferService', async (): Promise<void> => {
   let ctx: {
@@ -976,7 +977,13 @@ describe('TransferService', async (): Promise<void> => {
         .seed(ctx.users.slice(0, 1), ctx.pointOfSaleRevisions, []);
       const tp = terminalPayments.find((t) => t.getState() === TerminalPaymentState.PROCESSING)!;
       tp.stripePaymentIntent.terminalPayment = tp;
-      terminalPayment = await new TerminalPaymentService().handleTerminalPaymentSuccess(tp.stripePaymentIntent);
+      // Handling the payment builds a Stripe client but never calls Stripe, so this needs no STRIPE_PRIVATE_KEY.
+      const stripe = stubStripeClient();
+      try {
+        terminalPayment = await new TerminalPaymentService().handleTerminalPaymentSuccess(tp.stripePaymentIntent);
+      } finally {
+        stripe.factory.restore();
+      }
     });
 
     it('getTransfers returns creditInvoice for an invoice reversal', async () => {
