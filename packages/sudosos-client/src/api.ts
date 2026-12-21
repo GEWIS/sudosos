@@ -214,6 +214,9 @@ export const AuditLogEntryResponseActionEnum = {
     ProductCreate: 'product.create',
     ProductUpdate: 'product.update',
     ProductDelete: 'product.delete',
+    ProductCategoryCreate: 'product_category.create',
+    ProductCategoryUpdate: 'product_category.update',
+    ProductCategoryDelete: 'product_category.delete',
     ContainerCreate: 'container.create',
     ContainerUpdate: 'container.update',
     ContainerDelete: 'container.delete',
@@ -248,6 +251,7 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     Transaction: 'Transaction',
     Transfer: 'Transfer',
     Product: 'Product',
+    ProductCategory: 'ProductCategory',
     Container: 'Container',
     PointOfSale: 'PointOfSale',
     Fine: 'Fine',
@@ -2460,6 +2464,9 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     ProductCreate: 'product.create',
     ProductUpdate: 'product.update',
     ProductDelete: 'product.delete',
+    ProductCategoryCreate: 'product_category.create',
+    ProductCategoryUpdate: 'product_category.update',
+    ProductCategoryDelete: 'product_category.delete',
     ContainerCreate: 'container.create',
     ContainerUpdate: 'container.update',
     ContainerDelete: 'container.delete',
@@ -2494,6 +2501,7 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     Transaction: 'Transaction',
     Transfer: 'Transfer',
     Product: 'Product',
+    ProductCategory: 'ProductCategory',
     Container: 'Container',
     PointOfSale: 'PointOfSale',
     Fine: 'Fine',
@@ -9329,14 +9337,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'container.create' | 'container.update' | 'container.delete' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'Container' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role'}
+     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9419,6 +9427,9 @@ export const GetAllAuditLogEntriesActionEnum = {
     ProductCreate: 'product.create',
     ProductUpdate: 'product.update',
     ProductDelete: 'product.delete',
+    ProductCategoryCreate: 'product_category.create',
+    ProductCategoryUpdate: 'product_category.update',
+    ProductCategoryDelete: 'product_category.delete',
     ContainerCreate: 'container.create',
     ContainerUpdate: 'container.update',
     ContainerDelete: 'container.delete',
@@ -9455,6 +9466,7 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     Transaction: 'Transaction',
     Transfer: 'Transfer',
     Product: 'Product',
+    ProductCategory: 'ProductCategory',
     Container: 'Container',
     PointOfSale: 'PointOfSale',
     Fine: 'Fine',
