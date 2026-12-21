@@ -14,6 +14,7 @@ import {
   canOpenOperations,
   canOpenPaymentRequests,
   canOpenPointsOfSale,
+  canPreviewUserSync,
   canOpenSellerSettlements,
   canOpenServerSettings,
   canOpenTransactionsTransfers,
@@ -255,6 +256,7 @@ describe('DefaultRoles backoffice access matrix', () => {
     expect(canOpenTransactionsTransfers(check)).toBe(true);
     expect(canOpenFinancialReporting(check)).toBe(true);
     expect(canOpenOperations(check)).toBe(true);
+    expect(canPreviewUserSync(check)).toBe(true);
   });
 
   it('grants Seller (organ member) exactly the 5 organ-eligible slices and excludes dead grants', () => {
@@ -274,6 +276,7 @@ describe('DefaultRoles backoffice access matrix', () => {
     expect(canOpenTransactionsTransfers(check)).toBe(true);
     expect(canOpenFinancialReporting(check)).toBe(true);
     expect(canOpenOperations(check)).toBe(false);
+    expect(canPreviewUserSync(check)).toBe(false);
   });
 
   it('denies zero-permission DB roles such as SudoSOS - BACFeut', () => {
@@ -511,12 +514,13 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates Operations on Banner reads, Maintenance updates, or ServerSettings wrappedEnabled updates', () => {
+  it('gates Operations on Banner reads, Maintenance updates, ServerSettings wrappedEnabled updates, or preview User updates', () => {
     const validGrants: PermissionEntry[] = [
       { action: 'get', relation: 'all', resource: 'Banner', attributes: ['*'] },
       { action: 'update', relation: 'all', resource: 'Maintenance', attributes: ['*'] },
       { action: 'update', relation: 'all', resource: 'ServerSettings', attributes: ['wrappedEnabled'] },
       { action: 'update', relation: 'all', resource: 'ServerSettings', attributes: ['*'] },
+      { action: 'update', relation: 'all', resource: 'User', attributes: ['*'] },
     ];
     for (const grant of validGrants) {
       const check = checkerFor([grant]);
@@ -565,6 +569,29 @@ describe('per-slice narrow capability predicates', () => {
     expect(canOpenServerSettings(wrongField)).toBe(false);
     expect(canManageMaintenance(wrongField)).toBe(false);
     expect(canManageWrapped(wrongField)).toBe(false);
+  });
+
+  it('gates UserSyncPreview on a wildcard update:all:User grant only', () => {
+    const wildcard = checkerFor([
+      { action: 'update', relation: 'all', resource: 'User', attributes: ['*'] },
+    ]);
+    expect(canPreviewUserSync(wildcard)).toBe(true);
+    expect(canOpenOperations(wildcard)).toBe(true);
+    expect(hasAnyBackofficeCapability(wildcard)).toBe(true);
+    expect(
+      canOpenBackoffice({ user: { id: 1, type: 'LOCAL_USER' }, token: fullToken, can: wildcard }),
+    ).toBe(true);
+
+    const denied = [
+      checkerFor([{ action: 'get', relation: 'all', resource: 'User', attributes: ['*'] }]),
+      checkerFor([{ action: 'update', relation: 'own', resource: 'User', attributes: ['*'] }]),
+      checkerFor([{ action: 'update', relation: 'organ', resource: 'User', attributes: ['*'] }]),
+      checkerFor([{ action: 'update', relation: 'all', resource: 'User', attributes: ['active'] }]),
+    ];
+    for (const check of denied) {
+      expect(canPreviewUserSync(check)).toBe(false);
+      expect(canOpenOperations(check)).toBe(false);
+    }
   });
 });
 

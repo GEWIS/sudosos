@@ -16,6 +16,7 @@ export interface VerifyEnvironment {
   walletUrl: string;
   posUrl: string;
   backofficeUrl: string;
+  gewisdbStubUrl: string;
   proofDir: string;
 }
 
@@ -25,6 +26,7 @@ export function getVerifyEnv(): VerifyEnvironment {
     walletUrl: process.env.VERIFY_WALLET_URL ?? 'http://127.0.0.1:5373',
     posUrl: process.env.VERIFY_POS_URL ?? 'http://127.0.0.1:5374',
     backofficeUrl: process.env.VERIFY_BACKOFFICE_URL ?? 'http://127.0.0.1:5375/backoffice/',
+    gewisdbStubUrl: process.env.VERIFY_GEWISDB_STUB_URL ?? '',
     proofDir: process.env.VERIFY_PROOF_DIR ?? path.join(e2eDir, 'proof', 'latest'),
   };
 }
@@ -219,6 +221,35 @@ export interface ServerSettingsResult {
   wrappedEnabled: boolean;
 }
 
+export interface ArrangedSyncLdapUserResult {
+  ok: true;
+  userId: number;
+  type: string;
+}
+
+export interface InspectedSyncTargetResult {
+  ok: true;
+  userId: number;
+  type: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  active: boolean;
+  deleted: boolean;
+  memberId: number | null;
+  memberLinked: boolean;
+  ldapLinked: boolean;
+  ldapUuid: string | null;
+  balanceCents: number;
+}
+
+export const GEWISDB_STUB_MEMBER_IDS = {
+  passed: 9101,
+  expired: 9102,
+  deleted: 9103,
+  failing: 9104,
+} as const;
+
 const cachedAdminTokens = new Map<string, string>();
 
 async function getAdminToken(backendUrl: string): Promise<string> {
@@ -404,6 +435,40 @@ export const scenario = {
 
   inspectServerSettings() {
     return runScenario<ServerSettingsResult>(['inspect-server-settings']);
+  },
+
+  arrangeSyncLdapUser(params: {
+    email: string;
+    type?: 'MEMBER' | 'ORGAN' | 'INTEGRATION';
+    uuid?: string;
+  }) {
+    const args = [
+      'arrange-sync-ldap-user',
+      '--email',
+      params.email,
+      '--uuid',
+      params.uuid ?? randomUUID().replace(/-/g, ''),
+    ];
+    if (params.type) args.push('--type', params.type);
+    return runScenario<ArrangedSyncLdapUserResult>(args);
+  },
+
+  inspectSyncTarget(email: string) {
+    return runScenario<InspectedSyncTargetResult>(['inspect-sync-target', '--email', email]);
+  },
+
+  async setGewisdbStubHealth(healthy: boolean): Promise<{ healthy: boolean }> {
+    const { gewisdbStubUrl } = getVerifyEnv();
+    if (!gewisdbStubUrl) throw new Error('VERIFY_GEWISDB_STUB_URL is not set.');
+    const res = await fetch(`${gewisdbStubUrl}/control`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ healthy }),
+    });
+    if (!res.ok) {
+      throw new Error(`GEWISDB stub control failed with ${res.status}`);
+    }
+    return (await res.json()) as { healthy: boolean };
   },
 
   arrangeQrSession(params: { name?: string; cancelled?: boolean } = {}) {

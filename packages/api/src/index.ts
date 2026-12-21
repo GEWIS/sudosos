@@ -18,6 +18,7 @@ export {
   canOpenMemberPayouts,
   canOpenOperations,
   canOpenPaymentRequests,
+  canPreviewUserSync,
   canOpenPointsOfSale,
   canOpenSellerSettlements,
   canOpenServerSettings,
@@ -185,6 +186,16 @@ export {
   useRefreshWallet,
   useStripeConfig,
 } from './domains/stripe';
+export {
+  fetchUserSyncPreview,
+  useUserSyncPreview,
+  userSyncRequestForSource,
+  type UserSyncPreviewHook,
+  type UserSyncPreviewResponse,
+  type UserSyncPreviewSource,
+  type UserSyncResultUser,
+  type UserSyncSource,
+} from './domains/user-sync';
 export {
   invalidateMaintenanceQuery,
   invalidateWrappedEnabledQuery,

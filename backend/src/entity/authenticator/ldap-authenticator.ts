@@ -84,7 +84,6 @@ const bufferTransformer = {
  * </details>
  *
  * @typedef {AuthenticationMethod} LDAPAuthenticator
- * @property {string} accountName.required - The associated AD account name
  * @property {Buffer} UUID.required - The associated AD account UUID
  * @promote
  * @index 1
