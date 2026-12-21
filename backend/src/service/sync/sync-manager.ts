@@ -19,13 +19,19 @@
  */
 
 import WithManager from '../../database/with-manager';
-import { SyncResult, SyncService } from './sync-service';
+import { SyncService } from './sync-service';
 import log4js, { Logger } from 'log4js';
 
 export interface SyncResults<T> {
   passed: T[];
   failed: T[];
   skipped: T[];
+}
+
+interface ServiceSyncOutcome<S> {
+  service: S;
+  status: 'passed' | 'failed' | 'skipped';
+  threw?: boolean;
 }
 
 /**
@@ -68,27 +74,27 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
     }
 
     for (const entity of entities) {
-      try {
-        const syncResult = await this.sync(entity, isDryRun);
+      const outcomes = await this.syncWithServices(entity, isDryRun);
 
-        if (syncResult.skipped) {
-          this.logger.trace('sync.entity_skipped', { id: entityId(entity) });
-          result.skipped.push(entity);
-          continue;
-        }
+      if (outcomes.every((outcome) => outcome.status === 'skipped')) {
+        this.logger.trace('sync.entity_skipped', { id: entityId(entity) });
+        result.skipped.push(entity);
+        continue;
+      }
 
-        if (syncResult.result === false) {
-          this.logger.warn('sync.entity_failed', { id: entityId(entity) });
-          result.failed.push(entity);
-          await this.down(entity, isDryRun);
-        } else {
-          this.logger.trace('sync.entity_passed', { id: entityId(entity) });
-          result.passed.push(entity);
-        }
-
-      } catch (error) {
-        this.logger.error('sync.entity.failed', { id: entityId(entity) }, error);
+      const failures = outcomes.filter((outcome) => outcome.status === 'failed');
+      if (failures.length > 0) {
+        this.logger.warn('sync.entity_failed', { id: entityId(entity) });
         result.failed.push(entity);
+
+        for (const failure of failures) {
+          if (!failure.threw) {
+            await this.downWithService(failure.service, entity, isDryRun);
+          }
+        }
+      } else {
+        this.logger.trace('sync.entity_passed', { id: entityId(entity) });
+        result.passed.push(entity);
       }
     }
 
@@ -104,27 +110,34 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
     return this.run(true);
   }
 
-  async sync(entity: T, isDryRun: boolean = false): Promise<SyncResult> {
-    const syncResult: SyncResult = { skipped: true, result: false };
+  private async syncWithServices(entity: T, isDryRun: boolean): Promise<ServiceSyncOutcome<S>[]> {
+    const outcomes: ServiceSyncOutcome<S>[] = [];
 
-    // Aggregate results from all services
-    for (const service of this.services) {
-      const result = await service.up(entity, isDryRun);
-
-      if (!result.skipped) syncResult.skipped = false;
-      if (result.result) syncResult.result = true;
-    }
-
-    return syncResult;
-  }
-
-  async down(entity: T, isDryRun: boolean = false): Promise<void> {
     for (const service of this.services) {
       try {
-        await service.down(entity, isDryRun);
+        const result = await service.up(entity, isDryRun);
+        const status = result.skipped ? 'skipped' : result.result ? 'passed' : 'failed';
+        outcomes.push({ service, status });
       } catch (error) {
-        this.logger.error('sync.down.failed', { id: entityId(entity) }, error);
+        this.logger.error('sync.entity.failed', {
+          id: entityId(entity),
+          service: service.constructor.name,
+        }, error);
+        outcomes.push({ service, status: 'failed', threw: true });
       }
+    }
+
+    return outcomes;
+  }
+
+  private async downWithService(service: S, entity: T, isDryRun: boolean): Promise<void> {
+    try {
+      await service.down(entity, isDryRun);
+    } catch (error) {
+      this.logger.error('sync.down.failed', {
+        id: entityId(entity),
+        service: service.constructor.name,
+      }, error);
     }
   }
 
