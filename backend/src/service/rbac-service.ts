@@ -243,7 +243,7 @@ export default class RBACService {
    * @param pagination - pagination options (`take`, `skip`).
    */
   public static async getRoleUsers(roleId: number, { take, skip }: PaginationParameters = {}): Promise<[User[], number]> {
-    return UserService.getUsers({ assignedRoleIds: [roleId] }, { take, skip });
+    return new UserService().getUsers({ assignedRoleIds: [roleId] }, { take, skip });
   }
 
   private static sqliteTransactionQueue: Promise<void> = Promise.resolve();

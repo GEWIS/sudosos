@@ -145,14 +145,14 @@ export default class GewisDBSyncService extends UserSyncService {
         let u: User | undefined;
         let deleted = shouldDelete;
         try {
-          const resolvedDepositIds = shouldDelete ? await UserService.resolveOpenDeposits(entity.id) : [];
-          u = await UserService.closeUser(entity.id, shouldDelete, undefined, resolvedDepositIds);
+          const resolvedDepositIds = shouldDelete ? await new UserService().resolveOpenDeposits(entity.id) : [];
+          u = await new UserService().closeUser(entity.id, shouldDelete, resolvedDepositIds);
         } catch (e) {
           if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
           // An open deposit blocks deletion; deactivate the account so the ex-member
           // cannot keep spending while the deposit settles.
           this.logger.warn('gewisdb_sync.down.open_deposits', { id: entity.id, depositIds: e.depositIds });
-          u = await UserService.closeUser(entity.id, false);
+          u = await new UserService().closeUser(entity.id, false);
           deleted = false;
         }
 
