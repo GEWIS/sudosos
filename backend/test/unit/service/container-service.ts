@@ -542,6 +542,40 @@ describe('ContainerService', async (): Promise<void> => {
       await ContainerRevision.delete({ containerId: container.containerId });
       await Container.delete({ id: container.containerId });
     });
+    it('should return undefined and create nothing if the owner does not exist', async () => {
+      const count = await Container.count();
+      const container = await ContainerService.createContainer({
+        ownerId: (await User.count()) + 1000,
+        name: 'Ownerless Container',
+        products: [1],
+        public: true,
+      });
+
+      expect(container).to.be.undefined;
+      expect(await Container.count()).to.equal(count);
+    });
+    it('should return undefined and create nothing if the owner is deleted', async () => {
+      const owner = await User.save(Object.assign(new User(), {
+        firstName: 'Deleted organ',
+        type: UserType.ORGAN,
+        active: false,
+        deleted: true,
+      }));
+      const count = await Container.count();
+      try {
+        const container = await ContainerService.createContainer({
+          ownerId: owner.id,
+          name: 'Container Of Deleted Organ',
+          products: [1],
+          public: true,
+        });
+
+        expect(container).to.be.undefined;
+        expect(await Container.count()).to.equal(count);
+      } finally {
+        await User.delete(owner.id);
+      }
+    });
   });
 
   describe('propagateContainerUpdate function', () => {

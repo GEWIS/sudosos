@@ -49,6 +49,7 @@ import AuthenticationService from './authentication-service';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import { runInTransaction } from '../database/with-manager';
 import { NotFoundError } from '../errors';
+import UserService from './user-service';
 
 interface ContainerVisibility {
   own: boolean;
@@ -187,13 +188,18 @@ export default class ContainerService {
    * Runs in a database transaction, joining the caller's when `manager` belongs to one.
    * @param container - The params that describe the container to be created.
    * @param manager - The manager of the caller's transaction, if any.
+   * @returns The first revision of the container, or undefined if the owner does not exist.
    */
   public static async createContainer(container: CreateContainerParams, manager?: EntityManager)
-    : Promise<ContainerRevision> {
+    : Promise<ContainerRevision | undefined> {
     return runInTransaction(manager, async (m) => {
+      const owner = await m.findOne(User, UserService.getOptions({ id: container.ownerId }));
+
+      if (!owner) return undefined;
+
       const base = Object.assign(new Container(), {
         public: container.public,
-        owner: { id: container.ownerId },
+        owner,
       });
 
       // Save the base.

@@ -288,6 +288,7 @@ export default class ProductService {
   public static async updateProduct(update: UpdateProductParams, manager?: EntityManager): Promise<ProductRevision | undefined> {
     return runInTransaction(manager, async (m) => {
       const base = await m.findOne(Product, { where: { id: update.id } });
+      if (!base) return undefined;
       const product = { ...base };
 
       // The display flags are optional in the request: an omitted flag keeps its current value.

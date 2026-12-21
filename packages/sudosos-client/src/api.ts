@@ -1744,7 +1744,8 @@ export interface ContainerErrorResponse {
 
 export const ContainerErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
-    ContainerNotFound: 'CONTAINER_NOT_FOUND'
+    ContainerNotFound: 'CONTAINER_NOT_FOUND',
+    OwnerNotFound: 'OWNER_NOT_FOUND'
 } as const;
 
 export type ContainerErrorResponseCodeEnum = typeof ContainerErrorResponseCodeEnum[keyof typeof ContainerErrorResponseCodeEnum];

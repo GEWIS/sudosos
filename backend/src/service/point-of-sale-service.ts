@@ -197,9 +197,13 @@ export default class PointOfSaleService {
   public static async updatePointOfSale(update: UpdatePointOfSaleParams, manager?: EntityManager): Promise<PointOfSaleRevision> {
     return runInTransaction(manager, async (m) => {
       const base = await m.findOne(PointOfSale, { where: { id: update.id } });
+      if (base == null) throw new NotFoundError('Point of sale not found.');
+
       const containers = await m.findBy(Container, {
         id: In(update.containers),
       });
+      const missing = [...new Set(update.containers)].filter((id) => !containers.some((c) => c.id === id));
+      if (missing.length > 0) throw new NotFoundError(`Containers not found: ${missing.join(', ')}.`);
 
       const containerIds: { revision: number, container: { id: number } }[] = (
         containers.map((container) => (

@@ -26,6 +26,8 @@ import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
+import Container from '../../../src/entity/container/container';
+import { NotFoundError } from '../../../src/errors';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
 import {
@@ -273,6 +275,42 @@ describe('PointOfSaleService', async (): Promise<void> => {
       const revision = await PointOfSaleService.updatePointOfSale(update);
       const response = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
       updateResponseEqual(update, response);
+    });
+    it('should throw NotFoundError if the point of sale does not exist', async () => {
+      const update: UpdatePointOfSaleParams = {
+        containers: [],
+        id: (await PointOfSale.count({ withDeleted: true })) + 1000,
+        name: 'Missing POS',
+        useAuthentication: false,
+      };
+      await expect(PointOfSaleService.updatePointOfSale(update)).to.be.rejectedWith(NotFoundError);
+    });
+    it('should throw NotFoundError and create no revision for a missing container', async () => {
+      const pointOfSale = await PointOfSale.findOne({ where: {} });
+      const missingId = (await Container.count({ withDeleted: true })) + 1000;
+      const update: UpdatePointOfSaleParams = {
+        containers: [3, missingId],
+        id: pointOfSale.id,
+        name: 'Pos With Missing Container',
+        useAuthentication: false,
+      };
+
+      await expect(PointOfSaleService.updatePointOfSale(update)).to.be.rejectedWith(NotFoundError, String(missingId));
+      const reloaded = await PointOfSale.findOne({ where: { id: pointOfSale.id } });
+      expect(reloaded.currentRevision).to.equal(pointOfSale.currentRevision);
+    });
+    it('should throw NotFoundError for a soft-deleted container', async () => {
+      const pointOfSale = await PointOfSale.findOne({ where: {} });
+      const deleted = await Container.findOne({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
+      expect(deleted).to.not.be.null;
+      const update: UpdatePointOfSaleParams = {
+        containers: [deleted.id],
+        id: pointOfSale.id,
+        name: 'Pos With Deleted Container',
+        useAuthentication: false,
+      };
+
+      await expect(PointOfSaleService.updatePointOfSale(update)).to.be.rejectedWith(NotFoundError);
     });
   });
   describe('deletePointOfSale function', () => {

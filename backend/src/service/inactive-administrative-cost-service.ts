@@ -436,9 +436,9 @@ export default class InactiveAdministrativeCostService extends WithManager {
    */
   private async getHighVATGroup(): Promise<VatGroup> {
     const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as ISettings['highVatGroupId'];
-    const vatGroup = await this.manager.findOne(VatGroup, { where: { id } });
+    const vatGroup = await this.manager.findOne(VatGroup, { where: { id, deleted: false } });
     if (vatGroup) return vatGroup;
-    else throw new ConfigurationError('High vat group not found');
+    else throw new ConfigurationError('High vat group not found or deleted');
   }
 
   /**

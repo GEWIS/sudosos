@@ -1003,6 +1003,20 @@ describe('ContainerController', async (): Promise<void> => {
   });
 
   describe('self-service organ', () => {
+    it('postRelation should not return organ when the self-service organ is deleted', async () => {
+      const req = {
+        body: { ownerId: ctx.selfServiceOrgan.id },
+        token: { user: ctx.localUser, organs: [ctx.selfServiceOrgan] },
+      } as unknown as RequestWithToken;
+      expect(await ContainerController.postRelation(req)).to.equal('organ');
+
+      await User.update(ctx.selfServiceOrgan.id, { deleted: true });
+      try {
+        expect(await ContainerController.postRelation(req)).to.equal('all');
+      } finally {
+        await User.update(ctx.selfServiceOrgan.id, { deleted: false });
+      }
+    });
     it('should allow an organ member to create, update and delete a container when productSelfService is enabled', async () => {
       const containerCount = await Container.count();
       const createRes = await request(ctx.app)

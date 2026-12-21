@@ -575,6 +575,17 @@ describe('ProductService', async (): Promise<void> => {
   });
 
   describe('updateProduct', () => {
+    it('should return undefined if the product does not exist', async () => {
+      const revision = await ProductService.updateProduct({
+        id: (await Product.count({ withDeleted: true })) + 1000,
+        name: 'Missing product',
+        alcoholPercentage: 0,
+        category: 1,
+        vat: 1,
+        priceInclVat: { amount: 100, precision: 2, currency: 'EUR' },
+      });
+      expect(revision).to.be.undefined;
+    });
     it('should update a product', async () => {
       const owner = ctx.users[0];
       const product = await Product.save({

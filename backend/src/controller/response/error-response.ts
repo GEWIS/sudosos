@@ -344,12 +344,13 @@ export type BannerErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} ContainerErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,CONTAINER_NOT_FOUND - Reason the container operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,CONTAINER_NOT_FOUND,OWNER_NOT_FOUND - Reason the container operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type ContainerErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'CONTAINER_NOT_FOUND'
+| 'OWNER_NOT_FOUND'
 >;
 
 /**
