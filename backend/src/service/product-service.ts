@@ -51,7 +51,6 @@ import CreateProductParams, { UpdateProductParams } from '../controller/request/
 import { PaginationParameters } from '../helpers/pagination';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { asBoolean, asDinero, asNumber, asString } from '../helpers/validators';
-// eslint-disable-next-line import/no-cycle
 import ContainerService from './container-service';
 import { UpdateContainerParams } from '../controller/request/container-request';
 import AuthenticationService from './authentication-service';

@@ -41,9 +41,7 @@ import { asBoolean, asNumber, asString } from '../helpers/validators';
 import { CreateContainerParams, UpdateContainerParams } from '../controller/request/container-request';
 import User from '../entity/user/user';
 import { UpdatePointOfSaleParams } from '../controller/request/point-of-sale-request';
-// eslint-disable-next-line import/no-cycle
 import PointOfSaleService from './point-of-sale-service';
-// eslint-disable-next-line import/no-cycle
 import ProductService from './product-service';
 import AuthenticationService from './authentication-service';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';

@@ -37,7 +37,6 @@ import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User, { UserType } from '../entity/user/user';
 import Container from '../entity/container/container';
 import ContainerRevision from '../entity/container/container-revision';
-// eslint-disable-next-line import/no-cycle
 import ContainerService from './container-service';
 import { PaginationParameters } from '../helpers/pagination';
 import { CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../controller/request/point-of-sale-request';
