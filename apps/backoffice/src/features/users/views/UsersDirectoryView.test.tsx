@@ -1091,6 +1091,9 @@ describe('UsersDirectoryView', () => {
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: '/users/$userId',
       params: { userId: '1' },
+      state: {
+        breadcrumbTrail: [{ label: 'Users', to: '/users' }],
+      },
     });
 
     mocks.session.mockReturnValue({

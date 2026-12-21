@@ -7,6 +7,7 @@ import {
 import {
   Alert,
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -21,7 +22,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Switch,
 } from '@sudosos/ui';
 import { LoaderCircle, X } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -189,10 +189,10 @@ export function CreateContainerDialog({
                     {t('catalog.containers.form.publicHint')}
                   </p>
                 </div>
-                <Switch
+                <Checkbox
                   checked={field.value}
                   id={`${id}-public`}
-                  onCheckedChange={field.onChange}
+                  onCheckedChange={(checked) => field.onChange(checked === true)}
                 />
               </div>
             )}

@@ -675,6 +675,7 @@ describe('UserDetailView', () => {
       to: '/users/$userId',
       params: { userId: '10' },
       search: { tab: 'ledger', month: undefined, lpage: undefined, mpage: undefined },
+      state: expect.any(Function),
       replace: true,
     });
 
@@ -687,6 +688,7 @@ describe('UserDetailView', () => {
       to: '/users/$userId',
       params: { userId: '10' },
       search: { tab: 'ledger', month: '2026-10', lpage: undefined, mpage: undefined },
+      state: expect.any(Function),
       replace: true,
     });
 
@@ -697,6 +699,7 @@ describe('UserDetailView', () => {
       to: '/users/$userId',
       params: { userId: '10' },
       search: { tab: 'ledger', month: '2026-11', lpage: '2', mpage: undefined },
+      state: expect.any(Function),
       replace: true,
     });
 
@@ -709,6 +712,7 @@ describe('UserDetailView', () => {
       to: '/users/$userId',
       params: { userId: '10' },
       search: { tab: 'members', month: undefined, lpage: undefined, mpage: '2' },
+      state: expect.any(Function),
       replace: true,
     });
 

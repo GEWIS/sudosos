@@ -1002,7 +1002,10 @@ describe('Catalog tabs and detail components', () => {
         canEdit={false}
         canListProducts={false}
         canOpenUsers={false}
-        container={{ ...CONTAINER_DETAIL, products: [PRODUCT] }}
+        container={{
+          ...CONTAINER_DETAIL,
+          products: [{ ...PRODUCT, featured: true, preferred: true }],
+        }}
         isDeleting={false}
         isSaving={false}
         lockedOrganName={null}
@@ -1015,5 +1018,18 @@ describe('Catalog tabs and detail components', () => {
       />,
     );
     expect(host.textContent).toContain('Pilsner');
+    expect(host.textContent).toContain('Featured');
+    expect(host.textContent).toContain('Preferred');
+    expect(host.querySelector('[data-testid="container-products-grid"]')).not.toBeNull();
+    const listViewBtn = host.querySelector<HTMLButtonElement>('button[aria-label="List view"]');
+    await act(async () => {
+      listViewBtn?.click();
+    });
+    expect(host.querySelector('[data-testid="container-products-list"]')).not.toBeNull();
+    const gridViewBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Grid view"]');
+    await act(async () => {
+      gridViewBtn?.click();
+    });
+    expect(host.querySelector('[data-testid="container-products-grid"]')).not.toBeNull();
   });
 });

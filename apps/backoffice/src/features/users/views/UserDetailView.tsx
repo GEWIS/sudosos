@@ -22,9 +22,18 @@ import {
   TabsTrigger,
 } from '@sudosos/ui';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  BackofficeBreadcrumb,
+  useBackofficeBreadcrumbTrail,
+} from '../../../layouts/BackofficeBreadcrumb';
+import {
+  crumbKey,
+  extendBreadcrumbTrail,
+  type BreadcrumbCrumb,
+} from '../../../layouts/breadcrumb.pure';
 import { OrganMembersTab } from '../components/OrganMembersTab';
 import { canAccessUserAccessTab, UserAccessTab } from '../components/UserAccessTab';
 import { UserBalanceCard } from '../components/UserBalanceCard';
@@ -195,19 +204,17 @@ export function UserDetailFrame({
   const isDeleted = Boolean(user?.deleted);
   const syncKey = user && !isDeleted ? syncMessageKey(user.type) : null;
 
+  const fallbackCrumb: BreadcrumbCrumb = {
+    label: t('users.actions.backToUsers'),
+    to: '/users',
+  };
+  const currentCrumbKey = user
+    ? crumbKey({ to: '/users/$userId', params: { userId: String(user.id) } })
+    : undefined;
+
   return (
     <div className="flex flex-col gap-3" data-testid="user-detail-root">
-      <div>
-        <Button asChild className="group -ml-2" size="sm" variant="ghost">
-          <Link to="/users">
-            <ArrowLeft
-              aria-hidden="true"
-              className="size-4 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none"
-            />
-            {t('users.actions.backToUsers')}
-          </Link>
-        </Button>
-      </div>
+      <BackofficeBreadcrumb currentKey={currentCrumbKey} fallback={fallbackCrumb} />
 
       {state === 'loading' ? (
         <UserDetailSkeleton showBalance={canReadBalance && activeTab === 'overview'} />
@@ -374,6 +381,7 @@ export function UserDetailFrame({
 }
 
 export function UserDetailView() {
+  const { t } = useTranslation();
   const params = useParams({ strict: false }) as Record<string, unknown>;
   const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
   const navigate = useNavigate();
@@ -382,6 +390,13 @@ export function UserDetailView() {
 
   const userId = parseUserIdParam(params.userId);
   const search = parseUserDetailSearch(rawSearch);
+  const fallbackCrumb: BreadcrumbCrumb = {
+    label: t('users.actions.backToUsers'),
+    to: '/users',
+  };
+  const currentCrumbKey =
+    userId !== null ? crumbKey({ to: '/users/$userId', params: { userId: String(userId) } }) : undefined;
+  const currentTrail = useBackofficeBreadcrumbTrail(fallbackCrumb, currentCrumbKey);
   const { can } = session;
 
   const relation =
@@ -426,6 +441,7 @@ export function UserDetailView() {
       to: '/users/$userId',
       params: { userId: String(userId) },
       search: toUserDetailSearchParams(next),
+      state: (prev) => prev,
       replace: true,
     });
   }
@@ -468,6 +484,11 @@ export function UserDetailView() {
           user && user.type === 'ORGAN' ? (
             <OrganMembersTab
               canSeeEmail={canSeeEmail}
+              memberLinkTrail={extendBreadcrumbTrail(currentTrail, {
+                label: formatUserFullName(user),
+                to: '/users/$userId',
+                params: { userId: String(user.id) },
+              })}
               onChangePage={(mpage) => updateSearch({ mpage })}
               organId={user.id}
               page={search.mpage}

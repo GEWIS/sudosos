@@ -42,5 +42,11 @@
     "body": "The backoffice page you requested does not exist.",
     "backToOverview": "Back to Overview",
     "signIn": "Sign in"
+  },
+  "unsavedChanges": {
+    "title": "Leave without saving?",
+    "description": "You have unsaved changes on this page. Leaving now will discard them.",
+    "stay": "Stay",
+    "leave": "Leave without saving"
   }
 }

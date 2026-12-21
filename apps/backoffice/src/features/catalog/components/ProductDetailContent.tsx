@@ -13,6 +13,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -28,14 +29,24 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
-  Switch,
   formatMoney,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import {
+  BackofficeBreadcrumb,
+  useBackofficeBreadcrumbTrail,
+} from '../../../layouts/BackofficeBreadcrumb';
+import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
+import {
+  breadcrumbLinkState,
+  crumbKey,
+  extendBreadcrumbTrail,
+  type BreadcrumbCrumb,
+} from '../../../layouts/breadcrumb.pure';
 import {
   buildCategoryTree,
   catalogErrorMessage,
@@ -49,6 +60,7 @@ import {
   selectableVatGroups,
   type EditProductFormValues,
 } from '../hooks/catalog.pure';
+import { CategorySelect } from './CategorySelect';
 import { ProductImageCard } from './ProductImageCard';
 
 export type ProductDetailState = 'loading' | 'not-found' | 'error' | 'loaded';
@@ -74,7 +86,7 @@ export interface ProductDetailContentProps {
   onRetry: () => void;
 }
 
-function ProductSwitchRow({
+function ProductCheckboxRow({
   id,
   label,
   hint,
@@ -97,11 +109,11 @@ function ProductSwitchRow({
         </Label>
         <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
-      <Switch
+      <Checkbox
         checked={checked}
         disabled={disabled}
         id={id}
-        onCheckedChange={onCheckedChange}
+        onCheckedChange={(next) => onCheckedChange(next === true)}
       />
     </div>
   );
@@ -231,6 +243,8 @@ function ProductEditForm({
   isSaving,
   savedRevision,
   onSave,
+  nextTrail,
+  suppressLeaveGuard,
 }: {
   product: ProductResponse;
   categories: readonly ProductCategoryResponse[];
@@ -241,6 +255,8 @@ function ProductEditForm({
   isSaving: boolean;
   savedRevision: number | null;
   onSave: (body: UpdateProductRequest) => Promise<ProductResponse>;
+  nextTrail: readonly BreadcrumbCrumb[];
+  suppressLeaveGuard: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
@@ -314,8 +330,16 @@ function ProductEditForm({
     }
   }
 
+  const priceError = translateError(form.formState.errors.priceEuros?.message);
+  const alcoholError = translateError(form.formState.errors.alcoholPercentage?.message);
+  const priceDescribedBy =
+    [exclCents !== null ? `${id}-price-description` : '', priceError ? `${id}-price-error` : '']
+      .filter(Boolean)
+      .join(' ') || undefined;
+
   return (
     <Card>
+      <UnsavedChangesGuard dirty={canEdit && form.formState.isDirty && !suppressLeaveGuard} />
       <CardHeader className="pb-3">
         <CardTitle>{t('catalog.products.form.cardTitle')}</CardTitle>
       </CardHeader>
@@ -343,26 +367,110 @@ function ProductEditForm({
                 />
               </FormField>
 
-              <FormField
-                className="gap-1"
-                description={
-                  exclCents !== null
-                    ? t('catalog.products.form.priceExclPreview', {
-                        amount: formatMoney(exclCents, i18n.language),
-                      })
-                    : undefined
-                }
-                error={translateError(form.formState.errors.priceEuros?.message)}
-                id={`${id}-price`}
-                label={t('catalog.products.form.priceInclVat')}
-              >
-                <Input
-                  className="h-9 tabular-nums"
-                  disabled={!canEdit}
-                  inputMode="decimal"
-                  {...form.register('priceEuros')}
-                />
-              </FormField>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`${id}-price`}>{t('catalog.products.form.priceInclVat')}</Label>
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground select-none"
+                  >
+                    {'\u20ac'}
+                  </span>
+                  <Input
+                    aria-describedby={priceDescribedBy}
+                    aria-invalid={Boolean(priceError) || undefined}
+                    className="h-9 pl-7 tabular-nums"
+                    disabled={!canEdit}
+                    id={`${id}-price`}
+                    inputMode="decimal"
+                    {...form.register('priceEuros')}
+                  />
+                </div>
+                {exclCents !== null ? (
+                  <p className="text-xs text-muted-foreground" id={`${id}-price-description`}>
+                    {t('catalog.products.form.priceExclPreview', {
+                      amount: formatMoney(exclCents, i18n.language),
+                    })}
+                  </p>
+                ) : null}
+                {priceError ? (
+                  <p className="text-xs text-destructive" id={`${id}-price-error`}>
+                    {priceError}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`${id}-alcohol`}>
+                  {t('catalog.products.form.alcoholPercentage')}
+                </Label>
+                <div className="relative">
+                  <Input
+                    aria-describedby={alcoholError ? `${id}-alcohol-error` : undefined}
+                    aria-invalid={Boolean(alcoholError) || undefined}
+                    className="h-9 pr-7 tabular-nums"
+                    disabled={!canEdit}
+                    id={`${id}-alcohol`}
+                    inputMode="decimal"
+                    {...form.register('alcoholPercentage')}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground select-none"
+                  >
+                    %
+                  </span>
+                </div>
+                {alcoholError ? (
+                  <p className="text-xs text-destructive" id={`${id}-alcohol-error`}>
+                    {alcoholError}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                {canListCategories && categoryTree.length > 0 ? (
+                  <>
+                    <Label htmlFor={`${id}-category`}>
+                      {t('catalog.products.form.category')}
+                    </Label>
+                    <Controller
+                      control={form.control}
+                      name="categoryId"
+                      render={({ field }) => (
+                        <CategorySelect
+                          ariaLabel={t('catalog.products.form.category')}
+                          disabled={!canEdit}
+                          id={`${id}-category`}
+                          nodes={categoryTree}
+                          onValueChange={field.onChange}
+                          triggerClassName="h-9"
+                          value={field.value}
+                        />
+                      )}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <span className="text-sm font-medium leading-none text-foreground">
+                      {t('catalog.products.form.category')}
+                    </span>
+                    <p className="flex min-h-9 items-center text-sm text-foreground">
+                      {product.category.name}
+                    </p>
+                    {!canListCategories ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t('catalog.products.form.categoryReadOnlyHint')}
+                      </p>
+                    ) : null}
+                  </>
+                )}
+                {form.formState.errors.categoryId?.message ? (
+                  <p className="text-xs text-destructive">
+                    {translateError(form.formState.errors.categoryId.message)}
+                  </p>
+                ) : null}
+              </div>
 
               <div className="flex flex-col gap-1">
                 {vatOptions.length > 0 ? (
@@ -419,78 +527,6 @@ function ProductEditForm({
                   </p>
                 ) : null}
               </div>
-
-              <div className="flex flex-col gap-1">
-                {canListCategories && categoryTree.length > 0 ? (
-                  <>
-                    <Label htmlFor={`${id}-category`}>
-                      {t('catalog.products.form.category')}
-                    </Label>
-                    <Controller
-                      control={form.control}
-                      name="categoryId"
-                      render={({ field }) => (
-                        <Select
-                          disabled={!canEdit}
-                          onValueChange={field.onChange}
-                          value={field.value}
-                        >
-                          <SelectTrigger
-                            aria-label={t('catalog.products.form.category')}
-                            className="h-9"
-                            id={`${id}-category`}
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {categoryTree.map((node) => (
-                              <SelectItem
-                                key={node.category.id}
-                                value={String(node.category.id)}
-                              >
-                                {node.path}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <span className="text-sm font-medium leading-none text-foreground">
-                      {t('catalog.products.form.category')}
-                    </span>
-                    <p className="flex min-h-9 items-center text-sm text-foreground">
-                      {product.category.name}
-                    </p>
-                    {!canListCategories ? (
-                      <p className="text-xs text-muted-foreground">
-                        {t('catalog.products.form.categoryReadOnlyHint')}
-                      </p>
-                    ) : null}
-                  </>
-                )}
-                {form.formState.errors.categoryId?.message ? (
-                  <p className="text-xs text-destructive">
-                    {translateError(form.formState.errors.categoryId.message)}
-                  </p>
-                ) : null}
-              </div>
-
-              <FormField
-                className="gap-1"
-                error={translateError(form.formState.errors.alcoholPercentage?.message)}
-                id={`${id}-alcohol`}
-                label={t('catalog.products.form.alcoholPercentage')}
-              >
-                <Input
-                  className="h-9 tabular-nums"
-                  disabled={!canEdit}
-                  inputMode="decimal"
-                  {...form.register('alcoholPercentage')}
-                />
-              </FormField>
             </div>
 
             <div className="flex flex-col divide-y divide-border/60 border-t border-border pt-4 md:border-t-0 md:border-l md:border-border/70 md:pt-0 md:pl-6">
@@ -503,6 +539,7 @@ function ProductEditForm({
                     <Link
                       className="underline-offset-4 transition-colors hover:text-accent-text hover:underline"
                       params={{ userId: String(product.owner.id) }}
+                      state={breadcrumbLinkState(nextTrail)}
                       to="/users/$userId"
                     >
                       {ownerName}
@@ -520,7 +557,7 @@ function ProductEditForm({
                 control={form.control}
                 name="featured"
                 render={({ field }) => (
-                  <ProductSwitchRow
+                  <ProductCheckboxRow
                     checked={field.value}
                     disabled={!canEdit}
                     hint={t('catalog.products.form.featuredHint')}
@@ -534,7 +571,7 @@ function ProductEditForm({
                 control={form.control}
                 name="preferred"
                 render={({ field }) => (
-                  <ProductSwitchRow
+                  <ProductCheckboxRow
                     checked={field.value}
                     disabled={!canEdit}
                     hint={t('catalog.products.form.preferredHint')}
@@ -548,7 +585,7 @@ function ProductEditForm({
                 control={form.control}
                 name="priceList"
                 render={({ field }) => (
-                  <ProductSwitchRow
+                  <ProductCheckboxRow
                     checked={field.value}
                     disabled={!canEdit}
                     hint={t('catalog.products.form.priceListHint')}
@@ -563,9 +600,6 @@ function ProductEditForm({
 
           {canEdit ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
-              <Button className="h-9" disabled={!form.formState.isDirty || isSaving} type="submit">
-                {isSaving ? t('catalog.actions.saving') : t('catalog.actions.save')}
-              </Button>
               {savedRevision !== null && !form.formState.isDirty ? (
                 <p
                   className="inline-flex items-center gap-1.5 text-sm font-medium text-success"
@@ -579,6 +613,13 @@ function ProductEditForm({
                   {t('catalog.products.form.revisionNotice')}
                 </p>
               )}
+              <Button
+                className="ml-auto h-9"
+                disabled={!form.formState.isDirty || isSaving}
+                type="submit"
+              >
+                {isSaving ? t('catalog.actions.saving') : t('catalog.actions.save')}
+              </Button>
             </div>
           ) : null}
         </form>
@@ -611,6 +652,7 @@ export function ProductDetailContent({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [savedRevision, setSavedRevision] = useState<number | null>(null);
+  const [leavingAfterDelete, setLeavingAfterDelete] = useState(false);
 
   async function handleSave(body: UpdateProductRequest) {
     setSavedRevision(null);
@@ -621,30 +663,37 @@ export function ProductDetailContent({
 
   async function handleConfirmDelete() {
     setDeleteError(null);
+    setLeavingAfterDelete(true);
     try {
       await onDelete();
       setDeleteDialogOpen(false);
     } catch (error) {
+      setLeavingAfterDelete(false);
       setDeleteError(catalogErrorMessage(error, t('catalog.products.delete.failed')));
       setDeleteDialogOpen(false);
     }
   }
 
+  const fallbackCrumb: BreadcrumbCrumb = {
+    label: t('catalog.breadcrumb'),
+    to: '/catalog',
+    search: { tab: 'products' },
+  };
+  const currentCrumbKey = product
+    ? crumbKey({ to: '/catalog/products/$productId', params: { productId: String(product.id) } })
+    : undefined;
+  const trail = useBackofficeBreadcrumbTrail(fallbackCrumb, currentCrumbKey);
+  const nextTrail = product
+    ? extendBreadcrumbTrail(trail, {
+        label: product.name,
+        to: '/catalog/products/$productId',
+        params: { productId: String(product.id) },
+      })
+    : trail;
+
   return (
     <div className="flex flex-col gap-3" data-testid="catalog-product-detail">
-      <div>
-        <Link
-          className="group inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          search={{ tab: 'products' }}
-          to="/catalog"
-        >
-          <ArrowLeft
-            aria-hidden="true"
-            className="size-4 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none"
-          />
-          {t('catalog.breadcrumb')}
-        </Link>
-      </div>
+      <BackofficeBreadcrumb currentKey={currentCrumbKey} fallback={fallbackCrumb} />
 
       {state === 'loading' ? (
         <ProductDetailSkeleton />
@@ -698,9 +747,11 @@ export function ProductDetailContent({
               categories={categories}
               isSaving={isSaving}
               key={`${product.id}-${product.revision}`}
+              nextTrail={nextTrail}
               onSave={handleSave}
               product={product}
               savedRevision={savedRevision}
+              suppressLeaveGuard={isDeleting || leavingAfterDelete}
               vatGroups={vatGroups}
             />
 
@@ -737,15 +788,17 @@ export function ProductDetailContent({
                         <p className="text-xs leading-relaxed text-muted-foreground">
                           {t('catalog.products.delete.description')}
                         </p>
-                        <Button
-                          disabled={isDeleting}
-                          onClick={() => setDeleteDialogOpen(true)}
-                          size="sm"
-                          type="button"
-                          variant="destructive"
-                        >
-                          {t('catalog.products.delete.button')}
-                        </Button>
+                        <div className="flex justify-end">
+                          <Button
+                            disabled={isDeleting}
+                            onClick={() => setDeleteDialogOpen(true)}
+                            size="sm"
+                            type="button"
+                            variant="destructive"
+                          >
+                            {t('catalog.products.delete.button')}
+                          </Button>
+                        </div>
                       </div>
                     ) : null}
                   </>

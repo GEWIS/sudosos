@@ -256,7 +256,7 @@ test.describe('backoffice/catalog', () => {
     await expect(dialog.getByText(/Excl\. VAT preview:/)).toBeVisible();
     await driver.selectOption(
       driver.combobox('Category', dialog),
-      `${seed.categories.rootAlcohol.name} / ${seed.categories.beer.name}`,
+      seed.categories.beer.name,
     );
     await dialog.getByLabel('Alcohol percentage (%)').fill('8.5');
     const createProductRes = driver.waitForApiResponse('POST', '/products');
@@ -426,12 +426,58 @@ test.describe('backoffice/catalog', () => {
     await addDialog
       .getByRole('button', { name: `Add ${seed.products.cola.name}`, exact: true })
       .click();
+    await addDialog.getByRole('searchbox').fill('S4 Inline Bitter');
+    await addDialog.getByRole('button', { name: 'New product', exact: true }).first().click();
+    await expect(addDialog.getByRole('heading', { name: 'New product' })).toBeVisible();
+    await addDialog.getByLabel('Price incl. VAT (EUR)').fill('3.20');
+    await expect(driver.combobox('VAT group', addDialog)).toContainText('(9%)');
+    await addDialog.getByLabel('Alcohol percentage (%)').fill('5');
+    await expect(driver.combobox('VAT group', addDialog)).toContainText('(21%)');
+    await driver.selectOption(
+      driver.combobox('Category', addDialog),
+      seed.categories.beer.name,
+    );
+    await addDialog.getByRole('button', { name: 'Create and add', exact: true }).click();
+    await expect(addDialog.getByText('S4 Inline Bitter created and added to container.')).toBeVisible();
     await addDialog.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(page.getByTestId('container-products-grid')).toBeVisible();
     await expect(driver.itemLink(seed.products.cola.name)).toBeVisible();
+    await expect(driver.itemLink('S4 Inline Bitter')).toBeVisible();
+
+    await page.getByRole('button', { name: 'List view', exact: true }).click();
+    await expect(page.getByTestId('container-products-list')).toBeVisible();
+    await page.getByRole('button', { name: 'Grid view', exact: true }).click();
+    await expect(page.getByTestId('container-products-grid')).toBeVisible();
+
+    await driver.itemLink(seed.products.cola.name).click();
+    const unsavedDialog = page.getByRole('dialog', { name: 'Leave without saving?' });
+    await expect(unsavedDialog).toBeVisible();
+    await unsavedDialog.getByRole('button', { name: 'Stay', exact: true }).click();
+    await expect(unsavedDialog).toBeHidden();
 
     await page.getByLabel('Name').fill('S4 Joint Menu Updated');
     await driver.button('Save changes').click();
     await expect(page.getByText('Container saved.')).toBeVisible();
+    await expect(driver.heading('S4 Joint Menu Updated', { level: 1 })).toBeVisible();
+
+    await driver.itemLink(seed.products.cola.name).click();
+    await expect(driver.heading(seed.products.cola.name, { level: 1 })).toBeVisible();
+    const productBreadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(productBreadcrumb.getByRole('link', { name: 'Catalog', exact: true })).toBeVisible();
+    await expect(
+      productBreadcrumb.getByRole('link', { name: 'S4 Joint Menu Updated', exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: seed.organB.firstName, exact: true }).click();
+    await expect(driver.heading(seed.organB.firstName, { level: 1 })).toBeVisible();
+    const ownerBreadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(
+      ownerBreadcrumb.getByRole('link', { name: 'S4 Joint Menu Updated', exact: true }),
+    ).toBeVisible();
+    await expect(
+      ownerBreadcrumb.getByRole('link', { name: seed.products.cola.name, exact: true }),
+    ).toBeVisible();
+    await ownerBreadcrumb.getByRole('link', { name: 'S4 Joint Menu Updated', exact: true }).click();
     await expect(driver.heading('S4 Joint Menu Updated', { level: 1 })).toBeVisible();
 
     await driver.button('Delete container').click();
@@ -475,7 +521,7 @@ test.describe('backoffice/catalog', () => {
     await createDialog.getByLabel('Name').fill('S5 Stout');
     await driver.selectOption(
       driver.combobox('Parent category', createDialog),
-      `${seed.categories.rootAlcohol.name} / ${seed.categories.beer.name} / ${seed.categories.darkBeer.name}`,
+      seed.categories.darkBeer.name,
     );
     const createCategoryRes = driver.waitForApiResponse('POST', '/productcategories');
     await createDialog.getByRole('button', { name: 'Create' }).click();

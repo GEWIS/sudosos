@@ -26,6 +26,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import {
   buildCategoryTree,
   CATALOG_PAGE_SIZE_OPTIONS,
@@ -36,6 +37,7 @@ import {
   type OrganChoice,
   type ProductFlagFilter,
 } from '../hooks/catalog.pure';
+import { CategorySelect } from './CategorySelect';
 
 export type CatalogListState = 'loading' | 'error' | 'loaded';
 
@@ -85,6 +87,10 @@ export function ProductsTabContent({
   const categoryTree = buildCategoryTree(categories);
   const vatById = new Map<number, VatGroupResponse>(vatGroups.map((group) => [group.id, group]));
 
+  const productsRootState = breadcrumbLinkState([
+    { label: t('catalog.breadcrumb'), to: '/catalog', search: { tab: 'products' } },
+  ]);
+
   function handleSelectProduct(productId: number) {
     if (onSelectProduct) {
       onSelectProduct(productId);
@@ -93,6 +99,7 @@ export function ProductsTabContent({
     void navigate({
       to: '/catalog/products/$productId',
       params: { productId: String(productId) },
+      state: productsRootState,
     });
   }
 
@@ -143,6 +150,7 @@ export function ProductsTabContent({
                     onSelectProduct(product.id);
                   }}
                   params={{ productId: String(product.id) }}
+                  state={productsRootState}
                   to="/catalog/products/$productId"
                 >
                   {product.name}
@@ -279,27 +287,20 @@ export function ProductsTabContent({
                 <Label htmlFor={`${id}-category`} id={`${id}-category-label`}>
                   {t('catalog.products.categoryLabel')}
                 </Label>
-                <Select
+                <CategorySelect
+                  ariaLabelledBy={`${id}-category-label`}
+                  extraOption={{ value: ALL_VALUE, label: t('catalog.products.allCategories') }}
+                  id={`${id}-category`}
+                  nodes={categoryTree}
                   onValueChange={(value) =>
                     onSearchChange({
                       category: value === ALL_VALUE ? undefined : Number.parseInt(value, 10),
                       page: 1,
                     })
                   }
+                  showParentCaption={false}
                   value={search.category !== undefined ? String(search.category) : ALL_VALUE}
-                >
-                  <SelectTrigger aria-labelledby={`${id}-category-label`} id={`${id}-category`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL_VALUE}>{t('catalog.products.allCategories')}</SelectItem>
-                    {categoryTree.map((node) => (
-                      <SelectItem key={node.category.id} value={String(node.category.id)}>
-                        {node.path}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
               </div>
             ) : null}
 

@@ -218,7 +218,16 @@
       "addAction": "Add",
       "noMatches": "No matching products available to add.",
       "noReadPermission": "You do not have permission to browse products to add new items.",
-      "crossOrganHint": "Products from any organ can be added; revenue always goes to the container owner."
+      "crossOrganHint": "Products from any organ can be added; revenue always goes to the container owner.",
+      "viewModeLabel": "Product layout",
+      "gridView": "Grid view",
+      "listView": "List view",
+      "createNewAction": "New product",
+      "createTitle": "New product",
+      "createDescription": "Create a product and add it directly to this container.",
+      "backToProducts": "Back to products",
+      "createAndAdd": "Create and add",
+      "createdAndAdded": "{{name}} created and added to container."
     },
     "sellerCard": {
       "cardTitle": "Seller and revenue",

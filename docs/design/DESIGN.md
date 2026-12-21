@@ -28,7 +28,7 @@ Keep seller and container structure in seller tools. Buyer receipts show what th
 - Use semantic Tailwind tokens across all eight GEWIS themes, in light and neutral charcoal dark modes. Reserve brand emphasis for navigation and primary actions. A negative value is not an error. Pair status color with understandable text, never a raw enum or color alone.
 - Title every card with `CardTitle` and its defaults: bold, uppercase, left-aligned, 18px, slightly wide tracking, in the `accent-text` token (GEWIS red in the default theme). Uppercase comes from CSS, so write translations in normal case. `accent-text` passes WCAG AA against the card and page backgrounds in all eight themes and both modes, which `primary` does not (for example lime in boom-mango), so do not swap it for `primary`. Keep the title smaller than the figure it labels, such as the hero balance, and do not restyle it per screen.
 - Use the system font, tighter tracking for large headings and normal tracking for body copy. Format currency with `Money`. Keep signs and units readable, use tabular digits and right-align comparable figures.
-- Place standalone footer actions at the trailing edge of wallet activity cards and receipts. Keep a touch target of at least 44 CSS pixels high.
+- Place standalone card, form, dialog, and receipt footer CTAs at the bottom-right (trailing edge), with supporting hints or saved status on the left. Keep wallet touch targets at least 44 CSS pixels high.
 - Give ledger rows a consistent 4 rem height, including the first and last rows. Keep 0.75 rem between either edge of the interactive surface and its content. Use that space for hover, press and keyboard focus, and line up labels with the day headings. Use single-line ellipses if a row opens a detail with the full text. Let read-only text wrap and grow past the standard height if it needs more room to stay readable.
 
 ## Make state changes clear
@@ -40,6 +40,8 @@ Keep seller and container structure in seller tools. Buyer receipts show what th
 - Make states move as little as possible. A loading skeleton has the shape and size of the loaded content: the same card, row height, heading positions and money alignment. Keep static text such as titles, labels and actions real while loading; only the data is a placeholder. Empty and failed states take the same place in the same card. Swapping one state for another moves nothing outside the area that changes.
 - Show a skeleton only when there is nothing to show yet. Keep data already on screen during a refetch, and mark it as checking instead.
 - Show success only when the system confirms it. If the result is already unmistakable, avoid a duplicate banner. Announce important changes to assistive technology.
+- **Switch vs Checkbox:** Use `Switch` only when toggling takes effect immediately with no Save or Submit button (such as live filters, consent toggles, or system-wide switches). Use `Checkbox` whenever a boolean waits for an explicit Save or Create button, for multi-select lists, or for opt-in confirmations.
+- **Leaving a page with unsaved changes:** Every full-page detail form with an explicit Save button (such as Backoffice product, container, and user detail views) blocks both in-app navigation and browser unload when dirty, showing a "Leave without saving?" confirmation dialog (`UnsavedChangesGuard`). Instant-save controls, read-only views, dialogs with their own Save/Cancel buttons, and completed delete redirects do not block.
 
 ## Review before handoff
 

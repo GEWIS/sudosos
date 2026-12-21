@@ -35,6 +35,7 @@ vi.mock('@sudosos/api', async (importOriginal) => {
   };
 });
 
+import { AddProductsDialog } from './AddProductsDialog';
 import { CategoryDialog } from './CategoryDialog';
 import { CreateContainerDialog } from './CreateContainerDialog';
 import { CreateProductDialog } from './CreateProductDialog';
@@ -307,9 +308,9 @@ describe('Catalog dialogs', () => {
         setInputValue(pickerInput, 'Pils');
       });
     }
-    const publicSwitch = document.querySelector<HTMLButtonElement>('button[role="switch"]');
+    const publicCheckbox = document.querySelector<HTMLButtonElement>('button[role="checkbox"]');
     await act(async () => {
-      publicSwitch?.click();
+      publicCheckbox?.click();
     });
 
     const nameInput = document.querySelector<HTMLInputElement>('input[name="name"]');
@@ -604,5 +605,172 @@ describe('Catalog dialogs', () => {
       );
     });
     expect(document.body.textContent).toContain('Deleting...');
+  });
+
+  it('AddProductsDialog switches to inline create mode, creates a product, and auto-adds it to the container', async () => {
+    const createdProduct: ProductResponse = {
+      ...SAMPLE_PRODUCTS[0]!,
+      id: 777,
+      name: 'House Lager',
+    };
+    const mutateAsync = vi.fn().mockResolvedValueOnce(createdProduct);
+    apiMocks.useCreateProduct.mockReturnValue({ isPending: false, mutateAsync });
+
+    const onAddProduct = vi.fn();
+    const onProductSearchChange = vi.fn();
+    const onOpenChange = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <AddProductsDialog
+            assignedCount={1}
+            canCreateProduct
+            candidates={[]}
+            createProductCategories={CATEGORIES}
+            createProductOrgans={ORGANS}
+            createProductVatGroups={VAT_GROUPS}
+            defaultOwnerId={10}
+            onAddProduct={onAddProduct}
+            onOpenChange={onOpenChange}
+            onProductSearchChange={onProductSearchChange}
+            open
+            productSearch="House Lager"
+          />
+        </I18nextProvider>,
+      );
+    });
+
+    const newProductBtn = Array.from(document.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('New product'),
+    );
+    await act(async () => {
+      newProductBtn?.click();
+    });
+    expect(document.body.textContent).toContain('Create a product and add it directly to this container.');
+
+    const backBtn = Array.from(document.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Back to products'),
+    );
+    await act(async () => {
+      backBtn?.click();
+    });
+    expect(document.body.textContent).toContain('No matching products available to add.');
+
+    const emptyCreateBtn = Array.from(document.querySelectorAll('button')).findLast((button) =>
+      button.textContent?.includes('New product'),
+    );
+    await act(async () => {
+      emptyCreateBtn?.click();
+    });
+
+    const nameInput = document.querySelector<HTMLInputElement>('input[name="name"]');
+    expect(nameInput?.value).toBe('House Lager');
+    const vatTrigger = document.querySelector<HTMLButtonElement>('[aria-label="VAT group"]');
+    expect(vatTrigger?.textContent).toContain('Low (9%)');
+
+    const alcoholInput = document.querySelector<HTMLInputElement>('input[name="alcoholPercentage"]');
+    await act(async () => {
+      setInputValue(alcoholInput!, '120');
+      document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(document.body.textContent).toContain(
+      'Enter a percentage between 0 and 100 (up to 2 decimals).',
+    );
+
+    await act(async () => {
+      setInputValue(alcoholInput!, '5');
+    });
+    expect(vatTrigger?.textContent).toContain('High (21%)');
+
+    await act(async () => {
+      setInputValue(alcoholInput!, '0');
+    });
+    expect(vatTrigger?.textContent).toContain('Low (9%)');
+
+    await act(async () => {
+      vatTrigger?.click();
+    });
+    const vatOptions = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+    await act(async () => {
+      vatOptions[1]?.click();
+    });
+    expect(vatTrigger?.textContent).toContain('High (21%)');
+
+    await act(async () => {
+      setInputValue(alcoholInput!, '0');
+    });
+    expect(vatTrigger?.textContent).toContain('High (21%)');
+
+    const priceInput = document.querySelector<HTMLInputElement>('input[name="priceEuros"]');
+    await act(async () => {
+      setInputValue(priceInput!, '2.50');
+    });
+
+    const categoryTrigger = document.querySelector<HTMLButtonElement>('[aria-label="Category"]');
+    await act(async () => {
+      categoryTrigger?.click();
+    });
+    const categoryOption = document.querySelector<HTMLElement>('[role="option"]');
+    await act(async () => {
+      categoryOption?.click();
+    });
+
+    const form = document.querySelector('form');
+    await act(async () => {
+      form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(mutateAsync).toHaveBeenCalledWith({
+      body: expect.objectContaining({
+        ownerId: 10,
+        name: 'House Lager',
+        priceInclVat: { amount: 250, currency: 'EUR', precision: 2 },
+      }),
+    });
+    expect(onAddProduct).toHaveBeenCalledWith(createdProduct);
+    expect(onProductSearchChange).toHaveBeenCalledWith('');
+    expect(document.body.textContent).toContain('House Lager created and added to container.');
+
+    const searchInput = document.querySelector<HTMLInputElement>('input[type="search"]');
+    await act(async () => {
+      setInputValue(searchInput!, 'Pils');
+    });
+    expect(document.body.textContent).not.toContain('House Lager created and added to container.');
+
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <AddProductsDialog
+            assignedCount={1}
+            canCreateProduct={false}
+            candidates={[
+              { ...SAMPLE_PRODUCTS[0]!, name: '   ', image: null },
+              { ...SAMPLE_PRODUCTS[0]!, id: 101, name: 'Photo Pils', image: 'products/pils.png' },
+            ]}
+            onAddProduct={onAddProduct}
+            onOpenChange={onOpenChange}
+            onProductSearchChange={onProductSearchChange}
+            open
+            productSearch=""
+          />
+        </I18nextProvider>,
+      );
+    });
+    const addCandidateBtn = Array.from(document.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Add',
+    );
+    await act(async () => {
+      addCandidateBtn?.click();
+    });
+    expect(onAddProduct).toHaveBeenCalledTimes(2);
+
+    const doneBtn = Array.from(document.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Done',
+    );
+    await act(async () => {
+      doneBtn?.click();
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

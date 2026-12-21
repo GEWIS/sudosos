@@ -299,7 +299,7 @@ export class BackofficeUsersDriver extends BackofficeDriver {
   }
 
   public switchControl(label: string): Locator {
-    return this.usersPage.getByRole('switch', { name: label, exact: true });
+    return this.usersPage.getByRole('checkbox', { name: label, exact: true });
   }
 
   public readOnlyField(fieldKey: string): Locator {
