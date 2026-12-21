@@ -21,7 +21,7 @@
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import WriteOff from '../../../src/entity/transactions/write-off';
-import User from '../../../src/entity/user/user';
+import User, { UserType } from '../../../src/entity/user/user';
 import { ADMIN_USER, ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import chai from 'chai';
 
@@ -219,6 +219,20 @@ describe('WriteOffController', () => {
     beforeAll(async () => {
       const vg = await VatGroup.findOne({ where: { percentage: 21 } });
       if (!vg) await VatGroup.create({ percentage: 21, name: 'High VAT', deleted: false, hidden: false }).save();
+    });
+    it('should return 404 for a point of sale user', async () => {
+      const posUser = await User.save(Object.assign(new User(), {
+        firstName: 'POS', type: UserType.POINT_OF_SALE, active: true, tosRequired: false,
+      }));
+      try {
+        const res = await request(ctx.app)
+          .post('/writeoffs')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ toId: posUser.id });
+        expect(res.status).to.equal(404);
+      } finally {
+        await User.delete(posUser.id);
+      }
     });
     it('should create a write-off', async () => {
       const amount = 1000;

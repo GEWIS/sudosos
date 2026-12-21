@@ -39,6 +39,7 @@ import CreateProductParams, {
 import Product from '../entity/product/product';
 import ProductRevision from '../entity/product/product-revision';
 import User from '../entity/user/user';
+import UserService from '../service/user-service';
 import FileService from '../service/file-service';
 import { PRODUCT_IMAGE_LOCATION } from '../files/storage';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
@@ -51,7 +52,7 @@ import { isFail } from '../helpers/specification-validation';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
 import AuditService from '../service/audit-service';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { InvariantViolationError } from '../errors';
 
@@ -196,7 +197,7 @@ export default class ProductController extends BaseController {
 
     // Handle request
     try {
-      const [revisions, count] = await ProductService.getProducts(filters, { take, skip });
+      const [revisions, count] = await new ProductService().getProducts(filters, { take, skip });
       const records = revisions.map((r) => ProductService.revisionToResponse(r));
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
@@ -230,7 +231,7 @@ export default class ProductController extends BaseController {
       };
 
       const revision = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await ProductService.createProduct(request, manager);
+        const created = await new ProductService(manager).createProduct(request);
         if (!created) return undefined;
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PRODUCT_CREATE,
@@ -288,7 +289,7 @@ export default class ProductController extends BaseController {
           relations: { vat: true, category: true },
           withDeleted: true,
         });
-        const updated = await ProductService.updateProduct(params, manager);
+        const updated = await new ProductService(manager).updateProduct(params);
         if (!updated) throw new InvariantViolationError('Could not update product.');
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PRODUCT_UPDATE,
@@ -328,7 +329,7 @@ export default class ProductController extends BaseController {
     // handle request
     try {
       // check if product in database
-      const [revisions] = await ProductService
+      const [revisions] = await new ProductService()
         .getProducts({ productId: parseInt(id, 10) });
       if (revisions.length > 0) {
         res.json(ProductService.revisionToResponse(revisions[0]));
@@ -489,7 +490,7 @@ export default class ProductController extends BaseController {
         const product = await manager.findOne(Product, { where: { id: productId } });
         if (product == null) return false;
 
-        await ProductService.deleteProduct(productId, manager);
+        await new ProductService(manager).deleteProduct(productId);
         await new AuditService(manager).log(req.token.user, {
           action: AuditAction.PRODUCT_DELETE,
           entityType: AuditEntityType.PRODUCT,
@@ -526,7 +527,7 @@ export default class ProductController extends BaseController {
     const ownerId = request.ownerId ?? req.token.user.id;
     if (ownerId === req.token.user.id) return 'own';
     if (userTokenInOrgan(req, ownerId)) {
-      const owner = await User.findOne({ where: { id: ownerId } });
+      const owner = await User.findOne(UserService.getOptions({ id: ownerId }));
       if (owner?.productSelfService) return 'organ';
     }
     return 'all';

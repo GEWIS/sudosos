@@ -548,7 +548,7 @@ describe('PointOfSaleController', async () => {
     let pointOfSale: PointOfSaleWithContainersResponse;
 
     beforeAll(async () => {
-      const revision = await PointOfSaleService.createPointOfSale({
+      const revision = await new PointOfSaleService().createPointOfSale({
         ...ctx.validPOSRequest,
         ownerId: ctx.organUser.id,
       });
@@ -1028,7 +1028,7 @@ describe('PointOfSaleController', async () => {
     });
     it('should not keep a private container of another owner when updating a POS', async () => {
       const container = privateContainerOf(ctx.organUser.id, true);
-      const created = await PointOfSaleService.createPointOfSale({
+      const created = await new PointOfSaleService().createPointOfSale({
         containers: [container.id], name: 'POS with foreign private container', useAuthentication: true, ownerId: ctx.organUser.id,
       });
 

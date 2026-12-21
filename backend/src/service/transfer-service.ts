@@ -26,13 +26,14 @@
 
 import dinero, { Dinero } from 'dinero.js';
 import {
-  And, EntityManager, Equal, FindManyOptions, FindOperator, FindOptionsWhere, LessThan, Raw, SelectQueryBuilder,
+  And, Equal, FindManyOptions, FindOperator, FindOptionsWhere, LessThan, Raw, SelectQueryBuilder,
 } from 'typeorm';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
-import Transfer from '../entity/transactions/transfer';
+import Transfer, { TransferCategory } from '../entity/transactions/transfer';
 import { TransferResponse } from '../controller/response/transfer-response';
 import TransferRequest from '../controller/request/transfer-request';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
+import UserService from './user-service';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -49,11 +50,31 @@ import SellerPayoutService from './seller-payout-service';
 import WithManager from '../database/with-manager';
 import BalanceService from './balance-service';
 import PaymentRequestService from './payment-request-service';
+import InactiveAdministrativeCostService from './inactive-administrative-cost-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors';
+
+/**
+ * The longest description a transfer can store: the length of the `transfer.description` column.
+ */
+export const TRANSFER_DESCRIPTION_MAX_LENGTH = 255;
+
+/**
+ * Why {@link TransferService.verifyTransferRequest} rejected a transfer request.
+ */
+export type TransferVerificationFailureReason =
+  | 'MISSING_PARTY'
+  | 'SAME_PARTY'
+  | 'INVALID_AMOUNT'
+  | 'USER_NOT_FOUND'
+  | 'USER_TYPE_NOT_ALLOWED'
+  | 'DESCRIPTION_REQUIRED'
+  | 'DESCRIPTION_TOO_LONG'
+  | 'VAT_GROUP_NOT_FOUND'
+  | 'INVALID_CREATED_AT';
 
 export interface TransferFilterParameters {
   id?: number;
@@ -62,30 +83,6 @@ export interface TransferFilterParameters {
   fromDate?: Date,
   tillDate?: Date,
   category?: TransferCategory | TransferCategory[],
-}
-
-export enum TransferCategory {
-  DEPOSIT = 'deposit',
-  PAYOUT_REQUEST = 'payoutRequest',
-  SELLER_PAYOUT = 'sellerPayout',
-  INVOICE = 'invoice',
-  CREDIT_INVOICE = 'creditInvoice',
-  FINE = 'fine',
-  WAIVED_FINES = 'waivedFines',
-  WRITE_OFF = 'writeOff',
-  INACTIVE_ADMINISTRATIVE_COST = 'inactiveAdministrativeCost',
-  TERMINAL_PAYMENT = 'terminalPayment',
-  PAYMENT_REQUEST = 'paymentRequest',
-  /**
-   * Orphaned transfer with no entity attached where fromId IS NULL — money entering the system
-   * without a linked deposit, invoice, etc.
-   */
-  MANUAL_CREATION = 'manualCreation',
-  /**
-   * Orphaned transfer with no entity attached where toId IS NULL — money leaving the system
-   * without a linked payout request, invoice, etc.
-   */
-  MANUAL_DELETION = 'manualDeletion',
 }
 
 export interface TransferAggregateResult {
@@ -172,7 +169,8 @@ export default class TransferService extends WithManager {
       fine: transfer.fine ? DebtorService.asFineResponse(transfer.fine) : null,
       waivedFines: transfer.waivedFines ? DebtorService.asUserFineGroupResponse(transfer.waivedFines) : null,
       writeOff: transfer.writeOff ? WriteOffService.asBaseWriteOffResponse(transfer.writeOff) : null,
-      inactiveAdministrativeCost: transfer.inactiveAdministrativeCost ? transfer.inactiveAdministrativeCost.toBaseResponse() : null,
+      inactiveAdministrativeCost: transfer.inactiveAdministrativeCost
+        ? InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(transfer.inactiveAdministrativeCost) : null,
       sellerPayout: transfer.sellerPayout ? SellerPayoutService.asSellerPayoutResponse(transfer.sellerPayout) : null,
       vat: transfer.vat ? parseVatGroupToResponse(transfer.vat) : null,
       creditInvoice: transfer.creditInvoice ? InvoiceService.asBaseInvoiceResponse(transfer.creditInvoice) : null,
@@ -196,13 +194,24 @@ export default class TransferService extends WithManager {
   }
 
   public async createTransfer(request: TransferRequest, paymentRequest?: PaymentRequest): Promise<Transfer> {
-    const fromUser = request.fromId ? await this.manager.findOne(User, { where: { id: request.fromId } }) : undefined;
-    const toUser = request.toId ? await this.manager.findOne(User, { where: { id: request.toId } }) : undefined;
+    const fromUser = request.fromId
+      ? await this.manager.findOne(User, UserService.getOptions({ id: request.fromId, allowDeleted: true, allowPos: true }))
+      : undefined;
+    const toUser = request.toId
+      ? await this.manager.findOne(User, UserService.getOptions({ id: request.toId, allowDeleted: true, allowPos: true }))
+      : undefined;
 
     // The handout transfer itself also resets the flag. That's fine: handout transfers don't count as activity,
     // so the user stays in the 3y+ window and never falls back into the notification window.
     await this.resetInactiveNotification(fromUser);
     await this.resetInactiveNotification(toUser);
+
+    // The balance cache only adds transfers newer than its last transfer, so it would miss a
+    // backdated one until the nightly recompute.
+    const userIds = [fromUser?.id, toUser?.id].filter((id) => id !== undefined);
+    if (request.createdAt && userIds.length > 0) {
+      await new BalanceService(this.manager).clearBalanceCache(userIds);
+    }
 
     return this.manager.getRepository(Transfer).save({
       createdAt: request.createdAt ? new Date(request.createdAt) : undefined,
@@ -392,30 +401,48 @@ export default class TransferService extends WithManager {
   }
 
   public async postTransfer(request: TransferRequest) : Promise<Transfer> {
-    const transfer = await this.createTransfer(request);
-    return transfer;
+    return this.createTransfer({ ...request, description: request.description?.trim() });
   }
 
   /**
-   * Whether a transfer request may be created: a positive whole amount in the
-   * default currency, at least one side set, every side that is set an existing
-   * user who is not deleted, and any VAT group existing and not deleted.
-   * An unset side (no id, or 0) is the void.
+   * Checks whether a transfer request may be created. See {@link TransferVerificationFailureReason}
+   * for the rules. An unset side (no id, or 0) is the void.
    */
-  public async verifyTransferRequest(request: TransferRequest) : Promise<boolean> {
-    if (!request.fromId && !request.toId) return false;
+  public async verifyTransferRequest(request: TransferRequest)
+    : Promise<{ valid: true } | { valid: false; reason: TransferVerificationFailureReason }> {
+    const reject = (reason: TransferVerificationFailureReason) => ({ valid: false as const, reason });
+
+    if (!request.fromId && !request.toId) return reject('MISSING_PARTY');
+    if (request.fromId && request.fromId === request.toId) return reject('SAME_PARTY');
     if (!request.amount || !Number.isInteger(request.amount.amount) || request.amount.amount <= 0
       || request.amount.precision !== dinero.defaultPrecision
-      || request.amount.currency !== dinero.defaultCurrency) return false;
+      || request.amount.currency !== dinero.defaultCurrency) return reject('INVALID_AMOUNT');
 
-    const isActiveUser = async (id?: number) => !id
-      || this.manager.exists(User, { where: { id, deleted: false } });
-    if (!(await isActiveUser(request.fromId)) || !(await isActiveUser(request.toId))) return false;
+    for (const id of [request.fromId, request.toId]) {
+      if (!id) continue;
+      const user = await this.manager.findOne(User, UserService.getOptions({ id, allowPos: true }));
+      if (!user) return reject('USER_NOT_FOUND');
+      // Point of sale and integration users are system accounts that never hold money.
+      const allowedTypes = [UserType.MEMBER, UserType.ORGAN, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE];
+      if (!allowedTypes.includes(user.type)) return reject('USER_TYPE_NOT_ALLOWED');
+    }
+
+    const description = typeof request.description === 'string' ? request.description.trim() : '';
+    if (!description) return reject('DESCRIPTION_REQUIRED');
+    if (description.length > TRANSFER_DESCRIPTION_MAX_LENGTH) return reject('DESCRIPTION_TOO_LONG');
 
     if (request.vatId && !(await this.manager.exists(VatGroup, { where: { id: request.vatId, deleted: false } }))) {
-      return false;
+      return reject('VAT_GROUP_NOT_FOUND');
     }
-    return true;
+
+    if (request.createdAt != null) {
+      const createdAt = typeof request.createdAt === 'string' ? new Date(request.createdAt) : undefined;
+      if (!createdAt || Number.isNaN(createdAt.getTime()) || createdAt > new Date()) {
+        return reject('INVALID_CREATED_AT');
+      }
+    }
+
+    return { valid: true };
   }
 
   /**
@@ -517,17 +544,15 @@ export default class TransferService extends WithManager {
 
     await this.manager.delete(Transfer, id);
 
-    await TransferService.invalidateBalanceCaches(transfer, this.manager);
+    await this.invalidateBalanceCaches(transfer);
     return transfer;
   }
 
   /**
    * Invalidates the balance cache of both sides of a transfer.
    * @param transfer - the transfer whose users to invalidate.
-   * @param manager - the manager to clear the cache with, so that a caller running in a
-   * database transaction does not wait on its own locks from a second connection.
    */
-  public static async invalidateBalanceCaches(transfer: Transfer, manager?: EntityManager): Promise<void> {
+  public async invalidateBalanceCaches(transfer: Transfer): Promise<void> {
     // both the from and to users' balances are affected by a transfer
     const userIds: number[] = [];
     if (transfer.from?.id !== undefined) {
@@ -538,7 +563,7 @@ export default class TransferService extends WithManager {
     }
 
     if (userIds.length > 0) {
-      await new BalanceService(manager).clearBalanceCache(userIds);
+      await new BalanceService(this.manager).clearBalanceCache(userIds);
     }
   }
 }

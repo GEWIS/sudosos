@@ -159,7 +159,7 @@ export default class RbacController extends BaseController {
 
     // handle request
     try {
-      const [roles] = await RBACService.getRoles();
+      const [roles] = await new RBACService().getRoles();
 
       // Map every role to response
       const responses = roles.map((r) => RBACService.asRoleResponse(r));
@@ -207,7 +207,7 @@ export default class RbacController extends BaseController {
 
     try {
       const roleId = Number(id);
-      const [[role]] = await RBACService.getRoles({ roleId, returnPermissions: true });
+      const [[role]] = await new RBACService().getRoles({ roleId, returnPermissions: true });
       if (!role) {
         sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
         return;
@@ -240,14 +240,14 @@ export default class RbacController extends BaseController {
     try {
       const roleId = Number(id);
 
-      const [[role]] = await RBACService.getRoles({ roleId });
+      const [[role]] = await new RBACService().getRoles({ roleId });
       if (!role) {
         sendError<RbacErrorResponse>(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
         return;
       }
 
       const pagination = parseRequestPagination(req);
-      const [users, count] = await RBACService.getRoleUsers(roleId, pagination);
+      const [users, count] = await new RBACService().getRoleUsers(roleId, pagination);
       const records = users.map((u) => asUserResponse(u, true));
       if (!await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email'])) {
         records.forEach((u) => { u.email = undefined; });
@@ -276,7 +276,7 @@ export default class RbacController extends BaseController {
 
     try {
       const request = { ...body } as UpdateRoleRequest;
-      const role = await RBACService.createRole(request, req.token.user);
+      const role = await new RBACService().createRole(request, req.token.user);
       res.json(RBACService.asRoleResponse(role));
     } catch (error) {
       this.handleWriteError(res, error, 'rbac.create_role.failed');
@@ -303,7 +303,7 @@ export default class RbacController extends BaseController {
 
     try {
       const request = { ...body } as UpdateRoleRequest;
-      const role = await RBACService.updateRole(Number(id), request, req.token.user);
+      const role = await new RBACService().updateRole(Number(id), request, req.token.user);
       res.json(RBACService.asRoleResponse(role));
     } catch (error) {
       this.handleWriteError(res, error, 'rbac.update_role.failed', { id });
@@ -328,7 +328,7 @@ export default class RbacController extends BaseController {
     this.logger.trace('rbac.delete_role', { id });
 
     try {
-      await RBACService.removeRole(Number(id), req.token.user);
+      await new RBACService().removeRole(Number(id), req.token.user);
       res.status(204).send();
     } catch (error) {
       this.handleWriteError(res, error, 'rbac.delete_role.failed', { id });
@@ -358,7 +358,7 @@ export default class RbacController extends BaseController {
 
     try {
       const params: CreatePermissionParams[] = Array.isArray(body) ? [...body] : body;
-      const permissions = await RBACService.addPermissions(
+      const permissions = await new RBACService().addPermissions(
         Number(id), params, req.token.user, this.roleManager, req.token.roles,
       );
       res.json(RBACService.asPermissionResponse(permissions));
@@ -388,7 +388,7 @@ export default class RbacController extends BaseController {
     this.logger.trace('rbac.delete_permission', { id, action, relation, entity });
 
     try {
-      await RBACService.removePermission(Number(id), { entity, action, relation }, req.token.user);
+      await new RBACService().removePermission(Number(id), { entity, action, relation }, req.token.user);
       res.status(204).send();
     } catch (error) {
       this.handleWriteError(res, error, 'rbac.delete_permission.failed', { id, action, relation, entity });

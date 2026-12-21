@@ -19,7 +19,7 @@
  */
 
 import User from '../../../entity/user/user';
-import { In } from 'typeorm';
+import UserService from '../../user-service';
 import SyncManager from '../sync-manager';
 import { UserSyncService } from './user-sync-service';
 
@@ -28,6 +28,6 @@ export default class UserSyncManager extends SyncManager<User, UserSyncService> 
   async getTargets(): Promise<User[]> {
     const userTypes = this.services.flatMap((s) => s.targets);
     this.logger.trace('user_sync.get_targets', { userTypes });
-    return this.manager.find(User, { where: { type: In(userTypes), deleted: false } });
+    return this.manager.find(User, UserService.getOptions({ type: userTypes }));
   }
 }

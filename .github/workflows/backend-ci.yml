@@ -33,6 +33,8 @@ jobs:
       - name: No stray lockfiles
         run: '! (find . -name yarn.lock -o -name package-lock.json | grep -v node_modules | grep .)'
       - run: pnpm run backend:lint
+      - name: Tech-debt counts must not grow (see backend/cli/metric-ratchet.ts)
+        run: pnpm --filter sudosos-backend run ratchet
 
   build:
     runs-on: ubuntu-latest

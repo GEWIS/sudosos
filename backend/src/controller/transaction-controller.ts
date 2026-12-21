@@ -48,7 +48,7 @@ import { PdfError, TerminalPaidTransactionError } from '../errors';
 import TransactionPdfService from '../service/pdf/transaction-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { runWithLockedUsers } from '../helpers/lock-users';
 import {
   InternalServerErrorResponse,
@@ -405,6 +405,7 @@ export default class TransactionController extends BaseController {
    * @param {integer} id.path.required - The id of the transaction which should be deleted
    * @security JWT
    * @return 204 - No content
+   * @return {TransactionErrorResponse} 400 - Transaction has invoiced rows (`TRANSACTION_UPDATE_FAILED`)
    * @return {TransactionErrorResponse} 404 - Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
    * @return {TransactionErrorResponse} 409 - Transaction was paid by card terminal (`TERMINAL_PAID_TRANSACTION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
@@ -440,6 +441,12 @@ export default class TransactionController extends BaseController {
         sendError<TransactionErrorResponse>(
           res, 409, 'TERMINAL_PAID_TRANSACTION',
           'Transaction was paid by card terminal and cannot be modified.',
+        );
+        return;
+      }
+      if (error instanceof InvoicedTransactionError) {
+        sendError<TransactionErrorResponse>(
+          res, 400, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
         );
         return;
       }
@@ -571,7 +578,7 @@ export default class TransactionController extends BaseController {
   /**
    * Determines the relation between the user and the transaction (by filters in the request).
    * - Returns 'own' if user is from, to, or createdBy.
-   * - Returns 'organ' if user shares an organ with any of those users.
+   * - Returns 'organ' if any of those users is an organ in the user's token.
    * - Returns 'all' otherwise.
    *
    * @param req - Express request with user token and filters in query params.
@@ -589,12 +596,8 @@ export default class TransactionController extends BaseController {
         return 'own';
       }
 
-      // Check organ relation
-      if (
-        (fromId && (userTokenInOrgan(req, fromId) || (await UserService.areInSameOrgan(userId, fromId)))) ||
-          (toId && (userTokenInOrgan(req, toId) || (await UserService.areInSameOrgan(userId, toId)))) ||
-          (createdById && (userTokenInOrgan(req, createdById) || (await UserService.areInSameOrgan(userId, createdById))))
-      ) {
+      // Sharing an organ with a user does not expose that user's personal purchases.
+      if ([fromId, toId, createdById].some((id) => id && userTokenInOrgan(req, id))) {
         return 'organ';
       }
 
@@ -615,7 +618,7 @@ export default class TransactionController extends BaseController {
   static async postRelation(req: RequestWithToken): Promise<string> {
     const request = getRequestBody<TransactionRequest>(req);
     if (request.createdBy !== req.token.user.id) {
-      if (await UserService.areInSameOrgan(request.createdBy, req.token.user.id)) {
+      if (await new UserService().areInSameOrgan(request.createdBy, req.token.user.id)) {
         return 'organ';
       }
       return 'all';

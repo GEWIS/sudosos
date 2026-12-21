@@ -25,7 +25,7 @@
  */
 
 import dinero, { Dinero } from 'dinero.js';
-import { In, Not } from 'typeorm';
+import { Not } from 'typeorm';
 import WithManager from '../database/with-manager';
 import User, { UserType } from '../entity/user/user';
 import Role from '../entity/rbac/role';
@@ -318,8 +318,8 @@ export default class UserDataExportService extends WithManager {
       transfers, payoutRequests, paymentRequests, auditLog, createdPaymentRequests, wrapped,
       balance, deposits, notifications,
     ] = await Promise.all([
-      TermsOfServiceService.getUserTosResponse(user),
-      UserService.getAuthenticatorStatus(user.id),
+      new TermsOfServiceService(this.manager).getUserTosResponse(user),
+      new UserService(this.manager).getAuthenticatorStatus(user.id),
       this.manager.find(OrganMembership, { where: { userId: user.id }, relations: { organ: true } }),
       new UserSettingsStore().getAllSettings(user.id),
       new UserNotificationPreferenceService(this.manager).getUserNotificationPreferences({ userId: user.id }),
@@ -327,7 +327,7 @@ export default class UserDataExportService extends WithManager {
       this.getCreatedTransactions(user),
       this.getSales(user),
       new TransferService(this.manager).getTransfers({}, {}, user).then(([records]) => records),
-      PayoutRequestService.getPayoutRequests({ requestedById: user.id }).then(([records]) => records),
+      new PayoutRequestService(this.manager).getPayoutRequests({ requestedById: user.id }).then(([records]) => records),
       new PaymentRequestService(this.manager).getPaymentRequests({ forId: user.id }).then(([records]) => records),
       this.getAuditLog(user),
       this.getCreatedPaymentRequests(user),
@@ -373,8 +373,8 @@ export default class UserDataExportService extends WithManager {
 
   private async lookupUserTypes(ids: number[]): Promise<Map<number, UserType>> {
     const rows = await this.manager.find(User, {
-      where: { id: In(ids) },
-      select: { id: true, type: true },
+      ...UserService.getOptions({ id: ids, allowDeleted: true, allowPos: true }),
+      relations: {}, select: { id: true, type: true },
     });
     return new Map(rows.map((row) => [row.id, row.type]));
   }

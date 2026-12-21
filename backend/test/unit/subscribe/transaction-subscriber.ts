@@ -28,7 +28,8 @@ import TermsOfServiceService from '../../../src/service/terms-of-service-service
 import Transaction from '../../../src/entity/transactions/transaction';
 import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
-import Database, { AppDataSource } from '../../../src/database/database';
+import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import { calculateBalance } from '../../helpers/balance';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
@@ -497,7 +498,7 @@ describe('TransactionSubscriber', () => {
           p.userId === candidateUser.id && p.type === NotificationTypes.TransactionNotificationSelf,
         );
         if (pref && candidateUser.active
-          && await TermsOfServiceService.getUserTosStatus(candidateUser) !== TermsOfServiceStatus.NOT_ACCEPTED) {
+          && await new TermsOfServiceService().getUserTosStatus(candidateUser) !== TermsOfServiceStatus.NOT_ACCEPTED) {
           user = candidateUser;
           notificationPreference = pref;
           break;
@@ -553,7 +554,7 @@ describe('TransactionSubscriber', () => {
           const pref = ctx.notificationPreferences.find((p) =>
             p.userId === candidate.id && p.type === NotificationTypes.TransactionNotificationSelf);
           if (!pref || !candidate.active
-            || await TermsOfServiceService.getUserTosStatus(candidate) === TermsOfServiceStatus.NOT_ACCEPTED) continue;
+            || await new TermsOfServiceService().getUserTosStatus(candidate) === TermsOfServiceStatus.NOT_ACCEPTED) continue;
           await new UserNotificationPreferenceService().updateUserNotificationPreference({
             userNotificationPreferenceId: pref.id, enabled: true,
           });

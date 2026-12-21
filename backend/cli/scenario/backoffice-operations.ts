@@ -41,7 +41,7 @@ function parsePrefix(value: string | undefined): string {
 async function findOrCreateAdmin(manager: EntityManager, email: string): Promise<User> {
   const existing = await findUserByEmail(manager, email);
   if (existing) return existing;
-  const created = await UserService.createUser({
+  const created = await new UserService().createUser({
     firstName: 'Scenario',
     lastName: 'Admin',
     email,
@@ -50,7 +50,7 @@ async function findOrCreateAdmin(manager: EntityManager, email: string): Promise
     canGoIntoDebt: true,
   });
   if (!created) throw new Error(`Failed to create scenario admin "${email}".`);
-  return UserService.updateUser(created.id, { active: true }) ?? created;
+  return new UserService().updateUser(created.id, { active: true }) ?? created;
 }
 
 function toBannerSummary(banner: Banner) {
@@ -64,10 +64,10 @@ function toBannerSummary(banner: Banner) {
 }
 
 async function deleteBannerByName(name: string, fileService: FileService): Promise<number[]> {
-  const [all] = await BannerService.getBanners({}, {});
+  const [all] = await new BannerService().getBanners({}, {});
   const deleted: number[] = [];
   for (const banner of all.filter((candidate) => candidate.name === name)) {
-    await BannerService.deleteBanner(banner.id, fileService);
+    await new BannerService().deleteBanner(banner.id, fileService);
     deleted.push(banner.id);
   }
   return deleted;
@@ -129,7 +129,7 @@ export function register(program: Command): void {
 
         for (const definition of definitions) {
           await deleteBannerByName(definition.name, fileService);
-          const createdBanner = await BannerService.createBanner({
+          const createdBanner = await new BannerService().createBanner({
             name: definition.name,
             duration: definition.duration,
             active: definition.active,
@@ -151,7 +151,7 @@ export function register(program: Command): void {
         for (let index = 0; index < extra; index += 1) {
           const name = `${prefix}extra ${String(index + 1).padStart(2, '0')}`;
           await deleteBannerByName(name, fileService);
-          const createdBanner = await BannerService.createBanner({
+          const createdBanner = await new BannerService().createBanner({
             name,
             duration: 30,
             active: index % 2 === 0,
@@ -177,7 +177,7 @@ export function register(program: Command): void {
     .option('--prefix <prefix>', 'Name prefix filter')
     .action(async (opts: { name?: string; prefix?: string }) => {
       const result = await withBackend(async () => {
-        const [banners] = await BannerService.getBanners({}, {});
+        const [banners] = await new BannerService().getBanners({}, {});
         const filtered = banners.filter((banner) => {
           if (opts.name !== undefined) return banner.name === opts.name;
           if (opts.prefix !== undefined) return banner.name.startsWith(opts.prefix);
@@ -209,10 +209,10 @@ export function register(program: Command): void {
       const prefix = parsePrefix(opts.prefix);
       const result = await withBackend(async () => {
         const fileService = new FileService(BANNER_IMAGE_LOCATION);
-        const [banners] = await BannerService.getBanners({}, {});
+        const [banners] = await new BannerService().getBanners({}, {});
         const deleted: Array<{ id: number; name: string }> = [];
         for (const banner of banners.filter((candidate) => candidate.name.startsWith(prefix))) {
-          await BannerService.deleteBanner(banner.id, fileService);
+          await new BannerService().deleteBanner(banner.id, fileService);
           deleted.push({ id: banner.id, name: banner.name });
         }
         return { ok: true, prefix, deleted };

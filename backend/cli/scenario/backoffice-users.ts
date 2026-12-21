@@ -71,7 +71,7 @@ async function findOrCreateOrgan(manager: EntityManager, organName: string): Pro
     where: { firstName: organName, type: UserType.ORGAN, deleted: false },
   });
   if (!organ) {
-    const created = await UserService.createUser({
+    const created = await new UserService().createUser({
       firstName: organName,
       lastName: '',
       email: `${organSlug(organName)}@organ.test`,
@@ -82,9 +82,9 @@ async function findOrCreateOrgan(manager: EntityManager, organName: string): Pro
     if (!created) {
       throw new Error(`Failed to create organ "${organName}".`);
     }
-    organ = (await UserService.updateUser(created.id, { active: true })) ?? created;
+    organ = (await new UserService().updateUser(created.id, { active: true })) ?? created;
   } else if (!organ.active) {
-    organ = (await UserService.updateUser(organ.id, { active: true })) ?? organ;
+    organ = (await new UserService().updateUser(organ.id, { active: true })) ?? organ;
   }
   return organ;
 }
@@ -254,13 +254,13 @@ export function register(program: Command): void {
           throw new Error(`Buyer "${opts.buyerEmail}" cannot be an ORGAN account.`);
         }
         if (!buyer.active) {
-          buyer = (await UserService.updateUser(buyer.id, { active: true })) ?? buyer;
+          buyer = (await new UserService().updateUser(buyer.id, { active: true })) ?? buyer;
         }
         if (buyer.tosRequired) {
-          const accepted = await TermsOfServiceService.haveUsersAcceptedCurrent([buyer], manager);
+          const accepted = await new TermsOfServiceService(manager).haveUsersAcceptedCurrent([buyer]);
           if (!accepted) {
             const version = await TermsOfServiceService.getCurrentVersion();
-            const tosResult = await UserService.acceptToS(buyer.id, {
+            const tosResult = await new UserService().acceptToS(buyer.id, {
               version,
               extensiveDataProcessing: true,
             });
@@ -280,7 +280,7 @@ export function register(program: Command): void {
         } else {
           const buyerBalanceCents = await getUserBalanceCents(manager, buyer.id);
           if (buyerBalanceCents < priceCents && !buyer.canGoIntoDebt) {
-            buyer = (await UserService.updateUser(buyer.id, { canGoIntoDebt: true })) ?? buyer;
+            buyer = (await new UserService().updateUser(buyer.id, { canGoIntoDebt: true })) ?? buyer;
           }
         }
 
@@ -297,7 +297,7 @@ export function register(program: Command): void {
         }
 
         const priceObj = dinero({ amount: priceCents }).toObject();
-        const productRevision = await ProductService.createProduct({
+        const productRevision = await new ProductService().createProduct({
           ownerId: sellerOrgan.id,
           name: opts.productName,
           priceInclVat: priceObj,
@@ -309,7 +309,7 @@ export function register(program: Command): void {
           throw new Error(`Failed to create product "${opts.productName}".`);
         }
 
-        const containerRevision = await ContainerService.createContainer({
+        const containerRevision = await new ContainerService().createContainer({
           ownerId: sellerOrgan.id,
           name: `${sellerOrgan.firstName} Shelf`,
           public: true,
@@ -319,7 +319,7 @@ export function register(program: Command): void {
           throw new Error(`Failed to create container for "${sellerOrgan.firstName}".`);
         }
 
-        const posRevision = await PointOfSaleService.createPointOfSale({
+        const posRevision = await new PointOfSaleService().createPointOfSale({
           ownerId: posOrgan.id,
           name: `${posOrgan.firstName} Shared Till`,
           containers: [containerRevision.containerId],

@@ -781,7 +781,15 @@ export const zSellerPayoutErrorResponse = z.object({
 export const zTransferErrorResponse = z.object({
     code: z.enum([
         'INVALID_FILTER',
-        'INVALID_TRANSFER',
+        'MISSING_PARTY',
+        'SAME_PARTY',
+        'INVALID_AMOUNT',
+        'USER_NOT_FOUND',
+        'USER_TYPE_NOT_ALLOWED',
+        'DESCRIPTION_REQUIRED',
+        'DESCRIPTION_TOO_LONG',
+        'VAT_GROUP_NOT_FOUND',
+        'INVALID_CREATED_AT',
         'TRANSFER_NOT_FOUND',
         'TRANSFER_REFERENCED',
         'PDF_GENERATION_FAILED'
@@ -823,7 +831,11 @@ export const zBannerErrorResponse = z.object({
 });
 
 export const zContainerErrorResponse = z.object({
-    code: z.enum(['INVALID_FILTER', 'CONTAINER_NOT_FOUND']),
+    code: z.enum([
+        'INVALID_FILTER',
+        'CONTAINER_NOT_FOUND',
+        'OWNER_NOT_FOUND'
+    ]),
     message: z.string()
 });
 
@@ -1731,7 +1743,8 @@ export const zReportProductEntryResponse = zReportEntryResponse.and(z.object({
 export const zSubTransactionRowResponse = zBaseResponse.and(z.object({
     product: zBaseProductResponse,
     amount: z.number(),
-    totalPriceInclVat: zDineroObjectResponse
+    totalPriceInclVat: zDineroObjectResponse,
+    invoiceId: z.int().nullable()
 }));
 
 export const zSubTransactionResponse = zBaseResponse.and(z.object({

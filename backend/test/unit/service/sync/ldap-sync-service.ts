@@ -19,7 +19,8 @@
  */
 
 import User, { UserType } from '../../../../src/entity/user/user';
-import { AppDataSource } from '../../../../src/database/database';
+import { EntityManager } from 'typeorm';
+import { AppDataSource } from '../../../../src/database/app-data-source';
 import {
   defaultAfter,
   defaultBefore,
@@ -491,18 +492,20 @@ describe('LdapSyncService', () => {
               .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
             stubs.push(balanceStub);
 
-            const resolveStub = sinon.stub(UserService, 'resolveOpenDeposits');
+            const resolveStub = sinon.stub(UserService.prototype, 'resolveOpenDeposits');
             stubs.push(resolveStub);
             resolveStub.withArgs(organ.id).rejects(new OpenDepositsError([42]));
 
-            const closeUserStub = sinon.stub(UserService, 'closeUser');
+            const closeUserStub = sinon.stub(UserService.prototype, 'closeUser');
             stubs.push(closeUserStub);
-            closeUserStub.withArgs(organ.id, false, sinon.match.any).resolves(organ);
+            closeUserStub.withArgs(organ.id, false).resolves(organ);
 
             await ldapSyncService.down(organ);
 
             expect(resolveStub.calledOnceWithExactly(organ.id)).to.be.true;
-            expect(closeUserStub.calledOnceWithExactly(organ.id, false, AppDataSource.manager)).to.be.true;
+            expect(closeUserStub.calledOnceWithExactly(organ.id, false)).to.be.true;
+            expect((closeUserStub.firstCall.thisValue as unknown as { manager: EntityManager }).manager)
+              .to.equal(AppDataSource.manager);
           },
         );
       });
@@ -647,7 +650,7 @@ describe('LdapSyncService', () => {
             } as unknown as Role;
           });
           
-          const stub = sinon.stub(RBACService, 'getRoles');
+          const stub = sinon.stub(RBACService.prototype, 'getRoles');
           stub.resolves([roles, 2]);
           stubs.push(stub);
 
@@ -671,7 +674,7 @@ describe('LdapSyncService', () => {
             { name: 'MEMBER', systemDefault: true } as unknown as Role,
           ];
 
-          const stub = sinon.stub(RBACService, 'getRoles');
+          const stub = sinon.stub(RBACService.prototype, 'getRoles');
           stub.resolves([roles, roles.length]);
           stubs.push(stub);
 

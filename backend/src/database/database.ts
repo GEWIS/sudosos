@@ -28,6 +28,7 @@ import {
   DataSource,
 } from 'typeorm';
 import fs from 'fs';
+import { AppDataSource, setAppDataSource } from './app-data-source';
 import User from '../entity/user/user';
 import Product from '../entity/product/product';
 import SubTransaction from '../entity/transactions/sub-transaction';
@@ -52,6 +53,7 @@ import Balance from '../entity/transactions/balance';
 import InvoiceUser from '../entity/user/invoice-user';
 import Invoice from '../entity/invoices/invoice';
 import InvoiceStatus from '../entity/invoices/invoice-status';
+import DeletedInvoiceEntry from '../entity/invoices/deleted-invoice-entry';
 import BaseFile from '../entity/file/base-file';
 import ProductImage from '../entity/file/product-image';
 import BannerImage from '../entity/file/banner-image';
@@ -151,6 +153,7 @@ import { ProductCategorySoftDelete1798300000000 } from '../migrations/1798300000
 import {
   StripePaymentIntentStatusUnique1798400000000,
 } from '../migrations/1798400000000-stripe-payment-intent-status-unique';
+import { DeletedInvoiceEntry1798500000000 } from '../migrations/1798500000000-deleted-invoice-entry';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -224,6 +227,7 @@ function getDataSourceOptions(): DataSourceOptions {
       RoleLdapGroup1798200000000,
       ProductCategorySoftDelete1798300000000,
       StripePaymentIntentStatusUnique1798400000000,
+      DeletedInvoiceEntry1798500000000,
     ],
     extra: {
       authPlugins: {
@@ -277,6 +281,7 @@ function getDataSourceOptions(): DataSourceOptions {
       InvoiceUser,
       Invoice,
       InvoiceStatus,
+      DeletedInvoiceEntry,
       InvoicePdf,
       BaseFile,
       ProductImage,
@@ -310,24 +315,10 @@ function getDataSourceOptions(): DataSourceOptions {
   return options as DataSourceOptions;
 }
 
-function getBootstrapDataSourceOptions(): DataSourceOptions {
-  return {
-    type: 'better-sqlite3',
-    database: ':memory:',
-    synchronize: true,
-    logging: false,
-    migrations: [],
-    entities: [],
-    subscribers: [],
-  };
-}
-
-export let AppDataSource = new DataSource(getBootstrapDataSourceOptions());
-
 const Database = {
   initialize: async () => {
     if (AppDataSource.isInitialized) return AppDataSource;
-    AppDataSource = new DataSource(getDataSourceOptions());
+    setAppDataSource(new DataSource(getDataSourceOptions()));
     return AppDataSource.initialize();
   },
 };

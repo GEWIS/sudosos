@@ -99,11 +99,11 @@ async function arrangeUser(
 ): Promise<User> {
   const existing = await findUserByEmail(manager, email);
   if (existing) return existing;
-  const created = await UserService.createUser({ firstName, lastName, email, type, ofAge: true, canGoIntoDebt: true });
-  const user = await UserService.updateUser(created.id, { active: true });
+  const created = await new UserService().createUser({ firstName, lastName, email, type, ofAge: true, canGoIntoDebt: true });
+  const user = await new UserService().updateUser(created.id, { active: true });
   if (user.tosRequired) {
     const version = await TermsOfServiceService.getCurrentVersion();
-    const result = await UserService.acceptToS(user.id, { version, extensiveDataProcessing: true });
+    const result = await new UserService().acceptToS(user.id, { version, extensiveDataProcessing: true });
     if (result !== AcceptTosResult.SUCCESS) throw new Error(`Could not accept the terms for ${email}`);
   }
   return user;
@@ -127,17 +127,17 @@ async function arrangeCatalogue(manager: EntityManager): Promise<Catalogue> {
     for (const [first, item, cents] of [['Drinks', 'Cola', 150], ['Snacks', 'Crisps', 90]] as const) {
       const email = `${first.toLowerCase()}@example.test`;
       const organ = await arrangeUser(manager, email, first, 'Committee', UserType.ORGAN);
-      const product = await ProductService.createProduct({
+      const product = await new ProductService().createProduct({
         ownerId: organ.id, name: item, priceInclVat: dinero({ amount: cents }).toObject(),
         vat: vat.id, category: category.id, alcoholPercentage: 0,
       });
-      const container = await ContainerService.createContainer({
+      const container = await new ContainerService().createContainer({
         ownerId: organ.id, name: `${first} shelf`, public: true, products: [product.productId],
       });
       containers.push(container.containerId);
     }
     const owner = await findUserByEmail(manager, 'drinks@example.test');
-    await PointOfSaleService.createPointOfSale({
+    await new PointOfSaleService().createPointOfSale({
       ownerId: owner.id, name: POINT_OF_SALE, containers, useAuthentication: false,
     });
     pos = await load();
@@ -290,11 +290,11 @@ class History {
   }
 
   async payout(cents: number): Promise<void> {
-    const request = await PayoutRequestService.createPayoutRequest({
+    const request = await new PayoutRequestService().createPayoutRequest({
       amount: dinero({ amount: cents }).toObject(), bankAccountNumber: 'NL00TEST0000000000',
       bankAccountName: User.fullName(this.account), forId: this.account.id,
     }, this.account);
-    await PayoutRequestService.updateStatus(request.id, PayoutRequestState.APPROVED, this.admin);
+    await new PayoutRequestService().updateStatus(request.id, PayoutRequestState.APPROVED, this.admin);
     const { transfer } = await this.manager.findOneOrFail(PayoutRequest, {
       where: { id: request.id }, relations: { transfer: true },
     });
@@ -442,7 +442,7 @@ export function register(program: Command): void {
           })).id;
           await transfers.deleteTransfer(deletedTransfer);
         }
-        if (opts.deactivate) await UserService.updateUser(id, { active: false });
+        if (opts.deactivate) await new UserService().updateUser(id, { active: false });
 
         return {
           ok: true,

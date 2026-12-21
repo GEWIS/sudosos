@@ -26,7 +26,8 @@ import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import Invoice from '../../../src/entity/invoices/invoice';
-import Database, { AppDataSource } from '../../../src/database/database';
+import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import Swagger from '../../../src/start/swagger';
 import {
   BaseInvoiceResponse,
@@ -51,6 +52,7 @@ import Transfer from '../../../src/entity/transactions/transfer';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import { Currency } from 'dinero.js';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
+import ProductRevision from '../../../src/entity/product/product-revision';
 import InvoicePdf from '../../../src/entity/file/invoice-pdf';
 
 chai.use(deepEqualInAnyOrder);
@@ -66,6 +68,11 @@ export type T = InvoiceResponse | BaseInvoiceResponse | Invoice;
 
 function returnsAll(response: T[], superset: Invoice[], mapping: any) {
   expect(response.map(mapping)).to.deep.equalInAnyOrder(superset.map(mapping));
+}
+
+/** The billed product revision and amount of each row or deleted invoice entry. */
+function entriesOf(rows: Array<{ product: ProductRevision; amount: number }>) {
+  return rows.map((row) => ({ productId: row.product.productId, revision: row.product.revision, amount: row.amount }));
 }
 
 describe('InvoiceService', () => {
@@ -820,8 +827,8 @@ describe('InvoiceService', () => {
             );
           });
           expect(InvoiceService.isState(updatedInvoice, InvoiceState.DELETED)).to.be.true;
-          expect(updatedInvoice.subTransactionRowsDeletedInvoice.map((str) => str.id))
-            .to.deep.equalInAnyOrder(oldSubtransactionRows.map((str) => str.id));
+          expect(entriesOf(updatedInvoice.deletedEntries))
+            .to.deep.equalInAnyOrder(entriesOf(oldSubtransactionRows));
           invoiceTransactions = await Transaction.find({
             where: {
               id: In(transactions.map((transaction) => transaction.tId)),
@@ -859,9 +866,34 @@ describe('InvoiceService', () => {
             );
           });
 
-          expect(subTransactionRows.map((str) => str.id))
-            .to.deep.equalInAnyOrder(updatedInvoice.subTransactionRowsDeletedInvoice.map((str) => str.id));
+          expect(entriesOf(subTransactionRows))
+            .to.deep.equalInAnyOrder(entriesOf(updatedInvoice.deletedEntries));
           expect(InvoiceService.isState(updatedInvoice, InvoiceState.DELETED)).to.be.true;
+        });
+    });
+    it('should keep the entries of a deleted invoice when its transactions are deleted', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 2);
+          const entries = entriesOf(invoice.subTransactionRows);
+          const { addressee, description } = invoice;
+
+          await AppDataSource.manager.transaction(async (manager) => new InvoiceService(manager).updateInvoice(
+            makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED),
+          ));
+          const transactions = await Transaction.find({
+            where: { subTransactions: { subTransactionRows: { id: In(invoice.subTransactionRows.map((row) => row.id)) } } },
+          });
+          expect(transactions).to.not.be.empty;
+          for (const transaction of transactions) {
+            // eslint-disable-next-line no-await-in-loop
+            await new TransactionService().deleteTransaction(transaction.id);
+          }
+
+          const deleted = await Invoice.findOne(InvoiceService.getOptions({ invoiceId: invoice.id, returnInvoiceEntries: true }));
+          expect(entriesOf(deleted.deletedEntries)).to.deep.equalInAnyOrder(entries);
+          expect(InvoiceService.asInvoiceResponse(deleted).invoiceEntries).to.have.lengthOf(entries.length);
         });
     });
     it('should set creditTransfer on the invoice after deletion', async () => {

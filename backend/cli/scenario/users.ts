@@ -84,7 +84,7 @@ export function register(program: Command): void {
 
         let user = existing ?? undefined;
         if (!user) {
-          user = await UserService.createUser({
+          user = await new UserService().createUser({
             firstName: opts.firstName,
             lastName: opts.lastName,
             email: opts.email,
@@ -97,7 +97,7 @@ export function register(program: Command): void {
           throw new Error(`Failed to arrange user for email "${opts.email}".`);
         }
         // createUser leaves users inactive; real members are active unless --inactive.
-        user = await UserService.updateUser(user.id, { active: !opts.inactive }) ?? user;
+        user = await new UserService().updateUser(user.id, { active: !opts.inactive }) ?? user;
 
         if (opts.testGrant) {
           // INTEGRATION has no default grants. Exercise the real controller policy, not a simulated session.
@@ -107,8 +107,8 @@ export function register(program: Command): void {
           const roleName = `Only ${opts.testGrant}`;
           let role = await manager.findOne(Role, { where: { name: roleName } });
           if (!role) {
-            role = await RBACService.createRole({ name: roleName }, user);
-            await RBACService.addPermissions(
+            role = await new RBACService().createRole({ name: roleName }, user);
+            await new RBACService().addPermissions(
               role.id,
               [{ entity: opts.testGrant, action: 'get', relation: 'own', attributes: ['*'] }],
               user,
@@ -138,7 +138,7 @@ export function register(program: Command): void {
 
         if (!opts.skipTos && user.tosRequired) {
           const currentVersion = await TermsOfServiceService.getCurrentVersion();
-          const tosResult = await UserService.acceptToS(user.id, {
+          const tosResult = await new UserService().acceptToS(user.id, {
             version: currentVersion,
             extensiveDataProcessing: true,
           });
@@ -169,7 +169,7 @@ export function register(program: Command): void {
           }
         }
 
-        if (opts.withFine) await UserService.updateUser(user.id, { inactiveNotificationSend: true });
+        if (opts.withFine) await new UserService().updateUser(user.id, { inactiveNotificationSend: true });
         const balanceCents = await getUserBalanceCents(manager, user.id);
         return {
           ok: true,
@@ -225,7 +225,7 @@ export function register(program: Command): void {
             deleted: user.deleted,
             extensiveDataProcessing: user.extensiveDataProcessing,
             lastSeen: user.lastSeen ? user.lastSeen.toISOString() : null,
-            tosStatus: await TermsOfServiceService.getUserTosStatus(user),
+            tosStatus: await new TermsOfServiceService().getUserTosStatus(user),
           },
           balanceCents,
           cachedBalanceCents: cachedRow ? cachedRow.amount.getAmount() : null,
@@ -244,7 +244,7 @@ export function register(program: Command): void {
       const result = await withBackend(async (connection) => {
         const user = await findUserByEmail(connection.manager, opts.email);
         if (!user) throw new Error(`User not found (${opts.email}).`);
-        const updated = await UserService.updateUser(user.id, {
+        const updated = await new UserService().updateUser(user.id, {
           ...(opts.firstName !== undefined ? { firstName: opts.firstName } : {}),
           ...(opts.lastName !== undefined ? { lastName: opts.lastName } : {}),
         });
@@ -261,7 +261,7 @@ export function register(program: Command): void {
       const result = await withBackend(async (connection) => {
         const user = await findUserByEmail(connection.manager, opts.email);
         if (!user) throw new Error(`User not found (${opts.email}).`);
-        const closed = await UserService.closeUser(user.id, true);
+        const closed = await new UserService().closeUser(user.id, true);
         return { ok: true, user: { id: user.id, deleted: closed?.deleted ?? false } };
       });
       emitJson(result);

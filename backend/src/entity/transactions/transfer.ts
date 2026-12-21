@@ -89,6 +89,30 @@ import InactiveAdministrativeCost from './inactive-administrative-cost';
 import TerminalPayment from './terminal/terminal-payment';
 import PaymentRequest from '../payment-request/payment-request';
 
+export enum TransferCategory {
+  DEPOSIT = 'deposit',
+  PAYOUT_REQUEST = 'payoutRequest',
+  SELLER_PAYOUT = 'sellerPayout',
+  INVOICE = 'invoice',
+  CREDIT_INVOICE = 'creditInvoice',
+  FINE = 'fine',
+  WAIVED_FINES = 'waivedFines',
+  WRITE_OFF = 'writeOff',
+  INACTIVE_ADMINISTRATIVE_COST = 'inactiveAdministrativeCost',
+  TERMINAL_PAYMENT = 'terminalPayment',
+  PAYMENT_REQUEST = 'paymentRequest',
+  /**
+   * Orphaned transfer with no entity attached where fromId IS NULL — money entering the system
+   * without a linked deposit, invoice, etc.
+   */
+  MANUAL_CREATION = 'manualCreation',
+  /**
+   * Orphaned transfer with no entity attached where toId IS NULL — money leaving the system
+   * without a linked payout request, invoice, etc.
+   */
+  MANUAL_DELETION = 'manualDeletion',
+}
+
 /**
  * TypeORM entity for the `transfer` table. A single money movement on or off SudoSOS; one of
  * `from` or `to` may be null when the counterparty lives outside the system (a Stripe deposit,

@@ -32,11 +32,12 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import SellerPayoutService, { parseSellerPayoutFilters } from '../service/seller-payout-service';
 import { CreateSellerPayoutRequest, UpdateSellerPayoutRequest } from './request/seller-payout-request';
 import User from '../entity/user/user';
+import UserService from '../service/user-service';
 import ReportService, { SalesReportService } from '../service/report-service';
 import { PdfError } from '../errors';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { PdfUrlResponse } from './response/simple-file-response';
 import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';
@@ -113,8 +114,8 @@ export default class SellerPayoutController extends BaseController {
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {integer} requestedById.query - Requested by user ID
-   * @param {string} fromDate.query - Lower bound on seller payout creation date (inclusive)
-   * @param {string} tillDate.query - Upper bound on seller payout creation date (exclusive)
+   * @param {string} fromDate.query - Only return seller payouts whose endDate is after this date (exclusive)
+   * @param {string} tillDate.query - Only return seller payouts whose startDate is before this date (exclusive)
    * @param {integer} take.query - Number of write-offs to return
    * @param {integer} skip.query - Number of write-offs to skip
    * @return {PaginatedSellerPayoutResponse} 200 - Requested seller payouts
@@ -268,7 +269,7 @@ export default class SellerPayoutController extends BaseController {
     this.logger.trace('seller_payout.create', { request: body });
 
     try {
-      const requestedBy = await User.findOne({ where: { id: body.requestedById, deleted: false } });
+      const requestedBy = await User.findOne(UserService.getOptions({ id: body.requestedById }));
       if (!requestedBy) {
         sendError<SellerPayoutErrorResponse>(res, 400, 'USER_NOT_FOUND', 'RequestedBy user not found.');
         return;

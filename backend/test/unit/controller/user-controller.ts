@@ -34,7 +34,8 @@ import Product from '../../../src/entity/product/product';
 import ProductService from '../../../src/service/product-service';
 import Transaction from '../../../src/entity/transactions/transaction';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Database, { AppDataSource } from '../../../src/database/database';
+import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import Swagger from '../../../src/start/swagger';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import ProductCategory from '../../../src/entity/product/product-category';
@@ -51,8 +52,8 @@ import RoleManager from '../../../src/rbac/role-manager';
 import { TransactionResponse } from '../../../src/controller/response/transaction-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { TransferResponse } from '../../../src/controller/response/transfer-response';
-import Transfer from '../../../src/entity/transactions/transfer';
-import TransferService, { TransferCategory } from '../../../src/service/transfer-service';
+import Transfer, { TransferCategory } from '../../../src/entity/transactions/transfer';
+import TransferService from '../../../src/service/transfer-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import OrganSetting from '../../../src/entity/organ-setting';
 import UserSetting from '../../../src/entity/user-setting';
@@ -1475,7 +1476,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(404);
     });
     it('should filter user products by alcoholic query parameter', async () => {
-      const created = await ProductService.createProduct({
+      const created = await new ProductService().createProduct({
         alcoholPercentage: 0,
         category: 1,
         vat: 1,
@@ -2054,7 +2055,7 @@ describe('UserController', (): void => {
     it('should correctly accept ToS if not accepted', async () => {
       // Sanity check
       let user = await User.findOne({ where: { id: userNotAccepted.id } });
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
 
       const res = await request(ctx.app)
         .post('/users/acceptToS')
@@ -2063,7 +2064,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(204);
 
       user = await User.findOne({ where: { id: userNotAccepted.id } });
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
       expect(user.extensiveDataProcessing).to.equal(true);
 
       const acceptance = await TermsOfServiceAcceptance.findOne({
@@ -2074,7 +2075,7 @@ describe('UserController', (): void => {
     it('should correctly accept ToS if not required', async () => {
       // Sanity check
       let user = await User.findOne({ where: { id: userNotRequired.id } });
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
 
       const res = await request(ctx.app)
         .post('/users/acceptToS')
@@ -2098,7 +2099,7 @@ describe('UserController', (): void => {
 
       // Sanity check
       const user = await User.findOne({ where: { id } });
-      expect(await TermsOfServiceService.getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
+      expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
 
       const res = await request(ctx.app)
         .post('/users/acceptToS')
@@ -2132,7 +2133,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(400);
     });
     it('should return 404 with USER_NOT_FOUND when user does not exist', async () => {
-      const stub = sinon.stub(UserService, 'acceptToS').resolves(AcceptTosResult.USER_NOT_FOUND);
+      const stub = sinon.stub(UserService.prototype, 'acceptToS').resolves(AcceptTosResult.USER_NOT_FOUND);
       try {
         const res = await request(ctx.app)
           .post('/users/acceptToS')
@@ -2148,7 +2149,7 @@ describe('UserController', (): void => {
       }
     });
     it('should return 500 with INTERNAL_SERVER_ERROR on unexpected service error', async () => {
-      const stub = sinon.stub(UserService, 'acceptToS').rejects(new Error('Database error'));
+      const stub = sinon.stub(UserService.prototype, 'acceptToS').rejects(new Error('Database error'));
       try {
         const res = await request(ctx.app)
           .post('/users/acceptToS')
@@ -5289,6 +5290,36 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect((res.body as UserResponse[]).length).to.be.at.most(1);
+    });
+  });
+
+  describe('point of sale and deleted users', () => {
+    const getPosUser = () => User.findOne({ where: { type: UserType.POINT_OF_SALE, deleted: false } });
+
+    it('DELETE /users/:id should return 404 and keep a point of sale user', async () => {
+      const posUser = await getPosUser();
+      const res = await request(ctx.app)
+        .delete(`/users/${posUser.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+
+      const reloaded = await User.findOne({ where: { id: posUser.id } });
+      expect(reloaded.deleted).to.be.false;
+      expect(reloaded.active).to.be.true;
+    });
+    it('PUT /users/:id/authenticator/pin should return 404 for a point of sale user', async () => {
+      const posUser = await getPosUser();
+      const res = await request(ctx.app)
+        .put(`/users/${posUser.id}/authenticator/pin`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ pin: '1000' } as UpdatePinRequest);
+      expect(res.status).to.equal(404);
+    });
+    it('GET /users/:id/transactions should still return the history of a deleted user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/transactions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
     });
   });
 

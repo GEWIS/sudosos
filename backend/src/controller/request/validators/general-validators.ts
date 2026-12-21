@@ -28,7 +28,7 @@ import { toFail, toPass, ValidationError } from '../../../helpers/specification-
 import User, { TermsOfServiceStatus, UserType } from '../../../entity/user/user';
 import {
   EMPTY_ARRAY,
-  INVALID_ACTIVE_USER_ID, INVALID_CUSTOM_ROLE_ID,
+  INVALID_CUSTOM_ROLE_ID,
   INVALID_ORGAN_ID,
   INVALID_ROLE_ID,
   INVALID_USER_ID, TOS_NOT_ACCEPTED,
@@ -37,6 +37,7 @@ import {
 import { In } from 'typeorm';
 import Role from '../../../entity/rbac/role';
 import TermsOfServiceService from '../../../service/terms-of-service-service';
+import UserService from '../../../service/user-service';
 
 export const positiveNumber = async (p: number) => {
   if (p <= 0) return toFail(new ValidationError('Number must be positive'));
@@ -44,26 +45,19 @@ export const positiveNumber = async (p: number) => {
 };
 
 export const userMustExist = async (p: number) => {
-  const user = await User.findOne({ where: { id: p } });
+  const user = await User.findOne(UserService.getOptions({ id: p }));
   if (user == null) {
     return toFail(INVALID_USER_ID());
   }
-  const status = await TermsOfServiceService.getUserTosStatus(user);
+  const status = await new TermsOfServiceService().getUserTosStatus(user);
   if (status === TermsOfServiceStatus.NOT_ACCEPTED) {
     return toFail(TOS_NOT_ACCEPTED());
   }
   return toPass(p);
 };
 
-export const activeUserMustExist = async (p: number) => {
-  if (await User.findOne({ where: { id: p, active: true } }) == null) {
-    return toFail(INVALID_ACTIVE_USER_ID());
-  }
-  return toPass(p);
-};
-
 export const ownerIsOrgan = async (id: number) => {
-  const owner = await User.findOne({ where: { id, deleted: false, type: UserType.ORGAN } });
+  const owner = await User.findOne(UserService.getOptions({ id, type: UserType.ORGAN }));
   if (!owner) return toFail(INVALID_ORGAN_ID());
   return toPass(id);
 };
@@ -89,7 +83,7 @@ export const rolesMustExist = async (ids: number[] | undefined) => {
 
 export const usersMustExist = async (ids: number[] | undefined) => {
   if (ids == undefined || ids.length === 0) return toPass(ids);
-  const users = await User.find({ where: { id: In(ids) }, select: { id: true } });
+  const users = await User.find(UserService.getOptions({ id: ids }));
   const foundIds = new Set(users.map((u) => u.id));
   for (const id of ids) {
     if (!foundIds.has(id)) {

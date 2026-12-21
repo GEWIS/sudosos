@@ -26,7 +26,7 @@
 
 import { Column, Entity, ManyToOne } from 'typeorm';
 import BaseEntity from '../base-entity';
-import User from '../user/user';
+import type User from '../user/user';
 
 /**
  * @typedef {BaseEntity} BaseFile
@@ -42,6 +42,6 @@ export default class BaseFile extends BaseEntity {
   @Column()
   public location: string;
 
-  @ManyToOne(() => User, { nullable: false })
+  @ManyToOne('User', { nullable: false })
   public createdBy: User;
 }

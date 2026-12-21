@@ -122,7 +122,7 @@ export default class WriteOffController extends BaseController {
 
     try {
       const filters = parseWriteOffFilterParameters(req);
-      const [writeOffs, count] = await WriteOffService.getWriteOffs(
+      const [writeOffs, count] = await new WriteOffService().getWriteOffs(
         filters, { take, skip },
       );
       res.json(toResponse(writeOffs.map(WriteOffService.asWriteOffResponse), count, { take, skip }));
@@ -181,14 +181,14 @@ export default class WriteOffController extends BaseController {
     this.logger.trace('write_off.create', { request: body });
 
     try {
-      const user = await User.findOne({ where: { id: body.toId, deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: body.toId }));
       if (!user) {
         sendError<WriteOffErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
       // Resolve deposits at Stripe before the user is locked; closing checks again inside the lock.
-      const resolvedDepositIds = await UserService.resolveOpenDeposits(user.id);
+      const resolvedDepositIds = await new UserService().resolveOpenDeposits(user.id);
 
       const writeOff = await runWithLockedUsers([user.id], async (manager) => {
         const balance = await new BalanceService(manager).getBalance(user.id);

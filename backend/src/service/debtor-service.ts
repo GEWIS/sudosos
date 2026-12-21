@@ -93,6 +93,7 @@
  */
 
 import User, { UserType } from '../entity/user/user';
+import UserService from './user-service';
 import BalanceService from './balance-service';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import dinero, { Dinero, DineroObject } from 'dinero.js';
@@ -113,11 +114,12 @@ import { PaginationParameters } from '../helpers/pagination';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import Transfer from '../entity/transactions/transfer';
 import { FineReport } from '../entity/report/fine-report';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
 import { InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
+import { In } from 'typeorm';
 
 export interface CalculateFinesParams {
   userTypes?: UserType[];
@@ -280,7 +282,7 @@ export default class DebtorService extends WithManager {
     });
 
     // NOTE: executed in single transaction
-    const { fines: fines1, fineHandoutEvent: fineHandoutEvent1, notifications: notifications1 } = await this.manager.transaction(async (manager) => {
+    const { fines: fines1, fineHandoutEvent: fineHandoutEvent1, notifications: notifications1 } = await runInTransaction(this.manager, async (manager) => {
       // Create a new fine group to "connect" all these fines
       const fineHandoutEvent = Object.assign(new FineHandoutEvent(), {
         referenceDate,
@@ -298,7 +300,7 @@ export default class DebtorService extends WithManager {
         // A balance above -5 euros yields no fine, so do not create a transfer, fine or notification for it.
         if (amount.isZero()) continue;
         const previousFine = previousFineGroup?.fines.find((fine) => fine.userFineGroup.userId === b.id);
-        const user = await manager.findOne(User, { where: { id: b.id }, relations: {
+        const user = await manager.findOne(User, { ...UserService.getOptions({ id: b.id, allowDeleted: true }), relations: {
           currentFines: {
             user: true,
             fines: true,
@@ -399,18 +401,34 @@ export default class DebtorService extends WithManager {
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
     // Clear before the balance check below, which would otherwise still count the fine.
-    await TransferService.invalidateBalanceCaches(transfer, this.manager);
+    await new TransferService(this.manager).invalidateBalanceCaches(transfer);
     if (userFineGroup.fines.length === 1) {
       await this.manager.remove(UserFineGroup, userFineGroup);
     }
     if (userFineGroup.fines.length > 1) {
-      // If user does not have a debt anymore, remove the UserFineGroup reference
-      const newBalance = await new BalanceService(this.manager).getBalance(userFineGroup.userId);
-      if (newBalance.amount.amount >= 0) {
-        await this.manager.update(User, userFineGroup.userId, { currentFines: null });
-      }
+      await this.clearSettledFines([userFineGroup.userId]);
     }
     return fine;
+  }
+
+  /**
+   * Clears {@link users!User | User.currentFines} for each of the given users whose
+   * balance is at or above zero, whatever moved the balance there. Call it after
+   * the balance caches of these users have been invalidated, so the check sees
+   * the new balance.
+   * @param userIds - users whose balance may have gone up
+   */
+  public async clearSettledFines(userIds: number[]): Promise<void> {
+    if (userIds.length === 0) return;
+    const users = await this.manager.find(User, { where: { id: In(userIds) }, relations: { currentFines: true } });
+    const balanceService = new BalanceService(this.manager);
+    for (const user of users.filter((u) => u.currentFines != null)) {
+      const balance = await balanceService.getBalance(user.id);
+      // Users excluded from balance reporting (e.g. point of sale users) have no balance.
+      if (balance?.amount && balance.amount.amount >= 0) {
+        await this.manager.update(User, user.id, { currentFines: null });
+      }
+    }
   }
 
   /**
@@ -422,7 +440,7 @@ export default class DebtorService extends WithManager {
    */
   public async waiveFines(userId: number, params: WaiveFinesParams): Promise<UserFineGroup> {
     const user: User = await this.manager.findOne(User, {
-      where: { id: userId },
+      ...UserService.getOptions({ id: userId, allowDeleted: true }),
       relations: { currentFines: { fines: true, waivedTransfer: { from: true, to: true } } },
     });
     if (user == null) throw new NotFoundError(`User with ID ${userId} does not exist`);
@@ -437,7 +455,7 @@ export default class DebtorService extends WithManager {
     // If the fine is already partially waived, delete the old transfer
     if (userFineGroup.waivedTransfer) {
       await this.manager.remove(Transfer, userFineGroup.waivedTransfer);
-      await TransferService.invalidateBalanceCaches(userFineGroup.waivedTransfer, this.manager);
+      await new TransferService(this.manager).invalidateBalanceCaches(userFineGroup.waivedTransfer);
     }
 
     // Create the transfer for the waived amount
@@ -472,7 +490,7 @@ export default class DebtorService extends WithManager {
     const fines = await this.calculateFinesOnDate({ userIds, referenceDates: [referenceDate] });
 
     await Promise.all(fines.map(async (f) => {
-      const user = await this.manager.findOne(User, { where: { id: f.id } });
+      const user = await this.manager.findOne(User, UserService.getOptions({ id: f.id, allowDeleted: true }));
       const balance = f.balances[0];
       if (balance == null) throw new InvariantViolationError('Missing balance');
 

@@ -62,7 +62,7 @@ export function register(program: Command): void {
         const row = existing ?? Object.assign(new MemberUser(), { user, userId: user.id });
         row.memberId = memberId;
         await manager.save(row);
-        if (opts.nickname !== undefined) await UserService.updateUser(user.id, { nickname: opts.nickname });
+        if (opts.nickname !== undefined) await new UserService().updateUser(user.id, { nickname: opts.nickname });
         const updated = await requireUser(manager, opts.email);
         return {
           ok: true,
@@ -130,7 +130,7 @@ export function register(program: Command): void {
         const user = await requireUser(manager, opts.email);
         const service = new UserNotificationPreferenceService(manager);
         // Reading through the paginated service creates the missing rows, like the page's first load does.
-        await service.getPaginatedUserNotificationPreference({ userId: user.id }, {});
+        await service.getPaginatedUserNotificationPreferences({ userId: user.id }, {});
         if (opts.withHelloWorld) {
           const rows = await service.getUserNotificationPreferences({ userId: user.id });
           const row = rows.find((r) => r.type === NotificationTypes.HelloWorld && r.channel === NotificationChannels.EMAIL);

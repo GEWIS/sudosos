@@ -35,7 +35,7 @@ import PointOfSaleService from '../../src/service/point-of-sale-service';
 import TransactionService from '../../src/service/transaction-service';
 import Transaction from '../../src/entity/transactions/transaction';
 import { In } from 'typeorm';
-import { AppDataSource } from '../../src/database/database';
+import { AppDataSource } from '../../src/database/app-data-source';
 import { toMySQLString } from '../../src/helpers/timestamps';
 import ProductService from '../../src/service/product-service';
 import User from '../../src/entity/user/user';
@@ -99,7 +99,7 @@ Promise<PointOfSaleWithContainersResponse> {
     },
   } })).filter((p) => p.containers.length > 0);
   const pointOfSale = wrapGet(posList, index ?? 0);
-  const [revisions] = await PointOfSaleService.getPointsOfSale(
+  const [revisions] = await new PointOfSaleService().getPointsOfSale(
     {
       pointOfSaleId: pointOfSale.pointOfSale.id,
       pointOfSaleRevision: pointOfSale.revision,
@@ -111,7 +111,7 @@ Promise<PointOfSaleWithContainersResponse> {
 }
 
 export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithContainersResponse> {
-  const [revisions] = await PointOfSaleService.getPointsOfSale(
+  const [revisions] = await new PointOfSaleService().getPointsOfSale(
     {
       ownerId,
       returnContainers: true,
@@ -132,7 +132,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     throw new Error('Cannot create a POS for the seller: seed VAT groups and product categories first');
   }
 
-  const product = await ProductService.createProduct({
+  const product = await new ProductService().createProduct({
     ownerId,
     name: `Product of ${ownerId}`,
     priceInclVat: { amount: 100, currency: dinero.defaultCurrency, precision: dinero.defaultPrecision },
@@ -142,13 +142,13 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
   });
   if (!product) throw new Error(`Cannot create a product for user ${ownerId}`);
 
-  const container = await ContainerService.createContainer({
+  const container = await new ContainerService().createContainer({
     ownerId,
     name: `Container of ${ownerId}`,
     public: true,
     products: [product.productId],
   });
-  const pos = await PointOfSaleService.createPointOfSale({
+  const pos = await new PointOfSaleService().createPointOfSale({
     ownerId,
     name: `POS of ${ownerId}`,
     containers: [container.containerId],
@@ -157,7 +157,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
   if (!pos) throw new Error(`Cannot create a point of sale for user ${ownerId}`);
 
   // Reload so the response includes the containers and their products.
-  const [created] = await PointOfSaleService.getPointsOfSale({
+  const [created] = await new PointOfSaleService().getPointsOfSale({
     pointOfSaleId: pos.pointOfSaleId,
     returnContainers: true,
     returnProducts: true,

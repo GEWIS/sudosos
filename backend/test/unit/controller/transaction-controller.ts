@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
 import chai from 'chai';
 
@@ -28,6 +28,7 @@ import log4js, { Logger } from 'log4js';
 import sinon from 'sinon';
 import TransactionController from '../../../src/controller/transaction-controller';
 import Transaction from '../../../src/entity/transactions/transaction';
+import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import Database from '../../../src/database/database';
 import seedDatabase from '../../seed';
 import Swagger from '../../../src/start/swagger';
@@ -706,6 +707,30 @@ describe('TransactionController', (): void => {
       expect(await TransactionController.filterRelation(req({ toId: '99' }))).to.equal('all');
     });
 
+    it('should not let an organ member list personal purchases of a fellow member', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (member: User, fellow: User) => {
+        const organ = await User.save({
+          firstName: 'Shared',
+          lastName: 'Organ',
+          type: UserType.ORGAN,
+          active: true,
+          tosRequired: false,
+        } as User);
+        await OrganMembership.save({ user: member, organ, index: 0 } as OrganMembership);
+        await OrganMembership.save({ user: fellow, organ, index: 1 } as OrganMembership);
+        const token = await signTokenFor(member, ctx.tokenHandler, 'shared-organ', [organ]);
+
+        const list = (query: Record<string, number>) => request(ctx.app)
+          .get('/transactions')
+          .set('Authorization', `Bearer ${token}`)
+          .query(query);
+
+        expect((await list({ fromId: fellow.id })).status).to.equal(403);
+        expect((await list({ createdById: fellow.id })).status).to.equal(403);
+        expect((await list({ toId: organ.id })).status).to.equal(200);
+      });
+    });
+
     it('should return transactions where user is directly connected by createdBy', async () => {
       const createdById = ctx.users[0].id;
       const res = await request(ctx.app)
@@ -1189,7 +1214,7 @@ describe('TransactionController', (): void => {
         ownerId: number,
         useAuthentication: boolean,
       ): Promise<PointOfSaleWithContainersResponse> {
-        const product = await ProductService.createProduct({
+        const product = await new ProductService().createProduct({
           ownerId,
           name: 'Test Product',
           priceInclVat: { amount: 150, currency: 'EUR', precision: 2 },
@@ -1197,19 +1222,19 @@ describe('TransactionController', (): void => {
           category: 1,
           alcoholPercentage: 0,
         });
-        const container = await ContainerService.createContainer({
+        const container = await new ContainerService().createContainer({
           ownerId,
           name: 'Test Bar Container',
           public: true,
           products: [product.productId],
         });
-        const pos = await PointOfSaleService.createPointOfSale({
+        const pos = await new PointOfSaleService().createPointOfSale({
           ownerId,
           name: `Test POS ${useAuthentication ? 'auth' : 'no-auth'}`,
           containers: [container.containerId],
           useAuthentication,
         });
-        const [created] = await PointOfSaleService.getPointsOfSale({
+        const [created] = await new PointOfSaleService().getPointsOfSale({
           pointOfSaleId: pos.pointOfSaleId,
           returnContainers: true,
           returnProducts: true,
@@ -1391,18 +1416,31 @@ describe('TransactionController', (): void => {
     return res.body.id;
   }
 
+  /** Buy one more of the first product; everything but the rows and totals stays the same. */
+  function withOneMoreOfFirstRow(req: TransactionRequest): TransactionRequest {
+    const updateReq = JSON.parse(JSON.stringify(req)) as TransactionRequest;
+    const sub = updateReq.subTransactions[0];
+    const row = sub.subTransactionRows[0];
+    const unitPrice = row.totalPriceInclVat.amount / row.amount;
+    row.amount += 1;
+    row.totalPriceInclVat.amount += unitPrice;
+    sub.totalPriceInclVat.amount += unitPrice;
+    updateReq.totalPriceInclVat.amount += unitPrice;
+    return updateReq;
+  }
+
   describe('PATCH /transactions', () => {
     it('should return an HTTP 200 and the updated transaction if the transaction is valid and user is admin', async () => {
+      const id = await createTransaction();
       let res = await request(ctx.app)
-        .get('/transactions/1')
+        .get(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       const toUpdate = res.body;
 
-      // update the first transaction in the database
       res = await request(ctx.app)
-        .patch('/transactions/1')
+        .patch(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send(ctx.validTransReq);
+        .send(withOneMoreOfFirstRow(ctx.validTransReq));
       expect(ctx.specification.validateModel(
         'TransactionResponse',
         res.body,
@@ -1415,16 +1453,7 @@ describe('TransactionController', (): void => {
     });
     it('should record only the changed fields in the audit log', async () => {
       const id = await createTransaction();
-
-      // Buy one more of the first product; everything but the rows and totals stays the same.
-      const updateReq = JSON.parse(JSON.stringify(ctx.validTransReq)) as TransactionRequest;
-      const sub = updateReq.subTransactions[0];
-      const row = sub.subTransactionRows[0];
-      const unitPrice = row.totalPriceInclVat.amount / row.amount;
-      row.amount += 1;
-      row.totalPriceInclVat.amount += unitPrice;
-      sub.totalPriceInclVat.amount += unitPrice;
-      updateReq.totalPriceInclVat.amount += unitPrice;
+      const updateReq = withOneMoreOfFirstRow(ctx.validTransReq);
 
       const res = await request(ctx.app)
         .patch(`/transactions/${id}`)
@@ -1473,6 +1502,15 @@ describe('TransactionController', (): void => {
         .get('/transactions/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.body).to.eql(toUpdate);
+    });
+    it('should return an HTTP 400 if the correction changes who rang it up', async () => {
+      const id = await createTransaction();
+      const res = await request(ctx.app)
+        .patch(`/transactions/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...withOneMoreOfFirstRow(ctx.validTransReq), createdBy: ctx.users[0].id });
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({ code: 'INVALID_TRANSACTION', message: 'Invalid transaction.' });
     });
     it('should return an HTTP 409 if the transaction was paid by card terminal', async () => {
       const id = await createTerminalPaidTransaction();
@@ -1573,6 +1611,22 @@ describe('TransactionController', (): void => {
         message: 'Transaction was paid by card terminal and cannot be modified.',
       });
       expect(await Transaction.findOne({ where: { id } })).to.not.be.null;
+    });
+    it('should return an HTTP 400 if the transaction has invoiced rows', async () => {
+      const row = await SubTransactionRow.findOne({
+        where: { invoiceId: Not(IsNull()) },
+        relations: { subTransaction: { transaction: true } },
+      });
+      const id = row.subTransaction.transaction.id;
+      const res = await request(ctx.app)
+        .delete(`/transactions/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_UPDATE_FAILED',
+        message: 'Transaction has invoiced rows and cannot be modified.',
+      });
+      expect(await SubTransactionRow.findOne({ where: { id: row.id } })).to.not.be.null;
     });
     it('should return an HTTP 204 if the transaction exists and user is admin', async () => {
       let res = await request(ctx.app)

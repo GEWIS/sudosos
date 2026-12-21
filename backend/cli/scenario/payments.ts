@@ -47,8 +47,8 @@ export function register(program: Command): void {
       const expiresHours = parseIntOption(opts.expiresHours, '--expires-hours');
 
       const result = await withBackend(async (connection) => {
-        const beneficiary = await UserService.getSingleUser(forId);
-        const creator = await UserService.getSingleUser(createdById);
+        const beneficiary = await new UserService().getSingleUser(forId);
+        const creator = await new UserService().getSingleUser(createdById);
         if (!beneficiary) throw new Error(`Beneficiary user ${forId} not found.`);
         if (!creator) throw new Error(`Creator user ${createdById} not found.`);
 

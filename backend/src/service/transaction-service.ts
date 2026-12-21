@@ -24,7 +24,7 @@
  * @module transactions
  */
 
-import { Brackets, EntityManager, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
+import { Brackets, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
 import dinero from 'dinero.js';
 import { RequestWithToken } from '../middleware/token-middleware';
 import {
@@ -64,6 +64,7 @@ import { SELLER_ROLE } from '../rbac/default-roles';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
 import BalanceService from './balance-service';
+import DebtorService from './debtor-service';
 import { asDate, asNumber } from '../helpers/validators';
 import { maxPagination, PaginationParameters } from '../helpers/pagination';
 import { toMySQLString, utcToDate } from '../helpers/timestamps';
@@ -145,8 +146,8 @@ export function parseGetTransactionsFilters(req: RequestWithToken): TransactionF
 }
 
 /**
- * Thrown when updating a transaction that has rows on an invoice: the update
- * would delete those rows and with them the invoice links.
+ * Thrown when updating or deleting a transaction that has rows on an invoice:
+ * either would delete those rows and with them the invoice links.
  */
 export class InvoicedTransactionError extends Error {
   public constructor(id: number) {
@@ -431,7 +432,7 @@ export default class TransactionService extends WithManager {
     posTokenPosId?: number,
   ): Promise<{ allowed: boolean; reason?: TransactionVerificationFailureReason }> {
     const dbActor = actor
-      ? (context.users.get(actor.id) ?? await this.manager.findOne(User, { where: { id: actor.id } }))
+      ? (context.users.get(actor.id) ?? await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowPos: true })))
       : undefined;
 
     if (actor && !dbActor) {
@@ -518,10 +519,12 @@ export default class TransactionService extends WithManager {
     });
 
     // Batch load all users
-    const users = await this.manager.find(User, { where: { id: In(Array.from(userIds)) } });
+    const users = await this.manager.find(User, UserService.getOptions({
+      id: Array.from(userIds), allowDeleted: true, allowPos: true,
+    }));
     if (users.length !== userIds.size
       || (!isUpdate && (!users.every((user) => user.active)
-        || !await TermsOfServiceService.haveUsersAcceptedCurrent(users, this.manager)))) {
+        || !await new TermsOfServiceService(this.manager).haveUsersAcceptedCurrent(users)))) {
       return { valid: false };
     }
 
@@ -899,6 +902,7 @@ export default class TransactionService extends WithManager {
         product: parseProductToBaseResponse(row.product, false),
         amount: row.amount,
         totalPriceInclVat: row.product.priceInclVat.multiply(row.amount).toObject(),
+        invoiceId: row.invoiceId ?? null,
       } as SubTransactionRowResponse)),
       totalPriceInclVat: { ...cost.toObject() } as DineroObjectResponse,
     } as SubTransactionResponse;
@@ -930,17 +934,13 @@ export default class TransactionService extends WithManager {
   /**
    * Invalidates user balance cache
    * @param {TransactionResponse.model} transaction - transaction holding users to invalidate
-   * @param manager - the manager to clear the cache with, so that a caller running in a
-   * database transaction does not wait on its own locks from a second connection.
    */
-  public static async invalidateBalanceCache(transaction: Transaction, manager?: EntityManager):
-  Promise<void> {
-    // get user ids to invalidate
-    const userIds = [...new Set(transaction.subTransactions.map((sub) => sub.to.id))];
-    if (!userIds.includes(transaction.from.id)) {
-      userIds.push(transaction.from.id);
-    }
-    await new BalanceService(manager).clearBalanceCache(userIds);
+  public async invalidateBalanceCache(transaction: Transaction): Promise<void> {
+    await new BalanceService(this.manager).clearBalanceCache(TransactionService.involvedUserIds(transaction));
+  }
+
+  private static involvedUserIds(transaction: Transaction): number[] {
+    return [...new Set([transaction.from.id, ...transaction.subTransactions.map((sub) => sub.to.id)])];
   }
 
   private buildGetTransactionsQueryBase(
@@ -1270,10 +1270,20 @@ export default class TransactionService extends WithManager {
     return transaction ?? undefined;
   }
 
+  private static assertNotInvoiced(transaction: Transaction): void {
+    if (transaction.subTransactions.some((sub) => sub.subTransactionRows.some((row) => row.invoiceId != null))) {
+      throw new InvoicedTransactionError(transaction.id);
+    }
+  }
+
   /**
    * Updates a transaction in place: its sub transactions are replaced, while the
    * transaction row (and its id and creation time) is kept, so no insert
    * notifications fire again.
+   *
+   * Only the buyer and the rows can change. The request must keep the
+   * original `createdBy` and point of sale revision, and cannot move the
+   * transaction onto a deleted buyer.
    *
    * Run it in a transaction that locks the old and new buyer, see
    * {@link runWithLockedUsers}. A buyer who cannot go into debt is checked
@@ -1293,8 +1303,14 @@ export default class TransactionService extends WithManager {
 
     const existing = await this.getSingleTransaction(id);
     if (!existing) return undefined;
-    if (existing.subTransactions.some((sub) => sub.subTransactionRows.some((row) => row.invoiceId != null))) {
-      throw new InvoicedTransactionError(id);
+    TransactionService.assertNotInvoiced(existing);
+
+    // The point of sale revision also pins every container revision, which
+    // verification checks against it.
+    if (req.createdBy !== existing.createdBy.id
+      || req.pointOfSale?.id !== existing.pointOfSale.pointOfSale.id
+      || req.pointOfSale?.revision !== existing.pointOfSale.revision) {
+      return undefined;
     }
 
     const verification = await this.verifyTransaction(req, true);
@@ -1303,16 +1319,20 @@ export default class TransactionService extends WithManager {
     }
     const { context } = verification;
 
+    const buyer = context.users.get(req.from)!;
+    const buyerChanged = buyer.id !== existing.from.id;
+    if (buyerChanged && buyer.deleted) {
+      return undefined;
+    }
+
     const oldCost = existing.subTransactions
       .flatMap((sub) => sub.subTransactionRows)
       .reduce((total, row) => total.add(row.product.priceInclVat.multiply(row.amount)), dinero({ amount: 0 }));
 
     // Removing the old rows first lets the balance check below see the balance without them.
     await this.manager.delete(SubTransaction, { transaction: { id } });
-    await TransactionService.invalidateBalanceCache(existing, this.manager);
+    await this.invalidateBalanceCache(existing);
 
-    const buyer = context.users.get(req.from)!;
-    const buyerChanged = buyer.id !== existing.from.id;
     if (!buyer.canGoIntoDebt && (buyerChanged || context.totalCost!.greaterThan(oldCost))
       && !(await this.verifyBalance(req, context.totalCost))) {
       throw new InsufficientBalanceError(buyer.id);
@@ -1323,8 +1343,13 @@ export default class TransactionService extends WithManager {
 
     const updatedTransaction = await this.getSingleTransaction(id);
     if (updatedTransaction) {
-      await TransactionService.invalidateBalanceCache(updatedTransaction, this.manager);
+      await this.invalidateBalanceCache(updatedTransaction);
     }
+
+    await new DebtorService(this.manager).clearSettledFines([
+      ...TransactionService.involvedUserIds(existing),
+      ...(updatedTransaction ? TransactionService.involvedUserIds(updatedTransaction) : []),
+    ]);
 
     return updatedTransaction;
   }
@@ -1334,6 +1359,7 @@ export default class TransactionService extends WithManager {
    * @param {number} id - the id of the requested transaction
    * @returns {TransactionResponse.model} - the deleted transaction
    * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
+   * @throws {InvoicedTransactionError} when any of its rows is on an invoice
    */
   public async deleteTransaction(id: number):
   Promise<Transaction | undefined> {
@@ -1343,10 +1369,12 @@ export default class TransactionService extends WithManager {
 
     // get the transaction we should delete
     const transaction = await this.getSingleTransaction(id);
+    if (transaction) TransactionService.assertNotInvoiced(transaction);
     await this.manager.delete(Transaction, id);
 
     // invalidate user balance cache
-    await TransactionService.invalidateBalanceCache(transaction, this.manager);
+    await this.invalidateBalanceCache(transaction);
+    await new DebtorService(this.manager).clearSettledFines(TransactionService.involvedUserIds(transaction));
 
     // return deleted transaction
     return transaction;
@@ -1375,7 +1403,7 @@ export default class TransactionService extends WithManager {
     if (rows.length === 0) return [];
 
     const ids = rows.map((r) => Number(r.fromId));
-    const [users] = await UserService.getUsers({ id: ids });
+    const [users] = await new UserService(this.manager).getUsers({ id: ids });
 
     const order = new Map(ids.map((id, i) => [id, i]));
     return users.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));

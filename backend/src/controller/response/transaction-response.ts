@@ -100,11 +100,13 @@ export interface SubTransactionResponse extends BaseResponse {
  * @property {number} amount.required - The amount that has been bought
  * @property {DineroObjectResponse} totalPriceInclVat.required - The cost of the
  *     sub transaction row
+ * @property {integer} invoiceId.required - The invoice this row is on, or null - json:{"nullable":true}
  */
 export interface SubTransactionRowResponse extends BaseResponse {
   product: BaseProductResponse,
   amount: number,
   totalPriceInclVat: DineroObjectResponse,
+  invoiceId: number | null,
 }
 
 /**

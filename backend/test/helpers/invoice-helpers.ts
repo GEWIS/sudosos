@@ -19,7 +19,7 @@
  */
 
 import { expect } from 'chai';
-import { AppDataSource } from '../../src/database/database';
+import { AppDataSource } from '../../src/database/app-data-source';
 import InvoiceService from '../../src/service/invoice-service';
 import BalanceService from '../../src/service/balance-service';
 import { CreateInvoiceParams } from '../../src/controller/request/invoice-request';

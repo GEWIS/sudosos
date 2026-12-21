@@ -79,7 +79,7 @@ describe('VatGroupService', () => {
 
   describe('Get VAT groups', () => {
     it('should return all VAT groups', async () => {
-      const [records, count] = await VatGroupService.getVatGroups({});
+      const [records, count] = await new VatGroupService().getVatGroups({});
 
       expect(records.length).to.equal(ctx.vatGroups.length);
       expect(count).to.equal(ctx.vatGroups.length);
@@ -87,7 +87,7 @@ describe('VatGroupService', () => {
     it('should adhere to pagination', async () => {
       const take = 3;
       const skip = 2;
-      const [records, count] = await VatGroupService.getVatGroups({}, {
+      const [records, count] = await new VatGroupService().getVatGroups({}, {
         take,
         skip,
       });
@@ -97,24 +97,24 @@ describe('VatGroupService', () => {
     });
     it('should filter on id', async () => {
       const vatGroupId = ctx.vatGroups[0].id;
-      const [records] = await VatGroupService.getVatGroups({ vatGroupId });
+      const [records] = await new VatGroupService().getVatGroups({ vatGroupId });
 
       expect(records.length).to.equal(1);
       expect(records[0].id).to.equal(vatGroupId);
     });
     it('should filter on name', async () => {
       const { name } = ctx.vatGroups[0];
-      const [records] = await VatGroupService.getVatGroups({ name });
+      const [records] = await new VatGroupService().getVatGroups({ name });
       records.map((r) => expect(r.name).to.equal(name));
     });
     it('should filter on percentage', async () => {
       const { percentage } = ctx.vatGroups[1];
-      const [records] = await VatGroupService.getVatGroups({ percentage });
+      const [records] = await new VatGroupService().getVatGroups({ percentage });
       records.map((r) => expect(r.percentage).to.equal(percentage));
     });
     it('should filter on deleted', async () => {
       const deleted = false;
-      const [records] = await VatGroupService.getVatGroups({ deleted });
+      const [records] = await new VatGroupService().getVatGroups({ deleted });
       records.map((r) => expect(r.deleted).to.equal(deleted));
     });
   });
@@ -162,7 +162,7 @@ describe('VatGroupService', () => {
       }
       const actualValues = calculateVatValues(year, p);
 
-      const result = await VatGroupService.calculateVatDeclaration({
+      const result = await new VatGroupService().calculateVatDeclaration({
         year,
         period,
       });
@@ -198,7 +198,7 @@ describe('VatGroupService', () => {
         default: throw new Error();
       }
 
-      const newResponse = await VatGroupService.calculateVatDeclaration({
+      const newResponse = await new VatGroupService().calculateVatDeclaration({
         year: response.calendarYear,
         period: newPeriod,
       });
@@ -281,7 +281,7 @@ describe('VatGroupService', () => {
     it('should correctly create a VAT group', async () => {
       const lengthBefore = await VatGroup.count();
 
-      const vatGroup = await VatGroupService.createVatGroup(ctx.validVatCreateReq);
+      const vatGroup = await new VatGroupService().createVatGroup(ctx.validVatCreateReq);
 
       expect(vatGroup.name).to.equal(ctx.validVatCreateReq.name);
       expect(vatGroup.deleted).to.equal(ctx.validVatCreateReq.deleted);
@@ -297,7 +297,7 @@ describe('VatGroupService', () => {
       const name = 'NewName';
 
       const vatGroupOld = ctx.vatGroups[0];
-      const vatGroupNew = await VatGroupService.updateVatGroup(vatGroupOld.id, {
+      const vatGroupNew = await new VatGroupService().updateVatGroup(vatGroupOld.id, {
         name,
         deleted: !vatGroupOld.deleted,
         hidden: !vatGroupOld.hidden,
@@ -315,7 +315,7 @@ describe('VatGroupService', () => {
     it('should return undefined if VAT group does not exist', async () => {
       const id = ctx.vatGroups[ctx.vatGroups.length - 1].id + 1000;
 
-      const vatGroupNew = await VatGroupService.updateVatGroup(id, {
+      const vatGroupNew = await new VatGroupService().updateVatGroup(id, {
         name: 'yeee',
         deleted: false,
         hidden: true,

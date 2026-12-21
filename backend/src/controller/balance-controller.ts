@@ -28,6 +28,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import User from '../entity/user/user';
+import UserService from '../service/user-service';
 import BalanceService, { asBalanceOrderColumn, GetBalanceParameters } from '../service/balance-service';
 import UserController from './user-controller';
 import { asArrayOfUserTypes, asBoolean, asDate, asDinero } from '../helpers/validators';
@@ -185,7 +186,7 @@ export default class BalanceController extends BaseController {
     try {
       const userId = Number.parseInt(req.params.id, 10);
       // Include deleted users so admins can audit closed accounts
-      const user = await User.findOne({ where: { id: userId } });
+      const user = await User.findOne(UserService.getOptions({ id: userId, allowDeleted: true }));
       if (user) {
         const balance = await new BalanceService().getBalance(userId);
         if (balance) {

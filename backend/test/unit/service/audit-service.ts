@@ -27,7 +27,7 @@ import { UserFactory } from '../../helpers/user-factory';
 import User from '../../../src/entity/user/user';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-import { AppDataSource } from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 
 describe('AuditService', () => {
   let ctx: {
@@ -148,6 +148,38 @@ describe('AuditService', () => {
 
     it('should return undefined when nothing changed', () => {
       expect(AuditService.diff({ amount: { amount: 5 } }, { amount: { amount: 5 } })).to.be.undefined;
+    });
+
+    it('should report a field that only the before snapshot has', () => {
+      expect(AuditService.diff({ name: 'Beer', image: 'a.png' }, { name: 'Beer' })).to.deep.equal({
+        image: { before: 'a.png', after: null },
+      });
+    });
+
+    it('should treat undefined, null and a missing field as the same value', () => {
+      expect(AuditService.diff({ city: undefined, street: null }, { city: null, street: undefined })).to.be.undefined;
+      expect(AuditService.diff({ city: undefined }, {})).to.be.undefined;
+      expect(AuditService.diff({}, { city: null })).to.be.undefined;
+    });
+
+    it('should ignore the key order of nested objects', () => {
+      expect(AuditService.diff(
+        { amount: { amount: 100, currency: 'EUR', precision: 2 } },
+        { amount: { precision: 2, currency: 'EUR', amount: 100 } },
+      )).to.be.undefined;
+    });
+
+    it('should compare and record dates by their JSON form', () => {
+      expect(AuditService.diff(
+        { date: new Date('2026-01-01T00:00:00.000Z') },
+        { date: new Date('2026-01-01T00:00:00.000Z') },
+      )).to.be.undefined;
+      expect(AuditService.diff(
+        { date: new Date('2026-01-01T00:00:00.000Z') },
+        { date: new Date('2026-01-02T00:00:00.000Z') },
+      )).to.deep.equal({
+        date: { before: '2026-01-01T00:00:00.000Z', after: '2026-01-02T00:00:00.000Z' },
+      });
     });
   });
 

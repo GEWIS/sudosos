@@ -126,3 +126,18 @@ export function toResponse<R>(
     records,
   };
 }
+
+/**
+ * Build a paginated response that also carries the cursor of the next page.
+ *
+ * @param records - The records to include in the response
+ * @param count - The total number of matching records (before pagination)
+ * @param pagination - The pagination parameters used for the query
+ * @param nextCursor - The cursor to fetch the next page with, or null on the last page
+ */
+export function toCursorResponse<R>(
+  records: R[], count: number, pagination: PaginationParameters, nextCursor: string | null,
+): { _pagination: PaginationResult & { nextCursor: string | null }; records: R[] } {
+  const response = toResponse(records, count, pagination);
+  return { _pagination: { ...response._pagination, nextCursor }, records };
+}

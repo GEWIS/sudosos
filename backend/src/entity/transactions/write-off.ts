@@ -62,7 +62,6 @@ import { Dinero } from 'dinero.js';
 import BaseEntity from '../base-entity';
 import User from '../user/user';
 import DineroTransformer from '../transformer/dinero-transformer';
-// eslint-disable-next-line import/no-cycle
 import Transfer from '../transactions/transfer';
 import WriteOffPdf from '../file/write-off-pdf';
 

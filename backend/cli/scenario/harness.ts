@@ -38,7 +38,7 @@ export function register(program: Command): void {
     .action(async () => {
       const result = await withBackend(async (connection) => {
         await devSeed();
-        const [users, count] = await UserService.getUsers({}, {});
+        const [users, count] = await new UserService().getUsers({}, {});
         const balanceService = new BalanceService(connection.manager);
         await balanceService.updateBalances({});
         return {

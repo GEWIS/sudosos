@@ -44,6 +44,7 @@ import {
 } from '../controller/response/invoice-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import Invoice from '../entity/invoices/invoice';
+import DeletedInvoiceEntry from '../entity/invoices/deleted-invoice-entry';
 import {
   CreateInvoiceParams, InvoiceTransactionsRequest,
   UpdateInvoiceParams,
@@ -58,6 +59,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { asBoolean, asDate, asInvoiceState, asNumber } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import User, { UserType } from '../entity/user/user';
+import UserService from './user-service';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import SubTransaction from '../entity/transactions/sub-transaction';
@@ -123,10 +125,10 @@ export interface InvoiceDriftResult {
 
 export default class InvoiceService extends WithManager {
   /**
-   * Parses an subTransactionRow Object to a InvoiceEntryResponse
+   * Parses an invoiced row, or its copy on a deleted invoice, to a InvoiceEntryResponse
    * @param row
    */
-  private static subTransactionRowsAsInvoiceEntryResponse(row: SubTransactionRow): InvoiceEntryResponse {
+  private static asInvoiceEntryResponse(row: SubTransactionRow | DeletedInvoiceEntry): InvoiceEntryResponse {
     return {
       description: row.product.name,
       amount: row.amount,
@@ -191,8 +193,8 @@ export default class InvoiceService extends WithManager {
   public static asInvoiceResponse(invoice: Invoice)
     : InvoiceResponse {
     const invoiceEntries = InvoiceService.isState(invoice, InvoiceState.DELETED)
-      ? invoice.subTransactionRowsDeletedInvoice.map(InvoiceService.subTransactionRowsAsInvoiceEntryResponse)
-      : invoice.subTransactionRows.map(InvoiceService.subTransactionRowsAsInvoiceEntryResponse);
+      ? invoice.deletedEntries.map(InvoiceService.asInvoiceEntryResponse)
+      : invoice.subTransactionRows.map(InvoiceService.asInvoiceEntryResponse);
 
     return {
       ...InvoiceService.asBaseInvoiceResponse(invoice),
@@ -283,9 +285,13 @@ export default class InvoiceService extends WithManager {
       state: InvoiceState.DELETED,
     });
 
-    invoice.subTransactionRowsDeletedInvoice = invoice.subTransactionRows;
-    // Save inbetween to make sure the stRows are saved before deletion.
-    await this.manager.save(Invoice, invoice);
+    invoice.deletedEntries = invoice.subTransactionRows.map((row) => Object.assign(new DeletedInvoiceEntry(), {
+      invoice,
+      product: row.product,
+      amount: row.amount,
+      subTransactionRowId: row.id,
+    }));
+    await this.manager.save(DeletedInvoiceEntry, invoice.deletedEntries);
     await this.removeSubTransactionInvoice(invoice);
 
     // Add it to the invoice and save it.
@@ -345,7 +351,7 @@ export default class InvoiceService extends WithManager {
 
     if (amount) {
       await this.manager.update(Transfer, { id: base.transfer.id }, { amountInclVat: DineroTransformer.Instance.from(amount.amount) });
-      await TransferService.invalidateBalanceCaches(base.transfer, this.manager);
+      await new TransferService(this.manager).invalidateBalanceCaches(base.transfer);
     }
     await this.manager.update(Invoice, { id: base.id }, { ...props, date: props.date ? new Date(props.date) : undefined });
     // The stored PDF is frozen and the amount and every prop are printed on it, so mark it stale to re-render it on the next request.
@@ -392,7 +398,7 @@ export default class InvoiceService extends WithManager {
    * @param userId
    */
   public async getDefaultInvoiceParams(userId: number): Promise<InvoiceUserDefaults> {
-    const user = await this.manager.findOne(User, { where: { id: userId } });
+    const user = await this.manager.findOne(User, UserService.getOptions({ id: userId }));
 
     // Only load defaults for invoice and organ users.
     if (!user || ![UserType.INVOICE, UserType.ORGAN].includes(user.type)) return undefined;
@@ -587,7 +593,7 @@ export default class InvoiceService extends WithManager {
           vat: true,
         },
       };
-      relations.subTransactionRowsDeletedInvoice = {
+      relations.deletedEntries = {
         product: {
           vat: true,
         },
