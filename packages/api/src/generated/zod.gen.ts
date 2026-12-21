@@ -954,7 +954,26 @@ export const zRootErrorResponse = z.object({
 });
 
 export const zSyncErrorResponse = z.object({
-    code: z.enum(['INVALID_SERVICE', 'NO_SYNC_SERVICES']),
+    code: z.enum([
+        'INVALID_SERVICE',
+        'NO_SYNC_SERVICES',
+        'SYNC_SOURCE_UNAVAILABLE'
+    ]),
+    message: z.string()
+});
+
+export const zSyncForbiddenErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_TOKEN',
+        'TOS_NOT_ACCEPTED',
+        'LESSER_TOKEN_FORBIDDEN',
+        'INSUFFICIENT_PERMISSIONS'
+    ]),
+    message: z.string()
+});
+
+export const zSyncUnavailableErrorResponse = z.object({
+    code: z.enum(['MAINTENANCE_MODE', 'SYNC_SOURCE_UNAVAILABLE']),
     message: z.string()
 });
 
@@ -1159,6 +1178,31 @@ export const zStripePaymentTerminalResponse = z.object({
     name: z.string(),
     lastSeenAt: z.string(),
     available: z.boolean()
+});
+
+export const zUserSyncResultUser = z.object({
+    id: z.int(),
+    firstName: z.string(),
+    lastName: z.string(),
+    type: z.enum([
+        'MEMBER',
+        'ORGAN',
+        'LOCAL_USER',
+        'LOCAL_ADMIN',
+        'INVOICE',
+        'POINT_OF_SALE',
+        'INTEGRATION'
+    ])
+});
+
+export const zUserSyncUsersResponse = z.object({
+    passed: z.array(zUserSyncResultUser),
+    failed: z.array(zUserSyncResultUser),
+    skipped: z.array(zUserSyncResultUser)
+});
+
+export const zUserSyncResponse = z.object({
+    users: zUserSyncUsersResponse
 });
 
 export const zTermsOfServiceResponse = z.object({
@@ -3405,7 +3449,7 @@ export const zGetUserSyncResultsQuery = z.object({
 /**
  * Dry-run sync results
  */
-export const zGetUserSyncResultsResponse = z.record(z.string(), z.unknown());
+export const zGetUserSyncResultsResponse = zUserSyncResponse;
 
 /**
  * Payment options
