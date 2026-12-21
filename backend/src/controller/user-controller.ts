@@ -81,7 +81,9 @@ import { updateNfcRequestSpecFactory } from './request/validators/update-nfc-req
 import UpdateNfcRequest from './request/update-nfc-request';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
+import Transaction from '../entity/transactions/transaction';
 import UpdateKeyResponse from './response/update-key-response';
+import { FinancialMutationResponse } from './response/financial-mutation-response';
 import {
   AcceptTosErrorResponse,
   InternalServerErrorResponse,
@@ -1534,7 +1536,8 @@ export default class UserController extends BaseController {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
-      const [records, count] = await new TransactionService().getTransactions(filters, { take, skip }, user);
+      const [transactions, count] = await new TransactionService().getTransactions(filters, { take, skip }, user);
+      const records = transactions.map((t) => TransactionService.asBaseTransactionResponse(t));
 
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
@@ -1924,7 +1927,10 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const { records, count, nextCursor } = await new UserService().getUserFinancialMutations(user, filters, { take, skip }, cursor);
+      const { records: mutations, count, nextCursor } = await new UserService().getUserFinancialMutations(user, filters, { take, skip }, cursor);
+      const records = mutations.map((mutation): FinancialMutationResponse => (mutation instanceof Transaction
+        ? { type: 'transaction', mutation: TransactionService.asBaseTransactionResponse(mutation) }
+        : { type: 'transfer', mutation: TransferService.asTransferResponse(mutation) }));
       res.status(200).json(toCursorResponse(records, count, { take, skip }, nextCursor));
     } catch (error) {
       if (error instanceof UnknownFinancialMutationCursorError) {

@@ -22,7 +22,7 @@ import sinon from 'sinon';
 import { DataSource, QueryFailedError } from 'typeorm';
 import Dinero from 'dinero.js';
 import UserService, {
-  AcceptTosResult, FinancialMutationKind, FinancialMutationsFilterParams, asUserResponse,
+  AcceptTosResult, FinancialMutation, FinancialMutationKind, FinancialMutationsFilterParams, asUserResponse,
 } from '../../../src/service/user-service';
 import { parseGetFinancialMutationsFilters, parseGetUsersFilters } from '../../../src/controller/request/filters/user-filters';
 import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
@@ -1303,6 +1303,9 @@ describe('UserService', async (): Promise<void> => {
   });
 
   describe('getUserFinancialMutations', () => {
+    const typeOf = (mutation: FinancialMutation) => (mutation instanceof Transaction ? 'transaction' : 'transfer');
+    const key = (mutation: FinancialMutation) => `${typeOf(mutation)}:${mutation.id}`;
+
     it('should return combined transactions and transfers', async () => {
       // Find a user that has both transactions and transfers
       const userWithTransactions = ctx.transactions.find((t) => t.from)?.from;
@@ -1316,11 +1319,9 @@ describe('UserService', async (): Promise<void> => {
       expect(result.records.length).to.be.greaterThan(0);
       expect(result.count).to.be.greaterThan(0);
 
-      // Verify all records have the correct structure
       result.records.forEach((record) => {
-        expect(record.type).to.be.oneOf(['transaction', 'transfer']);
-        expect(record.mutation).to.not.be.undefined;
-        expect(record.mutation.createdAt).to.not.be.undefined;
+        expect(record instanceof Transaction || record instanceof Transfer).to.be.true;
+        expect(record.createdAt).to.be.instanceOf(Date);
       });
     });
 
@@ -1331,8 +1332,8 @@ describe('UserService', async (): Promise<void> => {
 
       if (result.records.length > 1) {
         for (let i = 0; i < result.records.length - 1; i += 1) {
-          const currentDate = new Date(result.records[i].mutation.createdAt).getTime();
-          const nextDate = new Date(result.records[i + 1].mutation.createdAt).getTime();
+          const currentDate = result.records[i].createdAt.getTime();
+          const nextDate = result.records[i + 1].createdAt.getTime();
           expect(currentDate).to.be.greaterThanOrEqual(nextDate);
         }
       }
@@ -1352,10 +1353,9 @@ describe('UserService', async (): Promise<void> => {
 
     it('should return stable pages when mutations share a creation date', async () => {
       const user = ctx.users[0];
-      const key = (r: { type: string, mutation: { id: number } }) => `${r.type}:${r.mutation.id}`;
 
       const all = await new UserService().getUserFinancialMutations(user, {}, { take: 1000, skip: 0 });
-      const createdAts = all.records.map((r) => r.mutation.createdAt);
+      const createdAts = all.records.map((r) => r.createdAt.getTime());
       expect(new Set(createdAts).size).to.be.lessThan(createdAts.length);
 
       for (let take = 1; take <= 5; take += 1) {
@@ -1378,9 +1378,8 @@ describe('UserService', async (): Promise<void> => {
       );
 
       result.records.forEach((record) => {
-        const createdAt = new Date(record.mutation.createdAt);
-        expect(createdAt.getTime()).to.be.greaterThanOrEqual(fromDate.getTime());
-        expect(createdAt.getTime()).to.be.lessThanOrEqual(tillDate.getTime());
+        expect(record.createdAt.getTime()).to.be.greaterThanOrEqual(fromDate.getTime());
+        expect(record.createdAt.getTime()).to.be.lessThanOrEqual(tillDate.getTime());
       });
     });
 
@@ -1418,7 +1417,7 @@ describe('UserService', async (): Promise<void> => {
         const result = await get(user, ['transaction'], 1000);
         expect(result.count).to.equal(expectedCount);
         expect(result.records).to.have.lengthOf(expectedCount);
-        result.records.forEach((r) => expect(r.type).to.equal('transaction'));
+        result.records.forEach((r) => expect(r).to.be.instanceOf(Transaction));
 
         expect((await get(kindUser, ['transaction'])).count).to.equal(0);
       });
@@ -1427,7 +1426,7 @@ describe('UserService', async (): Promise<void> => {
         const result = await get(kindUser, ['transfer']);
         expect(result.count).to.equal(5);
         expect(result.records).to.have.lengthOf(5);
-        result.records.forEach((r) => expect(r.type).to.equal('transfer'));
+        result.records.forEach((r) => expect(r).to.be.instanceOf(Transfer));
       });
 
       it('should return all mutations for kinds transaction and transfer', async () => {
@@ -1442,14 +1441,14 @@ describe('UserService', async (): Promise<void> => {
         expect(result.count).to.equal(2);
         expect(result.records).to.have.lengthOf(2);
         result.records.forEach((r) => {
-          expect(r.type).to.equal('transfer');
-          expect((r.mutation as any).from).to.be.undefined;
-          expect((r.mutation as any).writeOff).to.be.null;
+          expect(r).to.be.instanceOf(Transfer);
+          expect((r as Transfer).from).to.be.null;
+          expect((r as Transfer).writeOff).to.be.null;
         });
 
         const writeOffs = await get(kindUser, [TransferCategory.WRITE_OFF]);
         expect(writeOffs.count).to.equal(1);
-        expect((writeOffs.records[0].mutation as any).writeOff).to.not.be.null;
+        expect((writeOffs.records[0] as Transfer).writeOff).to.be.instanceOf(WriteOff);
       });
 
       it('should combine several transfer categories', async () => {
@@ -1478,20 +1477,17 @@ describe('UserService', async (): Promise<void> => {
         const all = await get(kindUser, kind);
         const page = await get(kindUser, kind, 2, 1);
         expect(page.count).to.equal(3);
-        expect(page.records.map((r) => r.mutation.id)).to.deep.equal(all.records.slice(1, 3).map((r) => r.mutation.id));
+        expect(page.records.map(key)).to.deep.equal(all.records.slice(1, 3).map(key));
 
         const user = ctx.users[0];
         const allTransactions = await get(user, ['transaction'], 1000);
         const transactionPage = await get(user, ['transaction'], 3, 2);
         expect(transactionPage.count).to.equal(allTransactions.count);
-        expect(transactionPage.records.map((r) => r.mutation.id))
-          .to.deep.equal(allTransactions.records.slice(2, 5).map((r) => r.mutation.id));
+        expect(transactionPage.records.map(key)).to.deep.equal(allTransactions.records.slice(2, 5).map(key));
       });
     });
 
     describe('cursor pagination', () => {
-      const key = (r: { type: string, mutation: { id: number } }) => `${r.type}:${r.mutation.id}`;
-
       const walk = async (user: User, take: number, filters: FinancialMutationsFilterParams = {}) => {
         const keys: string[] = [];
         let cursor: string | null = null;
@@ -1540,7 +1536,7 @@ describe('UserService', async (): Promise<void> => {
         const page = await new UserService().getUserFinancialMutations(user, {}, { take: count - 1, skip: 0 });
         const last = page.records[count - 2];
         expect(page.nextCursor)
-          .to.equal(encodeFinancialMutationCursor({ type: last.type, id: last.mutation.id }));
+          .to.equal(encodeFinancialMutationCursor({ type: typeOf(last), id: last.id }));
 
         const rest = await new UserService().getUserFinancialMutations(
           user, {}, { take: 10, skip: 0 }, decodeFinancialMutationCursor(page.nextCursor),

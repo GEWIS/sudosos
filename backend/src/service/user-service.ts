@@ -32,10 +32,8 @@ import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance
 import TermsOfServiceService from './terms-of-service-service';
 import OrganMembership from '../entity/organ/organ-membership';
 import { CreateUserRequest, UpdateUserRequest } from '../controller/request/user-request';
-import TransactionService, { TransactionFilterParameters } from './transaction-service';
-import { FinancialMutationResponse } from '../controller/response/financial-mutation-response';
+import TransactionService, { TransactionFilterParameters, TransactionWithValue } from './transaction-service';
 import TransferService, { TransferFilterParameters } from './transfer-service';
-import { BaseTransactionResponse } from '../controller/response/transaction-response';
 import Transfer, { TransferCategory } from '../entity/transactions/transfer';
 import Transaction from '../entity/transactions/transaction';
 import {
@@ -100,6 +98,9 @@ export const FINANCIAL_MUTATION_KINDS: readonly FinancialMutationKind[] = [
 export type FinancialMutationsFilterParams = TransactionFilterParameters & TransferFilterParameters & {
   kind?: FinancialMutationKind[],
 };
+
+/** An entry of a user's combined history: a purchase or a transfer. */
+export type FinancialMutation = TransactionWithValue | Transfer;
 
 export enum AcceptTosResult {
   SUCCESS = 'SUCCESS',
@@ -675,7 +676,7 @@ export default class UserService extends WithManager {
     filters: FinancialMutationsFilterParams = {},
     paginationParameters: PaginationParameters = {},
     after?: FinancialMutationCursor,
-  ): Promise<{ records: FinancialMutationResponse[], count: number, nextCursor: string | null }> {
+  ): Promise<{ records: FinancialMutation[], count: number, nextCursor: string | null }> {
     if (after && !(await financialMutationCursorExists(this.manager, after, user.id))) {
       throw new UnknownFinancialMutationCursorError();
     }
@@ -692,32 +693,27 @@ export default class UserService extends WithManager {
       : kind.filter((k): k is TransferCategory => k !== 'transaction');
     const includeTransfers = transferCategories === undefined || transferCategories.length > 0;
 
-    const [transactionRecords, transactionCount]: [BaseTransactionResponse[], number] = includeTransactions
+    const [transactions, transactionCount]: [TransactionWithValue[], number] = includeTransactions
       ? await new TransactionService(this.manager).getTransactions(queryFilters, pagination, user, after)
       : [[], 0];
     const transferFilters = transferCategories === undefined
       ? queryFilters
       : { ...queryFilters, category: transferCategories };
-    const [transferRecords, transferCount]: [Transfer[], number] = includeTransfers
+    const [transfers, transferCount]: [Transfer[], number] = includeTransfers
       ? await new TransferService(this.manager).getTransfers(transferFilters, pagination, user, after)
       : [[], 0];
 
-    const mutations = new Map<string, FinancialMutationResponse>();
-    transactionRecords.forEach((mutation) => {
-      mutations.set(`transaction:${mutation.id}`, { type: 'transaction', mutation });
-    });
-    transferRecords.forEach((transfer) => {
-      mutations.set(`transfer:${transfer.id}`, { type: 'transfer', mutation: TransferService.asTransferResponse(transfer) });
-    });
+    const transactionsById = new Map(transactions.map((t) => [t.id, t]));
+    const transfersById = new Map(transfers.map((t) => [t.id, t]));
 
     const order = await this.orderFinancialMutations(
-      transactionRecords.map((t) => t.id), transferRecords.map((t) => t.id),
+      transactions.map((t) => t.id), transfers.map((t) => t.id),
     );
     const page = order.slice(skip, skip + take);
     const last = page[page.length - 1];
 
     return {
-      records: page.map((m) => mutations.get(`${m.type}:${m.id}`)),
+      records: page.map(({ type, id }) => (type === 'transaction' ? transactionsById.get(id) : transfersById.get(id))),
       count: transactionCount + transferCount,
       nextCursor: last && order.length > skip + take ? encodeFinancialMutationCursor(last) : null,
     };

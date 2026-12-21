@@ -65,7 +65,7 @@ import { DineroObjectResponse } from '../controller/response/dinero-response';
 import BalanceService from './balance-service';
 import DebtorService from './debtor-service';
 import { maxPagination, PaginationParameters } from '../helpers/pagination';
-import { toMySQLString, utcToDate } from '../helpers/timestamps';
+import { toMySQLString } from '../helpers/timestamps';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 import ProductService from './product-service';
@@ -96,6 +96,27 @@ export interface TransactionFilterParameters {
   invoiceId?: number,
   excludeById?: number,
   excludeFromId?: number,
+}
+
+/**
+ * A transaction found by {@link TransactionService.getTransactions}, with the figures its query
+ * computed. These are not columns, so they are only there on transactions from that method.
+ */
+export type TransactionWithValue = Transaction & {
+  /**
+   * Total of the rows that match the filters. For a seller, or when filtering on a container
+   * or product, this is only their part of the transaction.
+   */
+  value: Dinero.Dinero,
+  paidByTerminal: boolean,
+};
+
+/** A row of the queries that select a page of transactions. */
+interface RawTransactionPageRow {
+  transaction_id: number,
+  /** MariaDB returns sums as strings. */
+  value: number | string | null,
+  terminalPaymentId: number | null,
 }
 
 /**
@@ -971,13 +992,10 @@ export default class TransactionService extends WithManager {
       createdById: 'transaction.createdById',
     };
 
-    // Build the query with all necessary joins
+    // Only selects what is needed to find, order and total the transactions;
+    // `loadTransactions` loads the entities of the resulting page.
     const query = this.manager.createQueryBuilder(Transaction, 'transaction')
-      .leftJoinAndSelect('transaction.from', 'from')
-      .leftJoinAndSelect('transaction.createdBy', 'createdBy')
-      .leftJoinAndSelect('transaction.pointOfSale', 'pointOfSaleRev')
-      .withDeleted()
-      .leftJoinAndSelect('pointOfSaleRev.pointOfSale', 'pointOfSale')
+      .select(['transaction.id', 'transaction.createdAt'])
       .withDeleted()
       .leftJoin('transaction.subTransactions', 'subTransaction')
       .leftJoin('subTransaction.subTransactionRows', 'subTransactionRow')
@@ -985,12 +1003,7 @@ export default class TransactionService extends WithManager {
       .leftJoin('TerminalPayment', 'terminalPayment', 'terminalPayment.finalTransactionId = transaction.id')
       .addSelect('SUM(subTransactionRow.amount * product.priceInclVat)', 'value')
       .addSelect('MAX(terminalPayment.id)', 'terminalPaymentId')
-      .groupBy('transaction.id')
-      .addGroupBy('from.id')
-      .addGroupBy('createdBy.id')
-      .addGroupBy('pointOfSaleRev.pointOfSaleId')
-      .addGroupBy('pointOfSaleRev.revision')
-      .addGroupBy('pointOfSale.id');
+      .groupBy('transaction.id');
 
     // Transaction main filters
     if (p.excludeById) {
@@ -1032,40 +1045,51 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Converts a raw transaction object to a BaseTransactionResponse
-   * @param o - The raw transaction object
-   * @private
+   * Loads the transactions of a page, in the order of its rows.
+   * @param rows - The rows of the page query
    */
-  private mapRawTransactionToResponse(o: any): BaseTransactionResponse {
-    const value = DineroTransformer.Instance.from(o.value || 0);
+  private async loadTransactions(rows: RawTransactionPageRow[]): Promise<TransactionWithValue[]> {
+    if (rows.length === 0) return [];
+
+    const transactions = await this.manager.createQueryBuilder(Transaction, 'transaction')
+      .withDeleted()
+      .leftJoinAndSelect('transaction.from', 'from')
+      .leftJoinAndSelect('transaction.createdBy', 'createdBy')
+      .leftJoinAndSelect('transaction.pointOfSale', 'pointOfSaleRev')
+      .leftJoinAndSelect('pointOfSaleRev.pointOfSale', 'pointOfSale')
+      .where('transaction.id IN (:...ids)', { ids: rows.map((row) => row.transaction_id) })
+      .getMany();
+    const byId = new Map(transactions.map((transaction) => [transaction.id, transaction]));
+
+    return rows.flatMap((row) => {
+      const transaction = byId.get(row.transaction_id);
+      // Deleted since the page query ran.
+      if (!transaction) return [];
+      return [Object.assign(transaction, {
+        value: DineroTransformer.Instance.from(row.value || 0),
+        paidByTerminal: row.terminalPaymentId != null,
+      })];
+    });
+  }
+
+  /**
+   * Parses a transaction from {@link getTransactions} to a BaseTransactionResponse
+   * @param transaction - The transaction to parse
+   */
+  public static asBaseTransactionResponse(transaction: TransactionWithValue): BaseTransactionResponse {
     return {
-      id: o.transaction_id,
-      createdAt: utcToDate(o.transaction_createdAt).toISOString(),
-      updatedAt: utcToDate(o.transaction_updatedAt).toISOString(),
-      from: {
-        id: o.from_id,
-        createdAt: utcToDate(o.from_createdAt).toISOString(),
-        updatedAt: utcToDate(o.from_updatedAt).toISOString(),
-        firstName: o.from_firstName,
-        lastName: o.from_lastName,
-      },
-      createdBy: o.createdBy_id ? {
-        id: o.createdBy_id,
-        createdAt: utcToDate(o.createdBy_createdAt).toISOString(),
-        updatedAt: utcToDate(o.createdBy_updatedAt).toISOString(),
-        firstName: o.createdBy_firstName,
-        lastName: o.createdBy_lastName,
-      } : undefined,
+      id: transaction.id,
+      createdAt: transaction.createdAt.toISOString(),
+      updatedAt: transaction.updatedAt.toISOString(),
+      from: parseUserToBaseResponse(transaction.from, true),
+      createdBy: parseUserToBaseResponse(transaction.createdBy, true),
       pointOfSale: {
-        id: o.pointOfSale_id,
-        createdAt: utcToDate(o.pointOfSale_createdAt).toISOString(),
-        updatedAt: utcToDate(o.pointOfSaleRev_updatedAt).toISOString(),
-        name: o.pointOfSaleRev_name,
-        revision: o.pointOfSaleRev_revision,
-        useAuthentication: Boolean(o.pointOfSaleRev_useAuthentication),
+        ...parsePOSToBasePOS(transaction.pointOfSale, true),
+        // When the point of sale was created, not this revision of it.
+        createdAt: transaction.pointOfSale.pointOfSale.createdAt.toISOString(),
       },
-      value: value.toObject(),
-      paidByTerminal: o.terminalPaymentId != null,
+      value: transaction.value.toObject(),
+      paidByTerminal: transaction.paidByTerminal,
     };
   }
 
@@ -1088,7 +1112,7 @@ export default class TransactionService extends WithManager {
     pagination: PaginationParameters,
     user: User,
     after?: FinancialMutationCursor,
-  ): Promise<[BaseTransactionResponse[], number]> {
+  ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
     // For the "from" side
@@ -1150,11 +1174,10 @@ export default class TransactionService extends WithManager {
   `;
     const countParams = [...valsFrom, ...valsTo];
 
-    const recordsRaw = await this.manager.query(unionSql, allParams);
+    const rows: RawTransactionPageRow[] = await this.manager.query(unionSql, allParams);
     const [{ total }] = await this.manager.query(countSql, countParams);
-    const records = recordsRaw.map(this.mapRawTransactionToResponse);
 
-    return [records, Number(total)];
+    return [await this.loadTransactions(rows), Number(total)];
   }
 
   /**
@@ -1163,12 +1186,12 @@ export default class TransactionService extends WithManager {
    * @param {PaginationParameters} pagination
    * @param {User.model} user - A user that is involved in all transactions
    * @param after - Only return transactions that sort after this cursor; the count ignores it
-   * @returns {Promise<[BaseTransactionResponse[], number]>} - the transactions without sub transactions and total count
+   * @returns the transactions without sub transactions, and the total count
    */
   public async getTransactions(
     params: TransactionFilterParameters, pagination: PaginationParameters = {}, user?: User,
     after?: FinancialMutationCursor,
-  ): Promise<[BaseTransactionResponse[], number]> {
+  ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
     if (user) {
@@ -1179,14 +1202,12 @@ export default class TransactionService extends WithManager {
     const page = after
       ? TransactionService.applyKeyset(builder.clone(), financialMutationKeyset(this.manager, 'transaction', after))
       : builder;
-    const results = await Promise.all([
-      page.limit(take).offset(skip).getRawMany(),
+    const [rows, count] = await Promise.all([
+      page.limit(take).offset(skip).getRawMany<RawTransactionPageRow>(),
       builder.getCount(),
     ]);
 
-    const records = results[0].map(this.mapRawTransactionToResponse);
-
-    return [records, results[1]];
+    return [await this.loadTransactions(rows), count];
   }
 
   /**

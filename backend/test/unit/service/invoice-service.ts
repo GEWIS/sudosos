@@ -36,7 +36,7 @@ import {
 import InvoiceService, { InvoiceFilterParameters } from '../../../src/service/invoice-service';
 import { CreateInvoiceParams, UpdateInvoiceParams } from '../../../src/controller/request/invoice-request';
 import TransactionService from '../../../src/service/transaction-service';
-import { BaseTransactionResponse, TransactionResponse } from '../../../src/controller/response/transaction-response';
+import { TransactionResponse } from '../../../src/controller/response/transaction-response';
 import BalanceService from '../../../src/service/balance-service';
 import { createTransactionRequest, createTransactions, requestToTransaction } from '../../helpers/transaction-factory';
 import { inUserContext, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
@@ -299,10 +299,10 @@ describe('InvoiceService', () => {
   describe('createTransfer function', () => {
     it('should return a correct Transfer', async () => {
       const toId = (await User.findOne({ where: {} })).id;
-      const [transactions]: [BaseTransactionResponse[], number] = await new TransactionService().getTransactions({ fromId: toId });
+      const [transactions] = await new TransactionService().getTransactions({ fromId: toId });
       let value = 0;
       transactions.forEach((t) => {
-        value += t.value.amount;
+        value += t.value.getAmount();
       });
 
       expect(transactions).to.not.be.empty;

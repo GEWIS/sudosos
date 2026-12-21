@@ -186,7 +186,8 @@ export default class TransactionController extends BaseController {
     }
 
     try {
-      const [records, count] = await new TransactionService().getTransactions(filters, { take, skip });
+      const [transactions, count] = await new TransactionService().getTransactions(filters, { take, skip });
+      const records = transactions.map((t) => TransactionService.asBaseTransactionResponse(t));
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

@@ -444,9 +444,10 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      const [records, count] = await new TransactionService().getTransactions(
+      const [transactions, count] = await new TransactionService().getTransactions(
         { pointOfSaleId }, { take, skip },
       );
+      const records = transactions.map((t) => TransactionService.asBaseTransactionResponse(t));
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.get_transactions.failed', { id }, error);
