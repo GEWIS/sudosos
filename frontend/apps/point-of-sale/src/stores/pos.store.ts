@@ -42,11 +42,10 @@ export const usePointOfSaleStore = defineStore('pointOfSale', {
       if (this.pointOfSaleAssociates == null) return null;
 
       const owners: PointOfSaleAssociate[] = this.pointOfSaleAssociates.ownerMembers.map(
-        (u: UserWithIndex): PointOfSaleAssociate =>
-          ({
-            ...u,
-            type: 'owner',
-          }) as PointOfSaleAssociate,
+        (u: UserWithIndex): PointOfSaleAssociate => ({
+          ...u,
+          type: 'owner',
+        }),
       );
       const cashiers: PointOfSaleAssociate[] = this.pointOfSaleAssociates.cashiers
         // Owner overrides cashier (so we avoid duplicates)
