@@ -49,7 +49,7 @@ import UserService from '../service/user-service';
 import { UpdateInvoiceUserRequest } from './request/user-request';
 import InvoiceUser from '../entity/user/invoice-user';
 import { parseInvoiceUserToResponse } from '../helpers/revision-to-response';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { NotImplementedError, PdfError } from '../errors';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';

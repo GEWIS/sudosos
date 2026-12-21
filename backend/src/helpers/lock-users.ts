@@ -25,7 +25,7 @@
  */
 
 import { EntityManager, EntityTarget, ObjectLiteral } from 'typeorm';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import User from '../entity/user/user';
 import Config from '../config';
 import { withSqliteTransactionLock } from './database';

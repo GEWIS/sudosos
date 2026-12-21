@@ -20,7 +20,8 @@
 
 import { expect } from 'chai';
 import { DataSource, QueryRunner } from 'typeorm';
-import Database, { AppDataSource } from '../../src/database/database';
+import Database from '../../src/database/database';
+import { AppDataSource } from '../../src/database/app-data-source';
 import { DeletedInvoiceEntry1798500000000 } from '../../src/migrations/1798500000000-deleted-invoice-entry';
 import DeletedInvoiceEntry from '../../src/entity/invoices/deleted-invoice-entry';
 import InvoiceService from '../../src/service/invoice-service';

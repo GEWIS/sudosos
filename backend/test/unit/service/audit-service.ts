@@ -27,7 +27,7 @@ import { UserFactory } from '../../helpers/user-factory';
 import User from '../../../src/entity/user/user';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-import { AppDataSource } from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 
 describe('AuditService', () => {
   let ctx: {

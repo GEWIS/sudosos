@@ -47,7 +47,7 @@ import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import Config from '../config';
 import { STRIPE_API_VERSION } from './stripe-api-version';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import BalanceService from './balance-service';
 import { ConfigurationError, ConflictError, ExternalServiceError, InvariantViolationError } from '../errors';
 

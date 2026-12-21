@@ -36,7 +36,7 @@ import TermsOfServiceService, { TermsOfService } from '../../../src/service/term
 import { TermsOfServiceResponse } from '../../../src/controller/response/terms-of-service-response';
 import express from 'express';
 import Redis from 'ioredis';
-import { AppDataSource } from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import HealthService, { READINESS_CHECK_TIMEOUT_MS } from '../../../src/service/health-service';
 
 const { expect, request } = chai;

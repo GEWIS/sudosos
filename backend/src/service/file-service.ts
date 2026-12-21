@@ -35,7 +35,7 @@ import ProductImage from '../entity/file/product-image';
 import Banner from '../entity/banner';
 import BannerImage from '../entity/file/banner-image';
 import Pdf from '../entity/file/pdf-file';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { EntityManager } from 'typeorm';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 import { getConfiguredLogger } from '../helpers/logging';

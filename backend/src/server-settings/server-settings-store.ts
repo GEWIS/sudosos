@@ -27,7 +27,7 @@
 import { Repository } from 'typeorm';
 import ServerSetting, { ISettings } from '../entity/server-setting';
 import SettingsDefaults from './setting-defaults';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { ConfigurationError, InvariantViolationError, NotFoundError } from '../errors';
 
 /**

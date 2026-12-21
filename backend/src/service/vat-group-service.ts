@@ -41,7 +41,7 @@ import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import ProductRevision from '../entity/product/product-revision';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import ProductService from './product-service';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import Config from '../config';
 import { InvalidInputError } from '../errors';
 

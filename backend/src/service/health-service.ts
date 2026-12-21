@@ -25,7 +25,7 @@
  */
 
 import Redis from 'ioredis';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
 import { ReadinessResponse } from '../controller/response/server-status-response';
 
 export const READINESS_CHECK_TIMEOUT_MS = 2_000;

@@ -28,6 +28,7 @@ import {
   DataSource,
 } from 'typeorm';
 import fs from 'fs';
+import { AppDataSource, setAppDataSource } from './app-data-source';
 import User from '../entity/user/user';
 import Product from '../entity/product/product';
 import SubTransaction from '../entity/transactions/sub-transaction';
@@ -314,24 +315,10 @@ function getDataSourceOptions(): DataSourceOptions {
   return options as DataSourceOptions;
 }
 
-function getBootstrapDataSourceOptions(): DataSourceOptions {
-  return {
-    type: 'better-sqlite3',
-    database: ':memory:',
-    synchronize: true,
-    logging: false,
-    migrations: [],
-    entities: [],
-    subscribers: [],
-  };
-}
-
-export let AppDataSource = new DataSource(getBootstrapDataSourceOptions());
-
 const Database = {
   initialize: async () => {
     if (AppDataSource.isInitialized) return AppDataSource;
-    AppDataSource = new DataSource(getDataSourceOptions());
+    setAppDataSource(new DataSource(getDataSourceOptions()));
     return AppDataSource.initialize();
   },
 };

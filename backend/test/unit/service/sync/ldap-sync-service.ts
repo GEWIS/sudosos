@@ -19,7 +19,7 @@
  */
 
 import User, { UserType } from '../../../../src/entity/user/user';
-import { AppDataSource } from '../../../../src/database/database';
+import { AppDataSource } from '../../../../src/database/app-data-source';
 import {
   defaultAfter,
   defaultBefore,

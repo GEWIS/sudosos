@@ -35,7 +35,7 @@ import PointOfSaleService from '../../src/service/point-of-sale-service';
 import TransactionService from '../../src/service/transaction-service';
 import Transaction from '../../src/entity/transactions/transaction';
 import { In } from 'typeorm';
-import { AppDataSource } from '../../src/database/database';
+import { AppDataSource } from '../../src/database/app-data-source';
 import { toMySQLString } from '../../src/helpers/timestamps';
 import ProductService from '../../src/service/product-service';
 import User from '../../src/entity/user/user';
