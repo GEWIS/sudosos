@@ -177,7 +177,7 @@ export default class WriteOffController extends BaseController {
     this.logger.trace('write_off.create', { request: body });
 
     try {
-      const user = await new UserService().getSingleUser(body.toId, { allowPos: true });
+      const user = await new UserService().getSingleUser(body.toId);
       if (!user) {
         sendError<WriteOffErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;

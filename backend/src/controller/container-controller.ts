@@ -383,7 +383,7 @@ export default class ContainerController extends BaseController {
     const request = getRequestBody<CreateContainerRequest>(req);
     if (request.ownerId === req.token.user.id) return 'own';
     if (request.ownerId && userTokenInOrgan(req, request.ownerId)) {
-      const owner = await new UserService().getSingleUser(request.ownerId, { allowDeleted: true, allowPos: true });
+      const owner = await new UserService().getSingleUser(request.ownerId);
       if (owner?.productSelfService) return 'organ';
     }
     return 'all';

@@ -528,7 +528,7 @@ export default class UserService extends WithManager {
    * @throws OpenDepositsError when a deposit to the user is processing or paid.
    */
   public async deleteUser(userId: number): Promise<void> {
-    const user = await this.getSingleUser(userId, { allowPos: true });
+    const user = await this.getSingleUser(userId);
     if (!user) throw new NotFoundError(`User ${userId} does not exist.`);
 
     const resolvedDepositIds = await this.resolveOpenDeposits(userId);

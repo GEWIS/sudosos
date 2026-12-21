@@ -50,6 +50,7 @@ import WithManager from '../database/with-manager';
 import Config from '../config';
 import { InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError } from '../errors';
 import BalanceService from './balance-service';
+import UserService from './user-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
@@ -186,7 +187,7 @@ export default class PayoutRequestService extends WithManager {
   ): Promise<PayoutRequest> {
     const { forId } = payoutRequestRequest;
     return runInTransactionWithLockedUsers(this.manager, [forId], async (m) => {
-      const requestedBy = await m.findOne(User, { where: { id: forId } });
+      const requestedBy = await m.findOne(User, UserService.getOptions({ id: forId }));
       if (!requestedBy) throw new NotFoundError(`User with ID ${forId} does not exist`);
       const balance = await new BalanceService(m).getBalance(forId);
       if (balance.amount.amount < payoutRequestRequest.amount.amount) throw new InsufficientBalanceError(forId);
