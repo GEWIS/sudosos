@@ -6374,6 +6374,12 @@ export interface SubTransactionRowResponse {
      * @memberof SubTransactionRowResponse
      */
     'totalPriceInclVat': DineroObjectResponse;
+    /**
+     * The invoice this row is on, or null
+     * @type {number}
+     * @memberof SubTransactionRowResponse
+     */
+    'invoiceId': number | null;
 }
 /**
  * 
