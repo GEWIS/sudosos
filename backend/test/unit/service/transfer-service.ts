@@ -53,6 +53,7 @@ import TerminalPayment, { TerminalPaymentState } from '../../../src/entity/trans
 import TerminalPaymentService from '../../../src/service/terminal-payment-service';
 import InvoiceService from '../../../src/service/invoice-service';
 import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
+import InvoicePdf from '../../../src/entity/file/invoice-pdf';
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 import { stubStripeClient } from '../../helpers/stripe-helpers';
@@ -989,9 +990,16 @@ describe('TransferService', async (): Promise<void> => {
     it('getTransfers returns creditInvoice for an invoice reversal', async () => {
       const invoice = await Invoice.findOne({
         where: { creditTransfer: IsNull() },
-        relations: { to: true, transfer: true, invoiceStatus: true },
+        relations: { to: true, transfer: true, invoiceStatus: true, pdf: true },
       });
       if (!invoice || InvoiceService.isState(invoice, InvoiceState.DELETED)) throw new Error('no usable invoice');
+      const pdf = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
+        downloadName: 'embedded-invoice.pdf',
+        location: 'embedded-invoice.pdf',
+        createdBy: invoice.to,
+        hash: 'issued',
+      }));
+      await Invoice.update(invoice.id, { pdfId: pdf.id });
       const deleted = await AppDataSource.manager.transaction(async (manager) => {
         return new InvoiceService(manager).deleteInvoice(invoice.id, invoice.to);
       });
@@ -1000,8 +1008,16 @@ describe('TransferService', async (): Promise<void> => {
       const records = entities.map((t) => TransferService.asTransferResponse(t));
       const reversal = records.find((r) => r.id === deleted!.creditTransfer.id)!;
       expect(reversal.creditInvoice!.id).to.equal(invoice.id);
+      expect(reversal.creditInvoice!.to.id).to.equal(invoice.to.id);
+      expect(reversal.creditInvoice!.pdf).to.equal('embedded-invoice.pdf');
+      expect(reversal.creditInvoice!.creditTransfer!.id).to.equal(deleted!.creditTransfer.id);
+      expect(reversal.creditInvoice!.currentState.createdAt).to.be.a('string');
+      expect(reversal.creditInvoice!.history.map((status) => status.state)).to.include('DELETED');
       const original = records.find((r) => r.id === invoice.transfer.id)!;
       expect(original.creditInvoice).to.be.null;
+      expect(original.invoice!.to.id).to.equal(invoice.to.id);
+      expect(original.invoice!.pdf).to.equal('embedded-invoice.pdf');
+      expect(original.invoice!.creditTransfer!.id).to.equal(deleted!.creditTransfer.id);
     });
 
     it('getTransfers returns the terminal payment and its transaction', async () => {

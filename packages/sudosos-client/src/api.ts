@@ -1045,6 +1045,12 @@ export interface BaseInvoiceResponse {
      */
     'currentState': InvoiceStatusResponse;
     /**
+     * All states of the invoice in chronological order.
+     * @type {Array<InvoiceStatusResponse>}
+     * @memberof BaseInvoiceResponse
+     */
+    'history': Array<InvoiceStatusResponse>;
+    /**
      * Street of the invoice.
      * @type {string}
      * @memberof BaseInvoiceResponse
@@ -3182,6 +3188,12 @@ export interface InvoiceEntryResponse {
      * @memberof InvoiceEntryResponse
      */
     'custom': boolean;
+    /**
+     * The transaction this entry was invoiced from, or null for an older deleted entry whose row is gone
+     * @type {number}
+     * @memberof InvoiceEntryResponse
+     */
+    'transactionId': number | null;
 }
 /**
  * 
@@ -3281,6 +3293,12 @@ export interface InvoiceResponse {
      * @memberof InvoiceResponse
      */
     'currentState': InvoiceStatusResponse;
+    /**
+     * All states of the invoice in chronological order.
+     * @type {Array<InvoiceStatusResponse>}
+     * @memberof InvoiceResponse
+     */
+    'history': Array<InvoiceStatusResponse>;
     /**
      * Street of the invoice.
      * @type {string}
@@ -3409,6 +3427,12 @@ export interface InvoiceResponseTypes {
      */
     'currentState': InvoiceStatusResponse;
     /**
+     * All states of the invoice in chronological order.
+     * @type {Array<InvoiceStatusResponse>}
+     * @memberof InvoiceResponseTypes
+     */
+    'history': Array<InvoiceStatusResponse>;
+    /**
      * Street of the invoice.
      * @type {string}
      * @memberof InvoiceResponseTypes
@@ -3475,6 +3499,12 @@ export interface InvoiceResponseTypes {
  * @interface InvoiceStatusResponse
  */
 export interface InvoiceStatusResponse {
+    /**
+     * When the invoice entered this state (ISO 8601).
+     * @type {string}
+     * @memberof InvoiceStatusResponse
+     */
+    'createdAt': string;
     /**
      * 
      * @type {BaseUserResponse}
@@ -3925,6 +3955,25 @@ export interface PaginatedInactiveAdministrativeCostResponse {
      * @memberof PaginatedInactiveAdministrativeCostResponse
      */
     'records': Array<InactiveAdministrativeCostResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface PaginatedInvoiceDriftResponse
+ */
+export interface PaginatedInvoiceDriftResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedInvoiceDriftResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * Returned invoices with drift
+     * @type {Array<InvoiceDriftResponse>}
+     * @memberof PaginatedInvoiceDriftResponse
+     */
+    'records': Array<InvoiceDriftResponse>;
 }
 /**
  * 
@@ -15650,11 +15699,13 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
         },
         /**
          * 
-         * @summary Returns all invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
+         * @summary Returns invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
+         * @param {number} [take] How many entries the endpoint should return
+         * @param {number} [skip] How many entries should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInvoiceDrift: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getInvoiceDrift: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/invoices/drift`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -15670,6 +15721,14 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
 
 
     
@@ -15981,12 +16040,14 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Returns all invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
+         * @summary Returns invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
+         * @param {number} [take] How many entries the endpoint should return
+         * @param {number} [skip] How many entries should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getInvoiceDrift(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<InvoiceDriftResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInvoiceDrift(options);
+        async getInvoiceDrift(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInvoiceDriftResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getInvoiceDrift(take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InvoicesApi.getInvoiceDrift']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -16122,12 +16183,13 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
         },
         /**
          * 
-         * @summary Returns all invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
+         * @summary Returns invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
+         * @param {InvoicesApiGetInvoiceDriftRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInvoiceDrift(options?: RawAxiosRequestConfig): AxiosPromise<Array<InvoiceDriftResponse>> {
-            return localVarFp.getInvoiceDrift(options).then((request) => request(axios, basePath));
+        getInvoiceDrift(requestParameters: InvoicesApiGetInvoiceDriftRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedInvoiceDriftResponse> {
+            return localVarFp.getInvoiceDrift(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16323,6 +16385,27 @@ export interface InvoicesApiGetEligibleTransactionsRequest {
 }
 
 /**
+ * Request parameters for getInvoiceDrift operation in InvoicesApi.
+ * @export
+ * @interface InvoicesApiGetInvoiceDriftRequest
+ */
+export interface InvoicesApiGetInvoiceDriftRequest {
+    /**
+     * How many entries the endpoint should return
+     * @type {number}
+     * @memberof InvoicesApiGetInvoiceDrift
+     */
+    readonly take?: number
+
+    /**
+     * How many entries should be skipped (for pagination)
+     * @type {number}
+     * @memberof InvoicesApiGetInvoiceDrift
+     */
+    readonly skip?: number
+}
+
+/**
  * Request parameters for getInvoicePdf operation in InvoicesApi.
  * @export
  * @interface InvoicesApiGetInvoicePdfRequest
@@ -16489,13 +16572,14 @@ export class InvoicesApi extends BaseAPI {
 
     /**
      * 
-     * @summary Returns all invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
+     * @summary Returns invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
+     * @param {InvoicesApiGetInvoiceDriftRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof InvoicesApi
      */
-    public getInvoiceDrift(options?: RawAxiosRequestConfig) {
-        return InvoicesApiFp(this.configuration).getInvoiceDrift(options).then((request) => request(this.axios, this.basePath));
+    public getInvoiceDrift(requestParameters: InvoicesApiGetInvoiceDriftRequest = {}, options?: RawAxiosRequestConfig) {
+        return InvoicesApiFp(this.configuration).getInvoiceDrift(requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

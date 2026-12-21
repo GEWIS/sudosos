@@ -529,18 +529,35 @@ export default class InvoiceController extends BaseController {
 
   /**
    * GET /invoices/drift
-   * @summary Returns all invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
+   * @summary Returns invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
    * @operationId getInvoiceDrift
    * @tags invoices - Operations of the invoices controller
    * @security JWT
-   * @return {Array<InvoiceDriftResponse>} 200 - All invoices with transfer amount drift
+   * @param {integer} take.query - How many entries the endpoint should return
+   * @param {integer} skip.query - How many entries should be skipped (for pagination)
+   * @return {PaginatedInvoiceDriftResponse} 200 - Paginated invoices with transfer amount drift
+   * @return {InvoiceErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getDriftedInvoices(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('invoice.list_drifted');
+
+    let take;
+    let skip;
     try {
-      const results = await new InvoiceService().findDriftedInvoices();
-      res.json(results.map(InvoiceService.asInvoiceDriftResponse));
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<InvoiceErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+
+    try {
+      const [results, count] = await new InvoiceService().getPaginatedDriftedInvoices({ take, skip });
+      res.json(toResponse(
+        results.map(InvoiceService.asInvoiceDriftResponse), count, { take, skip },
+      ));
     } catch (error) {
       this.logger.error('invoice.list_drifted.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -566,15 +583,15 @@ export default class InvoiceController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get invoice
-   * all if user is not connected to invoice
-   * own if user is connected to invoice
+   * Function to determine which credentials are needed to get invoice.
+   * A missing invoice counts as 'own', so a user with own-level permissions reaches
+   * the handler and gets a 404 instead of a 403.
    * @param req
    * @return whether invoice is connected to used token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const invoice = await new InvoiceService().getSingleInvoice(parseInt(req.params.id, 10));
-    if (!invoice) return 'all';
+    if (!invoice) return 'own';
     if (invoice.to.id === req.token.user.id) return 'own';
     return 'all';
   }
