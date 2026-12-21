@@ -44,7 +44,6 @@ import {
 } from './request/validators/invoice-request-spec';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { asBoolean, asDate, asInvoiceState, asNumber, asReturnFileType } from '../helpers/validators';
-import { INVOICE_IS_DELETED } from './request/validators/validation-errors';
 import { ReturnFileType } from '../helpers/pdf';
 import { sendPdfOrHtml } from '../helpers/express-pdf';
 import { attachmentDisposition } from '../files/response';
@@ -381,7 +380,7 @@ export default class InvoiceController extends BaseController {
    * @param {UpdateInvoiceRequest} request.body.required -
    * The invoice update to process
    * @return {BaseInvoiceResponse} 200 - The updated invoice entity
-   * @return {ValidationResponse} 400 - Validation error
+   * @return {ValidationResponse} 400 - Validation error, including backward state changes
    * @return {InvoiceErrorResponse} 404 - Invoice not found (`INVOICE_NOT_FOUND`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -412,10 +411,6 @@ export default class InvoiceController extends BaseController {
         sendValidationError(res, [error.message]);
         return;
       }
-      if (error instanceof InvalidStateTransitionError) {
-        sendValidationError(res, [INVOICE_IS_DELETED().value]);
-        return;
-      }
       if (error instanceof NotFoundError) {
         sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
         return;
@@ -433,7 +428,7 @@ export default class InvoiceController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice which should be deleted
    * @return {InvoiceErrorResponse} 404 - Invoice not found
-   * @return {ValidationResponse} 400 - Validation error
+   * @return {ValidationResponse} 400 - Validation error; the invoice is paid, already deleted, or its recipient is deleted
    * @return 204 - Deletion success
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -451,7 +446,7 @@ export default class InvoiceController extends BaseController {
       res.status(204).send();
     } catch (error) {
       if (error instanceof InvalidStateTransitionError) {
-        sendValidationError(res, [INVOICE_IS_DELETED().value]);
+        sendValidationError(res, [error.message]);
         return;
       }
       this.logger.error('invoice.delete.failed', error);

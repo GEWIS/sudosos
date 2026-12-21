@@ -50,7 +50,7 @@ export interface UpdateInvoiceParams extends BaseUpdateInvoice {
  * @property {integer} byId - The user who updates the Invoice, defaults to the ID of the requester.
  * @property {string} addressee - Name of the addressed.
  * @property {string} description - The description of the invoice.
- * @property {string} state - enum:CREATED,SENT,PAID,DELETED - The state to set of the invoice,
+ * @property {string} state - enum:CREATED,SENT,PAID - The state to set of the invoice.
  * @property {string} street - Street to use on the invoice.
  * @property {string} postalCode - Postal code to use on the invoice.
  * @property {string} city - City to use on the invoice.
@@ -61,7 +61,7 @@ export interface UpdateInvoiceParams extends BaseUpdateInvoice {
  */
 export interface UpdateInvoiceRequest extends BaseUpdateInvoice {
   byId?: number,
-  state?: keyof typeof InvoiceState,
+  state?: Exclude<keyof typeof InvoiceState, 'DELETED'>,
 }
 
 export interface InvoiceTransactionsRequest {

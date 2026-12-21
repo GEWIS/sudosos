@@ -67,8 +67,8 @@ flowchart TD
 - `GET /invoices/:id` and `GET /invoices` (read)
 - `POST /invoices/preview` (stateless draft PDF or HTML)
 - `GET /invoices/:id/pdf` (render/store a PDF) and `GET /invoices/:id/pdf/download` (authenticated PDF download)
-- `PATCH /invoices/:id` (state changes, updates)
-- `DELETE /invoices/:id` (delete/cancel invoice)
+- `PATCH /invoices/:id` (addressing updates and forward state changes `CREATED` -> `SENT` -> `PAID`; it cannot delete)
+- `DELETE /invoices/:id` (delete/cancel invoice; needs `delete:all:Invoice`)
 
 **Entities touched**
 - `Invoice` (and invoice entries)
@@ -78,6 +78,8 @@ flowchart TD
 **Critical checks**
 - which rows are eligible (and for which user)
 - linking/unlinking rows is consistent (no row belongs to multiple invoices)
+- states only move forward; a `PAID` or `DELETED` invoice cannot be updated
+- a `PAID` invoice, or one whose recipient is soft-deleted, cannot be deleted (`DELETE` answers 400)
 
 **VAT note**
 - VAT does not live on the invoice transfer. VAT is recorded via the underlying transactions and is reflected in seller-side settlement (seller payouts).

@@ -76,6 +76,10 @@ export const INVOICE_IS_DELETED = () => new ValidationError('Invoice is deleted.
 
 export const INVOICE_IS_PAID = () => new ValidationError('Invoice is paid.');
 
+export const INVOICE_RECIPIENT_DELETED = () => new ValidationError('Invoice recipient is deleted.');
+
+export const INVALID_INVOICE_STATE_TRANSITION = () => new ValidationError('Invoice state can only move forward.');
+
 export const SAME_INVOICE_STATE = () => new ValidationError('Update state is same as current state.');
 
 export const SUBTRANSACTION_ALREADY_INVOICED = (ids: number[]) => new ValidationError(`SubTransactions ${ids}: have already been invoiced.`);

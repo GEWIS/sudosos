@@ -39,6 +39,7 @@ import { validOrUndefinedDate } from './duration-spec';
 import { userMustExist } from './general-validators';
 import {
   INVALID_INVOICE_AMOUNT,
+  INVALID_INVOICE_STATE_TRANSITION,
   INVALID_INVOICE_USER_TYPE,
   INVALID_TRANSACTION_IDS,
   INVALID_TRANSACTION_OWNER,
@@ -102,7 +103,7 @@ async function validTransactionIds<T extends CreateInvoiceRequest>(p: T) {
 }
 
 /**
- * Validates that the Invoice exists, that the update changes its state (if it sets one),
+ * Validates that the Invoice exists, that the update changes its state forward when it sets one,
  * and that the Invoice is not PAID or DELETED.
  * @param p
  */
@@ -120,6 +121,9 @@ async function existsAndUpdatable<T extends UpdateInvoiceParams>(p: T) {
   }
   if (current === InvoiceState.PAID) {
     return toFail(INVOICE_IS_PAID());
+  }
+  if (p.state && p.state < current) {
+    return toFail(INVALID_INVOICE_STATE_TRANSITION());
   }
 
   return toPass(p);

@@ -7309,7 +7309,7 @@ export interface UpdateInvoiceRequest {
      */
     'description'?: string;
     /**
-     * The state to set of the invoice,
+     * The state to set of the invoice.
      * @type {string}
      * @memberof UpdateInvoiceRequest
      */
@@ -7361,8 +7361,7 @@ export interface UpdateInvoiceRequest {
 export const UpdateInvoiceRequestStateEnum = {
     Created: 'CREATED',
     Sent: 'SENT',
-    Paid: 'PAID',
-    Deleted: 'DELETED'
+    Paid: 'PAID'
 } as const;
 
 export type UpdateInvoiceRequestStateEnum = typeof UpdateInvoiceRequestStateEnum[keyof typeof UpdateInvoiceRequestStateEnum];

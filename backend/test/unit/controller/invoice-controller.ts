@@ -49,7 +49,8 @@ import {
   INVALID_INVOICE_USER_TYPE,
   INVALID_TRANSACTION_OWNER,
   INVALID_USER_ID, INVOICE_IS_DELETED,
-  INVOICE_IS_PAID, MAX_STRING_SIZE, NO_TRANSACTION_IDS,
+  INVOICE_IS_PAID, INVOICE_RECIPIENT_DELETED,
+  INVALID_INVOICE_STATE_TRANSITION, MAX_STRING_SIZE, NO_TRANSACTION_IDS,
   REQUIRED_VALUE,
   SAME_INVOICE_STATE,
   SUBTRANSACTION_ALREADY_INVOICED,
@@ -59,7 +60,7 @@ import {
 import { acceptCurrentTos, inUserContext, INTEGRATION_USER, INVOICE_USER, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
 import BalanceService from '../../../src/service/balance-service';
-import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
+import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import InvoiceService from '../../../src/service/invoice-service';
 import InvoiceUser from '../../../src/entity/user/invoice-user';
 import { UpdateInvoiceUserRequest } from '../../../src/controller/request/user-request';
@@ -1163,14 +1164,17 @@ describe('InvoiceController', async () => {
       expect(res.status).to.equal(403);
     });
     it('should verify that new invoice state is not the same as current', async () => {
-      const invoice = (await Invoice.find({ relations: {
-        invoiceStatus: true,
-      } }))[0];
+      const invoice = (await Invoice.find({
+        relations: { invoiceStatus: true },
+        order: { id: 'ASC' },
+      })).find((i) => [InvoiceState.CREATED, InvoiceState.SENT]
+        .includes(i.invoiceStatus[i.invoiceStatus.length - 1].state));
+      expect(invoice).to.not.be.undefined;
       const currentState = invoice.invoiceStatus[invoice.invoiceStatus.length - 1].state;
       const req: UpdateInvoiceRequest = {
         addressee: 'Updated-addressee',
         description: 'Updated-description',
-        state: InvoiceState[currentState] as 'SENT' | 'CREATED' | 'PAID' | 'DELETED',
+        state: InvoiceState[currentState] as UpdateInvoiceRequest['state'],
       };
       const res = await request(ctx.app)
         .patch(`/invoices/${invoice.id}`)
@@ -1253,21 +1257,72 @@ describe('InvoiceController', async () => {
         date: { before: invoice.date.toISOString(), after: updateRequest.date },
       });
     });
-    it('should record a PATCH to DELETED as a deletion', async () => {
-      const invoices = await updatableInvoices();
-      // Take the last one: the DELETE tests below work on the first invoice.
-      const invoice = invoices[invoices.length - 1];
-      expect(invoices.length).to.be.greaterThan(1);
+    it('should reject a PATCH to DELETED and leave the invoice untouched', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+        const entityId = String(invoice.id);
+        const statusCount = await InvoiceStatus.count({ where: { invoice: { id: invoice.id } } });
+        const transferCount = await Transfer.count();
 
-      const res = await request(ctx.app)
-        .patch(`/invoices/${invoice.id}`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ state: 'DELETED', street: 'Ignored-street' } as UpdateInvoiceRequest);
-      expect(res.status).to.equal(200);
+        const res = await request(ctx.app)
+          .patch(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ state: 'DELETED', street: 'Ignored-street' });
 
-      const entityId = String(invoice.id);
-      expect(await AuditLogEntry.count({ where: { action: AuditAction.INVOICE_DELETE, entityId } })).to.equal(1);
-      expect(await AuditLogEntry.count({ where: { action: AuditAction.INVOICE_UPDATE, entityId } })).to.equal(0);
+        expect(res.status).to.equal(400);
+        expect(res.body.valid).to.be.false;
+        expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
+
+        const reloaded = await Invoice.findOneOrFail({
+          where: { id: invoice.id },
+          relations: { invoiceStatus: true },
+        });
+        expect(reloaded.invoiceStatus[reloaded.invoiceStatus.length - 1].state).to.equal(InvoiceState.CREATED);
+        expect(await InvoiceStatus.count({ where: { invoice: { id: invoice.id } } })).to.equal(statusCount);
+        expect(await Transfer.count()).to.equal(transferCount);
+        expect(await AuditLogEntry.count({
+          where: { action: AuditAction.INVOICE_DELETE, entityId },
+        })).to.equal(0);
+      });
+    });
+    it('should reject moving an invoice state backwards', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+        const toSent = await request(ctx.app)
+          .patch(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ state: 'SENT' });
+        expect(toSent.status).to.equal(200);
+
+        const res = await request(ctx.app)
+          .patch(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ state: 'CREATED' });
+
+        expect(res.status).to.equal(400);
+        expect(res.body.valid).to.be.false;
+        expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
+        expect(res.body.errors[0]).to.include(INVALID_INVOICE_STATE_TRANSITION().value);
+
+        const reloaded = await Invoice.findOneOrFail({
+          where: { id: invoice.id },
+          relations: { invoiceStatus: true },
+        });
+        expect(reloaded.invoiceStatus[reloaded.invoiceStatus.length - 1].state).to.equal(InvoiceState.SENT);
+      });
+    });
+    it('should allow skipping forward to PAID from CREATED', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+
+        const res = await request(ctx.app)
+          .patch(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ state: 'PAID' });
+
+        expect(res.status).to.equal(200);
+        expect((res.body as BaseInvoiceResponse).currentState.state).to.equal('PAID');
+      });
     });
     it('should allow updating with a stale ToS user as byId', async () => {
       await inUserContext(await (await UserFactory()).clone(2),
@@ -1287,14 +1342,127 @@ describe('InvoiceController', async () => {
   });
   describe('DELETE /invoices/{id}', () => {
     it('should return an HTTP 200 and delete the requested invoice if exists and admin', async () => {
-      const invoice = (await Invoice.find())[0];
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
 
-      const res = await request(ctx.app)
-        .delete(`/invoices/${invoice.id}`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
+        const res = await request(ctx.app)
+          .delete(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      expect(res.status).to.equal(204);
-      expect(res.body).to.be.empty;
+        expect(res.status).to.equal(204);
+        expect(res.body).to.be.empty;
+      });
+    });
+    it('should return an HTTP 204 and delete a SENT invoice if admin', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+        const sent = await request(ctx.app)
+          .patch(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ state: 'SENT' });
+        expect(sent.status).to.equal(200);
+
+        const res = await request(ctx.app)
+          .delete(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(204);
+        const reloaded = await Invoice.findOneOrFail({
+          where: { id: invoice.id },
+          relations: { invoiceStatus: true },
+        });
+        expect(reloaded.invoiceStatus[reloaded.invoiceStatus.length - 1].state).to.equal(InvoiceState.DELETED);
+      });
+    });
+    it('should return an HTTP 400 and keep the invoice paid if invoice is paid', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+        const paid = await request(ctx.app)
+          .patch(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ state: 'PAID' });
+        expect(paid.status).to.equal(200);
+
+        for (const backwardState of ['SENT', 'CREATED'] as const) {
+          // eslint-disable-next-line no-await-in-loop
+          const backward = await request(ctx.app)
+            .patch(`/invoices/${invoice.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ state: backwardState });
+          expect(backward.status).to.equal(400);
+          expect(backward.body.valid).to.be.false;
+          expect(backward.body.errors[0]).to.include(INVOICE_IS_PAID().value);
+        }
+        const transferCount = await Transfer.count();
+        const balance = await new BalanceService().getBalance(debtor.id);
+
+        const res = await request(ctx.app)
+          .delete(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(400);
+        expect(res.body.valid).to.be.false;
+        expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
+        expect(res.body.errors[0]).to.include(INVOICE_IS_PAID().value);
+        expect(await Transfer.count()).to.equal(transferCount);
+        expect((await new BalanceService().getBalance(debtor.id)).amount.amount).to.equal(balance.amount.amount);
+
+        const reloaded = await Invoice.findOneOrFail({
+          where: { id: invoice.id },
+          relations: { invoiceStatus: true },
+        });
+        expect(reloaded.invoiceStatus[reloaded.invoiceStatus.length - 1].state).to.equal(InvoiceState.PAID);
+        expect(await AuditLogEntry.count({
+          where: { action: AuditAction.INVOICE_DELETE, entityId: String(invoice.id) },
+        })).to.equal(0);
+      });
+    });
+    it('should return an HTTP 400 and not debit a soft-deleted recipient', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+        await User.update(debtor.id, { deleted: true });
+        const transferCount = await Transfer.count();
+
+        const res = await request(ctx.app)
+          .delete(`/invoices/${invoice.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(400);
+        expect(res.body.valid).to.be.false;
+        expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
+        expect(res.body.errors[0]).to.include(INVOICE_RECIPIENT_DELETED().value);
+        expect(await Transfer.count()).to.equal(transferCount);
+
+        const reloaded = await Invoice.findOneOrFail({
+          where: { id: invoice.id },
+          relations: { invoiceStatus: true },
+        });
+        expect(reloaded.invoiceStatus.some((s) => s.state === InvoiceState.DELETED)).to.be.false;
+      });
+    });
+    it('should answer 400 and only delete once for concurrent deletes', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+        const transferCount = await Transfer.count();
+
+        const [first, second] = await Promise.all([
+          request(ctx.app)
+            .delete(`/invoices/${invoice.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`),
+          request(ctx.app)
+            .delete(`/invoices/${invoice.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`),
+        ]);
+
+        expect([first.status, second.status].sort((a, b) => a - b)).to.deep.equal([204, 400]);
+        const rejected = first.status === 400 ? first : second;
+        expect(rejected.body.valid).to.be.false;
+        expect(rejected.body.errors[0]).to.include(INVOICE_IS_DELETED().value);
+        expect(await Transfer.count()).to.equal(transferCount + 1);
+        expect(await InvoiceStatus.count({
+          where: { invoice: { id: invoice.id }, state: InvoiceState.DELETED },
+        })).to.equal(1);
+      });
     });
     it('should record who deleted the invoice', async () => {
       await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
