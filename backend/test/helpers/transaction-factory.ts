@@ -147,7 +147,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     name: `Container of ${ownerId}`,
     public: true,
     products: [product.productId],
-  });
+  }, await User.findOneByOrFail({ id: ownerId }));
   const pos = await new PointOfSaleService().createPointOfSale({
     ownerId,
     name: `POS of ${ownerId}`,

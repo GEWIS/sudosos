@@ -48,6 +48,8 @@ import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision'
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { NotFoundError } from '../errors';
 import UserService from './user-service';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 interface ContainerVisibility {
   own: boolean;
@@ -181,13 +183,28 @@ export default class ContainerService extends WithManager {
   }
 
   /**
-   * Creates a new container.
+   * The fields of a container revision recorded in the audit log when a container is updated.
+   * @param revision - the revision, with its container and products loaded.
+   */
+  private static auditedFields(revision: ContainerRevision | null): Record<string, unknown> {
+    if (!revision) return {};
+    return {
+      revision: revision.revision,
+      name: revision.name,
+      public: revision.container?.public,
+      products: (revision.products ?? []).map((p) => p.productId).sort((a, b) => a - b),
+    };
+  }
+
+  /**
+   * Creates a new container, together with the audit entry for it.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param container - The params that describe the container to be created.
+   * @param actor - The user creating the container, recorded in the audit log.
    * @returns The first revision of the container, or undefined if the owner does not exist.
    */
-  public async createContainer(container: CreateContainerParams)
+  public async createContainer(container: CreateContainerParams, actor: User)
     : Promise<ContainerRevision | undefined> {
     return runInTransaction(this.manager, async (m) => {
       const owner = await m.findOne(User, UserService.getOptions({ id: container.ownerId }));
@@ -207,18 +224,58 @@ export default class ContainerService extends WithManager {
         id: base.id,
       };
 
-      return new ContainerService(m).updateContainer(update);
+      const created = await new ContainerService(m).reviseContainer(update);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.CONTAINER_CREATE,
+        entityType: AuditEntityType.CONTAINER,
+        entityId: created.containerId,
+        changes: {
+          name: container.name,
+          public: container.public,
+          ownerId: container.ownerId,
+          products: ContainerService.auditedFields(created).products,
+        },
+      });
+      return created;
+    });
+  }
+
+  /**
+   * Updates a container on behalf of a user, together with the audit entry for it.
+   * See {@link reviseContainer}.
+   * @param update - The container update
+   * @param actor - The user updating the container, recorded in the audit log.
+   * @throws NotFoundError when the container does not exist.
+   */
+  public async updateContainer(update: UpdateContainerParams, actor: User): Promise<ContainerRevision> {
+    return runInTransaction(this.manager, async (m) => {
+      const container = await m.findOne(Container, { where: { id: update.id } });
+      if (!container) throw new NotFoundError('Container not found.');
+
+      const previous = await m.findOne(ContainerRevision, {
+        where: { containerId: update.id, revision: container.currentRevision },
+        relations: { container: true, products: true },
+      });
+      const updated = await new ContainerService(m).reviseContainer(update);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.CONTAINER_UPDATE,
+        entityType: AuditEntityType.CONTAINER,
+        entityId: update.id,
+        changes: AuditService.diff(ContainerService.auditedFields(previous), ContainerService.auditedFields(updated)),
+      });
+      return updated;
     });
   }
 
   /**
    * Updates a container by directly creating a revision, and propagates the new
-   * revision to the points of sale that hold the container.
+   * revision to the points of sale that hold the container. Writes no audit entry:
+   * use it to propagate a change made elsewhere, such as a product update.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param update - The container update
    */
-  public async updateContainer(update: UpdateContainerParams): Promise<ContainerRevision> {
+  public async reviseContainer(update: UpdateContainerParams): Promise<ContainerRevision> {
     return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(Container, { where: { id: update.id } });
 
@@ -261,11 +318,14 @@ export default class ContainerService extends WithManager {
 
   /**
    * (Soft) delete a container, and remove it from the points of sale that hold it.
+   * The audit entry is written in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param containerId - The container to delete
+   * @param actor - The user deleting the container, recorded in the audit log.
+   * @throws NotFoundError when the container does not exist.
    */
-  public async deleteContainer(containerId: number): Promise<void> {
+  public async deleteContainer(containerId: number, actor: User): Promise<void> {
     return runInTransaction(this.manager, async (m) => {
       const options = await ContainerService.getOptions({ containerId: containerId, returnPointsOfSale: true });
       const containerRevision = await m.findOne(ContainerRevision, options);
@@ -287,7 +347,21 @@ export default class ContainerService extends WithManager {
       await new ContainerService(m).executePropagation(current);
 
       await m.softRemove(containerRevision.container);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.CONTAINER_DELETE,
+        entityType: AuditEntityType.CONTAINER,
+        entityId: containerId,
+        // A container is soft deleted, so its last revision still says what it was.
+        changes: { revision: containerRevision.container.currentRevision },
+      });
     });
+  }
+
+  /**
+   * @returns the container with its owner, or null when it does not exist or is deleted.
+   */
+  public async getContainerWithOwner(containerId: number): Promise<Container | null> {
+    return this.manager.findOne(Container, { where: { id: containerId }, relations: { owner: true } });
   }
 
   /**
