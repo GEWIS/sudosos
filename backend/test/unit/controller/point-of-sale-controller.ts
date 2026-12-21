@@ -66,6 +66,8 @@ import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
+import MemberUser from '../../../src/entity/user/member-user';
+import UserService, { asUserResponse } from '../../../src/service/user-service';
 
 const { expect, request } = chai;
 
@@ -610,6 +612,75 @@ describe('PointOfSaleController', async () => {
 
       expect(pos.cashiers).to.be.lengthOf(2);
       expect(pos.cashiers.map((r) => r.id)).to.deep.equalInAnyOrder([ctx.feut1.id, ctx.feut2.id]);
+    });
+    describe('with a deleted member and shuffled indices', () => {
+      let original: OrganMembership[];
+      let deletedId: number;
+      let memberUserId: number;
+
+      beforeAll(async () => {
+        original = await OrganMembership.find({
+          where: { organId: ctx.organUser.id }, order: { userId: 'ASC' },
+        });
+        expect(original.length).to.be.at.least(3);
+
+        // The highest user id gets the lowest index, so id order and index order differ.
+        await Promise.all(original.map((m, i) => OrganMembership.update(
+          { userId: m.userId, organId: m.organId }, { index: original.length - 1 - i },
+        )));
+        deletedId = original[1].userId;
+        await User.update(deletedId, { deleted: true });
+        memberUserId = original[0].userId;
+        await MemberUser.save({ userId: memberUserId, memberId: 987654 } as MemberUser);
+      });
+
+      afterAll(async () => {
+        await MemberUser.delete({ userId: memberUserId });
+        await User.update(deletedId, { deleted: false });
+        await Promise.all(original.map((m) => OrganMembership.update(
+          { userId: m.userId, organId: m.organId }, { index: m.index },
+        )));
+      });
+
+      it('should leave out deleted members, sort by index and serialize every user the same way', async () => {
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${pointOfSale.id}/associates`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+
+        const serialize = async (id: number) => JSON.parse(JSON.stringify(
+          asUserResponse(await new UserService().getSingleUser(id), true),
+        ));
+        const members = original
+          .map((m, i) => ({ userId: m.userId, index: original.length - 1 - i }))
+          .filter((m) => m.userId !== deletedId)
+          .reverse();
+        const expectedMembers = await Promise.all(
+          members.map(async (m) => ({ ...await serialize(m.userId), index: m.index })),
+        );
+
+        expect(res.body.ownerMembers).to.deep.equal(expectedMembers);
+        expect(res.body.ownerMembers.at(-1).memberId).to.equal(987654);
+        expect(res.body.owner).to.deep.equal(await serialize(ctx.organUser.id));
+        expect(res.body.cashiers).to.deep.equalInAnyOrder(
+          await Promise.all([ctx.feut1.id, ctx.feut2.id].map(serialize)),
+        );
+      });
+      it('should hide the email of every associate from the point of sale itself', async () => {
+        const posUser = await new UserService().getSingleUser(pointOfSale.user.id, { allowPos: true });
+        const posToken = await signTokenFor(posUser, ctx.tokenHandler, 'nonce pos');
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${pointOfSale.id}/associates`)
+          .set('Authorization', `Bearer ${posToken}`);
+        expect(res.status).to.equal(200);
+
+        const { owner, ownerMembers, cashiers } = res.body as PointOfSaleAssociateUsersResponse;
+        expect(ownerMembers).to.not.be.empty;
+        expect(cashiers).to.not.be.empty;
+        [owner, ...ownerMembers, ...cashiers].forEach((u) => {
+          expect(u).to.not.have.property('email');
+        });
+      });
     });
     it('should return an HTTP 403 if not admin and not connected via organ', async () => {
       const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
