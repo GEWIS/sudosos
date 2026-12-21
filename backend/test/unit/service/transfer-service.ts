@@ -986,7 +986,7 @@ describe('TransferService', async (): Promise<void> => {
       });
       if (!invoice || InvoiceService.isState(invoice, InvoiceState.DELETED)) throw new Error('no usable invoice');
       const deleted = await AppDataSource.manager.transaction(async (manager) => {
-        return new InvoiceService(manager).deleteInvoice(invoice.id, invoice.to.id);
+        return new InvoiceService(manager).deleteInvoice(invoice.id, invoice.to);
       });
 
       const [entities] = await new TransferService().getTransfers({}, {}, invoice.to);

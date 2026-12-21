@@ -311,7 +311,7 @@ describe('InvoiceService', () => {
           };
 
           const invoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest, ctx.users[0]);
           });
           expect(invoice.transfer.amountInclVat.getAmount()).is.equal(total);
           expect(
@@ -359,7 +359,7 @@ describe('InvoiceService', () => {
           };
 
           const invoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest, ctx.users[0]);
           });
           expect(invoice.transfer.amountInclVat.getAmount()).is.equal(
             chosenTransactions.reduce(
@@ -400,7 +400,7 @@ describe('InvoiceService', () => {
           };
 
           const invoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest, ctx.users[0]);
           });
           expect(
             (await new BalanceService().getBalance(debtor.id)).amount.amount,
@@ -474,7 +474,7 @@ describe('InvoiceService', () => {
           // Test if attributes were updated
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              validUpdateInvoiceParams,
+              validUpdateInvoiceParams, ctx.users[0],
             );
           });
           expect(updatedInvoice.description).to.equal(
@@ -504,11 +504,11 @@ describe('InvoiceService', () => {
           await Invoice.update(invoice.id, { pdfId: pdf.id });
 
           await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
-            .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, state: InvoiceState.SENT }));
+            .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, state: InvoiceState.SENT }, ctx.users[0]));
           expect((await InvoicePdf.findOne({ where: { id: pdf.id } })).hash).to.equal('issued');
 
           await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
-            .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, reference: 'Changed' }));
+            .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, reference: 'Changed' }, ctx.users[0]));
           expect((await InvoicePdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
         },
       );
@@ -528,7 +528,7 @@ describe('InvoiceService', () => {
               byId: creditor.id,
               invoiceId: invoice.id,
               amount: { amount: 100, currency: 'EUR' as Currency, precision: 2 },
-            }));
+            }, ctx.users[0]));
           expect((await InvoicePdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
         },
       );
@@ -546,7 +546,7 @@ describe('InvoiceService', () => {
 
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              validUpdateInvoiceParams,
+              validUpdateInvoiceParams, ctx.users[0],
             );
           });
           expect(updatedInvoice.postalCode).to.equal(validUpdateInvoiceParams.postalCode);
@@ -569,7 +569,7 @@ describe('InvoiceService', () => {
 
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              validUpdateInvoiceParams,
+              validUpdateInvoiceParams, ctx.users[0],
             );
           });
           expect(updatedInvoice.city).to.equal(validUpdateInvoiceParams.city);
@@ -592,7 +592,7 @@ describe('InvoiceService', () => {
 
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              validUpdateInvoiceParams,
+              validUpdateInvoiceParams, ctx.users[0],
             );
           });
           expect(updatedInvoice.country).to.equal(validUpdateInvoiceParams.country);
@@ -615,7 +615,7 @@ describe('InvoiceService', () => {
 
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              validUpdateInvoiceParams,
+              validUpdateInvoiceParams, ctx.users[0],
             );
           });
           expect(updatedInvoice.reference).to.equal(validUpdateInvoiceParams.reference);
@@ -641,7 +641,7 @@ describe('InvoiceService', () => {
           };
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              validUpdateInvoiceParams,
+              validUpdateInvoiceParams, ctx.users[0],
             );
           });
           expect(updatedInvoice.transfer.amountInclVat.getAmount()).is.equal(validUpdateInvoiceParams.amount.amount);
@@ -686,7 +686,7 @@ describe('InvoiceService', () => {
           // Test if attributes were updated
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              validUpdateInvoiceParams,
+              validUpdateInvoiceParams, ctx.users[0],
             );
           });
           expect(InvoiceService.isState(updatedInvoice, InvoiceState.SENT)).to.be.true;
@@ -716,7 +716,7 @@ describe('InvoiceService', () => {
           // Test if attributes were updated
           let updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              makeParamsState(InvoiceState.SENT),
+              makeParamsState(InvoiceState.SENT), ctx.users[0],
             );
           });
 
@@ -724,7 +724,7 @@ describe('InvoiceService', () => {
 
           updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              makeParamsState(InvoiceState.PAID),
+              makeParamsState(InvoiceState.PAID), ctx.users[0],
             );
           });
 
@@ -755,7 +755,7 @@ describe('InvoiceService', () => {
           // Test if attributes were updated
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED),
+              makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED), ctx.users[0],
             );
           });
           expect(InvoiceService.isState(updatedInvoice, InvoiceState.DELETED)).to.be.true;
@@ -797,7 +797,7 @@ describe('InvoiceService', () => {
           };
 
           const invoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest, ctx.users[0]);
           });
           const oldSubtransactionRows = invoice.subTransactionRows;
           let invoiceTransactions = await Transaction.find({
@@ -823,7 +823,7 @@ describe('InvoiceService', () => {
           const { addressee, description } = invoice;
           const updatedInvoice = await AppDataSource.manager.transaction( (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED),
+              makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED), ctx.users[0],
             );
           });
           expect(InvoiceService.isState(updatedInvoice, InvoiceState.DELETED)).to.be.true;
@@ -862,7 +862,7 @@ describe('InvoiceService', () => {
 
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
-              makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED),
+              makeParamsState(addressee, description, creditor, invoice.id, InvoiceState.DELETED), ctx.users[0],
             );
           });
 
@@ -904,7 +904,7 @@ describe('InvoiceService', () => {
           const originalAmount = invoice.transfer.amountInclVat.getAmount();
 
           const deletedInvoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor.id);
+            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
           });
 
           expect(deletedInvoice.creditTransfer).to.not.be.undefined;
@@ -920,14 +920,14 @@ describe('InvoiceService', () => {
           const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
 
           const deletedInvoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor.id);
+            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
           });
           const transferCount = await Transfer.count();
 
           // The second deletion may either throw or return undefined, but must not touch any money.
           try {
             await AppDataSource.manager.transaction(async (manager) => {
-              return new InvoiceService(manager).deleteInvoice(invoice.id, creditor.id);
+              return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
             });
           } catch {
             // Rejecting is fine.
@@ -948,7 +948,7 @@ describe('InvoiceService', () => {
           const originalAmount = invoice.transfer.amountInclVat.getAmount();
 
           const deletedInvoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor.id);
+            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
           });
 
           const response = InvoiceService.asBaseInvoiceResponse(deletedInvoice);
@@ -1142,7 +1142,7 @@ describe('InvoiceService', () => {
 
           // Delete it — the service creates a credit transfer equal to the original amount
           await AppDataSource.manager.transaction(async (manager) => {
-            await new InvoiceService(manager).deleteInvoice(invoice.id, creditor.id);
+            await new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
           });
 
           const results = await new InvoiceService().findDriftedInvoices();
@@ -1162,7 +1162,7 @@ describe('InvoiceService', () => {
 
           // Delete it so a credit transfer is created
           const deleted = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor.id);
+            return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
           });
 
           // Tamper with the credit transfer so it no longer matches
@@ -1238,7 +1238,7 @@ describe('InvoiceService', () => {
           };
 
           await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest, ctx.users[0]);
           });
 
           const eligible = await new InvoiceService().getEligibleTransactions({
@@ -1282,7 +1282,7 @@ describe('InvoiceService', () => {
           };
 
           await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest, ctx.users[0]);
           });
 
           const eligible = await new InvoiceService().getEligibleTransactions({

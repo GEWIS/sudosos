@@ -358,7 +358,7 @@ describe('InvoiceController', async () => {
           });
 
           await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest, ctx.adminUser);
           });
           await expectError(createInvoiceRequest, (SUBTRANSACTION_ALREADY_INVOICED(subIDs)).value);
         });
@@ -504,10 +504,10 @@ describe('InvoiceController', async () => {
         };
 
         const invoice = await AppDataSource.manager.transaction(async (manager) => {
-          return new InvoiceService(manager).createInvoice(createParams);
+          return new InvoiceService(manager).createInvoice(createParams, ctx.adminUser);
         });
         await AppDataSource.manager.transaction(async (manager) => {
-          return new InvoiceService(manager).deleteInvoice(invoice.id, ctx.adminUser.id);
+          return new InvoiceService(manager).deleteInvoice(invoice.id, ctx.adminUser);
         });
 
         const res = await request(ctx.app)
@@ -534,7 +534,7 @@ describe('InvoiceController', async () => {
         };
 
         const invoice = await AppDataSource.manager.transaction(async (manager) => {
-          return new InvoiceService(manager).createInvoice(createParams);
+          return new InvoiceService(manager).createInvoice(createParams, ctx.adminUser);
         });
 
         const res = await request(ctx.app)
