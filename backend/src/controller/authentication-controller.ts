@@ -28,22 +28,16 @@ import { Request, Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
-import User, { LocalUserTypes, UserType } from '../entity/user/user';
 import AuthenticationMockRequest from './request/authentication-mock-request';
 import TokenHandler from '../authentication/token-handler';
 import AuthenticationService, { AuthenticationContext } from '../service/authentication-service';
 import AuthenticationLDAPRequest from './request/authentication-ldap-request';
 import RoleManager from '../rbac/role-manager';
-import { LDAPUser } from '../helpers/ad';
 import { getRequestBody } from '../helpers/request-body';
 import AuthenticationLocalRequest from './request/authentication-local-request';
-import PinAuthenticator from '../entity/authenticator/pin-authenticator';
-import LocalAuthenticator from '../entity/authenticator/local-authenticator';
 import ResetLocalRequest from './request/reset-local-request';
 import AuthenticationResetTokenRequest from './request/authentication-reset-token-request';
 import AuthenticationKeyRequest from './request/authentication-key-request';
-import KeyAuthenticator from '../entity/authenticator/key-authenticator';
-import { AppDataSource } from '../database/app-data-source';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeWithResetOptions } from '../notifications';
 import UserService from '../service/user-service';
@@ -162,7 +156,7 @@ export default class AuthenticationController extends BaseController {
     if (!Config.get().app.isDevelopment && !Config.get().app.isTest) return false;
 
     // Check the existence of the user
-    const user = await User.findOne(UserService.getOptions({ id: body.userId }));
+    const user = await new UserService().getSingleUser(body.userId);
     if (!user) return false;
 
     return true;
@@ -200,17 +194,14 @@ export default class AuthenticationController extends BaseController {
   public static PINLoginConstructor(roleManager: RoleManager, tokenHandler: TokenHandler,
     pin: string, userId: number, posId?: number) {
     return async (req: Request, res: Response) => {
-      const user = await User.findOne(UserService.getOptions({ id: userId }));
+      const user = await new UserService().getSingleUser(userId);
 
       if (!user) {
         sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
-      const pinAuthenticator = await PinAuthenticator.findOne({
-        where: { user: { id: user.id } },
-        relations: UserService.getRelations<PinAuthenticator>(),
-      });
+      const pinAuthenticator = await new AuthenticationService().getPinAuthenticator(user.id);
       if (!pinAuthenticator) {
         sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
@@ -269,48 +260,20 @@ export default class AuthenticationController extends BaseController {
     }
 
     try {
-      await AppDataSource.transaction(async (manager) => {
-        const service = new AuthenticationService(manager);
-        await AuthenticationController.LDAPLoginConstructor(this.roleManager, this.tokenHandler, service.createUserAndBind.bind(service))(req, res);
-      });
+      const body = req.body as AuthenticationLDAPRequest;
+      const result = await new AuthenticationService().ldapLogin(
+        body.accountName, body.password,
+        { roleManager: this.roleManager, tokenHandler: this.tokenHandler },
+      );
+      if (!result) {
+        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        return;
+      }
+      res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.ldap_login.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
-  }
-
-  /**
-   * Constructor for the LDAP function to make it easily adaptable.
-   */
-  public static LDAPLoginConstructor(roleManager: RoleManager, tokenHandler: TokenHandler,
-    onNewUser: (ADUser: LDAPUser) => Promise<User>) {
-    return async (req: Request, res: Response) => {
-      if (!Config.get().ldap.enabled) {
-        sendError<AuthErrorResponse>(res, 503, 'LDAP_DISABLED', 'LDAP authentication is disabled.');
-        return;
-      }
-
-      const service = new AuthenticationService();
-      const body = req.body as AuthenticationLDAPRequest;
-      const user = await service.LDAPAuthentication(
-        body.accountName, body.password, onNewUser,
-      );
-
-      // If user is undefined something went wrong.
-      if (!user) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
-        return;
-      }
-
-      const context: AuthenticationContext = {
-        roleManager,
-        tokenHandler,
-      };
-
-      // AD login gives full access.
-      const result = await service.getSaltedToken({ user, context });
-      res.json(AuthenticationService.asAuthenticationResponse(result));
-    };
   }
 
   /**
@@ -329,32 +292,15 @@ export default class AuthenticationController extends BaseController {
     this.logger.trace('authentication.local_login');
 
     try {
-      const normalizedMail = body.accountMail?.trim().toLowerCase();
-      if (!normalizedMail) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
-        return;
-      }
-
-      // Email-based lookup is specific to local auth; UserService.getOptions does not support email filter
-      const user = await User.createQueryBuilder('user')
-        .where('LOWER(user.email) = :email', { email: normalizedMail })
-        .andWhere('user.deleted = :deleted', { deleted: false })
-        .andWhere('user.type IN (:...types)', { types: LocalUserTypes })
-        .andWhere('(user.type != :adminType OR user.active = :active)', {
-          adminType: UserType.LOCAL_ADMIN,
-          active: true,
-        })
-        .getOne();
+      const authService = new AuthenticationService();
+      const user = await authService.getLocalUserForLogin(body.accountMail);
 
       if (!user) {
         sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
-      const localAuthenticator = await LocalAuthenticator.findOne({
-        where: { user: { id: user.id } },
-        relations: UserService.getRelations<LocalAuthenticator>(),
-      });
+      const localAuthenticator = await authService.getLocalAuthenticator(user.id);
       if (!localAuthenticator) {
         sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
@@ -431,7 +377,7 @@ export default class AuthenticationController extends BaseController {
     const body = req.body as ResetLocalRequest;
     this.logger.trace('authentication.request_reset');
     try {
-      const user = await User.findOne(UserService.getOptions({ email: body.accountMail, type: UserType.LOCAL_USER }));
+      const user = await new AuthenticationService().getLocalUserForReset(body.accountMail);
       // If the user does not exist we simply return a success code as to not leak info.
       if (!user) {
         res.status(204).send();
@@ -478,17 +424,14 @@ export default class AuthenticationController extends BaseController {
     this.logger.trace('authentication.key_login', { userId: body.userId });
 
     try {
-      const user = await User.findOne(UserService.getOptions({ id: body.userId, allowPos: true }));
+      const user = await new UserService().getSingleUser(body.userId, { allowPos: true });
 
       if (!user) {
         sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
-      const keyAuthenticator = await KeyAuthenticator.findOne({
-        where: { user: { id: body.userId } },
-        relations: UserService.getRelations<KeyAuthenticator>({ pos: true }),
-      });
+      const keyAuthenticator = await new AuthenticationService().getKeyAuthenticator(user.id);
       if (!keyAuthenticator) {
         sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
@@ -530,7 +473,7 @@ export default class AuthenticationController extends BaseController {
     this.logger.trace('authentication.mock_login', { userId: body.userId });
 
     try {
-      const user = await User.findOne(UserService.getOptions({ id: body.userId }));
+      const user = await new UserService().getSingleUser(body.userId);
       if (!user) {
         sendError<AuthErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;

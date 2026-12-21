@@ -34,9 +34,9 @@ import TokenHandler from '../../authentication/token-handler';
 import GewiswebToken from '../gewisweb-token';
 import GewiswebAuthenticationRequest from './request/gewisweb-authentication-request';
 import AuthenticationService from '../../service/authentication-service';
-import AuthenticationController from '../../controller/authentication-controller';
 import Gewis from '../gewis';
 import Config from '../../config';
+import AuthenticationLDAPRequest from '../../controller/request/authentication-ldap-request';
 import {
   AuthErrorResponse,
   InternalServerErrorResponse,
@@ -193,9 +193,24 @@ export default class GewisAuthenticationController extends BaseController {
   public async ldapLogin(req: Request, res: Response): Promise<void> {
     this.logger.trace('authentication.gewis_ldap_login');
 
+    if (!Config.get().ldap.enabled) {
+      sendError<AuthErrorResponse>(res, 503, 'LDAP_DISABLED', 'LDAP authentication is disabled.');
+      return;
+    }
+
     try {
-      const gewisService = new Gewis();
-      await AuthenticationController.LDAPLoginConstructor(this.roleManager, this.tokenHandler, gewisService.findOrCreateGEWISUserAndBind.bind(gewisService))(req, res);
+      const body = req.body as AuthenticationLDAPRequest;
+      const result = await new AuthenticationService().ldapLogin(
+        body.accountName,
+        body.password,
+        { roleManager: this.roleManager, tokenHandler: this.tokenHandler },
+        (adUser, manager) => new Gewis(manager).findOrCreateGEWISUserAndBind(adUser),
+      );
+      if (!result) {
+        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        return;
+      }
+      res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.gewis_ldap_login.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

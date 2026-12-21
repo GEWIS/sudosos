@@ -43,6 +43,9 @@ import LocalAuthenticator from '../entity/authenticator/local-authenticator';
 import AuthenticationResetTokenRequest from '../controller/request/authentication-reset-token-request';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import PinAuthenticator from '../entity/authenticator/pin-authenticator';
+import KeyAuthenticator from '../entity/authenticator/key-authenticator';
+import EanAuthenticator from '../entity/authenticator/ean-authenticator';
+import MemberUser from '../entity/user/member-user';
 import RBACService from './rbac-service';
 import Role from '../entity/rbac/role';
 import WithManager, { runInTransaction } from '../database/with-manager';
@@ -195,7 +198,7 @@ export default class AuthenticationService extends WithManager {
       if (currentRounds > AuthenticationService.BCRYPT_ROUNDS_PIN) {
         const newHash = await this.hashPinPassword(pin);
         authenticator.hash = newHash;
-        await authenticator.save();
+        await this.manager.save(PinAuthenticator, authenticator);
       }
     } catch (error) {
       // Log error but don't throw
@@ -234,10 +237,13 @@ export default class AuthenticationService extends WithManager {
    */
   public async isResetTokenRequestValid(request: AuthenticationResetTokenRequest):
   Promise<ResetToken | undefined> {
-    const user = await User.findOne(UserService.getOptions({ email: request.accountMail, type: LocalUserTypes }));
+    const user = await this.manager.findOne(User, UserService.getOptions({
+      email: request.accountMail,
+      type: LocalUserTypes,
+    }));
     if (!user) return undefined;
 
-    const resetTokens = await ResetToken.find({
+    const resetTokens = await this.manager.find(ResetToken, {
       where: { userId: user.id },
       relations: { user: true },
       order: { createdAt: 'DESC' },
@@ -358,6 +364,124 @@ export default class AuthenticationService extends WithManager {
   }
 
 
+
+  /**
+   * Looks up a local account by email for password login. Emails are compared
+   * case-insensitively and trimmed; inactive local admins are not returned.
+   * @param accountMail - The email entered at login.
+   */
+  public async getLocalUserForLogin(accountMail: string): Promise<User | undefined> {
+    const normalizedMail = accountMail?.trim().toLowerCase();
+    if (!normalizedMail) return undefined;
+    return this.manager.createQueryBuilder(User, 'user')
+      .where('LOWER(user.email) = :email', { email: normalizedMail })
+      .andWhere('user.deleted = :deleted', { deleted: false })
+      .andWhere('user.type IN (:...types)', { types: LocalUserTypes })
+      .andWhere('(user.type != :adminType OR user.active = :active)', {
+        adminType: UserType.LOCAL_ADMIN,
+        active: true,
+      })
+      .getOne();
+  }
+
+  /**
+   * Looks up the local user that can request a password reset for an email address.
+   * @param accountMail - The email entered on the reset form.
+   */
+  public async getLocalUserForReset(accountMail: string): Promise<User | undefined> {
+    return this.manager.findOne(User, {
+      where: { email: accountMail, deleted: false, type: UserType.LOCAL_USER },
+    });
+  }
+
+  /**
+   * Looks up the PIN authenticator of a user.
+   * @param userId - The user to look up.
+   */
+  public async getPinAuthenticator(userId: number): Promise<PinAuthenticator | undefined> {
+    return this.manager.findOne(PinAuthenticator, {
+      where: { user: { id: userId } },
+      relations: UserService.getRelations<PinAuthenticator>(),
+    });
+  }
+
+  /**
+   * Looks up the local password authenticator of a user.
+   * @param userId - The user to look up.
+   */
+  public async getLocalAuthenticator(userId: number): Promise<LocalAuthenticator | undefined> {
+    return this.manager.findOne(LocalAuthenticator, {
+      where: { user: { id: userId } },
+      relations: UserService.getRelations<LocalAuthenticator>(),
+    });
+  }
+
+  /**
+   * Looks up the key authenticator of a user or point of sale user.
+   * @param userId - The user to look up.
+   */
+  public async getKeyAuthenticator(userId: number): Promise<KeyAuthenticator | undefined> {
+    return this.manager.findOne(KeyAuthenticator, {
+      where: { user: { id: userId } },
+      relations: UserService.getRelations<KeyAuthenticator>({ pos: true }),
+    });
+  }
+
+  /**
+   * Looks up a non-deleted user's NFC authenticator by code.
+   * @param nfcCode - The NFC code to look up.
+   */
+  public async getNfcAuthenticator(nfcCode: string): Promise<NfcAuthenticator | undefined> {
+    return this.manager.findOne(NfcAuthenticator, {
+      where: { nfcCode, user: { deleted: false } },
+      relations: UserService.getRelations<NfcAuthenticator>(),
+    });
+  }
+
+  /**
+   * Looks up a non-deleted user's EAN authenticator by code.
+   * @param eanCode - The EAN code to look up.
+   */
+  public async getEanAuthenticator(eanCode: string): Promise<EanAuthenticator | undefined> {
+    return this.manager.findOne(EanAuthenticator, {
+      where: { eanCode, user: { deleted: false } },
+      relations: UserService.getRelations<EanAuthenticator>(),
+    });
+  }
+
+  /**
+   * Looks up the user bound to a member ID for member PIN login.
+   * @param memberId - The GEWIS member ID.
+   */
+  public async getUserByMemberId(memberId: number): Promise<User | undefined> {
+    const memberUser = await this.manager.findOne(MemberUser, {
+      where: { memberId },
+      relations: { user: true },
+    });
+    return memberUser?.user;
+  }
+
+  /**
+   * Authenticates an LDAP account. A new local account is created in one
+   * transaction; the token is issued after that transaction commits.
+   * @param accountName - The AD account name.
+   * @param password - The AD password.
+   * @param context - The authentication context for token issuance.
+   * @param onNewUser - Creates the SudoSOS user when no account is bound yet.
+   */
+  public async ldapLogin(
+    accountName: string, password: string, context: AuthenticationContext,
+    onNewUser?: (adUser: LDAPUser, manager: EntityManager) => Promise<User>,
+  ): Promise<AuthenticationResult | undefined> {
+    const service = new AuthenticationService(this.manager);
+    const user = await service.LDAPAuthentication(accountName, password, async (adUser) => (
+      runInTransaction(this.manager, async (manager) => (
+        onNewUser ? onNewUser(adUser, manager) : new AuthenticationService(manager).createUserAndBind(adUser)
+      ))
+    ));
+    if (!user) return undefined;
+    return this.getSaltedToken({ user, context });
+  }
 
   /**
    * Authenticates the account against a local password

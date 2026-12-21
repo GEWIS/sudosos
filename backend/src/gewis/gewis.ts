@@ -60,9 +60,10 @@ export default class Gewis extends WithManager {
     try {
       const memberId = asNumber(ADUser.mNumber);
       // Check if Member User already exists.
-      memberUser = await MemberUser.findOne({ where: { memberId }, relations: {
-        user: true,
-      } });
+      memberUser = await this.manager.findOne(MemberUser, {
+        where: { memberId },
+        relations: { user: true },
+      });
       if (memberUser) {
         // Deleted users may not log in; reject before binding so no authenticator is created
         if (memberUser.user.deleted) return undefined;
@@ -87,7 +88,7 @@ export default class Gewis extends WithManager {
    * @returns the member user, or undefined if the user is deleted.
    */
   public async findOrCreateUserFromWeb(token: GewiswebToken): Promise<MemberUser | undefined> {
-    let memberUser = await MemberUser.findOne({
+    let memberUser = await this.manager.findOne(MemberUser, {
       where: { memberId: Number(token.sub) },
       relations: UserService.getRelations<MemberUser>(),
     });
