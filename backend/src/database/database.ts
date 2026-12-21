@@ -157,6 +157,9 @@ import { DeletedInvoiceEntry1798500000000 } from '../migrations/1798500000000-de
 import {
   DeletedInvoiceEntryTransactionId1798600000000,
 } from '../migrations/1798600000000-deleted-invoice-entry-transaction-id';
+import {
+  CloseDeletedPointOfSaleUsers1798700000000,
+} from '../migrations/1798700000000-close-deleted-point-of-sale-users';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -232,6 +235,7 @@ function getDataSourceOptions(): DataSourceOptions {
       StripePaymentIntentStatusUnique1798400000000,
       DeletedInvoiceEntry1798500000000,
       DeletedInvoiceEntryTransactionId1798600000000,
+      CloseDeletedPointOfSaleUsers1798700000000,
     ],
     extra: {
       authPlugins: {
