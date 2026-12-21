@@ -36,7 +36,7 @@ import {
   ValidationError,
 } from '../../../helpers/specification-validation';
 import User from '../../../entity/user/user';
-import { In } from 'typeorm';
+import UserService from '../../../service/user-service';
 
 /**
  * Check whether the given forId belongs to a valid user.
@@ -44,7 +44,7 @@ import { In } from 'typeorm';
 async function verifyValidUserId<T extends CreateInactiveAdministrativeCostRequest>(p: T) {
   if (p.forId == null) return toFail(INVALID_USER_ID());
 
-  const user = await User.findOne({ where: { id: p.forId } });
+  const user = await User.findOne(UserService.getOptions({ id: p.forId }));
 
   return user != undefined ? toPass(p) : toFail(INVALID_USER_ID());
 }
@@ -57,7 +57,7 @@ async function verifyAllUserIdsExist<T extends HandoutInactiveAdministrativeCost
     return toFail(new ValidationError('userIds is not an Array.'));
   }
 
-  const users = await User.find({ where: { id: In(p.userIds) } });
+  const users = await User.find(UserService.getOptions({ id: p.userIds }));
   if (users.length !== p.userIds.length) {
     return toFail(new ValidationError('userIds is not a valid array of user IDs'));
   }
