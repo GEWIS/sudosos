@@ -36,6 +36,7 @@ import { UpdateSellerPayoutRequest } from '../controller/request/seller-payout-r
 import Dinero from 'dinero.js';
 import TransferService from './transfer-service';
 import User from '../entity/user/user';
+import UserService from './user-service';
 import { SellerPayoutResponse } from '../controller/response/seller-payout-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -114,8 +115,7 @@ export default class SellerPayoutService extends WithManager {
     });
     const amount = report.totalInclVat;
 
-    const requestedBy = await this.manager.getRepository(User)
-      .findOne({ where: { id: params.requestedById } });
+    const requestedBy = await this.manager.findOne(User, UserService.getOptions({ id: params.requestedById }));
     if (!requestedBy) {
       throw new NotFoundError(`User with ID "${params.requestedById}" not found.`);
     }

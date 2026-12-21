@@ -43,6 +43,7 @@ import PaymentRequestService, {
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import User from '../entity/user/user';
+import UserService from '../service/user-service';
 import { PaymentRequestStartResponse } from './response/payment-request-response';
 import {
   CreatePaymentRequestRequest,
@@ -260,7 +261,7 @@ export default class PaymentRequestController extends BaseController {
     this.logger.trace('payment_request.create', { request: req.body });
     const body = req.body as CreatePaymentRequestRequest;
 
-    const forUser = await User.findOne({ where: { id: body.forId, deleted: false } });
+    const forUser = await User.findOne(UserService.getOptions({ id: body.forId }));
     if (!forUser) {
       sendError<PaymentRequestErrorResponse>(res, 404, 'BENEFICIARY_NOT_FOUND', 'Beneficiary user not found.');
       return;

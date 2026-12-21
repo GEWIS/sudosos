@@ -93,6 +93,7 @@
  */
 
 import User, { UserType } from '../entity/user/user';
+import UserService from './user-service';
 import BalanceService from './balance-service';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import dinero, { Dinero, DineroObject } from 'dinero.js';
@@ -299,7 +300,7 @@ export default class DebtorService extends WithManager {
         // A balance above -5 euros yields no fine, so do not create a transfer, fine or notification for it.
         if (amount.isZero()) continue;
         const previousFine = previousFineGroup?.fines.find((fine) => fine.userFineGroup.userId === b.id);
-        const user = await manager.findOne(User, { where: { id: b.id }, relations: {
+        const user = await manager.findOne(User, { ...UserService.getOptions({ id: b.id, allowDeleted: true }), relations: {
           currentFines: {
             user: true,
             fines: true,
@@ -439,7 +440,7 @@ export default class DebtorService extends WithManager {
    */
   public async waiveFines(userId: number, params: WaiveFinesParams): Promise<UserFineGroup> {
     const user: User = await this.manager.findOne(User, {
-      where: { id: userId },
+      ...UserService.getOptions({ id: userId, allowDeleted: true }),
       relations: { currentFines: { fines: true, waivedTransfer: { from: true, to: true } } },
     });
     if (user == null) throw new NotFoundError(`User with ID ${userId} does not exist`);
@@ -489,7 +490,7 @@ export default class DebtorService extends WithManager {
     const fines = await this.calculateFinesOnDate({ userIds, referenceDates: [referenceDate] });
 
     await Promise.all(fines.map(async (f) => {
-      const user = await this.manager.findOne(User, { where: { id: f.id } });
+      const user = await this.manager.findOne(User, UserService.getOptions({ id: f.id, allowDeleted: true }));
       const balance = f.balances[0];
       if (balance == null) throw new InvariantViolationError('Missing balance');
 

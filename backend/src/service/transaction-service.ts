@@ -432,7 +432,7 @@ export default class TransactionService extends WithManager {
     posTokenPosId?: number,
   ): Promise<{ allowed: boolean; reason?: TransactionVerificationFailureReason }> {
     const dbActor = actor
-      ? (context.users.get(actor.id) ?? await this.manager.findOne(User, { where: { id: actor.id } }))
+      ? (context.users.get(actor.id) ?? await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowPos: true })))
       : undefined;
 
     if (actor && !dbActor) {
@@ -519,7 +519,9 @@ export default class TransactionService extends WithManager {
     });
 
     // Batch load all users
-    const users = await this.manager.find(User, { where: { id: In(Array.from(userIds)) } });
+    const users = await this.manager.find(User, UserService.getOptions({
+      id: Array.from(userIds), allowDeleted: true, allowPos: true,
+    }));
     if (users.length !== userIds.size
       || (!isUpdate && (!users.every((user) => user.active)
         || !await TermsOfServiceService.haveUsersAcceptedCurrent(users, this.manager)))) {

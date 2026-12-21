@@ -32,6 +32,7 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import SellerPayoutService, { parseSellerPayoutFilters } from '../service/seller-payout-service';
 import { CreateSellerPayoutRequest, UpdateSellerPayoutRequest } from './request/seller-payout-request';
 import User from '../entity/user/user';
+import UserService from '../service/user-service';
 import ReportService, { SalesReportService } from '../service/report-service';
 import { PdfError } from '../errors';
 import AuditService from '../service/audit-service';
@@ -268,7 +269,7 @@ export default class SellerPayoutController extends BaseController {
     this.logger.trace('seller_payout.create', { request: body });
 
     try {
-      const requestedBy = await User.findOne({ where: { id: body.requestedById, deleted: false } });
+      const requestedBy = await User.findOne(UserService.getOptions({ id: body.requestedById }));
       if (!requestedBy) {
         sendError<SellerPayoutErrorResponse>(res, 400, 'USER_NOT_FOUND', 'RequestedBy user not found.');
         return;

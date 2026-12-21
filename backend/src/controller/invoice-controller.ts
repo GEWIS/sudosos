@@ -45,6 +45,7 @@ import Invoice from '../entity/invoices/invoice';
 import { InvoiceState } from '../entity/invoices/invoice-status';
 import { INVOICE_IS_DELETED } from './request/validators/validation-errors';
 import User, { UserType } from '../entity/user/user';
+import UserService from '../service/user-service';
 import { UpdateInvoiceUserRequest } from './request/user-request';
 import InvoiceUser from '../entity/user/invoice-user';
 import { parseInvoiceUserToResponse } from '../helpers/revision-to-response';
@@ -517,7 +518,7 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice_user.get', { id });
 
     try {
-      const user = await User.findOne({ where: { id: userId, deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: userId }));
       if (!user) {
         sendError<InvoiceErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
@@ -565,7 +566,7 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice_user.update', { id });
 
     try {
-      const user = await User.findOne({ where: { id: userId, deleted: false } });
+      const user = await User.findOne(UserService.getOptions({ id: userId }));
       if (!user) {
         sendError<InvoiceErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;

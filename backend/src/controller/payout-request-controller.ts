@@ -35,6 +35,7 @@ import PayoutRequest from '../entity/transactions/payout/payout-request';
 import { PayoutRequestState } from '../entity/transactions/payout/payout-request-status';
 import PayoutRequestRequest from './request/payout-request-request';
 import User from '../entity/user/user';
+import UserService from '../service/user-service';
 import BalanceService from '../service/balance-service';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { PdfError } from '../errors';
@@ -212,7 +213,7 @@ export default class PayoutRequestController extends BaseController {
     }
 
     try {
-      const user = await User.findOne({ where: { id: body.forId } });
+      const user = await User.findOne(UserService.getOptions({ id: body.forId }));
       if (!user) {
         sendError<PayoutRequestErrorResponse>(res, 400, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
