@@ -858,7 +858,7 @@ describe('PointOfSaleController', async () => {
       const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
       const res = await request(ctx.app)
         .get(`/pointsofsale/${pos.id}/transactions`)
-        .set('Authorization', `Bearer ${ctx.organUser}`);
+        .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
     it('should return an HTTP 404 if the point of sale with given id does not exist', async () => {
@@ -1656,7 +1656,7 @@ describe('PointOfSaleController', async () => {
         expect(res.status).to.equal(204);
 
         const revoked = await readWith(deleted.token);
-        expect(revoked.status).to.equal(403);
+        expect(revoked.status).to.equal(401);
         expect(revoked.body.code).to.equal('INVALID_TOKEN');
         expect((await readWith(kept.token)).status).to.equal(200);
 

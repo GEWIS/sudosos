@@ -498,7 +498,7 @@ describe('ContainerController', async (): Promise<void> => {
       }, where: { owner: { id: ctx.adminUser.id }, public: true } });
       const res = await request(ctx.app)
         .get(`/containers/${id}/products`)
-        .set('Authorization', `Bearer ${ctx.localUser}`);
+        .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
     });

@@ -957,7 +957,7 @@ describe('InvoiceController', async () => {
       const invoice = (await Invoice.find())[0];
       const res = await request(ctx.app)
         .get(`/invoices/${invoice.id}`)
-        .set('Authorization', `Bearer ${ctx.localUser}`);
+        .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
     });
@@ -1544,7 +1544,7 @@ describe('InvoiceController', async () => {
 
       const res = await request(ctx.app)
         .delete(`/invoices/${invoice.id}`)
-        .set('Authorization', `Bearer ${ctx.localUser}`);
+        .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
     });

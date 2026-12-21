@@ -454,6 +454,8 @@ describe('BalanceController', (): void => {
         .get('/balances/summary')
         .query({ date: date, allowDeleted: true })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
+      deletedUser.deleted = false;
+      await deletedUser.save();
 
       expect(res.status).to.equal(200);
 

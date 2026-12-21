@@ -91,7 +91,8 @@ export default class MemberAuthenticationSecureController extends BaseController
    * @param {MemberAuthenticationPinRequest} request.body.required - The PIN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
    * @return {ValidationResponse} 400 - Validation error
-   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `USER_NOT_FOUND`, `INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 401 - Authentication error (`USER_NOT_FOUND`, `INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async memberPINLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -119,7 +120,7 @@ export default class MemberAuthenticationSecureController extends BaseController
       const memberUser = await new AuthenticationService().getUserByMemberId(body.memberId);
 
       if (!memberUser) {
-        sendError<AuthErrorResponse>(res, 403, 'USER_NOT_FOUND', `User ${body.memberId} not registered`);
+        sendError<AuthErrorResponse>(res, 401, 'USER_NOT_FOUND', `User ${body.memberId} not registered`);
         return;
       }
 

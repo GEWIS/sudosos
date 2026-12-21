@@ -817,7 +817,7 @@ describe('AuthenticationSecureController', () => {
       });
     });
 
-    it('should return HTTP 403 when user does not exist', async () => {
+    it('should return HTTP 401 when user does not exist', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       const requestBody = {
         ...validPinRequest,
@@ -830,14 +830,14 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
 
-    it('should return HTTP 403 when PIN is incorrect', async () => {
+    it('should return HTTP 401 when PIN is incorrect', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       const requestBody = {
         ...validPinRequest,
@@ -851,14 +851,14 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
 
-    it('should return HTTP 403 when user does not have a PIN authenticator', async () => {
+    it('should return HTTP 401 when user does not have a PIN authenticator', async () => {
       // Find a user without PIN
       const userWithoutPin = ctx.users.find((u) => {
         return u.type === UserType.MEMBER && u.id !== memberUserWithPin.id;
@@ -877,7 +877,7 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
@@ -974,7 +974,7 @@ describe('AuthenticationSecureController', () => {
       });
     });
 
-    it('should return HTTP 403 when NFC code does not exist', async () => {
+    it('should return HTTP 401 when NFC code does not exist', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       const requestBody = {
         nfcCode: 'non-existent-nfc-code',
@@ -986,14 +986,14 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
 
-    it('should return HTTP 403 when the NFC user is soft-deleted', async () => {
+    it('should return HTTP 401 when the NFC user is soft-deleted', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       await User.update(memberUserWithNfc.id, { deleted: true });
 
@@ -1003,7 +1003,7 @@ describe('AuthenticationSecureController', () => {
           .set('Authorization', `Bearer ${posUserToken}`)
           .send({ ...validNfcRequest, posId: pos.id });
 
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
           code: 'INVALID_CREDENTIALS',
           message: 'Invalid credentials.',
@@ -1103,7 +1103,7 @@ describe('AuthenticationSecureController', () => {
       });
     });
 
-    it('should return HTTP 403 when EAN code does not exist', async () => {
+    it('should return HTTP 401 when EAN code does not exist', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       const requestBody = {
         eanCode: 'non-existent-ean-code',
@@ -1115,14 +1115,14 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
 
-    it('should return HTTP 403 when the EAN user is soft-deleted', async () => {
+    it('should return HTTP 401 when the EAN user is soft-deleted', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       await User.update(memberUserWithEan.id, { deleted: true });
 
@@ -1132,7 +1132,7 @@ describe('AuthenticationSecureController', () => {
           .set('Authorization', `Bearer ${posUserToken}`)
           .send({ ...validEanRequest, posId: pos.id });
 
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
           code: 'INVALID_CREDENTIALS',
           message: 'Invalid credentials.',

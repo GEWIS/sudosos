@@ -93,7 +93,7 @@ export default class StripeController extends BaseController {
    * @param {integer} depositId.path.required - Deposit ID returned by deposit
    * @return {StripeDepositReceiptResponse} 200 - Deposit receipt
    * @return {StripeErrorResponse} 400 - Invalid deposit ID (`INVALID_DEPOSIT_ID`)
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`)
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
    * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
    * @return {StripeErrorResponse} 404 - Deposit not found for this recipient (`DEPOSIT_NOT_FOUND`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
@@ -129,7 +129,7 @@ export default class StripeController extends BaseController {
    * @param {string} Idempotency-Key.header - Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
    * @return {StripePaymentIntentResponse} 200 - Payment Intent information
    * @return {ValidationResponse|StripeDepositLimitResponse} 400 - Invalid amount/currency/precision/Idempotency-Key, or below the minimum / above the balance cap (`AMOUNT_TOO_LOW`, `AMOUNT_TOO_HIGH`)
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`)
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
    * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
    * @return {IdempotencyKeyErrorResponse} 409 - The Idempotency-Key was already used with another amount
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)

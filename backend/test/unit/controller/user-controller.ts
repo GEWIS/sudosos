@@ -759,13 +759,13 @@ describe('UserController', (): void => {
         await User.save(ctx.deletedUser);
       }
     });
-    it('should give an HTTP 403 when the token belongs to a deleted user', async () => {
+    it('should give an HTTP 401 when the token belongs to a deleted user', async () => {
       // Exercises the default database check of TokenMiddleware
       const deletedUserToken = await signTokenFor(ctx.deletedUser, ctx.tokenHandler);
       const res = await request(ctx.app)
         .get(`/users/${ctx.deletedUser.id}`)
         .set('Authorization', `Bearer ${deletedUserToken}`);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_TOKEN',
         message: 'Invalid token supplied.',
