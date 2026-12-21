@@ -30,10 +30,8 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import VatGroupService, {
-  canSetVatGroupToDeleted,
-  parseGetVatGroupsFilters,
-} from '../service/vat-group-service';
+import VatGroupService, { canSetVatGroupToDeleted } from '../service/vat-group-service';
+import { parseGetVatGroupsFilters } from './request/filters/vat-group-filters';
 import { InternalServerErrorResponse, VatGroupErrorResponse, sendError } from './response/error-response';
 import { UpdateVatGroupRequest, VatGroupRequest } from './request/vat-group-request';
 

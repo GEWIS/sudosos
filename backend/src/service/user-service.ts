@@ -24,8 +24,6 @@
  * @module users
  */
 
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asDate, asNumber, asUserType } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import { AuthenticatorStatusResponse, UserResponse } from '../controller/response/user-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
@@ -66,7 +64,7 @@ import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
 import Config from '../config';
 import WithManager, { runInTransaction } from '../database/with-manager';
-import { ConflictError, InvalidInputError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
+import { ConflictError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 
 /**
@@ -108,48 +106,6 @@ export enum AcceptTosResult {
   USER_NOT_FOUND = 'USER_NOT_FOUND',
   NOT_CURRENT_VERSION = 'NOT_CURRENT_VERSION',
   ALREADY_ACCEPTED = 'ALREADY_ACCEPTED',
-}
-
-/**
- * Extracts UserFilterParameters from the RequestWithToken
- * @param req - Request to parse
- */
-export function parseGetUsersFilters(req: RequestWithToken): UserFilterParameters {
-  let assignedRoleIds: number[];
-  if (req.query.assignedRoleIds && Array.isArray(req.query.assignedRoleIds)) {
-    assignedRoleIds = req.query.assignedRoleIds.map((r) => Number(r));
-  } else if (req.query.assignedRoleIds) {
-    assignedRoleIds = [Number(req.query.assignedRoleIds)];
-  }
-
-  return {
-    search: req.query.search as string,
-    active: req.query.active !== undefined && req.query.active !== '' ? asBoolean(req.query.active) : undefined,
-    ofAge: req.query.ofAge !== undefined && req.query.ofAge !== '' ? asBoolean(req.query.ofAge) : undefined,
-    id: asNumber(req.query.id),
-    assignedRoleIds,
-    organId: asNumber(req.query.organ),
-    deleted: req.query.deleted !== undefined && req.query.deleted !== '' ? asBoolean(req.query.deleted) : false,
-    type: asUserType(req.query.type),
-  };
-}
-
-function asFinancialMutationKinds(input: unknown): FinancialMutationKind[] | undefined {
-  if (input === undefined) return undefined;
-  const values = Array.isArray(input) ? input : [input];
-  const invalid = values.filter((v) => !FINANCIAL_MUTATION_KINDS.includes(v as FinancialMutationKind));
-  if (invalid.length > 0) {
-    throw new InvalidInputError(`Invalid kind '${invalid.join(', ')}'. Must be one of: ${FINANCIAL_MUTATION_KINDS.join(', ')}`);
-  }
-  return Array.from(new Set(values as FinancialMutationKind[]));
-}
-
-export function parseGetFinancialMutationsFilters(req: RequestWithToken): FinancialMutationsFilterParams {
-  return {
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    kind: asFinancialMutationKinds(req.query.kind),
-  };
 }
 
 /**

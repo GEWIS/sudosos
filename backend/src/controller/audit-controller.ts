@@ -29,7 +29,8 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import AuditService, { parseAuditLogFilterParameters } from '../service/audit-service';
+import AuditService from '../service/audit-service';
+import { parseAuditLogFilterParameters } from './request/filters/audit-filters';
 import { AuditErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 

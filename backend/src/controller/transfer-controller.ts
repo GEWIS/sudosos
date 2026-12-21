@@ -30,12 +30,14 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import TransferService, {
-  parseGetTransferAggregateFilters,
-  parseGetTransferFilters,
-  parseGetTransferSummaryFilters,
   TRANSFER_DESCRIPTION_MAX_LENGTH,
   TransferVerificationFailureReason,
 } from '../service/transfer-service';
+import {
+  parseGetTransferAggregateFilters,
+  parseGetTransferFilters,
+  parseGetTransferSummaryFilters,
+} from './request/filters/transfer-filters';
 import TransferRequest from './request/transfer-request';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import userTokenInOrgan from '../helpers/token-helper';

@@ -26,7 +26,6 @@
 
 import { Brackets, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
 import dinero from 'dinero.js';
-import { RequestWithToken } from '../middleware/token-middleware';
 import {
   BaseTransactionResponse,
   SubTransactionResponse,
@@ -65,7 +64,6 @@ import { DineroObjectRequest } from '../controller/request/dinero-request';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
 import BalanceService from './balance-service';
 import DebtorService from './debtor-service';
-import { asDate, asNumber } from '../helpers/validators';
 import { maxPagination, PaginationParameters } from '../helpers/pagination';
 import { toMySQLString, utcToDate } from '../helpers/timestamps';
 import WithManager, { runInTransaction } from '../database/with-manager';
@@ -77,7 +75,7 @@ import {
 } from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
-import { InsufficientBalanceError, InvalidInputError, NotFoundError, TerminalPaidTransactionError } from '../errors';
+import { InsufficientBalanceError, NotFoundError, TerminalPaidTransactionError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
@@ -118,34 +116,6 @@ export interface TransactionContext {
   products: Map<string, ProductRevision>;
   totalCost?: Dinero.Dinero;
   subTransactionCosts?: Map<number, Dinero.Dinero>; // Indexed by subtransaction index
-}
-
-export function parseGetTransactionsFilters(req: RequestWithToken): TransactionFilterParameters {
-  if ((req.query.pointOfSaleRevision && !req.query.pointOfSaleId)
-    || (req.query.containerRevision && !req.query.containerId)
-    || (req.query.productRevision && !req.query.productId)) {
-    throw new InvalidInputError('Cannot filter on a revision, when there is no id given');
-  }
-
-  const filters: TransactionFilterParameters = {
-    transactionId: QueryFilter.extractUndefinedNumberOrArray(req.query.transactionId),
-    fromId: asNumber(req.query.fromId),
-    createdById: asNumber(req.query.createdById),
-    toId: asNumber(req.query.toId),
-    pointOfSaleId: asNumber(req.query.pointOfSaleId),
-    pointOfSaleRevision: asNumber(req.query.pointOfSaleRevision),
-    containerId: asNumber(req.query.containerId),
-    containerRevision: asNumber(req.query.containerRevision),
-    productId: asNumber(req.query.productId),
-    productRevision: asNumber(req.query.productRevision),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    invoiceId: asNumber(req.query.invoiceId),
-    excludeById: asNumber(req.query.excludeById),
-    excludeFromId: asNumber(req.query.excludeFromId),
-  };
-
-  return filters;
 }
 
 /**

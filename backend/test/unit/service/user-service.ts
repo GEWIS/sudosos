@@ -22,9 +22,9 @@ import sinon from 'sinon';
 import { DataSource, QueryFailedError } from 'typeorm';
 import Dinero from 'dinero.js';
 import UserService, {
-  AcceptTosResult, FinancialMutationKind, FinancialMutationsFilterParams, parseGetUsersFilters,
-  parseGetFinancialMutationsFilters, asUserResponse,
+  AcceptTosResult, FinancialMutationKind, FinancialMutationsFilterParams, asUserResponse,
 } from '../../../src/service/user-service';
+import { parseGetFinancialMutationsFilters, parseGetUsersFilters } from '../../../src/controller/request/filters/user-filters';
 import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
 import { OpenDepositsError, UnknownFinancialMutationCursorError } from '../../../src/errors';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';

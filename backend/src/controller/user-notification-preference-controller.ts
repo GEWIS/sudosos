@@ -22,9 +22,9 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import UserNotificationPreferenceService, {
-  parseUserNotificationPreferenceFilters,
   UserNotificationPreferenceFilterParams,
 } from '../service/user-notification-preference-service';
+import { parseUserNotificationPreferenceFilters } from './request/filters/user-notification-preference-filters';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';

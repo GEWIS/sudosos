@@ -29,10 +29,8 @@ import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
-import TransactionService, {
-  InvoicedTransactionError,
-  parseGetTransactionsFilters,
-} from '../../../src/service/transaction-service';
+import TransactionService, { InvoicedTransactionError } from '../../../src/service/transaction-service';
+import { parseGetTransactionsFilters } from '../../../src/controller/request/filters/transaction-filters';
 import WebSocketService from '../../../src/service/websocket-service';
 import InvoiceService from '../../../src/service/invoice-service';
 import BalanceService from '../../../src/service/balance-service';

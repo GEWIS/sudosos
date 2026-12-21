@@ -30,12 +30,10 @@ import VatGroup from '../entity/vat-group';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { BaseVatGroupResponse, VatGroupResponse } from '../controller/response/vat-group-response';
 import { UpdateVatGroupRequest, VatGroupRequest } from '../controller/request/vat-group-request';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asNumber } from '../helpers/validators';
 import ProductService from './product-service';
 import WithManager from '../database/with-manager';
 
-interface VatGroupFilterParameters {
+export interface VatGroupFilterParameters {
   vatGroupId?: number;
   name?: string;
   percentage?: number;
@@ -52,19 +50,6 @@ export async function canSetVatGroupToDeleted(vatGroupId: number): Promise<boole
     vatGroupId,
   });
   return products.length === 0;
-}
-
-/**
- * Parse VAT group filter parameters from the query string of an HTTP GET request.
- */
-export function parseGetVatGroupsFilters(req: RequestWithToken): VatGroupFilterParameters {
-  return {
-    vatGroupId: asNumber(req.query.vatGroupId),
-    name: req.query.name as string,
-    percentage: asNumber(req.query.percentage),
-    deleted: asBoolean(req.query.deleted),
-    hidden: asBoolean(req.query.hidden),
-  };
 }
 
 /**

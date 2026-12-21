@@ -40,8 +40,6 @@ import dinero, { Dinero } from 'dinero.js';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
 import Transfer from '../entity/transactions/transfer';
 import Transaction from '../entity/transactions/transaction';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asNumber } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import {
   BaseInactiveAdministrativeCostResponse,
@@ -79,14 +77,6 @@ export interface InactiveAdministrativeCostFilterParameters {
    * Filter on notification or fine
    */
   notification?: boolean;
-}
-
-export function parseInactiveAdministrativeCostFilterParameters(req: RequestWithToken): InactiveAdministrativeCostFilterParameters {
-  return {
-    fromId: asNumber(req.query.fromId),
-    inactiveAdministrativeCostId: asNumber(req.query.inactiveAdministrativeCostId),
-    notification: asBoolean(req.query.notification),
-  };
 }
 
 export default class InactiveAdministrativeCostService extends WithManager {

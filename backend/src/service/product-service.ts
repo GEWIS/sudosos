@@ -48,8 +48,6 @@ import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User from '../entity/user/user';
 import CreateProductParams, { UpdateProductParams } from '../controller/request/product-request';
 import { PaginationParameters } from '../helpers/pagination';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asDinero, asNumber, asString } from '../helpers/validators';
 import ContainerService from './container-service';
 import { UpdateContainerParams } from '../controller/request/container-request';
 import AuthenticationService from './authentication-service';
@@ -57,7 +55,7 @@ import ContainerRevision from '../entity/container/container-revision';
 import UserService from './user-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { AppDataSource } from '../database/app-data-source';
-import { InvalidInputError, NotFoundError } from '../errors';
+import { NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import FileService from './file-service';
@@ -126,45 +124,6 @@ export interface ProductFilterParameters {
    * Whether to allow deleted products
    */
   allowDeleted?: boolean;
-}
-
-/**
- * Parse product filter parameters from the query string of an HTTP GET request. Throws when
- * `productRevision` is provided without a `productId`, since filtering by revision requires
- * knowing which product's revision history to look in.
- */
-export function parseGetProductFilters(
-  req: RequestWithToken,
-  options: { includeOwnerId?: boolean } = {},
-): ProductFilterParameters {
-  const { includeOwnerId = true } = options;
-
-  if (req.query.productRevision !== undefined && req.query.productId === undefined) {
-    throw new InvalidInputError('Cannot filter on a revision, when there is no id given');
-  }
-
-  const productRevision = asNumber(req.query.productRevision);
-  if (productRevision !== undefined && !Number.isSafeInteger(productRevision)) {
-    throw new InvalidInputError(`Input '${req.query.productRevision}' is not an integer.`);
-  }
-
-  const filters: ProductFilterParameters = {
-    productId: asNumber(req.query.productId),
-    productRevision,
-    ownerId: includeOwnerId ? asNumber(req.query.ownerId) : undefined,
-    categoryId: asNumber(req.query.categoryId),
-    categoryName: asString(req.query.categoryName),
-    vatGroupId: asNumber(req.query.vatGroupId),
-    productName: asString(req.query.productName),
-    priceInclVat: asDinero(req.query.priceInclVat),
-    alcoholPercentage: asNumber(req.query.alcoholPercentage),
-    alcoholic: asBoolean(req.query.alcoholic),
-    featured: asBoolean(req.query.featured),
-    preferred: asBoolean(req.query.preferred),
-    priceList: asBoolean(req.query.priceList),
-  };
-
-  return filters;
 }
 
 /**
