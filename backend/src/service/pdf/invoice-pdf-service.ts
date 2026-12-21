@@ -52,7 +52,8 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
   }
 
   async getParameters(invoice: Invoice): Promise<IInvoicePdf> {
-    const rows: Array<Pick<SubTransactionRow, 'id' | 'product' | 'amount'>> = InvoiceService.isState(invoice, InvoiceState.DELETED)
+    const deleted = InvoiceService.isState(invoice, InvoiceState.DELETED);
+    const rows: Array<Pick<SubTransactionRow, 'id' | 'product' | 'amount'>> = deleted
       ? invoice.deletedEntries.map((entry) => ({ id: entry.subTransactionRowId, product: entry.product, amount: entry.amount }))
       : invoice.subTransactionRows;
 
@@ -111,7 +112,9 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
 
     return {
       reference: invoice.reference ?? '',
-      identifier: String(invoice.id),
+      // A preview has no persisted invoice yet, so it uses a placeholder sequence number.
+      identifier: invoice.id ? String(invoice.id) : 'DRAFT',
+      watermark: deleted ? 'CANCELLED' : undefined,
       date: invoice.date.toLocaleDateString('nl-NL'),
       dueDate: dueDate.toLocaleDateString('nl-NL'),
       customerNumber: String(invoice.toId),
@@ -126,7 +129,8 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
       },
       vatBreakdown,
       lineItems,
-      totalIncl: (subtotalExclCents + totalVatCents) / 100,
+      // The transfer is what the recipient was actually billed; older invoices can drift from their rows.
+      totalIncl: (invoice.transfer?.amountInclVat.getAmount() ?? subtotalExclCents + totalVatCents) / 100,
       subtotalExcl: subtotalExclCents / 100,
       totalVat: totalVatCents / 100,
     };

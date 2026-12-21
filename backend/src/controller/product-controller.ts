@@ -30,15 +30,13 @@ import { UploadedFile } from 'express-fileupload';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import ProductService, { parseGetProductFilters } from '../service/product-service';
+import ProductService from '../service/product-service';
+import { parseGetProductFilters } from './request/filters/product-filters';
 import CreateProductParams, {
   CreateProductRequest,
   UpdateProductParams,
   UpdateProductRequest,
 } from './request/product-request';
-import Product from '../entity/product/product';
-import ProductRevision from '../entity/product/product-revision';
-import User from '../entity/user/user';
 import UserService from '../service/user-service';
 import FileService from '../service/file-service';
 import { PRODUCT_IMAGE_LOCATION } from '../files/storage';
@@ -51,30 +49,7 @@ import { validateImageUpload } from '../helpers/image-validation';
 import { isFail } from '../helpers/specification-validation';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
-import AuditService from '../service/audit-service';
-import { AppDataSource } from '../database/app-data-source';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { InvariantViolationError } from '../errors';
-
-/**
- * The fields of a product revision recorded in the audit log when a product is updated.
- * @param revision - the revision, with its vat group and category loaded.
- */
-function auditedProductFields(revision: ProductRevision | null): Record<string, unknown> {
-  if (!revision) return {};
-  return {
-    revision: revision.revision,
-    name: revision.name,
-    priceInclVat: revision.priceInclVat.toObject(),
-    vatId: revision.vat?.id,
-    categoryId: revision.category?.id,
-    // A decimal column, which MariaDB hands back as a string.
-    alcoholPercentage: Number(revision.alcoholPercentage),
-    featured: revision.featured,
-    preferred: revision.preferred,
-    priceList: revision.priceList,
-  };
-}
+import { NotFoundError } from '../errors';
 
 /**
  * Controller for managing all routes related to the `product` entity.
@@ -198,7 +173,7 @@ export default class ProductController extends BaseController {
     // Handle request
     try {
       const [revisions, count] = await new ProductService().getProducts(filters, { take, skip });
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('product.list.failed', error);
@@ -230,23 +205,13 @@ export default class ProductController extends BaseController {
         ownerId: body.ownerId ?? req.token.user.id,
       };
 
-      const revision = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new ProductService(manager).createProduct(request);
-        if (!created) return undefined;
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.PRODUCT_CREATE,
-          entityType: AuditEntityType.PRODUCT,
-          entityId: created.productId,
-          changes: { name: request.name, priceInclVat: request.priceInclVat, ownerId: request.ownerId },
-        });
-        return created;
-      });
+      const revision = await new ProductService().createProduct(request, req.token.user);
       if (!revision) {
         sendError<ProductErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Product owner not found.');
         return;
       }
 
-      res.status(201).json(ProductService.revisionToResponse(revision));
+      res.status(201).json(ProductService.asProductResponse(revision));
     } catch (error) {
       this.logger.error('product.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -280,31 +245,13 @@ export default class ProductController extends BaseController {
         id: productId,
       };
 
-      const revision = await AppDataSource.manager.transaction(async (manager) => {
-        const product = await manager.findOne(Product, { where: { id: productId } });
-        if (!product) return undefined;
-
-        const previous = await manager.findOne(ProductRevision, {
-          where: { productId, revision: product.currentRevision },
-          relations: { vat: true, category: true },
-          withDeleted: true,
-        });
-        const updated = await new ProductService(manager).updateProduct(params);
-        if (!updated) throw new InvariantViolationError('Could not update product.');
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.PRODUCT_UPDATE,
-          entityType: AuditEntityType.PRODUCT,
-          entityId: productId,
-          changes: AuditService.diff(auditedProductFields(previous), auditedProductFields(updated)),
-        });
-        return updated;
-      });
+      const revision = await new ProductService().updateProduct(params, req.token.user);
       if (!revision) {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
       }
 
-      res.json(ProductService.revisionToResponse(revision));
+      res.json(ProductService.asProductResponse(revision));
     } catch (error) {
       this.logger.error('product.update.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -332,7 +279,7 @@ export default class ProductController extends BaseController {
       const [revisions] = await new ProductService()
         .getProducts({ productId: parseInt(id, 10) });
       if (revisions.length > 0) {
-        res.json(ProductService.revisionToResponse(revisions[0]));
+        res.json(ProductService.asProductResponse(revisions[0]));
       } else {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
       }
@@ -387,32 +334,20 @@ export default class ProductController extends BaseController {
 
     // handle request
     try {
-      const product = await Product.findOne({ where: { id: productId }, relations: {
-        image: true,
-      } });
-      if (product) {
-        const validation = await validateImageUpload(file, 'product');
-        if (isFail(validation)) {
-          sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', validation.fail.value);
-          return;
-        }
-        const previousImage = product.image?.downloadName ?? null;
-        await AppDataSource.transaction(async (manager) => {
-          const uploaded = await this.fileService.uploadEntityImage(
-            product, validation.pass, req.token.user, manager,
-          );
-          await new AuditService(manager).log(req.token.user, {
-            action: AuditAction.PRODUCT_UPDATE,
-            entityType: AuditEntityType.PRODUCT,
-            entityId: productId,
-            changes: AuditService.diff({ image: previousImage }, { image: uploaded.downloadName }),
-          });
-        });
-        res.status(204).send();
-      } else {
+      if (!(await new ProductService().getProductWithOwner(productId))) {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
       }
+      const validation = await validateImageUpload(file, 'product');
+      if (isFail(validation)) {
+        sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', validation.fail.value);
+        return;
+      }
+      if (!(await new ProductService().setProductImage(productId, validation.pass, req.token.user, this.fileService))) {
+        sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+        return;
+      }
+      res.status(204).send();
     } catch (error) {
       this.logger.error('product.update_image.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -436,29 +371,9 @@ export default class ProductController extends BaseController {
     this.logger.trace('product.delete_image', { id });
 
     try {
-      const product = await Product.findOne({
-        where: { id: productId },
-        relations: { image: true },
-      });
-      if (!product) {
+      if (!(await new ProductService().deleteProductImage(productId, req.token.user, this.fileService))) {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
-      }
-
-      if (product.image) {
-        const oldImage = product.image;
-        await AppDataSource.transaction(async (manager) => {
-          // Clear the foreign key first because Product.image uses onDelete: RESTRICT.
-          product.image = null;
-          await manager.save(product);
-          await this.fileService.deleteEntityFile(oldImage, manager);
-          await new AuditService(manager).log(req.token.user, {
-            action: AuditAction.PRODUCT_UPDATE,
-            entityType: AuditEntityType.PRODUCT,
-            entityId: productId,
-            changes: AuditService.diff({ image: oldImage.downloadName }, { image: null }),
-          });
-        });
       }
 
       res.status(204).send();
@@ -486,28 +401,13 @@ export default class ProductController extends BaseController {
     try {
       const productId = parseInt(id, 10);
 
-      const deleted = await AppDataSource.manager.transaction(async (manager) => {
-        const product = await manager.findOne(Product, { where: { id: productId } });
-        if (product == null) return false;
-
-        await new ProductService(manager).deleteProduct(productId);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.PRODUCT_DELETE,
-          entityType: AuditEntityType.PRODUCT,
-          entityId: productId,
-          // A product is soft deleted, so its last revision still says what it was.
-          changes: { revision: product.currentRevision },
-        });
-        return true;
-      });
-      if (!deleted) {
+      await new ProductService().deleteProduct(productId, req.token.user);
+      res.status(204).send();
+    } catch (error) {
+      if (error instanceof NotFoundError) {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
       }
-
-      res.status(204).send();
-      return;
-    } catch (error) {
       this.logger.error('product.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -527,7 +427,7 @@ export default class ProductController extends BaseController {
     const ownerId = request.ownerId ?? req.token.user.id;
     if (ownerId === req.token.user.id) return 'own';
     if (userTokenInOrgan(req, ownerId)) {
-      const owner = await User.findOne(UserService.getOptions({ id: ownerId }));
+      const owner = await new UserService().getSingleUser(ownerId);
       if (owner?.productSelfService) return 'organ';
     }
     return 'all';
@@ -543,9 +443,7 @@ export default class ProductController extends BaseController {
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const productId = asNumber(req.params.id);
-    const product = await Product.findOne({ where: { id: productId }, relations: {
-      owner: true,
-    } });
+    const product = productId === undefined ? null : await new ProductService().getProductWithOwner(productId);
     if (!product) return 'all';
     if (product.owner.id === req.token.user.id) return 'own';
     if (userTokenInOrgan(req, product.owner.id)) return 'organ';
@@ -563,9 +461,7 @@ export default class ProductController extends BaseController {
    */
   static async mutateRelation(req: RequestWithToken): Promise<string> {
     const productId = asNumber(req.params.id);
-    const product = await Product.findOne({ where: { id: productId }, relations: {
-      owner: true,
-    } });
+    const product = productId === undefined ? null : await new ProductService().getProductWithOwner(productId);
     // Nothing to protect: let anyone with organ-level rights through, so they get a 404 instead of a 403.
     if (!product) return 'organ';
     if (product.owner.id === req.token.user.id) return 'own';

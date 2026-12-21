@@ -28,9 +28,8 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import TokenHandler from '../authentication/token-handler';
-import User from '../entity/user/user';
 import PointOfSaleController from './point-of-sale-controller';
-import PointOfSale from '../entity/point-of-sale/point-of-sale';
+import PointOfSaleService from '../service/point-of-sale-service';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
 import { QRAuthenticatorStatus } from '../entity/authenticator/qr-authenticator';
@@ -41,10 +40,7 @@ import AuthenticationNfcRequest from './request/authentication-nfc-request';
 import AuthenticationEanRequest from './request/authentication-ean-request';
 import { UserType } from '../entity/user/user';
 import AuthenticationController from './authentication-controller';
-import AuthenticationService from '../service/authentication-service';
-import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
-import EanAuthenticator from '../entity/authenticator/ean-authenticator';
-import { AuthenticationContext } from '../service/authentication-service';
+import AuthenticationService, { AuthenticationContext } from '../service/authentication-service';
 import UserService from '../service/user-service';
 import {
   AuthErrorResponse,
@@ -149,7 +145,7 @@ export default class AuthenticationSecureController extends BaseController {
     this.logger.trace('authentication.refresh_token');
 
     try {
-      const user = await User.findOne(UserService.getOptions({ id: req.token.user.id, allowPos: true }));
+      const user = await new UserService().getSingleUser(req.token.user.id, { allowPos: true });
       if (!user) {
         sendError<AuthErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
@@ -193,7 +189,7 @@ export default class AuthenticationSecureController extends BaseController {
 
     try {
       const pointOfSaleId = Number(req.params.id);
-      const user = await User.findOne(UserService.getOptions({ pointOfSaleId }));
+      const user = await new UserService().getSingleUserByPointOfSaleId(pointOfSaleId);
       if (!user || !user.pointOfSale) {
         sendError<AuthErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
@@ -224,8 +220,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
    * @return 200 - Successfully confirmed
-   * @return {QRErrorResponse} 400 - Session is no longer pending (`SESSION_NOT_PENDING`)
    * @return {QRErrorResponse} 404 - Session or user not found (`SESSION_NOT_FOUND`, `USER_NOT_FOUND`)
+   * @return {QRErrorResponse} 409 - Session is no longer pending (`SESSION_NOT_PENDING`)
    * @return {QRErrorResponse} 410 - Session expired (`SESSION_EXPIRED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
@@ -247,11 +243,11 @@ export default class AuthenticationSecureController extends BaseController {
       }
 
       if (qrAuthenticator.status !== QRAuthenticatorStatus.PENDING) {
-        sendError<QRErrorResponse>(res, 400, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
+        sendError<QRErrorResponse>(res, 409, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
         return;
       }
 
-      const user = await User.findOne(UserService.getOptions({ id: req.token.user.id }));
+      const user = await new UserService().getSingleUser(req.token.user.id);
       if (!user) {
         sendError<QRErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
@@ -259,7 +255,7 @@ export default class AuthenticationSecureController extends BaseController {
 
       // Claim the session before signing, so a concurrent confirm cannot also succeed.
       if (!await service.confirm(qrAuthenticator, user)) {
-        sendError<QRErrorResponse>(res, 400, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
+        sendError<QRErrorResponse>(res, 409, 'SESSION_NOT_PENDING', 'Session is no longer pending.');
         return;
       }
 
@@ -290,7 +286,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {AuthenticationPinRequest} request.body.required - The PIN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
    * @return {ValidationResponse} 400 - Validation error
-   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async pinLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -299,14 +296,14 @@ export default class AuthenticationSecureController extends BaseController {
 
     try {
       // Verify the caller is a POS user
-      const tokenUser = await User.findOne(UserService.getOptions({ id: req.token.user.id, allowPos: true }));
+      const tokenUser = await new UserService().getSingleUser(req.token.user.id, { allowPos: true });
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
         sendError<AuthErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only POS users can use PIN authentication.');
         return;
       }
 
       // Verify the POS user's ID matches the posId in the request
-      const pointOfSale = await PointOfSale.findOne({ where: { user: { id: tokenUser.id } } });
+      const pointOfSale = await new PointOfSaleService().getPointOfSaleByUserId(tokenUser.id);
       if (!pointOfSale || pointOfSale.id !== body.posId) {
         sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
@@ -330,7 +327,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {AuthenticationNfcRequest} request.body.required - The NFC login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
    * @return {ValidationResponse} 400 - Validation error
-   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async nfcLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -339,26 +337,23 @@ export default class AuthenticationSecureController extends BaseController {
 
     try {
       // Verify the caller is a POS user
-      const tokenUser = await User.findOne(UserService.getOptions({ id: req.token.user.id, allowPos: true }));
+      const tokenUser = await new UserService().getSingleUser(req.token.user.id, { allowPos: true });
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
         sendError<AuthErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only POS users can use NFC authentication.');
         return;
       }
 
       // Verify the POS user's ID matches the posId in the request
-      const pointOfSale = await PointOfSale.findOne({ where: { user: { id: tokenUser.id } } });
+      const pointOfSale = await new PointOfSaleService().getPointOfSaleByUserId(tokenUser.id);
       if (!pointOfSale || pointOfSale.id !== body.posId) {
         sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
       }
 
       // Look up the NFC authenticator
-      const authenticator = await NfcAuthenticator.findOne({
-        where: { nfcCode: body.nfcCode, user: { deleted: false } },
-        relations: UserService.getRelations<NfcAuthenticator>(),
-      });
+      const authenticator = await new AuthenticationService().getNfcAuthenticator(body.nfcCode);
       if (authenticator == null || authenticator.user == null) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 
@@ -390,7 +385,8 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {AuthenticationEanRequest} request.body.required - The EAN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
    * @return {ValidationResponse} 400 - Validation error
-   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`, `INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`)
+   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async eanLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -399,26 +395,23 @@ export default class AuthenticationSecureController extends BaseController {
 
     try {
       // Verify the caller is a POS user
-      const tokenUser = await User.findOne(UserService.getOptions({ id: req.token.user.id, allowPos: true }));
+      const tokenUser = await new UserService().getSingleUser(req.token.user.id, { allowPos: true });
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
         sendError<AuthErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only POS users can use EAN authentication.');
         return;
       }
 
       // Verify the POS user's ID matches the posId in the request
-      const pointOfSale = await PointOfSale.findOne({ where: { user: { id: tokenUser.id } } });
+      const pointOfSale = await new PointOfSaleService().getPointOfSaleByUserId(tokenUser.id);
       if (!pointOfSale || pointOfSale.id !== body.posId) {
         sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
       }
 
       // Look up the EAN authenticator
-      const authenticator = await EanAuthenticator.findOne({
-        where: { eanCode: body.eanCode, user: { deleted: false } },
-        relations: UserService.getRelations<EanAuthenticator>(),
-      });
+      const authenticator = await new AuthenticationService().getEanAuthenticator(body.eanCode);
       if (authenticator == null || authenticator.user == null) {
-        sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
 

@@ -40,15 +40,13 @@ import dinero, { Dinero } from 'dinero.js';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
 import Transfer from '../entity/transactions/transfer';
 import Transaction from '../entity/transactions/transaction';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asNumber } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import {
   BaseInactiveAdministrativeCostResponse,
+  InactiveAdministrativeCostReportResponse,
   InactiveAdministrativeCostResponse,
   UserToInactiveAdministrativeCostResponse,
 } from '../controller/response/inactive-administrative-cost-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
 import Notifier from '../notifications';
@@ -79,14 +77,6 @@ export interface InactiveAdministrativeCostFilterParameters {
    * Filter on notification or fine
    */
   notification?: boolean;
-}
-
-export function parseInactiveAdministrativeCostFilterParameters(req: RequestWithToken): InactiveAdministrativeCostFilterParameters {
-  return {
-    fromId: asNumber(req.query.fromId),
-    inactiveAdministrativeCostId: asNumber(req.query.inactiveAdministrativeCostId),
-    notification: asBoolean(req.query.notification),
-  };
 }
 
 export default class InactiveAdministrativeCostService extends WithManager {
@@ -123,8 +113,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   private async lastTransferQuery(userId: number): Promise<Transfer | null> {
-    return Transfer.getRepository()
-      .createQueryBuilder('transfer')
+    return this.manager
+      .createQueryBuilder(Transfer, 'transfer')
       .leftJoin(InactiveAdministrativeCost, 'inactiveAdministrativeCost', 'inactiveAdministrativeCost.transferId = transfer.id')
       .where('inactiveAdministrativeCost.id IS NULL')
       .andWhere('(transfer.fromId = :userId OR transfer.toId = :userId)', { userId })
@@ -134,8 +124,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   private async lastTransactionQuery(userId: number): Promise<Transaction | null> {
-    return Transaction.getRepository()
-      .createQueryBuilder('transaction')
+    return this.manager
+      .createQueryBuilder(Transaction, 'transaction')
       .where('transaction.fromId = :userId', { userId })
       .orderBy('transaction.createdAt', 'DESC')
       .limit(1)
@@ -147,7 +137,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
       id: cost.id,
       createdAt: cost.createdAt.toISOString(),
       updatedAt: cost.updatedAt.toISOString(),
-      from: parseUserToBaseResponse(cost.from, false),
+      from: UserService.asBaseUserResponse(cost.from, false),
       amount: cost.amount.toObject(),
     };
   }
@@ -159,8 +149,18 @@ export default class InactiveAdministrativeCostService extends WithManager {
     };
   }
 
-  public static toArrayResponse(inactiveAdministrativeCosts: InactiveAdministrativeCost[]): InactiveAdministrativeCostResponse[] {
-    return inactiveAdministrativeCosts.map(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse);
+  public static asInactiveAdministrativeCostReportResponse(
+    report: InactiveAdministrativeCostReport,
+  ): InactiveAdministrativeCostReportResponse {
+    return {
+      fromDate: report.fromDate.toISOString(),
+      toDate: report.toDate.toISOString(),
+      totalAmountInclVat: report.totalAmountInclVat.toObject(),
+      totalAmountExclVat: report.totalAmountExclVat.toObject(),
+      vatAmount: report.vatAmount.toObject(),
+      vatPercentage: report.vatPercentage,
+      count: report.count,
+    };
   }
 
   /**
@@ -209,7 +209,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     : Promise<UserToInactiveAdministrativeCostResponse[]> {
     const { notification } = params;
 
-    const users = await User.find(UserService.getOptions({ type: EligibleInactiveUsers }));
+    const users = await this.manager.find(User, UserService.getOptions({ type: EligibleInactiveUsers }));
     const eligibleUserIds: number[] = [];
 
     // First, collect all users eligible based on date criteria and notification status
@@ -239,16 +239,36 @@ export default class InactiveAdministrativeCostService extends WithManager {
       return [];
     }
 
-    const mapped = await User.find(UserService.getOptions({ id: eligibleUsersWithPositiveBalance }));
-    return mapped.map(user => parseUserToBaseResponse(user, false));
+    const mapped = await this.manager.find(User, UserService.getOptions({ id: eligibleUsersWithPositiveBalance }));
+    return mapped
+      .sort((a, b) => a.id - b.id)
+      .map(user => UserService.asBaseUserResponse(user, false));
   }
 
   /**
-   * Hard deletes the given InactiveAdministrativeCost and its linked Transfer.
+   * Hard deletes the given InactiveAdministrativeCost and its linked Transfer, together
+   * with the audit entry for it.
    * @param inactiveAdministrativeCostId
+   * @param actor - The user deleting the cost, recorded in the audit log
    * @returns the deleted cost, or undefined when it did not exist.
    */
-  public async deleteInactiveAdministrativeCost(inactiveAdministrativeCostId: number): Promise<InactiveAdministrativeCost | undefined> {
+  public async deleteInactiveAdministrativeCost(
+    inactiveAdministrativeCostId: number, actor: User,
+  ): Promise<InactiveAdministrativeCost | undefined> {
+    return runInTransaction(this.manager, async (manager) => {
+      const cost = await new InactiveAdministrativeCostService(manager).removeInactiveAdministrativeCost(inactiveAdministrativeCostId);
+      if (!cost) return undefined;
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_DELETE,
+        entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
+        entityId: inactiveAdministrativeCostId,
+        changes: { forId: cost.fromId, amount: cost.amount.toObject() },
+      });
+      return cost;
+    });
+  }
+
+  private async removeInactiveAdministrativeCost(inactiveAdministrativeCostId: number): Promise<InactiveAdministrativeCost | undefined> {
     // Find inactive administrative cost entity with transfer relation
     const inactiveAdministrativeCost = await this.manager.findOne(InactiveAdministrativeCost, { ...InactiveAdministrativeCostService.getOptions({ inactiveAdministrativeCostId }) });
     if (!inactiveAdministrativeCost) return undefined;
@@ -268,17 +288,29 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   /**
-   * Creates an InactiveAdministrativeCost from an InactiveAdministrativeCostRequest
+   * Creates an InactiveAdministrativeCost from an InactiveAdministrativeCostRequest,
+   * together with the audit entry for it.
    * @param inactiveAdministrativeCostRequest - The InactiveAdministrativeCost request to create
+   * @param actor - The user creating the cost, recorded in the audit log
    */
-  public async createInactiveAdministrativeCost(inactiveAdministrativeCostRequest: CreateInactiveAdministrativeCostRequest)
-    : Promise<InactiveAdministrativeCost> {
+  public async createInactiveAdministrativeCost(
+    inactiveAdministrativeCostRequest: CreateInactiveAdministrativeCostRequest, actor: User,
+  ): Promise<InactiveAdministrativeCost> {
     const { forId } = inactiveAdministrativeCostRequest;
-
-    const user = await this.manager.findOne(User, UserService.getOptions({ id: forId }));
-    if (!user) throw new Error(`User ${forId} does not exist.`);
-    const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
-    return this.deduct(user, this.getDeductionAmount(dinero(userBalanceResponse.amount)));
+    return runInTransaction(this.manager, async (manager) => {
+      const user = await manager.findOne(User, UserService.getOptions({ id: forId }));
+      if (!user) throw new Error(`User ${forId} does not exist.`);
+      const userBalanceResponse = await new BalanceService(manager).getBalance(user.id);
+      const service = new InactiveAdministrativeCostService(manager);
+      const created = await service.deduct(user, service.getDeductionAmount(dinero(userBalanceResponse.amount)));
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_CREATE,
+        entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
+        entityId: created.id,
+        changes: { forId, amount: created.amount.toObject() },
+      });
+      return created;
+    });
   }
 
   private async deduct(user: User, monetaryAmount: number): Promise<InactiveAdministrativeCost> {

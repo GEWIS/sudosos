@@ -72,10 +72,6 @@ export const updateInvoiceAddressingObject = yup.object({
   country: yup.string().required(),
 });
 
-export const updateInvoiceAmountObject = yup.object({
-  amount: yup.number().required().default(0),
-});
-
 export const editPinSchema = yup.object({
   pin: yup
     .string()
@@ -153,7 +149,6 @@ export const updatePointOfSaleObject = yup.object({
   name: yup.string().required(),
   useAuthentication: yup.boolean().required(),
   containers: yup.mixed<Array<number>>().required(),
-  id: yup.number().required(),
   cashierRoleIds: yup.mixed<Array<number>>(),
 });
 

@@ -53,8 +53,10 @@ import TerminalPayment, { TerminalPaymentState } from '../../../src/entity/trans
 import TerminalPaymentService from '../../../src/service/terminal-payment-service';
 import InvoiceService from '../../../src/service/invoice-service';
 import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
+import InvoicePdf from '../../../src/entity/file/invoice-pdf';
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
+import { stubStripeClient } from '../../helpers/stripe-helpers';
 
 describe('TransferService', async (): Promise<void> => {
   let ctx: {
@@ -419,7 +421,7 @@ describe('TransferService', async (): Promise<void> => {
         fromId: ctx.users[0].id,
         toId: undefined,
       };
-      const resPost = await new TransferService().postTransfer(req);
+      const resPost = await new TransferService().postTransfer(req, ctx.users[0]);
       expect(resPost).to.not.be.null;
 
       const [transfers] = await new TransferService().getTransfers();
@@ -520,7 +522,7 @@ describe('TransferService', async (): Promise<void> => {
         description: '  padded  ',
         fromId: ctx.users[0].id,
         toId: undefined,
-      });
+      }, ctx.users[0]);
       expect(transfer.description).to.equal('padded');
     });
   });
@@ -611,7 +613,7 @@ describe('TransferService', async (): Promise<void> => {
       expect(transfer).to.not.be.undefined;
 
       const transferCount = await Transfer.count();
-      await new TransferService().deleteTransfer(transfer.id);
+      await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
 
       expect(await Transfer.count()).to.equal(transferCount - 1);
       expect(await Transfer.findOne({ where: { id: transfer.id } })).to.be.null;
@@ -623,7 +625,7 @@ describe('TransferService', async (): Promise<void> => {
 
       const transferCount = await Transfer.count();
       try {
-        await new TransferService().deleteTransfer(transfer.id);
+        await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
@@ -639,7 +641,7 @@ describe('TransferService', async (): Promise<void> => {
 
       const transferCount = await Transfer.count();
       try {
-        await new TransferService().deleteTransfer(transfer.id);
+        await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
@@ -655,7 +657,7 @@ describe('TransferService', async (): Promise<void> => {
 
       const transferCount = await Transfer.count();
       try {
-        await new TransferService().deleteTransfer(sellerPayoutTransfer.id);
+        await new TransferService().deleteTransfer(sellerPayoutTransfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
@@ -671,7 +673,7 @@ describe('TransferService', async (): Promise<void> => {
 
       const transferCount = await Transfer.count();
       try {
-        await new TransferService().deleteTransfer(transfer.id);
+        await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
@@ -687,7 +689,7 @@ describe('TransferService', async (): Promise<void> => {
 
       const transferCount = await Transfer.count();
       try {
-        await new TransferService().deleteTransfer(transfer.id);
+        await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
@@ -702,7 +704,7 @@ describe('TransferService', async (): Promise<void> => {
       const nonExistentId = maxId + 100;
 
       try {
-        await new TransferService().deleteTransfer(nonExistentId);
+        await new TransferService().deleteTransfer(nonExistentId, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
         expect(error.message).to.equal('Transfer not found');
@@ -976,25 +978,46 @@ describe('TransferService', async (): Promise<void> => {
         .seed(ctx.users.slice(0, 1), ctx.pointOfSaleRevisions, []);
       const tp = terminalPayments.find((t) => t.getState() === TerminalPaymentState.PROCESSING)!;
       tp.stripePaymentIntent.terminalPayment = tp;
-      terminalPayment = await new TerminalPaymentService().handleTerminalPaymentSuccess(tp.stripePaymentIntent);
+      // Handling the payment builds a Stripe client but never calls Stripe, so this needs no STRIPE_PRIVATE_KEY.
+      const stripe = stubStripeClient();
+      try {
+        terminalPayment = await new TerminalPaymentService().handleTerminalPaymentSuccess(tp.stripePaymentIntent);
+      } finally {
+        stripe.factory.restore();
+      }
     });
 
     it('getTransfers returns creditInvoice for an invoice reversal', async () => {
       const invoice = await Invoice.findOne({
         where: { creditTransfer: IsNull() },
-        relations: { to: true, transfer: true, invoiceStatus: true },
+        relations: { to: true, transfer: true, invoiceStatus: true, pdf: true },
       });
       if (!invoice || InvoiceService.isState(invoice, InvoiceState.DELETED)) throw new Error('no usable invoice');
+      const pdf = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
+        downloadName: 'embedded-invoice.pdf',
+        location: 'embedded-invoice.pdf',
+        createdBy: invoice.to,
+        hash: 'issued',
+      }));
+      await Invoice.update(invoice.id, { pdfId: pdf.id });
       const deleted = await AppDataSource.manager.transaction(async (manager) => {
-        return new InvoiceService(manager).deleteInvoice(invoice.id, invoice.to.id);
+        return new InvoiceService(manager).deleteInvoice(invoice.id, invoice.to);
       });
 
       const [entities] = await new TransferService().getTransfers({}, {}, invoice.to);
       const records = entities.map((t) => TransferService.asTransferResponse(t));
       const reversal = records.find((r) => r.id === deleted!.creditTransfer.id)!;
       expect(reversal.creditInvoice!.id).to.equal(invoice.id);
+      expect(reversal.creditInvoice!.to.id).to.equal(invoice.to.id);
+      expect(reversal.creditInvoice!.pdf).to.equal('embedded-invoice.pdf');
+      expect(reversal.creditInvoice!.creditTransfer!.id).to.equal(deleted!.creditTransfer.id);
+      expect(reversal.creditInvoice!.currentState.createdAt).to.be.a('string');
+      expect(reversal.creditInvoice!.history.map((status) => status.state)).to.include('DELETED');
       const original = records.find((r) => r.id === invoice.transfer.id)!;
       expect(original.creditInvoice).to.be.null;
+      expect(original.invoice!.to.id).to.equal(invoice.to.id);
+      expect(original.invoice!.pdf).to.equal('embedded-invoice.pdf');
+      expect(original.invoice!.creditTransfer!.id).to.equal(deleted!.creditTransfer.id);
     });
 
     it('getTransfers returns the terminal payment and its transaction', async () => {
@@ -1026,7 +1049,7 @@ describe('TransferService', async (): Promise<void> => {
 
     it('preserves the credit and terminal payment on attempted manual deletion', async () => {
       const transferId = terminalPayment.transfer!.id;
-      await expect(new TransferService().deleteTransfer(transferId)).to.be.rejectedWith('referenced by another entity');
+      await expect(new TransferService().deleteTransfer(transferId, ctx.users[0])).to.be.rejectedWith('referenced by another entity');
       const saved = await TerminalPayment.findOneByOrFail({ id: terminalPayment.id });
       expect(saved.transfer!.id).to.equal(transferId);
     });
@@ -1065,7 +1088,7 @@ describe('TransferService', async (): Promise<void> => {
       expect(Object.values(categories).reduce((sum, item) => sum + item.count, 0)).to.equal(total.count);
       expect(Object.values(categories).reduce((sum, item) => sum + item.total.getAmount(), 0)).to.equal(total.total.getAmount());
 
-      await expect(new TransferService().deleteTransfer(credit.id)).to.be.rejectedWith('referenced by another entity');
+      await expect(new TransferService().deleteTransfer(credit.id, ctx.users[0])).to.be.rejectedWith('referenced by another entity');
       expect(await Transfer.countBy({ id: credit.id, paymentRequest: { id: request.id } })).to.equal(1);
     });
   });

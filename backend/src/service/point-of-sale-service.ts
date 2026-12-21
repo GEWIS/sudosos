@@ -37,6 +37,7 @@ import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User, { UserType } from '../entity/user/user';
 import Container from '../entity/container/container';
 import ContainerRevision from '../entity/container/container-revision';
+import ProductRevision from '../entity/product/product-revision';
 import ContainerService from './container-service';
 import { PaginationParameters } from '../helpers/pagination';
 import { CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../controller/request/point-of-sale-request';
@@ -45,9 +46,15 @@ import { ContainerWithProductsResponse } from '../controller/response/container-
 import Role from '../entity/rbac/role';
 import RBACService from './rbac-service';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
+import OrganMembership from '../entity/organ/organ-membership';
 import UserService from './user-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { NotFoundError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import ProductOrdering from '../entity/point-of-sale/product-ordering';
+import QRService from './qr-service';
+import { currentRevisionSubQuery, nextRevision } from '../helpers/revisions';
 
 /**
  * Define point of sale filtering parameters used to filter query results.
@@ -62,9 +69,17 @@ export interface PointOfSaleParameters {
    */
   pointOfSaleRevision?: number;
   /**
+   * Filter based on a partial match of the point of sale name.
+   */
+  name?: string;
+  /**
    * Filter based on point of sale owner.
    */
-  ownerId?: number;
+  ownerId?: number | number[];
+  /**
+   * Filter based on whether buyers have to authenticate themselves.
+   */
+  useAuthentication?: boolean;
   /**
    * If containers should be added to the response
    */
@@ -73,10 +88,20 @@ export interface PointOfSaleParameters {
    * If products should be added to the response
    */
   returnProducts?: boolean
+}
+
+/**
+ * The parts of a point of sale response that are not on the revision itself.
+ */
+export interface PointOfSaleDetails {
   /**
-   * Whether to select public points of sale.
+   * The theme of the POS owner, or null if it has none or the POS does not use the owner theme.
    */
-  public?: boolean;
+  ownerTheme: string | null;
+  /**
+   * The number of containers of the POS.
+   */
+  containerCount: number;
 }
 
 /**
@@ -84,14 +109,14 @@ export interface PointOfSaleParameters {
  */
 export default class PointOfSaleService extends WithManager {
 
-  public static toBaseInfoResponse(pos: PointOfSale): BasePointOfSaleInfoResponse {
+  public static asBasePointOfSaleInfoResponse(pos: PointOfSale): BasePointOfSaleInfoResponse {
     return {
       id: pos.id,
       revision: pos.currentRevision,
     };
   }
 
-  public static revisionToBaseResponse(revision: PointOfSaleRevision): BasePointOfSaleResponse {
+  public static asBasePointOfSaleResponse(revision: PointOfSaleRevision): BasePointOfSaleResponse {
     return {
       id: revision.pointOfSaleId,
       name: revision.name,
@@ -103,14 +128,16 @@ export default class PointOfSaleService extends WithManager {
   /**
    * Transforms a point of sale revision into a response.
    * @param revision
-   * @param ownerTheme - The theme of the POS owner, if known. See {@link revisionsToResponses}.
+   * @param details - The theme of the POS owner and the number of containers. See
+   * {@link getDetails} to load them for a list of revisions.
    * @private
    */
-  public static revisionToResponse(
-    revision: PointOfSaleRevision, ownerTheme: string | null = null,
+  public static asPointOfSaleResponse(
+    revision: PointOfSaleRevision,
+    details: PointOfSaleDetails = { ownerTheme: null, containerCount: revision.containers?.length },
   ): PointOfSaleResponse | PointOfSaleWithContainersResponse {
     const response: PointOfSaleResponse = {
-      ...PointOfSaleService.revisionToBaseResponse(revision),
+      ...PointOfSaleService.asBasePointOfSaleResponse(revision),
       createdAt: revision.pointOfSale.createdAt.toISOString(),
       updatedAt: revision.pointOfSale.updatedAt.toISOString(),
       revision: revision.revision,
@@ -120,13 +147,19 @@ export default class PointOfSaleService extends WithManager {
         firstName: revision.pointOfSale.owner.firstName,
         lastName: revision.pointOfSale.owner.lastName,
       },
+      user: {
+        id: revision.pointOfSale.user.id,
+        firstName: revision.pointOfSale.user.firstName,
+        lastName: revision.pointOfSale.user.lastName,
+      },
       cashierRoles: revision.pointOfSale.cashierRoles.map((r) => RBACService.asRoleResponse(r)),
-      theme: PointOfSaleService.themeFor(revision, ownerTheme),
+      theme: PointOfSaleService.themeFor(revision, details.ownerTheme),
+      containerCount: details.containerCount,
     };
     if (revision.containers) {
       return {
         ...response,
-        containers: revision.containers.map((c) => ContainerService.revisionToResponse(c)) as ContainerWithProductsResponse[],
+        containers: revision.containers.map((c) => ContainerService.asContainerResponse(c)) as ContainerWithProductsResponse[],
       };
     }
     return response;
@@ -144,19 +177,50 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * Transforms point of sale revisions into responses, including the theme of each POS.
-   * Loads the themes of all owners in one query.
-   * @param revisions - The revisions to transform
+   * Loads the theme of the POS owner and the number of containers for each point of sale
+   * revision. Uses one query for all themes and one for all counts. Owners of POSs with
+   * authentication are not looked up.
+   * @param revisions - The revisions to load details for
    */
-  public static async revisionsToResponses(
+  public async getDetails(
     revisions: PointOfSaleRevision[],
-  ): Promise<(PointOfSaleResponse | PointOfSaleWithContainersResponse)[]> {
+  ): Promise<Map<PointOfSaleRevision, PointOfSaleDetails>> {
     const ownerIds = Array.from(new Set(revisions
       .filter((r) => !r.useAuthentication)
       .map((r) => r.pointOfSale.owner.id)));
     const branding = await new OrganSettingsStore().getBranding(ownerIds);
     const themes = new Map(branding.map((b) => [b.organId, b.theme]));
-    return revisions.map((r) => PointOfSaleService.revisionToResponse(r, themes.get(r.pointOfSale.owner.id) ?? null));
+    const containerCounts = await this.countContainers(revisions.filter((r) => !r.containers));
+    return new Map(revisions.map((r) => [r, {
+      ownerTheme: themes.get(r.pointOfSale.owner.id) ?? null,
+      containerCount: r.containers?.length ?? containerCounts.get(`${r.pointOfSaleId}-${r.revision}`) ?? 0,
+    }]));
+  }
+
+  /**
+   * Counts the containers of point of sale revisions in one query. Counts the same containers as
+   * {@link getOptions} loads, so a count always matches the containers of the single POS.
+   * @param revisions - The revisions to count the containers of
+   * @returns The counts by `pointOfSaleId-revision`. Revisions without containers are left out.
+   */
+  private async countContainers(revisions: PointOfSaleRevision[]): Promise<Map<string, number>> {
+    if (revisions.length === 0) return new Map();
+    const counts = await this.manager.createQueryBuilder(PointOfSaleRevision, 'posRevision')
+      .withDeleted()
+      .select('posRevision.pointOfSaleId', 'pointOfSaleId')
+      .addSelect('posRevision.revision', 'revision')
+      .addSelect('COUNT(DISTINCT container.id)', 'count')
+      .innerJoin('posRevision.containers', 'containerRevision')
+      .innerJoin('containerRevision.container', 'container')
+      .leftJoin('containerRevision.products', 'productRevision')
+      .leftJoin('productRevision.product', 'product')
+      .whereInIds(revisions.map(({ pointOfSaleId, revision }) => ({ pointOfSaleId, revision })))
+      .andWhere('container.deletedAt IS NULL')
+      .andWhere('product.deletedAt IS NULL')
+      .groupBy('posRevision.pointOfSaleId')
+      .addGroupBy('posRevision.revision')
+      .getRawMany<{ pointOfSaleId: number, revision: number, count: number | string }>();
+    return new Map(counts.map((c) => [`${c.pointOfSaleId}-${c.revision}`, Number(c.count)]));
   }
 
   /**
@@ -164,16 +228,11 @@ export default class PointOfSaleService extends WithManager {
    * @param revision
    */
   public static revisionSubQuery(revision?: number): string {
-    if (revision) return `${revision}`;
-    return PointOfSale
-      .getRepository()
-      .createQueryBuilder('pos')
-      .select('pos.currentRevision')
-      .where('pos.id = PointOfSaleRevision.pointOfSaleId').getSql();
+    return currentRevisionSubQuery(PointOfSale, 'PointOfSaleRevision.pointOfSaleId', revision);
   }
 
   /**
-   * Query to return current point of sales.
+   * Query to return current point of sales, sorted by name.
    * @param filters - Parameters to query the point of sales with.
    * @param pagination
    * @param user
@@ -183,21 +242,150 @@ export default class PointOfSaleService extends WithManager {
   ): Promise<[PointOfSaleRevision[], number]> {
     const { take, skip } = pagination;
 
-    const options = await PointOfSaleService.getOptions(filters, user);
+    const ownerId = user
+      ? (await new AuthenticationService(this.manager).getMemberAuthenticators(user)).map((u) => u.id)
+      : filters.ownerId;
+    const options = PointOfSaleService.getOptions({ ...filters, ownerId });
     return this.manager.findAndCount(PointOfSaleRevision, { ...options, take, skip });
   }
 
   /**
+   * Returns the products in the current revision of a point of sale.
+   * A product that appears in multiple containers of the point of sale is returned once.
+   * @param pointOfSaleId - The point of sale whose products to return.
+   * @param pagination - Pagination parameters.
+   * @returns The product revisions and total count, or an empty list when the point of sale
+   * does not exist, is soft deleted or has no current revision.
+   */
+  public async getPointOfSaleProducts(
+    pointOfSaleId: number, pagination: PaginationParameters = {},
+  ): Promise<[ProductRevision[], number]> {
+    const pointOfSale = await this.manager.findOne(PointOfSale, { where: { id: pointOfSaleId } });
+    if (!pointOfSale || pointOfSale.currentRevision == null) return [[], 0];
+
+    const { take, skip } = pagination;
+    return this.manager.findAndCount(ProductRevision, {
+      where: {
+        containers: {
+          container: { deletedAt: IsNull() },
+          pointsOfSale: { pointOfSaleId, revision: pointOfSale.currentRevision },
+        },
+        product: { deletedAt: IsNull() },
+      },
+      relations: { product: { owner: true, image: true }, vat: true, category: true },
+      order: { name: 'ASC', productId: 'ASC' },
+      withDeleted: true,
+      take,
+      skip,
+    });
+  }
+
+  /**
+   * Returns a single point of sale, or undefined when it does not exist or is soft-deleted.
+   * @param pointOfSaleId - The point of sale to return.
+   */
+  public async getSinglePointOfSale(pointOfSaleId: number): Promise<PointOfSale | undefined> {
+    return this.manager.findOne(PointOfSale, { where: { id: pointOfSaleId } });
+  }
+
+  /**
+   * Returns a point of sale with its POS user, for relation checks.
+   * @param pointOfSaleId - The point of sale to return.
+   */
+  public async getSinglePointOfSaleWithUser(pointOfSaleId: number): Promise<PointOfSale | undefined> {
+    return this.manager.findOne(PointOfSale, {
+      where: { id: pointOfSaleId },
+      relations: { owner: true, user: true },
+    });
+  }
+
+  /**
+   * Returns the point of sale a point of sale user authenticates for.
+   * @param userId - The point of sale user.
+   */
+  public async getPointOfSaleByUserId(userId: number): Promise<PointOfSale | undefined> {
+    return this.manager.findOne(PointOfSale, { where: { user: { id: userId } } });
+  }
+
+  /**
+   * Returns a point of sale and its owner's organ memberships, for the associates endpoint.
+   * Memberships of deleted users are left out; the rest are sorted by index.
+   * @param pointOfSaleId - The point of sale to return.
+   */
+  public async getPointOfSaleAssociates(
+    pointOfSaleId: number,
+  ): Promise<{ pointOfSale: PointOfSale; ownerMembers: OrganMembership[] } | undefined> {
+    const pointOfSale = await this.manager.findOne(PointOfSale, {
+      where: { id: pointOfSaleId },
+      relations: { cashierRoles: true, ...UserService.getRelations<PointOfSale>({ base: 'owner' }) },
+    });
+    if (!pointOfSale) return undefined;
+    const ownerMembers = await this.manager.find(OrganMembership, {
+      where: { organId: pointOfSale.owner.id, user: { deleted: false } },
+      relations: UserService.getRelations<OrganMembership>(),
+      order: { index: 'ASC' },
+    });
+    return { pointOfSale, ownerMembers };
+  }
+
+  /**
+   * The fields of the current revision of a point of sale recorded in the audit log.
+   * @param pointOfSale - The point of sale, with its cashier roles loaded.
+   */
+  private async auditedFields(pointOfSale: PointOfSale): Promise<Record<string, unknown>> {
+    const revision = await this.manager.findOne(PointOfSaleRevision, {
+      where: { pointOfSaleId: pointOfSale.id, revision: pointOfSale.currentRevision },
+      relations: { containers: true },
+    });
+    return {
+      revision: pointOfSale.currentRevision,
+      name: revision?.name,
+      useAuthentication: revision?.useAuthentication,
+      containers: (revision?.containers ?? []).map((c) => c.containerId).sort((a, b) => a - b),
+      cashierRoles: pointOfSale.cashierRoles.map((r) => r.id).sort((a, b) => a - b),
+    };
+  }
+
+  /**
+   * Updates a point of sale on behalf of a user, together with the audit entry for it.
+   * See {@link revisePointOfSale}.
+   *
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
+   * @param update - The update to apply
+   * @param actor - The user updating the point of sale, recorded in the audit log.
+   * @throws NotFoundError when the point of sale or one of the containers does not exist.
+   */
+  public async updatePointOfSale(update: UpdatePointOfSaleParams, actor: User): Promise<PointOfSaleRevision> {
+    return runInTransaction(this.manager, async (m) => {
+      const pointOfSale = await m.findOne(PointOfSale, {
+        where: { id: update.id }, relations: { cashierRoles: true },
+      });
+      if (!pointOfSale) throw new NotFoundError('Point of sale not found.');
+
+      const service = new PointOfSaleService(m);
+      const previous = await service.auditedFields(pointOfSale);
+      const updated = await service.revisePointOfSale(update);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.POINT_OF_SALE_UPDATE,
+        entityType: AuditEntityType.POINT_OF_SALE,
+        entityId: update.id,
+        changes: AuditService.diff(previous, await service.auditedFields(updated.pointOfSale)),
+      });
+      return updated;
+    });
+  }
+
+  /**
    * Updates a PointOfSale by creating a new revision with the current revisions of its containers.
+   * Writes no audit entry: use it to propagate a change made elsewhere, such as a container update.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param update - The update to apply
    */
-  public async updatePointOfSale(update: UpdatePointOfSaleParams): Promise<PointOfSaleRevision> {
+  public async revisePointOfSale(update: UpdatePointOfSaleParams): Promise<PointOfSaleRevision> {
     return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(PointOfSale, { where: { id: update.id } });
       if (base == null) throw new NotFoundError('Point of sale not found.');
-
       const containers = await m.findBy(Container, {
         id: In(update.containers),
       });
@@ -210,12 +398,13 @@ export default class PointOfSaleService extends WithManager {
       const containerRevisions: ContainerRevision[] = containerIds.length > 0
         ? await m.find(ContainerRevision, { where: containerIds })
         : [];
+      const revision = nextRevision(base);
       const pointOfSaleRevision: PointOfSaleRevision = Object.assign(new PointOfSaleRevision(), {
         pointOfSale: base,
         containers: containerRevisions,
         name: update.name,
         // Increment revision.
-        revision: base.currentRevision ? base.currentRevision + 1 : 1,
+        revision,
         useAuthentication: update.useAuthentication,
       });
 
@@ -227,23 +416,24 @@ export default class PointOfSaleService extends WithManager {
         base.cashierRoles = await m.find(Role, { where: { id: In(update.cashierRoleIds) } });
       }
       // Increment current revision.
-      base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
+      base.currentRevision = revision;
       await m.save(base);
 
-      const options = await PointOfSaleService.getOptions({ pointOfSaleId: base.id, returnContainers: true, returnProducts: true });
+      const options = PointOfSaleService.getOptions({ pointOfSaleId: base.id, returnContainers: true, returnProducts: true });
       return m.findOne(PointOfSaleRevision, { ...options });
     });
   }
 
   /**
-   * Creates a new PointOfSale, together with the user it acts as.
+   * Creates a new PointOfSale, together with the user it acts as and the audit entry for it.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param posRequest - The POS to be created.
+   * @param actor - The user creating the point of sale, recorded in the audit log.
    * @returns The first revision of the POS, or undefined if the owner does not exist.
    */
   public async createPointOfSale(
-    posRequest: CreatePointOfSaleParams,
+    posRequest: CreatePointOfSaleParams, actor: User,
   ): Promise<PointOfSaleRevision | undefined> {
     return runInTransaction(this.manager, async (m) => {
       const owner = await m.findOne(User, UserService.getOptions({ id: posRequest.ownerId }));
@@ -267,20 +457,53 @@ export default class PointOfSaleService extends WithManager {
         ...posRequest,
         id: base.id,
       };
-      return new PointOfSaleService(m).updatePointOfSale(update);
+      const service = new PointOfSaleService(m);
+      const created = await service.revisePointOfSale(update);
+      const { name, useAuthentication, containers, cashierRoles } = await service.auditedFields(created.pointOfSale);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.POINT_OF_SALE_CREATE,
+        entityType: AuditEntityType.POINT_OF_SALE,
+        entityId: base.id,
+        changes: { name, useAuthentication, ownerId: owner.id, containers, cashierRoles },
+      });
+      return created;
     });
   }
 
   /**
-   * (Soft) delete a point of sale
-   * @param pointOfSaleId
+   * (Soft) delete a point of sale, and close the user it acts as. That revokes the tokens of the
+   * point of sale at once. Its API key and product order are removed, and its open QR login
+   * sessions are cancelled. The audit entry is written in the same transaction.
+   *
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
+   * @param pointOfSaleId - The point of sale to delete
+   * @param actor - The user deleting the point of sale, recorded in the audit log.
+   * @throws NotFoundError when the point of sale does not exist.
    */
-  public async deletePointOfSale(pointOfSaleId: number): Promise<void> {
-    const pointOfSale = await this.manager.findOne(PointOfSale, { where: { id: pointOfSaleId } });
-    if (pointOfSale == null) {
-      throw new NotFoundError('Point of sale not found');
-    }
-    await this.manager.softRemove(PointOfSale, pointOfSale);
+  public async deletePointOfSale(pointOfSaleId: number, actor: User): Promise<void> {
+    return runInTransaction(this.manager, async (m) => {
+      const pointOfSale = await m.findOne(PointOfSale, {
+        where: { id: pointOfSaleId }, relations: { user: true },
+      });
+      if (pointOfSale == null) {
+        throw new NotFoundError('Point of sale not found');
+      }
+      await m.softRemove(PointOfSale, pointOfSale);
+
+      // Not UserService.closeUser: it checks the balance, which POS users do not have.
+      const { user } = pointOfSale;
+      await m.update(User, user.id, { deleted: true, active: false, canGoIntoDebt: false });
+      await new AuthenticationService(m).deleteKeyAuthenticator(user.id);
+      await new QRService(m).cancelPendingSessions(pointOfSaleId);
+      await m.delete(ProductOrdering, { posId: pointOfSaleId });
+      await new AuditService(m).log(actor, {
+        action: AuditAction.POINT_OF_SALE_DELETE,
+        entityType: AuditEntityType.POINT_OF_SALE,
+        entityId: pointOfSaleId,
+        // A point of sale is soft deleted, so its last revision still says what it was.
+        changes: { revision: pointOfSale.currentRevision },
+      });
+    });
   }
 
   /**
@@ -294,14 +517,17 @@ export default class PointOfSaleService extends WithManager {
     return pointOfSale.owner.id === userId || pointOfSale.user?.id === userId;
   }
 
-  public static async getOptions(params: PointOfSaleParameters, user?: User): Promise<FindManyOptions<PointOfSaleRevision>> {
+  public static getOptions(params: PointOfSaleParameters): FindManyOptions<PointOfSaleRevision> {
     const filterMapping: FilterMapping = {
       pointOfSaleId: 'pointOfSaleId',
+      name: '%name%',
+      useAuthentication: 'useAuthentication',
     };
 
     const relations: FindOptionsRelations<PointOfSaleRevision> = {
       pointOfSale: {
         owner: true,
+        user: true,
         cashierRoles: true,
       },
     };
@@ -329,11 +555,8 @@ export default class PointOfSaleService extends WithManager {
     revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery(params.pointOfSaleRevision)})`);
 
     let owner: FindOptionsWhere<User> = {};
-    if (user) {
-      const organIds = (await new AuthenticationService().getMemberAuthenticators(user)).map((u) => u.id);
-      owner = { id: In(organIds) };
-    } else if (params.ownerId) {
-      owner = { id: params.ownerId };
+    if (params.ownerId !== undefined) {
+      owner = { id: Array.isArray(params.ownerId) ? In(params.ownerId) : params.ownerId };
     }
 
     let where: FindOptionsWhere<PointOfSaleRevision> = {
@@ -357,7 +580,7 @@ export default class PointOfSaleService extends WithManager {
 
     const options: FindManyOptions<PointOfSaleRevision> = {
       where,
-      order: { createdAt: 'ASC' },
+      order: { name: 'ASC', pointOfSaleId: 'ASC' },
       withDeleted: true,
     };
 

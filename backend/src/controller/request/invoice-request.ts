@@ -37,7 +37,6 @@ export interface BaseUpdateInvoice {
   reference?: string;
   attention?: string,
   date?: string,
-  amount?: DineroObjectRequest,
 }
 
 export interface UpdateInvoiceParams extends BaseUpdateInvoice {
@@ -51,7 +50,7 @@ export interface UpdateInvoiceParams extends BaseUpdateInvoice {
  * @property {integer} byId - The user who updates the Invoice, defaults to the ID of the requester.
  * @property {string} addressee - Name of the addressed.
  * @property {string} description - The description of the invoice.
- * @property {string} state - enum:CREATED,SENT,PAID,DELETED - The state to set of the invoice,
+ * @property {string} state - enum:CREATED,SENT,PAID - The state to set of the invoice.
  * @property {string} street - Street to use on the invoice.
  * @property {string} postalCode - Postal code to use on the invoice.
  * @property {string} city - City to use on the invoice.
@@ -59,16 +58,15 @@ export interface UpdateInvoiceParams extends BaseUpdateInvoice {
  * @property {string} reference - Reference to use on the invoice.
  * @property {string} attention - Attention to use on the invoice.
  * @property {string} date - Date to use on the invoice.
- * @property {DineroObjectRequest} amount - The amount to use on the invoice - should be equal to the sum of the transactions.
  */
 export interface UpdateInvoiceRequest extends BaseUpdateInvoice {
   byId?: number,
-  state?: keyof typeof InvoiceState,
+  state?: Exclude<keyof typeof InvoiceState, 'DELETED'>,
 }
 
 export interface InvoiceTransactionsRequest {
   forId: number,
-  fromDate?: Date,
+  fromDate: Date,
   tillDate?: Date,
 }
 
@@ -105,7 +103,7 @@ export interface CreateInvoiceParams extends BaseInvoice {
  * @property {string} country - Country to use on the invoice, overwrites the users default.
  * @property {string} date - Date to use on the invoice, overwrites the creation date.
  * @property {string} attention - Attention to use on the invoice.
- * @property {DineroObjectRequest} amount.required - The amount to use on the invoice - should be equal to the sum of the transactions.
+ * @property {DineroObjectRequest} amount.required - The amount to use on the invoice; must equal the sum of the selected transactions.
  */
 export interface CreateInvoiceRequest extends BaseInvoice {
   byId?: number,
@@ -114,7 +112,7 @@ export interface CreateInvoiceRequest extends BaseInvoice {
   city?: string;
   country?: string;
   addressee?: string,
-  date?: Date,
+  date?: string,
   attention?: string,
   reference: string,
   description: string,

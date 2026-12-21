@@ -26,7 +26,7 @@
 
 import {
   BaseEntity,
-  FindOptionsWhere, FindOptionsWhereProperty, Like, Raw,
+  FindOperator, FindOptionsWhere, FindOptionsWhereProperty, Raw,
   SelectQueryBuilder,
 } from 'typeorm';
 import { asNumber } from './validators';
@@ -100,7 +100,7 @@ export default class QueryFilter {
         const split = property.split('.');
         if (split.length === 1 && property.substring(0, 1) === '%') {
           // No dot, so no nested where clause. However, search starts with a "%"
-          where[property.replace(/^%|%$/g, '')] = Like(`%${value}%`);
+          where[property.replace(/^%|%$/g, '')] = this.contains(param, value);
         } else if (split.length === 1) {
           // No dot, so no nested where clause and no LIKE-search
           where[property] = value;
@@ -118,6 +118,22 @@ export default class QueryFilter {
     });
 
     return where;
+  }
+
+  /**
+   * Creates a find operator that matches columns containing the given text literally.
+   *
+   * The escape character is explicit because the defaults differ: MariaDB uses a backslash
+   * and SQLite has none. `!` also avoids MariaDB's own backslash escaping in string literals.
+   * @param name - Name for the SQL parameter. Use the same name only for the same text within a query.
+   * @param text - The text to search for; `%` and `_` are not wildcards
+   */
+  public static contains(name: string, text: string): FindOperator<any> {
+    const parameter = `contains_${name}`;
+    return Raw(
+      (alias) => `${alias} LIKE :${parameter} ESCAPE '!'`,
+      { [parameter]: `%${text.replace(/[!%_]/g, '!$&')}%` },
+    );
   }
 
   /**

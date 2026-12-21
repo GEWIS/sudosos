@@ -24,7 +24,7 @@
  * @module users
  */
 
-import dinero, { Dinero } from 'dinero.js';
+import dinero from 'dinero.js';
 import { Not } from 'typeorm';
 import WithManager from '../database/with-manager';
 import User, { UserType } from '../entity/user/user';
@@ -32,7 +32,6 @@ import Role from '../entity/rbac/role';
 import OrganMembership from '../entity/organ/organ-membership';
 import Transaction from '../entity/transactions/transaction';
 import SubTransaction from '../entity/transactions/sub-transaction';
-import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import TerminalPayment from '../entity/transactions/terminal/terminal-payment';
 import AuditLogEntry from '../entity/audit/audit-log-entry';
 import PaymentRequest from '../entity/payment-request/payment-request';
@@ -49,13 +48,10 @@ import {
 import { BaseUserResponse } from '../controller/response/user-response';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
-import {
-  parsePOSToBasePOS,
-  parseUserToBaseResponse,
-} from '../helpers/revision-to-response';
-import UserService, { asUserResponse } from './user-service';
+import UserService from './user-service';
+import PointOfSaleService from './point-of-sale-service';
 import TermsOfServiceService from './terms-of-service-service';
-import TransactionService, { TransactionContext } from './transaction-service';
+import TransactionService, { sumSubTransactionRows } from './transaction-service';
 import TransferService from './transfer-service';
 import PayoutRequestService from './payout-request-service';
 import PaymentRequestService from './payment-request-service';
@@ -291,13 +287,6 @@ export async function redactOtherUsers<T>(
   return root;
 }
 
-function sumSubTransactionRows(rows: SubTransactionRow[]): Dinero {
-  return rows.reduce(
-    (sum, row) => sum.add(row.product.priceInclVat.multiply(row.amount)),
-    dinero({ amount: 0 }),
-  );
-}
-
 /**
  * Collects all personal data of one user into a single document, for GDPR
  * access requests (Art. 15) and data portability (Art. 20).
@@ -347,12 +336,12 @@ export default class UserDataExportService extends WithManager {
 
     const response: UserDataExportResponse = {
       exportedAt: new Date().toISOString(),
-      user: asUserResponse(user, true, termsOfService.status),
+      user: UserService.asUserResponse(user, true, termsOfService.status),
       authenticators,
       roles: roles.map((role) => role.name),
-      organs: organs.map((membership) => parseUserToBaseResponse(membership.organ, false)),
-      settings: UserSettingsStore.toResponse(settings),
-      notificationPreferences: UserNotificationPreferenceService.toArrayResponse(notificationPreferences),
+      organs: organs.map((membership) => UserService.asBaseUserResponse(membership.organ, false)),
+      settings: UserSettingsStore.asUserSettingsResponse(settings),
+      notificationPreferences: notificationPreferences.map((p) => UserNotificationPreferenceService.asUserNotificationPreferenceResponse(p)),
       termsOfService,
       balance,
       transactions,
@@ -386,8 +375,7 @@ export default class UserDataExportService extends WithManager {
    */
   private async getPurchases(user: User): Promise<TransactionResponse[]> {
     const transactions = await this.manager.find(Transaction, {
-      where: { from: { id: user.id } },
-      relations: TransactionService.getRelations(),
+      ...TransactionService.getOptions({ fromId: user.id }),
       // Include soft-deleted products and containers, which old transactions still reference.
       withDeleted: true,
       order: { createdAt: 'DESC', id: 'DESC' },
@@ -400,23 +388,9 @@ export default class UserDataExportService extends WithManager {
       .select('transaction.id', 'id')
       .getRawMany<{ id: number }>()).map((row) => Number(row.id)));
 
-    const transactionService = new TransactionService(this.manager);
-    return Promise.all(transactions.map((transaction) => {
-      const subTransactionCosts = new Map<number, Dinero>(transaction.subTransactions.map((sub, index) => [
-        index,
-        sumSubTransactionRows(sub.subTransactionRows),
-      ]));
-      const totalCost = [...subTransactionCosts.values()].reduce((sum, cost) => sum.add(cost), dinero({ amount: 0 }));
-
-      const context: TransactionContext = {
-        users: new Map(),
-        containers: new Map(),
-        products: new Map(),
-        totalCost,
-        subTransactionCosts,
-      };
-      return transactionService.asTransactionResponse(transaction, totalCost, context, paidByTerminal.has(transaction.id));
-    }));
+    return transactions.map((transaction) => TransactionService.asTransactionResponse(
+      transaction, paidByTerminal.has(transaction.id),
+    ));
   }
 
   /**
@@ -450,7 +424,7 @@ export default class UserDataExportService extends WithManager {
       return {
         id: transaction.id,
         createdAt: transaction.createdAt.toISOString(),
-        pointOfSale: parsePOSToBasePOS(transaction.pointOfSale, false),
+        pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(transaction.pointOfSale),
         totalPriceInclVat: { ...total.toObject() } as DineroObjectResponse,
       };
     });
@@ -480,7 +454,7 @@ export default class UserDataExportService extends WithManager {
     return subTransactions.map((sub) => ({
       id: sub.id,
       createdAt: sub.transaction.createdAt.toISOString(),
-      pointOfSale: parsePOSToBasePOS(sub.transaction.pointOfSale, false),
+      pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(sub.transaction.pointOfSale),
       totalPriceInclVat: { ...sumSubTransactionRows(sub.subTransactionRows).toObject() } as DineroObjectResponse,
     }));
   }
@@ -548,7 +522,7 @@ export default class UserDataExportService extends WithManager {
       amount: req.amount.toObject() as DineroObjectResponse,
       status: req.status,
       description: req.description,
-      for: parseUserToBaseResponse(req.for, false),
+      for: UserService.asBaseUserResponse(req.for, false),
     }));
   }
 }

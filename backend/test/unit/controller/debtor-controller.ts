@@ -55,6 +55,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
 
 const { expect, request } = chai;
 
@@ -268,7 +269,7 @@ describe('DebtorController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      const fines = res.body as UserToFineResponse[];
+      const fines = res.body.records as UserToFineResponse[];
       fines.forEach((f) => {
         const user = ctx.users.find((u) => u.id === f.id);
         expect(user).to.not.be.undefined;
@@ -285,11 +286,13 @@ describe('DebtorController', () => {
         .get('/fines/eligible')
         .query({
           referenceDates,
+          take: 500,
         })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      const fines = res.body as UserToFineResponse[];
+      const fines = res.body.records as UserToFineResponse[];
+      expect(res.body._pagination.count).to.equal(fines.length);
       const actualUsers = ctx.users.filter((u) => referenceDates.every((date) =>
         calculateBalance(u, ctx.transactions, ctx.subTransactions, ctx.transfers, date).amount.getAmount() < -500));
       expect(fines.length).to.equal(actualUsers.length);
@@ -318,11 +321,13 @@ describe('DebtorController', () => {
         .query({
           userTypes: userTypes.map((t) => UserType[t]),
           referenceDates,
+          take: 500,
         })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      const fines = res.body as UserToFineResponse[];
+      const fines = res.body.records as UserToFineResponse[];
+      expect(res.body._pagination.count).to.equal(fines.length);
       const actualUsers = ctx.users.filter((u) => userTypes.includes(u.type) && referenceDates.every((date) =>
         calculateBalance(u, ctx.transactions, ctx.subTransactions, ctx.transfers, date).amount.getAmount() < -500));
       expect(fines.length).to.equal(actualUsers.length);
@@ -335,6 +340,32 @@ describe('DebtorController', () => {
         expect(f.fineAmount.amount).to.equal(calculateFine(balance));
         expect(userTypes).to.include(user.type);
       });
+    });
+    it('should paginate eligible fines and return the full count', async () => {
+      const referenceDates = [new Date('2021-02-12')];
+      const fullRes = await request(ctx.app)
+        .get('/fines/eligible')
+        .query({ referenceDates, take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(fullRes.status).to.equal(200);
+      const all = fullRes.body.records as UserToFineResponse[];
+      expect(all.length).to.be.greaterThan(1);
+
+      const res = await request(ctx.app)
+        .get('/fines/eligible')
+        .query({ referenceDates, take: 1, skip: 1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.deep.equal(all.slice(1, 2));
+      expect(res.body._pagination).to.deep.equal({ take: 1, skip: 1, count: all.length });
+    });
+    it('should return 400 for invalid pagination', async () => {
+      const res = await request(ctx.app)
+        .get('/fines/eligible')
+        .query({ referenceDates: [new Date('2021-02-12')], take: 'invalid' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
     });
     it('should return 400 when userType is not an array', async () => {
       const res = await request(ctx.app)
@@ -549,6 +580,22 @@ describe('DebtorController', () => {
       expect(entry.entityType).to.equal(AuditEntityType.FINE_HANDOUT_EVENT);
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
       expect(entry.changes).to.deep.equal({ userIds, referenceDate: referenceDate.toISOString() });
+    });
+    it('should hand out no fines when the audit entry cannot be written', async () => {
+      const eventCount = await FineHandoutEvent.count();
+      const fineCount = await Fine.count();
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
+      try {
+        const res = await request(ctx.app)
+          .post('/fines/handout')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+      expect(await FineHandoutEvent.count()).to.equal(eventCount);
+      expect(await Fine.count()).to.equal(fineCount);
     });
     it('should return 403 if user is not admin', async () => {
       const res = await request(ctx.app)

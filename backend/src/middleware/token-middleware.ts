@@ -157,7 +157,7 @@ export default class TokenMiddleware {
       tokenString = tokenString.slice('Bearer '.length);
       req.token = await this.options.tokenHandler.verifyToken(tokenString);
     } catch {
-      sendError<TokenErrorResponse>(res, 403, 'INVALID_TOKEN', 'Invalid token supplied.');
+      sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
       return;
     }
     let deleted: boolean;
@@ -169,7 +169,7 @@ export default class TokenMiddleware {
       return;
     }
     if (deleted) {
-      sendError<TokenErrorResponse>(res, 403, 'INVALID_TOKEN', 'Invalid token supplied.');
+      sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
       return;
     }
     setRequestActor(req.token.user.id);
@@ -204,7 +204,7 @@ export default class TokenMiddleware {
           return;
         }
         if (refreshed === null) {
-          sendError<TokenErrorResponse>(res, 403, 'INVALID_TOKEN', 'Invalid token supplied.');
+          sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
           return;
         }
         resolvedPayload = refreshed;

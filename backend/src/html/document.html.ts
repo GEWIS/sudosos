@@ -85,6 +85,8 @@ export interface IDocumentMetaRow {
 export interface IDocumentPdf {
   /** Small uppercase lockup label in the header band (e.g. "Invoice"). */
   bandLabel: string;
+  /** Large diagonal stamp repeated on every page (e.g. "CANCELLED"). */
+  watermark?: string;
   /** Large reference shown under the band label and on the line-items page. */
   reference: string;
   /** Pre-rendered recipient/account block (already escaped). */
@@ -242,7 +244,10 @@ export function createDocumentPdf(options: IDocumentPdf): string {
   .items td.num { width:80px; text-align:right; padding-right:0; font-variant-numeric:tabular-nums }
   .items tr.total td { padding-top:12px; padding-bottom:6px; border-top:1px solid #333; font-weight:700 }
   .items tr.total { break-before:avoid; page-break-before:avoid }
+
+  .watermark { position:fixed; top:50%; left:50%; transform:translate(-50%, -50%) rotate(-35deg); font-size:84pt; font-weight:800; letter-spacing:12px; color:rgba(185, 28, 28, 0.18); pointer-events:none; white-space:nowrap; z-index:1000; text-transform:uppercase }
 </style></head><body>
+  ${options.watermark ? `<div class="watermark">${escapeHtml(options.watermark)}</div>` : ''}
   <section class="page">
     <div class="band">
       <div class="logo">${BAC_LOGO}</div>

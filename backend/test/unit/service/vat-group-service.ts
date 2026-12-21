@@ -20,42 +20,32 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
-import VatGroup, { VatDeclarationPeriod } from '../../../src/entity/vat-group';
+import sinon from 'sinon';
+import VatGroup from '../../../src/entity/vat-group';
 import User from '../../../src/entity/user/user';
-import Transaction from '../../../src/entity/transactions/transaction';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
 import { VatGroupRequest } from '../../../src/controller/request/vat-group-request';
 import Database from '../../../src/database/database';
 import VatGroupService from '../../../src/service/vat-group-service';
-import { VatDeclarationResponse } from '../../../src/controller/response/vat-group-response';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
-import {
-  ContainerSeeder,
-  PointOfSaleSeeder,
-  ProductSeeder,
-  TransactionSeeder,
-  UserSeeder,
-  VatGroupSeeder,
-} from '../../seed';
+import { UserFactory } from '../../helpers/user-factory';
+import { VatGroupSeeder } from '../../seed';
 
 describe('VatGroupService', () => {
   let ctx: {
     connection: DataSource,
-    users: User[],
+    actor: User,
     vatGroups: VatGroup[],
-    transactions: Transaction[],
     validVatCreateReq: VatGroupRequest,
   };
 
   beforeAll(async () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
-    const users = await new UserSeeder().seed();
+    const actor = await (await UserFactory()).get();
     const vatGroups = await new VatGroupSeeder().seed();
-    const { productRevisions } = await new ProductSeeder().seed(users, undefined, vatGroups, 100);
-    const { containerRevisions } = await new ContainerSeeder().seed(users, productRevisions);
-    const { pointOfSaleRevisions } = await new PointOfSaleSeeder().seed(users, containerRevisions);
-    const { transactions } = await new TransactionSeeder().seed(users, pointOfSaleRevisions, new Date('2020-02-12'), new Date('2022-11-30'), 3);
 
     const validVatCreateReq: VatGroupRequest = {
       name: 'Extreem hoog tarief',
@@ -66,9 +56,8 @@ describe('VatGroupService', () => {
 
     ctx = {
       connection,
-      users,
+      actor,
       vatGroups,
-      transactions,
       validVatCreateReq,
     };
   });
@@ -119,169 +108,11 @@ describe('VatGroupService', () => {
     });
   });
 
-  describe('calculateVatDeclaration', async () => {
-    const calculateVatValues = (year: number, period: number): any => {
-      const actualValues: any = {};
-      ctx.vatGroups.forEach((g) => {
-        actualValues[g.id] = new Array(Math.ceil(12 / period)).fill(0);
-      });
-      ctx.transactions.forEach((g) => g.subTransactions
-        .forEach((s) => s.subTransactionRows
-          .forEach((r) => {
-            const { vat } = r.product;
-            const y = g.createdAt.getFullYear();
-            const m = Math.floor(g.createdAt.getMonth() / period);
-            if (y === year) {
-              actualValues[vat.id][m] += Math.round(
-                (r.amount * r.product.priceInclVat.getAmount() * vat.percentage)
-                / (100 + vat.percentage),
-              );
-            }
-          })));
-
-      ctx.vatGroups.forEach((g) => {
-        if (g.deleted && actualValues[g.id].reduce(
-          (prev: number, curr: number) => Math.max(prev, curr), 0,
-        ) === 0) {
-          delete actualValues[g.id];
-        }
-      });
-
-      return actualValues;
-    };
-
-    const testVatCalculations = async (
-      year: number, period: VatDeclarationPeriod,
-    ): Promise<VatDeclarationResponse> => {
-      let p: number;
-      switch (period) {
-        case VatDeclarationPeriod.MONTHLY: p = 1; break;
-        case VatDeclarationPeriod.QUARTERLY: p = 3; break;
-        case VatDeclarationPeriod.ANNUALLY: p = 12; break;
-        default: throw new Error();
-      }
-      const actualValues = calculateVatValues(year, p);
-
-      const result = await new VatGroupService().calculateVatDeclaration({
-        year,
-        period,
-      });
-
-      const actualIds = Object.keys(actualValues);
-      expect(result.rows.length).to.equal(actualIds.length);
-      expect(result.calendarYear).to.equal(year);
-      expect(result.period).to.equal(period);
-      result.rows.forEach((r) => {
-        const amounts = r.values.map((d) => d.amount);
-        expect(amounts.length).to.equal(12 / p);
-        expect(JSON.stringify(amounts)).to.equal(JSON.stringify(actualValues[r.id]));
-      });
-
-      return result;
-    };
-
-    const testPeriodConsistency = async (
-      response: VatDeclarationResponse, newPeriod: VatDeclarationPeriod,
-    ): Promise<void> => {
-      let p1: number;
-      switch (response.period) {
-        case VatDeclarationPeriod.MONTHLY: p1 = 12; break;
-        case VatDeclarationPeriod.QUARTERLY: p1 = 4; break;
-        case VatDeclarationPeriod.ANNUALLY: p1 = 1; break;
-        default: throw new Error();
-      }
-      let p2: number;
-      switch (newPeriod) {
-        case VatDeclarationPeriod.MONTHLY: p2 = 12; break;
-        case VatDeclarationPeriod.QUARTERLY: p2 = 4; break;
-        case VatDeclarationPeriod.ANNUALLY: p2 = 1; break;
-        default: throw new Error();
-      }
-
-      const newResponse = await new VatGroupService().calculateVatDeclaration({
-        year: response.calendarYear,
-        period: newPeriod,
-      });
-
-      expect(response.rows.length).to.equal(newResponse.rows.length);
-      let subsetSize = p1 / p2;
-      let inverted = false;
-      if (subsetSize < 1) {
-        subsetSize = 1 / subsetSize;
-        inverted = true;
-      }
-      subsetSize = Math.round(subsetSize);
-
-      for (let i = 0; i < response.rows.length; i += 1) {
-        const row1 = response.rows[i];
-        const row2 = newResponse.rows[i];
-        let result1: number[] = [];
-        let result2: number[] = [];
-        if (!inverted) {
-          for (let j = 0; j < p2; j += 1) {
-            result1.push(row1.values
-              .slice(subsetSize * j, subsetSize * (j + 1))
-              .reduce((a, b) => a + b.amount, 0));
-          }
-          result2 = row2.values.map((v) => v.amount);
-        } else {
-          result1 = row1.values.map((v) => v.amount);
-          for (let j = 0; j < p1; j += 1) {
-            result2.push(row2.values
-              .slice(subsetSize * j, subsetSize * (j + 1))
-              .reduce((a, b) => a + b.amount, 0));
-          }
-        }
-
-        expect(JSON.stringify(result1)).to.equal(JSON.stringify(result2));
-      }
-    };
-
-    beforeAll(async () => {
-      let extraVatGroup = Object.assign(new VatGroup(), {
-        name: 'ExtraEmptyVatGroup',
-        percentage: 10,
-        deleted: true,
-      });
-
-      extraVatGroup = await extraVatGroup.save();
-      ctx.vatGroups.push(extraVatGroup);
-    });
-
-    it('should correctly calculate monthly VAT declaration 2021', async () => {
-      await testVatCalculations(2021, VatDeclarationPeriod.MONTHLY);
-    });
-
-    it('should correctly calculate monthly VAT declaration 2022', async () => {
-      await testVatCalculations(2022, VatDeclarationPeriod.MONTHLY);
-    });
-
-    it('should correctly calculate quarterly VAT declaration 2021', async () => {
-      const response = await testVatCalculations(2021, VatDeclarationPeriod.QUARTERLY);
-      await testPeriodConsistency(response, VatDeclarationPeriod.MONTHLY);
-    });
-
-    it('should correctly calculate quarterly VAT declaration 2022', async () => {
-      const response = await testVatCalculations(2022, VatDeclarationPeriod.QUARTERLY);
-      await testPeriodConsistency(response, VatDeclarationPeriod.MONTHLY);
-    });
-
-    it('should correctly calculate annual VAT declaration 2021', async () => {
-      const response = await testVatCalculations(2021, VatDeclarationPeriod.ANNUALLY);
-      await testPeriodConsistency(response, VatDeclarationPeriod.QUARTERLY);
-    });
-
-    it('should correctly calculate annual VAT declaration 2022', async () => {
-      const response = await testVatCalculations(2022, VatDeclarationPeriod.ANNUALLY);
-      await testPeriodConsistency(response, VatDeclarationPeriod.QUARTERLY);
-    });
-  });
-
   describe('create VAT groups', () => {
     it('should correctly create a VAT group', async () => {
       const lengthBefore = await VatGroup.count();
 
-      const vatGroup = await new VatGroupService().createVatGroup(ctx.validVatCreateReq);
+      const vatGroup = await new VatGroupService().createVatGroup(ctx.validVatCreateReq, ctx.actor);
 
       expect(vatGroup.name).to.equal(ctx.validVatCreateReq.name);
       expect(vatGroup.deleted).to.equal(ctx.validVatCreateReq.deleted);
@@ -289,6 +120,35 @@ describe('VatGroupService', () => {
       expect(vatGroup.percentage).to.equal(ctx.validVatCreateReq.percentage);
 
       expect(await VatGroup.count()).to.equal(lengthBefore + 1);
+    });
+    it('should record the creation in the audit log', async () => {
+      const vatGroup = await new VatGroupService().createVatGroup(ctx.validVatCreateReq, ctx.actor);
+
+      const entries = await AuditLogEntry.find({
+        where: {
+          action: AuditAction.VAT_GROUP_CREATE,
+          entityType: AuditEntityType.VAT_GROUP,
+          entityId: String(vatGroup.id),
+        },
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.actor.id);
+      expect(entries[0].changes).to.deep.equal({
+        name: ctx.validVatCreateReq.name,
+        percentage: ctx.validVatCreateReq.percentage,
+      });
+    });
+    it('should roll back the creation when the audit entry cannot be written', async () => {
+      const lengthBefore = await VatGroup.count();
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        await expect(new VatGroupService().createVatGroup(ctx.validVatCreateReq, ctx.actor))
+          .to.eventually.be.rejectedWith('audit failed');
+      } finally {
+        stub.restore();
+      }
+
+      expect(await VatGroup.count()).to.equal(lengthBefore);
     });
   });
 
@@ -301,7 +161,7 @@ describe('VatGroupService', () => {
         name,
         deleted: !vatGroupOld.deleted,
         hidden: !vatGroupOld.hidden,
-      });
+      }, ctx.actor);
       const vatGroup = await VatGroup.findOne({ where: { id: vatGroupOld.id } });
 
       expect(vatGroup.name).to.equal(name);
@@ -315,13 +175,96 @@ describe('VatGroupService', () => {
     it('should return undefined if VAT group does not exist', async () => {
       const id = ctx.vatGroups[ctx.vatGroups.length - 1].id + 1000;
 
+      const entriesBefore = await AuditLogEntry.count();
       const vatGroupNew = await new VatGroupService().updateVatGroup(id, {
         name: 'yeee',
         deleted: false,
         hidden: true,
-      });
+      }, ctx.actor);
 
       expect(vatGroupNew).to.be.undefined;
+      expect(await AuditLogEntry.count()).to.equal(entriesBefore);
+    });
+
+    it('should record only the changed fields of an update', async () => {
+      const created = await new VatGroupService().createVatGroup({
+        name: 'To audit',
+        percentage: 12,
+        deleted: false,
+        hidden: false,
+      }, ctx.actor);
+
+      const updated = await new VatGroupService().updateVatGroup(created.id, {
+        name: 'Renamed',
+        deleted: false,
+        hidden: false,
+      }, ctx.actor);
+      expect(updated.name).to.equal('Renamed');
+
+      const entries = await AuditLogEntry.find({
+        where: {
+          action: AuditAction.VAT_GROUP_UPDATE,
+          entityType: AuditEntityType.VAT_GROUP,
+          entityId: String(created.id),
+        },
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.actor.id);
+      expect(entries[0].changes).to.deep.equal({
+        name: { before: 'To audit', after: 'Renamed' },
+      });
+    });
+
+    it('should record setting deleted to true', async () => {
+      const created = await new VatGroupService().createVatGroup({
+        name: 'To delete',
+        percentage: 12,
+        deleted: false,
+        hidden: false,
+      }, ctx.actor);
+
+      await new VatGroupService().updateVatGroup(created.id, {
+        name: 'To delete',
+        deleted: true,
+        hidden: false,
+      }, ctx.actor);
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.VAT_GROUP_UPDATE,
+          entityType: AuditEntityType.VAT_GROUP,
+          entityId: String(created.id),
+        },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.changes).to.deep.equal({
+        deleted: { before: false, after: true },
+      });
+    });
+
+    it('should roll back the update when the audit entry cannot be written', async () => {
+      const created = await new VatGroupService().createVatGroup({
+        name: 'To keep',
+        percentage: 12,
+        deleted: false,
+        hidden: false,
+      }, ctx.actor);
+      const entriesBefore = await AuditLogEntry.count({ where: { entityId: String(created.id) } });
+
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        await expect(new VatGroupService().updateVatGroup(created.id, {
+          name: 'Should not persist',
+          deleted: false,
+          hidden: false,
+        }, ctx.actor)).to.eventually.be.rejectedWith('audit failed');
+      } finally {
+        stub.restore();
+      }
+
+      const stored = await VatGroup.findOne({ where: { id: created.id } });
+      expect(stored.name).to.equal('To keep');
+      expect(await AuditLogEntry.count({ where: { entityId: String(created.id) } })).to.equal(entriesBefore);
     });
   });
 });

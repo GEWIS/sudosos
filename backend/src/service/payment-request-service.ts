@@ -38,16 +38,16 @@ import { PaymentRequestStatus } from '../entity/payment-request/payment-request-
 import User, { UserType } from '../entity/user/user';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import TransferService from './transfer-service';
-import WithManager from '../database/with-manager';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
+import AuditService from './audit-service';
+import UserService from './user-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { PaginationParameters } from '../helpers/pagination';
 import { toMySQLString } from '../helpers/timestamps';
-import { RequestWithToken } from '../middleware/token-middleware';
 import {
   BasePaymentRequestResponse,
   PublicPaymentRequestResponse,
 } from '../controller/response/payment-request-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
-import { asNumber } from '../helpers/validators';
 import { IllegalPaymentRequestTransitionError, InvalidInputError, InvalidPaymentRequestBeneficiaryError, InvariantViolationError } from '../errors';
 
 /**
@@ -107,52 +107,6 @@ export interface PaymentRequestFilterParameters {
   fromDate?: Date;
   /** Only requests created strictly before this date. */
   tillDate?: Date;
-}
-
-/**
- * Parse a list-PaymentRequests query into {@link PaymentRequestFilterParameters}.
- * Throws on any malformed value so the controller can return 400 — same
- * strictness as the inline parser this replaced.
- */
-export function parseGetPaymentRequestsFilters(
-  req: RequestWithToken,
-  options: { ignoreForId?: boolean } = {},
-): PaymentRequestFilterParameters {
-  const q = req.query || {};
-  const filters: PaymentRequestFilterParameters = {};
-  if (!options.ignoreForId && typeof q.forId === 'string') {
-    try {
-      filters.forId = asNumber(q.forId);
-    } catch {
-      throw new InvalidInputError('Invalid forId');
-    }
-  }
-  if (typeof q.createdById === 'string') {
-    try {
-      filters.createdById = asNumber(q.createdById);
-    } catch {
-      throw new InvalidInputError('Invalid createdById');
-    }
-  }
-  if (typeof q.status === 'string' && q.status.length > 0) {
-    const allowed = Object.values(PaymentRequestStatus) as string[];
-    const tokens = q.status.split(',').map((s) => s.trim().toUpperCase());
-    for (const t of tokens) {
-      if (!allowed.includes(t)) throw new InvalidInputError(`Invalid status: ${t}`);
-    }
-    filters.status = tokens as PaymentRequestStatus[];
-  }
-  if (typeof q.fromDate === 'string') {
-    const d = new Date(q.fromDate);
-    if (Number.isNaN(d.getTime())) throw new InvalidInputError('Invalid fromDate');
-    filters.fromDate = d;
-  }
-  if (typeof q.tillDate === 'string') {
-    const d = new Date(q.tillDate);
-    if (Number.isNaN(d.getTime())) throw new InvalidInputError('Invalid tillDate');
-    filters.tillDate = d;
-  }
-  return filters;
 }
 
 /**
@@ -227,14 +181,14 @@ export default class PaymentRequestService extends WithManager {
       createdAt: request.createdAt.toISOString(),
       updatedAt: request.updatedAt.toISOString(),
       version: request.version,
-      for: parseUserToBaseResponse(request.for, false),
-      createdBy: parseUserToBaseResponse(request.createdBy, false),
+      for: UserService.asBaseUserResponse(request.for, false),
+      createdBy: UserService.asBaseUserResponse(request.createdBy, false),
       amount: request.amount.toObject(),
       expiresAt: request.expiresAt.toISOString(),
       paidAt: request.paidAt ? request.paidAt.toISOString() : null,
       cancelledAt: request.cancelledAt ? request.cancelledAt.toISOString() : null,
-      cancelledBy: request.cancelledBy ? parseUserToBaseResponse(request.cancelledBy, false) : null,
-      fulfilledBy: request.fulfilledBy ? parseUserToBaseResponse(request.fulfilledBy, false) : null,
+      cancelledBy: request.cancelledBy ? UserService.asBaseUserResponse(request.cancelledBy, false) : null,
+      fulfilledBy: request.fulfilledBy ? UserService.asBaseUserResponse(request.fulfilledBy, false) : null,
       description: request.description,
       status: request.status,
     };
@@ -258,7 +212,8 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
-   * Create and persist a new PaymentRequest. Amount is immutable after this.
+   * Create and persist a new PaymentRequest, together with the audit entry for it,
+   * which records `params.createdBy` as the actor. Amount is immutable after this.
    * @throws {InvalidPaymentRequestBeneficiaryError} if `params.for` is ineligible.
    * @throws {InvalidInputError} if `params.expiresAt` is not strictly in the future, if
    *   `params.amount` is not strictly positive, or if `params.description`
@@ -289,7 +244,16 @@ export default class PaymentRequestService extends WithManager {
     request.expiresAt = params.expiresAt;
     request.description = params.description ?? null;
 
-    return this.manager.getRepository(PaymentRequest).save(request);
+    return runInTransaction(this.manager, async (manager) => {
+      const created = await manager.save(PaymentRequest, request);
+      await new AuditService(manager).log(params.createdBy, {
+        action: AuditAction.PAYMENT_REQUEST_CREATE,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: created.id,
+        changes: { forId: params.for.id, amount: params.amount.toObject() },
+      });
+      return created;
+    });
   }
 
   /**
@@ -430,7 +394,15 @@ export default class PaymentRequestService extends WithManager {
     }
     request.cancelledAt = new Date();
     request.cancelledBy = cancelledBy;
-    return this.manager.getRepository(PaymentRequest).save(request);
+    return runInTransaction(this.manager, async (manager) => {
+      const cancelled = await manager.save(PaymentRequest, request);
+      await new AuditService(manager).log(cancelledBy, {
+        action: AuditAction.PAYMENT_REQUEST_CANCEL,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: cancelled.id,
+      });
+      return cancelled;
+    });
   }
 
   /**
@@ -451,9 +423,19 @@ export default class PaymentRequestService extends WithManager {
     reason: string,
     actor: User,
   ): Promise<PaymentRequest> {
-    const current = await this.findForUpdate(request.id);
-    if (!current) throw new Error(`PaymentRequest ${request.id} not found.`);
-    return this.fulfillExternally(current, reason, actor);
+    return runInSerialTransaction(this.manager, async (manager) => {
+      const service = new PaymentRequestService(manager);
+      const current = await service.findForUpdate(request.id);
+      if (!current) throw new Error(`PaymentRequest ${request.id} not found.`);
+      const fulfilled = await service.fulfillExternally(current, reason, actor);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.PAYMENT_REQUEST_MARK_FULFILLED,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: fulfilled.id,
+        changes: { reason },
+      });
+      return fulfilled;
+    });
   }
 
   /**

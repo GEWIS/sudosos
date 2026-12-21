@@ -18,15 +18,19 @@
  *  @license
  */
 
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, In, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { json } from 'body-parser';
 import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
+import sinon from 'sinon';
 import User, { UserType } from '../../../src/entity/user/user';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import Container from '../../../src/entity/container/container';
+import ContainerRevision from '../../../src/entity/container/container-revision';
+import ProductRevision from '../../../src/entity/product/product-revision';
+import Product from '../../../src/entity/product/product';
 import { NotFoundError } from '../../../src/errors';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
@@ -39,6 +43,10 @@ import { CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../../../src/c
 import AuthenticationService from '../../../src/service/authentication-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
+import ProductOrdering from '../../../src/entity/point-of-sale/product-ordering';
+import QRAuthenticator, { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
+import QRService from '../../../src/service/qr-service';
+import AuditService from '../../../src/service/audit-service';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import RbacSeeder, { SeededRole } from '../../seed/rbac-seeder';
@@ -85,6 +93,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
     app: Application,
     specification: SwaggerSpecification,
     users: User[],
+    products: Product[],
     pointsOfSale: PointOfSale[],
     deletedPointsOfSale: PointOfSale[],
     validPOSParams: CreatePointOfSaleParams,
@@ -101,6 +110,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
 
     const users = await new UserSeeder().seed();
     const {
+      products,
       productRevisions,
     } = await new ProductSeeder().seed(users);
     const {
@@ -141,6 +151,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       app,
       specification,
       users,
+      products,
       pointsOfSale: pointsOfSale.filter((p) => p.deletedAt == null),
       deletedPointsOfSale: pointsOfSale.filter((p) => p.deletedAt != null),
       validPOSParams,
@@ -157,8 +168,10 @@ describe('PointOfSaleService', async (): Promise<void> => {
 
   describe('getPointsOfSale function', () => {
     it('should return all point of sales with no input specification', async () => {
-      const [revisions, count] = await new PointOfSaleService().getPointsOfSale();
-      const records = revisions.map((r) => PointOfSaleService.revisionToResponse(r));
+      const service = new PointOfSaleService();
+      const [revisions, count] = await service.getPointsOfSale();
+      const details = await service.getDetails(revisions);
+      const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r, details.get(r)));
 
       const withRevisions = ctx.pointsOfSale.filter((c) => c.currentRevision > 0);
       expect(records).to.be.length(withRevisions.length);
@@ -173,7 +186,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       const [revisions] = await new PointOfSaleService().getPointsOfSale({
         ownerId: ctx.pointsOfSale[0].owner.id,
       });
-      const records = revisions.map((r) => PointOfSaleService.revisionToResponse(r));
+      const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r));
 
       const withRevisions = ctx.pointsOfSale.filter((c) => c.currentRevision > 0);
       expect(pointOfSaleSuperset(records, ctx.pointsOfSale)).to.be.true;
@@ -200,6 +213,20 @@ describe('PointOfSaleService', async (): Promise<void> => {
       });
 
       expect(revisions).to.be.length(0);
+    });
+    it('should count the same containers as the single point of sale returns', async () => {
+      const service = new PointOfSaleService();
+      const [revisions] = await service.getPointsOfSale();
+      const details = await service.getDetails(revisions);
+      const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r, details.get(r)));
+      expect(records.some((r) => r.containerCount > 0)).to.be.true;
+
+      for (const record of records) {
+        const [[detail]] = await new PointOfSaleService().getPointsOfSale({
+          pointOfSaleId: record.id, returnContainers: true, returnProducts: true,
+        });
+        expect(record.containerCount, record.name).to.equal(detail.containers.length);
+      }
     });
     it('should adhere to pagination', async () => {
       const take = 3;
@@ -242,11 +269,146 @@ describe('PointOfSaleService', async (): Promise<void> => {
       await OrganMembership.delete({ user: { id: owner.id } });
     });
   });
+  describe('getPointOfSaleProducts function', () => {
+    async function createPointOfSaleWithContainers(productLists: ProductRevision[][], owner: User) {
+      const user = await User.save(Object.assign(new User(), {
+        firstName: 'Products POS user',
+        type: UserType.POINT_OF_SALE,
+        active: true,
+        tosRequired: false,
+      }));
+      const pointOfSale = await PointOfSale.save(Object.assign(new PointOfSale(), {
+        owner,
+        user,
+      }));
+      const containers: Container[] = [];
+      const containerRevisions: ContainerRevision[] = [];
+      for (const products of productLists) {
+        const container = await Container.save(Object.assign(new Container(), {
+          owner,
+          public: true,
+        }));
+        containers.push(container);
+        containerRevisions.push(await ContainerRevision.save(Object.assign(new ContainerRevision(), {
+          container,
+          revision: 1,
+          name: `Products container ${containers.length}`,
+          products,
+        })));
+      }
+      await PointOfSale.update(pointOfSale.id, { currentRevision: 1 });
+      await PointOfSaleRevision.save(Object.assign(new PointOfSaleRevision(), {
+        pointOfSale,
+        revision: 1,
+        name: 'Products POS',
+        useAuthentication: false,
+        containers: containerRevisions,
+      }));
+      return {
+        pointOfSale,
+        cleanup: async () => {
+          await PointOfSaleRevision.delete({ pointOfSaleId: pointOfSale.id });
+          await PointOfSale.delete({ id: pointOfSale.id });
+          await User.delete(user.id);
+          await ContainerRevision.delete({ containerId: In(containers.map((c) => c.id)) });
+          await Container.delete({ id: In(containers.map((c) => c.id)) });
+        },
+      };
+    }
+
+    it('should return the products of the current revision with a full count', async () => {
+      const pointOfSale = ctx.pointsOfSale[0];
+      const [revisions, count] = await new PointOfSaleService().getPointOfSaleProducts(pointOfSale.id);
+
+      expect(revisions).to.not.be.empty;
+      expect(count).to.equal(revisions.length);
+      const keys = revisions.map((r) => `${r.productId}-${r.revision}`);
+      expect(new Set(keys).size).to.equal(keys.length);
+      revisions.forEach((revision) => {
+        expect(revision.product.deletedAt).to.be.null;
+        expect(revision.product.owner).to.not.be.undefined;
+        expect(revision.vat).to.not.be.undefined;
+        expect(revision.category).to.not.be.undefined;
+      });
+      const pairs = revisions.map((r) => ({ name: r.name, productId: r.productId }));
+      expect(pairs).to.deep.equal([...pairs]
+        .sort((a, b) => a.name.localeCompare(b.name) || a.productId - b.productId));
+    });
+    it('should adhere to pagination and return the full count', async () => {
+      const pointOfSale = ctx.pointsOfSale[0];
+      const [all, total] = await new PointOfSaleService().getPointOfSaleProducts(pointOfSale.id);
+      expect(all.length).to.be.greaterThan(1);
+
+      const [page, count] = await new PointOfSaleService()
+        .getPointOfSaleProducts(pointOfSale.id, { take: 1, skip: 1 });
+      expect(count).to.equal(total);
+      expect(page.map((r) => `${r.productId}-${r.revision}`))
+        .to.deep.equal(all.slice(1, 2).map((r) => `${r.productId}-${r.revision}`));
+    });
+    it('should return an empty list for a missing, deleted or unrevisioned point of sale', async () => {
+      const missingId = (await PointOfSale.count({ withDeleted: true })) + 1000;
+      expect(await new PointOfSaleService().getPointOfSaleProducts(missingId)).to.deep.equal([[], 0]);
+      expect(await new PointOfSaleService().getPointOfSaleProducts(ctx.deletedPointsOfSale[0].id))
+        .to.deep.equal([[], 0]);
+
+      const pointOfSale = ctx.pointsOfSale[0];
+      const { currentRevision } = await PointOfSale.findOne({ where: { id: pointOfSale.id } });
+      await PointOfSale.update(pointOfSale.id, { currentRevision: null });
+      try {
+        expect(await new PointOfSaleService().getPointOfSaleProducts(pointOfSale.id)).to.deep.equal([[], 0]);
+      } finally {
+        await PointOfSale.update(pointOfSale.id, { currentRevision });
+      }
+    });
+    it('should return a product in two containers of a point of sale once', async () => {
+      const productRevision = await ProductRevision.findOne({
+        where: { product: { deletedAt: IsNull() } },
+        relations: { product: { owner: true } },
+      });
+      const owner = productRevision.product.owner;
+
+      const fixture = await createPointOfSaleWithContainers([[productRevision], [productRevision]], owner);
+      try {
+        const [revisions, count] = await new PointOfSaleService()
+          .getPointOfSaleProducts(fixture.pointOfSale.id);
+        expect(count).to.equal(1);
+        expect(revisions.map((r) => r.productId)).to.deep.equal([productRevision.productId]);
+      } finally {
+        await fixture.cleanup();
+      }
+    });
+    it('should leave out a soft-deleted product', async () => {
+      const activeRevision = await ProductRevision.findOne({
+        where: { product: { deletedAt: IsNull() } },
+        relations: { product: { owner: true } },
+      });
+      const owner = activeRevision.product.owner;
+      const deletedProduct = await Product.findOne({
+        where: { deletedAt: Not(IsNull()) },
+        withDeleted: true,
+      });
+      const deletedRevision = await ProductRevision.findOne({
+        where: { productId: deletedProduct.id, revision: deletedProduct.currentRevision },
+      });
+
+      const fixture = await createPointOfSaleWithContainers(
+        [[activeRevision, deletedRevision]], owner,
+      );
+      try {
+        const [revisions, count] = await new PointOfSaleService()
+          .getPointOfSaleProducts(fixture.pointOfSale.id);
+        expect(count).to.equal(1);
+        expect(revisions.map((r) => r.productId)).to.deep.equal([activeRevision.productId]);
+      } finally {
+        await fixture.cleanup();
+      }
+    });
+  });
   describe('createPointOfSale function', () => {
     it('should create a new PointOfSale', async () => {
       const count = await PointOfSale.count();
-      const revision = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams);
-      const res = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
+      const revision = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams, ctx.users[0]);
+      const res = PointOfSaleService.asPointOfSaleResponse(revision) as PointOfSaleWithContainersResponse;
 
       expect(await PointOfSale.count()).to.equal(count + 1);
 
@@ -272,8 +434,8 @@ describe('PointOfSaleService', async (): Promise<void> => {
         cashierRoleIds: [ctx.roles[1].role.id],
       };
 
-      const revision = await new PointOfSaleService().updatePointOfSale(update);
-      const response = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
+      const revision = await new PointOfSaleService().updatePointOfSale(update, ctx.users[0]);
+      const response = PointOfSaleService.asPointOfSaleResponse(revision) as PointOfSaleWithContainersResponse;
       updateResponseEqual(update, response);
     });
     it('should throw NotFoundError if the point of sale does not exist', async () => {
@@ -283,7 +445,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         name: 'Missing POS',
         useAuthentication: false,
       };
-      await expect(new PointOfSaleService().updatePointOfSale(update)).to.be.rejectedWith(NotFoundError);
+      await expect(new PointOfSaleService().updatePointOfSale(update, ctx.users[0])).to.be.rejectedWith(NotFoundError);
     });
     it('should throw NotFoundError and create no revision for a missing container', async () => {
       const pointOfSale = await PointOfSale.findOne({ where: {} });
@@ -295,7 +457,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         useAuthentication: false,
       };
 
-      await expect(new PointOfSaleService().updatePointOfSale(update)).to.be.rejectedWith(NotFoundError, String(missingId));
+      await expect(new PointOfSaleService().updatePointOfSale(update, ctx.users[0])).to.be.rejectedWith(NotFoundError, String(missingId));
       const reloaded = await PointOfSale.findOne({ where: { id: pointOfSale.id } });
       expect(reloaded.currentRevision).to.equal(pointOfSale.currentRevision);
     });
@@ -310,7 +472,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         useAuthentication: false,
       };
 
-      await expect(new PointOfSaleService().updatePointOfSale(update)).to.be.rejectedWith(NotFoundError);
+      await expect(new PointOfSaleService().updatePointOfSale(update, ctx.users[0])).to.be.rejectedWith(NotFoundError);
     });
   });
   describe('deletePointOfSale function', () => {
@@ -322,18 +484,25 @@ describe('PointOfSaleService', async (): Promise<void> => {
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.be.null;
 
-      await new PointOfSaleService().deletePointOfSale(pointOfSale.id);
+      await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]);
 
-      dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
+      dbPointOfSale = await PointOfSale.findOne({
+        where: { id: pointOfSale.id },
+        withDeleted: true,
+        relations: { user: true },
+      });
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.not.be.null;
       expect(dbPointOfSale.deletedAt.getTime()).to.be.greaterThanOrEqual(start);
+      expect(dbPointOfSale.user.deleted).to.be.true;
+      expect(dbPointOfSale.user.active).to.be.false;
 
       const deletedPointsOfSale = await PointOfSale.find({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
       expect(deletedPointsOfSale.length).to.equal(ctx.deletedPointsOfSale.length + 1);
 
       // Revert state
       await dbPointOfSale.recover();
+      await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
     });
     it('should throw error for non existent pointOfSale', async () => {
       const pointOfSaleId = ctx.pointsOfSale.length + ctx.deletedPointsOfSale.length + 2;
@@ -341,7 +510,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       // Sanity check
       expect(dbPointOfSale).to.be.null;
 
-      await expect(new PointOfSaleService().deletePointOfSale(pointOfSaleId)).to.eventually.be.rejectedWith('Point of sale not found');
+      await expect(new PointOfSaleService().deletePointOfSale(pointOfSaleId, ctx.users[0])).to.eventually.be.rejectedWith('Point of sale not found');
 
       const deletedPointsOfSale = await PointOfSale.find({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
       expect(deletedPointsOfSale.length).to.equal(ctx.deletedPointsOfSale.length);
@@ -353,21 +522,89 @@ describe('PointOfSaleService', async (): Promise<void> => {
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.be.null;
 
-      await new PointOfSaleService().deletePointOfSale(pointOfSale.id);
+      await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]);
 
-      dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
+      dbPointOfSale = await PointOfSale.findOne({
+        where: { id: pointOfSale.id },
+        withDeleted: true,
+        relations: { user: true },
+      });
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.not.be.null;
 
-      await expect(new PointOfSaleService().deletePointOfSale(pointOfSale.id)).to.eventually.be.rejectedWith('Point of sale not found');
+      await expect(new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0])).to.eventually.be.rejectedWith('Point of sale not found');
 
       // Revert state
       await dbPointOfSale.recover();
+      await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
+    });
+    it('should cancel open QR sessions and remove only its product orderings', async () => {
+      const pointOfSale = ctx.pointsOfSale[0];
+      const otherPointOfSale = ctx.pointsOfSale[1];
+      const session = await new QRService().create(pointOfSale);
+      const otherSession = await new QRService().create(otherPointOfSale);
+      const ordering = Object.assign(new ProductOrdering(), {
+        posId: pointOfSale.id,
+        productId: ctx.products[0].id,
+        order: 1,
+      });
+      const otherOrdering = Object.assign(new ProductOrdering(), {
+        posId: otherPointOfSale.id,
+        productId: ctx.products[1].id,
+        order: 1,
+      });
+      await ctx.connection.getRepository(ProductOrdering).save([ordering, otherOrdering]);
+
+      try {
+        await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]);
+
+        const updatedSession = await QRAuthenticator.findOne({ where: { sessionId: session.sessionId } });
+        expect(updatedSession.status).to.equal(QRAuthenticatorStatus.CANCELLED);
+        const updatedOtherSession = await QRAuthenticator.findOne({ where: { sessionId: otherSession.sessionId } });
+        expect(updatedOtherSession.status).to.equal(QRAuthenticatorStatus.PENDING);
+        expect(await ctx.connection.getRepository(ProductOrdering).find({ where: { posId: pointOfSale.id } })).to.be.empty;
+        expect(await ctx.connection.getRepository(ProductOrdering).find({ where: { posId: otherPointOfSale.id } })).to.have.length(1);
+      } finally {
+        const dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true, relations: { user: true } });
+        if (dbPointOfSale.deletedAt != null) {
+          await dbPointOfSale.recover();
+          await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
+        }
+        await ctx.connection.getRepository(ProductOrdering).delete({ posId: otherPointOfSale.id });
+        await QRAuthenticator.delete({ sessionId: session.sessionId });
+        await QRAuthenticator.delete({ sessionId: otherSession.sessionId });
+      }
+    });
+    it('should keep the point of sale, session and orderings when the audit write fails', async () => {
+      const pointOfSale = ctx.pointsOfSale[0];
+      const session = await new QRService().create(pointOfSale);
+      const ordering = Object.assign(new ProductOrdering(), {
+        posId: pointOfSale.id,
+        productId: ctx.products[0].id,
+        order: 1,
+      });
+      await ctx.connection.getRepository(ProductOrdering).save(ordering);
+      const logStub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+
+      try {
+        await expect(new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0]))
+          .to.eventually.be.rejectedWith('audit failed');
+
+        const dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
+        expect(dbPointOfSale.deletedAt).to.be.null;
+        const updatedSession = await QRAuthenticator.findOne({ where: { sessionId: session.sessionId } });
+        expect(updatedSession.status).to.equal(QRAuthenticatorStatus.PENDING);
+        expect(await ctx.connection.getRepository(ProductOrdering).find({ where: { posId: pointOfSale.id } })).to.have.length(1);
+      } finally {
+        logStub.restore();
+        await ctx.connection.getRepository(ProductOrdering).delete({ posId: pointOfSale.id });
+        await QRAuthenticator.delete({ sessionId: session.sessionId });
+      }
     });
   });
   describe('point of sale without containers', () => {
     it('should not attach any containers when updating with an empty container list', async () => {
-      const created = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams);
+      const created = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams, ctx.users[0]);
       const update: UpdatePointOfSaleParams = {
         containers: [],
         id: created.pointOfSale.id,
@@ -376,7 +613,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         cashierRoleIds: [],
       };
 
-      const revision = await new PointOfSaleService().updatePointOfSale(update);
+      const revision = await new PointOfSaleService().updatePointOfSale(update, ctx.users[0]);
       expect(revision).to.not.be.null;
       expect(revision.containers).to.be.empty;
     });

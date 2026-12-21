@@ -34,6 +34,9 @@ import ProductCategoryRequest from '../controller/request/product-category-reque
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
 import WithManager, { runInTransaction } from '../database/with-manager';
+import User from '../entity/user/user';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * Define productCategory filtering parameters used to filter query results.
@@ -99,6 +102,27 @@ export default class ProductCategoryService extends WithManager {
   }
 
   /**
+   * Build FindManyOptions for ProductCategory queries based on the given filter parameters.
+   * @param params - The filtering parameters.
+   */
+  public static getOptions(params: ProductCategoryFilterParameters = {}): FindManyOptions<ProductCategory> {
+    const filterMapping: FilterMapping = {
+      id: 'id',
+      name: 'name',
+    };
+
+    return {
+      where: {
+        id: params.onlyLeaf ? Raw((columnAlias) => `${columnAlias} NOT IN (SELECT DISTINCT parentId FROM product_category WHERE parentId IS NOT NULL AND deletedAt IS NULL)`) : undefined,
+        parent: params.onlyRoot ? IsNull() : undefined,
+        ...QueryFilter.createFilterWhereClause(filterMapping, params),
+      },
+      relations: { parent: true },
+      order: { id: 'ASC' },
+    };
+  }
+
+  /**
    * Query for getting the productCategories.
    */
   public async getProductCategories(
@@ -106,80 +130,97 @@ export default class ProductCategoryService extends WithManager {
   ): Promise<[ProductCategory[], number]> {
     const { take, skip } = pagination;
 
-    const filterMapping: FilterMapping = {
-      id: 'id',
-      name: 'name',
-    };
-
-    const options: FindManyOptions<ProductCategory> = {
-      where: {
-        id: filters.onlyLeaf ? Raw((columnAlias) => `${columnAlias} NOT IN (SELECT DISTINCT parentId FROM product_category WHERE parentId IS NOT NULL AND deletedAt IS NULL)`) : undefined,
-        parent: filters.onlyRoot ? IsNull() : undefined,
-        ...QueryFilter.createFilterWhereClause(filterMapping, filters),
-      },
-      order: { id: 'ASC' },
-    };
-
-    const results = await Promise.all([
-      this.manager.find(ProductCategory, { ...options, take, skip, relations: { parent: true } }),
-      this.manager.count(ProductCategory, options),
-    ]);
-
-    return [results[0], results[1]];
+    const options = ProductCategoryService.getOptions(filters);
+    return this.manager.findAndCount(ProductCategory, { ...options, take, skip });
   }
 
   /**
-   * Saves a ProductCategory to the database.
+   * Returns a single product category.
+   * @param id - The category to return.
+   */
+  public async getSingleProductCategory(id: number): Promise<ProductCategory | undefined> {
+    return this.manager.findOne(ProductCategory, ProductCategoryService.getOptions({ id }));
+  }
+
+  /**
+   * The fields of a product category recorded in the audit log.
+   * @param category - The product category, with its parent loaded.
+   */
+  private static auditedFields(category: ProductCategory): Record<string, unknown> {
+    return {
+      name: category.name,
+      parentId: category.parent?.id ?? null,
+    };
+  }
+
+  /**
+   * Saves a ProductCategory to the database, together with the audit entry for it.
+   *
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param request - The ProductCategoryRequest with values.
+   * @param actor - The user creating the category, recorded in the audit log.
    */
   public async postProductCategory(
-    request: ProductCategoryRequest,
+    request: ProductCategoryRequest, actor: User,
   ): Promise<ProductCategory> {
-    const parentCategory = request.parentCategoryId != null
-      ? await this.manager.findOne(ProductCategory, { where: { id: request.parentCategoryId } })
-      : null;
+    return runInTransaction(this.manager, async (m) => {
+      const parentCategory = request.parentCategoryId != null
+        ? await m.findOne(ProductCategory, { where: { id: request.parentCategoryId } })
+        : null;
 
-    const category = new ProductCategory();
-    category.name = request.name != null ? request.name.trim() : request.name;
-    category.parent = parentCategory ?? null;
-    await this.manager.save(ProductCategory, category);
-    return this.manager.findOne(ProductCategory, {
-      where: { id: category.id },
-      relations: { parent: true },
+      const category = new ProductCategory();
+      category.name = request.name != null ? request.name.trim() : request.name;
+      category.parent = parentCategory ?? null;
+      await m.save(ProductCategory, category);
+      const created = await m.findOne(ProductCategory, ProductCategoryService.getOptions({ id: category.id }));
+      await new AuditService(m).log(actor, {
+        action: AuditAction.PRODUCT_CATEGORY_CREATE,
+        entityType: AuditEntityType.PRODUCT_CATEGORY,
+        entityId: category.id,
+        changes: ProductCategoryService.auditedFields(created),
+      });
+      return created;
     });
   }
 
   /**
-   * Updates a ProductCategory in the database.
+   * Updates a ProductCategory in the database, together with the audit entry for it.
+   *
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param id - The id of the productCategory that needs to be updated.
    * @param request - The ProductCategoryRequest with updated values.
+   * @param actor - The user updating the category, recorded in the audit log.
    */
   public async patchProductCategory(
-    id: number, request: ProductCategoryRequest,
+    id: number, request: ProductCategoryRequest, actor: User,
   ): Promise<ProductCategory | undefined> {
-    const category = await this.manager.findOne(ProductCategory, {
-      where: { id },
-      relations: { parent: true },
-    });
-    if (!category) return undefined;
+    return runInTransaction(this.manager, async (m) => {
+      const category = await m.findOne(ProductCategory, ProductCategoryService.getOptions({ id }));
+      if (!category) return undefined;
 
-    category.name = request.name != null ? request.name.trim() : request.name;
+      const previous = ProductCategoryService.auditedFields(category);
+      category.name = request.name != null ? request.name.trim() : request.name;
 
-    if ('parentCategoryId' in request && request.parentCategoryId !== undefined) {
-      if (request.parentCategoryId === null) {
-        category.parent = null;
-      } else {
-        const parentCategory = await this.manager.findOne(ProductCategory, {
-          where: { id: request.parentCategoryId },
-        });
-        category.parent = parentCategory ?? null;
+      if ('parentCategoryId' in request && request.parentCategoryId !== undefined) {
+        if (request.parentCategoryId === null) {
+          category.parent = null;
+        } else {
+          const parentCategory = await m.findOne(ProductCategory, {
+            where: { id: request.parentCategoryId },
+          });
+          category.parent = parentCategory ?? null;
+        }
       }
-    }
 
-    await this.manager.save(ProductCategory, category);
-    return this.manager.findOne(ProductCategory, {
-      where: { id: category.id },
-      relations: { parent: true },
+      await m.save(ProductCategory, category);
+      const updated = await m.findOne(ProductCategory, ProductCategoryService.getOptions({ id: category.id }));
+      await new AuditService(m).log(actor, {
+        action: AuditAction.PRODUCT_CATEGORY_UPDATE,
+        entityType: AuditEntityType.PRODUCT_CATEGORY,
+        entityId: category.id,
+        changes: AuditService.diff(previous, ProductCategoryService.auditedFields(updated)),
+      });
+      return updated;
     });
   }
 
@@ -190,12 +231,15 @@ export default class ProductCategoryService extends WithManager {
    * Refuses when the category is the parent of a category that is not deleted, or when a
    * product that is not deleted uses it in its current revision. Old revisions and deleted
    * products do not block deletion.
+   *
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param id - The id of the productCategory that needs to be deleted.
+   * @param actor - The user deleting the category, recorded in the audit log.
    * @throws {ProductCategoryDeleteError} when the category does not exist or is still in use.
    */
-  public async deleteProductCategory(id: number): Promise<ProductCategory> {
+  public async deleteProductCategory(id: number, actor: User): Promise<ProductCategory> {
     return runInTransaction(this.manager, async (m) => {
-      const productCategory = await m.findOne(ProductCategory, { where: { id } });
+      const productCategory = await m.findOne(ProductCategory, ProductCategoryService.getOptions({ id }));
       if (!productCategory) {
         throw new ProductCategoryDeleteError('PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.', 404);
       }
@@ -218,7 +262,14 @@ export default class ProductCategoryService extends WithManager {
         );
       }
 
-      return m.softRemove(productCategory);
+      const removed = await m.softRemove(productCategory);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.PRODUCT_CATEGORY_DELETE,
+        entityType: AuditEntityType.PRODUCT_CATEGORY,
+        entityId: id,
+        changes: ProductCategoryService.auditedFields(productCategory),
+      });
+      return removed;
     });
   }
 

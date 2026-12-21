@@ -28,7 +28,6 @@
  * @module stripe/payment-request
  */
 
-import { withSqliteTransactionLock } from '../helpers/database';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import Dinero from 'dinero.js';
@@ -37,21 +36,16 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { getRequestBody } from '../helpers/request-body';
-import PaymentRequestService, {
-  parseGetPaymentRequestsFilters,
-} from '../service/payment-request-service';
+import PaymentRequestService from '../service/payment-request-service';
+import { parseGetPaymentRequestsFilters } from './request/filters/payment-request-filters';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
-import User from '../entity/user/user';
 import UserService from '../service/user-service';
 import { PaymentRequestStartResponse } from './response/payment-request-response';
 import {
   CreatePaymentRequestRequest,
   MarkFulfilledExternallyRequest,
 } from './request/payment-request-request';
-import { AppDataSource } from '../database/app-data-source';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import {
   InternalServerErrorResponse,
   PaymentRequestErrorResponse,
@@ -261,7 +255,7 @@ export default class PaymentRequestController extends BaseController {
     this.logger.trace('payment_request.create', { request: req.body });
     const body = req.body as CreatePaymentRequestRequest;
 
-    const forUser = await User.findOne(UserService.getOptions({ id: body.forId }));
+    const forUser = await new UserService().getSingleUser(body.forId, { allowPos: true });
     if (!forUser) {
       sendError<PaymentRequestErrorResponse>(res, 404, 'BENEFICIARY_NOT_FOUND', 'Beneficiary user not found.');
       return;
@@ -279,21 +273,12 @@ export default class PaymentRequestController extends BaseController {
     }
 
     try {
-      const request = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new PaymentRequestService(manager).createPaymentRequest({
-          for: forUser,
-          createdBy: req.token.user,
-          amount: Dinero(body.amount),
-          expiresAt,
-          description: body.description ?? null,
-        });
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.PAYMENT_REQUEST_CREATE,
-          entityType: AuditEntityType.PAYMENT_REQUEST,
-          entityId: created.id,
-          changes: { forId: body.forId, amount: body.amount },
-        });
-        return created;
+      const request = await new PaymentRequestService().createPaymentRequest({
+        for: forUser,
+        createdBy: req.token.user,
+        amount: Dinero(body.amount),
+        expiresAt,
+        description: body.description ?? null,
       });
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(request));
     } catch (e) {
@@ -329,15 +314,7 @@ export default class PaymentRequestController extends BaseController {
         sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
-      const cancelled = await AppDataSource.manager.transaction(async (manager) => {
-        const result = await new PaymentRequestService(manager).cancelPaymentRequest(request, req.token.user);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.PAYMENT_REQUEST_CANCEL,
-          entityType: AuditEntityType.PAYMENT_REQUEST,
-          entityId: result.id,
-        });
-        return result;
-      });
+      const cancelled = await new PaymentRequestService().cancelPaymentRequest(request, req.token.user);
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(cancelled));
     } catch (e) {
       if (e instanceof IllegalPaymentRequestTransitionError) {
@@ -427,16 +404,7 @@ export default class PaymentRequestController extends BaseController {
         sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
-      const updated = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
-        const result = await new PaymentRequestService(manager).markFulfilledExternally(request, body.reason, req.token.user);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.PAYMENT_REQUEST_MARK_FULFILLED,
-          entityType: AuditEntityType.PAYMENT_REQUEST,
-          entityId: result.id,
-          changes: { reason: body.reason },
-        });
-        return result;
-      }));
+      const updated = await new PaymentRequestService().markFulfilledExternally(request, body.reason, req.token.user);
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(updated));
     } catch (e) {
       if (e instanceof IllegalPaymentRequestTransitionError) {

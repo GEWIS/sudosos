@@ -5,6 +5,7 @@ import type {
   HandoutInactiveAdministrativeCostsRequest,
   UserToInactiveAdministrativeCostResponse,
 } from '@gewis/sudosos-client';
+import { fetchAllPages } from '@sudosos/sudosos-frontend-common';
 import ApiService from '@/services/ApiService';
 
 interface AdministrativeCostsState {
@@ -96,10 +97,13 @@ export const useAdministrativeCostsStore = defineStore('administrativeCosts', {
     async fetchEligibleUsers(notification: boolean): Promise<UserToInactiveAdministrativeCostResponse[]> {
       this.isEligibleUsersLoading = true;
       try {
-        const response = await ApiService.inactiveAdministrativeCosts.getInactiveAdministrativeCostsEligibleUsers({
-          notification,
-        });
-        this.eligibleUsers = response.data || [];
+        this.eligibleUsers = await fetchAllPages<UserToInactiveAdministrativeCostResponse>((take, skip) =>
+          ApiService.inactiveAdministrativeCosts.getInactiveAdministrativeCostsEligibleUsers({
+            notification,
+            take,
+            skip,
+          }),
+        );
         return this.eligibleUsers;
       } finally {
         this.isEligibleUsersLoading = false;

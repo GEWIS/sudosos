@@ -220,6 +220,20 @@ describe('TransactionController', (): void => {
       ).valid).to.be.true;
     });
 
+    it('should only return transactions on the given invoice', async () => {
+      const { invoiceId } = await SubTransactionRow.findOneOrFail({ where: { invoiceId: Not(IsNull()) } });
+      const rows = await SubTransactionRow.find({
+        where: { invoiceId }, relations: { subTransaction: { transaction: true } },
+      });
+      const res = await request(ctx.app)
+        .get('/transactions')
+        .query({ invoiceId, take: maxPagination() })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records.map((t: BaseTransactionResponse) => t.id))
+        .to.have.members([...new Set(rows.map((r) => r.subTransaction.transaction.id))]);
+    });
+
     it('should return all transactions if admin', async () => {
       const res = await request(ctx.app)
         .get('/transactions')
@@ -1025,7 +1039,7 @@ describe('TransactionController', (): void => {
         .send(badReq);
       expect(res.status).to.equal(400);
     });
-    it('should return an HTTP 403 if the user has insufficient balance and cannot go into debt', async () => {
+    it('should return an HTTP 409 if the user has insufficient balance and cannot go into debt', async () => {
       const noDebtUser = await User.save({
         firstName: 'noDebt',
         lastName: 'user',
@@ -1045,7 +1059,7 @@ describe('TransactionController', (): void => {
         .post('/transactions')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(badReq);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_BALANCE',
         message: 'Insufficient balance.',
@@ -1072,7 +1086,7 @@ describe('TransactionController', (): void => {
         .send(purchase);
       const statuses = (await Promise.all([send(), send(), send(), send()])).map((res) => res.status).sort();
 
-      expect(statuses).to.deep.equal([200, 403, 403, 403]);
+      expect(statuses).to.deep.equal([200, 409, 409, 409]);
       expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(0);
     });
 
@@ -1221,25 +1235,25 @@ describe('TransactionController', (): void => {
           vat: 1,
           category: 1,
           alcoholPercentage: 0,
-        });
+        }, await User.findOneByOrFail({ id: ownerId }));
         const container = await new ContainerService().createContainer({
           ownerId,
           name: 'Test Bar Container',
           public: true,
           products: [product.productId],
-        });
+        }, await User.findOneByOrFail({ id: ownerId }));
         const pos = await new PointOfSaleService().createPointOfSale({
           ownerId,
           name: `Test POS ${useAuthentication ? 'auth' : 'no-auth'}`,
           containers: [container.containerId],
           useAuthentication,
-        });
+        }, await User.findOneByOrFail({ id: ownerId }));
         const [created] = await new PointOfSaleService().getPointsOfSale({
           pointOfSaleId: pos.pointOfSaleId,
           returnContainers: true,
           returnProducts: true,
         });
-        return PointOfSaleService.revisionToResponse(created[0]) as PointOfSaleWithContainersResponse;
+        return PointOfSaleService.asPointOfSaleResponse(created[0]) as PointOfSaleWithContainersResponse;
       }
 
       it('should reject non-self purchase without a POS-bound token on a POS with useAuthentication enabled', async () => {
@@ -1612,7 +1626,7 @@ describe('TransactionController', (): void => {
       });
       expect(await Transaction.findOne({ where: { id } })).to.not.be.null;
     });
-    it('should return an HTTP 400 if the transaction has invoiced rows', async () => {
+    it('should return an HTTP 409 if the transaction has invoiced rows', async () => {
       const row = await SubTransactionRow.findOne({
         where: { invoiceId: Not(IsNull()) },
         relations: { subTransaction: { transaction: true } },
@@ -1621,7 +1635,7 @@ describe('TransactionController', (): void => {
       const res = await request(ctx.app)
         .delete(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'TRANSACTION_UPDATE_FAILED',
         message: 'Transaction has invoiced rows and cannot be modified.',
@@ -1830,7 +1844,7 @@ describe('TransactionController', (): void => {
       });
     });
 
-    it('should return HTTP 400 if PDF generation fails with PdfError', async () => {
+    it('should return HTTP 502 if PDF generation fails with PdfError', async () => {
       createPdfStub.restore();
       createPdfStub = sinon.stub(TransactionPdfService.prototype, 'pdf').rejects(new PdfError('Transaction missing required relations'));
 
@@ -1840,10 +1854,10 @@ describe('TransactionController', (): void => {
         .get(`/transactions/${testTransaction.id}/pdf`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(502);
       expect(res.body).to.deep.equal({
-        code: 'PDF_GENERATION_FAILED',
-        message: 'Transaction missing required relations',
+        code: 'PDF_SERVICE_FAILED',
+        message: 'PDF Generator service failed.',
       });
     });
 

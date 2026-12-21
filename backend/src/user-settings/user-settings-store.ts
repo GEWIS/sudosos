@@ -143,7 +143,7 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
    * Convert IUserSettings to UserSettingsResponse
    * @param settings - The user settings to convert
    */
-  public static toResponse(settings: IUserSettings): UserSettingsResponse {
+  public static asUserSettingsResponse(settings: IUserSettings): UserSettingsResponse {
     return {
       betaEnabled: settings.betaEnabled,
       dashboardTheme: settings.dashboardTheme,

@@ -144,9 +144,10 @@ export default class ADService extends WithManager {
    * @param sharedAccount - Account to give access
    */
   async updateSharedAccountMembership(client: Client, sharedAccount: LDAPGroup): Promise<void> {
-    const auth = await LDAPAuthenticator.findOne({ where: { UUID: sharedAccount.objectGUID }, relations: {
-      user: true,
-    } });
+    const auth = await this.manager.findOne(LDAPAuthenticator, {
+      where: { UUID: sharedAccount.objectGUID },
+      relations: { user: true },
+    });
     if (!auth) throw new NotFoundError('No authenticator found for shared account');
 
     // Get all the members of the shared account from AD

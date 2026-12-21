@@ -74,6 +74,7 @@ export function useInvoiceEntries(invoice: Ref<InvoiceResponse>) {
         vatPercentage: 0,
         priceInclVat: exclVat.value,
         custom: false,
+        transactionId: null,
         class: {},
       },
       {
@@ -82,6 +83,7 @@ export function useInvoiceEntries(invoice: Ref<InvoiceResponse>) {
         vatPercentage: 0,
         priceInclVat: inclVat.value,
         custom: false,
+        transactionId: null,
         class: {},
       },
     ];
@@ -94,6 +96,7 @@ export function useInvoiceEntries(invoice: Ref<InvoiceResponse>) {
         vatPercentage: 0,
         priceInclVat: invoice.value.transfer.amountInclVat,
         custom: false,
+        transactionId: null,
         class: { 'text-red-500': true },
       });
     }

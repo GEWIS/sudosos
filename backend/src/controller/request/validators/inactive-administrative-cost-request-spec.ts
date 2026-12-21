@@ -35,7 +35,6 @@ import {
   toPass,
   ValidationError,
 } from '../../../helpers/specification-validation';
-import User from '../../../entity/user/user';
 import UserService from '../../../service/user-service';
 
 /**
@@ -44,7 +43,7 @@ import UserService from '../../../service/user-service';
 async function verifyValidUserId<T extends CreateInactiveAdministrativeCostRequest>(p: T) {
   if (p.forId == null) return toFail(INVALID_USER_ID());
 
-  const user = await User.findOne(UserService.getOptions({ id: p.forId }));
+  const user = await new UserService().getSingleUser(p.forId);
 
   return user != undefined ? toPass(p) : toFail(INVALID_USER_ID());
 }
@@ -57,7 +56,7 @@ async function verifyAllUserIdsExist<T extends HandoutInactiveAdministrativeCost
     return toFail(new ValidationError('userIds is not an Array.'));
   }
 
-  const users = await User.find(UserService.getOptions({ id: p.userIds }));
+  const users = await new UserService().getExistingUserIds(p.userIds);
   if (users.length !== p.userIds.length) {
     return toFail(new ValidationError('userIds is not a valid array of user IDs'));
   }

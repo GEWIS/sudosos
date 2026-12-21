@@ -193,25 +193,25 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
         userId: ctx.localUser.id.toString(),
       });
     });
-    it('should return an HTTP 422 if deposit request amount is too low', async () => {
+    it('should return an HTTP 400 if deposit request amount is too low', async () => {
       const res = await request(ctx.app)
         .post('/stripe/deposit')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.minimumStripeRequest);
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
         code: 'AMOUNT_TOO_LOW',
         message: 'Top-up amount is too low.',
       });
     });
-    it('should return an HTTP 422 if deposit request amount is too high', async () => {
+    it('should return an HTTP 400 if deposit request amount is too high', async () => {
       const res = await request(ctx.app)
         .post('/stripe/deposit')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.maximumStripeRequest);
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
         code: 'AMOUNT_TOO_HIGH',
         message: 'Top-up amount is too high.',

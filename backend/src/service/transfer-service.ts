@@ -36,9 +36,6 @@ import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate, asNumber } from '../helpers/validators';
-import { parseUserToBaseResponse, parseVatGroupToResponse } from '../helpers/revision-to-response';
 import InvoiceService from './invoice-service';
 import StripeService from './stripe-service';
 import PayoutRequestService from './payout-request-service';
@@ -47,7 +44,7 @@ import VatGroup from '../entity/vat-group';
 import { toMySQLString } from '../helpers/timestamps';
 import WriteOffService from './write-off-service';
 import SellerPayoutService from './seller-payout-service';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import BalanceService from './balance-service';
 import PaymentRequestService from './payment-request-service';
 import InactiveAdministrativeCostService from './inactive-administrative-cost-service';
@@ -56,6 +53,8 @@ import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * The longest description a transfer can store: the length of the `transfer.description` column.
@@ -115,50 +114,12 @@ export interface TransferAggregateFilterParameters {
   category?: TransferCategory,
 }
 
-export function parseGetTransferFilters(req: RequestWithToken): TransferFilterParameters {
-  const { category } = req.query;
-  if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new InvalidInputError(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
-  }
-  return {
-    id: asNumber(req.query.id),
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    category: category as TransferCategory | undefined,
-  };
-}
-
-export function parseGetTransferSummaryFilters(req: RequestWithToken): Omit<TransferAggregateFilterParameters, 'category'> {
-  return {
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-  };
-}
-
-export function parseGetTransferAggregateFilters(req: RequestWithToken): TransferAggregateFilterParameters {
-  const { category } = req.query;
-  if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new InvalidInputError(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
-  }
-  return {
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    category: category as TransferCategory | undefined,
-  };
-}
-
 export default class TransferService extends WithManager {
   public static asTransferResponse(transfer: Transfer) : TransferResponse {
     return {
       amountInclVat: transfer.amountInclVat.toObject(),
-      from: parseUserToBaseResponse(transfer.from, false),
-      to: parseUserToBaseResponse(transfer.to, false),
+      from: UserService.asBaseUserResponse(transfer.from, false),
+      to: UserService.asBaseUserResponse(transfer.to, false),
       id: transfer.id,
       description: transfer.description,
       createdAt: transfer.createdAt.toISOString(),
@@ -172,7 +133,11 @@ export default class TransferService extends WithManager {
       inactiveAdministrativeCost: transfer.inactiveAdministrativeCost
         ? InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(transfer.inactiveAdministrativeCost) : null,
       sellerPayout: transfer.sellerPayout ? SellerPayoutService.asSellerPayoutResponse(transfer.sellerPayout) : null,
-      vat: transfer.vat ? parseVatGroupToResponse(transfer.vat) : null,
+      vat: transfer.vat ? {
+        id: transfer.vat.id,
+        percentage: transfer.vat.percentage,
+        hidden: transfer.vat.hidden,
+      } : null,
       creditInvoice: transfer.creditInvoice ? InvoiceService.asBaseInvoiceResponse(transfer.creditInvoice) : null,
       terminalPayment: transfer.terminalPayment ? {
         id: transfer.terminalPayment.id,
@@ -309,14 +274,26 @@ export default class TransferService extends WithManager {
         : whereOptions,
       relations: {
         from: true, to: true, vat: true, writeOff: true,
-        invoice: { invoiceStatus: true, transfer: true },
+        invoice: {
+          to: true,
+          invoiceStatus: true,
+          transfer: { to: true, from: true },
+          creditTransfer: { to: true, from: true },
+          pdf: true,
+        },
         deposit: { stripePaymentIntent: { paymentIntentStatuses: true } },
         payoutRequest: { payoutRequestStatus: true, requestedBy: true },
         sellerPayout: { requestedBy: true },
         fine: { userFineGroup: { user: true }, fineHandoutEvent: true },
         waivedFines: { fines: { userFineGroup: true, fineHandoutEvent: true } },
         inactiveAdministrativeCost: {  transfer: true  },
-        creditInvoice: { invoiceStatus: true, transfer: true },
+        creditInvoice: {
+          to: true,
+          invoiceStatus: true,
+          transfer: { to: true, from: true },
+          creditTransfer: { to: true, from: true },
+          pdf: true,
+        },
         terminalPayment: { finalTransaction: true },
         paymentRequest: { for: true, createdBy: true, cancelledBy: true, fulfilledBy: true },
       },
@@ -400,8 +377,39 @@ export default class TransferService extends WithManager {
     return TransferService.applyCategoryFilter(query, 'subTransfer', category);
   }
 
-  public async postTransfer(request: TransferRequest) : Promise<Transfer> {
-    return this.createTransfer({ ...request, description: request.description?.trim() });
+  /**
+   * @returns the transfer with its from and to users, or null when it does not exist.
+   */
+  public async getTransfer(id: number): Promise<Transfer | null> {
+    return this.manager.findOne(Transfer, { where: { id }, relations: { from: true, to: true } });
+  }
+
+  /**
+   * Create a manual transfer, together with the audit entry for it.
+   * @param request - the transfer to create.
+   * @param actor - the user creating the transfer, recorded in the audit log.
+   */
+  public async postTransfer(request: TransferRequest, actor: User) : Promise<Transfer> {
+    return runInTransaction(this.manager, async (manager) => {
+      const transfer = await new TransferService(manager).createTransfer({
+        ...request,
+        description: request.description?.trim(),
+      });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TRANSFER_CREATE,
+        entityType: AuditEntityType.TRANSFER,
+        entityId: transfer.id,
+        changes: {
+          fromId: request.fromId,
+          toId: request.toId,
+          amount: request.amount,
+          description: transfer.description,
+          vatId: request.vatId ?? null,
+          createdAt: request.createdAt ?? null,
+        },
+      });
+      return transfer;
+    });
   }
 
   /**
@@ -508,13 +516,33 @@ export default class TransferService extends WithManager {
   }
 
   /**
-   * Hard deletes a manual transfer.
+   * Hard deletes a manual transfer, together with the audit entry for it.
    * @param id - the id of the transfer to delete.
+   * @param actor - the user deleting the transfer, recorded in the audit log.
    * @returns the deleted transfer, with its from and to users loaded.
    * @throws {NotFoundError} when the transfer does not exist.
    * @throws {ConflictError} when another entity references the transfer.
    */
-  public async deleteTransfer(id: number): Promise<Transfer> {
+  public async deleteTransfer(id: number, actor: User): Promise<Transfer> {
+    return runInTransaction(this.manager, async (manager) => {
+      const transfer = await new TransferService(manager).removeTransfer(id);
+      // The transfer row is gone after this, so keep what it was on the entry.
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TRANSFER_DELETE,
+        entityType: AuditEntityType.TRANSFER,
+        entityId: id,
+        changes: {
+          fromId: transfer.from?.id,
+          toId: transfer.to?.id,
+          amount: transfer.amountInclVat.toObject(),
+          description: transfer.description,
+        },
+      });
+      return transfer;
+    });
+  }
+
+  private async removeTransfer(id: number): Promise<Transfer> {
     const transfer = await this.manager.findOne(Transfer, {
       where: { id },
       relations: {

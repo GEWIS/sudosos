@@ -24,9 +24,8 @@
  * @module internal/files
  */
 
-import { UploadedFile } from 'express-fileupload';
 import path from 'path';
-import { DiskStorage, FileStorage, SIMPLE_FILE_LOCATION } from '../files/storage';
+import { DiskStorage, FileStorage, FileUpload, SIMPLE_FILE_LOCATION } from '../files/storage';
 import BaseFile from '../entity/file/base-file';
 import SimpleFileRequest from '../controller/request/simple-file-request';
 import User from '../entity/user/user';
@@ -76,7 +75,7 @@ export default class FileService {
     try {
       location = await this.fileStorage.saveFile(file.downloadName, fileData);
     } catch (error) {
-      await BaseFile.delete(file.id);
+      await AppDataSource.manager.delete(BaseFile, file.id);
       throw error;
     }
 
@@ -84,10 +83,10 @@ export default class FileService {
     file.location = location;
 
     try {
-      await file.save();
+      await AppDataSource.manager.save(BaseFile, file);
     } catch (error) {
       await this.fileStorage.deleteFile(file);
-      await BaseFile.delete(file.id);
+      await AppDataSource.manager.delete(BaseFile, file.id);
       throw error;
     }
 
@@ -97,7 +96,7 @@ export default class FileService {
   /**
    * Read and return the given file from storage
    */
-  private async readFile(file: BaseFile): Promise<Buffer> {
+  public async getFile(file: BaseFile): Promise<Buffer> {
     return this.fileStorage.getFile(file);
   }
 
@@ -112,7 +111,7 @@ export default class FileService {
    * Upload a simple file to the database and put in storage
    */
   public async uploadSimpleFile(
-    createdBy: User, uploadedFile: UploadedFile, fileEntity: SimpleFileRequest,
+    createdBy: User, uploadedFile: FileUpload, fileEntity: SimpleFileRequest,
   ) {
     const fileExtension = path.extname(uploadedFile.name);
 
@@ -121,7 +120,7 @@ export default class FileService {
       createdBy,
       location: '',
     });
-    await file.save();
+    await AppDataSource.manager.save(BaseFile, file);
 
     return this.createFile(file, uploadedFile.data);
   }
@@ -130,13 +129,13 @@ export default class FileService {
    * Get the given simple file object and data from storage
    */
   public async getSimpleFile(id: number): Promise<DownloadFileResponse | undefined> {
-    const file = await BaseFile.findOne({ where: { id } });
+    const file = await AppDataSource.manager.findOne(BaseFile, { where: { id } });
 
     if (!file) {
       return undefined;
     }
 
-    const data = await this.readFile(file);
+    const data = await this.getFile(file);
     return { file, data };
   }
 
@@ -144,12 +143,12 @@ export default class FileService {
    * Delete the simple file with given ID from storage and database
    */
   public async deleteSimpleFile(id: number): Promise<void> {
-    const file = await BaseFile.findOne({ where: { id } });
+    const file = await AppDataSource.manager.findOne(BaseFile, { where: { id } });
 
     if (!file) return;
 
     await this.removeFile(file);
-    await BaseFile.delete(file.id);
+    await AppDataSource.manager.delete(BaseFile, file.id);
   }
 
 
@@ -200,16 +199,16 @@ export default class FileService {
    * @param manager - The entity manager to save with, so the image follows the caller's transaction
    */
   public async uploadEntityImage(
-    entity: Product, uploadedFile: UploadedFile, createdBy: User, manager?: EntityManager,
+    entity: Product, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,
   ): Promise<ProductImage>;
   public async uploadEntityImage(
-    entity: Banner, uploadedFile: UploadedFile, createdBy: User, manager?: EntityManager,
+    entity: Banner, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,
   ): Promise<BannerImage>;
   public async uploadEntityImage(
-    entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User, manager?: EntityManager,
+    entity: Product | Banner, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,
   ): Promise<ProductImage | BannerImage>;
   public async uploadEntityImage(
-    entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User,
+    entity: Product | Banner, uploadedFile: FileUpload, createdBy: User,
     manager: EntityManager = AppDataSource.manager,
   ): Promise<ProductImage | BannerImage> {
     let ImageType: typeof ProductImage | typeof BannerImage;

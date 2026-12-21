@@ -54,4 +54,11 @@ export default class DeletedInvoiceEntry extends BaseEntity {
    */
   @Column({ type: 'integer' })
   public subTransactionRowId: number;
+
+  /**
+   * The transaction the copied row belonged to, so the entry stays traceable after
+   * the row is deleted. Null for legacy entries whose row has disappeared.
+   */
+  @Column({ type: 'integer', nullable: true })
+  public transactionId?: number | null;
 }

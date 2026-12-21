@@ -46,7 +46,7 @@ export function validDate(d: string) {
  * @param d
  */
 export function validOrUndefinedDate(d: string) {
-  if (!d) return toPass(d);
+  if (d === undefined) return toPass(d);
   return validDate(d);
 }
 

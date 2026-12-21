@@ -251,7 +251,7 @@ describe('Propagation between products, containers, POSs', () => {
         .post('/pointsofsale')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.posRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       res = await request(ctx.app)
         .get('/pointsofsale')

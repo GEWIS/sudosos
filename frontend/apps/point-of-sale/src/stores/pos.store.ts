@@ -42,11 +42,10 @@ export const usePointOfSaleStore = defineStore('pointOfSale', {
       if (this.pointOfSaleAssociates == null) return null;
 
       const owners: PointOfSaleAssociate[] = this.pointOfSaleAssociates.ownerMembers.map(
-        (u: UserWithIndex): PointOfSaleAssociate =>
-          ({
-            ...u,
-            type: 'owner',
-          }) as PointOfSaleAssociate,
+        (u: UserWithIndex): PointOfSaleAssociate => ({
+          ...u,
+          type: 'owner',
+        }),
       );
       const cashiers: PointOfSaleAssociate[] = this.pointOfSaleAssociates.cashiers
         // Owner overrides cashier (so we avoid duplicates)
@@ -61,7 +60,7 @@ export const usePointOfSaleStore = defineStore('pointOfSale', {
     async fetchRecentUsers(): Promise<void> {
       try {
         const response = await userApiService.user.getRecentlyChargedUsers({ take: 10 });
-        this.recentUsers = response.data;
+        this.recentUsers = response.data.records;
       } catch (error) {
         console.error('Failed to fetch recent users', error);
         if (this.recentUsers === null) {

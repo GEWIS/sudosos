@@ -25,10 +25,6 @@ export function getBannerImageSrc(banner: BannerResponse): string {
   return resolveImageUrl(banner.image, '/static/banners', 'https://imgur.com/CS0aauU.png');
 }
 
-export function getInvoicePdfSrc(pdf: string): string {
-  return `${window.location.origin}/static/invoices/${pdf}`;
-}
-
 export function getPayoutPdfSrc(pdf: string): string {
   return `${window.location.origin}/static/payouts/${pdf}`;
 }

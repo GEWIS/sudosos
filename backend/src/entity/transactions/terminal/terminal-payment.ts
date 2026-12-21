@@ -28,9 +28,11 @@
  *
  * ### Basic flow
  * A TerminalPayment is created like a transaction. The same validation is
- * done, but the major difference is that TerminalPayments can also be
- * "anonymous". In this case, the transaction's `fromUser` is the
- * point-of-sale user (a {@link users!User | User} of type `POINT_OF_SALE`).
+ * done, but TerminalPayments are the guest card-reader exception on a staffed
+ * point of sale (`useAuthentication: false`). The transaction's payer
+ * (`fromUser`) must be the point of sale's own dedicated account (a
+ * {@link users!User | User} of type `POINT_OF_SALE`), and the transaction
+ * creator and authenticated caller must be authorised for that point of sale.
  * Then, the created TerminalPayment is sent
  * to a Stripe Terminal, also called a Reader within Stripe. The reader
  * can then execute a card payment and handshake this with SudoSOS. When the

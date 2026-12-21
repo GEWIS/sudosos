@@ -30,22 +30,20 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import TransferService, {
-  parseGetTransferAggregateFilters,
-  parseGetTransferFilters,
-  parseGetTransferSummaryFilters,
   TRANSFER_DESCRIPTION_MAX_LENGTH,
   TransferVerificationFailureReason,
 } from '../service/transfer-service';
+import {
+  parseGetTransferAggregateFilters,
+  parseGetTransferFilters,
+  parseGetTransferSummaryFilters,
+} from './request/filters/transfer-filters';
 import TransferRequest from './request/transfer-request';
-import Transfer from '../entity/transactions/transfer';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import userTokenInOrgan from '../helpers/token-helper';
-import { ConflictError, NotFoundError, PdfError } from '../errors';
+import { ConflictError, DecoratedTransferError, NotFoundError, PdfError } from '../errors';
 import TransferPdfService from '../service/pdf/transfer-pdf-service';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { InternalServerErrorResponse, TransferErrorResponse, sendError } from './response/error-response';
-import { AppDataSource } from '../database/app-data-source';
 
 /**
  * Maps a {@link TransferVerificationFailureReason} to the error message returned with HTTP 400.
@@ -145,10 +143,7 @@ export default class TransferController extends BaseController {
    * @return whether transaction is connected to used token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
-    const transfer = await Transfer.findOne({ where: { id: parseInt(req.params.id, 10) }, relations: {
-      to: true,
-      from: true,
-    } });
+    const transfer = await new TransferService().getTransfer(parseInt(req.params.id, 10));
     if (!transfer) return 'all';
     const fromId = transfer.from != null ? transfer.from.id : undefined;
     const toId = transfer.to != null ? transfer.to.id : undefined;
@@ -342,25 +337,7 @@ export default class TransferController extends BaseController {
         return;
       }
 
-      // Mutation and audit entry commit together: a failed audit write rolls back the
-      // transfer instead of leaving a committed transfer with no matching row.
-      const transfer = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new TransferService(manager).postTransfer(request);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.TRANSFER_CREATE,
-          entityType: AuditEntityType.TRANSFER,
-          entityId: created.id,
-          changes: {
-            fromId: request.fromId,
-            toId: request.toId,
-            amount: request.amount,
-            description: created.description,
-            vatId: request.vatId ?? null,
-            createdAt: request.createdAt ?? null,
-          },
-        });
-        return created;
-      });
+      const transfer = await new TransferService().postTransfer(request, req.token.user);
 
       res.json(TransferService.asTransferResponse(transfer));
     } catch (error) {
@@ -377,8 +354,8 @@ export default class TransferController extends BaseController {
      * @param {integer} id.path.required - The id of the transfer which should be deleted
      * @security JWT
      * @return 204 - Transfer successfully deleted
-     * @return {TransferErrorResponse} 400 - Cannot delete transfer because it is referenced by another entity
      * @return {TransferErrorResponse} 404 - Not found error
+     * @return {TransferErrorResponse} 409 - Cannot delete transfer because it is referenced by another entity (`TRANSFER_REFERENCED`)
      * @return {InternalServerErrorResponse} 500 - Internal server error
      */
   public async deleteTransfer(req: RequestWithToken, res: Response): Promise<void> {
@@ -387,28 +364,14 @@ export default class TransferController extends BaseController {
 
     try {
       const transferId = parseInt(id);
-      await AppDataSource.manager.transaction(async (manager) => {
-        const deleted = await new TransferService(manager).deleteTransfer(transferId);
-        // The transfer row is gone after this, so keep what it was on the entry.
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.TRANSFER_DELETE,
-          entityType: AuditEntityType.TRANSFER,
-          entityId: transferId,
-          changes: {
-            fromId: deleted.from?.id,
-            toId: deleted.to?.id,
-            amount: deleted.amountInclVat.toObject(),
-            description: deleted.description,
-          },
-        });
-      });
+      await new TransferService().deleteTransfer(transferId, req.token.user);
 
       res.status(204).send();
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<TransferErrorResponse>(res, 404, 'TRANSFER_NOT_FOUND', 'Transfer not found.');
       } else if (error instanceof ConflictError) {
-        sendError<TransferErrorResponse>(res, 400, 'TRANSFER_REFERENCED', 'Cannot delete transfer because it is referenced by another entity.');
+        sendError<TransferErrorResponse>(res, 409, 'TRANSFER_REFERENCED', 'Cannot delete transfer because it is referenced by another entity.');
       } else {
         this.logger.error('transfer.delete.failed', error);
         sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -424,8 +387,9 @@ export default class TransferController extends BaseController {
    * @param {integer} id.path.required - The transfer ID
    * @security JWT
    * @returns {string} 200 - The requested pdf of the transfer - application/pdf
-   * @return {TransferErrorResponse} 400 - Transfer is decorated and has its own PDF service
-   * @return {TransferErrorResponse} 404 - Transfer not found
+   * @return {TransferErrorResponse} 400 - Transfer is decorated and has its own PDF service (`DECORATED_TRANSFER`)
+   * @return {TransferErrorResponse} 404 - Transfer not found (`TRANSFER_NOT_FOUND`)
+   * @return {TransferErrorResponse} 502 - PDF Generator service failed (`PDF_SERVICE_FAILED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getTransferPdf(req: RequestWithToken, res: Response): Promise<void> {
@@ -434,9 +398,7 @@ export default class TransferController extends BaseController {
     this.logger.trace('transfer.get_pdf', { id });
 
     try {
-      const transfer = await Transfer.findOne({
-        where: { id: transferId },
-      });
+      const transfer = await new TransferService().getTransfer(transferId);
       if (!transfer) {
         sendError<TransferErrorResponse>(res, 404, 'TRANSFER_NOT_FOUND', 'Transfer not found.');
         return;
@@ -448,8 +410,13 @@ export default class TransferController extends BaseController {
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
       res.status(200).send(pdf);
     } catch (error: any) {
+      if (error instanceof DecoratedTransferError) {
+        sendError<TransferErrorResponse>(res, 400, 'DECORATED_TRANSFER', error.message);
+        return;
+      }
       if (error instanceof PdfError) {
-        sendError<TransferErrorResponse>(res, 400, 'PDF_GENERATION_FAILED', error.message);
+        this.logger.error('transfer.get_pdf.failed', error);
+        sendError<TransferErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
       this.logger.error('transfer.get_pdf.failed', error);

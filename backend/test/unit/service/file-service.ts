@@ -200,12 +200,12 @@ describe('FileService', async (): Promise<void> => {
       stubs.push(saveFileStub);
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
       stubs.push(deleteFileStub);
-      const saveFileObjStub = sinon.stub(BaseFile.prototype, 'save')
-        .onFirstCall()
+      const saveFileObjStub = sinon.stub(AppDataSource.manager, 'save')
+        .onFirstCall().resolvesArg(1)
         .onSecondCall().throwsException(error);
       stubs.push(saveFileObjStub);
-      // Because BaseFile.save() is overwritten, the file is not saved to the database.
-      const deleteBaseFileStub = sinon.stub(BaseFile, 'delete').resolves();
+      // Because the second save is stubbed to fail, the file is not saved to the database.
+      const deleteBaseFileStub = sinon.stub(AppDataSource.manager, 'delete').resolves();
       stubs.push(deleteBaseFileStub);
 
       try {
@@ -323,7 +323,7 @@ describe('FileService', async (): Promise<void> => {
 
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(false);
       stubs.push(deleteFileStub);
-      const deleteFileObjStub = sinon.stub(BaseFile, 'delete').rejects(error);
+      const deleteFileObjStub = sinon.stub(AppDataSource.manager, 'delete').rejects(error);
       stubs.push(deleteFileObjStub);
       const getFileStub = sinon.stub(DiskStorage.prototype, 'getFile').resolves(buffer);
       stubs.push(getFileStub);

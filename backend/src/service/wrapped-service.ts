@@ -39,7 +39,7 @@ import UserFineGroup from '../entity/fine/userFineGroup';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Config from '../config';
 import { utcToDate } from '../helpers/timestamps';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
+import UserService from './user-service';
 
 export interface UpdateWrappedParameters {
   ids?: number[],
@@ -208,7 +208,7 @@ export default class WrappedService extends WithManager {
       syncedTo: data.syncedTo.toISOString(),
       organs: (data.organs ?? []).map((member) => ({
         organId: member.organId,
-        organ: parseUserToBaseResponse(member.organ, false),
+        organ: UserService.asBaseUserResponse(member.organ, false),
         ordinalTransactionCreated: member.ordinalTransactionCreated,
         ordinalTurnoverCreated: member.ordinalTurnoverCreated,
         transactionsCreated: member.transactionsCreated,

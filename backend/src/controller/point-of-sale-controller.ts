@@ -29,12 +29,12 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import PointOfSaleService from '../service/point-of-sale-service';
+import PointOfSaleService, { PointOfSaleParameters } from '../service/point-of-sale-service';
 import ContainerService from '../service/container-service';
-import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import { asNumber } from '../helpers/validators';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import {
+  CreatePointOfSaleParams,
   CreatePointOfSaleRequest,
   UpdatePointOfSaleParams,
   UpdatePointOfSaleRequest,
@@ -43,15 +43,17 @@ import {
   createPointOfSaleRequestSpecFactory,
   updatePointOfSaleRequestSpecFactory,
 } from './request/validators/point-of-sale-request-spec';
+import { parseGetPointOfSaleFilters } from './request/filters/point-of-sale-filters';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import userTokenInOrgan from '../helpers/token-helper';
 import TransactionService from '../service/transaction-service';
 import { PointOfSaleWithContainersResponse } from './response/point-of-sale-response';
-import UserService, { asUserResponse } from '../service/user-service';
-import OrganMembership from '../entity/organ/organ-membership';
+import UserService from '../service/user-service';
+import ProductService from '../service/product-service';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
-import { parseUserToResponse } from '../helpers/revision-to-response';
 import { getRequestBody } from '../helpers/request-body';
+import { NotFoundError } from '../errors';
+import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 
 /**
  * Controller for managing all routes related to the `point of sale` entity.
@@ -105,11 +107,11 @@ export default class PointOfSaleController extends BaseController {
         },
         PATCH: {
           body: { modelName: 'UpdatePointOfSaleRequest' },
-          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PointOfSaleController.getRelation(req), 'PointOfSale', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PointOfSaleController.mutateRelation(req), 'PointOfSale', ['*']),
           handler: this.updatePointOfSale.bind(this),
         },
         DELETE: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await PointOfSaleController.getRelation(req), 'PointOfSale', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await PointOfSaleController.mutateRelation(req), 'PointOfSale', ['*']),
           handler: this.deletePointOfSale.bind(this),
         },
       },
@@ -146,6 +148,14 @@ export default class PointOfSaleController extends BaseController {
     };
   }
 
+  private async toPointOfSaleResponse(
+    revision: PointOfSaleRevision,
+  ): Promise<PointOfSaleWithContainersResponse> {
+    const service = new PointOfSaleService();
+    const details = await service.getDetails([revision]);
+    return PointOfSaleService.asPointOfSaleResponse(revision, details.get(revision)) as PointOfSaleWithContainersResponse;
+  }
+
   /**
    * POST /pointsofsale
    * @summary Create a new Point of Sale.
@@ -154,8 +164,9 @@ export default class PointOfSaleController extends BaseController {
    * @param {CreatePointOfSaleRequest} request.body.required -
    * The point of sale which should be created
    * @security JWT
-   * @return {PointOfSaleWithContainersResponse} 200 - The created point of sale entity
+   * @return {PointOfSaleWithContainersResponse} 201 - The created point of sale entity
    * @return {ValidationResponse} 400 - Validation error
+   * @return {PointOfSaleErrorResponse} 404 - Owner not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPointOfSale(req: RequestWithToken, res: Response): Promise<void> {
@@ -164,8 +175,13 @@ export default class PointOfSaleController extends BaseController {
 
     // handle request
     try {
-      const revision = await new PointOfSaleService().createPointOfSale(body);
-      res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
+      const params: CreatePointOfSaleParams = { ...body, name: body.name.trim() };
+      const revision = await new PointOfSaleService().createPointOfSale(params, req.token.user);
+      if (!revision) {
+        sendError<PointOfSaleErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Point of sale owner not found.');
+        return;
+      }
+      res.status(201).json(await this.toPointOfSaleResponse(revision));
     } catch (error) {
       this.logger.error('point_of_sale.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -174,23 +190,25 @@ export default class PointOfSaleController extends BaseController {
 
   /**
    * GET /pointsofsale
-   * @summary Returns all existing Point of Sales
+   * @summary Returns all existing Point of Sales, sorted by name
    * @operationId getAllPointsOfSale
    * @tags pointofsale - Operations of the point of sale controller
    * @security JWT
    * @param {integer} take.query - How many points of sale the endpoint should return
    * @param {integer} skip.query - How many points of sale should be skipped (for pagination)
+   * @param {string} name.query - Filter by partial match on point of sale name
+   * @param {integer} ownerId.query - Filter by point of sale owner ID
+   * @param {boolean} useAuthentication.query - Filter by whether buyers have to authenticate themselves
    * @return {PaginatedPointOfSaleResponse} 200 - All existing point of sales
    * @return {PointOfSaleErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPointsOfSale(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('point_of_sale.list', { filters: body });
-
+    let filters: PointOfSaleParameters;
     let take;
     let skip;
     try {
+      filters = parseGetPointOfSaleFilters(req);
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
@@ -199,10 +217,14 @@ export default class PointOfSaleController extends BaseController {
       return;
     }
 
+    this.logger.trace('point_of_sale.list', { filters });
+
     // Handle request
     try {
-      const [revisions, count] = await new PointOfSaleService().getPointsOfSale({}, { take, skip });
-      const records = await PointOfSaleService.revisionsToResponses(revisions);
+      const service = new PointOfSaleService();
+      const [revisions, count] = await service.getPointsOfSale(filters, { take, skip });
+      const details = await service.getDetails(revisions);
+      const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r, details.get(r)));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.list.failed', error);
@@ -228,17 +250,13 @@ export default class PointOfSaleController extends BaseController {
     // handle request
     try {
       const pointOfSaleId = parseInt(id, 10);
-      // Check if point of sale exists.
-      if (!(await PointOfSale.findOne({ where: { id: pointOfSaleId } }))) {
+      const [revisions] = await new PointOfSaleService()
+        .getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
+      if (!revisions[0]) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
-
-      const [revisions] = await new PointOfSaleService()
-        .getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
-      if (revisions[0]) {
-        res.json((await PointOfSaleService.revisionsToResponses([revisions[0]]))[0]);
-      }
+      res.json(await this.toPointOfSaleResponse(revisions[0]));
     } catch (error) {
       this.logger.error('point_of_sale.get.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -265,13 +283,14 @@ export default class PointOfSaleController extends BaseController {
       const pointOfSaleId = parseInt(id, 10);
       const pointOfSaleRevision = parseInt(revision, 10);
 
+      const service = new PointOfSaleService();
       // Check if point of sale exists.
-      if (!(await PointOfSale.findOne({ where: { id: pointOfSaleId } }))) {
+      if (!(await service.getSinglePointOfSale(pointOfSaleId))) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
-      const [revisions] = await new PointOfSaleService().getPointsOfSale({
+      const [revisions] = await service.getPointsOfSale({
         pointOfSaleId,
         pointOfSaleRevision,
         returnContainers: true,
@@ -283,7 +302,7 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      res.json((await PointOfSaleService.revisionsToResponses([revisions[0]]))[0]);
+      res.json(await this.toPointOfSaleResponse(revisions[0]));
     } catch (error) {
       this.logger.error('point_of_sale.get_revision.failed', { id, revision }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -314,18 +333,17 @@ export default class PointOfSaleController extends BaseController {
     try {
       const params: UpdatePointOfSaleParams = {
         ...body,
+        name: body.name.trim(),
         id: pointOfSaleId,
       };
 
-      const pointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId } });
-      if (!pointOfSale) {
+      const revision = await new PointOfSaleService().updatePointOfSale(params, req.token.user);
+      res.json(await this.toPointOfSaleResponse(revision));
+    } catch (error) {
+      if (error instanceof NotFoundError) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
-
-      const revision = await new PointOfSaleService().updatePointOfSale(params);
-      res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
-    } catch (error) {
       this.logger.error('point_of_sale.update.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -333,7 +351,7 @@ export default class PointOfSaleController extends BaseController {
 
   /**
    * GET /pointsofsale/{id}/containers
-   * @summary Returns the containers of the requested Point of Sale, empty list if POS does not exist
+   * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
    * @operationId getAllPointOfSaleContainers
    * @tags pointofsale - Operations of the point of sale controller
    * @security JWT
@@ -364,7 +382,7 @@ export default class PointOfSaleController extends BaseController {
       const [revisions, count] = await new ContainerService().getContainers({
         posId: parseInt(id, 10),
       }, { take, skip });
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.get_containers.failed', { id }, error);
@@ -379,22 +397,33 @@ export default class PointOfSaleController extends BaseController {
    * @tags pointofsale - Operations of the point of sale controller
    * @security JWT
    * @param {integer} id.path.required - The id of the point of sale
-   * @return {Array.<ProductResponse>} 200 - All products of the requested Point of Sale
+   * @param {integer} take.query - How many products the endpoint should return
+   * @param {integer} skip.query - How many products should be skipped (for pagination)
+   * @return {PaginatedProductResponse} 200 - All products of the requested Point of Sale
+   * @return {PointOfSaleErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPointOfSaleProducts(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('point_of_sale.get_products', { id });
 
+    let take;
+    let skip;
+    try {
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<PointOfSaleErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+
     // Handle request
     try {
       const pointOfSaleId = parseInt(id, 10);
-      const [revisions] = await new PointOfSaleService().getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
-      const products = revisions
-        .map((r) => PointOfSaleService.revisionToResponse(r) as PointOfSaleWithContainersResponse)
-        .flatMap((p) => p.containers)
-        .flatMap((c) => c.products);
-      res.json(products);
+      const [revisions, count] = await new PointOfSaleService().getPointOfSaleProducts(pointOfSaleId, { take, skip });
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
+      res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.get_products.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -434,14 +463,15 @@ export default class PointOfSaleController extends BaseController {
     // handle request
     try {
       // Point of sale does not exist.
-      if (!(await PointOfSale.findOne({ where: { id: pointOfSaleId } }))) {
+      if (!(await new PointOfSaleService().getSinglePointOfSale(pointOfSaleId))) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
-      const [records, count] = await new TransactionService().getTransactions(
+      const [transactions, count] = await new TransactionService().getTransactions(
         { pointOfSaleId }, { take, skip },
       );
+      const records = transactions.map((t) => TransactionService.asBaseTransactionResponse(t));
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.get_transactions.failed', { id }, error);
@@ -456,7 +486,7 @@ export default class PointOfSaleController extends BaseController {
    * @tags pointofsale - Operations of the point of sale controller
    * @param {integer} id.path.required - The id of the Point of Sale of which to get the associate users.
    * @security JWT
-   * @return {PointOfSaleAssociateUsersResponse} 200 - The requested Point of Sale transactions
+   * @return {PointOfSaleAssociateUsersResponse} 200 - The owner, owner members and cashiers of the Point of Sale
    * @return {PointOfSaleErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -467,39 +497,29 @@ export default class PointOfSaleController extends BaseController {
 
     try {
       // Point of sale does not exist.
-      const pos = await PointOfSale.findOne({
-        where: { id: pointOfSaleId },
-        relations: { cashierRoles: true, owner: true },
-      });
-      if (!pos) {
+      const associates = await new PointOfSaleService().getPointOfSaleAssociates(pointOfSaleId);
+      if (!associates) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
+      const { pointOfSale: pos, ownerMembers: organMemberships } = associates;
       const { owner } = pos;
-
-      // Get organ memberships with indices
-      const organMemberships = await OrganMembership.find({
-        where: { organId: pos.owner.id },
-        relations: {
-          user: true,
-        },
-      });
 
       // Get cashiers (no indices needed)
       const [cashierUsers] = await new UserService().getUsers({
         assignedRoleIds: pos.cashierRoles.map((r) => r.id),
       });
-      const cashierRecords = cashierUsers.map((u) => asUserResponse(u, true));
+      const cashierRecords = cashierUsers.map((u) => UserService.asUserResponse(u, true));
 
       // Map organ members to response format with indices
       const ownerMembers = organMemberships.map(om => ({
-        ...parseUserToResponse(om.user),
+        ...UserService.asUserResponse(om.user, true),
         index: om.index,
       }));
 
       const canSeeEmail = await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email']);
-      const ownerResponse = parseUserToResponse(owner);
+      const ownerResponse = UserService.asUserResponse(owner, true);
       if (!canSeeEmail) {
         ownerResponse.email = undefined;
         ownerMembers.forEach((m) => { m.email = undefined; });
@@ -536,17 +556,14 @@ export default class PointOfSaleController extends BaseController {
     try {
       const pointOfSaleId = parseInt(id, 10);
 
-      const pointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId } });
-
-      if (pointOfSale == null) {
-        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
-        return;
-      }
-
-      await new PointOfSaleService().deletePointOfSale(pointOfSaleId);
+      await new PointOfSaleService().deletePointOfSale(pointOfSaleId, req.token.user);
       res.status(204).send();
       return;
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
+        return;
+      }
       this.logger.error('point_of_sale.delete.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -570,19 +587,18 @@ export default class PointOfSaleController extends BaseController {
   /**
    * Function to determine which credentials are needed to get POS
    *    'all' if user is not connected to POS
-   *    'organ' if user is connected to POS via organ
-   *    'own' if user is connected to POS
+   *    'organ' if user is connected to POS via organ,
+   *            or if the POS does not exist (or is soft deleted), so the handler can return 404
+   *    'own' if user owns the POS or is the user it authenticates as
    * @param req
    * @return whether POS is connected to used token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const pointOfSaleId = asNumber(req.params.id);
-    const pos: PointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId }, relations: {
-      owner: true,
-      user: true,
-    } });
+    const pos = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
 
-    if (!pos) return 'all';
+    // Nothing to protect: let anyone with organ-level rights through, so they get a 404 instead of a 403.
+    if (!pos) return 'organ';
     if (userTokenInOrgan(req, pos.owner.id)) return 'organ';
 
     const canViewPointOfSale = await PointOfSaleService.canViewPointOfSale(
@@ -593,6 +609,27 @@ export default class PointOfSaleController extends BaseController {
       return 'own';
     }
 
+    return 'all';
+  }
+
+  /**
+   * Function to determine which credentials are needed to update or delete POS
+   *    'all' if user is not connected to POS
+   *    'organ' if user is connected to POS via organ,
+   *            or if the POS does not exist (or is soft deleted), so the handler can return 404
+   *    'own' if user owns the POS
+   * Unlike {@link getRelation}, the user a POS authenticates as does not own it here.
+   * @param req
+   * @return whether POS is connected to used token
+   */
+  static async mutateRelation(req: RequestWithToken): Promise<string> {
+    const pointOfSaleId = asNumber(req.params.id);
+    const pos = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
+
+    // Nothing to protect: let anyone with organ-level rights through, so they get a 404 instead of a 403.
+    if (!pos) return 'organ';
+    if (pos.owner.id === req.token.user.id) return 'own';
+    if (userTokenInOrgan(req, pos.owner.id)) return 'organ';
     return 'all';
   }
 }

@@ -27,33 +27,27 @@
 import {
   createArrayRule, isFail,
   Specification, toFail,
-  toPass, validateSpecification,
+  toPass,
   ValidationError,
 } from '../../../helpers/specification-validation';
-import { In } from 'typeorm';
-import Container from '../../../entity/container/container';
-import PointOfSale from '../../../entity/point-of-sale/point-of-sale';
 import { BasePointOfSaleParams, CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../point-of-sale-request';
-import { ContainerParams } from '../container-request';
-import stringSpec from './string-spec';
+import { catalogNameSpec } from './string-spec';
 import {
   CONTAINER_NOT_PUBLIC,
   INVALID_CONTAINER_ID,
 } from './validation-errors';
-import { rolesCannotBeSystemDefault, rolesMustExist, userMustExist } from './general-validators';
-import { baseContainerRequestSpec } from './container-request-spec';
+import { ownerIsOrgan, rolesCannotBeSystemDefault, rolesMustExist } from './general-validators';
+import ContainerService from '../../../service/container-service';
+import PointOfSaleService from '../../../service/point-of-sale-service';
 
 /**
- * Tests if the given param is either a valid container ID or ContainerRequest
- * @param p
+ * Tests if the given param is the ID of an existing container
+ * @param p - The ID. Can be null, because the Swagger validation lets null array items through.
  */
-async function validContainerRequestOrId(p: number | ContainerParams) {
-  if (typeof p === 'number') {
-    const product = await Container.findOne({ where: { id: p } });
-    if (!product) return toFail(INVALID_CONTAINER_ID(p));
-    return toPass(p);
-  }
-  return validateSpecification(p, baseContainerRequestSpec());
+async function validContainerId(p: number | null) {
+  const container = p === null ? undefined : await new ContainerService().getContainerById(p);
+  if (!container) return toFail(INVALID_CONTAINER_ID(p));
+  return toPass(p);
 }
 
 /**
@@ -62,14 +56,10 @@ async function validContainerRequestOrId(p: number | ContainerParams) {
  * @param containers - The containers in the request
  * @param posOwnerId - The owner of the point of sale
  */
-async function containersAttachable(
-  containers: (number | ContainerParams)[] | undefined, posOwnerId: number,
-) {
-  if (!Array.isArray(containers)) return toPass(containers);
-  const ids = containers.filter((c): c is number => typeof c === 'number');
-  if (ids.length === 0) return toPass(containers);
+async function containersAttachable(containers: number[], posOwnerId: number) {
+  if (containers.length === 0) return toPass(containers);
 
-  const found = await Container.find({ where: { id: In(ids) }, relations: { owner: true } });
+  const found = await new ContainerService().getContainersByIds(containers);
   const notAttachable = found.find((c) => !c.public && c.owner.id !== posOwnerId);
   if (notAttachable) return toFail(CONTAINER_NOT_PUBLIC(notAttachable.id));
   return toPass(containers);
@@ -83,7 +73,7 @@ async function createContainersAttachable<T extends CreatePointOfSaleParams>(p: 
 async function updateContainersAttachable<T extends UpdatePointOfSaleParams>(p: T) {
   if (p.id == null || Number.isNaN(p.id)) return toPass(p);
 
-  const pointOfSale = await PointOfSale.findOne({ where: { id: p.id }, relations: { owner: true } });
+  const pointOfSale = await new PointOfSaleService().getSinglePointOfSale(p.id);
   // A missing point of sale is reported as a 404 by the controller.
   if (!pointOfSale) return toPass(p);
 
@@ -97,15 +87,15 @@ async function updateContainersAttachable<T extends UpdatePointOfSaleParams>(p: 
  */
 const basePointOfSaleRequestSpec:<T extends BasePointOfSaleParams>() =>
 Specification<T, ValidationError> = () => [
-  [stringSpec(), 'name', new ValidationError('Name:')],
-  [[createArrayRule([validContainerRequestOrId])], 'containers', new ValidationError('Containers:')],
+  [catalogNameSpec(), 'name', new ValidationError('Name:')],
+  [[createArrayRule([validContainerId])], 'containers', new ValidationError('Containers:')],
   [[rolesMustExist, rolesCannotBeSystemDefault], 'cashierRoleIds', new ValidationError('cashierRoleIds:')],
 ];
 
 export function createPointOfSaleRequestSpecFactory(): Specification<CreatePointOfSaleParams, ValidationError> {
   return [
     ...(basePointOfSaleRequestSpec<CreatePointOfSaleParams>()),
-    [[userMustExist], 'ownerId', new ValidationError('ownerId:')],
+    [[ownerIsOrgan], 'ownerId', new ValidationError('ownerId:')],
     createContainersAttachable,
   ];
 }

@@ -45,7 +45,7 @@ export default class UserExpiryService extends WithManager {
    */
   public async deactivateExpiredUsers(): Promise<User[]> {
     const now = new Date();
-    const toDeactivate = await User.find({
+    const toDeactivate = await this.manager.find(User, {
       where: {
         ...UserService.getOptions({ active: true, type: LocalUserTypes }).where as FindOptionsWhere<User>,
         expiryDate: And(Not(IsNull()), LessThanOrEqual(now)),
@@ -60,7 +60,7 @@ export default class UserExpiryService extends WithManager {
           params: new UserAccountExpiredOptions(u.expiryDate!),
         });
         u.active = false;
-        await u.save();
+        await this.manager.save(User, u);
         return u;
       }),
     );
@@ -88,7 +88,7 @@ export default class UserExpiryService extends WithManager {
     const thirtyDaysFromNow = new Date(now);
     thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
 
-    const nearExpiration = await User.find({
+    const nearExpiration = await this.manager.find(User, {
       where: {
         ...UserService.getOptions({ active: true, type: LocalUserTypes }).where as FindOptionsWhere<User>,
         expiryNotificationSent: false,
@@ -99,7 +99,7 @@ export default class UserExpiryService extends WithManager {
     const results = await Promise.allSettled(
       nearExpiration.map(async (u) => {
         u.expiryNotificationSent = true;
-        await u.save();
+        await this.manager.save(User, u);
         await Notifier.getInstance().notify({
           type: NotificationTypes.UserNearExpiration,
           userId: u.id,

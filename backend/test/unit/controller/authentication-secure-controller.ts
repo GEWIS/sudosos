@@ -466,7 +466,7 @@ describe('AuthenticationSecureController', () => {
       expect(mockEmitMethod.called).to.be.false;
     });
 
-    it('should return 400 for already confirmed session', async () => {
+    it('should return 409 for already confirmed session', async () => {
       const confirmedQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.CONFIRMED);
       expect(confirmedQr).to.not.be.undefined;
 
@@ -476,7 +476,7 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${confirmedQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'SESSION_NOT_PENDING',
         message: 'Session is no longer pending.',
@@ -487,7 +487,7 @@ describe('AuthenticationSecureController', () => {
       expect(mockEmitMethod.called).to.be.false;
     });
 
-    it('should return 400 for cancelled session', async () => {
+    it('should return 409 for cancelled session', async () => {
       const cancelledQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.CANCELLED);
       expect(cancelledQr).to.not.be.undefined;
 
@@ -497,7 +497,7 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${cancelledQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'SESSION_NOT_PENDING',
         message: 'Session is no longer pending.',
@@ -672,7 +672,7 @@ describe('AuthenticationSecureController', () => {
       expect(params.posId).to.equal(pendingQr.pointOfSale.id);
     });
 
-    it('should return 400 and emit nothing when another confirm claimed the session first', async () => {
+    it('should return 409 and emit nothing when another confirm claimed the session first', async () => {
       const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
       qrServiceStub.get.resolves(pendingQr);
       qrServiceStub.confirm.resolves(false);
@@ -681,7 +681,7 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'SESSION_NOT_PENDING',
         message: 'Session is no longer pending.',
@@ -817,7 +817,7 @@ describe('AuthenticationSecureController', () => {
       });
     });
 
-    it('should return HTTP 403 when user does not exist', async () => {
+    it('should return HTTP 401 when user does not exist', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       const requestBody = {
         ...validPinRequest,
@@ -830,14 +830,14 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
 
-    it('should return HTTP 403 when PIN is incorrect', async () => {
+    it('should return HTTP 401 when PIN is incorrect', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       const requestBody = {
         ...validPinRequest,
@@ -851,14 +851,14 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
 
-    it('should return HTTP 403 when user does not have a PIN authenticator', async () => {
+    it('should return HTTP 401 when user does not have a PIN authenticator', async () => {
       // Find a user without PIN
       const userWithoutPin = ctx.users.find((u) => {
         return u.type === UserType.MEMBER && u.id !== memberUserWithPin.id;
@@ -877,7 +877,7 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
@@ -974,7 +974,7 @@ describe('AuthenticationSecureController', () => {
       });
     });
 
-    it('should return HTTP 403 when NFC code does not exist', async () => {
+    it('should return HTTP 401 when NFC code does not exist', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       const requestBody = {
         nfcCode: 'non-existent-nfc-code',
@@ -986,14 +986,14 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
 
-    it('should return HTTP 403 when the NFC user is soft-deleted', async () => {
+    it('should return HTTP 401 when the NFC user is soft-deleted', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       await User.update(memberUserWithNfc.id, { deleted: true });
 
@@ -1003,7 +1003,7 @@ describe('AuthenticationSecureController', () => {
           .set('Authorization', `Bearer ${posUserToken}`)
           .send({ ...validNfcRequest, posId: pos.id });
 
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
           code: 'INVALID_CREDENTIALS',
           message: 'Invalid credentials.',
@@ -1103,7 +1103,7 @@ describe('AuthenticationSecureController', () => {
       });
     });
 
-    it('should return HTTP 403 when EAN code does not exist', async () => {
+    it('should return HTTP 401 when EAN code does not exist', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       const requestBody = {
         eanCode: 'non-existent-ean-code',
@@ -1115,14 +1115,14 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid credentials.',
       });
     });
 
-    it('should return HTTP 403 when the EAN user is soft-deleted', async () => {
+    it('should return HTTP 401 when the EAN user is soft-deleted', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.user.id === ctx.pointOfSaleUsers[0].id);
       await User.update(memberUserWithEan.id, { deleted: true });
 
@@ -1132,7 +1132,7 @@ describe('AuthenticationSecureController', () => {
           .set('Authorization', `Bearer ${posUserToken}`)
           .send({ ...validEanRequest, posId: pos.id });
 
-        expect(res.status).to.equal(403);
+        expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
           code: 'INVALID_CREDENTIALS',
           message: 'Invalid credentials.',

@@ -25,40 +25,38 @@
  */
 
 import { toFail, toPass, ValidationError } from '../../../helpers/specification-validation';
-import User, { TermsOfServiceStatus, UserType } from '../../../entity/user/user';
+import { UserType } from '../../../entity/user/user';
 import {
   EMPTY_ARRAY,
   INVALID_CUSTOM_ROLE_ID,
   INVALID_ORGAN_ID,
   INVALID_ROLE_ID,
-  INVALID_USER_ID, TOS_NOT_ACCEPTED,
+  INVALID_USER_ID,
   UNKNOWN_USER_ID,
 } from './validation-errors';
-import { In } from 'typeorm';
-import Role from '../../../entity/rbac/role';
-import TermsOfServiceService from '../../../service/terms-of-service-service';
 import UserService from '../../../service/user-service';
+import RBACService from '../../../service/rbac-service';
 
 export const positiveNumber = async (p: number) => {
   if (p <= 0) return toFail(new ValidationError('Number must be positive'));
   return toPass(p);
 };
 
+/**
+ * Validates that a user with the given id exists. Does not look at the user's
+ * Terms of Service status.
+ */
 export const userMustExist = async (p: number) => {
-  const user = await User.findOne(UserService.getOptions({ id: p }));
+  const user = await new UserService().getSingleUser(p);
   if (user == null) {
     return toFail(INVALID_USER_ID());
-  }
-  const status = await new TermsOfServiceService().getUserTosStatus(user);
-  if (status === TermsOfServiceStatus.NOT_ACCEPTED) {
-    return toFail(TOS_NOT_ACCEPTED());
   }
   return toPass(p);
 };
 
 export const ownerIsOrgan = async (id: number) => {
-  const owner = await User.findOne(UserService.getOptions({ id, type: UserType.ORGAN }));
-  if (!owner) return toFail(INVALID_ORGAN_ID());
+  const owner = await new UserService().getSingleUser(id);
+  if (!owner || owner.type !== UserType.ORGAN) return toFail(INVALID_ORGAN_ID());
   return toPass(id);
 };
 
@@ -71,7 +69,7 @@ export const nonEmptyArray = async <T>(list: T[]) => {
 
 export const rolesMustExist = async (ids: number[] | undefined) => {
   if (ids == undefined) return toPass(ids);
-  const roles = await Role.find({ where: { id: In(ids) } });
+  const roles = await new RBACService().getRolesByIds(ids);
   const foundIds = roles.map((role) => role.id);
   for (let id of ids) {
     if (!foundIds.includes(id)) {
@@ -83,8 +81,8 @@ export const rolesMustExist = async (ids: number[] | undefined) => {
 
 export const usersMustExist = async (ids: number[] | undefined) => {
   if (ids == undefined || ids.length === 0) return toPass(ids);
-  const users = await User.find(UserService.getOptions({ id: ids }));
-  const foundIds = new Set(users.map((u) => u.id));
+  const existingIds = await new UserService().getExistingUserIds(ids);
+  const foundIds = new Set(existingIds);
   for (const id of ids) {
     if (!foundIds.has(id)) {
       return toFail(UNKNOWN_USER_ID(id));
@@ -95,7 +93,7 @@ export const usersMustExist = async (ids: number[] | undefined) => {
 
 export const rolesCannotBeSystemDefault = async (ids: number[]) => {
   if (ids == undefined) return toPass(ids);
-  const roles = await Role.find({ where: { id: In(ids) } });
+  const roles = await new RBACService().getRolesByIds(ids);
   const systemDefaultRoles = roles.filter((r) => r.systemDefault);
   if (systemDefaultRoles.length > 0) {
     return toFail(INVALID_CUSTOM_ROLE_ID(systemDefaultRoles[0].id));

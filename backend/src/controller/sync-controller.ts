@@ -82,8 +82,8 @@ export default class SyncController extends BaseController {
    * @param {Array<string>} service.query - enum:LDAP,GEWISDB - Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
    * @return {UserSyncResponse} 200 - Dry-run sync results
    * @return {SyncErrorResponse} 400 - Bad request (invalid service parameters)
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`)
-   * @return {SyncForbiddenErrorResponse} 403 - Access denied (`INVALID_TOKEN`, `TOS_NOT_ACCEPTED`, `LESSER_TOKEN_FORBIDDEN`, `INSUFFICIENT_PERMISSIONS`)
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
+   * @return {SyncForbiddenErrorResponse} 403 - Access denied (`TOS_NOT_ACCEPTED`, `LESSER_TOKEN_FORBIDDEN`, `INSUFFICIENT_PERMISSIONS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    * @return {SyncUnavailableErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`) or sync source unavailable (`SYNC_SOURCE_UNAVAILABLE`)
    */
