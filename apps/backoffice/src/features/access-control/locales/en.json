@@ -6,6 +6,7 @@
   "close": "Close",
   "actions": {
     "newRole": "New role",
+    "rename": "Rename",
     "cancel": "Cancel",
     "retry": "Try again",
     "backToList": "Access control"
@@ -69,5 +70,11 @@
     "name": "Name",
     "help": "If an AD group with exactly this name is synced, the sync decides who has this role from then on.",
     "submit": "Create role"
+  },
+  "rename": {
+    "title": "Rename role",
+    "name": "Name",
+    "warning": "If this role follows an AD group, renaming it stops that.",
+    "submit": "Rename"
   }
 }

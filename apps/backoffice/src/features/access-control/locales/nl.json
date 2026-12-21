@@ -6,6 +6,7 @@
   "close": "Sluiten",
   "actions": {
     "newRole": "Nieuwe rol",
+    "rename": "Hernoemen",
     "cancel": "Annuleren",
     "retry": "Opnieuw proberen",
     "backToList": "Toegangsbeheer"
@@ -69,5 +70,11 @@
     "name": "Naam",
     "help": "Als een AD-groep met precies deze naam wordt gesynchroniseerd, bepaalt de synchronisatie vanaf dan wie deze rol heeft.",
     "submit": "Rol aanmaken"
+  },
+  "rename": {
+    "title": "Rol hernoemen",
+    "name": "Naam",
+    "warning": "Volgt deze rol een AD-groep, dan stopt dat als je hem hernoemt.",
+    "submit": "Hernoemen"
   }
 }

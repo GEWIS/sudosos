@@ -1,8 +1,10 @@
 import {
   ApiError,
   canOpenAccessControl,
+  useRenameRole,
   useRole,
   useRoleCashierPointsOfSale,
+  useRoles,
   useSession,
   type RoleWithPermissionsResponse,
 } from '@sudosos/api';
@@ -18,11 +20,14 @@ import {
 } from '@sudosos/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
 import { createFeatureRouteApi } from '../../../route-trees';
+import { RenameRoleDialog } from '../components/RenameRoleDialog';
 import { RoleKindBadge } from '../components/RoleKindBadge';
 import { RolePermissionsSkeleton, RolePermissionsTab } from '../components/RolePermissionsTab';
+import { roleChangeError, roleSaveError } from '../hooks/role-form.pure';
 import { useJoinNames } from '../hooks/useRoleText';
 import {
   isRoleDetailTab,
@@ -45,8 +50,10 @@ export interface RoleDetailFrameProps {
   role?: RoleWithPermissionsResponse;
   activeTab?: RoleDetailTab;
   cashierPointsOfSale?: readonly string[];
+  canRename?: boolean;
   onTabChange?: (tab: RoleDetailTab) => void;
   onRetry?: () => void;
+  onOpenRename?: () => void;
 }
 
 function RoleDetailSkeleton() {
@@ -83,8 +90,10 @@ export function RoleDetailFrame({
   role,
   activeTab = 'permissions',
   cashierPointsOfSale = [],
+  canRename = false,
   onTabChange,
   onRetry,
+  onOpenRename,
 }: RoleDetailFrameProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   const joinNames = useJoinNames();
@@ -140,6 +149,10 @@ export function RoleDetailFrame({
               <Alert className="px-3 py-1.5 text-xs lg:max-w-xl" role="note" variant="info">
                 {t('detail.systemNotice')}
               </Alert>
+            ) : canRename ? (
+              <Button className="shrink-0" onClick={onOpenRename} type="button" variant="outline">
+                {t('actions.rename')}
+              </Button>
             ) : null}
           </header>
 
@@ -178,17 +191,40 @@ export function RoleDetailView() {
   const roleId = parseRoleIdParam(params.roleId);
   const allowed = canOpenAccessControl(can) && roleId !== null;
 
+  const [renameOpen, setRenameOpen] = useState(false);
+
   const roleQuery = useRole(roleId ?? 0, { enabled: allowed });
   const role = roleQuery.data;
+  const isCustom = role !== undefined && !role.systemDefault;
+  const canRename = isCustom && can('update', 'all', 'Role', '*');
+  const rolesQuery = useRoles({ enabled: allowed && canRename });
   const cashierQuery = useRoleCashierPointsOfSale(roleId ?? 0, {
     enabled: allowed && can('get', 'all', 'PointOfSale', '*'),
   });
   const cashierPointsOfSale = (cashierQuery.data ?? []).map((pointOfSale) => pointOfSale.name);
 
+  const renameRole = useRenameRole();
+
   const isNotFound = roleQuery.error instanceof ApiError && roleQuery.error.status === 404;
   if (!allowed || isNotFound) return <RoleDetailFrame state="not-found" />;
 
   const state: RoleDetailState = role ? 'ready' : roleQuery.isError ? 'failed' : 'loading';
+
+  function refetchAfterConflict(error: unknown) {
+    if (roleChangeError(error) === 'changed-concurrently') void roleQuery.refetch();
+  }
+
+  function handleRename(name: string) {
+    if (!role || renameRole.isPending) return;
+    const { id } = role;
+    renameRole.mutate(
+      { roleId: id, name },
+      {
+        onSuccess: () => setRenameOpen(false),
+        onError: refetchAfterConflict,
+      },
+    );
+  }
 
   function updateSearch(patch: Partial<RoleDetailSearch>) {
     if (roleId === null) return;
@@ -201,13 +237,32 @@ export function RoleDetailView() {
   }
 
   return (
-    <RoleDetailFrame
-      activeTab={search.tab}
-      cashierPointsOfSale={cashierPointsOfSale}
-      onRetry={() => void roleQuery.refetch()}
-      onTabChange={(tab) => updateSearch({ tab, page: 1 })}
-      role={role}
-      state={state}
-    />
+    <>
+      <RoleDetailFrame
+        activeTab={search.tab}
+        canRename={canRename}
+        cashierPointsOfSale={cashierPointsOfSale}
+        onOpenRename={() => {
+          renameRole.reset();
+          setRenameOpen(true);
+        }}
+        onRetry={() => void roleQuery.refetch()}
+        onTabChange={(tab) => updateSearch({ tab, page: 1 })}
+        role={role}
+        state={state}
+      />
+
+      {role && canRename ? (
+        <RenameRoleDialog
+          error={renameRole.error ? roleSaveError(renameRole.error) : null}
+          existingRoles={rolesQuery.data ?? []}
+          onOpenChange={setRenameOpen}
+          onSubmit={handleRename}
+          open={renameOpen}
+          pending={renameRole.isPending}
+          role={role}
+        />
+      ) : null}
+    </>
   );
 }
