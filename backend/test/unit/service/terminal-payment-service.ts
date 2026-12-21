@@ -35,6 +35,7 @@ import TerminalPaymentSeeder from '../../seed/ledger/terminal-payment-seeder';
 import { DepositSeeder } from '../../seed';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
 import TransactionService from '../../../src/service/transaction-service';
+import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import Product from '../../../src/entity/product/product';
 import { CreateTerminalPaymentRequest } from '../../../src/controller/request/terminal-payment-request';
 import Transaction from '../../../src/entity/transactions/transaction';
@@ -98,14 +99,23 @@ describe('TerminalPaymentService', () => {
     const { terminalPayments, catalogue } = await new TerminalPaymentSeeder().seed([adminUser]);
     const { products, containers, pointOfSale } = catalogue!;
 
+    // Terminal payments are only allowed at staffed points of sale, booked on
+    // the point of sale's own dedicated POINT_OF_SALE account.
+    const staffedRevision = await new PointOfSaleService().updatePointOfSale({
+      id: pointOfSale.bar.id,
+      name: pointOfSale.barRevision.name,
+      containers: [containers.alcoholic.id, containers.nonAlcoholic.id],
+      useAuthentication: false,
+    });
+
     const product = products.grimbergenRevision;
     const productPrice = product.priceInclVat.toObject();
     const validTransactionRequest: TransactionRequest = {
-      from: adminUser.id,
-      createdBy: adminUser.id,
+      from: pointOfSale.barPosUser.id,
+      createdBy: pointOfSale.barPosUser.id,
       pointOfSale: {
         id: pointOfSale.bar.id,
-        revision: pointOfSale.barRevision.revision,
+        revision: staffedRevision.revision,
       },
       subTransactions: [
         {
@@ -277,7 +287,7 @@ describe('TerminalPaymentService', () => {
     it('should use transaction validator', async () => {
       const transactionValidateStub = sinon
         .stub(TransactionService.prototype, 'verifyTransaction')
-        .resolves({ valid: true });
+        .callThrough();
       stubs.push(transactionValidateStub);
 
       const service = new TerminalPaymentService();
@@ -312,6 +322,17 @@ describe('TerminalPaymentService', () => {
         transaction: invalidTransactionReq,
       });
       expect(res.valid).to.be.false;
+    });
+
+    it('should reject a mismatched POS token id', async () => {
+      const service = new TerminalPaymentService();
+      const res = await service.verifyTerminalPaymentRequest(
+        { transaction: ctx.validTransactionRequest },
+        undefined,
+        ctx.validTransactionRequest.pointOfSale.id + 999,
+      );
+      expect(res.valid).to.be.false;
+      expect(res.reason).to.equal('NOT_POS_CASHIER');
     });
   });
 
