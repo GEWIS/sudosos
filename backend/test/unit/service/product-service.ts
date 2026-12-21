@@ -799,7 +799,7 @@ describe('ProductService', async (): Promise<void> => {
         ownerId,
       };
 
-      const pos = await PointOfSaleService.createPointOfSale(createPOS);
+      const pos = await new PointOfSaleService().createPointOfSale(createPOS);
 
       const productUpdate: UpdateProductParams = {
         alcoholPercentage: 1,
@@ -860,7 +860,7 @@ describe('ProductService', async (): Promise<void> => {
       const containerRev = await new ContainerService().createContainer({
         name: 'Rollback container', ownerId, products: [productRevision.productId], public: true,
       });
-      const pos = await PointOfSaleService.createPointOfSale({
+      const pos = await new PointOfSaleService().createPointOfSale({
         containers: [containerRev.containerId], name: 'Rollback POS', useAuthentication: true, ownerId,
       });
 
@@ -869,7 +869,7 @@ describe('ProductService', async (): Promise<void> => {
       const posBefore = await PointOfSale.findOne({ where: { id: pos.pointOfSaleId } });
 
       // The second hop of the propagation fails.
-      const stub = sinon.stub(PointOfSaleService, 'updatePointOfSale').rejects(new Error('propagation failed'));
+      const stub = sinon.stub(PointOfSaleService.prototype, 'updatePointOfSale').rejects(new Error('propagation failed'));
       try {
         await expect(new ProductService().updateProduct({
           id: productRevision.productId,

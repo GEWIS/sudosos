@@ -1228,13 +1228,13 @@ describe('TransactionController', (): void => {
           public: true,
           products: [product.productId],
         });
-        const pos = await PointOfSaleService.createPointOfSale({
+        const pos = await new PointOfSaleService().createPointOfSale({
           ownerId,
           name: `Test POS ${useAuthentication ? 'auth' : 'no-auth'}`,
           containers: [container.containerId],
           useAuthentication,
         });
-        const [created] = await PointOfSaleService.getPointsOfSale({
+        const [created] = await new PointOfSaleService().getPointsOfSale({
           pointOfSaleId: pos.pointOfSaleId,
           returnContainers: true,
           returnProducts: true,
