@@ -742,23 +742,18 @@ export default class UserService {
   }
 
   /**
-   * Function that checks if the users have overlapping member authentications.
+   * Function that checks if the users are both members of at least one organ that is not deleted.
    * @param left - User to check
    * @param right - User to check
    */
   public static async areInSameOrgan(left: number, right: number) {
-    const leftAuth = await OrganMembership.find({ where: { user: { id: left } }, relations: {
-      organ: true,
-    } });
-    const rightAuth = await OrganMembership.find({ where: { user: { id: right } }, relations: {
-      organ: true,
-    } });
+    const organIds = async (userId: number) => (await OrganMembership.find({
+      where: { userId, organ: { deleted: false, type: UserType.ORGAN } },
+    })).map((m) => m.organId);
 
-    const rightIds = leftAuth.map((u) => u.organ.id);
-    const overlap = rightAuth.map((u) => u.organ.id)
-      .filter((u) => rightIds.indexOf(u) !== -1);
-
-    return overlap.length > 0;
+    const leftIds = await organIds(left);
+    const rightIds = await organIds(right);
+    return rightIds.some((id) => leftIds.includes(id));
   }
 
   public static async updateUserType(user: User, toType: UserType) {

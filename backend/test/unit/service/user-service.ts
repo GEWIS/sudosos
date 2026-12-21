@@ -28,6 +28,7 @@ import UserService, {
 import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
 import { OpenDepositsError, UnknownFinancialMutationCursorError } from '../../../src/errors';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
+import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import WelcomeWithReset from '../../../src/mailer/messages/welcome-with-reset';
@@ -1663,6 +1664,23 @@ describe('UserService', async (): Promise<void> => {
           expect(result).to.be.true;
         }
       }
+    });
+
+    it('should return false if the only shared organ is deleted', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (left: User, right: User) => {
+        const organ = await User.save({
+          firstName: 'Deleted',
+          lastName: 'Organ',
+          type: UserType.ORGAN,
+          active: false,
+          deleted: true,
+          tosRequired: false,
+        } as User);
+        await OrganMembership.save({ user: left, organ, index: 0 } as OrganMembership);
+        await OrganMembership.save({ user: right, organ, index: 1 } as OrganMembership);
+
+        expect(await UserService.areInSameOrgan(left.id, right.id)).to.be.false;
+      });
     });
 
     it('should return false if users are not in same organ', async () => {

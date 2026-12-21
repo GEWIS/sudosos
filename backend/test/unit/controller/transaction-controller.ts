@@ -707,6 +707,30 @@ describe('TransactionController', (): void => {
       expect(await TransactionController.filterRelation(req({ toId: '99' }))).to.equal('all');
     });
 
+    it('should not let an organ member list personal purchases of a fellow member', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (member: User, fellow: User) => {
+        const organ = await User.save({
+          firstName: 'Shared',
+          lastName: 'Organ',
+          type: UserType.ORGAN,
+          active: true,
+          tosRequired: false,
+        } as User);
+        await OrganMembership.save({ user: member, organ, index: 0 } as OrganMembership);
+        await OrganMembership.save({ user: fellow, organ, index: 1 } as OrganMembership);
+        const token = await signTokenFor(member, ctx.tokenHandler, 'shared-organ', [organ]);
+
+        const list = (query: Record<string, number>) => request(ctx.app)
+          .get('/transactions')
+          .set('Authorization', `Bearer ${token}`)
+          .query(query);
+
+        expect((await list({ fromId: fellow.id })).status).to.equal(403);
+        expect((await list({ createdById: fellow.id })).status).to.equal(403);
+        expect((await list({ toId: organ.id })).status).to.equal(200);
+      });
+    });
+
     it('should return transactions where user is directly connected by createdBy', async () => {
       const createdById = ctx.users[0].id;
       const res = await request(ctx.app)
