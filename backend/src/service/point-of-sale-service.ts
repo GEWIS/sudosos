@@ -208,6 +208,14 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
+   * Returns the point of sale a point of sale user authenticates for.
+   * @param userId - The point of sale user.
+   */
+  public async getPointOfSaleByUserId(userId: number): Promise<PointOfSale | undefined> {
+    return this.manager.findOne(PointOfSale, { where: { user: { id: userId } } });
+  }
+
+  /**
    * Returns a point of sale and its owner's organ memberships, for the associates endpoint.
    * @param pointOfSaleId - The point of sale to return.
    */

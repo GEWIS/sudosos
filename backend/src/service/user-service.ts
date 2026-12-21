@@ -421,6 +421,14 @@ export default class UserService extends WithManager {
   }
 
   /**
+   * Returns the user behind a point of sale, including its point of sale relation.
+   * @param pointOfSaleId - The point of sale to look up.
+   */
+  public async getSingleUserByPointOfSaleId(pointOfSaleId: number): Promise<User | undefined> {
+    return this.manager.findOne(User, UserService.getOptions({ pointOfSaleId }));
+  }
+
+  /**
    * Returns whether another non-deleted local account already uses the given email
    * (compared case-insensitively).
    * @param email - Email address to check
