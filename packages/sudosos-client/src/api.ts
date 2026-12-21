@@ -6835,7 +6835,15 @@ export interface TransferErrorResponse {
 
 export const TransferErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
-    InvalidTransfer: 'INVALID_TRANSFER',
+    MissingParty: 'MISSING_PARTY',
+    SameParty: 'SAME_PARTY',
+    InvalidAmount: 'INVALID_AMOUNT',
+    UserNotFound: 'USER_NOT_FOUND',
+    UserTypeNotAllowed: 'USER_TYPE_NOT_ALLOWED',
+    DescriptionRequired: 'DESCRIPTION_REQUIRED',
+    DescriptionTooLong: 'DESCRIPTION_TOO_LONG',
+    VatGroupNotFound: 'VAT_GROUP_NOT_FOUND',
+    InvalidCreatedAt: 'INVALID_CREATED_AT',
     TransferNotFound: 'TRANSFER_NOT_FOUND',
     TransferReferenced: 'TRANSFER_REFERENCED',
     PdfGenerationFailed: 'PDF_GENERATION_FAILED'
@@ -6850,13 +6858,13 @@ export type TransferErrorResponseCodeEnum = typeof TransferErrorResponseCodeEnum
  */
 export interface TransferRequest {
     /**
-     * Date on which the transfer should be created
+     * Date on which the transfer should be created. Must not be in the future; defaults to now.
      * @type {string}
      * @memberof TransferRequest
      */
     'createdAt'?: string;
     /**
-     * Description of the transfer.
+     * Description of the transfer. Must not be blank; at most 255 characters after trimming.
      * @type {string}
      * @memberof TransferRequest
      */
