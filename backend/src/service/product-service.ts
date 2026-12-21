@@ -59,7 +59,7 @@ import { NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import FileService from './file-service';
-import type { UploadedFile } from 'express-fileupload';
+import type { FileUpload } from '../files/storage';
 
 /**
  * Define product filtering parameters used to filter query results.
@@ -434,7 +434,7 @@ export default class ProductService extends WithManager {
    * @returns whether the product exists.
    */
   public async setProductImage(
-    productId: number, file: UploadedFile, actor: User, fileService: FileService,
+    productId: number, file: FileUpload, actor: User, fileService: FileService,
   ): Promise<boolean> {
     return runInTransaction(this.manager, async (m) => {
       const product = await m.findOne(Product, { where: { id: productId }, relations: { image: true } });

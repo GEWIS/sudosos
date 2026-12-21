@@ -85,6 +85,10 @@ const [foos, count] = await fooService.listFoos();
 res.json(toResponse(foos.map(FooService.asFooResponse), count, pagination));
 ```
 
+Response mappers are static `as<Entity>Response` methods on the service, next to the entity they map. They do not move to the controller layer, because WebSockets, mails, subscribers and exports need them too.
+
+Services may import the DTO types in `controller/request/` and `controller/response/`, but nothing else from the HTTP layer: no Express types, middleware, controllers, request filters or validators, and no `sendError`. Throw an error from `src/errors/` and let the controller map it to a status. ESLint enforces this for `src/service/`.
+
 ### Entity Access
 
 **Always use the service's access filter**, never raw `Entity.findOne()`:

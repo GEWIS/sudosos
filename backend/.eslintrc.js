@@ -6,7 +6,8 @@ const srcFromTest = {
 };
 
 // Services must not depend on the HTTP layer (decision D6 in BACKEND_CONSISTENCY_PLAN.md).
-// Request/response DTOs are still allowed.
+// Only the request/response DTO types are allowed, because services own the `as<Entity>Response` mappers.
+// Keep in sync with `isHttpLayerImport` in cli/metric-ratchet.ts.
 const serviceToHttp = [{
   target: './src/service',
   from: './src/middleware',
@@ -16,6 +17,18 @@ const serviceToHttp = [{
   from: './src/controller',
   except: ['./request', './response'],
   message: 'Services must not import controllers.',
+}, {
+  target: './src/service',
+  from: './src/gewis/controller',
+  message: 'Services must not import controllers.',
+}, {
+  target: './src/service',
+  from: ['./src/controller/request/filters', './src/controller/request/validators'],
+  message: 'Services must not parse or validate requests. Do it in the controller and pass plain values.',
+}, {
+  target: './src/service',
+  from: ['./src/controller/response/error-response.ts', './src/controller/response/validation-response.ts'],
+  message: 'Services must not send HTTP errors. Throw an error from src/errors and map it in the controller.',
 }];
 
 module.exports = {
@@ -77,7 +90,10 @@ module.exports = {
       files: ['src/service/**/*.ts'],
       rules: {
         'no-restricted-imports': ['error', {
-          paths: [{ name: 'express', message: 'Services must not depend on Express. Keep HTTP handling in controllers.' }],
+          paths: [
+            { name: 'express', message: 'Services must not depend on Express. Keep HTTP handling in controllers.' },
+            { name: 'express-fileupload', message: 'Services must not depend on Express. Use `FileUpload` from src/files/storage.' },
+          ],
         }],
       },
     },

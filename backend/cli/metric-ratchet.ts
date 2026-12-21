@@ -43,10 +43,14 @@ const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'src');
 const BASELINE_FILE = path.join(__dirname, 'metric-ratchet.json');
 
+/** What `src/service/` may not import. Keep in sync with `serviceToHttp` in .eslintrc.js. */
+const HTTP_PACKAGES = new Set(['express', 'express-fileupload']);
+const HTTP_PATHS = /^(middleware|gewis\/controller|controller(?!\/(request|response)\/)|controller\/request\/(filters|validators)|controller\/response\/(error|validation)-response)(\/|$)/;
+
 const DESCRIPTIONS: Record<Metric, string> = {
   genericErrorThrows: '`throw new Error(...)` instead of a typed error',
   rawUserLookups: 'User lookups that bypass `UserService.getOptions()`',
-  serviceHttpImports: 'src/service/ imports of express, middleware or controllers (D6 boundary)',
+  serviceHttpImports: 'src/service/ imports of the HTTP layer other than request/response DTOs (D6 boundary)',
 };
 
 const USER_QUERY_METHODS = new Set([
@@ -84,13 +88,10 @@ function usesGetOptions(call: ts.CallExpression): boolean {
 
 function isHttpLayerImport(file: string, specifier: string): boolean {
   if (!file.startsWith(path.join(SRC, 'service') + path.sep)) return false;
-  if (specifier === 'express') return true;
-  if (!specifier.startsWith('.')) return false;
+  if (!specifier.startsWith('.')) return HTTP_PACKAGES.has(specifier);
 
   const resolved = path.relative(SRC, path.resolve(path.dirname(file), specifier));
-  const [top, sub] = resolved.split(path.sep);
-  if (top === 'middleware') return true;
-  return top === 'controller' && sub !== 'request' && sub !== 'response';
+  return HTTP_PATHS.test(resolved.split(path.sep).join('/'));
 }
 
 function scan(file: string): Hit[] {

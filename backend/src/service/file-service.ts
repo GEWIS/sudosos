@@ -24,9 +24,8 @@
  * @module internal/files
  */
 
-import { UploadedFile } from 'express-fileupload';
 import path from 'path';
-import { DiskStorage, FileStorage, SIMPLE_FILE_LOCATION } from '../files/storage';
+import { DiskStorage, FileStorage, FileUpload, SIMPLE_FILE_LOCATION } from '../files/storage';
 import BaseFile from '../entity/file/base-file';
 import SimpleFileRequest from '../controller/request/simple-file-request';
 import User from '../entity/user/user';
@@ -112,7 +111,7 @@ export default class FileService {
    * Upload a simple file to the database and put in storage
    */
   public async uploadSimpleFile(
-    createdBy: User, uploadedFile: UploadedFile, fileEntity: SimpleFileRequest,
+    createdBy: User, uploadedFile: FileUpload, fileEntity: SimpleFileRequest,
   ) {
     const fileExtension = path.extname(uploadedFile.name);
 
@@ -200,16 +199,16 @@ export default class FileService {
    * @param manager - The entity manager to save with, so the image follows the caller's transaction
    */
   public async uploadEntityImage(
-    entity: Product, uploadedFile: UploadedFile, createdBy: User, manager?: EntityManager,
+    entity: Product, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,
   ): Promise<ProductImage>;
   public async uploadEntityImage(
-    entity: Banner, uploadedFile: UploadedFile, createdBy: User, manager?: EntityManager,
+    entity: Banner, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,
   ): Promise<BannerImage>;
   public async uploadEntityImage(
-    entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User, manager?: EntityManager,
+    entity: Product | Banner, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,
   ): Promise<ProductImage | BannerImage>;
   public async uploadEntityImage(
-    entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User,
+    entity: Product | Banner, uploadedFile: FileUpload, createdBy: User,
     manager: EntityManager = AppDataSource.manager,
   ): Promise<ProductImage | BannerImage> {
     let ImageType: typeof ProductImage | typeof BannerImage;
