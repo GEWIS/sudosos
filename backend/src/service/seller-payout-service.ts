@@ -39,8 +39,6 @@ import User from '../entity/user/user';
 import UserService from './user-service';
 import { SellerPayoutResponse } from '../controller/response/seller-payout-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate, asNumber } from '../helpers/validators';
 import { SalesReportService } from './report-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import SellerPayoutPdf from '../entity/file/seller-payout-pdf';
@@ -62,14 +60,6 @@ export interface CreateSellerPayoutParams {
   reference: string;
   startDate: Date;
   endDate: Date;
-}
-
-export function parseSellerPayoutFilters(req: RequestWithToken): SellerPayoutFilterParameters {
-  return {
-    requestedById: asNumber(req.query.requestedById),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-  };
 }
 
 export default class SellerPayoutService extends WithManager {

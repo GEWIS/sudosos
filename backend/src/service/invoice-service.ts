@@ -57,8 +57,6 @@ import TransferRequest from '../controller/request/transfer-request';
 import TransactionService from './transaction-service';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
 import { TransactionResponse } from '../controller/response/transaction-response';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asArrayOfInvoiceStates, asBoolean, asDate, asNumber, asString } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
@@ -121,21 +119,6 @@ export interface InvoiceFilterParameters {
    */
   search?: string;
 }
-
-
-export function parseInvoiceFilterParameters(req: RequestWithToken): InvoiceFilterParameters {
-  return {
-    toId: asNumber(req.query.toId),
-    invoiceId: asNumber(req.query.invoiceId),
-    latestState: asArrayOfInvoiceStates(req.query.currentState),
-    returnInvoiceEntries: asBoolean(req.query.returnEntries),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    description: asString(req.query.description),
-    search: asString(req.query.search)?.trim() || undefined,
-  };
-}
-
 
 export interface InvoiceDriftResult {
   invoice: Invoice;

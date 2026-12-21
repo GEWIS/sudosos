@@ -36,8 +36,6 @@ import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate, asNumber } from '../helpers/validators';
 import { parseUserToBaseResponse, parseVatGroupToResponse } from '../helpers/revision-to-response';
 import InvoiceService from './invoice-service';
 import StripeService from './stripe-service';
@@ -115,44 +113,6 @@ export interface TransferAggregateFilterParameters {
   fromDate?: Date,
   tillDate?: Date,
   category?: TransferCategory,
-}
-
-export function parseGetTransferFilters(req: RequestWithToken): TransferFilterParameters {
-  const { category } = req.query;
-  if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new InvalidInputError(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
-  }
-  return {
-    id: asNumber(req.query.id),
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    category: category as TransferCategory | undefined,
-  };
-}
-
-export function parseGetTransferSummaryFilters(req: RequestWithToken): Omit<TransferAggregateFilterParameters, 'category'> {
-  return {
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-  };
-}
-
-export function parseGetTransferAggregateFilters(req: RequestWithToken): TransferAggregateFilterParameters {
-  const { category } = req.query;
-  if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new InvalidInputError(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
-  }
-  return {
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    category: category as TransferCategory | undefined,
-  };
 }
 
 export default class TransferService extends WithManager {

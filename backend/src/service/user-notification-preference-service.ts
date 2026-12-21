@@ -20,8 +20,6 @@
 
 
 import WithManager from '../database/with-manager';
-import { asBoolean, asNumber } from '../helpers/validators';
-import { RequestWithToken } from '../middleware/token-middleware';
 import { FindManyOptions, FindOptionsRelations, In, Not } from 'typeorm';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
 import QueryFilter from '../helpers/query-filter';
@@ -74,17 +72,6 @@ export interface UserNotificationPreferenceFilterParams {
    * Filter based on whether the notification is mandatory
    */
   isMandatory?: boolean;
-}
-
-export function parseUserNotificationPreferenceFilters(req: RequestWithToken): UserNotificationPreferenceFilterParams {
-  return {
-    userNotificationPreferenceId: asNumber(req.query.userNotificationPreferenceId),
-    userId: asNumber(req.query.userId),
-    type: req.query.type as string,
-    channel: req.query.channel as string,
-    enabled: asBoolean(req.query.enabled),
-    isMandatory: asBoolean(req.query.isMandatory),
-  };
 }
 
 export default class UserNotificationPreferenceService extends WithManager {

@@ -43,13 +43,11 @@ import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { PaginationParameters } from '../helpers/pagination';
 import { toMySQLString } from '../helpers/timestamps';
-import { RequestWithToken } from '../middleware/token-middleware';
 import {
   BasePaymentRequestResponse,
   PublicPaymentRequestResponse,
 } from '../controller/response/payment-request-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
-import { asNumber } from '../helpers/validators';
 import { IllegalPaymentRequestTransitionError, InvalidInputError, InvalidPaymentRequestBeneficiaryError, InvariantViolationError } from '../errors';
 
 /**
@@ -109,52 +107,6 @@ export interface PaymentRequestFilterParameters {
   fromDate?: Date;
   /** Only requests created strictly before this date. */
   tillDate?: Date;
-}
-
-/**
- * Parse a list-PaymentRequests query into {@link PaymentRequestFilterParameters}.
- * Throws on any malformed value so the controller can return 400 — same
- * strictness as the inline parser this replaced.
- */
-export function parseGetPaymentRequestsFilters(
-  req: RequestWithToken,
-  options: { ignoreForId?: boolean } = {},
-): PaymentRequestFilterParameters {
-  const q = req.query || {};
-  const filters: PaymentRequestFilterParameters = {};
-  if (!options.ignoreForId && typeof q.forId === 'string') {
-    try {
-      filters.forId = asNumber(q.forId);
-    } catch {
-      throw new InvalidInputError('Invalid forId');
-    }
-  }
-  if (typeof q.createdById === 'string') {
-    try {
-      filters.createdById = asNumber(q.createdById);
-    } catch {
-      throw new InvalidInputError('Invalid createdById');
-    }
-  }
-  if (typeof q.status === 'string' && q.status.length > 0) {
-    const allowed = Object.values(PaymentRequestStatus) as string[];
-    const tokens = q.status.split(',').map((s) => s.trim().toUpperCase());
-    for (const t of tokens) {
-      if (!allowed.includes(t)) throw new InvalidInputError(`Invalid status: ${t}`);
-    }
-    filters.status = tokens as PaymentRequestStatus[];
-  }
-  if (typeof q.fromDate === 'string') {
-    const d = new Date(q.fromDate);
-    if (Number.isNaN(d.getTime())) throw new InvalidInputError('Invalid fromDate');
-    filters.fromDate = d;
-  }
-  if (typeof q.tillDate === 'string') {
-    const d = new Date(q.tillDate);
-    if (Number.isNaN(d.getTime())) throw new InvalidInputError('Invalid tillDate');
-    filters.tillDate = d;
-  }
-  return filters;
 }
 
 /**

@@ -18,14 +18,6 @@ const serviceToHttp = [{
   message: 'Services must not import controllers.',
 }];
 
-// Services that still parse `req` themselves. Remove a file once it is fixed; `pnpm ratchet` keeps this from growing.
-const servicesParsingRequests = [
-  'audit-service', 'container-service', 'inactive-administrative-cost-service', 'invoice-service',
-  'payment-request-service', 'payout-request-service', 'product-service', 'seller-payout-service',
-  'transaction-service', 'transfer-service', 'user-notification-preference-service', 'user-service',
-  'vat-group-service', 'write-off-service',
-].map((name) => `src/service/${name}.ts`);
-
 module.exports = {
   root: true,
   env: {
@@ -80,12 +72,6 @@ module.exports = {
         'airbnb-typescript/base',
         'plugin:chai-expect/recommended',
       ],
-    },
-    {
-      files: servicesParsingRequests,
-      rules: {
-        'import/no-restricted-paths': ['error', { basePath: __dirname, zones: [srcFromTest] }],
-      },
     },
     {
       files: ['src/service/**/*.ts'],

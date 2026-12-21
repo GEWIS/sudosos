@@ -32,9 +32,9 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import TransactionService, {
   InvalidTransactionError,
   InvoicedTransactionError,
-  parseGetTransactionsFilters,
   TransactionVerificationFailureReason,
 } from '../service/transaction-service';
+import { parseGetTransactionsFilters } from './request/filters/transaction-filters';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { TransactionRequest } from './request/transaction-request';
 import { asNumber } from '../helpers/validators';

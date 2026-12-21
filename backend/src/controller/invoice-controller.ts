@@ -29,7 +29,8 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import InvoiceService, { InvoiceFilterParameters, parseInvoiceFilterParameters } from '../service/invoice-service';
+import InvoiceService, { InvoiceFilterParameters } from '../service/invoice-service';
+import { parseInvoiceFilterParameters } from './request/filters/invoice-filters';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import {
   CreateInvoiceParams,

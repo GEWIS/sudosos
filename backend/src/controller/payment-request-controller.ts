@@ -36,9 +36,8 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { getRequestBody } from '../helpers/request-body';
-import PaymentRequestService, {
-  parseGetPaymentRequestsFilters,
-} from '../service/payment-request-service';
+import PaymentRequestService from '../service/payment-request-service';
+import { parseGetPaymentRequestsFilters } from './request/filters/payment-request-filters';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import UserService from '../service/user-service';

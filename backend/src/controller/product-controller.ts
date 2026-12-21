@@ -30,7 +30,8 @@ import { UploadedFile } from 'express-fileupload';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import ProductService, { parseGetProductFilters } from '../service/product-service';
+import ProductService from '../service/product-service';
+import { parseGetProductFilters } from './request/filters/product-filters';
 import CreateProductParams, {
   CreateProductRequest,
   UpdateProductParams,

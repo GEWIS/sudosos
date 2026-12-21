@@ -36,8 +36,6 @@ import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import ProductRevision from '../entity/product/product-revision';
 import Product from '../entity/product/product';
 import { PaginationParameters } from '../helpers/pagination';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asNumber, asString } from '../helpers/validators';
 import { CreateContainerParams, UpdateContainerParams } from '../controller/request/container-request';
 import User from '../entity/user/user';
 import { UpdatePointOfSaleParams } from '../controller/request/point-of-sale-request';
@@ -97,24 +95,6 @@ export interface ContainerFilterParameters {
   returnProducts?: boolean;
   productId?: number;
   returnPointsOfSale?: boolean;
-}
-
-/**
- * Parse container filter parameters from the query string of an HTTP GET request.
- */
-export function parseGetContainerFilters(
-  req: RequestWithToken,
-  options: { includeOwnerId?: boolean; includePublic?: boolean } = {},
-): ContainerFilterParameters {
-  const { includeOwnerId = true, includePublic = true } = options;
-
-  const filters: ContainerFilterParameters = {
-    ownerId: includeOwnerId ? asNumber(req.query.ownerId) : undefined,
-    containerName: asString(req.query.containerName),
-    public: includePublic ? asBoolean(req.query.public) : undefined,
-  };
-
-  return filters;
 }
 
 /**

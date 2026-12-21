@@ -43,13 +43,11 @@ import {
 import PayoutRequestRequest from '../controller/request/payout-request-request';
 import User from '../entity/user/user';
 import TransferService from './transfer-service';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate } from '../helpers/validators';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import WithManager from '../database/with-manager';
 import { AppDataSource } from '../database/app-data-source';
 import Config from '../config';
-import { InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError } from '../errors';
+import { InsufficientBalanceError, InvalidStateTransitionError, NotFoundError } from '../errors';
 import BalanceService from './balance-service';
 import UserService from './user-service';
 import AuditService from './audit-service';
@@ -63,32 +61,6 @@ export interface PayoutRequestFilters {
   fromDate?: Date,
   tillDate?: Date,
   status?: PayoutRequestState[],
-}
-
-export function parseGetPayoutRequestsFilters(req: RequestWithToken): PayoutRequestFilters {
-  const statuses = Object.values(PayoutRequestState);
-  let parsedStatus;
-  if (req.query.status != null) {
-    if (!Array.isArray(req.query.status)) {
-      parsedStatus = [req.query.status];
-    } else {
-      parsedStatus = req.query.status;
-    }
-    parsedStatus.forEach((status) => {
-      if (!statuses.includes(status as PayoutRequestState)) throw new InvalidInputError('status is not of type PayoutRequestState');
-    });
-    parsedStatus = parsedStatus as PayoutRequestState[];
-  } else {
-    parsedStatus = undefined;
-  }
-
-  return {
-    requestedById: QueryFilter.extractUndefinedNumberOrArray(req.query.requestedById),
-    approvedById: QueryFilter.extractUndefinedNumberOrArray(req.query.approvedById),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    status: parsedStatus,
-  };
 }
 
 export default class PayoutRequestService extends WithManager {

@@ -43,12 +43,12 @@ import {
   maxPagination, parseRequestPagination, toCursorResponse, toResponse,
 } from '../helpers/pagination';
 import { decodeFinancialMutationCursor } from '../helpers/financial-mutation-cursor';
-import ProductService, { parseGetProductFilters } from '../service/product-service';
+import ProductService from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
-import TransactionService, { parseGetTransactionsFilters } from '../service/transaction-service';
-import ContainerService, { parseGetContainerFilters } from '../service/container-service';
-import TransferService, { parseGetTransferFilters } from '../service/transfer-service';
-import PaymentRequestService, { parseGetPaymentRequestsFilters } from '../service/payment-request-service';
+import TransactionService from '../service/transaction-service';
+import ContainerService from '../service/container-service';
+import TransferService from '../service/transfer-service';
+import PaymentRequestService from '../service/payment-request-service';
 import AuthenticationService from '../service/authentication-service';
 import TokenHandler from '../authentication/token-handler';
 import RBACService from '../service/rbac-service';
@@ -58,10 +58,14 @@ import UserService, {
   AcceptTosResult,
   asUserResponse,
   asUserResponses,
-  parseGetFinancialMutationsFilters,
-  parseGetUsersFilters,
   UserFilterParameters,
 } from '../service/user-service';
+import { parseGetContainerFilters } from './request/filters/container-filters';
+import { parseGetPaymentRequestsFilters } from './request/filters/payment-request-filters';
+import { parseGetProductFilters } from './request/filters/product-filters';
+import { parseGetTransactionsFilters } from './request/filters/transaction-filters';
+import { parseGetTransferFilters } from './request/filters/transfer-filters';
+import { parseGetFinancialMutationsFilters, parseGetUsersFilters } from './request/filters/user-filters';
 import { asFromAndTillDate, asNumber, asReturnFileType } from '../helpers/validators';
 import { createUserRequestSpecFactory } from './request/validators/user-request-spec';
 import userTokenInOrgan from '../helpers/token-helper';
