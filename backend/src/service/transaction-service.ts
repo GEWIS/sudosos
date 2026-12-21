@@ -269,12 +269,14 @@ export default class TransactionService extends WithManager {
    * @param {SubTransactionRowRequest.model} req - the sub transaction row request to verify
    * @param container
    * @param context - transaction context with loaded entities
+   * @param allowDeleted - whether the product may be soft-deleted
    * @returns {boolean} - whether sub transaction row is ok or not
    */
   private async verifySubTransactionRow(
     req: SubTransactionRowRequest,
     container: ContainerRevision,
     context: TransactionContext,
+    allowDeleted = false,
   ): Promise<boolean> {
     // check if fields provided in subtransactionrow
     if (!req.product || !req.totalPriceInclVat
@@ -284,7 +286,7 @@ export default class TransactionService extends WithManager {
 
     // check if product is in the container
     if (!container.products.some((product) => product.product
-      && product.product.deletedAt == null
+      && (allowDeleted || product.product.deletedAt == null)
       && product.product.id === req.product.id
       && product.revision === req.product.revision)) {
       return false;
@@ -309,6 +311,7 @@ export default class TransactionService extends WithManager {
    * @param {PointOfSaleRevision.model} pointOfSale - the point of sale in the request
    * @param context - transaction context with loaded entities
    * @param isUpdate
+   * @param allowDeleted - whether the products may be soft-deleted
    * @returns {boolean} - whether sub transaction is ok or not
    */
   private async verifySubTransaction(
@@ -316,6 +319,7 @@ export default class TransactionService extends WithManager {
     pointOfSale: PointOfSaleRevision,
     context: TransactionContext,
     isUpdate?: boolean,
+    allowDeleted = false,
   ): Promise<boolean> {
     // check if fields provided in the transaction
     if (!req.to || !req.container || !req.totalPriceInclVat
@@ -357,7 +361,7 @@ export default class TransactionService extends WithManager {
 
     // verify subtransaction rows using context
     const verification = await Promise.all(req.subTransactionRows.map(
-      async (row) => this.verifySubTransactionRow(row, container, context),
+      async (row) => this.verifySubTransactionRow(row, container, context, allowDeleted),
     ));
 
     return !verification.includes(false);
@@ -494,6 +498,9 @@ export default class TransactionService extends WithManager {
    * @param actor - optional authenticated caller initiating the transaction
    * @param posTokenPosId - optional `posId` claim from a POS-bound lesser JWT
    * @param verifyOptions - optional verification flags
+   * @param verifyOptions.skipPosAuthorization - do not check who may sell at the point of sale
+   * @param verifyOptions.allowDeletedCatalogue - accept a point of sale, containers and products
+   * that were soft-deleted since, for a sale that has already been paid
    * @returns {Promise<{valid: boolean, context?: TransactionContext, reason?: TransactionVerificationFailureReason}>}
    */
   public async verifyTransaction(
@@ -501,7 +508,7 @@ export default class TransactionService extends WithManager {
     isUpdate?: boolean,
     actor?: User,
     posTokenPosId?: number,
-    verifyOptions?: { skipPosAuthorization?: boolean },
+    verifyOptions?: { skipPosAuthorization?: boolean, allowDeletedCatalogue?: boolean },
   ): Promise<{ valid: boolean; context?: TransactionContext; reason?: TransactionVerificationFailureReason }> {
     const context: TransactionContext = {
       users: new Map(),
@@ -599,11 +606,15 @@ export default class TransactionService extends WithManager {
       context.subTransactionCosts.set(index, subCost);
     });
 
+    const allowDeleted = verifyOptions?.allowDeletedCatalogue ?? false;
+    const notDeleted = allowDeleted ? {} : { deletedAt: IsNull() };
+
     // Load point of sale
     const pointOfSale = await this.manager.findOne(PointOfSaleRevision, {
+      withDeleted: allowDeleted,
       where: {
         revision: req.pointOfSale.revision,
-        pointOfSale: { id: req.pointOfSale.id, deletedAt: IsNull() },
+        pointOfSale: { id: req.pointOfSale.id, ...notDeleted },
       },
       relations: {
         pointOfSale: {
@@ -633,9 +644,10 @@ export default class TransactionService extends WithManager {
     const allContainers = await Promise.all(
       uniqueContainers.map(async ({ id, revision }) => {
         return this.manager.findOne(ContainerRevision, {
+          withDeleted: allowDeleted,
           where: {
             revision,
-            container: { id, deletedAt: IsNull() },
+            container: { id, ...notDeleted },
           },
           relations: {
             container: true,
@@ -654,7 +666,7 @@ export default class TransactionService extends WithManager {
 
     // Verify subtransactions using context
     const verification = await Promise.all(req.subTransactions.map(
-      async (sub) => this.verifySubTransaction(sub, pointOfSale, context, isUpdate),
+      async (sub) => this.verifySubTransaction(sub, pointOfSale, context, isUpdate, allowDeleted),
     ));
 
     if (verification.includes(false)) {
