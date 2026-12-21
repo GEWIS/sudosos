@@ -103,13 +103,15 @@ export default class UserSyncServiceFactory extends SyncServiceFactory<User, Use
    * @returns Array of service types to create
    */
   private determineServicesToCreate(serviceFilter?: UserSyncServiceType | UserSyncServiceType[]): UserSyncServiceType[] {
-    if (!serviceFilter) {
+    // Convert single service to array for consistent handling
+    const filterArray = serviceFilter == null
+      ? []
+      : Array.isArray(serviceFilter) ? serviceFilter : [serviceFilter];
+
+    if (filterArray.length === 0) {
       // No filter provided, include all available services
       return [UserSyncServiceType.LDAP, UserSyncServiceType.GEWISDB];
     }
-
-    // Convert single service to array for consistent handling
-    const filterArray = Array.isArray(serviceFilter) ? serviceFilter : [serviceFilter];
     
     // Validate that all requested services are supported
     const supportedServices: UserSyncServiceType[] = [UserSyncServiceType.LDAP, UserSyncServiceType.GEWISDB];

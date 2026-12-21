@@ -470,10 +470,32 @@ export type RootErrorResponse = ErrorResponse<'INVALID_FILTER'>;
 
 /**
  * @typedef {object} SyncErrorResponse
- * @property {string} code.required - enum:INVALID_SERVICE,NO_SYNC_SERVICES - Reason the sync operation was rejected
+ * @property {string} code.required - enum:INVALID_SERVICE,NO_SYNC_SERVICES,SYNC_SOURCE_UNAVAILABLE - Reason the sync operation was rejected
  * @property {string} message.required - Human-readable error message
  */
-export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVICES'>;
+export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVICES' | 'SYNC_SOURCE_UNAVAILABLE'>;
+
+/**
+ * @typedef {object} SyncForbiddenErrorResponse
+ * @property {string} code.required - enum:INVALID_TOKEN,TOS_NOT_ACCEPTED,LESSER_TOKEN_FORBIDDEN,INSUFFICIENT_PERMISSIONS - Reason access to the sync operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type SyncForbiddenErrorResponse = ErrorResponse<
+| 'INVALID_TOKEN'
+| 'TOS_NOT_ACCEPTED'
+| 'LESSER_TOKEN_FORBIDDEN'
+| 'INSUFFICIENT_PERMISSIONS'
+>;
+
+/**
+ * @typedef {object} SyncUnavailableErrorResponse
+ * @property {string} code.required - enum:MAINTENANCE_MODE,SYNC_SOURCE_UNAVAILABLE - Reason the sync operation is temporarily unavailable
+ * @property {string} message.required - Human-readable error message
+ */
+export type SyncUnavailableErrorResponse = ErrorResponse<
+| 'MAINTENANCE_MODE'
+| 'SYNC_SOURCE_UNAVAILABLE'
+>;
 
 /**
  * @typedef {object} AuditErrorResponse

@@ -23,12 +23,23 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, UserFactory, ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import { TermsOfServiceStatus } from '../../../src/entity/user/user';
 import chai from 'chai';
+import sinon from 'sinon';
 
 import SyncController from '../../../src/controller/sync-controller';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
+import LdapSyncService from '../../../src/service/sync/user/ldap-sync-service';
+import GewisDBSyncService from '../../../src/gewis/service/gewisdb-sync-service';
 import { json } from 'body-parser';
 
 const { expect, request } = chai;
+
+function restoreEnv(key: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[key];
+  } else {
+    process.env[key] = value;
+  }
+}
 
 describe('SyncController', () => {
   let ctx: DefaultContext & {
@@ -62,6 +73,25 @@ describe('SyncController', () => {
   });
 
   describe('GET /sync/user', () => {
+    let originalGewisdbApiKey: string | undefined;
+    let originalGewisdbApiUrl: string | undefined;
+    let originalEnableLdap: string | undefined;
+
+    beforeEach(() => {
+      originalGewisdbApiKey = process.env.GEWISDB_API_KEY;
+      originalGewisdbApiUrl = process.env.GEWISDB_API_URL;
+      originalEnableLdap = process.env.ENABLE_LDAP;
+      process.env.ENABLE_LDAP = 'false';
+      delete process.env.GEWISDB_API_KEY;
+      delete process.env.GEWISDB_API_URL;
+    });
+
+    afterEach(() => {
+      restoreEnv('GEWISDB_API_KEY', originalGewisdbApiKey);
+      restoreEnv('GEWISDB_API_URL', originalGewisdbApiUrl);
+      restoreEnv('ENABLE_LDAP', originalEnableLdap);
+    });
+
     it('should return HTTP 403 if user lacks permissions', async () => {
       const res = await request(ctx.app)
         .get('/sync/user')
@@ -101,6 +131,28 @@ describe('SyncController', () => {
       expect(res.body).to.deep.equal({
         code: 'INVALID_SERVICE',
         message: 'Invalid service: invalid.',
+      });
+    });
+
+    it('should reject an empty service parameter', async () => {
+      const res = await request(ctx.app)
+        .get('/sync/user?service=')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_SERVICE',
+        message: 'Invalid service: .',
+      });
+    });
+
+    it('should reject a nested service query instead of throwing', async () => {
+      const res = await request(ctx.app)
+        .get('/sync/user?service[nested]=ldap')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_SERVICE',
+        message: 'Invalid service: [object Object].',
       });
     });
 
@@ -179,16 +231,70 @@ describe('SyncController', () => {
       expect(res.status).to.not.equal(500);
     });
 
+    it('should return a structured 503 when a sync source fails before running', async () => {
+      process.env.GEWISDB_API_KEY = 'test-key';
+      process.env.GEWISDB_API_URL = 'http://test-url.com';
+      const preStub = sinon.stub(GewisDBSyncService.prototype, 'pre').rejects(new Error('GEWISDB is not ready for syncing'));
+
+      try {
+        const res = await request(ctx.app)
+          .get('/sync/user')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .query({ service: 'gewisdb' });
+
+        expect(res.status).to.equal(503);
+        expect(res.body).to.deep.equal({
+          code: 'SYNC_SOURCE_UNAVAILABLE',
+          message: 'GEWISDB is not ready for syncing',
+        });
+      } finally {
+        preStub.restore();
+      }
+    });
+
+    it('should deduplicate repeated service parameters', async () => {
+      process.env.ENABLE_LDAP = 'true';
+      delete process.env.GEWISDB_API_KEY;
+      delete process.env.GEWISDB_API_URL;
+      const preStub = sinon.stub(LdapSyncService.prototype, 'pre').resolves();
+      const postStub = sinon.stub(LdapSyncService.prototype, 'post').resolves();
+      try {
+        const res = await request(ctx.app)
+          .get('/sync/user')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .query({ service: ['ldap', 'LDAP'] });
+        expect(res.status).to.equal(200);
+        expect(preStub.callCount).to.equal(1);
+        expect(postStub.callCount).to.equal(1);
+      } finally {
+        preStub.restore();
+        postStub.restore();
+      }
+    });
+
     it('should use all available services when no service filter is provided', async () => {
       // Enable both services
       process.env.ENABLE_LDAP = 'true';
       process.env.GEWISDB_API_KEY = 'test-key';
       process.env.GEWISDB_API_URL = 'http://test-url.com';
 
-      const res = await request(ctx.app)
-        .get('/sync/user')
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.not.equal(500);
+      const ldapPre = sinon.stub(LdapSyncService.prototype, 'pre').resolves();
+      const gewisdbPre = sinon.stub(GewisDBSyncService.prototype, 'pre').resolves();
+      const ldapPost = sinon.stub(LdapSyncService.prototype, 'post').resolves();
+      const gewisdbPost = sinon.stub(GewisDBSyncService.prototype, 'post').resolves();
+      try {
+        const res = await request(ctx.app)
+          .get('/sync/user')
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect(res.body).to.have.keys(['users']);
+        expect(res.body.users).to.have.keys(['passed', 'failed', 'skipped']);
+      } finally {
+        ldapPre.restore();
+        gewisdbPre.restore();
+        ldapPost.restore();
+        gewisdbPost.restore();
+      }
     });
   });
 });

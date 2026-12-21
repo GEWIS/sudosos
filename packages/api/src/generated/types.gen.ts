@@ -1809,7 +1809,29 @@ export type SyncErrorResponse = {
     /**
      * Reason the sync operation was rejected
      */
-    code: 'INVALID_SERVICE' | 'NO_SYNC_SERVICES';
+    code: 'INVALID_SERVICE' | 'NO_SYNC_SERVICES' | 'SYNC_SOURCE_UNAVAILABLE';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type SyncForbiddenErrorResponse = {
+    /**
+     * Reason access to the sync operation was rejected
+     */
+    code: 'INVALID_TOKEN' | 'TOS_NOT_ACCEPTED' | 'LESSER_TOKEN_FORBIDDEN' | 'INSUFFICIENT_PERMISSIONS';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type SyncUnavailableErrorResponse = {
+    /**
+     * Reason the sync operation is temporarily unavailable
+     */
+    code: 'MAINTENANCE_MODE' | 'SYNC_SOURCE_UNAVAILABLE';
     /**
      * Human-readable error message
      */
@@ -2624,6 +2646,44 @@ export type StripePaymentTerminalResponse = {
      * to start processing a payment
      */
     available: boolean;
+};
+
+export type UserSyncResultUser = {
+    /**
+     * The ID of the user
+     */
+    id: number;
+    /**
+     * The first name of the user
+     */
+    firstName: string;
+    /**
+     * The last name of the user
+     */
+    lastName: string;
+    /**
+     * The type of the user
+     */
+    type: 'MEMBER' | 'ORGAN' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION';
+};
+
+export type UserSyncUsersResponse = {
+    /**
+     * Users that passed the sync
+     */
+    passed: Array<UserSyncResultUser>;
+    /**
+     * Users that failed the sync
+     */
+    failed: Array<UserSyncResultUser>;
+    /**
+     * Users that were skipped by the sync
+     */
+    skipped: Array<UserSyncResultUser>;
+};
+
+export type UserSyncResponse = {
+    users: UserSyncUsersResponse;
 };
 
 export type TerminalPaymentResponse = BaseResponse & {
@@ -8185,6 +8245,18 @@ export type SetMaintenanceModeData = {
 
 export type SetMaintenanceModeErrors = {
     /**
+     * Validation error.
+     */
+    400: ValidationResponse;
+    /**
+     * Authentication required (`MISSING_TOKEN`).
+     */
+    401: TokenErrorResponse;
+    /**
+     * Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
+     */
+    403: PolicyErrorResponse;
+    /**
      * Internal server error.
      */
     500: InternalServerErrorResponse;
@@ -8235,9 +8307,25 @@ export type SetWrappedEnabledData = {
 
 export type SetWrappedEnabledErrors = {
     /**
+     * Validation error.
+     */
+    400: ValidationResponse;
+    /**
+     * Authentication required (`MISSING_TOKEN`).
+     */
+    401: TokenErrorResponse;
+    /**
+     * Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
+     */
+    403: PolicyErrorResponse;
+    /**
      * Internal server error.
      */
     500: InternalServerErrorResponse;
+    /**
+     * Maintenance mode (`MAINTENANCE_MODE`).
+     */
+    503: RestrictionErrorResponse;
 };
 
 export type SetWrappedEnabledError = SetWrappedEnabledErrors[keyof SetWrappedEnabledErrors];
@@ -8505,7 +8593,7 @@ export type GetUserSyncResultsData = {
     path?: never;
     query?: {
         /**
-         * Array of sync services to use (ldap, gewisdb). If not provided, all available services will be used.
+         * Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
          */
         service?: Array<'LDAP' | 'GEWISDB'>;
     };
@@ -8518,9 +8606,21 @@ export type GetUserSyncResultsErrors = {
      */
     400: SyncErrorResponse;
     /**
+     * Authentication required (`MISSING_TOKEN`)
+     */
+    401: TokenErrorResponse;
+    /**
+     * Access denied (`INVALID_TOKEN`, `TOS_NOT_ACCEPTED`, `LESSER_TOKEN_FORBIDDEN`, `INSUFFICIENT_PERMISSIONS`)
+     */
+    403: SyncForbiddenErrorResponse;
+    /**
      * Internal server error
      */
     500: InternalServerErrorResponse;
+    /**
+     * Maintenance mode (`MAINTENANCE_MODE`) or sync source unavailable (`SYNC_SOURCE_UNAVAILABLE`)
+     */
+    503: SyncUnavailableErrorResponse;
 };
 
 export type GetUserSyncResultsError = GetUserSyncResultsErrors[keyof GetUserSyncResultsErrors];
@@ -8529,9 +8629,7 @@ export type GetUserSyncResultsResponses = {
     /**
      * Dry-run sync results
      */
-    200: {
-        [key: string]: unknown;
-    };
+    200: UserSyncResponse;
 };
 
 export type GetUserSyncResultsResponse = GetUserSyncResultsResponses[keyof GetUserSyncResultsResponses];

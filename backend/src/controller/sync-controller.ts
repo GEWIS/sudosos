@@ -32,7 +32,8 @@ import Policy from './policy';
 import User from '../entity/user/user';
 import UserSyncServiceFactory, { UserSyncServiceType } from '../service/sync/user/user-sync-service-factory';
 import UserSyncManager from '../service/sync/user/user-sync-manager';
-import { InternalServerErrorResponse, SyncErrorResponse, sendError } from './response/error-response';
+import { InternalServerErrorResponse, SyncErrorResponse, SyncUnavailableErrorResponse, sendError } from './response/error-response';
+import { UserSyncResponse, UserSyncResultUser } from './response/sync-response';
 import { SyncResults } from '../service/sync/sync-manager';
 
 /**
@@ -78,27 +79,41 @@ export default class SyncController extends BaseController {
    * @operationId getUserSyncResults
    * @tags sync - Operations of the sync controller
    * @security JWT
-   * @param {Array<string>} service.query - enum:LDAP,GEWISDB - Array of sync services to use (ldap, gewisdb). If not provided, all available services will be used.
-   * @return {object} 200 - Dry-run sync results
+   * @param {Array<string>} service.query - enum:LDAP,GEWISDB - Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
+   * @return {UserSyncResponse} 200 - Dry-run sync results
    * @return {SyncErrorResponse} 400 - Bad request (invalid service parameters)
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`)
+   * @return {SyncForbiddenErrorResponse} 403 - Access denied (`INVALID_TOKEN`, `TOS_NOT_ACCEPTED`, `LESSER_TOKEN_FORBIDDEN`, `INSUFFICIENT_PERMISSIONS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {SyncUnavailableErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`) or sync source unavailable (`SYNC_SOURCE_UNAVAILABLE`)
    */
   public async getUserSyncResults(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('sync.dry_run');
 
     try {
       // Parse and validate service filter from query parameters
-      let serviceFilter: UserSyncServiceType[] = [];
-      if (req.query.service) {
-        const services = (Array.isArray(req.query.service) ? req.query.service : [req.query.service]) as string[];
-        for (let i = 0; i < services.length; i++) {
-          if (services[i].toLowerCase() === 'ldap') {
-            serviceFilter.push(UserSyncServiceType.LDAP);
-          } else if (services[i].toLowerCase() === 'gewisdb') {
-            serviceFilter.push(UserSyncServiceType.GEWISDB);
-          } else {
-            sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + services[i] + '.');
+      const serviceFilter: UserSyncServiceType[] = [];
+      if (req.query.service !== undefined) {
+        const services = Array.isArray(req.query.service) ? req.query.service : [req.query.service];
+        for (const rawService of services) {
+          if (typeof rawService !== 'string' || rawService.trim() === '') {
+            sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + String(rawService) + '.');
             return;
+          }
+
+          const service = rawService.toLowerCase();
+          let serviceType: UserSyncServiceType;
+          if (service === 'ldap') {
+            serviceType = UserSyncServiceType.LDAP;
+          } else if (service === 'gewisdb') {
+            serviceType = UserSyncServiceType.GEWISDB;
+          } else {
+            sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + rawService + '.');
+            return;
+          }
+
+          if (!serviceFilter.includes(serviceType)) {
+            serviceFilter.push(serviceType);
           }
         }
       }
@@ -106,7 +121,7 @@ export default class SyncController extends BaseController {
       const syncServiceFactory = new UserSyncServiceFactory();
       const syncServices = syncServiceFactory.createSyncServices({
         roleManager: this.roleManager,
-        serviceFilter,
+        serviceFilter: serviceFilter.length > 0 ? serviceFilter : undefined,
       });
 
       if (syncServices.length === 0) {
@@ -116,16 +131,26 @@ export default class SyncController extends BaseController {
 
       // Create sync manager and run dry-run
       const syncManager = new UserSyncManager(syncServices);
-      const results: SyncResults<User> = await syncManager.runDry();
+      let results: SyncResults<User>;
+      try {
+        results = await syncManager.runDry();
+      } catch (error) {
+        this.logger.error('sync.dry_run.source_unavailable', error);
+        const message = error instanceof Error && error.message
+          ? error.message
+          : 'A sync source is unavailable.';
+        sendError<SyncUnavailableErrorResponse>(res, 503, 'SYNC_SOURCE_UNAVAILABLE', message);
+        return;
+      }
 
-      const toView = (user: User) => ({
+      const toView = (user: User): UserSyncResultUser => ({
         id: user.id,
         firstName: user.firstName,
         lastName: user.lastName,
         type: user.type,
       });
 
-      const response = {
+      const response: UserSyncResponse = {
         users: {
           passed: results.passed.map(toView),
           failed: results.failed.map(toView),
