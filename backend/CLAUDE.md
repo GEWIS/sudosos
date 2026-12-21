@@ -1,6 +1,6 @@
 # SudoSOS Backend — Agent Patterns & Conventions
 
-**Last updated:** 2026-03-13
+**Last updated:** 2026-12-21
 
 This file documents backend-specific patterns. For general project guidelines see [../CLAUDE.md](../CLAUDE.md).
 
@@ -111,6 +111,21 @@ if (!roleManager.can(req.token.roles, 'get', 'relation', 'User', ['email'])) {
 ### Boundary Rule
 
 **`src/` must never import from `test/`.** Seeders live in `test/seed/`. CLI scripts in `cli/` may import from both.
+
+### Entity Relations & Import Cycles
+
+Relations point at the class: `@ManyToOne(() => User)`. Entity imports form cycles, which is harmless because the arrow runs only when TypeORM builds its metadata.
+
+**Exception: an entity that other entities `extend`** (`BaseFile`, `BasePayout`, `Transaction`, `SubTransaction`, `SubTransactionRow`). `extends` needs the base class the moment the subclass loads, so a base class must not import anything that leads back to its subclasses. Its relations name the target as a string and import only the type:
+
+```typescript
+import type User from '../user/user';
+
+@ManyToOne('User', { nullable: false })
+public createdBy: User;
+```
+
+The compiler does not check the string: keep it equal to the property's type. Elsewhere, use a string target only when loading an entity crashes without one (as for `StripePaymentIntent.terminalPayment`).
 
 ### JSDoc & Swagger
 

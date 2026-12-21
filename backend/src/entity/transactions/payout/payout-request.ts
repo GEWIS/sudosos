@@ -79,7 +79,6 @@ import {
   Column, Entity, JoinColumn, ManyToOne, OneToMany, OneToOne,
 } from 'typeorm';
 import User from '../../user/user';
-// eslint-disable-next-line import/no-cycle
 import PayoutRequestStatus from './payout-request-status';
 import PayoutRequestPdf from '../../file/payout-request-pdf';
 import BasePayout from './base-payout';

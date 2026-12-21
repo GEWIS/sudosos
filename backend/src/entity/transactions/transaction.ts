@@ -65,11 +65,10 @@
 import {
   Entity, ManyToOne, OneToMany,
 } from 'typeorm';
-// eslint-disable-next-line import/no-cycle
-import SubTransaction from './sub-transaction';
-import User from '../user/user';
+import type SubTransaction from './sub-transaction';
+import type User from '../user/user';
 import BaseEntity from '../base-entity';
-import PointOfSaleRevision from '../point-of-sale/point-of-sale-revision';
+import type PointOfSaleRevision from '../point-of-sale/point-of-sale-revision';
 
 /**
  * TypeORM entity for the `transaction` table. Holds the buyer-side record of one purchase at
@@ -87,17 +86,17 @@ import PointOfSaleRevision from '../point-of-sale/point-of-sale-revision';
  */
 @Entity()
 export default class Transaction extends BaseEntity {
-  @ManyToOne(() => User, { nullable: false })
+  @ManyToOne('User', { nullable: false })
   public from: User;
 
-  @ManyToOne(() => User, { nullable: false })
+  @ManyToOne('User', { nullable: false })
   public createdBy: User;
 
-  @OneToMany(() => SubTransaction,
-    (subTransaction) => subTransaction.transaction,
+  @OneToMany('SubTransaction',
+    (subTransaction: SubTransaction) => subTransaction.transaction,
     { cascade: true, onUpdate: 'CASCADE' })
   public subTransactions: SubTransaction[];
 
-  @ManyToOne(() => PointOfSaleRevision)
+  @ManyToOne('PointOfSaleRevision')
   public pointOfSale: PointOfSaleRevision;
 }
