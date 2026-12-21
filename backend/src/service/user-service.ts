@@ -36,9 +36,9 @@ import OrganMembership from '../entity/organ/organ-membership';
 import { CreateUserRequest, UpdateUserRequest } from '../controller/request/user-request';
 import TransactionService, { TransactionFilterParameters } from './transaction-service';
 import { FinancialMutationResponse } from '../controller/response/financial-mutation-response';
-import TransferService, { TransferCategory, TransferFilterParameters } from './transfer-service';
+import TransferService, { TransferFilterParameters } from './transfer-service';
 import { BaseTransactionResponse } from '../controller/response/transaction-response';
-import Transfer from '../entity/transactions/transfer';
+import Transfer, { TransferCategory } from '../entity/transactions/transfer';
 import Transaction from '../entity/transactions/transaction';
 import {
   encodeFinancialMutationCursor,
