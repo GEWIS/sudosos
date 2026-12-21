@@ -29,6 +29,7 @@ import {
 import log4js, { Logger } from 'log4js';
 import { EmailChannel } from './channels/mail-channel';
 import User from '../entity/user/user';
+import UserService from '../service/user-service';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
 import NotificationLog from '../entity/notifications/notification-log';
 import { applyConfiguredLogLevel } from '../helpers/logging';
@@ -76,7 +77,7 @@ export default class Notifier {
       return;
     }
 
-    const user = await User.findOne({ where: { id: payload.userId } });
+    const user = await User.findOne(UserService.getOptions({ id: payload.userId, allowDeleted: true, allowPos: true }));
 
     if (!user) {
       throw new NotFoundError('Could not find user');

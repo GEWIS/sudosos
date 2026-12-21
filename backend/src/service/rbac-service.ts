@@ -694,7 +694,7 @@ export default class RBACService {
    */
   public static async unassignRoleFromUser(userId: number, roleId: number, actor: User): Promise<void> {
     await this.inRbacTransaction(async (manager) => {
-      const user = await manager.findOne(User, { where: { id: userId } });
+      const user = await manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true, allowPos: true }));
       if (!user) throw new RbacError('USER_NOT_FOUND', 'User not found.');
       const role = await manager.findOne(Role, { where: { id: roleId } });
       if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.');

@@ -19,8 +19,9 @@
  */
 
 import User, { LocalUserTypes } from '../entity/user/user';
+import UserService from './user-service';
 import WithManager from '../database/with-manager';
-import { In, LessThanOrEqual, Not, IsNull, And, MoreThan } from 'typeorm';
+import { And, FindOptionsWhere, IsNull, LessThanOrEqual, MoreThan, Not } from 'typeorm';
 import Notifier from '../notifications/notifier';
 import { NotificationTypes } from '../notifications/notification-types';
 import { UserAccountExpiredOptions, UserNearExpirationOptions } from '../notifications/notification-options';
@@ -46,9 +47,7 @@ export default class UserExpiryService extends WithManager {
     const now = new Date();
     const toDeactivate = await User.find({
       where: {
-        active: true,
-        deleted: false,
-        type: In(LocalUserTypes),
+        ...UserService.getOptions({ active: true, type: LocalUserTypes }).where as FindOptionsWhere<User>,
         expiryDate: And(Not(IsNull()), LessThanOrEqual(now)),
       },
     });
@@ -91,10 +90,8 @@ export default class UserExpiryService extends WithManager {
 
     const nearExpiration = await User.find({
       where: {
-        active: true,
-        deleted: false,
+        ...UserService.getOptions({ active: true, type: LocalUserTypes }).where as FindOptionsWhere<User>,
         expiryNotificationSent: false,
-        type: In(LocalUserTypes),
         expiryDate: And(Not(IsNull()), MoreThan(now), LessThanOrEqual(thirtyDaysFromNow)),
       },
     });
