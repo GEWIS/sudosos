@@ -90,7 +90,7 @@ export default abstract class ReportService extends WithManager {
   private static vatEntryToResponse(entry: ReportVatEntry): ReportVatEntryResponse {
     return {
       ...ReportService.reportEntryToResponse(entry),
-      vat: VatGroupService.toResponse(entry.vat),
+      vat: VatGroupService.asVatGroupResponse(entry.vat),
     };
   }
 

@@ -128,7 +128,7 @@ export default class VatGroupController extends BaseController {
 
     try {
       const [vatGroups, count] = await new VatGroupService().getVatGroups(filters, { take, skip });
-      res.status(200).json(toResponse(vatGroups.map((v) => VatGroupService.toResponse(v)), count, { take, skip }));
+      res.status(200).json(toResponse(vatGroups.map((v) => VatGroupService.asVatGroupResponse(v)), count, { take, skip }));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('vat_group.list.failed', e);
@@ -155,7 +155,7 @@ export default class VatGroupController extends BaseController {
         vatGroupId: Number.parseInt(id, 10),
       });
       if (vatGroups.length > 0) {
-        res.json(VatGroupService.toResponse(vatGroups[0]));
+        res.json(VatGroupService.asVatGroupResponse(vatGroups[0]));
       } else {
         sendError<VatGroupErrorResponse>(res, 404, 'VAT_GROUP_NOT_FOUND', 'VAT group not found.');
       }
@@ -192,8 +192,8 @@ export default class VatGroupController extends BaseController {
     }
 
     try {
-      const vatGroup = await new VatGroupService().createVatGroup(body);
-      res.status(201).json(VatGroupService.toResponse(vatGroup));
+      const vatGroup = await new VatGroupService().createVatGroup(body, req.token.user);
+      res.status(201).json(VatGroupService.asVatGroupResponse(vatGroup));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('vat_group.create.failed', e);
@@ -240,8 +240,8 @@ export default class VatGroupController extends BaseController {
         }
       }
 
-      const vatGroup = await new VatGroupService().updateVatGroup(id, body);
-      res.status(200).json(VatGroupService.toResponse(vatGroup));
+      const vatGroup = await new VatGroupService().updateVatGroup(id, body, req.token.user);
+      res.status(200).json(VatGroupService.asVatGroupResponse(vatGroup));
     } catch (error) {
       this.logger.error('vat_group.update.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

@@ -27,6 +27,7 @@ import chai from 'chai';
 import VatGroupController from '../../../src/controller/vat-group-controller';
 import User, { UserType } from '../../../src/entity/user/user';
 import VatGroup from '../../../src/entity/vat-group';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import { UpdateVatGroupRequest, VatGroupRequest } from '../../../src/controller/request/vat-group-request';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -248,6 +249,23 @@ describe('VatGroupController', () => {
 
       const validation = ctx.specification.validateModel('VatGroup', res.body, false, true);
       expect(validation.valid).to.be.true;
+    });
+    it('should record the calling user as the actor of the audit entry', async () => {
+      const res = await request(ctx.app)
+        .post('/vatgroups')
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send(ctx.validVatGroupReq);
+
+      expect(res.status).to.equal(201);
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.VAT_GROUP_CREATE,
+          entityType: AuditEntityType.VAT_GROUP,
+          entityId: String(res.body.id),
+        },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.user.id);
     });
     it('should return an HTTP 400 if VAT group has negative percentage', async () => {
       const invalidVatGroupReq = {
