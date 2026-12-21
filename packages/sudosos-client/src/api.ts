@@ -4737,6 +4737,12 @@ export interface PointOfSaleResponse {
      * @memberof PointOfSaleResponse
      */
     'theme': string | null;
+    /**
+     * The number of containers in this POS
+     * @type {number}
+     * @memberof PointOfSaleResponse
+     */
+    'containerCount': number;
 }
 /**
  * 
@@ -4810,6 +4816,12 @@ export interface PointOfSaleWithContainersResponse {
      * @memberof PointOfSaleWithContainersResponse
      */
     'theme': string | null;
+    /**
+     * The number of containers in this POS
+     * @type {number}
+     * @memberof PointOfSaleWithContainersResponse
+     */
+    'containerCount': number;
     /**
      * The containers in the point-of-sale.
      * @type {Array<ContainerWithProductsResponse>}
@@ -18622,13 +18634,16 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
         },
         /**
          * 
-         * @summary Returns all existing Point of Sales
+         * @summary Returns all existing Point of Sales, sorted by name
          * @param {number} [take] How many points of sale the endpoint should return
          * @param {number} [skip] How many points of sale should be skipped (for pagination)
+         * @param {string} [name] Filter by partial match on point of sale name
+         * @param {number} [ownerId] Filter by point of sale owner ID
+         * @param {boolean} [useAuthentication] Filter by whether buyers have to authenticate themselves
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPointsOfSale: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPointsOfSale: async (take?: number, skip?: number, name?: string, ownerId?: number, useAuthentication?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/pointsofsale`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18651,6 +18666,18 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
 
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
+            }
+
+            if (name !== undefined) {
+                localVarQueryParameter['name'] = name;
+            }
+
+            if (ownerId !== undefined) {
+                localVarQueryParameter['ownerId'] = ownerId;
+            }
+
+            if (useAuthentication !== undefined) {
+                localVarQueryParameter['useAuthentication'] = useAuthentication;
             }
 
 
@@ -18940,14 +18967,17 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Returns all existing Point of Sales
+         * @summary Returns all existing Point of Sales, sorted by name
          * @param {number} [take] How many points of sale the endpoint should return
          * @param {number} [skip] How many points of sale should be skipped (for pagination)
+         * @param {string} [name] Filter by partial match on point of sale name
+         * @param {number} [ownerId] Filter by point of sale owner ID
+         * @param {boolean} [useAuthentication] Filter by whether buyers have to authenticate themselves
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPointsOfSale(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedPointOfSaleResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointsOfSale(take, skip, options);
+        async getAllPointsOfSale(take?: number, skip?: number, name?: string, ownerId?: number, useAuthentication?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedPointOfSaleResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointsOfSale(take, skip, name, ownerId, useAuthentication, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PointofsaleApi.getAllPointsOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -19073,13 +19103,13 @@ export const PointofsaleApiFactory = function (configuration?: Configuration, ba
         },
         /**
          * 
-         * @summary Returns all existing Point of Sales
+         * @summary Returns all existing Point of Sales, sorted by name
          * @param {PointofsaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         getAllPointsOfSale(requestParameters: PointofsaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedPointOfSaleResponse> {
-            return localVarFp.getAllPointsOfSale(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllPointsOfSale(requestParameters.take, requestParameters.skip, requestParameters.name, requestParameters.ownerId, requestParameters.useAuthentication, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -19223,6 +19253,27 @@ export interface PointofsaleApiGetAllPointsOfSaleRequest {
      * @memberof PointofsaleApiGetAllPointsOfSale
      */
     readonly skip?: number
+
+    /**
+     * Filter by partial match on point of sale name
+     * @type {string}
+     * @memberof PointofsaleApiGetAllPointsOfSale
+     */
+    readonly name?: string
+
+    /**
+     * Filter by point of sale owner ID
+     * @type {number}
+     * @memberof PointofsaleApiGetAllPointsOfSale
+     */
+    readonly ownerId?: number
+
+    /**
+     * Filter by whether buyers have to authenticate themselves
+     * @type {boolean}
+     * @memberof PointofsaleApiGetAllPointsOfSale
+     */
+    readonly useAuthentication?: boolean
 }
 
 /**
@@ -19380,14 +19431,14 @@ export class PointofsaleApi extends BaseAPI {
 
     /**
      * 
-     * @summary Returns all existing Point of Sales
+     * @summary Returns all existing Point of Sales, sorted by name
      * @param {PointofsaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof PointofsaleApi
      */
     public getAllPointsOfSale(requestParameters: PointofsaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getAllPointsOfSale(requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return PointofsaleApiFp(this.configuration).getAllPointsOfSale(requestParameters.take, requestParameters.skip, requestParameters.name, requestParameters.ownerId, requestParameters.useAuthentication, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
