@@ -36,6 +36,7 @@ export interface DecodedSudososToken extends JwtPayload {
   overrideMaintenance?: boolean;
   posId?: number;
   roles?: readonly string[];
+  roleIds?: readonly number[];
   organs?: readonly SessionOrgan[];
 }
 

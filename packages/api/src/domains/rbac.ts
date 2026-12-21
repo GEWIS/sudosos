@@ -19,6 +19,7 @@ import {
 } from '../generated/sdk.gen';
 import type { PointOfSaleResponse, RoleResponse } from '../generated/types.gen';
 import { ApiError } from '../http';
+import { decodeSudososToken } from '../token';
 
 export const ROLE_PEOPLE_PAGE_SIZE = 20;
 export const POINTS_OF_SALE_PAGE_SIZE = 500;
@@ -35,6 +36,16 @@ export type RbacErrorKind =
 export interface RenameRoleVariables {
   roleId: number;
   name: string;
+}
+
+export function sessionHoldsRole(token: string | null, roleId: number): boolean {
+  if (!token) return false;
+  try {
+    const roleIds = decodeSudososToken(token).roleIds;
+    return Array.isArray(roleIds) && roleIds.includes(roleId);
+  } catch {
+    return false;
+  }
 }
 
 export function rbacErrorKind(error: unknown): RbacErrorKind {

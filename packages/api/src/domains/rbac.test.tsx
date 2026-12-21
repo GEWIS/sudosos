@@ -20,11 +20,23 @@ import {
   ROLE_PEOPLE_PAGE_SIZE,
   rolePeopleOptions,
   rolesListKey,
+  sessionHoldsRole,
   useRole,
   useRoleCashierPointsOfSale,
   useRolePeople,
   useRoles,
 } from './rbac';
+
+function toBase64Url(value: string): string {
+  return btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function jwt(payload: Record<string, unknown>): string {
+  return [{ alg: 'none', typ: 'JWT' }, payload].map((part) => toBase64Url(JSON.stringify(part))).join('.') + '.sig';
+}
+
+const exp = () => Math.floor(Date.now() / 1000) + 3600;
+const tokenWithRoleIds = (roleIds: number[]) => jwt({ exp: exp(), user: { id: 7 }, roleIds });
 
 function seeded() {
   const client = createSudososQueryClient();
@@ -97,6 +109,26 @@ describe('rbacErrorKind', () => {
     );
     expect(rbacErrorKind(new ApiError(500, 'boom'))).toBe('failed');
     expect(rbacErrorKind(new Error('offline'))).toBe('failed');
+  });
+});
+
+describe('sessionHoldsRole', () => {
+  it('matches the role id claim of the token', () => {
+    const token = tokenWithRoleIds([3, 5]);
+    expect(sessionHoldsRole(token, 3)).toBe(true);
+    expect(sessionHoldsRole(token, 4)).toBe(false);
+  });
+
+  it('ignores role names, so a renamed role or a reused name matches by id only', () => {
+    const token = jwt({ exp: exp(), user: { id: 7 }, roles: ['Treasurer'], roleIds: [5] });
+    expect(sessionHoldsRole(token, 5)).toBe(true);
+    expect(sessionHoldsRole(token, 3)).toBe(false);
+  });
+
+  it('is false for a missing, role-less or invalid token', () => {
+    expect(sessionHoldsRole(null, 3)).toBe(false);
+    expect(sessionHoldsRole(jwt({ exp: exp() }), 3)).toBe(false);
+    expect(sessionHoldsRole('not-a-jwt', 3)).toBe(false);
   });
 });
 

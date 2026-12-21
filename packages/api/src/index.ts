@@ -349,6 +349,7 @@ export type { PermissionResponse, PointOfSaleResponse, RoleResponse } from './ge
 export {
   rbacErrorKind,
   ROLE_PEOPLE_PAGE_SIZE,
+  sessionHoldsRole,
   useCreateRole,
   useRenameRole,
   useRole,
