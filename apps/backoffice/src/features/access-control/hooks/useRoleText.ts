@@ -16,3 +16,9 @@ export function usePermissionText(): (key: PermissionKey) => PermissionText {
     return { action, scope, resource: key.entity, label: `${action} · ${scope} · ${key.entity}` };
   };
 }
+
+export function useJoinNames(): (names: readonly string[]) => string {
+  const { i18n } = useTranslation();
+  return (names) =>
+    new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' }).format(names);
+}

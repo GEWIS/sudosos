@@ -2,6 +2,7 @@ import {
   ApiError,
   canOpenAccessControl,
   useRole,
+  useRoleCashierPointsOfSale,
   useSession,
   type RoleWithPermissionsResponse,
 } from '@sudosos/api';
@@ -22,6 +23,7 @@ import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
 import { createFeatureRouteApi } from '../../../route-trees';
 import { RoleKindBadge } from '../components/RoleKindBadge';
 import { RolePermissionsSkeleton, RolePermissionsTab } from '../components/RolePermissionsTab';
+import { useJoinNames } from '../hooks/useRoleText';
 import {
   isRoleDetailTab,
   parseRoleDetailSearch,
@@ -42,6 +44,7 @@ export interface RoleDetailFrameProps {
   state: RoleDetailState;
   role?: RoleWithPermissionsResponse;
   activeTab?: RoleDetailTab;
+  cashierPointsOfSale?: readonly string[];
   onTabChange?: (tab: RoleDetailTab) => void;
   onRetry?: () => void;
 }
@@ -79,10 +82,12 @@ export function RoleDetailFrame({
   state,
   role,
   activeTab = 'permissions',
+  cashierPointsOfSale = [],
   onTabChange,
   onRetry,
 }: RoleDetailFrameProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
+  const joinNames = useJoinNames();
 
   if (state === 'not-found') return <BackofficeNotFoundContent />;
 
@@ -138,6 +143,12 @@ export function RoleDetailFrame({
             ) : null}
           </header>
 
+          {cashierPointsOfSale.length > 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {t('detail.cashierLine', { pointsOfSale: joinNames(cashierPointsOfSale) })}
+            </p>
+          ) : null}
+
           <Tabs
             data-testid="role-detail-tabs"
             onValueChange={(value) => {
@@ -169,6 +180,10 @@ export function RoleDetailView() {
 
   const roleQuery = useRole(roleId ?? 0, { enabled: allowed });
   const role = roleQuery.data;
+  const cashierQuery = useRoleCashierPointsOfSale(roleId ?? 0, {
+    enabled: allowed && can('get', 'all', 'PointOfSale', '*'),
+  });
+  const cashierPointsOfSale = (cashierQuery.data ?? []).map((pointOfSale) => pointOfSale.name);
 
   const isNotFound = roleQuery.error instanceof ApiError && roleQuery.error.status === 404;
   if (!allowed || isNotFound) return <RoleDetailFrame state="not-found" />;
@@ -188,6 +203,7 @@ export function RoleDetailView() {
   return (
     <RoleDetailFrame
       activeTab={search.tab}
+      cashierPointsOfSale={cashierPointsOfSale}
       onRetry={() => void roleQuery.refetch()}
       onTabChange={(tab) => updateSearch({ tab, page: 1 })}
       role={role}

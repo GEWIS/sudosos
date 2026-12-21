@@ -97,6 +97,15 @@ export const EmptyCustomRole: Story = {
   },
 };
 
+export const CashierRole: Story = {
+  args: { cashierPointsOfSale: ['BAC bar', 'Gewis kiosk'] },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('Used as a cashier role at: BAC bar and Gewis kiosk.'),
+    ).toBeVisible();
+  },
+};
+
 export const Loading: Story = {
   args: { state: 'loading', role: undefined },
   play: async ({ canvasElement }) => {

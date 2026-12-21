@@ -23,7 +23,8 @@
     "systemNotice": "System roles come from SudoSOS itself; their permissions cannot be changed here.",
     "tabs": {
       "permissions": "Permissions"
-    }
+    },
+    "cashierLine": "Used as a cashier role at: {{pointsOfSale}}."
   },
   "permissions": {
     "columns": {
