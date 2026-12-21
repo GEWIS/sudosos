@@ -32,7 +32,7 @@ import Policy from './policy';
 import User from '../entity/user/user';
 import UserSyncServiceFactory, { UserSyncServiceType } from '../service/sync/user/user-sync-service-factory';
 import UserSyncManager from '../service/sync/user/user-sync-manager';
-import { InternalServerErrorResponse, SyncErrorResponse, sendError } from './response/error-response';
+import { InternalServerErrorResponse, SyncErrorResponse, SyncUnavailableErrorResponse, sendError } from './response/error-response';
 import { UserSyncResponse, UserSyncResultUser } from './response/sync-response';
 import { SyncResults } from '../service/sync/sync-manager';
 
@@ -82,8 +82,10 @@ export default class SyncController extends BaseController {
    * @param {Array<string>} service.query - enum:LDAP,GEWISDB - Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
    * @return {UserSyncResponse} 200 - Dry-run sync results
    * @return {SyncErrorResponse} 400 - Bad request (invalid service parameters)
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`)
+   * @return {SyncForbiddenErrorResponse} 403 - Access denied (`INVALID_TOKEN`, `TOS_NOT_ACCEPTED`, `LESSER_TOKEN_FORBIDDEN`, `INSUFFICIENT_PERMISSIONS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {SyncErrorResponse} 503 - Sync source is unavailable (`SYNC_SOURCE_UNAVAILABLE`)
+   * @return {SyncUnavailableErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`) or sync source unavailable (`SYNC_SOURCE_UNAVAILABLE`)
    */
   public async getUserSyncResults(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('sync.dry_run');
@@ -126,7 +128,7 @@ export default class SyncController extends BaseController {
         const message = error instanceof Error && error.message
           ? error.message
           : 'A sync source is unavailable.';
-        sendError<SyncErrorResponse>(res, 503, 'SYNC_SOURCE_UNAVAILABLE', message);
+        sendError<SyncUnavailableErrorResponse>(res, 503, 'SYNC_SOURCE_UNAVAILABLE', message);
         return;
       }
 
