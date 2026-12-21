@@ -162,7 +162,7 @@ export default class PointOfSaleController extends BaseController {
 
     // handle request
     try {
-      const revision = await new PointOfSaleService().createPointOfSale(body);
+      const revision = await new PointOfSaleService().createPointOfSale(body, req.token.user);
       res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.create.failed', error);
@@ -315,7 +315,7 @@ export default class PointOfSaleController extends BaseController {
         id: pointOfSaleId,
       };
 
-      const revision = await new PointOfSaleService().updatePointOfSale(params);
+      const revision = await new PointOfSaleService().updatePointOfSale(params, req.token.user);
       res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
     } catch (error) {
       if (error instanceof NotFoundError) {
@@ -522,7 +522,7 @@ export default class PointOfSaleController extends BaseController {
     try {
       const pointOfSaleId = parseInt(id, 10);
 
-      await new PointOfSaleService().deletePointOfSale(pointOfSaleId);
+      await new PointOfSaleService().deletePointOfSale(pointOfSaleId, req.token.user);
       res.status(204).send();
       return;
     } catch (error) {

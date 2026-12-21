@@ -63,7 +63,7 @@ anything it needs to record it must pass explicitly.
 
 Some financial mutations are recorded in `audit_log_entry`, so it stays answerable
 who changed what: invoices, seller payouts, payout requests, write-offs, products,
-containers, transfers, fine handouts and deletions, fine waivers, payment requests (creation,
+containers, points of sale, transfers, fine handouts and deletions, fine waivers, payment requests (creation,
 cancellation, marking fulfilled externally), inactive administrative costs, and
 voucher groups. `AuditService.log` writes the entry and emits the matching log
 line at the `AUDIT` level. Each entry holds the actor, the name that actor had at
@@ -115,6 +115,8 @@ A failed insert answers 500 and leaves nothing changed. That covers:
   point of sale revisions it propagates to)
 - containers: create, update, delete (`ContainerService`, including the new point of
   sale revisions it propagates to)
+- points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
+  from a container or product change write no entry of their own)
 - product images: upload, delete (`FileService`; the replaced or deleted file is
   removed from storage only after commit)
 

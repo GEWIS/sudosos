@@ -401,7 +401,7 @@ export default class ContainerService extends WithManager {
         name: p.name,
         id: p.pointOfSale.id,
       };
-      await new PointOfSaleService(this.manager).updatePointOfSale(update);
+      await new PointOfSaleService(this.manager).revisePointOfSale(update);
     }
   }
 

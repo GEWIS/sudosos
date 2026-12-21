@@ -50,6 +50,8 @@ import UserService from './user-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { AppDataSource } from '../database/app-data-source';
 import { NotFoundError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * Define point of sale filtering parameters used to filter query results.
@@ -242,12 +244,60 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
+   * The fields of the current revision of a point of sale recorded in the audit log.
+   * @param pointOfSale - The point of sale, with its cashier roles loaded.
+   */
+  private async auditedFields(pointOfSale: PointOfSale): Promise<Record<string, unknown>> {
+    const revision = await this.manager.findOne(PointOfSaleRevision, {
+      where: { pointOfSaleId: pointOfSale.id, revision: pointOfSale.currentRevision },
+      relations: { containers: true },
+    });
+    return {
+      revision: pointOfSale.currentRevision,
+      name: revision?.name,
+      useAuthentication: revision?.useAuthentication,
+      containers: (revision?.containers ?? []).map((c) => c.containerId).sort((a, b) => a - b),
+      cashierRoles: pointOfSale.cashierRoles.map((r) => r.id).sort((a, b) => a - b),
+    };
+  }
+
+  /**
+   * Updates a point of sale on behalf of a user, together with the audit entry for it.
+   * See {@link revisePointOfSale}.
+   *
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
+   * @param update - The update to apply
+   * @param actor - The user updating the point of sale, recorded in the audit log.
+   * @throws NotFoundError when the point of sale or one of the containers does not exist.
+   */
+  public async updatePointOfSale(update: UpdatePointOfSaleParams, actor: User): Promise<PointOfSaleRevision> {
+    return runInTransaction(this.manager, async (m) => {
+      const pointOfSale = await m.findOne(PointOfSale, {
+        where: { id: update.id }, relations: { cashierRoles: true },
+      });
+      if (!pointOfSale) throw new NotFoundError('Point of sale not found.');
+
+      const service = new PointOfSaleService(m);
+      const previous = await service.auditedFields(pointOfSale);
+      const updated = await service.revisePointOfSale(update);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.POINT_OF_SALE_UPDATE,
+        entityType: AuditEntityType.POINT_OF_SALE,
+        entityId: update.id,
+        changes: AuditService.diff(previous, await service.auditedFields(updated.pointOfSale)),
+      });
+      return updated;
+    });
+  }
+
+  /**
    * Updates a PointOfSale by creating a new revision with the current revisions of its containers.
+   * Writes no audit entry: use it to propagate a change made elsewhere, such as a container update.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param update - The update to apply
    */
-  public async updatePointOfSale(update: UpdatePointOfSaleParams): Promise<PointOfSaleRevision> {
+  public async revisePointOfSale(update: UpdatePointOfSaleParams): Promise<PointOfSaleRevision> {
     return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(PointOfSale, { where: { id: update.id } });
       if (base == null) throw new NotFoundError('Point of sale not found.');
@@ -289,14 +339,15 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * Creates a new PointOfSale, together with the user it acts as.
+   * Creates a new PointOfSale, together with the user it acts as and the audit entry for it.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param posRequest - The POS to be created.
+   * @param actor - The user creating the point of sale, recorded in the audit log.
    * @returns The first revision of the POS, or undefined if the owner does not exist.
    */
   public async createPointOfSale(
-    posRequest: CreatePointOfSaleParams,
+    posRequest: CreatePointOfSaleParams, actor: User,
   ): Promise<PointOfSaleRevision | undefined> {
     return runInTransaction(this.manager, async (m) => {
       const owner = await m.findOne(User, UserService.getOptions({ id: posRequest.ownerId }));
@@ -320,20 +371,42 @@ export default class PointOfSaleService extends WithManager {
         ...posRequest,
         id: base.id,
       };
-      return new PointOfSaleService(m).updatePointOfSale(update);
+      const service = new PointOfSaleService(m);
+      const created = await service.revisePointOfSale(update);
+      const { name, useAuthentication, containers, cashierRoles } = await service.auditedFields(created.pointOfSale);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.POINT_OF_SALE_CREATE,
+        entityType: AuditEntityType.POINT_OF_SALE,
+        entityId: base.id,
+        changes: { name, useAuthentication, ownerId: owner.id, containers, cashierRoles },
+      });
+      return created;
     });
   }
 
   /**
-   * (Soft) delete a point of sale
-   * @param pointOfSaleId
+   * (Soft) delete a point of sale. The audit entry is written in the same transaction.
+   *
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
+   * @param pointOfSaleId - The point of sale to delete
+   * @param actor - The user deleting the point of sale, recorded in the audit log.
+   * @throws NotFoundError when the point of sale does not exist.
    */
-  public async deletePointOfSale(pointOfSaleId: number): Promise<void> {
-    const pointOfSale = await this.manager.findOne(PointOfSale, { where: { id: pointOfSaleId } });
-    if (pointOfSale == null) {
-      throw new NotFoundError('Point of sale not found');
-    }
-    await this.manager.softRemove(PointOfSale, pointOfSale);
+  public async deletePointOfSale(pointOfSaleId: number, actor: User): Promise<void> {
+    return runInTransaction(this.manager, async (m) => {
+      const pointOfSale = await m.findOne(PointOfSale, { where: { id: pointOfSaleId } });
+      if (pointOfSale == null) {
+        throw new NotFoundError('Point of sale not found');
+      }
+      await m.softRemove(PointOfSale, pointOfSale);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.POINT_OF_SALE_DELETE,
+        entityType: AuditEntityType.POINT_OF_SALE,
+        entityId: pointOfSaleId,
+        // A point of sale is soft deleted, so its last revision still says what it was.
+        changes: { revision: pointOfSale.currentRevision },
+      });
+    });
   }
 
   /**

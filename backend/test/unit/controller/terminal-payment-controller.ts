@@ -163,13 +163,13 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       name: pointOfSale.barRevision.name,
       containers: [containers.alcoholic.id, containers.nonAlcoholic.id],
       useAuthentication: false,
-    });
+    }, adminUser);
     const selfServiceRevision = await new PointOfSaleService().createPointOfSale({
       ownerId: catalogue!.owner.id,
       name: 'Self-service POS',
       containers: [containers.alcoholic.id],
       useAuthentication: true,
-    });
+    }, adminUser);
     const selfServicePos = await new PointOfSaleService()
       .getSinglePointOfSaleWithUser(selfServiceRevision.pointOfSaleId);
 
