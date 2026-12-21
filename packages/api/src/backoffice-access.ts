@@ -106,12 +106,20 @@ export function canOpenFinancialReporting(can: CanCheck): boolean {
   );
 }
 
+export function canManageMaintenance(can: CanCheck): boolean {
+  return can('update', 'all', 'Maintenance', '*');
+}
+
+export function canManageWrapped(can: CanCheck): boolean {
+  return can('update', 'all', 'ServerSettings', 'wrappedEnabled');
+}
+
+export function canOpenServerSettings(can: CanCheck): boolean {
+  return canManageMaintenance(can) || canManageWrapped(can);
+}
+
 export function canOpenOperations(can: CanCheck): boolean {
-  return (
-    can('get', 'all', 'Banner', '*') ||
-    can('update', 'all', 'Maintenance', '*') ||
-    can('update', 'all', 'ServerSettings', 'wrappedEnabled')
-  );
+  return can('get', 'all', 'Banner', '*') || canOpenServerSettings(can);
 }
 
 const BACKOFFICE_CAPABILITY_CHECKS = [

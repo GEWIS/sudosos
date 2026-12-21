@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   activeOrgans,
   can,
+  canManageMaintenance,
+  canManageWrapped,
   canOpenAccessControl,
   canOpenBackoffice,
   canOpenCatalog,
@@ -13,6 +15,7 @@ import {
   canOpenPaymentRequests,
   canOpenPointsOfSale,
   canOpenSellerSettlements,
+  canOpenServerSettings,
   canOpenTransactionsTransfers,
   canOpenUsers,
   flattenPermissions,
@@ -528,6 +531,40 @@ describe('per-slice narrow capability predicates', () => {
         ]),
       ),
     ).toBe(false);
+  });
+
+  it('gates ServerSettings on exact update grants and keeps Banner-only users out', () => {
+    const bannerOnly = checkerFor([
+      { action: 'get', relation: 'all', resource: 'Banner', attributes: ['*'] },
+    ]);
+    expect(canOpenOperations(bannerOnly)).toBe(true);
+    expect(canOpenServerSettings(bannerOnly)).toBe(false);
+    expect(canManageMaintenance(bannerOnly)).toBe(false);
+    expect(canManageWrapped(bannerOnly)).toBe(false);
+
+    const maintenanceOnly = checkerFor([
+      { action: 'update', relation: 'all', resource: 'Maintenance', attributes: ['*'] },
+    ]);
+    expect(canOpenServerSettings(maintenanceOnly)).toBe(true);
+    expect(canManageMaintenance(maintenanceOnly)).toBe(true);
+    expect(canManageWrapped(maintenanceOnly)).toBe(false);
+
+    for (const attributes of [['wrappedEnabled'], ['*']]) {
+      const wrapped = checkerFor([
+        { action: 'update', relation: 'all', resource: 'ServerSettings', attributes },
+      ]);
+      expect(canOpenServerSettings(wrapped)).toBe(true);
+      expect(canManageMaintenance(wrapped)).toBe(false);
+      expect(canManageWrapped(wrapped)).toBe(true);
+    }
+
+    const wrongField = checkerFor([
+      { action: 'update', relation: 'all', resource: 'ServerSettings', attributes: ['otherField'] },
+      { action: 'override', relation: 'all', resource: 'Maintenance', attributes: ['*'] },
+    ]);
+    expect(canOpenServerSettings(wrongField)).toBe(false);
+    expect(canManageMaintenance(wrongField)).toBe(false);
+    expect(canManageWrapped(wrongField)).toBe(false);
   });
 });
 

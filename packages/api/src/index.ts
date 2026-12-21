@@ -13,11 +13,14 @@ export {
   canOpenDebtAndFines,
   canOpenFinancialReporting,
   canOpenInvoices,
+  canManageMaintenance,
+  canManageWrapped,
   canOpenMemberPayouts,
   canOpenOperations,
   canOpenPaymentRequests,
   canOpenPointsOfSale,
   canOpenSellerSettlements,
+  canOpenServerSettings,
   canOpenTransactionsTransfers,
   canOpenUsers,
   hasAnyBackofficeCapability,
@@ -182,6 +185,16 @@ export {
   useRefreshWallet,
   useStripeConfig,
 } from './domains/stripe';
+export {
+  invalidateMaintenanceQuery,
+  invalidateWrappedEnabledQuery,
+  setMaintenanceModeEnabled,
+  setWrappedEnabledValue,
+  useSetMaintenanceMode,
+  useSetWrappedEnabled,
+  useWrappedEnabled,
+  wrappedEnabledOptions,
+} from './domains/server-settings';
 export type {
   BaseTransactionResponse,
   BaseUserResponse,
@@ -215,11 +228,14 @@ export type {
   PatchUserTypeRequest,
   RoleWithPermissionsResponse,
   UpdateKeyResponse,
+  UpdateMaintenanceModeRequest,
   UpdateUserRequest,
+  UpdateWrappedEnabledRequest,
   UserDataExportResponse,
   UserResponse,
   UserTosResponse,
   WaiveFinesRequest,
+  WrappedEnabledResponse,
 } from './generated/types.gen';
 export {
   createUserOptions,

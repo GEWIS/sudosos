@@ -213,6 +213,12 @@ export interface InspectedBannersResult {
   imageCount: number;
 }
 
+export interface ServerSettingsResult {
+  ok: true;
+  maintenanceMode: boolean;
+  wrappedEnabled: boolean;
+}
+
 const cachedAdminTokens = new Map<string, string>();
 
 async function getAdminToken(backendUrl: string): Promise<string> {
@@ -390,6 +396,14 @@ export const scenario = {
       throw new Error(`PUT /server-settings/maintenance-mode failed with ${updateRes.status}`);
     }
     return { ok: true, maintenanceMode: enabled };
+  },
+
+  setWrappedEnabled(enabled: boolean) {
+    return runScenario<ServerSettingsResult>(['set-wrapped-enabled', enabled ? '--on' : '--off']);
+  },
+
+  inspectServerSettings() {
+    return runScenario<ServerSettingsResult>(['inspect-server-settings']);
   },
 
   arrangeQrSession(params: { name?: string; cancelled?: boolean } = {}) {
