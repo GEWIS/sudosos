@@ -1214,7 +1214,7 @@ describe('TransactionController', (): void => {
         ownerId: number,
         useAuthentication: boolean,
       ): Promise<PointOfSaleWithContainersResponse> {
-        const product = await ProductService.createProduct({
+        const product = await new ProductService().createProduct({
           ownerId,
           name: 'Test Product',
           priceInclVat: { amount: 150, currency: 'EUR', precision: 2 },

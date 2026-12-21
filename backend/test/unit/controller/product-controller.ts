@@ -19,7 +19,7 @@
  */
 
 import {
-  DataSource, IsNull, Not,
+  DataSource, EntityManager, IsNull, Not,
 } from 'typeorm';
 import express, { Application } from 'express';
 import chai from 'chai';
@@ -870,8 +870,8 @@ describe('ProductController', async (): Promise<void> => {
         where: { action: AuditAction.PRODUCT_UPDATE, entityId: String(product.id) },
       });
 
-      const stub = sinon.stub(ProductService, 'updateProduct').callsFake(async (_params, manager) => {
-        await manager.update(Product, { id: product.id }, { currentRevision: before.currentRevision + 99 });
+      const stub = sinon.stub(ProductService.prototype, 'updateProduct').callsFake(async function fake(this: ProductService) {
+        await (this as unknown as { manager: EntityManager }).manager.update(Product, { id: product.id }, { currentRevision: before.currentRevision + 99 });
         return undefined;
       });
       try {

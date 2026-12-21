@@ -132,7 +132,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     throw new Error('Cannot create a POS for the seller: seed VAT groups and product categories first');
   }
 
-  const product = await ProductService.createProduct({
+  const product = await new ProductService().createProduct({
     ownerId,
     name: `Product of ${ownerId}`,
     priceInclVat: { amount: 100, currency: dinero.defaultCurrency, precision: dinero.defaultPrecision },

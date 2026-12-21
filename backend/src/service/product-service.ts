@@ -26,7 +26,6 @@
 
 import {
   And,
-  EntityManager,
   Equal,
   FindManyOptions,
   FindOptionsRelations,
@@ -56,7 +55,7 @@ import { UpdateContainerParams } from '../controller/request/container-request';
 import AuthenticationService from './authentication-service';
 import ContainerRevision from '../entity/container/container-revision';
 import UserService from './user-service';
-import { runInTransaction } from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { InvalidInputError, NotFoundError } from '../errors';
 
 /**
@@ -166,7 +165,7 @@ export function parseGetProductFilters(
 /**
  * Service class for the `product` entity.
  */
-export default class ProductService {
+export default class ProductService extends WithManager {
 
   public static revisionToBaseResponse(revision: ProductRevision): BaseProductResponse {
     return {
@@ -229,26 +228,24 @@ export default class ProductService {
       .where('product.id = ProductRevision.productId').getSql();
   }
 
-  public static async getProducts(filters: ProductFilterParameters = {},
+  public async getProducts(filters: ProductFilterParameters = {},
     pagination: PaginationParameters = {}, user?: User): Promise<[ProductRevision[], number]> {
     const { take, skip } = pagination;
 
-    const options = await this.getOptions(filters, user);
+    const options = await ProductService.getOptions(filters, user);
 
-    return ProductRevision.findAndCount({ ...options, take, skip });
+    return this.manager.findAndCount(ProductRevision, { ...options, take, skip });
   }
 
   /**
    * Creates a new product.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param product - The product to be created.
-   * @param manager - The manager of the caller's transaction, if any.
    * @returns The first revision of the product, or undefined if the owner does not exist.
    */
-  public static async createProduct(product: CreateProductParams, manager?: EntityManager)
-    : Promise<ProductRevision | undefined> {
-    return runInTransaction(manager, async (m) => {
+  public async createProduct(product: CreateProductParams): Promise<ProductRevision | undefined> {
+    return runInTransaction(this.manager, async (m) => {
       const owner = await m.findOne(User, UserService.getOptions({ id: product.ownerId }));
 
       if (!owner) return undefined;
@@ -272,7 +269,7 @@ export default class ProductService {
         priceList: product.priceList,
       };
 
-      return this.updateProduct(update, m);
+      return new ProductService(m).updateProduct(update);
     });
   }
 
@@ -280,12 +277,11 @@ export default class ProductService {
    * Updates a product by creating a new revision, and propagates the new revision
    * to the containers (and through them the points of sale) that hold the product.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param update - The product update
-   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async updateProduct(update: UpdateProductParams, manager?: EntityManager): Promise<ProductRevision | undefined> {
-    return runInTransaction(manager, async (m) => {
+  public async updateProduct(update: UpdateProductParams): Promise<ProductRevision | undefined> {
+    return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(Product, { where: { id: update.id } });
       if (!base) return undefined;
       const product = { ...base };
@@ -315,9 +311,9 @@ export default class ProductService {
       // Increment current revision.
       base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
       await m.save(base);
-      await this.propagateProductUpdate(base.id, m);
+      await new ProductService(m).propagateProductUpdate(base.id);
 
-      const options = await this.getOptions({ productId: base.id });
+      const options = await ProductService.getOptions({ productId: base.id });
       return m.findOne(ProductRevision, { ...options });
     });
   }
@@ -326,10 +322,9 @@ export default class ProductService {
    * Given a set of containers, update those containers
    * (for example when one of their products are updated/deleted)
    * @param containers - The containers to revise
-   * @param manager - The manager of the caller's transaction.
    * @private
    */
-  private static async executePropagation(containers: ContainerRevision[], manager: EntityManager) {
+  private async executePropagation(containers: ContainerRevision[]) {
     // Deleted containers might still be given, so we filter these manually to prevent unnecessary updates
     const cont = containers.filter((c) => c.container && c.container.deletedAt == null);
     for (const c of cont) {
@@ -339,7 +334,7 @@ export default class ProductService {
         name: c.name,
         id: c.containerId,
       };
-      await ContainerService.updateContainer(update, manager);
+      await ContainerService.updateContainer(update, this.manager);
     }
   }
 
@@ -349,12 +344,11 @@ export default class ProductService {
    * All containers that contain the previous version of this product
    * will be revised to include the new revision.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param productId - The product to propagate
-   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async propagateProductUpdate(productId: number, manager?: EntityManager): Promise<void> {
-    return runInTransaction(manager, async (m) => {
+  public async propagateProductUpdate(productId: number): Promise<void> {
+    return runInTransaction(this.manager, async (m) => {
       const product = await m.findOne(Product, { where: { id: productId } });
       if (!product) return;
 
@@ -375,20 +369,19 @@ export default class ProductService {
         withDeleted: true,
       });
 
-      await this.executePropagation(containers, m);
+      await new ProductService(m).executePropagation(containers);
     });
   }
 
   /**
    * (Soft) delete a product, and remove it from the containers that hold it.
    *
-   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param productId - The product to delete
-   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async deleteProduct(productId: number, manager?: EntityManager): Promise<void> {
-    return runInTransaction(manager, async (m) => {
-      const options = await this.getOptions({ productId, returnContainers: true });
+  public async deleteProduct(productId: number): Promise<void> {
+    return runInTransaction(this.manager, async (m) => {
+      const options = await ProductService.getOptions({ productId, returnContainers: true });
       const productRevision = await m.findOne(ProductRevision, options);
       if (productRevision == null) {
         throw new NotFoundError('Product not found!');
@@ -401,7 +394,7 @@ export default class ProductService {
         .filter((c) => c.container.deletedAt == null && c.revision === c.container.currentRevision)
         .filter((c, index, self) => (
           index === self.findIndex((c2) => c.container.id === c2.container.id)));
-      await this.executePropagation(current, m);
+      await new ProductService(m).executePropagation(current);
 
       await m.softRemove(productRevision.product);
     });
