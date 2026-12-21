@@ -6552,7 +6552,6 @@ export interface SyncForbiddenErrorResponse {
 }
 
 export const SyncForbiddenErrorResponseCodeEnum = {
-    InvalidToken: 'INVALID_TOKEN',
     TosNotAccepted: 'TOS_NOT_ACCEPTED',
     LesserTokenForbidden: 'LESSER_TOKEN_FORBIDDEN',
     InsufficientPermissions: 'INSUFFICIENT_PERMISSIONS'
