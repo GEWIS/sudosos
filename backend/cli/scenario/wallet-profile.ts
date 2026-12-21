@@ -172,7 +172,7 @@ export function register(program: Command): void {
         return {
           ok: true,
           organ: { id: organ.id, firstName: organ.firstName },
-          settings: OrganSettingsStore.toResponse(settings),
+          settings: OrganSettingsStore.asOrganSettingsResponse(settings),
         };
       });
       emitJson(result);

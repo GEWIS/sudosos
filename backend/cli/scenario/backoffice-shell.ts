@@ -269,7 +269,7 @@ export function register(program: Command): void {
             name: opts.posName,
             containers: [],
             useAuthentication: true,
-          });
+          }, owner);
           if (!createdRevision) {
             throw new Error(`Failed to create point of sale "${opts.posName}".`);
           }

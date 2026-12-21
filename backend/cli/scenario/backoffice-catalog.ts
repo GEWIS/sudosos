@@ -180,10 +180,15 @@ export function register(program: Command): void {
           relations: { parent: true },
         });
         if (!category) {
+          const actor = (await manager.findOne(User, {
+            where: { email: 'admin@sudosos.nl', deleted: false },
+          })) ?? (await manager.findOne(User, {
+            where: { type: UserType.LOCAL_ADMIN, deleted: false },
+          }));
           category = await new ProductCategoryService().postProductCategory({
             name: opts.name,
             parentCategoryId: parent?.id,
-          });
+          }, actor ?? undefined);
         }
         return {
           ok: true,
@@ -245,13 +250,13 @@ export function register(program: Command): void {
           featured: Boolean(opts.featured),
           preferred: Boolean(opts.preferred),
           priceList: Boolean(opts.priceList),
-        });
+        }, organ);
         if (!revision) {
           throw new Error(`Failed to create product "${opts.name}".`);
         }
         return {
           ok: true,
-          product: ProductService.revisionToResponse(revision),
+          product: ProductService.asProductResponse(revision),
         };
       });
       emitJson(result);
@@ -282,13 +287,13 @@ export function register(program: Command): void {
           name: opts.name,
           public: Boolean(opts.public),
           products: productIds,
-        });
+        }, organ);
         if (!revision) {
           throw new Error(`Failed to create container "${opts.name}".`);
         }
         return {
           ok: true,
-          container: ContainerService.revisionToResponse(revision),
+          container: ContainerService.asContainerResponse(revision),
         };
       });
       emitJson(result);
@@ -340,7 +345,7 @@ export function register(program: Command): void {
                 deletedAt: product.deletedAt?.toISOString() ?? null,
                 ownerId: product.owner.id,
                 image: product.image?.downloadName ?? null,
-                response: latestRevision ? ProductService.revisionToResponse(latestRevision) : null,
+                response: latestRevision ? ProductService.asProductResponse(latestRevision) : null,
                 auditActions: audits.map((entry) => entry.action),
               }
             : null;
