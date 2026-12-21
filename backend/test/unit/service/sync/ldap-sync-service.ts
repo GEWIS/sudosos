@@ -650,7 +650,7 @@ describe('LdapSyncService', () => {
             } as unknown as Role;
           });
           
-          const stub = sinon.stub(RBACService, 'getRoles');
+          const stub = sinon.stub(RBACService.prototype, 'getRoles');
           stub.resolves([roles, 2]);
           stubs.push(stub);
 
@@ -674,7 +674,7 @@ describe('LdapSyncService', () => {
             { name: 'MEMBER', systemDefault: true } as unknown as Role,
           ];
 
-          const stub = sinon.stub(RBACService, 'getRoles');
+          const stub = sinon.stub(RBACService.prototype, 'getRoles');
           stub.resolves([roles, roles.length]);
           stubs.push(stub);
 

@@ -198,7 +198,7 @@ export default class LdapSyncService extends UserSyncService {
       return;
     }
 
-    const [dbRoles] = await RBACService.getRoles();
+    const [dbRoles] = await new RBACService(this.manager).getRoles();
     // System default roles come from user types and organs, never from AD groups.
     const systemRoleNames = new Set(dbRoles.filter((r) => r.systemDefault).map((r) => r.name));
     const dbRoleNames = new Set(dbRoles.filter((r) => !r.systemDefault).map((r) => r.name));
