@@ -44,6 +44,12 @@ export {
   type CardTitleProps,
 } from './components/Card';
 export { Checkbox, type CheckboxProps } from './components/Checkbox';
+export {
+  Combobox,
+  type ComboboxOption,
+  type ComboboxProps,
+  type ComboboxStatus,
+} from './components/Combobox';
 export { DataTable, type ColumnDef, type DataTableProps } from './components/DataTable';
 export {
   Dialog,
