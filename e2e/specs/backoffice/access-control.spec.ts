@@ -26,6 +26,23 @@ const NEW_ROLE_HELP =
 const DUPLICATE_NAME = 'A role with this name already exists.';
 const EMPTY_ROLE = 'This role has no permissions.';
 const RENAME_WARNING = 'If this role follows an AD group, renaming it stops that.';
+const MANAGEMENT_LOCKOUT =
+  'This would leave nobody able to manage roles. Give another role this permission first.';
+const REMOVE_PERMISSION_TAIL = 'Everyone with this role loses it right away.';
+const IMMEDIATE_LOCKOUT = /This removes your own access to .+ right away\./;
+const IMMEDIATE_LOCKOUT_TAIL = 'You may not be able to undo it. Continue?';
+
+const S10_ADMINS_PERMISSIONS = [
+  'get:all:Role:*',
+  'create:all:Role:*',
+  'update:all:Role:*',
+  'delete:all:Role:*',
+  'create:all:Permission:*',
+  'delete:all:Permission:*',
+  'create:all:Roles:*',
+  'delete:all:Roles:*',
+  'get:all:User:*',
+] as const;
 
 interface Box {
   x: number;
@@ -40,6 +57,10 @@ function expectSteady(before: Box | null, after: Box | null, dimensions: readonl
   for (const dimension of dimensions) {
     expect(Math.abs((before?.[dimension] ?? 0) - (after?.[dimension] ?? 0))).toBeLessThanOrEqual(2);
   }
+}
+
+function isBackgroundPing(event: ApiTimelineEvent): boolean {
+  return event.method === 'GET' && event.path === '/ping';
 }
 
 function isRbacRequest(event: ApiTimelineEvent): boolean {
@@ -58,6 +79,16 @@ function arrangeSam(email: string) {
 
 function arrangeMember(email: string, firstName: string, lastName: string) {
   return scenario.arrangeUser({ email, firstName, lastName, type: 'MEMBER' });
+}
+
+async function arrangeBeaManagingRoles(email: string) {
+  const bea = await arrangeMember(email, 'Bea', 'Admin');
+  const admins = await scenario.arrangeCustomRole({
+    email: bea.user.email,
+    roleName: 'Admins',
+    permissions: S10_ADMINS_PERMISSIONS,
+  });
+  return { bea, admins };
 }
 
 async function signedInDriver(page: Page, credentials: { email: string; password: string }) {
@@ -237,6 +268,15 @@ test.describe('backoffice/access-control', () => {
     await expect(permissions).toContainText('All fields');
     await driver.saveProofScreenshot('backoffice-access-control-s8-custom-role-permissions.png');
 
+    const cancelTraffic = driver.recordApiTimeline();
+    const removeConfirm = await driver.openRemovePermissionConfirm(/Remove .+ from Treasurer\?/);
+    await expect(removeConfirm).toContainText(REMOVE_PERMISSION_TAIL);
+    await expect(driver.dialogButton(removeConfirm, 'Remove')).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-access-control-s8-remove-permission-dialog.png');
+    await driver.cancelDialog(removeConfirm);
+    cancelTraffic.stop();
+    expect(cancelTraffic.events.filter((event) => !isBackgroundPing(event))).toEqual([]);
+
     const renameDialog = await driver.openRenameDialog();
     const nameField = driver.dialogNameField(renameDialog);
     await expect(nameField).toHaveValue('Treasurer');
@@ -347,6 +387,127 @@ test.describe('backoffice/access-control', () => {
     traffic.stop();
 
     expect(traffic.events.filter(isRbacRequest)).toEqual([]);
+  });
+
+  test('S12: an admin is warned before taking away their own access', async ({ page }) => {
+    await arrangeBeaManagingRoles('ac-s12-bea@sudosos.test');
+    const dana = await arrangeMember('ac-s12-dana@sudosos.test', 'Dana', 'Keeper');
+    await scenario.arrangeOrganMember({ email: dana.user.email, organName: 'BAC' });
+    const keepers = await scenario.arrangeCustomRole({
+      email: dana.user.email,
+      roleName: 'Permission keepers',
+      permissions: ['get:all:Role:*', 'delete:all:Permission:*'],
+    });
+    const removedPermission = "Delete · Everyone's · Permission";
+    const { driver } = await signedInMemberDriver(page, dana);
+
+    await expect(driver.sidebarLink('Users')).toBeVisible();
+    await driver.openFromSidebar();
+    const roleId = await driver.openRoleFromList('Permission keepers');
+    expect(roleId).toBe(keepers.role.id);
+    await expect(driver.addPermissionButton()).toHaveCount(0);
+    await expect(driver.removePermissionButtons()).toHaveCount(2);
+
+    const cancelTraffic = driver.recordApiTimeline();
+    const lockoutConfirm = await driver.openRemovePermissionConfirm(IMMEDIATE_LOCKOUT, removedPermission);
+    await expect(lockoutConfirm).toContainText(IMMEDIATE_LOCKOUT_TAIL);
+    await expect(driver.dialogButton(lockoutConfirm, 'Remove my access')).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-access-control-s12-immediate-self-lockout.png');
+    await driver.cancelDialog(lockoutConfirm);
+    cancelTraffic.stop();
+    expect(cancelTraffic.events.filter((event) => !isBackgroundPing(event))).toEqual([]);
+    expect((await scenario.inspectRole('Permission keepers'))?.permissions).toHaveLength(2);
+
+    const removalPath = `/rbac/roles/${roleId}/permissions/Permission/delete/all`;
+    const traffic = driver.recordApiTimeline();
+    const confirmAgain = await driver.openRemovePermissionConfirm(IMMEDIATE_LOCKOUT, removedPermission);
+    const [removal, refresh] = await Promise.all([
+      driver.waitForApiResponse('DELETE', removalPath),
+      driver.waitForApiResponse('GET', '/authentication/refreshToken'),
+      driver.dialogButton(confirmAgain, 'Remove my access').click(),
+    ]);
+    expect(removal.status()).toBe(204);
+    expect(refresh.status()).toBe(200);
+
+    await expect(driver.sidebarLink('Access control')).toHaveCount(0);
+    await expect(driver.sidebarLink('Users')).toBeVisible();
+    await expect(driver.notFoundHeading()).toBeVisible();
+    await expect(driver.backToOverviewLink()).toBeVisible();
+    await driver.settle();
+    traffic.stop();
+
+    const events = traffic.events;
+    const removalRequests = events.filter(
+      (event) => event.kind === 'request' && event.method === 'DELETE' && event.path === removalPath,
+    );
+    expect(removalRequests).toHaveLength(1);
+    const removalAnswered = events.findIndex(
+      (event) => event.kind === 'response' && event.method === 'DELETE' && event.path === removalPath,
+    );
+    const refreshSent = events.findIndex(
+      (event) => event.kind === 'request' && event.path === '/authentication/refreshToken',
+    );
+    const refreshAnswered = events.findIndex(
+      (event) =>
+        event.kind === 'response' &&
+        event.path === '/authentication/refreshToken' &&
+        event.status === 200,
+    );
+    expect(removalAnswered).toBeGreaterThanOrEqual(0);
+    expect(refreshSent).toBeGreaterThan(removalAnswered);
+    expect(refreshAnswered).toBeGreaterThan(refreshSent);
+    expect(events.slice(refreshAnswered + 1).filter(isRbacRequest)).toEqual([]);
+
+    const inspected = await scenario.inspectRole('Permission keepers');
+    expect(inspected?.permissions).toEqual([
+      { action: 'get', relation: 'all', entity: 'Role', attributes: ['*'] },
+    ]);
+    expect(inspected?.userIds).toEqual([dana.user.id]);
+  });
+
+  test('S17: the server refuses a change that would leave nobody able to manage roles', async ({
+    page,
+  }) => {
+    const { bea, admins } = await arrangeBeaManagingRoles('ac-s17-bea@sudosos.test');
+    const before = await scenario.inspectRole('Admins');
+    expect(before?.userIds).toEqual([bea.user.id]);
+    const { driver } = await signedInMemberDriver(page, bea);
+
+    await driver.openFromSidebar();
+    const roleId = await driver.openRoleFromList('Admins');
+    expect(roleId).toBe(admins.role.id);
+
+    const permissionLabel = "Create · Everyone's · Roles";
+    const removalPath = `/rbac/roles/${roleId}/permissions/Roles/create/all`;
+    const traffic = driver.recordApiTimeline();
+    const lockoutConfirm = await driver.openRemovePermissionConfirm(IMMEDIATE_LOCKOUT, permissionLabel);
+    await expect(lockoutConfirm).toContainText(IMMEDIATE_LOCKOUT_TAIL);
+    const [removal] = await Promise.all([
+      driver.waitForApiResponse('DELETE', removalPath),
+      driver.dialogButton(lockoutConfirm, 'Remove my access').click(),
+    ]);
+    expect(removal.status()).toBe(409);
+    expect(await removal.json()).toMatchObject({ code: 'ROLE_MANAGEMENT_LOCKOUT' });
+
+    const removeDialog = driver.confirmDialog(MANAGEMENT_LOCKOUT);
+    await expect(removeDialog.getByRole('alert')).toContainText(MANAGEMENT_LOCKOUT);
+    await driver.saveProofScreenshot('backoffice-access-control-s17-management-lockout.png');
+    await driver.settle();
+    traffic.stop();
+    await driver.cancelDialog(removeDialog);
+
+    expect(
+      traffic.events.filter(
+        (event) => event.kind === 'request' && event.method === 'DELETE' && event.path === removalPath,
+      ),
+    ).toHaveLength(1);
+    expect(
+      traffic.events.filter(
+        (event) => event.kind === 'request' && event.path === '/authentication/refreshToken',
+      ),
+    ).toEqual([]);
+    await expect(driver.removePermissionButton(permissionLabel)).toBeVisible();
+    expect(await scenario.inspectRole('Admins')).toEqual(before);
   });
 
   test('S13: the role pages keep their size while loading', async ({ page }) => {

@@ -225,6 +225,10 @@ export class AccessControlDriver extends BackofficeDriver {
     return this.dialog(`Delete ${roleName}?`);
   }
 
+  public confirmDialog(text: string | RegExp): Locator {
+    return this.accessPage.getByRole('dialog').filter({ hasText: text });
+  }
+
   public dialogButton(dialog: Locator, name: string): Locator {
     return dialog.getByRole('button', { name, exact: true });
   }
@@ -252,6 +256,28 @@ export class AccessControlDriver extends BackofficeDriver {
     const dialog = this.deleteDialog(roleName);
     await expect(dialog).toBeVisible();
     return dialog;
+  }
+
+  public removePermissionButton(permissionLabel: string): Locator {
+    return this.tabPanel().getByRole('button', { name: `Remove ${permissionLabel}` });
+  }
+
+  public async openRemovePermissionConfirm(
+    text: string | RegExp,
+    permissionLabel?: string,
+  ): Promise<Locator> {
+    const button = permissionLabel
+      ? this.removePermissionButton(permissionLabel)
+      : this.removePermissionButtons().first();
+    await button.click();
+    const dialog = this.confirmDialog(text);
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  public async cancelDialog(dialog: Locator): Promise<void> {
+    await this.dialogButton(dialog, 'Cancel').click();
+    await expect(this.accessPage.getByRole('dialog')).toHaveCount(0);
   }
 
   public async submitDialog(
