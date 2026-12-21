@@ -223,16 +223,17 @@ export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} InvoiceErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVOICE_NOT_FOUND,USER_NOT_FOUND,INVOICE_USER_NOT_FOUND,INVALID_USER_TYPE,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the invoice request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVOICE_NOT_FOUND,TRANSACTION_NOT_FOUND,INVOICE_CONFLICT,USER_NOT_FOUND,INVOICE_USER_NOT_FOUND,INVALID_USER_TYPE,PDF_SERVICE_FAILED - Reason the invoice request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type InvoiceErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'INVOICE_NOT_FOUND'
+| 'TRANSACTION_NOT_FOUND'
+| 'INVOICE_CONFLICT'
 | 'USER_NOT_FOUND'
 | 'INVOICE_USER_NOT_FOUND'
 | 'INVALID_USER_TYPE'
-| 'NOT_IMPLEMENTED'
 | 'PDF_SERVICE_FAILED'
 >;
 

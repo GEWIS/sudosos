@@ -32,7 +32,6 @@ import {
   FindOptionsRelations,
   FindOptionsWhere,
   In,
-  IsNull,
   Raw,
 } from 'typeorm';
 import InvoiceStatus, { InvoiceState } from '../entity/invoices/invoice-status';
@@ -75,6 +74,16 @@ import InvoicePdf from '../entity/file/invoice-pdf';
 import { ConflictError, InvalidInputError, InvalidStateTransitionError, InvariantViolationError, NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+
+/**
+ * User types that may be invoiced.
+ */
+export const INVOICABLE_USER_TYPES: readonly UserType[] = [
+  UserType.MEMBER,
+  UserType.LOCAL_USER,
+  UserType.LOCAL_ADMIN,
+  UserType.INVOICE,
+];
 
 export interface InvoiceFilterParameters {
   /**
@@ -390,12 +399,15 @@ export default class InvoiceService extends WithManager {
    *
    * @param update
    * @param actor - The user updating the invoice, recorded in the audit log
-   * @returns the updated invoice, or undefined when it does not exist or is deleted or paid.
+   * @returns the updated invoice, or undefined when it does not exist.
+   * @throws InvalidInputError when the invoice is deleted or paid, or the requested state equals the current state.
    */
   public async updateInvoice(update: UpdateInvoiceParams, actor: User): Promise<Invoice | undefined> {
     return runInSerialTransaction(this.manager, async (manager) => {
-      const service = new InvoiceService(manager);
       const { invoiceId } = update;
+      // Lock the invoice first, so concurrent updates see each other's committed state.
+      await lockRows(manager, Invoice, [invoiceId]);
+      const service = new InvoiceService(manager);
       // Diff the invoice as it stood before and after this update, so the audit entry
       // records what actually changed rather than a copy of the request body.
       const [previous] = await service.getInvoices({ invoiceId });
@@ -420,12 +432,19 @@ export default class InvoiceService extends WithManager {
   }
 
   private async applyInvoiceUpdate(update: UpdateInvoiceParams): Promise<Invoice | undefined> {
-    const { byId, invoiceId, state, amount,  ...props } = update;
+    const { byId, invoiceId, state, ...props } = update;
     const base: Invoice = await this.manager.findOne(Invoice, InvoiceService.getOptions({ invoiceId }));
 
     // Return undefined if base does not exist.
-    if (!base || InvoiceService.isState(base, InvoiceState.DELETED) || InvoiceService.isState(base, InvoiceState.PAID)) {
-      return undefined;
+    if (!base) return undefined;
+    if (state && InvoiceService.isState(base, state)) {
+      throw new InvalidInputError('Update state is same as current state.');
+    }
+    if (InvoiceService.isState(base, InvoiceState.DELETED)) {
+      throw new InvalidInputError('Invoice is deleted.');
+    }
+    if (InvoiceService.isState(base, InvoiceState.PAID)) {
+      throw new InvalidInputError('Invoice is paid.');
     }
 
     if (state) {
@@ -444,13 +463,9 @@ export default class InvoiceService extends WithManager {
       await this.manager.save(InvoiceStatus, invoiceStatus);
     }
 
-    if (amount) {
-      await this.manager.update(Transfer, { id: base.transfer.id }, { amountInclVat: DineroTransformer.Instance.from(amount.amount) });
-      await new TransferService(this.manager).invalidateBalanceCaches(base.transfer);
-    }
     await this.manager.update(Invoice, { id: base.id }, { ...props, date: props.date ? new Date(props.date) : undefined });
-    // The stored PDF is frozen and the amount and every prop are printed on it, so mark it stale to re-render it on the next request.
-    if (base.pdf && (amount || Object.keys(props).length > 0)) await this.manager.update(InvoicePdf, { id: base.pdf.id }, { hash: '' });
+    // The stored PDF is frozen and every prop is printed on it, so mark it stale to re-render it on the next request.
+    if (base.pdf && Object.keys(props).length > 0) await this.manager.update(InvoicePdf, { id: base.pdf.id }, { hash: '' });
     // Return the newly updated Invoice.
 
     const options = InvoiceService.getOptions({ invoiceId: base.id, returnInvoiceEntries: true });
@@ -631,34 +646,62 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
+   * The total incl. VAT of the given transactions' rows, in cents.
+   * @param transactions - transactions with their sub-transaction rows and products loaded
+   */
+  public static calculateTransactionsTotal(transactions: Transaction[]): number {
+    return transactions.reduce((total, transaction) => total
+      + transaction.subTransactions.reduce((subTotal, subTransaction) => subTotal
+        + subTransaction.subTransactionRows.reduce(
+          (rowTotal, row) => rowTotal + row.amount * row.product.priceInclVat.getAmount(),
+          0,
+        ), 0), 0);
+  }
+
+  /**
+   * Whether the requested amount equals the given total in the default currency and precision.
+   * @param amount - the requested amount
+   * @param totalCents - the expected total in cents
+   */
+  public static amountMatchesTotal(amount: DineroObjectRequest | undefined, totalCents: number): boolean {
+    if (!amount) return false;
+    const expected = DineroTransformer.Instance.from(totalCents).toObject();
+    return amount.amount === expected.amount
+      && amount.currency === expected.currency
+      && amount.precision === expected.precision;
+  }
+
+  /**
    * Gets all uninvoiced transactions for a given user
    * @param params
    */
-  public async getEligibleTransactions(params: InvoiceTransactionsRequest): Promise<TransactionResponse[] | false> {
+  public async getEligibleTransactions(params: InvoiceTransactionsRequest): Promise<TransactionResponse[]> {
     const { forId, fromDate, tillDate } = params;
+    if (forId === undefined || !fromDate || Number.isNaN(fromDate.getTime())) {
+      throw new InvalidInputError('forId and fromDate are required.');
+    }
     const transactionService = new TransactionService(this.manager);
 
     const [tRecords] = await transactionService.getTransactions({ fromId: forId, fromDate, tillDate }, {});
-    const tIds = tRecords.map((t) => t.id);
+    const tIds = tRecords.filter((t) => !t.paidByTerminal).map((t) => t.id);
     if (tIds.length === 0) return [];
 
-    const paidByTerminal = new Set(tRecords.filter((t) => t.paidByTerminal).map((t) => t.id));
-
     const transactions = await this.manager.find(Transaction, {
-      where: {
-        id: In(tIds),
-        subTransactions: { subTransactionRows: { invoiceId: IsNull() } },
-      },
-      relations: TransactionService.getRelations(),
+      where: { id: In(tIds) },
+      relations: TransactionService.getRelations({ includeInvoice: true }),
+      order: { createdAt: 'DESC', id: 'DESC' },
       withDeleted: true,
     });
 
-    const response: Promise<TransactionResponse>[] = [];
-    transactions.forEach((t) => response.push(
-      transactionService.asTransactionResponse(t, undefined, undefined, paidByTerminal.has(t.id)),
-    ));
+    // A transaction can only be invoiced as a whole, so exclude it as soon as any row is invoiced.
+    const eligible = transactions.filter((transaction) => {
+      const rows = transaction.subTransactions.flatMap((sub) => sub.subTransactionRows);
+      return rows.length > 0 && rows.every((row) => row.invoice == null && row.invoiceId == null);
+    });
 
-    return Promise.all(response);
+    return Promise.all(eligible.map((transaction) => transactionService.asTransactionResponse(
+      transaction, undefined, undefined, false,
+    )));
   }
 
   /**
@@ -726,8 +769,22 @@ export default class InvoiceService extends WithManager {
   private async insertInvoice(invoiceRequest: CreateInvoiceParams): Promise<Invoice> {
     const { forId, byId, transactionIDs } = invoiceRequest;
 
+    if (typeof forId !== 'number' || Number.isNaN(forId)) {
+      throw new InvalidInputError('User not found.');
+    }
+    if (!Array.isArray(transactionIDs) || transactionIDs.length === 0) {
+      throw new InvalidInputError('No transaction IDs provided.');
+    }
+
     // Lock the transactions first, so two invoices cannot both pass the already-invoiced check below.
     await lockRows(this.manager, Transaction, transactionIDs);
+
+    const recipient = await this.manager.findOne(User, UserService.getOptions({ id: forId }));
+    if (!recipient) throw new InvalidInputError('User not found.');
+    if (!INVOICABLE_USER_TYPES.includes(recipient.type)) {
+      throw new InvalidInputError('User type cannot be invoiced.');
+    }
+
     const transactions = await this.manager.find(Transaction, {
       where: { id: In(transactionIDs) },
       relations: TransactionService.getRelations({ includeInvoice: true }),
@@ -735,6 +792,18 @@ export default class InvoiceService extends WithManager {
     if (transactions.length !== transactionIDs.length) throw new NotFoundError('Transaction not found');
 
     await this.checkIfInvoiced(transactions);
+
+    const paidByTerminal = await new TransactionService(this.manager)
+      .getTransactionsPaidByTerminal(transactionIDs);
+    if (paidByTerminal.size > 0) {
+      throw new InvalidInputError(`Transactions ${[...paidByTerminal].join(', ')} were paid by card terminal.`);
+    }
+    if (!InvoiceService.amountMatchesTotal(
+      invoiceRequest.amount,
+      InvoiceService.calculateTransactionsTotal(transactions),
+    )) {
+      throw new InvalidInputError('The amount must equal the sum of the selected transactions.');
+    }
 
     const transfer = await this.createTransfer(forId, transactions, invoiceRequest.amount);
 

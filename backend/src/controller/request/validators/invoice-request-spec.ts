@@ -25,7 +25,7 @@
  */
 
 import {
-  BaseInvoice, CreateInvoiceParams, UpdateInvoiceParams,
+  CreateInvoiceRequest, UpdateInvoiceParams,
 } from '../invoice-request';
 import { UpdateInvoiceUserRequest } from '../user-request';
 import {
@@ -34,31 +34,49 @@ import {
   toPass,
   ValidationError,
 } from '../../../helpers/specification-validation';
-import stringSpec, { maxLength } from './string-spec';
+import { maxLength } from './string-spec';
 import { validOrUndefinedDate } from './duration-spec';
 import { userMustExist } from './general-validators';
 import {
-  INVALID_INVOICE_ID,
+  INVALID_INVOICE_AMOUNT,
+  INVALID_INVOICE_USER_TYPE,
   INVALID_TRANSACTION_IDS,
   INVALID_TRANSACTION_OWNER,
+  INVALID_USER_ID,
   INVOICE_IS_DELETED, INVOICE_IS_PAID, NO_TRANSACTION_IDS, NULL_VALUE,
+  REQUIRED_VALUE,
   SAME_INVOICE_STATE, SUBTRANSACTION_ALREADY_INVOICED,
+  TRANSACTION_PAID_BY_TERMINAL,
   ZERO_LENGTH_STRING,
 } from './validation-errors';
 import { InvoiceState } from '../../../entity/invoices/invoice-status';
-import InvoiceService from '../../../service/invoice-service';
+import InvoiceService, { INVOICABLE_USER_TYPES } from '../../../service/invoice-service';
 import TransactionService from '../../../service/transaction-service';
+import UserService from '../../../service/user-service';
 
 /**
- * Checks whether all the transactions exists and are credited to the debtor or sold in case of credit Invoice.
+ * Checks whether the recipient can be invoiced.
  */
-async function validTransactionIds<T extends BaseInvoice>(p: T) {
-  if (p.transactionIDs.length === 0) return toFail(NO_TRANSACTION_IDS());
+async function validInvoiceRecipient(p: number) {
+  if (typeof p !== 'number' || Number.isNaN(p)) return toFail(INVALID_USER_ID());
+  const user = await new UserService().getSingleUser(p);
+  if (!user) return toFail(INVALID_USER_ID());
+  if (!INVOICABLE_USER_TYPES.includes(user.type)) return toFail(INVALID_INVOICE_USER_TYPE());
+  return toPass(p);
+}
 
-  const transactions = await new TransactionService()
-    .getTransactionsForInvoiceValidation(p.transactionIDs);
-  let notOwnedByUser = [];
-  notOwnedByUser.push(...transactions.filter((t) => t.from.id !== p.forId));
+/**
+ * Checks whether all the transactions exist, belong to the debtor, are not
+ * already invoiced or paid by terminal, and match the requested amount.
+ */
+async function validTransactionIds<T extends CreateInvoiceRequest>(p: T) {
+  if (!Array.isArray(p.transactionIDs) || p.transactionIDs.length === 0) {
+    return toFail(NO_TRANSACTION_IDS());
+  }
+
+  const transactionService = new TransactionService();
+  const transactions = await transactionService.getTransactionsForInvoiceValidation(p.transactionIDs);
+  const notOwnedByUser = transactions.filter((t) => t.from.id !== p.forId);
   if (notOwnedByUser.length !== 0) return toFail(INVALID_TRANSACTION_OWNER());
   if (transactions.length !== p.transactionIDs.length) return toFail(INVALID_TRANSACTION_IDS());
 
@@ -66,11 +84,20 @@ async function validTransactionIds<T extends BaseInvoice>(p: T) {
   transactions.forEach((t) => {
     t.subTransactions.forEach((tSub) => {
       tSub.subTransactionRows.forEach((tSubRow) => {
-        if (tSubRow.invoice !== null) alreadyInvoiced.push(tSubRow.id);
+        if (tSubRow.invoice != null) alreadyInvoiced.push(tSubRow.id);
       });
     });
   });
   if (alreadyInvoiced.length !== 0) return toFail(SUBTRANSACTION_ALREADY_INVOICED(alreadyInvoiced));
+
+  const paidByTerminal = await transactionService.getTransactionsPaidByTerminal(p.transactionIDs);
+  if (paidByTerminal.size !== 0) {
+    return toFail(TRANSACTION_PAID_BY_TERMINAL([...paidByTerminal]));
+  }
+
+  const total = InvoiceService.calculateTransactionsTotal(transactions);
+  if (!InvoiceService.amountMatchesTotal(p.amount, total)) return toFail(INVALID_INVOICE_AMOUNT());
+
   return toPass(p);
 }
 
@@ -82,7 +109,8 @@ async function validTransactionIds<T extends BaseInvoice>(p: T) {
 async function existsAndUpdatable<T extends UpdateInvoiceParams>(p: T) {
   const base = await new InvoiceService().getSingleInvoice(p.invoiceId);
 
-  if (!base) return toFail(INVALID_INVOICE_ID());
+  // A missing invoice is answered as a 404 by the controller.
+  if (!base) return toPass(p);
   const { state: current } = InvoiceService.getLatestInvoiceStatus(base.invoiceStatus);
   if (p.state && current === p.state) {
     return toFail(SAME_INVOICE_STATE());
@@ -116,10 +144,22 @@ const notBlank = (p: string) => {
   return toPass(p);
 };
 
+const notUndefined = (p: string) => {
+  if (p === undefined) return toFail(REQUIRED_VALUE());
+  return toPass(p);
+};
+
 /**
- * Specification for an optional update of a NOT NULL varchar(255) column.
+ * Specification for an optional update of a non-empty varchar(255) column.
  */
 function requiredColumnSpec(): Specification<string, ValidationError> {
+  return [notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;
+}
+
+/**
+ * Specification for an optional update of a nullable varchar(255) column.
+ */
+function nullableColumnSpec(): Specification<string, ValidationError> {
   return [notNull, maxLength(255)] as Specification<string, ValidationError>;
 }
 
@@ -127,17 +167,14 @@ function requiredColumnSpec(): Specification<string, ValidationError> {
  * Specification for a required, non-empty NOT NULL varchar(255) column.
  */
 function requiredNonEmptyColumnSpec(): Specification<string, ValidationError> {
-  return [notNull, ...stringSpec(), notBlank, maxLength(255)] as Specification<string, ValidationError>;
+  return [notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;
 }
 
 /**
- * Specification for an InvoiceRequest
+ * Specification for a required non-empty varchar(255) column on create.
  */
-function baseInvoiceRequestSpec<T extends BaseInvoice>(): Specification<T, ValidationError> {
-  return [
-    [[userMustExist], 'forId', new ValidationError('forId:')],
-    validTransactionIds,
-  ];
+function requiredCreateColumnSpec(): Specification<string, ValidationError> {
+  return [notUndefined, notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;
 }
 
 /**
@@ -155,29 +192,33 @@ export function updateInvoiceRequestSpec(): Specification<UpdateInvoiceParams, V
     [requiredColumnSpec(), 'city', new ValidationError('city:')],
     [requiredColumnSpec(), 'country', new ValidationError('country:')],
     [requiredColumnSpec(), 'reference', new ValidationError('reference:')],
-    [[maxLength(255)], 'attention', new ValidationError('attention:')],
-    [[...stringSpec(), maxLength(255)], 'description', new ValidationError('description:')],
-    [[validOrUndefinedDate], 'date', new ValidationError('date:')],
+    [nullableColumnSpec(), 'attention', new ValidationError('attention:')],
+    [nullableColumnSpec(), 'description', new ValidationError('description:')],
+    [[notNull, validOrUndefinedDate], 'date', new ValidationError('date:')],
     existsAndUpdatable,
   ];
 }
 
 /**
  * Specification for a CreateInvoiceRequest.
- * Registered with the async validator middleware; runs against req.body before
- * the handler. byId is validated only if provided (the handler defaults it
- * from the token).
+ * Registered with the async validator middleware; runs against the body with
+ * the recipient's invoice defaults merged in. byId is validated only if
+ * provided (the handler defaults it from the token).
  */
-export function createInvoiceRequestSpec(): Specification<CreateInvoiceParams, ValidationError> {
+export function createInvoiceRequestSpec(): Specification<CreateInvoiceRequest, ValidationError> {
   return [
-    ...baseInvoiceRequestSpec<CreateInvoiceParams>(),
+    [[validInvoiceRecipient], 'forId', new ValidationError('forId:')],
     [[userMustExistIfProvided], 'byId', new ValidationError('byId:')],
-    [stringSpec(), 'street', new ValidationError('street:')],
-    [stringSpec(), 'postalCode', new ValidationError('postalCode:')],
-    [stringSpec(), 'city', new ValidationError('city:')],
-    [stringSpec(), 'country', new ValidationError('country:')],
-    [stringSpec(), 'reference', new ValidationError('reference:')],
-    [stringSpec(), 'description', new ValidationError('description:')],
+    [requiredCreateColumnSpec(), 'addressee', new ValidationError('addressee:')],
+    [requiredCreateColumnSpec(), 'street', new ValidationError('street:')],
+    [requiredCreateColumnSpec(), 'postalCode', new ValidationError('postalCode:')],
+    [requiredCreateColumnSpec(), 'city', new ValidationError('city:')],
+    [requiredCreateColumnSpec(), 'country', new ValidationError('country:')],
+    [requiredCreateColumnSpec(), 'reference', new ValidationError('reference:')],
+    [requiredCreateColumnSpec(), 'description', new ValidationError('description:')],
+    [nullableColumnSpec(), 'attention', new ValidationError('attention:')],
+    [[notNull, validOrUndefinedDate], 'date', new ValidationError('date:')],
+    validTransactionIds,
   ];
 }
 

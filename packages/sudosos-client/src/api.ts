@@ -3218,10 +3218,11 @@ export interface InvoiceErrorResponse {
 export const InvoiceErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     InvoiceNotFound: 'INVOICE_NOT_FOUND',
+    TransactionNotFound: 'TRANSACTION_NOT_FOUND',
+    InvoiceConflict: 'INVOICE_CONFLICT',
     UserNotFound: 'USER_NOT_FOUND',
     InvoiceUserNotFound: 'INVOICE_USER_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',
-    NotImplemented: 'NOT_IMPLEMENTED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
 
@@ -7353,12 +7354,6 @@ export interface UpdateInvoiceRequest {
      * @memberof UpdateInvoiceRequest
      */
     'date'?: string;
-    /**
-     * 
-     * @type {DineroObjectRequest}
-     * @memberof UpdateInvoiceRequest
-     */
-    'amount'?: DineroObjectRequest;
 }
 
 export const UpdateInvoiceRequestStateEnum = {
@@ -15999,7 +15994,7 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
         },
         /**
          * 
-         * @summary Adds an invoice to the system.
+         * @summary Updates an invoice in the system.
          * @param {number} id The id of the invoice which should be updated
          * @param {UpdateInvoiceRequest} updateInvoiceRequest The invoice update to process
          * @param {*} [options] Override http request option.
@@ -16225,7 +16220,7 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Adds an invoice to the system.
+         * @summary Updates an invoice in the system.
          * @param {number} id The id of the invoice which should be updated
          * @param {UpdateInvoiceRequest} updateInvoiceRequest The invoice update to process
          * @param {*} [options] Override http request option.
@@ -16369,7 +16364,7 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
         },
         /**
          * 
-         * @summary Adds an invoice to the system.
+         * @summary Updates an invoice in the system.
          * @param {InvoicesApiUpdateInvoiceRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -16834,7 +16829,7 @@ export class InvoicesApi extends BaseAPI {
 
     /**
      * 
-     * @summary Adds an invoice to the system.
+     * @summary Updates an invoice in the system.
      * @param {InvoicesApiUpdateInvoiceRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

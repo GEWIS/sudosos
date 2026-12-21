@@ -64,7 +64,13 @@ export const INVALID_TRANSACTION_IDS = () => new ValidationError('Not all transa
 
 export const NO_TRANSACTION_IDS = () => new ValidationError('No transaction IDs provided.');
 
-export const INVALID_INVOICE_ID = () => new ValidationError('Invoice with this ID does not exist.');
+export const INVALID_INVOICE_AMOUNT = () => new ValidationError('The amount must equal the sum of the selected transactions.');
+
+export const INVALID_INVOICE_USER_TYPE = () => new ValidationError('User type cannot be invoiced.');
+
+export const TRANSACTION_PAID_BY_TERMINAL = (ids: number[]) => new ValidationError(`Transactions ${ids.join(', ')} were paid by card terminal.`);
+
+export const REQUIRED_VALUE = () => new ValidationError('is required.');
 
 export const INVOICE_IS_DELETED = () => new ValidationError('Invoice is deleted.');
 

@@ -39,21 +39,22 @@ import TransactionService from '../../../src/service/transaction-service';
 import { BaseTransactionResponse, TransactionResponse } from '../../../src/controller/response/transaction-response';
 import BalanceService from '../../../src/service/balance-service';
 import { createTransactionRequest, createTransactions, requestToTransaction } from '../../helpers/transaction-factory';
-import { inUserContext, UserFactory } from '../../helpers/user-factory';
+import { inUserContext, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
 import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import Transaction from '../../../src/entity/transactions/transaction';
 import InvoiceUser from '../../../src/entity/user/invoice-user';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
-import { createInvoiceWithTransfers } from '../../helpers/invoice-helpers';
+import { createInvoiceWithTransfers, markTransactionPaidByTerminal } from '../../helpers/invoice-helpers';
 import { InvoiceSeeder, TransactionSeeder, UserSeeder } from '../../seed';
 import Transfer from '../../../src/entity/transactions/transfer';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
-import { Currency } from 'dinero.js';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import InvoicePdf from '../../../src/entity/file/invoice-pdf';
+import { InvalidInputError } from '../../../src/errors';
+import { toMySQLString } from '../../../src/helpers/timestamps';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -370,6 +371,90 @@ describe('InvoiceService', () => {
         },
       );
     });
+    it('should reject an amount that does not match the selected transactions', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const { transactions, total } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 1),
+          );
+
+          const createInvoiceRequest: CreateInvoiceParams = {
+            city: 'city',
+            country: 'country',
+            postalCode: 'postalCode',
+            street: 'street',
+            reference: 'BAC-45',
+            byId: creditor.id,
+            addressee: 'Addressee',
+            description: 'Description',
+            forId: debtor.id,
+            date: new Date(),
+            transactionIDs: [transactions[0].tId],
+            amount: { amount: total + 1, currency: 'EUR', precision: 2 },
+          };
+
+          await expect(new InvoiceService().createInvoice(createInvoiceRequest, ctx.users[0]))
+            .to.be.rejectedWith(InvalidInputError, 'amount must equal the sum');
+        },
+      );
+    });
+
+    it('should reject transactions paid by card terminal', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const { transactions, total } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 1),
+          );
+          await markTransactionPaidByTerminal(transactions[0].tId, creditor);
+
+          const createInvoiceRequest: CreateInvoiceParams = {
+            city: 'city',
+            country: 'country',
+            postalCode: 'postalCode',
+            street: 'street',
+            reference: 'BAC-46',
+            byId: creditor.id,
+            addressee: 'Addressee',
+            description: 'Description',
+            forId: debtor.id,
+            date: new Date(),
+            transactionIDs: [transactions[0].tId],
+            amount: { amount: total, currency: 'EUR', precision: 2 },
+          };
+
+          await expect(new InvoiceService().createInvoice(createInvoiceRequest, ctx.users[0]))
+            .to.be.rejectedWith(InvalidInputError, 'paid by card terminal');
+        },
+      );
+    });
+
+    it('should reject a user type that cannot be invoiced', async () => {
+      await inUserContext(
+        await (await UserFactory(await ORGAN_USER())).clone(1),
+        async (organ: User) => {
+          const createInvoiceRequest: CreateInvoiceParams = {
+            city: 'city',
+            country: 'country',
+            postalCode: 'postalCode',
+            street: 'street',
+            reference: 'BAC-47',
+            byId: organ.id,
+            addressee: 'Addressee',
+            description: 'Description',
+            forId: organ.id,
+            date: new Date(),
+            transactionIDs: [1],
+            amount: { amount: 100, currency: 'EUR', precision: 2 },
+          };
+
+          await expect(new InvoiceService().createInvoice(createInvoiceRequest, ctx.users[0]))
+            .to.be.rejectedWith(InvalidInputError, 'User type cannot be invoiced.');
+        },
+      );
+    });
+
     it('should set a reference to Invoice for all SubTransactionRows', async () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
@@ -513,26 +598,6 @@ describe('InvoiceService', () => {
         },
       );
     });
-    it('should mark the stored PDF stale when only the amount changes', async () => {
-      await inUserContext(
-        await (await UserFactory()).clone(2),
-        async (debtor: User, creditor: User) => {
-          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
-          const pdf = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
-            downloadName: 'issued.pdf', location: 'issued.pdf', createdBy: creditor, hash: 'issued',
-          }));
-          await Invoice.update(invoice.id, { pdfId: pdf.id });
-
-          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
-            .updateInvoice({
-              byId: creditor.id,
-              invoiceId: invoice.id,
-              amount: { amount: 100, currency: 'EUR' as Currency, precision: 2 },
-            }, ctx.users[0]));
-          expect((await InvoicePdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
-        },
-      );
-    });
     it('should mark the stored PDF stale when the invoice is deleted', async () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
@@ -641,43 +706,6 @@ describe('InvoiceService', () => {
         },
       );
     });
-    it('should update invoice transfer amount if update.amount is provided', async () => {
-      await inUserContext(
-        await (await UserFactory()).clone(2),
-        async (debtor: User, creditor: User) => {
-          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
-          const validUpdateInvoiceParams = {
-            amount: {
-              amount: 100,
-              currency: 'EUR' as Currency,
-              precision: 2,
-            },
-            invoiceId: invoice.id,
-            byId: creditor.id,
-          };
-          const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
-            return new InvoiceService(manager).updateInvoice(
-              validUpdateInvoiceParams, ctx.users[0],
-            );
-          });
-          expect(updatedInvoice.transfer.amountInclVat.getAmount()).is.equal(validUpdateInvoiceParams.amount.amount);
-          expect(updatedInvoice.transfer.amountInclVat.getCurrency()).is.equal(validUpdateInvoiceParams.amount.currency);
-          expect(updatedInvoice.transfer.amountInclVat.getPrecision()).is.equal(validUpdateInvoiceParams.amount.precision);
-
-          const fromDB = await Invoice.findOne({ where: { id: invoice.id }, relations: {
-            transfer: true,
-          } });
-          expect(fromDB.transfer.amountInclVat.getAmount()).is.equal(validUpdateInvoiceParams.amount.amount);
-          expect(fromDB.transfer.amountInclVat.getCurrency()).is.equal(validUpdateInvoiceParams.amount.currency);
-          expect(fromDB.transfer.amountInclVat.getPrecision()).is.equal(validUpdateInvoiceParams.amount.precision);
-
-          const transfer = await Transfer.findOne({ where: { id: fromDB.transfer.id } });
-          expect(transfer.amountInclVat.getAmount()).is.equal(validUpdateInvoiceParams.amount.amount);
-          expect(transfer.amountInclVat.getCurrency()).is.equal(validUpdateInvoiceParams.amount.currency);
-          expect(transfer.amountInclVat.getPrecision()).is.equal(validUpdateInvoiceParams.amount.precision);
-        },
-      );
-    });
 
     it('should update an Invoice state', async () => {
       await inUserContext(
@@ -754,6 +782,53 @@ describe('InvoiceService', () => {
       description,
       invoiceId,
       state,
+    });
+
+    it('should reject updating a paid invoice', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice(makeParamsState(invoice.addressee, invoice.description, creditor, invoice.id, InvoiceState.PAID), ctx.users[0]));
+
+          await expect(AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, reference: 'Changed' }, ctx.users[0])))
+            .to.be.rejectedWith(InvalidInputError, 'Invoice is paid.');
+        },
+      );
+    });
+    it('should reject updating a deleted invoice', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice(makeParamsState(invoice.addressee, invoice.description, creditor, invoice.id, InvoiceState.DELETED), ctx.users[0]));
+
+          await expect(AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, reference: 'Changed' }, ctx.users[0])))
+            .to.be.rejectedWith(InvalidInputError, 'Invoice is deleted.');
+        },
+      );
+    });
+    it('should reject an update whose state equals the current state without adding a status', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          const statusCount = async () => (await Invoice.findOneOrFail({
+            where: { id: invoice.id },
+            relations: { invoiceStatus: true },
+          })).invoiceStatus.length;
+          const countBefore = await statusCount();
+
+          await expect(AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice(makeParamsState(invoice.addressee, invoice.description, creditor, invoice.id, InvoiceState.CREATED), ctx.users[0])))
+            .to.be.rejectedWith(InvalidInputError, 'Update state is same as current state.');
+          expect(await statusCount()).to.equal(countBefore);
+        },
+      );
     });
     it('should delete an Invoice', async () => {
       await inUserContext(
@@ -1311,6 +1386,7 @@ describe('InvoiceService', () => {
 
           const eligible = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
+            fromDate: new Date(0),
           });
 
           expect(eligible).to.not.equal(false);
@@ -1355,6 +1431,7 @@ describe('InvoiceService', () => {
 
           const eligible = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
+            fromDate: new Date(0),
           });
 
           expect(eligible).to.deep.equal([]);
@@ -1368,9 +1445,125 @@ describe('InvoiceService', () => {
         async (debtor: User) => {
           const eligible = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
+            fromDate: new Date(0),
           });
 
           expect(eligible).to.deep.equal([]);
+        },
+      );
+    });
+
+    it('should exclude transactions with any invoiced row and keep all rows of eligible transactions', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const { transactions } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 4),
+          );
+          const invoiceable = transactions[0];
+          const partial = transactions[1];
+
+          const invoice = await new InvoiceService().createInvoice({
+            city: 'city',
+            country: 'country',
+            postalCode: 'postalCode',
+            street: 'street',
+            reference: 'BAC-44',
+            byId: creditor.id,
+            addressee: 'Addressee',
+            description: 'Description',
+            forId: debtor.id,
+            date: new Date(),
+            transactionIDs: [invoiceable.tId],
+            amount: { amount: invoiceable.amount, currency: 'EUR', precision: 2 },
+          }, ctx.users[0]);
+
+          const row = await SubTransactionRow.findOneOrFail({
+            where: { subTransaction: { transaction: { id: partial.tId } } },
+          });
+          row.invoice = invoice;
+          await AppDataSource.manager.save(SubTransactionRow, row);
+
+          const eligible = await new InvoiceService().getEligibleTransactions({
+            forId: debtor.id,
+            fromDate: new Date(0),
+          });
+          const eligibleList = eligible as TransactionResponse[];
+          expect(eligibleList.map((t) => t.id)).to.have.members([transactions[2].tId, transactions[3].tId]);
+          for (const transaction of eligibleList) {
+            expect(transaction.subTransactions.flatMap((sub) => sub.subTransactionRows)).to.have.length(3);
+          }
+        },
+      );
+    });
+
+    it('should exclude transactions paid by card terminal', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const { transactions } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 2),
+          );
+          await markTransactionPaidByTerminal(transactions[0].tId, creditor);
+
+          const eligible = await new InvoiceService().getEligibleTransactions({
+            forId: debtor.id,
+            fromDate: new Date(0),
+          });
+          expect((eligible as TransactionResponse[]).map((t) => t.id)).to.deep.equal([transactions[1].tId]);
+        },
+      );
+    });
+
+    it('should sort eligible transactions newest first with an id tie-breaker', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const { transactions } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 2),
+          );
+          const older = new Date('2024-01-01T00:00:00.000Z');
+          const newer = new Date('2024-01-02T00:00:00.000Z');
+          await AppDataSource.query(
+            'UPDATE `transaction` SET createdAt = ? WHERE id = ?',
+            [toMySQLString(older), transactions[0].tId],
+          );
+          await AppDataSource.query(
+            'UPDATE `transaction` SET createdAt = ? WHERE id = ?',
+            [toMySQLString(newer), transactions[1].tId],
+          );
+
+          const eligible = await new InvoiceService().getEligibleTransactions({
+            forId: debtor.id,
+            fromDate: new Date(0),
+          });
+          expect((eligible as TransactionResponse[]).map((t) => t.id))
+            .to.deep.equal([transactions[1].tId, transactions[0].tId]);
+        },
+      );
+    });
+
+    it('should sort eligible transactions with equal createdAt by descending id', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const { transactions } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 2),
+          );
+          const [lower, higher] = [...transactions].sort((a, b) => a.tId - b.tId);
+          expect(higher.tId).to.be.greaterThan(lower.tId);
+          const createdAt = new Date('2024-01-01T00:00:00.000Z');
+          await AppDataSource.query(
+            'UPDATE `transaction` SET createdAt = ? WHERE id IN (?, ?)',
+            [toMySQLString(createdAt), lower.tId, higher.tId],
+          );
+
+          const eligible = await new InvoiceService().getEligibleTransactions({
+            forId: debtor.id,
+            fromDate: new Date(0),
+          });
+          expect((eligible as TransactionResponse[]).map((t) => t.id))
+            .to.deep.equal([higher.tId, lower.tId]);
         },
       );
     });
@@ -1448,6 +1641,47 @@ describe('InvoiceService', () => {
           expect(response.invoiceEntries.map((entry) => entry.transactionId)).to.deep.equal(expected);
         },
       );
+    });
+
+    it('should reject createInvoice when transactionIDs is empty', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          let thrown: unknown;
+          try {
+            await new InvoiceService().createInvoice({
+              forId: debtor.id,
+              byId: creditor.id,
+              addressee: 'Debtor',
+              street: 'Street 1',
+              postalCode: '1234 AB',
+              city: 'Eindhoven',
+              country: 'Nederland',
+              reference: 'REF-1',
+              description: 'Test',
+              date: new Date(),
+              transactionIDs: [],
+              amount: { amount: 0, currency: 'EUR', precision: 2 },
+            }, creditor);
+          } catch (error) {
+            thrown = error;
+          }
+          expect(thrown).to.be.instanceOf(InvalidInputError);
+        },
+      );
+    });
+
+    it('should reject getEligibleTransactions with an invalid fromDate', async () => {
+      let thrown: unknown;
+      try {
+        await new InvoiceService().getEligibleTransactions({
+          forId: ctx.users[0].id,
+          fromDate: new Date('not-a-date'),
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).to.be.instanceOf(InvalidInputError);
     });
   });
 });
