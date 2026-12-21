@@ -4,6 +4,7 @@
   "loading": "Rollen laden",
   "loadError": "De rollen konden niet worden geladen.",
   "actions": {
+    "cancel": "Annuleren",
     "retry": "Opnieuw proberen",
     "backToList": "Toegangsbeheer"
   },
@@ -51,5 +52,14 @@
     "notify": "Melden",
     "approve": "Goedkeuren",
     "cancel": "Annuleren"
+  },
+  "validation": {
+    "nameRequired": "Vul een naam in.",
+    "nameTooLong": "Gebruik maximaal 255 tekens.",
+    "nameTaken": "Er bestaat al een rol met deze naam."
+  },
+  "errors": {
+    "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
+    "changedConcurrently": "Iemand anders heeft deze rol gewijzigd. De pagina toont nu de huidige stand."
   }
 }
