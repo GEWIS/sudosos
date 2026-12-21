@@ -100,6 +100,7 @@ import dinero, { Dinero, DineroObject } from 'dinero.js';
 import {
   BaseFineHandoutEventResponse,
   FineHandoutEventResponse,
+  FineReportResponse,
   FineResponse,
   UserFineGroupResponse,
   UserToFineResponse,
@@ -111,7 +112,6 @@ import { DineroObjectResponse } from '../controller/response/dinero-response';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
 import UserFineGroup from '../entity/fine/userFineGroup';
 import { PaginationParameters } from '../helpers/pagination';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import Transfer from '../entity/transactions/transfer';
 import { FineReport } from '../entity/report/fine-report';
 import WithManager, { runInTransaction } from '../database/with-manager';
@@ -166,7 +166,7 @@ export default class DebtorService extends WithManager {
       id: fine.id,
       createdAt: fine.createdAt.toISOString(),
       updatedAt: fine.updatedAt.toISOString(),
-      user: parseUserToBaseResponse(fine.userFineGroup.user, false),
+      user: UserService.asBaseUserResponse(fine.userFineGroup.user, false),
       amount: fine.amount.toObject(),
       ...(event ? {
         fineHandoutEventId: event.id,
@@ -176,13 +176,24 @@ export default class DebtorService extends WithManager {
     };
   }
 
+  static asFineReportResponse(report: FineReport): FineReportResponse {
+    return {
+      fromDate: report.fromDate.toISOString(),
+      toDate: report.toDate.toISOString(),
+      count: report.count,
+      handedOut: report.handedOut.toObject(),
+      waivedCount: report.waivedCount,
+      waived: report.waivedAmount.toObject(),
+    };
+  }
+
   static asBaseFineHandoutEventResponse(e: FineHandoutEvent): BaseFineHandoutEventResponse {
     return {
       id: e.id,
       createdAt: e.createdAt.toISOString(),
       updatedAt: e.updatedAt.toISOString(),
       referenceDate: e.referenceDate.toISOString(),
-      createdBy: parseUserToBaseResponse(e.createdBy, false),
+      createdBy: UserService.asBaseUserResponse(e.createdBy, false),
       count: e.fines ? e.fines.length : 0,
     };
   }

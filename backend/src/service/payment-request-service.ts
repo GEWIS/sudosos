@@ -40,6 +40,7 @@ import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import TransferService from './transfer-service';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import AuditService from './audit-service';
+import UserService from './user-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { PaginationParameters } from '../helpers/pagination';
 import { toMySQLString } from '../helpers/timestamps';
@@ -47,7 +48,6 @@ import {
   BasePaymentRequestResponse,
   PublicPaymentRequestResponse,
 } from '../controller/response/payment-request-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { IllegalPaymentRequestTransitionError, InvalidInputError, InvalidPaymentRequestBeneficiaryError, InvariantViolationError } from '../errors';
 
 /**
@@ -181,14 +181,14 @@ export default class PaymentRequestService extends WithManager {
       createdAt: request.createdAt.toISOString(),
       updatedAt: request.updatedAt.toISOString(),
       version: request.version,
-      for: parseUserToBaseResponse(request.for, false),
-      createdBy: parseUserToBaseResponse(request.createdBy, false),
+      for: UserService.asBaseUserResponse(request.for, false),
+      createdBy: UserService.asBaseUserResponse(request.createdBy, false),
       amount: request.amount.toObject(),
       expiresAt: request.expiresAt.toISOString(),
       paidAt: request.paidAt ? request.paidAt.toISOString() : null,
       cancelledAt: request.cancelledAt ? request.cancelledAt.toISOString() : null,
-      cancelledBy: request.cancelledBy ? parseUserToBaseResponse(request.cancelledBy, false) : null,
-      fulfilledBy: request.fulfilledBy ? parseUserToBaseResponse(request.fulfilledBy, false) : null,
+      cancelledBy: request.cancelledBy ? UserService.asBaseUserResponse(request.cancelledBy, false) : null,
+      fulfilledBy: request.fulfilledBy ? UserService.asBaseUserResponse(request.fulfilledBy, false) : null,
       description: request.description,
       status: request.status,
     };

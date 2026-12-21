@@ -45,6 +45,7 @@ import {
   InvoiceResponse,
   InvoiceStatusResponse,
 } from '../controller/response/invoice-response';
+import { InvoiceUserResponse } from '../controller/response/user-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import Invoice from '../entity/invoices/invoice';
 import DeletedInvoiceEntry from '../entity/invoices/deleted-invoice-entry';
@@ -62,7 +63,6 @@ import { PaginationParameters } from '../helpers/pagination';
 import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import InvoiceUser, { InvoiceUserDefaults } from '../entity/user/invoice-user';
 import { UpdateInvoiceUserRequest } from '../controller/request/user-request';
@@ -160,7 +160,7 @@ export default class InvoiceService extends WithManager {
     return {
       createdAt: invoiceStatus.createdAt.toISOString(),
       state: InvoiceState[invoiceStatus.state],
-      changedBy: parseUserToBaseResponse(invoiceStatus.changedBy, false),
+      changedBy: UserService.asBaseUserResponse(invoiceStatus.changedBy, false),
     } as InvoiceStatusResponse;
   }
 
@@ -178,7 +178,7 @@ export default class InvoiceService extends WithManager {
       createdAt: invoice.createdAt.toISOString(),
       updatedAt: invoice.updatedAt.toISOString(),
       date: invoice.date.toISOString(),
-      to: parseUserToBaseResponse(invoice.to, false),
+      to: UserService.asBaseUserResponse(invoice.to, false),
       addressee: invoice.addressee,
       reference: invoice.reference,
       attention: invoice.attention,
@@ -217,12 +217,15 @@ export default class InvoiceService extends WithManager {
     } as InvoiceResponse;
   }
 
-  public static toArrayResponse(invoices: Invoice[]): InvoiceResponse[] {
-    return invoices.map(invoice => InvoiceService.asInvoiceResponse(invoice));
-  }
-
-  public static toArrayWithoutEntriesResponse(invoices: Invoice[]): BaseInvoiceResponse[] {
-    return invoices.map(invoice => InvoiceService.asBaseInvoiceResponse(invoice));
+  public static asInvoiceUserResponse(invoiceUser: InvoiceUser): InvoiceUserResponse {
+    return {
+      automatic: invoiceUser.automatic,
+      city: invoiceUser.city,
+      country: invoiceUser.country,
+      postalCode: invoiceUser.postalCode,
+      street: invoiceUser.street,
+      user: UserService.asBaseUserResponse(invoiceUser.user, false),
+    };
   }
 
 

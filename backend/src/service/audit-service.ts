@@ -32,7 +32,6 @@ import AuditLogEntry, { AuditAction, AuditEntityType } from '../entity/audit/aud
 import User from '../entity/user/user';
 import UserService from './user-service';
 import { AuditLogEntryResponse } from '../controller/response/audit-log-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { PaginationParameters } from '../helpers/pagination';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 import QueryFilter from '../helpers/query-filter';
@@ -96,7 +95,7 @@ export default class AuditService extends WithManager {
       createdAt: entry.createdAt.toISOString(),
       updatedAt: entry.updatedAt.toISOString(),
       version: entry.version,
-      actor: entry.actor ? parseUserToBaseResponse(entry.actor, false) : undefined,
+      actor: entry.actor ? UserService.asBaseUserResponse(entry.actor, false) : undefined,
       actorName: entry.actorName,
       action: entry.action,
       entityType: entry.entityType,

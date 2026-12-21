@@ -102,7 +102,7 @@ export interface ContainerFilterParameters {
  */
 export default class ContainerService extends WithManager {
 
-  public static revisionToBaseResponse(revision: ContainerRevision): BaseContainerResponse {
+  public static asBaseContainerResponse(revision: ContainerRevision): BaseContainerResponse {
     return {
       id: revision.containerId,
       name: revision.name,
@@ -111,7 +111,7 @@ export default class ContainerService extends WithManager {
     };
   }
 
-  public static revisionToResponse(revision: ContainerRevision): ContainerResponse | ContainerWithProductsResponse {
+  public static asContainerResponse(revision: ContainerRevision): ContainerResponse | ContainerWithProductsResponse {
     const response: ContainerResponse = {
       id: revision.containerId,
       revision: revision.revision,
@@ -128,7 +128,7 @@ export default class ContainerService extends WithManager {
     if (revision.products) {
       return {
         ...response,
-        products: revision.products.map((p) => ProductService.revisionToResponse(p)),
+        products: revision.products.map((p) => ProductService.asProductResponse(p)),
       };
     }
     return response;

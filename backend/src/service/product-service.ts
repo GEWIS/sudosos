@@ -131,7 +131,7 @@ export interface ProductFilterParameters {
  */
 export default class ProductService extends WithManager {
 
-  public static revisionToBaseResponse(revision: ProductRevision): BaseProductResponse {
+  public static asBaseProductResponse(revision: ProductRevision): BaseProductResponse {
     return {
       id: revision.productId,
       name: revision.name,
@@ -145,7 +145,7 @@ export default class ProductService extends WithManager {
     };
   }
 
-  public static revisionToResponse(revision: ProductRevision): ProductResponse {
+  public static asProductResponse(revision: ProductRevision): ProductResponse {
     const priceInclVat = revision.priceInclVat.toObject();
     const priceExclVat: DineroObject = {
       ...revision.priceInclVat.toObject(),

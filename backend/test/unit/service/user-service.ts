@@ -22,7 +22,7 @@ import sinon from 'sinon';
 import { DataSource, QueryFailedError } from 'typeorm';
 import Dinero from 'dinero.js';
 import UserService, {
-  AcceptTosResult, FinancialMutation, FinancialMutationKind, FinancialMutationsFilterParams, asUserResponse,
+  AcceptTosResult, FinancialMutation, FinancialMutationKind, FinancialMutationsFilterParams,
 } from '../../../src/service/user-service';
 import { parseGetFinancialMutationsFilters, parseGetUsersFilters } from '../../../src/controller/request/filters/user-filters';
 import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
@@ -275,7 +275,7 @@ describe('UserService', async (): Promise<void> => {
 
   describe('asUserResponse', () => {
     it('should return undefined for null user', () => {
-      const result = asUserResponse(null);
+      const result = UserService.asUserResponse(null);
       expect(result).to.be.undefined;
     });
 
@@ -295,7 +295,7 @@ describe('UserService', async (): Promise<void> => {
         canGoIntoDebt: false,
       });
 
-      const result = asUserResponse(user);
+      const result = UserService.asUserResponse(user);
 
       expect(result.id).to.equal(1);
       expect(result.firstName).to.equal('John');
@@ -315,7 +315,7 @@ describe('UserService', async (): Promise<void> => {
         email: 'john@example.com',
       });
 
-      const result = asUserResponse(user);
+      const result = UserService.asUserResponse(user);
 
       expect(result.email).to.equal('john@example.com');
     });
@@ -328,7 +328,7 @@ describe('UserService', async (): Promise<void> => {
         updatedAt: new Date('2024-01-02'),
       });
 
-      const result = asUserResponse(user, true);
+      const result = UserService.asUserResponse(user, true);
 
       expect(result.createdAt).to.not.be.undefined;
       expect(result.updatedAt).to.not.be.undefined;
@@ -345,7 +345,7 @@ describe('UserService', async (): Promise<void> => {
         memberUser,
       });
 
-      const result = asUserResponse(user);
+      const result = UserService.asUserResponse(user);
 
       expect(result.memberId).to.equal(12345);
     });
@@ -359,7 +359,7 @@ describe('UserService', async (): Promise<void> => {
         expiryDate,
       });
 
-      const result = asUserResponse(user);
+      const result = UserService.asUserResponse(user);
 
       expect(result.expiryDate).to.equal(expiryDate.toISOString());
     });
@@ -372,7 +372,7 @@ describe('UserService', async (): Promise<void> => {
         expiryDate: null,
       });
 
-      const result = asUserResponse(user);
+      const result = UserService.asUserResponse(user);
 
       expect(result.expiryDate).to.be.null;
     });

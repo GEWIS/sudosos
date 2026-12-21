@@ -173,7 +173,7 @@ export default class ProductController extends BaseController {
     // Handle request
     try {
       const [revisions, count] = await new ProductService().getProducts(filters, { take, skip });
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
       res.status(200).json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('product.list.failed', error);
@@ -211,7 +211,7 @@ export default class ProductController extends BaseController {
         return;
       }
 
-      res.status(201).json(ProductService.revisionToResponse(revision));
+      res.status(201).json(ProductService.asProductResponse(revision));
     } catch (error) {
       this.logger.error('product.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -251,7 +251,7 @@ export default class ProductController extends BaseController {
         return;
       }
 
-      res.json(ProductService.revisionToResponse(revision));
+      res.json(ProductService.asProductResponse(revision));
     } catch (error) {
       this.logger.error('product.update.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -279,7 +279,7 @@ export default class ProductController extends BaseController {
       const [revisions] = await new ProductService()
         .getProducts({ productId: parseInt(id, 10) });
       if (revisions.length > 0) {
-        res.json(ProductService.revisionToResponse(revisions[0]));
+        res.json(ProductService.asProductResponse(revisions[0]));
       } else {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
       }

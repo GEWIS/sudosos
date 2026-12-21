@@ -29,8 +29,19 @@ import User from '../entity/user/user';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import { getConfiguredLogger } from '../helpers/logging';
+import { QRCodeResponse } from '../controller/response/authentication-qr-response';
+import Config from '../config';
 
 export default class QRService extends WithManager {
+  public static asQRCodeResponse(qr: QRAuthenticator): QRCodeResponse {
+    const config = Config.get();
+    return {
+      sessionId: qr.sessionId,
+      qrCodeUrl: `${config.app.frontendUrl}/auth/qr/confirm?sessionId=${qr.sessionId}`,
+      expiresAt: qr.expiresAt.toISOString(),
+    };
+  }
+
   /**
    * Fetches a QR authenticator by session ID, with the point of sale that requested it
    * and that point of sale's user.

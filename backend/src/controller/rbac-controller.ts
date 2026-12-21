@@ -33,7 +33,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { CreatePermissionParams, UpdateRoleRequest } from './request/rbac-request';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { InternalServerErrorResponse, RbacErrorResponse, rbacErrorStatus, sendError } from './response/error-response';
-import { asUserResponse } from '../service/user-service';
+import UserService from '../service/user-service';
 import { PERMISSION_VOCABULARY } from '../rbac/permission-vocabulary';
 import PermissionVocabularyResponse from './response/rbac/permission-vocabulary-response';
 import { isRbacWriteError } from '../errors';
@@ -248,7 +248,7 @@ export default class RbacController extends BaseController {
 
       const pagination = parseRequestPagination(req);
       const [users, count] = await new RBACService().getRoleUsers(roleId, pagination);
-      const records = users.map((u) => asUserResponse(u, true));
+      const records = users.map((u) => UserService.asUserResponse(u, true));
       if (!await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email'])) {
         records.forEach((u) => { u.email = undefined; });
       }

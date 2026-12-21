@@ -168,7 +168,7 @@ export default class InactiveAdministrativeCostController extends BaseController
       const [costs, count] = await new InactiveAdministrativeCostService().getPaginatedInactiveAdministrativeCosts(
         filter, { take, skip },
       );
-      const records = InactiveAdministrativeCostService.toArrayResponse(costs);
+      const records = costs.map((c) => InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(c));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('inactive_administrative_cost.list.failed', error);
@@ -346,7 +346,7 @@ export default class InactiveAdministrativeCostController extends BaseController
 
     try {
       const inactiveAdministrativeCosts = await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(body, req.token.user);
-      const response = InactiveAdministrativeCostService.toArrayResponse(inactiveAdministrativeCosts);
+      const response = inactiveAdministrativeCosts.map((c) => InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(c));
 
       res.status(200).send(response);
     } catch (error) {
@@ -382,7 +382,7 @@ export default class InactiveAdministrativeCostController extends BaseController
 
     try {
       const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, toDate);
-      res.json(report.toResponse());
+      res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostReportResponse(report));
     } catch (error) {
       this.logger.error('inactive_administrative_cost.get_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

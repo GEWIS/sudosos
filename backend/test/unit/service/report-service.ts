@@ -345,7 +345,7 @@ describe('ReportService', () => {
       });
     });
 
-    it('reportToResponse should include transactionCount for seller', async () => {
+    it('asReportResponse should include transactionCount for seller', async () => {
       await inUserContext((await UserFactory()).clone(3), async (debtor: User, creditor: User) => {
         const created = await createTransactions(debtor.id, creditor.id, 4);
         const parameters: ReportParameters = {
@@ -354,12 +354,12 @@ describe('ReportService', () => {
           forId: creditor.id,
         };
         const report = await new SalesReportService().getReport(parameters);
-        const response = ReportService.reportToResponse(report) as any;
+        const response = ReportService.asReportResponse(report) as any;
         expect(response.transactionCount).to.equal(created.transactions.length);
       });
     });
 
-    it('reportToResponse should include public and revision for soft-deleted containers', async () => {
+    it('asReportResponse should include public and revision for soft-deleted containers', async () => {
       await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
         const transaction = (await createTransactions(debtor.id, creditor.id, 1)).transactions[0];
         const loaded = await new TransactionService().getSingleTransaction(transaction.tId);
@@ -372,7 +372,7 @@ describe('ReportService', () => {
             tillDate: new Date(2050, 0, 0),
             forId: creditor.id,
           });
-          const response = ReportService.reportToResponse(report);
+          const response = ReportService.asReportResponse(report);
           const entry = response.data.containers.find((c) => c.container.id === container.id);
           expect(entry).to.exist;
           expect(entry.container.public).to.equal(container.public);
@@ -405,7 +405,7 @@ describe('ReportService', () => {
           expect(report.totalInclVat.getAmount()).to.equal(transaction.amount);
           checkReport(report);
 
-          const response = ReportService.reportToResponse(report);
+          const response = ReportService.asReportResponse(report);
           const entry = response.data.categories.find((c) => c.category.id === category.id);
           expect(entry).to.exist;
           expect(entry.category.name).to.equal(category.name);
@@ -615,7 +615,7 @@ describe('ReportService', () => {
       });
     });
 
-    it('reportToResponse should include correct transactionCount for buyer', async () => {
+    it('asReportResponse should include correct transactionCount for buyer', async () => {
       await inUserContext((await UserFactory()).clone(3), async (debtor: User, creditor: User) => {
         const created = await createTransactions(debtor.id, creditor.id, 4);
         const parameters: ReportParameters = {
@@ -624,7 +624,7 @@ describe('ReportService', () => {
           forId: debtor.id,
         };
         const report = await new BuyerReportService().getReport(parameters);
-        const response = ReportService.reportToResponse(report) as any;
+        const response = ReportService.asReportResponse(report) as any;
         expect(response.transactionCount).to.equal(created.transactions.length);
       });
     });

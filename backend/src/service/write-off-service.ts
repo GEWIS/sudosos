@@ -25,7 +25,6 @@
  */
 
 import WriteOff from '../entity/transactions/write-off';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import TransferService from './transfer-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
@@ -82,7 +81,7 @@ export default class WriteOffService extends WithManager {
       id: writeOff.id,
       createdAt: writeOff.createdAt.toISOString(),
       updatedAt: writeOff.updatedAt.toISOString(),
-      to: parseUserToBaseResponse(writeOff.to, false),
+      to: UserService.asBaseUserResponse(writeOff.to, false),
       amount: writeOff.amount.toObject(),
     };
   }

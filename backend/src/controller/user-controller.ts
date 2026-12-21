@@ -56,8 +56,6 @@ import { updatePinRequestSpecFactory } from './request/validators/update-pin-req
 import UpdatePinRequest from './request/update-pin-request';
 import UserService, {
   AcceptTosResult,
-  asUserResponse,
-  asUserResponses,
   UserFilterParameters,
 } from '../service/user-service';
 import { parseGetContainerFilters } from './request/filters/container-filters';
@@ -70,7 +68,6 @@ import { asFromAndTillDate, asNumber, asReturnFileType } from '../helpers/valida
 import { createUserRequestSpecFactory } from './request/validators/user-request-spec';
 import userTokenInOrgan from '../helpers/token-helper';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
-import { parseUserToResponse } from '../helpers/revision-to-response';
 import { AcceptTosRequest } from './request/accept-tos-request';
 import PinAuthenticator from '../entity/authenticator/pin-authenticator';
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
@@ -541,7 +538,7 @@ export default class UserController extends BaseController {
 
     try {
       const [users, count] = await new UserService().getUsers(filters, { take, skip });
-      const records = await asUserResponses(users, true);
+      const records = await UserService.asUserResponses(users, true);
       if (!await this.canSeeEmail(req, 'all')) {
         records.forEach((u) => { u.email = undefined; });
       }
@@ -925,7 +922,7 @@ export default class UserController extends BaseController {
       }
 
       const [members, count] = await new UserService().getUsers({ organId }, { take, skip });
-      const records = await asUserResponses(members, true);
+      const records = await UserService.asUserResponses(members, true);
       if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
         records.forEach((u) => { u.email = undefined; });
       }
@@ -960,7 +957,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const response = asUserResponse(user, true, await new TermsOfServiceService().getUserTosStatus(user));
+      const response = UserService.asUserResponse(user, true, await new TermsOfServiceService().getUserTosStatus(user));
       if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
         response.email = undefined;
       }
@@ -994,7 +991,7 @@ export default class UserController extends BaseController {
         return;
       }
       const user = await new UserService().createUser(body);
-      const response = asUserResponse(user, true);
+      const response = UserService.asUserResponse(user, true);
       if (!await this.canSeeEmail(req, 'all')) {
         response.email = undefined;
       }
@@ -1109,7 +1106,7 @@ export default class UserController extends BaseController {
       };
       await new UserService().patchUser(id, changes);
       const updatedUser = await new UserService().getSingleUser(id);
-      const response = asUserResponse(updatedUser, true);
+      const response = UserService.asUserResponse(updatedUser, true);
       if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
         response.email = undefined;
       }
@@ -1187,7 +1184,8 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const userResponse = parseUserToResponse(nfc.user);
+      const tosStatus = await new TermsOfServiceService().getUserTosStatus(nfc.user);
+      const userResponse = UserService.asUserResponse(nfc.user, false, tosStatus);
       if (!await this.canSeeEmail(req, 'all')) {
         userResponse.email = undefined;
       }
@@ -1370,7 +1368,7 @@ export default class UserController extends BaseController {
       }
 
       const [revisions, count] = await new ProductService().getProducts(filters, { take, skip }, owner);
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_products.failed', error);
@@ -1423,7 +1421,7 @@ export default class UserController extends BaseController {
 
       const [revisions, count] = await new ContainerService()
         .getContainers(filters, { take, skip }, user);
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_containers.failed', error);
@@ -1472,7 +1470,7 @@ export default class UserController extends BaseController {
 
       const [revisions, count] = await new PointOfSaleService()
         .getPointsOfSale({}, { take, skip }, user);
-      const records = await PointOfSaleService.revisionsToResponses(revisions);
+      const records = await PointOfSaleService.asPointOfSaleResponses(revisions);
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_points_of_sale.failed', error);
@@ -1580,7 +1578,7 @@ export default class UserController extends BaseController {
       }
 
       const report = await (new SalesReportService()).getReport({ ...filters, forId: user.id });
-      res.status(200).json(ReportService.reportToResponse(report));
+      res.status(200).json(ReportService.asReportResponse(report));
     } catch (error) {
       this.logger.error('user.get_sales_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1720,7 +1718,7 @@ export default class UserController extends BaseController {
       }
 
       const report = await (new BuyerReportService()).getReport({ ...filters, forId: user.id });
-      res.status(200).json(ReportService.reportToResponse(report));
+      res.status(200).json(ReportService.asReportResponse(report));
     } catch (error) {
       this.logger.error('user.get_purchase_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -2183,7 +2181,7 @@ export default class UserController extends BaseController {
 
       const store = new UserSettingsStore();
       const settings = await store.getAllSettings(userId);
-      const response = UserSettingsStore.toResponse(settings);
+      const response = UserSettingsStore.asUserSettingsResponse(settings);
       res.json(response);
     } catch (error) {
       this.logger.error('user.get_settings.failed', error);
@@ -2234,7 +2232,7 @@ export default class UserController extends BaseController {
 
       const settings = await store.getAllSettings(userId);
 
-      res.json(UserSettingsStore.toResponse(settings));
+      res.json(UserSettingsStore.asUserSettingsResponse(settings));
     } catch (error) {
       this.logger.error('user.update_settings.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -2278,7 +2276,7 @@ export default class UserController extends BaseController {
       if (!organ) return;
 
       const settings = await new OrganSettingsStore().getAllSettings(organ.id);
-      res.json(OrganSettingsStore.toResponse(settings));
+      res.json(OrganSettingsStore.asOrganSettingsResponse(settings));
     } catch (error) {
       this.logger.error('user.get_organ_settings.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -2319,7 +2317,7 @@ export default class UserController extends BaseController {
       const store = new OrganSettingsStore();
       await store.setSettings(organ.id, body);
       const settings = await store.getAllSettings(organ.id);
-      res.json(OrganSettingsStore.toResponse(settings));
+      res.json(OrganSettingsStore.asOrganSettingsResponse(settings));
     } catch (error) {
       this.logger.error('user.update_organ_settings.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -2389,7 +2387,7 @@ export default class UserController extends BaseController {
 
       await new UserService().updateUserType(user, body.userType);
       const updatedUser = await new UserService().getSingleUser(userId);
-      const response = asUserResponse(updatedUser, true);
+      const response = UserService.asUserResponse(updatedUser, true);
       if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
         response.email = undefined;
       }
@@ -2427,7 +2425,7 @@ export default class UserController extends BaseController {
 
     try {
       const users = await new TransactionService().getRecentlyChargedUsers(req.token.user.id, take);
-      const records = users.map((u) => asUserResponse(u));
+      const records = users.map((u) => UserService.asUserResponse(u));
       if (!await this.canSeeEmail(req, 'all')) {
         records.forEach((u) => { u.email = undefined; });
       }

@@ -39,7 +39,6 @@ import TerminalPayment, { TerminalPaymentState } from '../entity/transactions/te
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import TransferService from './transfer-service';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import User, { UserType } from '../entity/user/user';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import UserService from './user-service';
@@ -125,7 +124,7 @@ export default class TerminalPaymentService extends WithManager {
           ? await transactionService.asTransactionResponse(tp.finalTransaction, totalCost, context, true)
           : undefined ),
       transfer: tp.transfer ? TransferService.asTransferResponse(tp.transfer) : undefined,
-      createdBy: parseUserToBaseResponse(tp.createdBy, false),
+      createdBy: UserService.asBaseUserResponse(tp.createdBy, false),
       state: tp.getState(),
     };
   }

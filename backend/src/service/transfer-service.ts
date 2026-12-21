@@ -36,7 +36,6 @@ import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
-import { parseUserToBaseResponse, parseVatGroupToResponse } from '../helpers/revision-to-response';
 import InvoiceService from './invoice-service';
 import StripeService from './stripe-service';
 import PayoutRequestService from './payout-request-service';
@@ -119,8 +118,8 @@ export default class TransferService extends WithManager {
   public static asTransferResponse(transfer: Transfer) : TransferResponse {
     return {
       amountInclVat: transfer.amountInclVat.toObject(),
-      from: parseUserToBaseResponse(transfer.from, false),
-      to: parseUserToBaseResponse(transfer.to, false),
+      from: UserService.asBaseUserResponse(transfer.from, false),
+      to: UserService.asBaseUserResponse(transfer.to, false),
       id: transfer.id,
       description: transfer.description,
       createdAt: transfer.createdAt.toISOString(),
@@ -134,7 +133,11 @@ export default class TransferService extends WithManager {
       inactiveAdministrativeCost: transfer.inactiveAdministrativeCost
         ? InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(transfer.inactiveAdministrativeCost) : null,
       sellerPayout: transfer.sellerPayout ? SellerPayoutService.asSellerPayoutResponse(transfer.sellerPayout) : null,
-      vat: transfer.vat ? parseVatGroupToResponse(transfer.vat) : null,
+      vat: transfer.vat ? {
+        id: transfer.vat.id,
+        percentage: transfer.vat.percentage,
+        hidden: transfer.vat.hidden,
+      } : null,
       creditInvoice: transfer.creditInvoice ? InvoiceService.asBaseInvoiceResponse(transfer.creditInvoice) : null,
       terminalPayment: transfer.terminalPayment ? {
         id: transfer.terminalPayment.id,

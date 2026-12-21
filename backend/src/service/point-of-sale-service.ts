@@ -94,14 +94,14 @@ export interface PointOfSaleParameters {
  */
 export default class PointOfSaleService extends WithManager {
 
-  public static toBaseInfoResponse(pos: PointOfSale): BasePointOfSaleInfoResponse {
+  public static asBasePointOfSaleInfoResponse(pos: PointOfSale): BasePointOfSaleInfoResponse {
     return {
       id: pos.id,
       revision: pos.currentRevision,
     };
   }
 
-  public static revisionToBaseResponse(revision: PointOfSaleRevision): BasePointOfSaleResponse {
+  public static asBasePointOfSaleResponse(revision: PointOfSaleRevision): BasePointOfSaleResponse {
     return {
       id: revision.pointOfSaleId,
       name: revision.name,
@@ -113,17 +113,17 @@ export default class PointOfSaleService extends WithManager {
   /**
    * Transforms a point of sale revision into a response.
    * @param revision
-   * @param ownerTheme - The theme of the POS owner, if known. See {@link revisionsToResponses}.
+   * @param ownerTheme - The theme of the POS owner, if known. See {@link asPointOfSaleResponses}.
    * @param containerCount - The number of containers. Required if the containers are not loaded.
    * @private
    */
-  public static revisionToResponse(
+  public static asPointOfSaleResponse(
     revision: PointOfSaleRevision,
     ownerTheme: string | null = null,
     containerCount: number = revision.containers?.length,
   ): PointOfSaleResponse | PointOfSaleWithContainersResponse {
     const response: PointOfSaleResponse = {
-      ...PointOfSaleService.revisionToBaseResponse(revision),
+      ...PointOfSaleService.asBasePointOfSaleResponse(revision),
       createdAt: revision.pointOfSale.createdAt.toISOString(),
       updatedAt: revision.pointOfSale.updatedAt.toISOString(),
       revision: revision.revision,
@@ -145,7 +145,7 @@ export default class PointOfSaleService extends WithManager {
     if (revision.containers) {
       return {
         ...response,
-        containers: revision.containers.map((c) => ContainerService.revisionToResponse(c)) as ContainerWithProductsResponse[],
+        containers: revision.containers.map((c) => ContainerService.asContainerResponse(c)) as ContainerWithProductsResponse[],
       };
     }
     return response;
@@ -167,7 +167,7 @@ export default class PointOfSaleService extends WithManager {
    * containers of each POS. Uses one query for all themes and one for all counts.
    * @param revisions - The revisions to transform
    */
-  public static async revisionsToResponses(
+  public static async asPointOfSaleResponses(
     revisions: PointOfSaleRevision[],
   ): Promise<(PointOfSaleResponse | PointOfSaleWithContainersResponse)[]> {
     const ownerIds = Array.from(new Set(revisions
@@ -176,7 +176,7 @@ export default class PointOfSaleService extends WithManager {
     const branding = await new OrganSettingsStore().getBranding(ownerIds);
     const themes = new Map(branding.map((b) => [b.organId, b.theme]));
     const containerCounts = await new PointOfSaleService().countContainers(revisions.filter((r) => !r.containers));
-    return revisions.map((r) => PointOfSaleService.revisionToResponse(
+    return revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(
       r,
       themes.get(r.pointOfSale.owner.id) ?? null,
       r.containers?.length ?? containerCounts.get(`${r.pointOfSaleId}-${r.revision}`) ?? 0,

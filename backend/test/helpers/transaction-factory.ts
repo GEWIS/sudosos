@@ -107,7 +107,7 @@ Promise<PointOfSaleWithContainersResponse> {
       returnProducts: true,
     },
   );
-  return PointOfSaleService.revisionToResponse(revisions[0]) as PointOfSaleWithContainersResponse;
+  return PointOfSaleService.asPointOfSaleResponse(revisions[0]) as PointOfSaleWithContainersResponse;
 }
 
 export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithContainersResponse> {
@@ -123,7 +123,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     && r.containers[0].container.owner.id === ownerId
     && r.containers[0].products.length > 0);
   if (owned) {
-    return PointOfSaleService.revisionToResponse(owned) as PointOfSaleWithContainersResponse;
+    return PointOfSaleService.asPointOfSaleResponse(owned) as PointOfSaleWithContainersResponse;
   }
 
   const vatGroup = await VatGroup.findOne({ where: { deleted: false } });
@@ -162,7 +162,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     returnContainers: true,
     returnProducts: true,
   });
-  return PointOfSaleService.revisionToResponse(created[0]) as PointOfSaleWithContainersResponse;
+  return PointOfSaleService.asPointOfSaleResponse(created[0]) as PointOfSaleWithContainersResponse;
 }
 
 /**

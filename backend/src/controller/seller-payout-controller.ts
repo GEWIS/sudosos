@@ -202,7 +202,7 @@ export default class SellerPayoutController extends BaseController {
         fromDate: sellerPayout.startDate,
         tillDate: sellerPayout.endDate,
       });
-      res.json(ReportService.reportToResponse(report));
+      res.json(ReportService.asReportResponse(report));
     } catch (error) {
       this.logger.error('seller_payout.get_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

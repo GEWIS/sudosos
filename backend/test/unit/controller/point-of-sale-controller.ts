@@ -68,7 +68,7 @@ import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import MemberUser from '../../../src/entity/user/member-user';
-import UserService, { asUserResponse } from '../../../src/service/user-service';
+import UserService from '../../../src/service/user-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
 import AuthenticationService from '../../../src/service/authentication-service';
@@ -667,7 +667,7 @@ describe('PointOfSaleController', async () => {
         ...ctx.validPOSRequest,
         ownerId: ctx.organUser.id,
       }, ctx.adminUser);
-      pointOfSale = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
+      pointOfSale = PointOfSaleService.asPointOfSaleResponse(revision) as PointOfSaleWithContainersResponse;
     });
 
     afterAll(async () => {
@@ -749,7 +749,7 @@ describe('PointOfSaleController', async () => {
         expect(res.status).to.equal(200);
 
         const serialize = async (id: number) => JSON.parse(JSON.stringify(
-          asUserResponse(await new UserService().getSingleUser(id), true),
+          UserService.asUserResponse(await new UserService().getSingleUser(id), true),
         ));
         const members = original
           .map((m, i) => ({ userId: m.userId, index: original.length - 1 - i }))

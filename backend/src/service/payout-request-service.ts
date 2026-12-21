@@ -43,7 +43,6 @@ import {
 import PayoutRequestRequest from '../controller/request/payout-request-request';
 import User from '../entity/user/user';
 import TransferService from './transfer-service';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import WithManager from '../database/with-manager';
 import Config from '../config';
 import { InsufficientBalanceError, InvalidStateTransitionError, NotFoundError } from '../errors';
@@ -71,8 +70,8 @@ export default class PayoutRequestService extends WithManager {
       createdAt: req.createdAt.toISOString(),
       updatedAt: req.updatedAt.toISOString(),
       amount: req.amount.toObject(),
-      requestedBy: parseUserToBaseResponse(req.requestedBy, true),
-      approvedBy: req.approvedBy == null ? undefined : parseUserToBaseResponse(req.approvedBy, true),
+      requestedBy: UserService.asBaseUserResponse(req.requestedBy, true),
+      approvedBy: req.approvedBy == null ? undefined : UserService.asBaseUserResponse(req.approvedBy, true),
       status,
       pdf: req.pdf ? req.pdf.downloadName : undefined,
     };

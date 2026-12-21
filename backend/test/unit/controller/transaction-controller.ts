@@ -1253,7 +1253,7 @@ describe('TransactionController', (): void => {
           returnContainers: true,
           returnProducts: true,
         });
-        return PointOfSaleService.revisionToResponse(created[0]) as PointOfSaleWithContainersResponse;
+        return PointOfSaleService.asPointOfSaleResponse(created[0]) as PointOfSaleWithContainersResponse;
       }
 
       it('should reject non-self purchase without a POS-bound token on a POS with useAuthentication enabled', async () => {
