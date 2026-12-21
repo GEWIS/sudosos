@@ -327,7 +327,7 @@ export default class UserDataExportService extends WithManager {
       this.getCreatedTransactions(user),
       this.getSales(user),
       new TransferService(this.manager).getTransfers({}, {}, user).then(([records]) => records),
-      PayoutRequestService.getPayoutRequests({ requestedById: user.id }).then(([records]) => records),
+      new PayoutRequestService(this.manager).getPayoutRequests({ requestedById: user.id }).then(([records]) => records),
       new PaymentRequestService(this.manager).getPaymentRequests({ forId: user.id }).then(([records]) => records),
       this.getAuditLog(user),
       this.getCreatedPaymentRequests(user),

@@ -63,7 +63,7 @@ describe('SQL built from filter values', () => {
 
   describe('PayoutRequestService.getPayoutRequests', () => {
     it('should return nothing for an empty status list', async () => {
-      const [requests, count] = await PayoutRequestService.getPayoutRequests({ status: [] });
+      const [requests, count] = await new PayoutRequestService().getPayoutRequests({ status: [] });
       expect(requests).to.be.empty;
       expect(count).to.equal(0);
     });
