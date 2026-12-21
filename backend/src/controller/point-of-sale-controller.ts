@@ -48,7 +48,7 @@ import { globalAsyncValidatorRegistry } from '../middleware/async-validator-regi
 import userTokenInOrgan from '../helpers/token-helper';
 import TransactionService from '../service/transaction-service';
 import { PointOfSaleWithContainersResponse } from './response/point-of-sale-response';
-import UserService, { asUserResponse } from '../service/user-service';
+import UserService from '../service/user-service';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { getRequestBody } from '../helpers/request-body';
 import { NotFoundError } from '../errors';
@@ -171,7 +171,7 @@ export default class PointOfSaleController extends BaseController {
         sendError<PointOfSaleErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Point of sale owner not found.');
         return;
       }
-      res.status(201).json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
+      res.status(201).json((await PointOfSaleService.asPointOfSaleResponses([revision]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -212,7 +212,7 @@ export default class PointOfSaleController extends BaseController {
     // Handle request
     try {
       const [revisions, count] = await new PointOfSaleService().getPointsOfSale(filters, { take, skip });
-      const records = await PointOfSaleService.revisionsToResponses(revisions);
+      const records = await PointOfSaleService.asPointOfSaleResponses(revisions);
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.list.failed', error);
@@ -244,7 +244,7 @@ export default class PointOfSaleController extends BaseController {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
-      res.json((await PointOfSaleService.revisionsToResponses([revisions[0]]))[0]);
+      res.json((await PointOfSaleService.asPointOfSaleResponses([revisions[0]]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.get.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -289,7 +289,7 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      res.json((await PointOfSaleService.revisionsToResponses([revisions[0]]))[0]);
+      res.json((await PointOfSaleService.asPointOfSaleResponses([revisions[0]]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.get_revision.failed', { id, revision }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -325,7 +325,7 @@ export default class PointOfSaleController extends BaseController {
       };
 
       const revision = await new PointOfSaleService().updatePointOfSale(params, req.token.user);
-      res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
+      res.json((await PointOfSaleService.asPointOfSaleResponses([revision]))[0]);
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
@@ -369,7 +369,7 @@ export default class PointOfSaleController extends BaseController {
       const [revisions, count] = await new ContainerService().getContainers({
         posId: parseInt(id, 10),
       }, { take, skip });
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.get_containers.failed', { id }, error);
@@ -396,7 +396,7 @@ export default class PointOfSaleController extends BaseController {
       const pointOfSaleId = parseInt(id, 10);
       const [revisions] = await new PointOfSaleService().getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
       const products = revisions
-        .map((r) => PointOfSaleService.revisionToResponse(r) as PointOfSaleWithContainersResponse)
+        .map((r) => PointOfSaleService.asPointOfSaleResponse(r) as PointOfSaleWithContainersResponse)
         .flatMap((p) => p.containers)
         .flatMap((c) => c.products);
       res.json(products);
@@ -486,16 +486,16 @@ export default class PointOfSaleController extends BaseController {
       const [cashierUsers] = await new UserService().getUsers({
         assignedRoleIds: pos.cashierRoles.map((r) => r.id),
       });
-      const cashierRecords = cashierUsers.map((u) => asUserResponse(u, true));
+      const cashierRecords = cashierUsers.map((u) => UserService.asUserResponse(u, true));
 
       // Map organ members to response format with indices
       const ownerMembers = organMemberships.map(om => ({
-        ...asUserResponse(om.user, true),
+        ...UserService.asUserResponse(om.user, true),
         index: om.index,
       }));
 
       const canSeeEmail = await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email']);
-      const ownerResponse = asUserResponse(owner, true);
+      const ownerResponse = UserService.asUserResponse(owner, true);
       if (!canSeeEmail) {
         ownerResponse.email = undefined;
         ownerMembers.forEach((m) => { m.email = undefined; });

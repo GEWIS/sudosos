@@ -25,7 +25,7 @@
  */
 
 import { PaginationParameters } from '../helpers/pagination';
-import { AuthenticatorStatusResponse, UserResponse } from '../controller/response/user-response';
+import { AuthenticatorStatusResponse, BaseUserResponse, UserResponse } from '../controller/response/user-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User, { LocalUserTypes, TermsOfServiceStatus, TOSRequired, UserType } from '../entity/user/user';
 import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance';
@@ -109,53 +109,71 @@ export enum AcceptTosResult {
   ALREADY_ACCEPTED = 'ALREADY_ACCEPTED',
 }
 
-/**
- * Parses a User entity to a UserResponse
- * @param user - User entity with loaded relations (especially memberUser)
- * @param timestamps - Whether to include createdAt and updatedAt
- * @param acceptedToS - The user's computed TOS status. When omitted, acceptedToS
- * is left undefined; use {@link asUserResponses} to populate it for a list of users.
- */
-export function asUserResponse(
-  user: User, timestamps = false, acceptedToS?: TermsOfServiceStatus,
-): UserResponse {
-  if (!user) return undefined;
-
-  return {
-    id: user.id,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    nickname: user.nickname,
-    createdAt: timestamps ? user.createdAt.toISOString() : undefined,
-    updatedAt: timestamps ? user.updatedAt.toISOString() : undefined,
-    active: user.active,
-    deleted: user.deleted,
-    type: UserType[user.type],
-    email: user.email,
-    tosRequired: user.tosRequired,
-    acceptedToS,
-    extensiveDataProcessing: user.extensiveDataProcessing,
-    ofAge: user.ofAge,
-    canGoIntoDebt: user.canGoIntoDebt,
-    memberId: user.memberUser?.memberId,
-    pos: user.pointOfSale ? PointOfSaleService.toBaseInfoResponse(user.pointOfSale) : undefined,
-    expiryDate: user.expiryDate ? user.expiryDate.toISOString() : null,
-    productSelfService: user.productSelfService,
-  };
-}
-
-/**
- * Parses a list of User entities to UserResponses, computing each user's TOS
- * status against the current version with a single batched lookup.
- * @param users - User entities with loaded relations (especially memberUser)
- * @param timestamps - Whether to include createdAt and updatedAt
- */
-export async function asUserResponses(users: User[], timestamps = false): Promise<UserResponse[]> {
-  const statuses = await new TermsOfServiceService().getUsersTosStatus(users);
-  return users.map((user) => asUserResponse(user, timestamps, statuses.get(user.id)));
-}
-
 export default class UserService extends WithManager {
+
+  /**
+   * Parses a User entity to a BaseUserResponse
+   * @param user - User to parse
+   * @param timestamps - Boolean if createdAt and UpdatedAt should be included
+   */
+  public static asBaseUserResponse(user: User, timestamps: boolean): BaseUserResponse {
+    if (!user) return undefined;
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      nickname: user.nickname,
+      createdAt: timestamps ? user.createdAt.toISOString() : undefined,
+      updatedAt: timestamps ? user.updatedAt.toISOString() : undefined,
+      pos: user.pointOfSale ? PointOfSaleService.asBasePointOfSaleInfoResponse(user.pointOfSale) : undefined,
+    } as BaseUserResponse;
+  }
+
+  /**
+   * Parses a User entity to a UserResponse
+   * @param user - User entity with loaded relations (especially memberUser)
+   * @param timestamps - Whether to include createdAt and updatedAt
+   * @param acceptedToS - The user's computed TOS status. When omitted, acceptedToS
+   * is left undefined; use {@link UserService.asUserResponses} to populate it for a list of users.
+   */
+  public static asUserResponse(
+    user: User, timestamps = false, acceptedToS?: TermsOfServiceStatus,
+  ): UserResponse {
+    if (!user) return undefined;
+
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      nickname: user.nickname,
+      createdAt: timestamps ? user.createdAt.toISOString() : undefined,
+      updatedAt: timestamps ? user.updatedAt.toISOString() : undefined,
+      active: user.active,
+      deleted: user.deleted,
+      type: UserType[user.type],
+      email: user.email,
+      tosRequired: user.tosRequired,
+      acceptedToS,
+      extensiveDataProcessing: user.extensiveDataProcessing,
+      ofAge: user.ofAge,
+      canGoIntoDebt: user.canGoIntoDebt,
+      memberId: user.memberUser?.memberId,
+      pos: user.pointOfSale ? PointOfSaleService.asBasePointOfSaleInfoResponse(user.pointOfSale) : undefined,
+      expiryDate: user.expiryDate ? user.expiryDate.toISOString() : null,
+      productSelfService: user.productSelfService,
+    };
+  }
+
+  /**
+   * Parses a list of User entities to UserResponses, computing each user's TOS
+   * status against the current version with a single batched lookup.
+   * @param users - User entities with loaded relations (especially memberUser)
+   * @param timestamps - Whether to include createdAt and updatedAt
+   */
+  public static async asUserResponses(users: User[], timestamps = false): Promise<UserResponse[]> {
+    const statuses = await new TermsOfServiceService().getUsersTosStatus(users);
+    return users.map((user) => UserService.asUserResponse(user, timestamps, statuses.get(user.id)));
+  }
 
   private static getUserRelations(options: { pos?: boolean } = {}): FindOptionsRelations<User> {
     const { pos = false } = options;

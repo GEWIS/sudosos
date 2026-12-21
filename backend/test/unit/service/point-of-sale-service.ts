@@ -167,7 +167,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
   describe('getPointsOfSale function', () => {
     it('should return all point of sales with no input specification', async () => {
       const [revisions, count] = await new PointOfSaleService().getPointsOfSale();
-      const records = await PointOfSaleService.revisionsToResponses(revisions);
+      const records = await PointOfSaleService.asPointOfSaleResponses(revisions);
 
       const withRevisions = ctx.pointsOfSale.filter((c) => c.currentRevision > 0);
       expect(records).to.be.length(withRevisions.length);
@@ -182,7 +182,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       const [revisions] = await new PointOfSaleService().getPointsOfSale({
         ownerId: ctx.pointsOfSale[0].owner.id,
       });
-      const records = revisions.map((r) => PointOfSaleService.revisionToResponse(r));
+      const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r));
 
       const withRevisions = ctx.pointsOfSale.filter((c) => c.currentRevision > 0);
       expect(pointOfSaleSuperset(records, ctx.pointsOfSale)).to.be.true;
@@ -212,7 +212,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
     });
     it('should count the same containers as the single point of sale returns', async () => {
       const [revisions] = await new PointOfSaleService().getPointsOfSale();
-      const records = await PointOfSaleService.revisionsToResponses(revisions);
+      const records = await PointOfSaleService.asPointOfSaleResponses(revisions);
       expect(records.some((r) => r.containerCount > 0)).to.be.true;
 
       for (const record of records) {
@@ -267,7 +267,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
     it('should create a new PointOfSale', async () => {
       const count = await PointOfSale.count();
       const revision = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams, ctx.users[0]);
-      const res = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
+      const res = PointOfSaleService.asPointOfSaleResponse(revision) as PointOfSaleWithContainersResponse;
 
       expect(await PointOfSale.count()).to.equal(count + 1);
 
@@ -294,7 +294,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       };
 
       const revision = await new PointOfSaleService().updatePointOfSale(update, ctx.users[0]);
-      const response = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
+      const response = PointOfSaleService.asPointOfSaleResponse(revision) as PointOfSaleWithContainersResponse;
       updateResponseEqual(update, response);
     });
     it('should throw NotFoundError if the point of sale does not exist', async () => {

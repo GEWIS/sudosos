@@ -401,7 +401,7 @@ export default class TransactionController extends BaseController {
       }
 
       const invoices = await new InvoiceService().getTransactionInvoices(transactionId);
-      res.status(200).json(InvoiceService.toArrayWithoutEntriesResponse(invoices));
+      res.status(200).json(invoices.map((i) => InvoiceService.asBaseInvoiceResponse(i)));
     } catch (error) {
       this.logger.error('transaction.list_invoices.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

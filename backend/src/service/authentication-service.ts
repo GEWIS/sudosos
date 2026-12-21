@@ -36,7 +36,7 @@ import RoleManager from '../rbac/role-manager';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import OrganMembership from '../entity/organ/organ-membership';
 import { bindUser, getLDAPConnection, getLDAPSettings, LDAPResult, LDAPUser, userFromLDAP } from '../helpers/ad';
-import UserService, { asUserResponse } from './user-service';
+import UserService from './user-service';
 import HashBasedAuthenticationMethod from '../entity/authenticator/hash-based-authentication-method';
 import ResetToken from '../entity/authenticator/reset-token';
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
@@ -274,9 +274,9 @@ export default class AuthenticationService extends WithManager {
   ): AuthenticationResponse {
     const { user, roles, organs, organBranding, token, acceptedToS } = result;
     return {
-      user: asUserResponse(user, true),
-      organs: organs.map((organ) => asUserResponse(organ, false)),
-      organBranding: (organBranding ?? []).map((b) => OrganSettingsStore.toBrandingResponse(b)),
+      user: UserService.asUserResponse(user, true),
+      organs: organs.map((organ) => UserService.asUserResponse(organ, false)),
+      organBranding: (organBranding ?? []).map((b) => OrganSettingsStore.asOrganBrandingResponse(b)),
       token,
       acceptedToS,
       rolesWithPermissions: roles.map((r) => RBACService.asRoleResponse(r)),

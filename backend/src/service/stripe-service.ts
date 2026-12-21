@@ -39,8 +39,8 @@ import {
   StripePaymentTerminalResponse,
 } from '../controller/response/stripe-response';
 import TransferService from './transfer-service';
+import UserService from './user-service';
 import { EntityManager, FindOptionsRelations, IsNull } from 'typeorm';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import BalanceResponse from '../controller/response/balance-response';
 import { StripeRequest } from '../controller/request/stripe-request';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
@@ -207,7 +207,7 @@ export default class StripeService extends WithManager {
       stripeId: deposit.stripePaymentIntent.stripeId,
       depositStatus: deposit.stripePaymentIntent.paymentIntentStatuses.map((s) => this.asStripePaymentIntentStatusResponse(s)),
       amount: deposit.stripePaymentIntent.amount.toObject(),
-      to: parseUserToBaseResponse(deposit.to, true),
+      to: UserService.asBaseUserResponse(deposit.to, true),
     };
   }
 

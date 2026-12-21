@@ -196,7 +196,7 @@ describe('ProductService', async (): Promise<void> => {
   describe('getProducts function', () => {
     it('should return all products with no input specification', async () => {
       const [revisions, count] = await new ProductService().getProducts({ returnContainers: true });
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       const products = ctx.products.filter((prod) => prod.currentRevision !== null);
 
@@ -224,7 +224,7 @@ describe('ProductService', async (): Promise<void> => {
       const owner = ctx.products[0].owner.id;
       const params: ProductFilterParameters = { ownerId: ctx.products[0].owner.id };
       const [revisions] = await new ProductService().getProducts(params);
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       const products = ctx.products.filter((prod) => (
         prod.currentRevision !== null && prod.owner.id === owner));
@@ -238,7 +238,7 @@ describe('ProductService', async (): Promise<void> => {
 
       const params: ProductFilterParameters = { productId, productRevision };
       const [revisions] = await new ProductService().getProducts(params);
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       const product: ProductWithRevision[] = [productRevisionToProductWithRevision(
         ctx.productRevisions.find((prod) => (
@@ -250,7 +250,7 @@ describe('ProductService', async (): Promise<void> => {
     it('should return a single product if productId is specified', async () => {
       const params: ProductFilterParameters = { productId: ctx.products[0].id };
       const [revisions] = await new ProductService().getProducts(params);
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       returnsAll(records, [ctx.products[0]]);
     });
@@ -268,7 +268,7 @@ describe('ProductService', async (): Promise<void> => {
         vatGroupId: 1,
       };
       const [revisions] = await new ProductService().getProducts(params);
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       const products = ctx.productRevisions
         .filter((rev) => rev.vat.id === params.vatGroupId)
@@ -283,7 +283,7 @@ describe('ProductService', async (): Promise<void> => {
       const needle = targetRev.name.slice(1, Math.min(targetRev.name.length, 4));
 
       const [revisions] = await new ProductService().getProducts({ productName: needle });
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       const expected = ctx.productRevisions
         .filter((rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision)
@@ -297,7 +297,7 @@ describe('ProductService', async (): Promise<void> => {
       );
 
       const [revisions] = await new ProductService().getProducts({ categoryName: targetRev.category.name });
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       const expected = ctx.productRevisions
         .filter((rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision)
@@ -479,7 +479,7 @@ describe('ProductService', async (): Promise<void> => {
       expect(memberAuthenticators.length).to.equal(0);
 
       let [revisions] = await new ProductService().getProducts({}, {}, owner);
-      let records = revisions.map((r) => ProductService.revisionToResponse(r));
+      let records = revisions.map((r) => ProductService.asProductResponse(r));
       const originalLength = records.length;
       records.forEach((prod) => {
         expect(prod.owner.id).to.equal(owner.id);
@@ -489,7 +489,7 @@ describe('ProductService', async (): Promise<void> => {
 
       const ownerIds = [owner, organ].map((o) => o.id);
       [revisions] = await new ProductService().getProducts({}, {}, owner);
-      records = revisions.map((r) => ProductService.revisionToResponse(r));
+      records = revisions.map((r) => ProductService.asProductResponse(r));
       expect(records.length).to.be.greaterThan(originalLength);
       records.forEach((prod) => {
         expect(ownerIds).to.include(prod.owner.id);
@@ -503,7 +503,7 @@ describe('ProductService', async (): Promise<void> => {
         featured: true,
       };
       const [revisions] = await new ProductService().getProducts(params);
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       const products = ctx.productRevisions
         .filter((rev) => {
@@ -518,7 +518,7 @@ describe('ProductService', async (): Promise<void> => {
         preferred: true,
       };
       const [revisions] = await new ProductService().getProducts(params);
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       const products = ctx.productRevisions
         .filter((rev) => {
@@ -533,7 +533,7 @@ describe('ProductService', async (): Promise<void> => {
         priceList: true,
       };
       const [revisions] = await new ProductService().getProducts(params);
-      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
 
       const products = ctx.productRevisions
         .filter((rev) => {
@@ -564,7 +564,7 @@ describe('ProductService', async (): Promise<void> => {
       };
 
       const revision = await new ProductService().createProduct(creation, ctx.users[0]);
-      const response = ProductService.revisionToResponse(revision);
+      const response = ProductService.asProductResponse(revision);
       validateProductProperties(response, creation);
       const entity = await Product.findOne({ where: { id: response.id } });
       expect(entity.currentRevision).to.eq(1);
@@ -610,7 +610,7 @@ describe('ProductService', async (): Promise<void> => {
         },
       };
       let revision = await new ProductService().updateProduct(update, ctx.users[0]);
-      let response = ProductService.revisionToResponse(revision);
+      let response = ProductService.asProductResponse(revision);
       validateProductProperties(response, update);
 
       const update2: UpdateProductParams = {
@@ -618,7 +618,7 @@ describe('ProductService', async (): Promise<void> => {
         alcoholPercentage: 20,
       };
       revision = await new ProductService().updateProduct(update2, ctx.users[0]);
-      response = ProductService.revisionToResponse(revision);
+      response = ProductService.asProductResponse(revision);
       validateProductProperties(response, update2);
 
       // Cleanup
@@ -709,7 +709,7 @@ describe('ProductService', async (): Promise<void> => {
       };
 
       const productRevision = await new ProductService().createProduct(createProduct, ctx.users[0]);
-      const product = ProductService.revisionToResponse(productRevision);
+      const product = ProductService.asProductResponse(productRevision);
 
       const createContainer: CreateContainerParams = {
         name: 'Container Name',
@@ -737,7 +737,7 @@ describe('ProductService', async (): Promise<void> => {
       };
 
       const updatedRevision = await new ProductService().updateProduct(update, ctx.users[0]);
-      const updatedProduct = ProductService.revisionToResponse(updatedRevision);
+      const updatedProduct = ProductService.asProductResponse(updatedRevision);
       validateProductProperties(updatedProduct, update);
 
       const containerEntity = await Container.findOne({ where: { id: containerRev.containerId } });
@@ -782,7 +782,7 @@ describe('ProductService', async (): Promise<void> => {
       };
 
       const productRevision = await new ProductService().createProduct(createProduct, ctx.users[0]);
-      const product = ProductService.revisionToResponse(productRevision);
+      const product = ProductService.asProductResponse(productRevision);
 
       const createContainer: CreateContainerParams = {
         name: 'Container Name',

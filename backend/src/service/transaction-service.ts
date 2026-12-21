@@ -37,12 +37,6 @@ import {
 import Transaction from '../entity/transactions/transaction';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
-import {
-  parseContainerToBaseResponse,
-  parsePOSToBasePOS,
-  parseProductToBaseResponse,
-  parseUserToBaseResponse,
-} from '../helpers/revision-to-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import WebSocketService from './websocket-service';
 import { getConfiguredLogger } from '../helpers/logging';
@@ -71,6 +65,8 @@ import { toMySQLString } from '../helpers/timestamps';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 import ProductService from './product-service';
+import ContainerService from './container-service';
+import PointOfSaleService from './point-of-sale-service';
 import { convertToPositional } from '../helpers/params';
 import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
@@ -822,10 +818,10 @@ export default class TransactionService extends WithManager {
       id: transaction.id,
       createdAt: transaction.createdAt.toISOString(),
       updatedAt: transaction.updatedAt.toISOString(),
-      from: parseUserToBaseResponse(transaction.from, false),
-      createdBy: parseUserToBaseResponse(transaction.createdBy, false),
+      from: UserService.asBaseUserResponse(transaction.from, false),
+      createdBy: UserService.asBaseUserResponse(transaction.createdBy, false),
       subTransactions,
-      pointOfSale: parsePOSToBasePOS(transaction.pointOfSale, false),
+      pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(transaction.pointOfSale),
       totalPriceInclVat: { ...cost.toObject() } as DineroObjectResponse,
       paidByTerminal: paidByTerminal ?? await this.isPaidByTerminal(transaction.id),
     } as TransactionResponse;
@@ -925,11 +921,11 @@ export default class TransactionService extends WithManager {
 
     return {
       id: subTransaction.id,
-      to: parseUserToBaseResponse(subTransaction.to, false),
-      container: parseContainerToBaseResponse(subTransaction.container, false),
+      to: UserService.asBaseUserResponse(subTransaction.to, false),
+      container: ContainerService.asBaseContainerResponse(subTransaction.container),
       subTransactionRows: subTransaction.subTransactionRows.map((row) => ({
         id: row.id,
-        product: parseProductToBaseResponse(row.product, false),
+        product: ProductService.asBaseProductResponse(row.product),
         amount: row.amount,
         totalPriceInclVat: row.product.priceInclVat.multiply(row.amount).toObject(),
         invoiceId: row.invoiceId ?? null,
@@ -1087,12 +1083,13 @@ export default class TransactionService extends WithManager {
       id: transaction.id,
       createdAt: transaction.createdAt.toISOString(),
       updatedAt: transaction.updatedAt.toISOString(),
-      from: parseUserToBaseResponse(transaction.from, true),
-      createdBy: parseUserToBaseResponse(transaction.createdBy, true),
+      from: UserService.asBaseUserResponse(transaction.from, true),
+      createdBy: UserService.asBaseUserResponse(transaction.createdBy, true),
       pointOfSale: {
-        ...parsePOSToBasePOS(transaction.pointOfSale, true),
+        ...PointOfSaleService.asBasePointOfSaleResponse(transaction.pointOfSale),
         // When the point of sale was created, not this revision of it.
         createdAt: transaction.pointOfSale.pointOfSale.createdAt.toISOString(),
+        updatedAt: transaction.pointOfSale.updatedAt.toISOString(),
       },
       value: transaction.value.toObject(),
       paidByTerminal: transaction.paidByTerminal,

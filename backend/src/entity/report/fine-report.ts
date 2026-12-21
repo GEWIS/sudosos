@@ -25,7 +25,6 @@
  */
 
 import { Dinero } from 'dinero.js';
-import { FineReportResponse } from '../../controller/response/debtor-response';
 
 class IFineReport {
   fromDate: Date;
@@ -46,15 +45,4 @@ class IFineReport {
 }
 
 export class FineReport extends IFineReport {
-
-  toResponse(): FineReportResponse {
-    return {
-      fromDate: this.fromDate.toISOString(),
-      toDate: this.toDate.toISOString(),
-      count: this.count,
-      handedOut: this.handedOut.toObject(),
-      waivedCount: this.waivedCount,
-      waived: this.waivedAmount.toObject(),
-    };
-  }
 }

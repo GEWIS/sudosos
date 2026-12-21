@@ -29,7 +29,6 @@ import { PaginationParameters } from '../helpers/pagination';
 import {
   BaseUserNotificationPreferenceResponse,
 } from '../controller/response/user-notification-preference-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import {
   UserNotificationPreferenceUpdateParams,
   UserNotificationPreferenceRequestParams,
@@ -79,21 +78,17 @@ export default class UserNotificationPreferenceService extends WithManager {
    * Parses an UserNotificationPreference Object to a BaseUserNotificationPreferenceResponse
    * @param userNotificationPreference - The UserNotificationPreference to parse
    */
-  public static asResponse(userNotificationPreference: UserNotificationPreference): BaseUserNotificationPreferenceResponse {
+  public static asUserNotificationPreferenceResponse(userNotificationPreference: UserNotificationPreference): BaseUserNotificationPreferenceResponse {
     return {
       id: userNotificationPreference.id,
       createdAt: userNotificationPreference.createdAt.toISOString(),
       updatedAt: userNotificationPreference.updatedAt.toISOString(),
-      user: parseUserToBaseResponse(userNotificationPreference.user, false),
+      user: UserService.asBaseUserResponse(userNotificationPreference.user, false),
       type: userNotificationPreference.type,
       channel: userNotificationPreference.channel,
       enabled: userNotificationPreference.enabled,
       isMandatory: userNotificationPreference.isMandatory,
     };
-  }
-
-  public static toArrayResponse(userNotificationPreferences: UserNotificationPreference[]): BaseUserNotificationPreferenceResponse[] {
-    return userNotificationPreferences.map(userPreference => UserNotificationPreferenceService.asResponse(userPreference));
   }
 
   private static isNotificationType(value: any): value is NotificationTypes {

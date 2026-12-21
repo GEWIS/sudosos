@@ -49,11 +49,8 @@ import {
 import { BaseUserResponse } from '../controller/response/user-response';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
-import {
-  parsePOSToBasePOS,
-  parseUserToBaseResponse,
-} from '../helpers/revision-to-response';
-import UserService, { asUserResponse } from './user-service';
+import UserService from './user-service';
+import PointOfSaleService from './point-of-sale-service';
 import TermsOfServiceService from './terms-of-service-service';
 import TransactionService, { TransactionContext } from './transaction-service';
 import TransferService from './transfer-service';
@@ -347,12 +344,12 @@ export default class UserDataExportService extends WithManager {
 
     const response: UserDataExportResponse = {
       exportedAt: new Date().toISOString(),
-      user: asUserResponse(user, true, termsOfService.status),
+      user: UserService.asUserResponse(user, true, termsOfService.status),
       authenticators,
       roles: roles.map((role) => role.name),
-      organs: organs.map((membership) => parseUserToBaseResponse(membership.organ, false)),
-      settings: UserSettingsStore.toResponse(settings),
-      notificationPreferences: UserNotificationPreferenceService.toArrayResponse(notificationPreferences),
+      organs: organs.map((membership) => UserService.asBaseUserResponse(membership.organ, false)),
+      settings: UserSettingsStore.asUserSettingsResponse(settings),
+      notificationPreferences: notificationPreferences.map((p) => UserNotificationPreferenceService.asUserNotificationPreferenceResponse(p)),
       termsOfService,
       balance,
       transactions,
@@ -449,7 +446,7 @@ export default class UserDataExportService extends WithManager {
       return {
         id: transaction.id,
         createdAt: transaction.createdAt.toISOString(),
-        pointOfSale: parsePOSToBasePOS(transaction.pointOfSale, false),
+        pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(transaction.pointOfSale),
         totalPriceInclVat: { ...total.toObject() } as DineroObjectResponse,
       };
     });
@@ -479,7 +476,7 @@ export default class UserDataExportService extends WithManager {
     return subTransactions.map((sub) => ({
       id: sub.id,
       createdAt: sub.transaction.createdAt.toISOString(),
-      pointOfSale: parsePOSToBasePOS(sub.transaction.pointOfSale, false),
+      pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(sub.transaction.pointOfSale),
       totalPriceInclVat: { ...sumSubTransactionRows(sub.subTransactionRows).toObject() } as DineroObjectResponse,
     }));
   }
@@ -547,7 +544,7 @@ export default class UserDataExportService extends WithManager {
       amount: req.amount.toObject() as DineroObjectResponse,
       status: req.status,
       description: req.description,
-      for: parseUserToBaseResponse(req.for, false),
+      for: UserService.asBaseUserResponse(req.for, false),
     }));
   }
 }

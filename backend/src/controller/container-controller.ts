@@ -146,7 +146,7 @@ export default class ContainerController extends BaseController {
       const [revisions, count] = await new ContainerService().getContainers(
         filters, { take, skip },
       );
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('container.list.failed', error);
@@ -180,7 +180,7 @@ export default class ContainerController extends BaseController {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-      res.json(ContainerService.revisionToResponse(revisions[0]));
+      res.json(ContainerService.asContainerResponse(revisions[0]));
     } catch (error) {
       this.logger.error('container.get.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -210,7 +210,7 @@ export default class ContainerController extends BaseController {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-      const response = ContainerService.revisionToResponse(revision);
+      const response = ContainerService.asContainerResponse(revision);
       const products = 'products' in response ? response.products : [];
       res.json(products);
     } catch (error) {
@@ -249,7 +249,7 @@ export default class ContainerController extends BaseController {
         sendError<ContainerErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Container owner not found.');
         return;
       }
-      res.status(201).json(ContainerService.revisionToResponse(revision));
+      res.status(201).json(ContainerService.asContainerResponse(revision));
     } catch (error) {
       this.logger.error('container.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -294,7 +294,7 @@ export default class ContainerController extends BaseController {
       const [revisions, count] = await new ContainerService().getContainers(
         filters, { take, skip },
       );
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('container.list_public.failed', error);
@@ -331,7 +331,7 @@ export default class ContainerController extends BaseController {
       };
 
       const revision = await new ContainerService().updateContainer(request, req.token.user);
-      res.json(ContainerService.revisionToResponse(revision));
+      res.json(ContainerService.asContainerResponse(revision));
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');

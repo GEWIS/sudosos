@@ -526,19 +526,28 @@ describe('UserController', (): void => {
     });
     it('should return the correct user if nfc code is correct', async () => {
       const user = ctx.users[0];
+      await User.update(user.id, { expiryDate: new Date('2030-01-01T00:00:00.000Z') });
+      const { memberId } = await MemberUser.findOneByOrFail({ userId: user.id });
       const nfc = await NfcAuthenticator.save({
         userId: user.id,
         nfcCode: 'vo-de-ledenABC41',
       });
-      const res = await request(ctx.app)
-        .get(`/users/nfc/${nfc.nfcCode}`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'UserResponse',
-        res.body,
-      ).valid).to.be.true;
-      expect(res.body.id).to.equal(user.id);
+      try {
+        const res = await request(ctx.app)
+          .get(`/users/nfc/${nfc.nfcCode}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect(ctx.specification.validateModel(
+          'UserResponse',
+          res.body,
+        ).valid).to.be.true;
+        expect(res.body.id).to.equal(user.id);
+        expect(res.body.memberId).to.equal(memberId);
+        expect(res.body.acceptedToS).to.equal(await new TermsOfServiceService().getUserTosStatus(user));
+        expect(res.body.expiryDate).to.equal('2030-01-01T00:00:00.000Z');
+      } finally {
+        await User.update(user.id, { expiryDate: user.expiryDate ?? null });
+      }
     });
     it('should return an HTTP 404 if the nfc code belongs to a deleted user', async () => {
       const nfc = await NfcAuthenticator.save({

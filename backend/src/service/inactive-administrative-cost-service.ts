@@ -43,10 +43,10 @@ import Transaction from '../entity/transactions/transaction';
 import { PaginationParameters } from '../helpers/pagination';
 import {
   BaseInactiveAdministrativeCostResponse,
+  InactiveAdministrativeCostReportResponse,
   InactiveAdministrativeCostResponse,
   UserToInactiveAdministrativeCostResponse,
 } from '../controller/response/inactive-administrative-cost-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
 import Notifier from '../notifications';
@@ -137,7 +137,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
       id: cost.id,
       createdAt: cost.createdAt.toISOString(),
       updatedAt: cost.updatedAt.toISOString(),
-      from: parseUserToBaseResponse(cost.from, false),
+      from: UserService.asBaseUserResponse(cost.from, false),
       amount: cost.amount.toObject(),
     };
   }
@@ -149,8 +149,18 @@ export default class InactiveAdministrativeCostService extends WithManager {
     };
   }
 
-  public static toArrayResponse(inactiveAdministrativeCosts: InactiveAdministrativeCost[]): InactiveAdministrativeCostResponse[] {
-    return inactiveAdministrativeCosts.map(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse);
+  public static asInactiveAdministrativeCostReportResponse(
+    report: InactiveAdministrativeCostReport,
+  ): InactiveAdministrativeCostReportResponse {
+    return {
+      fromDate: report.fromDate.toISOString(),
+      toDate: report.toDate.toISOString(),
+      totalAmountInclVat: report.totalAmountInclVat.toObject(),
+      totalAmountExclVat: report.totalAmountExclVat.toObject(),
+      vatAmount: report.vatAmount.toObject(),
+      vatPercentage: report.vatPercentage,
+      count: report.count,
+    };
   }
 
   /**
@@ -230,7 +240,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     }
 
     const mapped = await this.manager.find(User, UserService.getOptions({ id: eligibleUsersWithPositiveBalance }));
-    return mapped.map(user => parseUserToBaseResponse(user, false));
+    return mapped.map(user => UserService.asBaseUserResponse(user, false));
   }
 
   /**

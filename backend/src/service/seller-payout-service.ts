@@ -38,7 +38,6 @@ import TransferService from './transfer-service';
 import User from '../entity/user/user';
 import UserService from './user-service';
 import { SellerPayoutResponse } from '../controller/response/seller-payout-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { SalesReportService } from './report-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import SellerPayoutPdf from '../entity/file/seller-payout-pdf';
@@ -69,7 +68,7 @@ export default class SellerPayoutService extends WithManager {
       createdAt: payout.createdAt.toISOString(),
       updatedAt: payout.updatedAt.toISOString(),
       version: payout.version,
-      requestedBy: parseUserToBaseResponse(payout.requestedBy, false),
+      requestedBy: UserService.asBaseUserResponse(payout.requestedBy, false),
       amount: payout.amount.toObject(),
       startDate: payout.startDate.toISOString(),
       endDate: payout.endDate.toISOString(),

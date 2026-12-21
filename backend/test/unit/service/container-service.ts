@@ -139,7 +139,7 @@ describe('ContainerService', async (): Promise<void> => {
       const [revisions, count] = await new ContainerService().getContainers();
 
       const withRevisions = ctx.containers.filter((c) => c.currentRevision > 0);
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       expect(records).to.be.length(withRevisions.length);
       expect(containerSuperset(records, ctx.containers)).to.be.true;
       records.forEach((c) => {
@@ -154,7 +154,7 @@ describe('ContainerService', async (): Promise<void> => {
         ownerId: ctx.containers[0].owner.id,
       });
 
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       expect(containerSuperset(records, ctx.containers)).to.be.true;
 
       const belongsToOwner = records.every((container: ContainerResponse) => (
@@ -170,7 +170,7 @@ describe('ContainerService', async (): Promise<void> => {
         posRevision: posRevision.revision,
       });
 
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       expect(containerSuperset(records, ctx.containers)).to.be.true;
 
       const belongsToPos = records.every(
@@ -292,7 +292,7 @@ describe('ContainerService', async (): Promise<void> => {
       const [revisions] = await new ContainerService().getContainers(
         { returnProducts: true }, {},
       );
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       expect(ctx.specification.validateModel('Array.<ContainerWithProductsResponse.model>', records, false, true).valid).to.be.true;
       const withRevisions = await Container.find({ where: { currentRevision: Not(IsNull()) } });
       expect(records.map((containerResponse) => containerResponse.id))
@@ -580,7 +580,7 @@ describe('ContainerService', async (): Promise<void> => {
     });
   });
 
-  describe('revisionToResponse', () => {
+  describe('asContainerResponse', () => {
     it('should return the timestamps of the container, not of the revision', async () => {
       const container = ctx.containers[0];
       await new ContainerService().updateContainer({
@@ -596,7 +596,7 @@ describe('ContainerService', async (): Promise<void> => {
       expect(base.createdAt.getTime()).to.not.equal(revision.createdAt.getTime());
       expect(base.updatedAt.getTime()).to.not.equal(revision.updatedAt.getTime());
 
-      const response = ContainerService.revisionToResponse(revision);
+      const response = ContainerService.asContainerResponse(revision);
       expect(response.createdAt).to.equal(base.createdAt.toISOString());
       expect(response.updatedAt).to.equal(base.updatedAt.toISOString());
     });

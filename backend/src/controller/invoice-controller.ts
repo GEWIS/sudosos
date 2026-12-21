@@ -49,7 +49,6 @@ import { ReturnFileType } from '../helpers/pdf';
 import { sendPdfOrHtml } from '../helpers/express-pdf';
 import { attachmentDisposition } from '../files/response';
 import { UpdateInvoiceUserRequest } from './request/user-request';
-import { parseInvoiceUserToResponse } from '../helpers/revision-to-response';
 import { ConflictError, InvalidInputError, InvalidStateTransitionError, NotFoundError, PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { sendValidationError } from './response/validation-response';
@@ -220,8 +219,8 @@ export default class InvoiceController extends BaseController {
       );
 
       const records = filters.returnInvoiceEntries
-        ? InvoiceService.toArrayResponse(invoices)
-        : InvoiceService.toArrayWithoutEntriesResponse(invoices);
+        ? invoices.map((i) => InvoiceService.asInvoiceResponse(i))
+        : invoices.map((i) => InvoiceService.asBaseInvoiceResponse(i));
 
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
@@ -587,7 +586,7 @@ export default class InvoiceController extends BaseController {
         return;
       }
 
-      res.status(200).json(parseInvoiceUserToResponse(invoiceUser));
+      res.status(200).json(InvoiceService.asInvoiceUserResponse(invoiceUser));
     } catch (error) {
       if (this.sendInvoiceUserError(res, error)) return;
       this.logger.error('invoice_user.get.failed', error);
@@ -616,7 +615,7 @@ export default class InvoiceController extends BaseController {
 
     try {
       const invoiceUser = await new InvoiceService().putInvoiceUser(userId, body, req.token.user);
-      res.status(200).json(parseInvoiceUserToResponse(invoiceUser));
+      res.status(200).json(InvoiceService.asInvoiceUserResponse(invoiceUser));
     } catch (error) {
       if (this.sendInvoiceUserError(res, error)) return;
       this.logger.error('invoice_user.update.failed', error);

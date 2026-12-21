@@ -1515,7 +1515,7 @@ describe('TransactionService', (): void => {
         returnContainers: true,
         returnProducts: true,
       });
-      return PointOfSaleService.revisionToResponse(revisions[0]) as PointOfSaleWithContainersResponse;
+      return PointOfSaleService.asPointOfSaleResponse(revisions[0]) as PointOfSaleWithContainersResponse;
     }
 
     it('should return empty array if cashier has no transactions', async () => {

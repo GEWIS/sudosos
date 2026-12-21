@@ -394,7 +394,7 @@ export default class DebtorController extends BaseController {
 
     try {
       const report = await new DebtorService().getFineReport(fromDate, toDate);
-      res.json(report.toResponse());
+      res.json(DebtorService.asFineReportResponse(report));
     } catch (error) {
       this.logger.error('fine.get_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
