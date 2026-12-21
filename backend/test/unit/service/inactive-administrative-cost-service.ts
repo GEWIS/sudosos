@@ -271,7 +271,7 @@ describe('InactiveAdministrativeCostService', () => {
       const user = ctx.users[0];
       const previousBalance = (await new BalanceService().getBalance(user.id)).amount.amount;
 
-      const res = await new InactiveAdministrativeCostService().createInactiveAdministrativeCost(ctx.validAdminCostRequest);
+      const res = await new InactiveAdministrativeCostService().createInactiveAdministrativeCost(ctx.validAdminCostRequest, ctx.users[0]);
       await new BalanceService().updateBalances({});
       const newBalance = (await new BalanceService().getBalance(user.id)).amount.amount;
 
@@ -291,10 +291,10 @@ describe('InactiveAdministrativeCostService', () => {
 
   describe('deleteInactiveAdministrativeCost', async (): Promise<void> => {
     it('should delete a given inactive administrative cost', async () => {
-      const createdInactiveAdministrativeCost = await new InactiveAdministrativeCostService().createInactiveAdministrativeCost(ctx.validAdminCostRequest);
+      const createdInactiveAdministrativeCost = await new InactiveAdministrativeCostService().createInactiveAdministrativeCost(ctx.validAdminCostRequest, ctx.users[0]);
       const transferId = createdInactiveAdministrativeCost.transfer.id;
 
-      await new InactiveAdministrativeCostService().deleteInactiveAdministrativeCost(createdInactiveAdministrativeCost.id);
+      await new InactiveAdministrativeCostService().deleteInactiveAdministrativeCost(createdInactiveAdministrativeCost.id, ctx.users[0]);
 
       // Verify InactiveAdministrativeCost is deleted
       const deletedCost = await InactiveAdministrativeCost.findOne({ where: { id: createdInactiveAdministrativeCost.id } });
@@ -307,7 +307,7 @@ describe('InactiveAdministrativeCostService', () => {
     it('should return void when entity does not exist', async () => {
       const lastId = ctx.inactiveAdministrativeCosts.length;
       // Method should complete without throwing when entity does not exist
-      await new InactiveAdministrativeCostService().deleteInactiveAdministrativeCost(lastId + 1);
+      await new InactiveAdministrativeCostService().deleteInactiveAdministrativeCost(lastId + 1, ctx.users[0]);
     });
     it('should restore the user\'s balance when an inactive administrative cost is deleted', async () => {
       const [balanceRecords] = await new BalanceService().getBalances({});
@@ -315,12 +315,12 @@ describe('InactiveAdministrativeCostService', () => {
 
       const before = (await new BalanceService().getBalance(user.id)).amount.amount;
 
-      const created = await new InactiveAdministrativeCostService().createInactiveAdministrativeCost({ forId: user.id });
+      const created = await new InactiveAdministrativeCostService().createInactiveAdministrativeCost({ forId: user.id }, ctx.users[0]);
       const transferId = created.transfer.id;
       await new BalanceService().updateBalances({});
       const afterDeduction = (await new BalanceService().getBalance(user.id)).amount.amount;
 
-      await new InactiveAdministrativeCostService().deleteInactiveAdministrativeCost(created.id);
+      await new InactiveAdministrativeCostService().deleteInactiveAdministrativeCost(created.id, ctx.users[0]);
       await new BalanceService().updateBalances({});
       const afterRefund = (await new BalanceService().getBalance(user.id)).amount.amount;
 
@@ -399,7 +399,7 @@ describe('InactiveAdministrativeCostService', () => {
       const user = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, administrativeCostValue + 1000);
 
       await inUserContext([user], async () => {
-        await new InactiveAdministrativeCostService().createInactiveAdministrativeCost({ forId: user.id });
+        await new InactiveAdministrativeCostService().createInactiveAdministrativeCost({ forId: user.id }, ctx.users[0]);
         await new BalanceService().updateBalances({});
 
         // Verify user has positive balance
