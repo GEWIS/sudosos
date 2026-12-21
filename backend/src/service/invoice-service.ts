@@ -27,8 +27,10 @@
 import Config from '../config';
 import { lockRows } from '../helpers/lock-users';
 import {
+  And,
   EntityManager,
   FindManyOptions,
+  FindOperator,
   FindOptionsRelations,
   FindOptionsWhere,
   In,
@@ -56,7 +58,7 @@ import TransactionService from './transaction-service';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asDate, asInvoiceState, asNumber } from '../helpers/validators';
+import { asArrayOfInvoiceStates, asBoolean, asDate, asNumber, asString } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
@@ -95,25 +97,29 @@ export interface InvoiceFilterParameters {
    */
   invoiceId?: number;
   /**
-   * Filter based on the current invoice state
+   * Filter based on the current invoice state(s) (OR relation)
    */
-  latestState?: InvoiceState
+  latestState?: InvoiceState | InvoiceState[]
   /**
    * Boolean if the invoice entries should be added to the response.
    */
   returnInvoiceEntries?: boolean
   /**
-   * Filter based on from date,
+   * Filter on the invoice date, inclusive
    */
   fromDate?: Date,
   /**
-   * Filter based on till date,
+   * Filter on the invoice date, exclusive
    */
   tillDate?: Date
   /**
    * Filter based on a partial match of the invoice description.
    */
   description?: string;
+  /**
+   * Filter based on a partial match of the invoice reference or description.
+   */
+  search?: string;
 }
 
 
@@ -121,11 +127,12 @@ export function parseInvoiceFilterParameters(req: RequestWithToken): InvoiceFilt
   return {
     toId: asNumber(req.query.toId),
     invoiceId: asNumber(req.query.invoiceId),
-    latestState: asInvoiceState(req.query.currentState),
+    latestState: asArrayOfInvoiceStates(req.query.currentState),
     returnInvoiceEntries: asBoolean(req.query.returnEntries),
     fromDate: asDate(req.query.fromDate),
     tillDate: asDate(req.query.tillDate),
-    description: typeof req.query.description === 'string' ? req.query.description : undefined,
+    description: asString(req.query.description),
+    search: asString(req.query.search)?.trim() || undefined,
   };
 }
 
@@ -911,18 +918,17 @@ export default class InvoiceService extends WithManager {
 
   public static getOptions(params: InvoiceFilterParameters): FindManyOptions<Invoice> {
     const filterMapping: FilterMapping = {
-      currentState: 'currentState',
       toId: 'toId',
       invoiceId: 'id',
       description: '%description%',
     };
 
     let stateFilter: FindOptionsWhere<Invoice> = { };
-    if (params.latestState) {
+    if (params.latestState !== undefined) {
       stateFilter.invoiceStatus = {
         // Get the latest status
         id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
-        state: params.latestState,
+        state: In([params.latestState].flat()),
       };
     }
 
@@ -950,13 +956,25 @@ export default class InvoiceService extends WithManager {
       };
     }
 
+    const where: FindOptionsWhere<Invoice> = {
+      ...QueryFilter.createFilterWhereClause(filterMapping, params),
+      ...stateFilter,
+      date: QueryFilter.createFilterWhereDate(params.fromDate, params.tillDate),
+    };
+
+    const matchesSearch = params.search === undefined ? undefined : QueryFilter.contains('search', params.search);
+
     const options: FindManyOptions<Invoice> = {
-      where: {
-        ...QueryFilter.createFilterWhereClause(filterMapping, params),
-        ...stateFilter,
-        createdAt: QueryFilter.createFilterWhereDate(params.fromDate, params.tillDate),
-      },
-      order: { createdAt: 'DESC' },
+      where: matchesSearch === undefined ? where : [
+        { ...where, reference: matchesSearch },
+        {
+          ...where,
+          description: where.description === undefined
+            ? matchesSearch
+            : And(where.description as FindOperator<string>, matchesSearch),
+        },
+      ],
+      order: { createdAt: 'DESC', id: 'DESC' },
     };
 
     return { ...options, relations };

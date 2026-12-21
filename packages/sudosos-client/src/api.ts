@@ -15609,17 +15609,18 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
-         * @param {Array<GetAllInvoicesCurrentStateParameterInner>} [currentState] Filter based on Invoice State.
+         * @param {Array<GetAllInvoicesCurrentStateParameterInner>} [currentState] Filter based on Invoice State (OR relation)
          * @param {boolean} [returnEntries] Boolean if invoice entries should be returned
-         * @param {string} [fromDate] Start date for selected invoices (inclusive)
-         * @param {string} [tillDate] End date for selected invoices (exclusive)
+         * @param {string} [fromDate] Only return invoices with an invoice date from this date (inclusive)
+         * @param {string} [tillDate] Only return invoices with an invoice date before this date (exclusive)
          * @param {string} [description] Filter invoices by description (partial match)
+         * @param {string} [search] Filter invoices by reference or description (partial match)
          * @param {number} [take] How many entries the endpoint should return
          * @param {number} [skip] How many entries should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllInvoices: async (toId?: number, invoiceId?: number, currentState?: Array<GetAllInvoicesCurrentStateParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllInvoices: async (toId?: number, invoiceId?: number, currentState?: Array<GetAllInvoicesCurrentStateParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/invoices`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -15662,6 +15663,10 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
 
             if (description !== undefined) {
                 localVarQueryParameter['description'] = description;
+            }
+
+            if (search !== undefined) {
+                localVarQueryParameter['search'] = search;
             }
 
             if (take !== undefined) {
@@ -16105,18 +16110,19 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
-         * @param {Array<GetAllInvoicesCurrentStateParameterInner>} [currentState] Filter based on Invoice State.
+         * @param {Array<GetAllInvoicesCurrentStateParameterInner>} [currentState] Filter based on Invoice State (OR relation)
          * @param {boolean} [returnEntries] Boolean if invoice entries should be returned
-         * @param {string} [fromDate] Start date for selected invoices (inclusive)
-         * @param {string} [tillDate] End date for selected invoices (exclusive)
+         * @param {string} [fromDate] Only return invoices with an invoice date from this date (inclusive)
+         * @param {string} [tillDate] Only return invoices with an invoice date before this date (exclusive)
          * @param {string} [description] Filter invoices by description (partial match)
+         * @param {string} [search] Filter invoices by reference or description (partial match)
          * @param {number} [take] How many entries the endpoint should return
          * @param {number} [skip] How many entries should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllInvoices(toId?: number, invoiceId?: number, currentState?: Array<GetAllInvoicesCurrentStateParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInvoiceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInvoices(toId, invoiceId, currentState, returnEntries, fromDate, tillDate, description, take, skip, options);
+        async getAllInvoices(toId?: number, invoiceId?: number, currentState?: Array<GetAllInvoicesCurrentStateParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInvoiceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInvoices(toId, invoiceId, currentState, returnEntries, fromDate, tillDate, description, search, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InvoicesApi.getAllInvoices']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -16291,7 +16297,7 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
          * @throws {RequiredError}
          */
         getAllInvoices(requestParameters: InvoicesApiGetAllInvoicesRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedInvoiceResponse> {
-            return localVarFp.getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.currentState, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.currentState, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16460,7 +16466,7 @@ export interface InvoicesApiGetAllInvoicesRequest {
     readonly invoiceId?: number
 
     /**
-     * Filter based on Invoice State.
+     * Filter based on Invoice State (OR relation)
      * @type {Array<GetAllInvoicesCurrentStateParameterInner>}
      * @memberof InvoicesApiGetAllInvoices
      */
@@ -16474,14 +16480,14 @@ export interface InvoicesApiGetAllInvoicesRequest {
     readonly returnEntries?: boolean
 
     /**
-     * Start date for selected invoices (inclusive)
+     * Only return invoices with an invoice date from this date (inclusive)
      * @type {string}
      * @memberof InvoicesApiGetAllInvoices
      */
     readonly fromDate?: string
 
     /**
-     * End date for selected invoices (exclusive)
+     * Only return invoices with an invoice date before this date (exclusive)
      * @type {string}
      * @memberof InvoicesApiGetAllInvoices
      */
@@ -16493,6 +16499,13 @@ export interface InvoicesApiGetAllInvoicesRequest {
      * @memberof InvoicesApiGetAllInvoices
      */
     readonly description?: string
+
+    /**
+     * Filter invoices by reference or description (partial match)
+     * @type {string}
+     * @memberof InvoicesApiGetAllInvoices
+     */
+    readonly search?: string
 
     /**
      * How many entries the endpoint should return
@@ -16741,7 +16754,7 @@ export class InvoicesApi extends BaseAPI {
      * @memberof InvoicesApi
      */
     public getAllInvoices(requestParameters: InvoicesApiGetAllInvoicesRequest = {}, options?: RawAxiosRequestConfig) {
-        return InvoicesApiFp(this.configuration).getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.currentState, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return InvoicesApiFp(this.configuration).getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.currentState, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -24102,6 +24115,7 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
          * @param {number} [pointOfSaleId] Point of sale ID for selected transactions
          * @param {number} [productId] Product ID for selected transactions
          * @param {number} [productRevision] Product Revision for selected transactions. Requires ProductID
+         * @param {number} [invoiceId] Only return transactions with rows on this invoice
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
@@ -24110,7 +24124,7 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllTransactions: async (fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllTransactions: async (fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, invoiceId?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/transactions`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -24157,6 +24171,10 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
 
             if (productRevision !== undefined) {
                 localVarQueryParameter['productRevision'] = productRevision;
+            }
+
+            if (invoiceId !== undefined) {
+                localVarQueryParameter['invoiceId'] = invoiceId;
             }
 
             if (fromDate !== undefined) {
@@ -24437,6 +24455,7 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
          * @param {number} [pointOfSaleId] Point of sale ID for selected transactions
          * @param {number} [productId] Product ID for selected transactions
          * @param {number} [productRevision] Product Revision for selected transactions. Requires ProductID
+         * @param {number} [invoiceId] Only return transactions with rows on this invoice
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
@@ -24445,8 +24464,8 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllTransactions(fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllTransactions(fromId, createdById, toId, excludeById, excludeFromId, pointOfSaleId, productId, productRevision, fromDate, tillDate, take, skip, transactionId, options);
+        async getAllTransactions(fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, invoiceId?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllTransactions(fromId, createdById, toId, excludeById, excludeFromId, pointOfSaleId, productId, productRevision, invoiceId, fromDate, tillDate, take, skip, transactionId, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['TransactionsApi.getAllTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -24555,7 +24574,7 @@ export const TransactionsApiFactory = function (configuration?: Configuration, b
          * @throws {RequiredError}
          */
         getAllTransactions(requestParameters: TransactionsApiGetAllTransactionsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
-            return localVarFp.getAllTransactions(requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.excludeById, requestParameters.excludeFromId, requestParameters.pointOfSaleId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllTransactions(requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.excludeById, requestParameters.excludeFromId, requestParameters.pointOfSaleId, requestParameters.productId, requestParameters.productRevision, requestParameters.invoiceId, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -24699,6 +24718,13 @@ export interface TransactionsApiGetAllTransactionsRequest {
      * @memberof TransactionsApiGetAllTransactions
      */
     readonly productRevision?: number
+
+    /**
+     * Only return transactions with rows on this invoice
+     * @type {number}
+     * @memberof TransactionsApiGetAllTransactions
+     */
+    readonly invoiceId?: number
 
     /**
      * Start date for selected transactions (inclusive)
@@ -24853,7 +24879,7 @@ export class TransactionsApi extends BaseAPI {
      * @memberof TransactionsApi
      */
     public getAllTransactions(requestParameters: TransactionsApiGetAllTransactionsRequest = {}, options?: RawAxiosRequestConfig) {
-        return TransactionsApiFp(this.configuration).getAllTransactions(requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.excludeById, requestParameters.excludeFromId, requestParameters.pointOfSaleId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(this.axios, this.basePath));
+        return TransactionsApiFp(this.configuration).getAllTransactions(requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.excludeById, requestParameters.excludeFromId, requestParameters.pointOfSaleId, requestParameters.productId, requestParameters.productRevision, requestParameters.invoiceId, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

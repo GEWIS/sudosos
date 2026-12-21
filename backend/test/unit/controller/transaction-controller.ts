@@ -220,6 +220,20 @@ describe('TransactionController', (): void => {
       ).valid).to.be.true;
     });
 
+    it('should only return transactions on the given invoice', async () => {
+      const { invoiceId } = await SubTransactionRow.findOneOrFail({ where: { invoiceId: Not(IsNull()) } });
+      const rows = await SubTransactionRow.find({
+        where: { invoiceId }, relations: { subTransaction: { transaction: true } },
+      });
+      const res = await request(ctx.app)
+        .get('/transactions')
+        .query({ invoiceId, take: maxPagination() })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records.map((t: BaseTransactionResponse) => t.id))
+        .to.have.members([...new Set(rows.map((r) => r.subTransaction.transaction.id))]);
+    });
+
     it('should return all transactions if admin', async () => {
       const res = await request(ctx.app)
         .get('/transactions')

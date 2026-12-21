@@ -184,11 +184,12 @@ export default class InvoiceController extends BaseController {
    * @security JWT
    * @param {integer} toId.query - Filter on Id of the debtor
    * @param {number} invoiceId.query - Filter on invoice ID
-   * @param {Array<string|number>} currentState.query enum:CREATED,SENT,PAID,DELETED - Filter based on Invoice State.
+   * @param {Array<string|number>} currentState.query enum:CREATED,SENT,PAID,DELETED - Filter based on Invoice State (OR relation)
    * @param {boolean} returnEntries.query - Boolean if invoice entries should be returned
-   * @param {string} fromDate.query - Start date for selected invoices (inclusive)
-   * @param {string} tillDate.query - End date for selected invoices (exclusive)
+   * @param {string} fromDate.query - Only return invoices with an invoice date from this date (inclusive)
+   * @param {string} tillDate.query - Only return invoices with an invoice date before this date (exclusive)
    * @param {string} description.query - Filter invoices by description (partial match)
+   * @param {string} search.query - Filter invoices by reference or description (partial match)
    * @param {integer} take.query - How many entries the endpoint should return
    * @param {integer} skip.query - How many entries should be skipped (for pagination)
    * @return {PaginatedInvoiceResponse} 200 - All existing invoices
@@ -196,8 +197,7 @@ export default class InvoiceController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllInvoices(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('invoice.list', { filters: body });
+    this.logger.trace('invoice.list', { query: req.query });
 
     let take;
     let skip;
