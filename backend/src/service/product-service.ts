@@ -56,6 +56,7 @@ import AuthenticationService from './authentication-service';
 import ContainerRevision from '../entity/container/container-revision';
 import UserService from './user-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
+import { AppDataSource } from '../database/app-data-source';
 import { InvalidInputError, NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
@@ -225,9 +226,8 @@ export default class ProductService extends WithManager {
   }
 
   private static revisionSubQuery(): string {
-    return Product
-      .getRepository()
-      .createQueryBuilder('product')
+    return AppDataSource.manager
+      .createQueryBuilder(Product, 'product')
       .select('product.currentRevision')
       .where('product.id = ProductRevision.productId').getSql();
   }

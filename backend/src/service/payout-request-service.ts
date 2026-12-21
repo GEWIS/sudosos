@@ -47,6 +47,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { asDate } from '../helpers/validators';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import WithManager from '../database/with-manager';
+import { AppDataSource } from '../database/app-data-source';
 import Config from '../config';
 import { InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError } from '../errors';
 import BalanceService from './balance-service';
@@ -334,8 +335,8 @@ export default class PayoutRequestService extends WithManager {
    * can tie (MariaDB stores it with second precision).
    */
   public static stateSubQuery(): string {
-    return PayoutRequestStatus.getRepository()
-      .createQueryBuilder('latestStatus')
+    return AppDataSource.manager
+      .createQueryBuilder(PayoutRequestStatus, 'latestStatus')
       .select('latestStatus.id')
       .where('latestStatus.payoutRequestId = `PayoutRequest`.`id`')
       .orderBy('latestStatus.createdAt', 'DESC')
