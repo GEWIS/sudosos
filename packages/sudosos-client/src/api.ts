@@ -6413,6 +6413,62 @@ export type SyncErrorResponseCodeEnum = typeof SyncErrorResponseCodeEnum[keyof t
 /**
  * 
  * @export
+ * @interface SyncForbiddenErrorResponse
+ */
+export interface SyncForbiddenErrorResponse {
+    /**
+     * Reason access to the sync operation was rejected
+     * @type {string}
+     * @memberof SyncForbiddenErrorResponse
+     */
+    'code': SyncForbiddenErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof SyncForbiddenErrorResponse
+     */
+    'message': string;
+}
+
+export const SyncForbiddenErrorResponseCodeEnum = {
+    InvalidToken: 'INVALID_TOKEN',
+    TosNotAccepted: 'TOS_NOT_ACCEPTED',
+    LesserTokenForbidden: 'LESSER_TOKEN_FORBIDDEN',
+    InsufficientPermissions: 'INSUFFICIENT_PERMISSIONS'
+} as const;
+
+export type SyncForbiddenErrorResponseCodeEnum = typeof SyncForbiddenErrorResponseCodeEnum[keyof typeof SyncForbiddenErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
+ * @interface SyncUnavailableErrorResponse
+ */
+export interface SyncUnavailableErrorResponse {
+    /**
+     * Reason the sync operation is temporarily unavailable
+     * @type {string}
+     * @memberof SyncUnavailableErrorResponse
+     */
+    'code': SyncUnavailableErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof SyncUnavailableErrorResponse
+     */
+    'message': string;
+}
+
+export const SyncUnavailableErrorResponseCodeEnum = {
+    MaintenanceMode: 'MAINTENANCE_MODE',
+    SyncSourceUnavailable: 'SYNC_SOURCE_UNAVAILABLE'
+} as const;
+
+export type SyncUnavailableErrorResponseCodeEnum = typeof SyncUnavailableErrorResponseCodeEnum[keyof typeof SyncUnavailableErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface TerminalPaymentErrorResponse
  */
 export interface TerminalPaymentErrorResponse {
