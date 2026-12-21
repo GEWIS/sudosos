@@ -33,6 +33,7 @@ import User from '../entity/user/user';
 import UserSyncServiceFactory, { UserSyncServiceType } from '../service/sync/user/user-sync-service-factory';
 import UserSyncManager from '../service/sync/user/user-sync-manager';
 import { InternalServerErrorResponse, SyncErrorResponse, sendError } from './response/error-response';
+import { UserSyncResponse, UserSyncResultUser } from './response/sync-response';
 import { SyncResults } from '../service/sync/sync-manager';
 
 /**
@@ -78,8 +79,8 @@ export default class SyncController extends BaseController {
    * @operationId getUserSyncResults
    * @tags sync - Operations of the sync controller
    * @security JWT
-   * @param {Array<string>} service.query - enum:LDAP,GEWISDB - Array of sync services to use (ldap, gewisdb). If not provided, all available services will be used.
-   * @return {object} 200 - Dry-run sync results
+   * @param {Array<string>} service.query - enum:LDAP,GEWISDB - Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
+   * @return {UserSyncResponse} 200 - Dry-run sync results
    * @return {SyncErrorResponse} 400 - Bad request (invalid service parameters)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -118,14 +119,14 @@ export default class SyncController extends BaseController {
       const syncManager = new UserSyncManager(syncServices);
       const results: SyncResults<User> = await syncManager.runDry();
 
-      const toView = (user: User) => ({
+      const toView = (user: User): UserSyncResultUser => ({
         id: user.id,
         firstName: user.firstName,
         lastName: user.lastName,
         type: user.type,
       });
 
-      const response = {
+      const response: UserSyncResponse = {
         users: {
           passed: results.passed.map(toView),
           failed: results.failed.map(toView),
