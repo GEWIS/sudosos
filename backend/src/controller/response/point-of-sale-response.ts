@@ -26,7 +26,7 @@
 
 import BaseResponse from './base-response';
 import { ContainerWithProductsResponse } from './container-response';
-import { BaseUserResponse } from './user-response';
+import { BaseUserResponse, UserResponse } from './user-response';
 import { PaginationResult } from '../../helpers/pagination';
 import RoleResponse from './rbac/role-response';
 
@@ -55,7 +55,7 @@ export interface BasePointOfSaleResponse extends BaseResponse {
 /**
  * API Response for the `point of sale` entity.
  * @typedef {allOf|BasePointOfSaleResponse} PointOfSaleResponse
- * @property {BaseUserResponse} owner - The owner of the point-of-sale.
+ * @property {BaseUserResponse} owner.required - The owner of the point-of-sale.
  * @property {BaseUserResponse} user.required - The dedicated user account this POS authenticates as.
  * @property {number} revision.required - Revision of the POS
  * @property {boolean} useAuthentication.required - Whether this POS requires users to
@@ -96,26 +96,27 @@ export interface PointOfSaleWithContainersResponse extends PointOfSaleResponse {
 }
 
 /**
- * A `BaseUserResponse` augmented with a stable position index, used to keep ordered user lists
+ * A `UserResponse` augmented with a stable position index, used to keep ordered user lists
  * (e.g. POS owner members) rendering in a consistent order across requests.
- * @typedef {object} UserWithIndex
+ * @typedef {allOf|UserResponse} UserWithIndex
  * @property {number} index.required - Stable position index for sorting
  */
-export interface UserWithIndex extends BaseUserResponse {
+export interface UserWithIndex extends UserResponse {
   index: number;
 }
 
 /**
  * API Response describing who is associated with a `point of sale`: its owner, the owner's
  * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
+ * The `email` of each user is only included if the caller may read the email of all users.
  * @typedef {object} PointOfSaleAssociateUsersResponse
- * @property {BaseUserResponse} owner.required - Owner of the POS
+ * @property {UserResponse} owner.required - Owner of the POS
  * @property {Array.<UserWithIndex>} ownerMembers.required - Members that belong to the owner with stable indices
- * @property {Array.<BaseUserResponse>} cashiers.required - Users that belong to at least one
+ * @property {Array.<UserResponse>} cashiers.required - Users that belong to at least one
  * cashier role of this point of sale
  */
 export interface PointOfSaleAssociateUsersResponse {
-  owner: BaseUserResponse,
+  owner: UserResponse,
   ownerMembers: UserWithIndex[],
-  cashiers: BaseUserResponse[],
+  cashiers: UserResponse[],
 }
