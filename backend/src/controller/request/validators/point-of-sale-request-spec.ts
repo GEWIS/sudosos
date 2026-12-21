@@ -37,7 +37,7 @@ import {
   CONTAINER_NOT_PUBLIC,
   INVALID_CONTAINER_ID,
 } from './validation-errors';
-import { rolesCannotBeSystemDefault, rolesMustExist, userMustExist } from './general-validators';
+import { rolesCannotBeSystemDefault, rolesMustExist, userMustExistAndAcceptTos } from './general-validators';
 import { baseContainerRequestSpec } from './container-request-spec';
 import ContainerService from '../../../service/container-service';
 import PointOfSaleService from '../../../service/point-of-sale-service';
@@ -104,7 +104,7 @@ Specification<T, ValidationError> = () => [
 export function createPointOfSaleRequestSpecFactory(): Specification<CreatePointOfSaleParams, ValidationError> {
   return [
     ...(basePointOfSaleRequestSpec<CreatePointOfSaleParams>()),
-    [[userMustExist], 'ownerId', new ValidationError('ownerId:')],
+    [[userMustExistAndAcceptTos], 'ownerId', new ValidationError('ownerId:')],
     createContainersAttachable,
   ];
 }

@@ -66,6 +66,7 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import { createTransactionRequest, requestToTransaction } from '../../helpers/transaction-factory';
 import { InvoiceSeeder, TransactionSeeder, UserSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 
 const { expect, request } = chai;
 
@@ -419,6 +420,38 @@ describe('InvoiceController', async () => {
           expect(res.status).to.equal(200);
         });
     });
+    it('should allow invoicing users with stale ToS acceptance', async () => {
+      await inUserContext(await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const transactionRequests: TransactionRequest[] = await createTransactionRequest(
+            debtor.id, creditor.id, 1,
+          );
+          const { transactions, total } = await requestToTransaction(transactionRequests);
+          await TermsOfServiceAcceptance.delete({ userId: debtor.id });
+          await TermsOfServiceAcceptance.delete({ userId: creditor.id });
+
+          const newRequest: CreateInvoiceRequest = {
+            ...ctx.validInvoiceRequest,
+            transactionIDs: transactions.map((transaction) => transaction.tId),
+            forId: debtor.id,
+            byId: creditor.id,
+            amount: {
+              amount: total,
+              currency: 'EUR',
+              precision: 2,
+            },
+          };
+
+          const count = await Invoice.count();
+          const res = await request(ctx.app)
+            .post('/invoices')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(newRequest);
+
+          expect(res.status).to.equal(200);
+          expect(await Invoice.count()).to.equal(count + 1);
+        });
+    });
     it('should filter on invoice status', async () => {
       const sent = (await Invoice.find({ where: { invoiceStatus: true }, relations: {
         invoiceStatus: true,
@@ -767,6 +800,21 @@ describe('InvoiceController', async () => {
       const entityId = String(invoice.id);
       expect(await AuditLogEntry.count({ where: { action: AuditAction.INVOICE_DELETE, entityId } })).to.equal(1);
       expect(await AuditLogEntry.count({ where: { action: AuditAction.INVOICE_UPDATE, entityId } })).to.equal(0);
+    });
+    it('should allow updating with a stale ToS user as byId', async () => {
+      await inUserContext(await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          await TermsOfServiceAcceptance.delete({ userId: creditor.id });
+
+          const res = await request(ctx.app)
+            .patch(`/invoices/${invoice.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ state: 'SENT', byId: creditor.id });
+
+          expect(res.status).to.equal(200);
+          expect((res.body as BaseInvoiceResponse).currentState.state).to.equal('SENT');
+        });
     });
   });
   describe('DELETE /invoices/{id}', () => {

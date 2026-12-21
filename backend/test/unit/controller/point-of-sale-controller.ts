@@ -64,7 +64,8 @@ import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { ContainerSeeder, PointOfSaleSeeder, UserSeeder } from '../../seed';
 import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
-import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
+import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 
 const { expect, request } = chai;
 
@@ -924,6 +925,18 @@ describe('PointOfSaleController', async () => {
       expect(databaseProduct).to.exist;
 
       expect(res.status).to.equal(200);
+    });
+    it('should return an HTTP 400 if the owner has not accepted the current Terms of Service', async () => {
+      const owner = await (await UserFactory()).get();
+      await TermsOfServiceAcceptance.delete({ userId: owner.id });
+      const count = await PointOfSale.count();
+      const res = await request(ctx.app)
+        .post('/pointsofsale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validPOSRequest, ownerId: owner.id });
+
+      expect(res.status).to.equal(400);
+      expect(await PointOfSale.count()).to.equal(count);
     });
     it('should return an HTTP 403 if organ member (Seller has no POS create permission)', async () => {
       const count = await PointOfSale.count();
