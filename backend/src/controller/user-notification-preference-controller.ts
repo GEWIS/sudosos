@@ -259,12 +259,8 @@ export default class UserNotificationController extends BaseController {
     req: RequestWithToken,
   ): Promise<'all' | 'own'> {
 
-    const preference = await UserNotificationPreference.findOne({
-      where: { id: asNumber(req.params.id) },
-      relations: {
-        user: true,
-      },
-    });
+    const preference = await new UserNotificationPreferenceService()
+      .getSingleUserNotificationPreference(asNumber(req.params.id));
 
     if (!preference) return 'all';
 
