@@ -4655,6 +4655,12 @@ export interface PointOfSaleResponse {
      */
     'owner'?: BaseUserResponse;
     /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof PointOfSaleResponse
+     */
+    'user': BaseUserResponse;
+    /**
      * The roles that are cashiers of this POS
      * @type {Array<RoleResponse>}
      * @memberof PointOfSaleResponse
@@ -4721,6 +4727,12 @@ export interface PointOfSaleWithContainersResponse {
      * @memberof PointOfSaleWithContainersResponse
      */
     'owner'?: BaseUserResponse;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof PointOfSaleWithContainersResponse
+     */
+    'user': BaseUserResponse;
     /**
      * The roles that are cashiers of this POS
      * @type {Array<RoleResponse>}

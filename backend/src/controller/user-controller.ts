@@ -597,8 +597,9 @@ export default class UserController extends BaseController {
     this.logger.trace('user.get_authenticator_status', { id });
 
     try {
-      // Include deleted users so admins can audit closed accounts and inspect stale authenticators
-      const exists = await new UserService().userExists(id, { allowDeleted: true });
+      // Include deleted and POS users so admins can audit closed accounts, inspect stale
+      // authenticators and manage till API keys.
+      const exists = await new UserService().userExists(id, { allowDeleted: true, allowPos: true });
       if (!exists) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -746,10 +747,10 @@ export default class UserController extends BaseController {
 
     try {
       const userId = parseInt(params.id, 10);
-      // Get the user object if it exists
-      const user = await new UserService().getSingleUser(userId);
-      // If it does not exist, return a 404 error
-      if (user == null) {
+      // Get the user object if it exists (including active POS users for till API keys)
+      const user = await new UserService().getSingleUser(userId, { allowPos: true });
+      // If it does not exist, or belongs to a soft-deleted POS, return a 404 error
+      if (user == null || (user.type === UserType.POINT_OF_SALE && !user.pointOfSale)) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
@@ -781,8 +782,11 @@ export default class UserController extends BaseController {
     this.logger.trace('user.delete_key', { id: params.id });
 
     try {
-      // Get the user object if it exists
-      const user = await new UserService().getSingleUser(parseInt(params.id, 10));
+      // Get the user object if it exists (including deleted users and POS users so admins can revoke stale keys)
+      const user = await new UserService().getSingleUser(parseInt(params.id, 10), {
+        allowDeleted: true,
+        allowPos: true,
+      });
       // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');

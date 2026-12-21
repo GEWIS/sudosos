@@ -41,6 +41,7 @@ import AuthenticationKeyRequest from './request/authentication-key-request';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeWithResetOptions } from '../notifications';
 import UserService from '../service/user-service';
+import { UserType } from '../entity/user/user';
 import Config from '../config';
 import { AuthProvidersResponse } from './response/authentication-response';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
@@ -426,7 +427,7 @@ export default class AuthenticationController extends BaseController {
     try {
       const user = await new UserService().getSingleUser(body.userId, { allowPos: true });
 
-      if (!user) {
+      if (!user || (user.type === UserType.POINT_OF_SALE && !user.pointOfSale)) {
         sendError<AuthErrorResponse>(res, 403, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
