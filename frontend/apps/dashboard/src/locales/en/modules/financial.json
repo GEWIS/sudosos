@@ -88,7 +88,6 @@
         "missingPdf": "PDF is missing or generation failed",
         "deleted": "Invoice has been deleted.",
         "dirty": "Invoice amount does not match transfer amount.",
-        "total": "The current total on the invoice is {total}",
         "for": "Invoice for",
         "create": {
           "create": "Create Invoice",
