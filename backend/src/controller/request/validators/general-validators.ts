@@ -43,7 +43,23 @@ export const positiveNumber = async (p: number) => {
   return toPass(p);
 };
 
+/**
+ * Validates that a user with the given id exists. Does not look at the user's
+ * Terms of Service status; use {@link userMustExistAndAcceptTos} for that.
+ */
 export const userMustExist = async (p: number) => {
+  const user = await new UserService().getSingleUser(p);
+  if (user == null) {
+    return toFail(INVALID_USER_ID());
+  }
+  return toPass(p);
+};
+
+/**
+ * Validates that a user with the given id exists and has accepted the current
+ * Terms of Service version (or does not need to).
+ */
+export const userMustExistAndAcceptTos = async (p: number) => {
   const user = await new UserService().getSingleUser(p);
   if (user == null) {
     return toFail(INVALID_USER_ID());
