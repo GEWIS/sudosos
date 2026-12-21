@@ -121,6 +121,14 @@ export default class WriteOffService extends WithManager {
     return this.manager.findAndCount(WriteOff, { ...options, take, skip });
   }
 
+  /**
+   * Returns a single write-off with its transfer and VAT group.
+   * @param writeOffId - The write-off to return.
+   */
+  public async getSingleWriteOff(writeOffId: number): Promise<WriteOff | undefined> {
+    return this.manager.findOne(WriteOff, WriteOffService.getOptions({ writeOffId }));
+  }
+
   private async getHighVATGroup(): Promise<VatGroup> {
     const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as ISettings['highVatGroupId'];
     const vatGroup = await this.manager.findOne(VatGroup, { where: { id, deleted: false } });
