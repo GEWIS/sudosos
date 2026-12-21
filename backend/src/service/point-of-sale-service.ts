@@ -48,12 +48,12 @@ import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import OrganMembership from '../entity/organ/organ-membership';
 import UserService from './user-service';
 import WithManager, { runInTransaction } from '../database/with-manager';
-import { AppDataSource } from '../database/app-data-source';
 import { NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import ProductOrdering from '../entity/point-of-sale/product-ordering';
 import QRService from './qr-service';
+import { currentRevisionSubQuery, nextRevision } from '../helpers/revisions';
 
 /**
  * Define point of sale filtering parameters used to filter query results.
@@ -214,11 +214,7 @@ export default class PointOfSaleService extends WithManager {
    * @param revision
    */
   public static revisionSubQuery(revision?: number): string {
-    if (revision) return `${revision}`;
-    return AppDataSource.manager
-      .createQueryBuilder(PointOfSale, 'pos')
-      .select('pos.currentRevision')
-      .where('pos.id = PointOfSaleRevision.pointOfSaleId').getSql();
+    return currentRevisionSubQuery(PointOfSale, 'PointOfSaleRevision.pointOfSaleId', revision);
   }
 
   /**
@@ -354,12 +350,13 @@ export default class PointOfSaleService extends WithManager {
       const containerRevisions: ContainerRevision[] = containerIds.length > 0
         ? await m.find(ContainerRevision, { where: containerIds })
         : [];
+      const revision = nextRevision(base);
       const pointOfSaleRevision: PointOfSaleRevision = Object.assign(new PointOfSaleRevision(), {
         pointOfSale: base,
         containers: containerRevisions,
         name: update.name,
         // Increment revision.
-        revision: base.currentRevision ? base.currentRevision + 1 : 1,
+        revision,
         useAuthentication: update.useAuthentication,
       });
 
@@ -371,7 +368,7 @@ export default class PointOfSaleService extends WithManager {
         base.cashierRoles = await m.find(Role, { where: { id: In(update.cashierRoleIds) } });
       }
       // Increment current revision.
-      base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
+      base.currentRevision = revision;
       await m.save(base);
 
       const options = await PointOfSaleService.getOptions({ pointOfSaleId: base.id, returnContainers: true, returnProducts: true });
