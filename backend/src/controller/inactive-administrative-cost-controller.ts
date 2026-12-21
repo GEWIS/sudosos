@@ -45,9 +45,6 @@ import { asBoolean, asFromAndTillDate } from '../helpers/validators';
 import { PdfError } from '../errors';
 import { formatTitleDate } from '../helpers/pdf';
 import InactiveAdministrativeCostReportPdfService from '../service/pdf/inactive-administrative-cost-report-pdf-service';
-import { AppDataSource } from '../database/app-data-source';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import {
   InactiveAdministrativeCostErrorResponse,
   InternalServerErrorResponse,
@@ -234,16 +231,8 @@ export default class InactiveAdministrativeCostController extends BaseController
 
     // handle request
     try {
-      const inactiveAdministrativeCost = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new InactiveAdministrativeCostService(manager).createInactiveAdministrativeCost(body);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_CREATE,
-          entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
-          entityId: created.id,
-          changes: { forId: body.forId, amount: created.amount.toObject() },
-        });
-        return created;
-      });
+      const inactiveAdministrativeCost = await new InactiveAdministrativeCostService()
+        .createInactiveAdministrativeCost(body, req.token.user);
       res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(inactiveAdministrativeCost));
     } catch (error) {
       if (error instanceof NotImplementedError) {
@@ -272,27 +261,8 @@ export default class InactiveAdministrativeCostController extends BaseController
     this.logger.trace('inactive_administrative_cost.delete', { id: inactiveAdministrativeCostId });
 
     try {
-      // Check if entity exists before attempting deletion
-      const existingCost = await new InactiveAdministrativeCostService().getInactiveAdministrativeCosts({ inactiveAdministrativeCostId });
-      if (!existingCost || existingCost.length === 0) {
-        sendError<InactiveAdministrativeCostErrorResponse>(
-          res, 404, 'COST_NOT_FOUND', 'InactiveAdministrativeCost not found.',
-        );
-        return;
-      }
-
-      const deleted = await AppDataSource.manager.transaction(async (manager) => {
-        const cost = await new InactiveAdministrativeCostService(manager).deleteInactiveAdministrativeCost(inactiveAdministrativeCostId);
-        // Undefined when a concurrent request deleted it first: nothing happened, so nothing is recorded.
-        if (!cost) return undefined;
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_DELETE,
-          entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
-          entityId: inactiveAdministrativeCostId,
-          changes: { forId: cost.fromId, amount: cost.amount.toObject() },
-        });
-        return cost;
-      });
+      const deleted = await new InactiveAdministrativeCostService()
+        .deleteInactiveAdministrativeCost(inactiveAdministrativeCostId, req.token.user);
       if (!deleted) {
         sendError<InactiveAdministrativeCostErrorResponse>(
           res, 404, 'COST_NOT_FOUND', 'InactiveAdministrativeCost not found.',
