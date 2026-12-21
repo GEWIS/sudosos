@@ -3,7 +3,9 @@
   "title": "Toegangsbeheer",
   "loading": "Rollen laden",
   "loadError": "De rollen konden niet worden geladen.",
+  "close": "Sluiten",
   "actions": {
+    "newRole": "Nieuwe rol",
     "cancel": "Annuleren",
     "retry": "Opnieuw proberen",
     "backToList": "Toegangsbeheer"
@@ -61,5 +63,11 @@
   "errors": {
     "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
     "changedConcurrently": "Iemand anders heeft deze rol gewijzigd. De pagina toont nu de huidige stand."
+  },
+  "create": {
+    "title": "Nieuwe rol",
+    "name": "Naam",
+    "help": "Als een AD-groep met precies deze naam wordt gesynchroniseerd, bepaalt de synchronisatie vanaf dan wie deze rol heeft.",
+    "submit": "Rol aanmaken"
   }
 }

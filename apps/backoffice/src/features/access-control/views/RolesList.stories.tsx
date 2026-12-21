@@ -5,6 +5,7 @@ import { accessControlStoryI18n, AccessControlStoryFrame, ALL_ROLES } from '../s
 import { RolesListContent, type RolesListContentProps } from './RolesListView';
 
 const onQueryChange = fn();
+const onOpenCreate = fn();
 const onSelectRole = fn();
 const onRetry = fn();
 
@@ -52,12 +53,15 @@ const meta: Meta<typeof RolesListContent> = {
     state: 'loaded',
     roles: ALL_ROLES,
     query: '',
+    canCreate: true,
     onQueryChange,
+    onOpenCreate,
     onSelectRole,
     onRetry,
   },
   beforeEach: async () => {
     onQueryChange.mockClear();
+    onOpenCreate.mockClear();
     onSelectRole.mockClear();
     onRetry.mockClear();
     await accessControlStoryI18n.changeLanguage('en');
@@ -100,6 +104,8 @@ export const Loaded: Story = {
       'Treasurer',
       'User',
     ]);
+    await userEvent.click(canvas.getByRole('button', { name: 'New role' }));
+    await expect(onOpenCreate).toHaveBeenCalledTimes(1);
     await userEvent.click(canvas.getByRole('link', { name: 'Treasurer' }));
     await expect(onSelectRole).toHaveBeenCalledWith(22);
   },
@@ -132,6 +138,15 @@ export const Failed: Story = {
     await expect(canvas.getByRole('alert')).toHaveTextContent('The roles could not be loaded.');
     await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
     await expect(onRetry).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const WithoutCreateGrant: Story = {
+  args: { canCreate: false },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('button', { name: 'New role' }),
+    ).toBeNull();
   },
 };
 

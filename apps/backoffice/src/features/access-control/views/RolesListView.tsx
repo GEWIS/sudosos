@@ -1,12 +1,14 @@
-import { canOpenAccessControl, useRoles, useSession, type RoleResponse } from '@sudosos/api';
-import { Card, CardContent, Input, Label, PageHeader } from '@sudosos/ui';
+import { canOpenAccessControl, useCreateRole, useRoles, useSession, type RoleResponse } from '@sudosos/api';
+import { Button, Card, CardContent, Input, Label, PageHeader } from '@sudosos/ui';
 import { useNavigate } from '@tanstack/react-router';
-import { Search } from 'lucide-react';
-import { useId } from 'react';
+import { Plus, Search } from 'lucide-react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
 import { createFeatureRouteApi } from '../../../route-trees';
+import { CreateRoleDialog } from '../components/CreateRoleDialog';
 import { RolesTable, type RolesTableState } from '../components/RolesTable';
+import { roleSaveError } from '../hooks/role-form.pure';
 import { filterRoles, parseRolesListSearch, toRolesListSearchParams } from '../hooks/search.pure';
 import type { AccessControlRouter } from '../routes';
 
@@ -18,7 +20,9 @@ export interface RolesListContentProps {
   state: RolesTableState;
   roles: readonly RoleResponse[];
   query: string;
+  canCreate: boolean;
   onQueryChange: (query: string) => void;
+  onOpenCreate: () => void;
   onSelectRole: (roleId: number) => void;
   onRetry: () => void;
 }
@@ -27,7 +31,9 @@ export function RolesListContent({
   state,
   roles,
   query,
+  canCreate,
   onQueryChange,
+  onOpenCreate,
   onSelectRole,
   onRetry,
 }: RolesListContentProps) {
@@ -36,7 +42,17 @@ export function RolesListContent({
 
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
-      <PageHeader title={t('title')} />
+      <PageHeader
+        actions={
+          canCreate ? (
+            <Button onClick={onOpenCreate} type="button">
+              <Plus aria-hidden="true" className="size-4" />
+              {t('actions.newRole')}
+            </Button>
+          ) : undefined
+        }
+        title={t('title')}
+      />
 
       <Card data-testid="roles-filter-card">
         <CardContent className="flex flex-col gap-1.5 p-4">
@@ -72,7 +88,10 @@ export function RolesListView() {
   const navigate = useNavigate();
   const search = parseRolesListSearch(rolesListRoute.useSearch());
   const allowed = canOpenAccessControl(can);
+  const canCreate = can('create', 'all', 'Role', '*');
   const rolesQuery = useRoles({ enabled: allowed });
+  const createRole = useCreateRole();
+  const [createOpen, setCreateOpen] = useState(false);
 
   if (!allowed) return <BackofficeNotFoundContent />;
 
@@ -87,20 +106,50 @@ export function RolesListView() {
     void navigate({ to: '/access-control/roles/$roleId', params: { roleId: String(roleId) } });
   }
 
+  function handleCreate(name: string) {
+    if (createRole.isPending) return;
+    createRole.mutate(
+      { name },
+      {
+        onSuccess: (role) => {
+          setCreateOpen(false);
+          openRole(role.id);
+        },
+      },
+    );
+  }
+
   return (
-    <RolesListContent
-      onQueryChange={(q) =>
-        void navigate({
-          to: '/access-control',
-          search: toRolesListSearchParams({ q }),
-          replace: true,
-        })
-      }
-      onRetry={() => void rolesQuery.refetch()}
-      onSelectRole={openRole}
-      query={search.q}
-      roles={roles}
-      state={state}
-    />
+    <>
+      <RolesListContent
+        canCreate={canCreate}
+        onOpenCreate={() => {
+          createRole.reset();
+          setCreateOpen(true);
+        }}
+        onQueryChange={(q) =>
+          void navigate({
+            to: '/access-control',
+            search: toRolesListSearchParams({ q }),
+            replace: true,
+          })
+        }
+        onRetry={() => void rolesQuery.refetch()}
+        onSelectRole={openRole}
+        query={search.q}
+        roles={roles}
+        state={state}
+      />
+      {canCreate ? (
+        <CreateRoleDialog
+          error={createRole.error ? roleSaveError(createRole.error) : null}
+          existingRoles={roles}
+          onOpenChange={setCreateOpen}
+          onSubmit={handleCreate}
+          open={createOpen}
+          pending={createRole.isPending}
+        />
+      ) : null}
+    </>
   );
 }

@@ -3,7 +3,9 @@
   "title": "Access control",
   "loading": "Loading roles",
   "loadError": "The roles could not be loaded.",
+  "close": "Close",
   "actions": {
+    "newRole": "New role",
     "cancel": "Cancel",
     "retry": "Try again",
     "backToList": "Access control"
@@ -61,5 +63,11 @@
   "errors": {
     "saveFailed": "That did not save. Check your connection and try again.",
     "changedConcurrently": "Someone else changed this role. The page now shows the current state."
+  },
+  "create": {
+    "title": "New role",
+    "name": "Name",
+    "help": "If an AD group with exactly this name is synced, the sync decides who has this role from then on.",
+    "submit": "Create role"
   }
 }
