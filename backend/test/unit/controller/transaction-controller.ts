@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
 import chai from 'chai';
 
@@ -28,6 +28,7 @@ import log4js, { Logger } from 'log4js';
 import sinon from 'sinon';
 import TransactionController from '../../../src/controller/transaction-controller';
 import Transaction from '../../../src/entity/transactions/transaction';
+import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import Database from '../../../src/database/database';
 import seedDatabase from '../../seed';
 import Swagger from '../../../src/start/swagger';
@@ -1573,6 +1574,22 @@ describe('TransactionController', (): void => {
         message: 'Transaction was paid by card terminal and cannot be modified.',
       });
       expect(await Transaction.findOne({ where: { id } })).to.not.be.null;
+    });
+    it('should return an HTTP 400 if the transaction has invoiced rows', async () => {
+      const row = await SubTransactionRow.findOne({
+        where: { invoiceId: Not(IsNull()) },
+        relations: { subTransaction: { transaction: true } },
+      });
+      const id = row.subTransaction.transaction.id;
+      const res = await request(ctx.app)
+        .delete(`/transactions/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'TRANSACTION_UPDATE_FAILED',
+        message: 'Transaction has invoiced rows and cannot be modified.',
+      });
+      expect(await SubTransactionRow.findOne({ where: { id: row.id } })).to.not.be.null;
     });
     it('should return an HTTP 204 if the transaction exists and user is admin', async () => {
       let res = await request(ctx.app)
