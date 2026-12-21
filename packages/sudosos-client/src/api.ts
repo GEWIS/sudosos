@@ -8058,6 +8058,88 @@ export type UserSettingsResponseLanguageEnum = typeof UserSettingsResponseLangua
 /**
  * 
  * @export
+ * @interface UserSyncResponse
+ */
+export interface UserSyncResponse {
+    /**
+     * 
+     * @type {UserSyncUsersResponse}
+     * @memberof UserSyncResponse
+     */
+    'users': UserSyncUsersResponse;
+}
+/**
+ * 
+ * @export
+ * @interface UserSyncResultUser
+ */
+export interface UserSyncResultUser {
+    /**
+     * The ID of the user
+     * @type {number}
+     * @memberof UserSyncResultUser
+     */
+    'id': number;
+    /**
+     * The first name of the user
+     * @type {string}
+     * @memberof UserSyncResultUser
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof UserSyncResultUser
+     */
+    'lastName': string;
+    /**
+     * The type of the user
+     * @type {string}
+     * @memberof UserSyncResultUser
+     */
+    'type': UserSyncResultUserTypeEnum;
+}
+
+export const UserSyncResultUserTypeEnum = {
+    Member: 'MEMBER',
+    Organ: 'ORGAN',
+    LocalUser: 'LOCAL_USER',
+    LocalAdmin: 'LOCAL_ADMIN',
+    Invoice: 'INVOICE',
+    PointOfSale: 'POINT_OF_SALE',
+    Integration: 'INTEGRATION'
+} as const;
+
+export type UserSyncResultUserTypeEnum = typeof UserSyncResultUserTypeEnum[keyof typeof UserSyncResultUserTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface UserSyncUsersResponse
+ */
+export interface UserSyncUsersResponse {
+    /**
+     * Users that passed the sync
+     * @type {Array<UserSyncResultUser>}
+     * @memberof UserSyncUsersResponse
+     */
+    'passed': Array<UserSyncResultUser>;
+    /**
+     * Users that failed the sync
+     * @type {Array<UserSyncResultUser>}
+     * @memberof UserSyncUsersResponse
+     */
+    'failed': Array<UserSyncResultUser>;
+    /**
+     * Users that were skipped by the sync
+     * @type {Array<UserSyncResultUser>}
+     * @memberof UserSyncUsersResponse
+     */
+    'skipped': Array<UserSyncResultUser>;
+}
+/**
+ * 
+ * @export
  * @interface UserToFineResponse
  */
 export interface UserToFineResponse {
@@ -22723,7 +22805,7 @@ export const SyncApiAxiosParamCreator = function (configuration?: Configuration)
         /**
          * Performs a dry-run synchronization of users using the specified services. This endpoint always performs a dry-run and does not apply any actual database changes.
          * @summary Get dry-run sync results for users
-         * @param {Array<GetUserSyncResultsServiceEnum>} [service] Array of sync services to use (ldap, gewisdb). If not provided, all available services will be used.
+         * @param {Array<GetUserSyncResultsServiceEnum>} [service] Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22772,11 +22854,11 @@ export const SyncApiFp = function(configuration?: Configuration) {
         /**
          * Performs a dry-run synchronization of users using the specified services. This endpoint always performs a dry-run and does not apply any actual database changes.
          * @summary Get dry-run sync results for users
-         * @param {Array<GetUserSyncResultsServiceEnum>} [service] Array of sync services to use (ldap, gewisdb). If not provided, all available services will be used.
+         * @param {Array<GetUserSyncResultsServiceEnum>} [service] Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUserSyncResults(service?: Array<GetUserSyncResultsServiceEnum>, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<object>> {
+        async getUserSyncResults(service?: Array<GetUserSyncResultsServiceEnum>, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserSyncResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getUserSyncResults(service, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SyncApi.getUserSyncResults']?.[index]?.url;
@@ -22799,7 +22881,7 @@ export const SyncApiFactory = function (configuration?: Configuration, basePath?
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUserSyncResults(requestParameters: SyncApiGetUserSyncResultsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<object> {
+        getUserSyncResults(requestParameters: SyncApiGetUserSyncResultsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<UserSyncResponse> {
             return localVarFp.getUserSyncResults(requestParameters.service, options).then((request) => request(axios, basePath));
         },
     };
@@ -22812,7 +22894,7 @@ export const SyncApiFactory = function (configuration?: Configuration, basePath?
  */
 export interface SyncApiGetUserSyncResultsRequest {
     /**
-     * Array of sync services to use (ldap, gewisdb). If not provided, all available services will be used.
+     * Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
      * @type {Array<'LDAP' | 'GEWISDB'>}
      * @memberof SyncApiGetUserSyncResults
      */
