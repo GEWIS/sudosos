@@ -36,6 +36,7 @@ import User from '../user/user';
  */
 export enum AuditEntityType {
   INVOICE = 'Invoice',
+  INVOICE_USER = 'InvoiceUser',
   SELLER_PAYOUT = 'SellerPayout',
   PAYOUT_REQUEST = 'PayoutRequest',
   WRITE_OFF = 'WriteOff',
@@ -60,6 +61,8 @@ export enum AuditAction {
   INVOICE_CREATE = 'invoice.create',
   INVOICE_UPDATE = 'invoice.update',
   INVOICE_DELETE = 'invoice.delete',
+  INVOICE_USER_UPDATE = 'invoice_user.update',
+  INVOICE_USER_DELETE = 'invoice_user.delete',
   SELLER_PAYOUT_CREATE = 'seller_payout.create',
   SELLER_PAYOUT_UPDATE = 'seller_payout.update',
   SELLER_PAYOUT_DELETE = 'seller_payout.delete',

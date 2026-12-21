@@ -37,7 +37,11 @@ import {
   UpdateInvoiceParams,
   UpdateInvoiceRequest,
 } from './request/invoice-request';
-import { createInvoiceRequestSpec, updateInvoiceRequestSpec } from './request/validators/invoice-request-spec';
+import {
+  createInvoiceRequestSpec,
+  updateInvoiceRequestSpec,
+  updateInvoiceUserRequestSpec,
+} from './request/validators/invoice-request-spec';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { asBoolean, asDate, asInvoiceState, asNumber } from '../helpers/validators';
 import { INVOICE_IS_DELETED } from './request/validators/validation-errors';
@@ -73,6 +77,7 @@ export default class InvoiceController extends BaseController {
       state: asInvoiceState((req.body as UpdateInvoiceRequest).state),
       byId: (req.body as UpdateInvoiceRequest).byId ?? req.token.user.id,
     }));
+    globalAsyncValidatorRegistry.register('UpdateInvoiceUserRequest', updateInvoiceUserRequestSpec);
   }
 
   /**
@@ -397,7 +402,8 @@ export default class InvoiceController extends BaseController {
    * @tags invoices - Operations of the invoices controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice user to delete.
-   * @return {InvoiceErrorResponse} 404 - Invoice User not found
+   * @return {InvoiceErrorResponse} 404 - User or Invoice User not found
+   * @return {InvoiceErrorResponse} 400 - User is not of type INVOICE or ORGAN
    * @return 204 - Success
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -407,12 +413,13 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice_user.delete', { id });
 
     try {
-      if (!(await new InvoiceService().deleteInvoiceUser(userId))) {
+      if (!(await new InvoiceService().deleteInvoiceUser(userId, req.token.user))) {
         sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_USER_NOT_FOUND', 'Invoice User not found.');
         return;
       }
       res.status(204).send();
     } catch (error) {
+      if (this.sendInvoiceUserError(res, error)) return;
       this.logger.error('invoice_user.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -470,7 +477,7 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice_user.update', { id });
 
     try {
-      const invoiceUser = await new InvoiceService().putInvoiceUser(userId, body);
+      const invoiceUser = await new InvoiceService().putInvoiceUser(userId, body, req.token.user);
       res.status(200).json(parseInvoiceUserToResponse(invoiceUser));
     } catch (error) {
       if (this.sendInvoiceUserError(res, error)) return;
@@ -541,8 +548,9 @@ export default class InvoiceController extends BaseController {
   }
 
   /**
-   * Answer the errors {@link InvoiceService.getInvoiceUser} and
-   * {@link InvoiceService.putInvoiceUser} throw for a user that cannot have invoice defaults.
+   * Answer the errors {@link InvoiceService.getInvoiceUser},
+   * {@link InvoiceService.putInvoiceUser}, and {@link InvoiceService.deleteInvoiceUser}
+   * throw for a user that cannot have invoice defaults.
    * @returns whether the error was answered.
    */
   private sendInvoiceUserError(res: Response, error: unknown): boolean {
