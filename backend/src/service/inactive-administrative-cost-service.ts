@@ -44,6 +44,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { asBoolean, asNumber } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
 import {
+  BaseInactiveAdministrativeCostResponse,
   InactiveAdministrativeCostResponse,
   UserToInactiveAdministrativeCostResponse,
 } from '../controller/response/inactive-administrative-cost-response';
@@ -141,8 +142,25 @@ export default class InactiveAdministrativeCostService extends WithManager {
       .getOne();
   }
 
+  public static asBaseInactiveAdministrativeCostResponse(cost: InactiveAdministrativeCost): BaseInactiveAdministrativeCostResponse {
+    return {
+      id: cost.id,
+      createdAt: cost.createdAt.toISOString(),
+      updatedAt: cost.updatedAt.toISOString(),
+      from: parseUserToBaseResponse(cost.from, false),
+      amount: cost.amount.toObject(),
+    };
+  }
+
+  public static asInactiveAdministrativeCostResponse(cost: InactiveAdministrativeCost): InactiveAdministrativeCostResponse {
+    return {
+      ...InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(cost),
+      transfer: TransferService.asTransferResponse(cost.transfer),
+    };
+  }
+
   public static toArrayResponse(inactiveAdministrativeCosts: InactiveAdministrativeCost[]): InactiveAdministrativeCostResponse[] {
-    return inactiveAdministrativeCosts.map(inactiveAdministrativeCost => inactiveAdministrativeCost.toResponse());
+    return inactiveAdministrativeCosts.map(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse);
   }
 
   /**
