@@ -27,8 +27,7 @@
 
 import { EntitySubscriberInterface, EventSubscriber, InsertEvent } from 'typeorm';
 import Transfer from '../entity/transactions/transfer';
-import User from '../entity/user/user';
-import BalanceService from '../service/balance-service';
+import DebtorService from '../service/debtor-service';
 
 @EventSubscriber()
 export default class TransferSubscriber implements EntitySubscriberInterface {
@@ -38,26 +37,6 @@ export default class TransferSubscriber implements EntitySubscriberInterface {
 
   async afterInsert(event: InsertEvent<Transfer>) {
     if (event.entity.toId == null) return;
-
-    const user = await event.manager.findOne(User, { where: { id: event.entity.toId }, relations: {
-      currentFines: true,
-    } });
-    if (user?.currentFines == null) return;
-
-    const balance = await new BalanceService(event.manager).getBalance(user.id);
-    // Users excluded from balance reporting (e.g. point of sale users) have no balance.
-    if (!balance?.amount) return;
-
-    // If the new transfer is not included in the balance calculation, add it manually
-    let currentBalance = balance.amount.amount;
-    if (balance.lastTransferId < event.entity.id) {
-      currentBalance += event.entity.amountInclVat.getAmount();
-    }
-
-    // Remove currently unpaid fines when new balance is positive.
-    if (currentBalance >= 0) {
-      user.currentFines = null;
-      await event.manager.save(user);
-    }
+    await new DebtorService(event.manager).clearSettledFines([event.entity.toId]);
   }
 }

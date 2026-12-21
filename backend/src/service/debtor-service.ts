@@ -118,6 +118,7 @@ import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
 import { InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
+import { In } from 'typeorm';
 
 export interface CalculateFinesParams {
   userTypes?: UserType[];
@@ -404,13 +405,29 @@ export default class DebtorService extends WithManager {
       await this.manager.remove(UserFineGroup, userFineGroup);
     }
     if (userFineGroup.fines.length > 1) {
-      // If user does not have a debt anymore, remove the UserFineGroup reference
-      const newBalance = await new BalanceService(this.manager).getBalance(userFineGroup.userId);
-      if (newBalance.amount.amount >= 0) {
-        await this.manager.update(User, userFineGroup.userId, { currentFines: null });
-      }
+      await this.clearSettledFines([userFineGroup.userId]);
     }
     return fine;
+  }
+
+  /**
+   * Clears {@link users!User | User.currentFines} for each of the given users whose
+   * balance is at or above zero, whatever moved the balance there. Call it after
+   * the balance caches of these users have been invalidated, so the check sees
+   * the new balance.
+   * @param userIds - users whose balance may have gone up
+   */
+  public async clearSettledFines(userIds: number[]): Promise<void> {
+    if (userIds.length === 0) return;
+    const users = await this.manager.find(User, { where: { id: In(userIds) }, relations: { currentFines: true } });
+    const balanceService = new BalanceService(this.manager);
+    for (const user of users.filter((u) => u.currentFines != null)) {
+      const balance = await balanceService.getBalance(user.id);
+      // Users excluded from balance reporting (e.g. point of sale users) have no balance.
+      if (balance?.amount && balance.amount.amount >= 0) {
+        await this.manager.update(User, user.id, { currentFines: null });
+      }
+    }
   }
 
   /**
