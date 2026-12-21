@@ -44,7 +44,9 @@ declare module 'log4js' {
 export const AUDIT_LEVEL_VALUE = 25000;
 
 // Registered on import rather than as part of the appender configuration, so that
-// logger.audit exists even in processes that never call getAppLogger.
+// logger.audit exists even in processes that never call getAppLogger. log4js only adds
+// level methods when it is configured, which the first getLogger call does implicitly:
+// this module must be loaded before anything calls log4js.getLogger.
 log4js.levels.addLevels({ AUDIT: { value: AUDIT_LEVEL_VALUE, colour: 'yellow' } });
 
 /**
