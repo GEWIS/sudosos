@@ -32,19 +32,12 @@ import {
   TransferAggregateFilterParameters, TransferFilterParameters,
 } from '../../../service/transfer-service';
 
-export function parseGetTransferFilters(req: RequestWithToken): TransferFilterParameters {
-  const { category } = req.query;
-  if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new InvalidInputError(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
+function asTransferCategory(input: unknown): TransferCategory | undefined {
+  if (input === undefined) return undefined;
+  if (!Object.values(TransferCategory).includes(input as TransferCategory)) {
+    throw new InvalidInputError(`Invalid category '${input}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
   }
-  return {
-    id: asNumber(req.query.id),
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    category: category as TransferCategory | undefined,
-  };
+  return input as TransferCategory;
 }
 
 export function parseGetTransferSummaryFilters(req: RequestWithToken): Omit<TransferAggregateFilterParameters, 'category'> {
@@ -57,15 +50,15 @@ export function parseGetTransferSummaryFilters(req: RequestWithToken): Omit<Tran
 }
 
 export function parseGetTransferAggregateFilters(req: RequestWithToken): TransferAggregateFilterParameters {
-  const { category } = req.query;
-  if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new InvalidInputError(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
-  }
   return {
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    category: category as TransferCategory | undefined,
+    category: asTransferCategory(req.query.category),
+    ...parseGetTransferSummaryFilters(req),
+  };
+}
+
+export function parseGetTransferFilters(req: RequestWithToken): TransferFilterParameters {
+  return {
+    ...parseGetTransferAggregateFilters(req),
+    id: asNumber(req.query.id),
   };
 }
