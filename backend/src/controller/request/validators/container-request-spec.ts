@@ -24,7 +24,7 @@
  * @module internal/spec/container-request-spec
  */
 
-import Product from '../../../entity/product/product';
+import ProductService from '../../../service/product-service';
 import {
   createArrayRule,
   Specification,
@@ -44,7 +44,7 @@ import { ownerIsOrgan } from './general-validators';
  * Validates that param is either a valid Product ID or ProductRequest
  */
 async function validProductId(p: number) {
-  const product = await Product.findOne({ where: { id: p } });
+  const product = await new ProductService().getProductWithOwner(p);
   if (!product) return toFail(INVALID_PRODUCT_ID(p));
   return toPass(p);
 }

@@ -31,12 +31,12 @@ import {
   toPass,
   ValidationError,
 } from '../../../helpers/specification-validation';
-import ProductCategory from '../../../entity/product/product-category';
 import { catalogNameSpec } from './string-spec';
 import { INVALID_PRODUCT_PRICE } from './validation-errors';
-import VatGroup from '../../../entity/vat-group';
 import { ownerIsOrgan } from './general-validators';
 import { DineroObjectRequest } from '../dinero-request';
+import ProductCategoryService from '../../../service/product-category-service';
+import VatGroupService from '../../../service/vat-group-service';
 
 const validAlcohol = (alcoholPercentage: number) => {
   if (alcoholPercentage < 0) {
@@ -49,7 +49,7 @@ const validAlcohol = (alcoholPercentage: number) => {
 };
 
 const validCategory = async (categoryId: number) => {
-  const category = await ProductCategory.findOne({ where: { id: categoryId } });
+  const category = await new ProductCategoryService().getSingleProductCategory(categoryId);
   if (!category) {
     return toFail(new ValidationError(`${categoryId} is an invalid product category.`));
   }
@@ -57,8 +57,8 @@ const validCategory = async (categoryId: number) => {
 };
 
 const validVatGroup = async (vat: number) => {
-  const vatGroup = await VatGroup.find({ where: { id: vat } });
-  if (!vatGroup || vatGroup.length === 0 || vatGroup[0].deleted) {
+  const vatGroup = await new VatGroupService().getSingleVatGroup(vat);
+  if (!vatGroup || vatGroup.deleted) {
     return toFail(new ValidationError(`${vat} is an invalid VAT group.`));
   }
   return toPass(vat);

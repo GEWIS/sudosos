@@ -365,6 +365,26 @@ export default class ContainerService extends WithManager {
   }
 
   /**
+   * Returns a single container, or undefined when it does not exist or is deleted.
+   * @param containerId - The container to return.
+   */
+  public async getContainerById(containerId: number): Promise<Container | undefined> {
+    return (await this.getContainerWithOwner(containerId)) ?? undefined;
+  }
+
+  /**
+   * Returns all non-deleted containers with their owners.
+   * @param containerIds - The containers to return.
+   */
+  public async getContainersByIds(containerIds: number[]): Promise<Container[]> {
+    if (containerIds.length === 0) return [];
+    return this.manager.find(Container, {
+      where: { id: In(containerIds) },
+      relations: { owner: true },
+    });
+  }
+
+  /**
    * Given a set of points of sale, update those point of sale
    * (for example when one of their containers are updated/deleted)
    * @param pointsOfSale - The points of sale to revise

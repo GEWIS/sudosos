@@ -1313,6 +1313,26 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Loads transactions with the relations needed to validate an invoice request.
+   * @param ids - The transaction IDs to load.
+   */
+  public async getTransactionsForInvoiceValidation(ids: number[]): Promise<Transaction[]> {
+    if (ids.length === 0) return [];
+    return this.manager.find(Transaction, {
+      where: { id: In(ids) },
+      relations: {
+        from: true,
+        subTransactions: {
+          subTransactionRows: {
+            invoice: true,
+          },
+          to: true,
+        },
+      },
+    });
+  }
+
+  /**
    * The fields of a transaction recorded in the audit log when it is changed or deleted.
    * @param transaction - the transaction, with its sub transactions loaded.
    */

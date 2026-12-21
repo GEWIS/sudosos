@@ -30,9 +30,6 @@ import {
   toPass, validateSpecification,
   ValidationError,
 } from '../../../helpers/specification-validation';
-import { In } from 'typeorm';
-import Container from '../../../entity/container/container';
-import PointOfSale from '../../../entity/point-of-sale/point-of-sale';
 import { BasePointOfSaleParams, CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../point-of-sale-request';
 import { ContainerParams } from '../container-request';
 import stringSpec from './string-spec';
@@ -42,6 +39,8 @@ import {
 } from './validation-errors';
 import { rolesCannotBeSystemDefault, rolesMustExist, userMustExist } from './general-validators';
 import { baseContainerRequestSpec } from './container-request-spec';
+import ContainerService from '../../../service/container-service';
+import PointOfSaleService from '../../../service/point-of-sale-service';
 
 /**
  * Tests if the given param is either a valid container ID or ContainerRequest
@@ -49,7 +48,7 @@ import { baseContainerRequestSpec } from './container-request-spec';
  */
 async function validContainerRequestOrId(p: number | ContainerParams) {
   if (typeof p === 'number') {
-    const product = await Container.findOne({ where: { id: p } });
+    const product = await new ContainerService().getContainerById(p);
     if (!product) return toFail(INVALID_CONTAINER_ID(p));
     return toPass(p);
   }
@@ -69,7 +68,7 @@ async function containersAttachable(
   const ids = containers.filter((c): c is number => typeof c === 'number');
   if (ids.length === 0) return toPass(containers);
 
-  const found = await Container.find({ where: { id: In(ids) }, relations: { owner: true } });
+  const found = await new ContainerService().getContainersByIds(ids);
   const notAttachable = found.find((c) => !c.public && c.owner.id !== posOwnerId);
   if (notAttachable) return toFail(CONTAINER_NOT_PUBLIC(notAttachable.id));
   return toPass(containers);
@@ -83,7 +82,7 @@ async function createContainersAttachable<T extends CreatePointOfSaleParams>(p: 
 async function updateContainersAttachable<T extends UpdatePointOfSaleParams>(p: T) {
   if (p.id == null || Number.isNaN(p.id)) return toPass(p);
 
-  const pointOfSale = await PointOfSale.findOne({ where: { id: p.id }, relations: { owner: true } });
+  const pointOfSale = await new PointOfSaleService().getSinglePointOfSale(p.id);
   // A missing point of sale is reported as a 404 by the controller.
   if (!pointOfSale) return toPass(p);
 

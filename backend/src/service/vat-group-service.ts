@@ -168,6 +168,14 @@ export default class VatGroupService extends WithManager {
   }
 
   /**
+   * Returns a single VAT group.
+   * @param id - The VAT group to return.
+   */
+  public async getSingleVatGroup(id: number): Promise<VatGroup | undefined> {
+    return this.manager.findOne(VatGroup, { where: { id } });
+  }
+
+  /**
    * Save a new VAT group to the database
    * @param vatGroupReq
    */

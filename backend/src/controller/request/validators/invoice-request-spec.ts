@@ -24,7 +24,6 @@
  * @module internal/spec/invoice-request-spec
  */
 
-import { FindOptionsRelations, In } from 'typeorm';
 import {
   BaseInvoice, CreateInvoiceParams, UpdateInvoiceParams,
 } from '../invoice-request';
@@ -34,7 +33,6 @@ import {
   toPass,
   ValidationError,
 } from '../../../helpers/specification-validation';
-import Transaction from '../../../entity/transactions/transaction';
 import stringSpec, { maxLength } from './string-spec';
 import { validOrUndefinedDate } from './duration-spec';
 import { userMustExist } from './general-validators';
@@ -46,8 +44,8 @@ import {
   SAME_INVOICE_STATE, SUBTRANSACTION_ALREADY_INVOICED,
 } from './validation-errors';
 import { InvoiceState } from '../../../entity/invoices/invoice-status';
-import Invoice from '../../../entity/invoices/invoice';
 import InvoiceService from '../../../service/invoice-service';
+import TransactionService from '../../../service/transaction-service';
 
 /**
  * Checks whether all the transactions exists and are credited to the debtor or sold in case of credit Invoice.
@@ -55,17 +53,8 @@ import InvoiceService from '../../../service/invoice-service';
 async function validTransactionIds<T extends BaseInvoice>(p: T) {
   if (p.transactionIDs.length === 0) return toFail(NO_TRANSACTION_IDS());
 
-  const relations: FindOptionsRelations<Transaction> = {
-    from: true,
-    subTransactions: {
-      subTransactionRows: {
-        invoice: true,
-      },
-      to: true,
-    },
-  };
-  const transactions = await Transaction.find({ where: { id: In(p.transactionIDs) },
-    relations });
+  const transactions = await new TransactionService()
+    .getTransactionsForInvoiceValidation(p.transactionIDs);
   let notOwnedByUser = [];
   notOwnedByUser.push(...transactions.filter((t) => t.from.id !== p.forId));
   if (notOwnedByUser.length !== 0) return toFail(INVALID_TRANSACTION_OWNER());
@@ -89,9 +78,7 @@ async function validTransactionIds<T extends BaseInvoice>(p: T) {
  * @param p
  */
 async function existsAndUpdatable<T extends UpdateInvoiceParams>(p: T) {
-  const base: Invoice = await Invoice.findOne({ where: { id: p.invoiceId }, relations: {
-    invoiceStatus: true,
-  } });
+  const base = await new InvoiceService().getSingleInvoice(p.invoiceId);
 
   if (!base) return toFail(INVALID_INVOICE_ID());
   const { state: current } = InvoiceService.getLatestInvoiceStatus(base.invoiceStatus);
