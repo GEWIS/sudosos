@@ -25,7 +25,7 @@ import UserNotificationPreferenceService, {
   parseUserNotificationPreferenceFilters,
   UserNotificationPreferenceFilterParams,
 } from '../service/user-notification-preference-service';
-import { parseRequestPagination } from '../helpers/pagination';
+import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
 import UserNotificationPreference from '../entity/notifications/user-notification-preference';
@@ -125,10 +125,10 @@ export default class UserNotificationController extends BaseController {
     }
 
     try {
-      const userNotificationPreferences = await new UserNotificationPreferenceService().getPaginatedUserNotificationPreference(
+      const [preferences, count] = await new UserNotificationPreferenceService().getPaginatedUserNotificationPreferences(
         filters, { take, skip },
       );
-      res.json(userNotificationPreferences);
+      res.json(toResponse(UserNotificationPreferenceService.toArrayResponse(preferences), count, { take, skip }));
     } catch (e) {
       this.logger.error('user_notification_preference.list.failed', e);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

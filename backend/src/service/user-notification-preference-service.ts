@@ -29,7 +29,6 @@ import User from '../entity/user/user';
 import { PaginationParameters } from '../helpers/pagination';
 import {
   BaseUserNotificationPreferenceResponse,
-  PaginatedUserNotificationPreferenceResponse,
 } from '../controller/response/user-notification-preference-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import {
@@ -163,25 +162,15 @@ export default class UserNotificationPreferenceService extends WithManager {
    * @param params
    * @param pagination - The pagination to apply
    */
-  public async getPaginatedUserNotificationPreference(params: UserNotificationPreferenceFilterParams = {},
-    pagination: PaginationParameters = {}): Promise<PaginatedUserNotificationPreferenceResponse> {
+  public async getPaginatedUserNotificationPreferences(params: UserNotificationPreferenceFilterParams = {},
+    pagination: PaginationParameters = {}): Promise<[UserNotificationPreference[], number]> {
     if (params.userId !== undefined && await this.manager.existsBy(User, { id: params.userId })) {
       await this.ensureUserPreferences(params.userId);
     }
     const { take, skip } = pagination;
-    const options = { ...UserNotificationPreferenceService.getOptions(params), skip, take };
-
-    const userNotificationPreferences = await this.manager.find(UserNotificationPreference, { ...options, take });
-
-    const records = UserNotificationPreferenceService.toArrayResponse(userNotificationPreferences);
-
-    const count = await this.manager.count(UserNotificationPreference, options);
-    return {
-      _pagination: {
-        take, skip, count,
-      },
-      records,
-    };
+    return this.manager.findAndCount(UserNotificationPreference, {
+      ...UserNotificationPreferenceService.getOptions(params), skip, take,
+    });
   }
 
   /**

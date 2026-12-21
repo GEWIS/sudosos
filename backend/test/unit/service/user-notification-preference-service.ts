@@ -35,9 +35,6 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import UserNotificationPreferenceService from '../../../src/service/user-notification-preference-service';
 import { expect } from 'chai';
 import { NotificationTypeRegistry, NotificationTypes } from '../../../src/notifications/notification-types';
-import {
-  PaginatedUserNotificationPreferenceResponse,
-} from '../../../src/controller/response/user-notification-preference-response';
 import { UserFactory } from '../../helpers/user-factory';
 
 describe('UserNotificationPreferenceService', async (): Promise<void> => {
@@ -187,14 +184,12 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
       const take = 5;
       const skip = 5;
 
-      const res: PaginatedUserNotificationPreferenceResponse = await new UserNotificationPreferenceService().getPaginatedUserNotificationPreference(
+      const [records, count] = await new UserNotificationPreferenceService().getPaginatedUserNotificationPreferences(
         {}, { take, skip },
       );
-      
-      expect(res.records.length).to.equal(take);
-      expect(res._pagination.skip).to.equal(skip);
-      expect(res._pagination.take).to.equal(take);
-      expect(res._pagination.count).to.equal(ctx.userNotificationPreferences.length);
+
+      expect(records.length).to.equal(take);
+      expect(count).to.equal(ctx.userNotificationPreferences.length);
     });
   });
 
@@ -235,7 +230,10 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
     it('initializes new accounts on first read and preserves preferences across concurrent syncs', async () => {
       const user = await (await UserFactory({ firstName: 'New member', type: UserType.MEMBER, active: true, tosRequired: true } as User)).get();
       const service = new UserNotificationPreferenceService();
-      const list = () => service.getPaginatedUserNotificationPreference({ userId: user.id });
+      const list = async () => {
+        const [records] = await service.getPaginatedUserNotificationPreferences({ userId: user.id });
+        return { records };
+      };
       const [first, concurrent] = await Promise.all([list(), list(), service.syncAllUserNotificationPreferences()]);
       expect(first.records).to.deep.equal(concurrent.records);
       expect(first.records).to.have.length(Object.values(NotificationTypes).length * Object.values(NotificationChannels).length);
@@ -364,7 +362,7 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
         },
       ]);
 
-      const { records } = await service.getPaginatedUserNotificationPreference({ userId: user.id });
+      const [records] = await service.getPaginatedUserNotificationPreferences({ userId: user.id });
 
       const expectedCount = Object.values(NotificationTypes).length * Object.values(NotificationChannels).length;
       expect(records).to.have.length(expectedCount);
