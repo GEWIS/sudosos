@@ -66,6 +66,7 @@ import Role from '../../../src/entity/rbac/role';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { InvalidInputError } from '../../../src/errors';
+import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -1389,6 +1390,74 @@ describe('TransactionService', (): void => {
         const after = await service.asTransactionResponse(await service.getSingleTransaction(saved.id));
         expect(after.subTransactions.flatMap((sub) => sub.subTransactionRows)
           .every((row) => row.invoiceId === created.id)).to.be.true;
+      });
+    });
+  });
+
+  describe('Fines after a transaction change', () => {
+    async function create(req: TransactionRequest) {
+      const service = new TransactionService();
+      const { context } = await service.verifyTransaction(req);
+      return service.createTransaction(req, context);
+    }
+
+    async function fine(user: User) {
+      const group = await UserFineGroup.save(Object.assign(new UserFineGroup(), { userId: user.id }));
+      await User.update(user.id, { currentFines: group });
+    }
+
+    async function currentFines(user: User) {
+      return (await User.findOne({ where: { id: user.id }, relations: { currentFines: true } })).currentFines;
+    }
+
+    it('should clear the fines of a buyer whose deleted purchase brings them to zero or above', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount - 100, buyer.id);
+        const saved = await create(req);
+        expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(-100);
+        await fine(buyer);
+
+        await AppDataSource.manager.transaction((manager) => new TransactionService(manager)
+          .deleteTransaction(saved.id));
+
+        expect(await currentFines(buyer)).to.be.null;
+      });
+    });
+
+    it('should keep the fines of a buyer who is still below zero after a deleted purchase', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount - 100, buyer.id);
+        const saved = await create(req);
+        await create(req);
+        await fine(buyer);
+
+        await AppDataSource.manager.transaction((manager) => new TransactionService(manager)
+          .deleteTransaction(saved.id));
+
+        expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(-100);
+        expect(await currentFines(buyer)).to.not.be.null;
+      });
+    });
+
+    it('should clear the fines of the old buyer when a purchase moves to another buyer', async () => {
+      await inUserContext((await UserFactory()).clone(3), async (seller: User, buyer: User, other: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        await User.update(other.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount - 100, buyer.id);
+        const saved = await create(req);
+        await fine(buyer);
+        await fine(other);
+
+        await AppDataSource.manager.transaction((manager) => new TransactionService(manager)
+          .updateTransaction(saved.id, { ...req, from: other.id }));
+
+        expect(await currentFines(buyer)).to.be.null;
+        expect(await currentFines(other)).to.not.be.null;
       });
     });
   });

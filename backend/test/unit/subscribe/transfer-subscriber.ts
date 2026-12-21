@@ -183,6 +183,21 @@ describe('TransferSubscriber', (): void => {
       } });
       expect(dbUser.currentFines).to.not.be.null;
     });
+    it('should not count the new transfer twice when the balance is cached', async () => {
+      const user = ctx.usersInDebt[4];
+      expect(user).to.not.be.undefined;
+      await new DebtorService().handOutFines({ userIds: [user.id], referenceDate: new Date() }, ctx.users[0]);
+      await new BalanceService().updateBalances({ ids: [user.id] });
+
+      const balance = (await new BalanceService().getBalance(user.id)).amount.amount;
+      expect(balance).to.be.lessThan(-1);
+      // Leaves the user at -0.01; counting the transfer twice would push them above zero.
+      await addTransfer(user, [], true, undefined, -balance - 1);
+
+      expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(-1);
+      const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
+      expect(dbUser.currentFines).to.not.be.null;
+    });
     it('should not throw when the receiving user does not exist', async () => {
       const event = {
         entity: { id: 1, toId: 999999 } as Transfer,
