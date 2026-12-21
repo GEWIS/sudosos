@@ -18,6 +18,7 @@ import {
   cashierPointsOfSaleKey,
   POINTS_OF_SALE_PAGE_SIZE,
   rbacErrorKind,
+  removePermissionOptions,
   roleCashierPointsOfSaleOptions,
   renameRoleOptions,
   roleDetailKey,
@@ -103,6 +104,7 @@ describe('rbac domain mutations', () => {
       createRoleOptions(client),
       renameRoleOptions(client),
       deleteRoleOptions(client, session),
+      removePermissionOptions(client, session),
     ]) {
       expect(options.retry).toBe(false);
       expect(options.networkMode).toBe('always');
@@ -143,12 +145,44 @@ describe('rbac domain mutations', () => {
     expect(client.getQueryState(keys.allUsers)?.isInvalidated).toBe(false);
   });
 
+  it('removing a permission invalidates only that role detail', async () => {
+    installStorage();
+    const { client, keys } = seeded();
+    const options = removePermissionOptions(client, { updateSessionClaims: vi.fn() });
+    const variables = { roleId: 3, entity: 'User', action: 'get', relation: 'all' };
+    await options.onSuccess(undefined, variables, options.onMutate(variables));
+    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.otherDetail)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.cashierPointsOfSale)?.isInvalidated).toBe(false);
+  });
+
+  it('removing a permission sends DELETE to the permission path', async () => {
+    const spy = vi.spyOn(sdk, 'deletePermission').mockResolvedValue({ data: undefined } as never);
+    const options = removePermissionOptions(createSudososQueryClient(), { updateSessionClaims: vi.fn() });
+    await options.mutationFn({ roleId: 3, entity: 'User', action: 'get', relation: 'all' });
+    expect(spy).toHaveBeenCalledWith({
+      path: { id: 3, entity: 'User', action: 'get', relation: 'all' },
+      throwOnError: true,
+    });
+  });
+
   describe.each([
     {
       name: 'delete',
       run: async (roleId: number) => {
         const options = deleteRoleOptions(createSudososQueryClient(), session);
         const variables = { roleId };
+        const context = options.onMutate(variables);
+        setTokenInStorage(tokenWithRoleIds([]));
+        await options.onSuccess(undefined, variables, context);
+      },
+    },
+    {
+      name: 'remove permission',
+      run: async (roleId: number) => {
+        const options = removePermissionOptions(createSudososQueryClient(), session);
+        const variables = { roleId, entity: 'User', action: 'get', relation: 'all' };
         const context = options.onMutate(variables);
         setTokenInStorage(tokenWithRoleIds([]));
         await options.onSuccess(undefined, variables, context);

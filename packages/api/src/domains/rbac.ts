@@ -16,6 +16,7 @@ import {
 } from '../generated/@tanstack/react-query.gen';
 import {
   createRole,
+  deletePermission,
   deleteRole,
   getAllPointsOfSale,
   updateRole,
@@ -47,6 +48,13 @@ export interface RenameRoleVariables {
 
 export interface DeleteRoleVariables {
   roleId: number;
+}
+
+export interface RemovePermissionVariables {
+  roleId: number;
+  entity: string;
+  action: string;
+  relation: string;
 }
 
 interface HeldRoleContext {
@@ -229,6 +237,23 @@ export const deleteRoleOptions = (client: QueryClient, session: ClaimsSession) =
   },
 });
 
+export const removePermissionOptions = (client: QueryClient, session: ClaimsSession) => ({
+  mutationFn: async ({ roleId, entity, action, relation }: RemovePermissionVariables): Promise<void> => {
+    await deletePermission({ path: { id: roleId, entity, action, relation }, throwOnError: true });
+  },
+  retry: false,
+  networkMode: 'always' as const,
+  onMutate: ({ roleId }: RemovePermissionVariables): HeldRoleContext => holdsRoleNow(roleId),
+  onSuccess: async (
+    _result: void,
+    { roleId }: RemovePermissionVariables,
+    context: HeldRoleContext | undefined,
+  ) => {
+    await client.invalidateQueries({ queryKey: roleDetailKey(roleId) });
+    await refreshWhenHeld(session, context);
+  },
+});
+
 export function useCreateRole() {
   return useMutation(createRoleOptions(useQueryClient()));
 }
@@ -239,4 +264,8 @@ export function useRenameRole() {
 
 export function useDeleteRole() {
   return useMutation(deleteRoleOptions(useQueryClient(), useSession()));
+}
+
+export function useRemovePermission() {
+  return useMutation(removePermissionOptions(useQueryClient(), useSession()));
 }

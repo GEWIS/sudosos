@@ -352,6 +352,7 @@ export {
   sessionHoldsRole,
   useCreateRole,
   useDeleteRole,
+  useRemovePermission,
   useRenameRole,
   useRole,
   useRoleCashierPointsOfSale,
@@ -359,5 +360,6 @@ export {
   useRoles,
   type DeleteRoleVariables,
   type RbacErrorKind,
+  type RemovePermissionVariables,
   type RenameRoleVariables,
 } from './domains/rbac';
