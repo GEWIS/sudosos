@@ -525,6 +525,27 @@ describe('TransferService', async (): Promise<void> => {
     });
   });
 
+  describe('createTransfer function: backdated', () => {
+    it('should include a transfer backdated before the cached balance right away', async () => {
+      const from = ctx.users[0];
+      const to = ctx.users[1];
+      await new BalanceService().updateBalances({ ids: [from.id, to.id] });
+      const before = await Promise.all([from.id, to.id].map((id) => new BalanceService().getBalance(id)));
+
+      await new TransferService().createTransfer({
+        amount: { amount: 123, precision: dinero.defaultPrecision, currency: dinero.defaultCurrency },
+        description: 'backdated',
+        fromId: from.id,
+        toId: to.id,
+        createdAt: new Date('2000-01-01T00:00:00Z').toISOString(),
+      });
+
+      const [fromAfter, toAfter] = await Promise.all([from.id, to.id].map((id) => new BalanceService().getBalance(id)));
+      expect(fromAfter.amount.amount).to.equal(before[0].amount.amount - 123);
+      expect(toAfter.amount.amount).to.equal(before[1].amount.amount + 123);
+    });
+  });
+
   describe('createTransfer function', () => {
     it('should be able to create a new transfer', async () => {
       const req: TransferRequest = {

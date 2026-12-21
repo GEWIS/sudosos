@@ -223,6 +223,13 @@ export default class TransferService extends WithManager {
     await this.resetInactiveNotification(fromUser);
     await this.resetInactiveNotification(toUser);
 
+    // The balance cache only adds transfers newer than its last transfer, so it would miss a
+    // backdated one until the nightly recompute.
+    const userIds = [fromUser?.id, toUser?.id].filter((id) => id !== undefined);
+    if (request.createdAt && userIds.length > 0) {
+      await new BalanceService(this.manager).clearBalanceCache(userIds);
+    }
+
     return this.manager.getRepository(Transfer).save({
       createdAt: request.createdAt ? new Date(request.createdAt) : undefined,
       description: request.description,
