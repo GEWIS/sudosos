@@ -4114,6 +4114,25 @@ export interface PaginatedSellerPayoutResponse {
 /**
  * 
  * @export
+ * @interface PaginatedTransactionResponse
+ */
+export interface PaginatedTransactionResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedTransactionResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * Returned transactions
+     * @type {Array<TransactionResponse>}
+     * @memberof PaginatedTransactionResponse
+     */
+    'records': Array<TransactionResponse>;
+}
+/**
+ * 
+ * @export
  * @interface PaginatedTransferResponse
  */
 export interface PaginatedTransferResponse {
@@ -4167,6 +4186,44 @@ export interface PaginatedUserResponse {
      * @memberof PaginatedUserResponse
      */
     'records': Array<UserResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface PaginatedUserToFineResponse
+ */
+export interface PaginatedUserToFineResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedUserToFineResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * Returned eligible fines
+     * @type {Array<UserToFineResponse>}
+     * @memberof PaginatedUserToFineResponse
+     */
+    'records': Array<UserToFineResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface PaginatedUserToInactiveAdministrativeCostResponse
+ */
+export interface PaginatedUserToInactiveAdministrativeCostResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedUserToInactiveAdministrativeCostResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * Returned eligible users
+     * @type {Array<UserToInactiveAdministrativeCostResponse>}
+     * @memberof PaginatedUserToInactiveAdministrativeCostResponse
+     */
+    'records': Array<UserToInactiveAdministrativeCostResponse>;
 }
 /**
  * Paginated API Response for the `vat group` entity.
@@ -12788,10 +12845,12 @@ export const ContainersApiAxiosParamCreator = function (configuration?: Configur
          * 
          * @summary Returns all the products in the container
          * @param {number} id The id of the container which should be returned
+         * @param {number} [take] How many products the endpoint should return
+         * @param {number} [skip] How many products should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getProductsContainer: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getProductsContainer: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getProductsContainer', 'id', id)
             const localVarPath = `/containers/{id}/products`
@@ -12810,6 +12869,14 @@ export const ContainersApiAxiosParamCreator = function (configuration?: Configur
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
 
 
     
@@ -13015,11 +13082,13 @@ export const ContainersApiFp = function(configuration?: Configuration) {
          * 
          * @summary Returns all the products in the container
          * @param {number} id The id of the container which should be returned
+         * @param {number} [take] How many products the endpoint should return
+         * @param {number} [skip] How many products should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getProductsContainer(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ProductResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getProductsContainer(id, options);
+        async getProductsContainer(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedProductResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getProductsContainer(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ContainersApi.getProductsContainer']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -13114,8 +13183,8 @@ export const ContainersApiFactory = function (configuration?: Configuration, bas
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getProductsContainer(requestParameters: ContainersApiGetProductsContainerRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<ProductResponse>> {
-            return localVarFp.getProductsContainer(requestParameters.id, options).then((request) => request(axios, basePath));
+        getProductsContainer(requestParameters: ContainersApiGetProductsContainerRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedProductResponse> {
+            return localVarFp.getProductsContainer(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -13232,6 +13301,20 @@ export interface ContainersApiGetProductsContainerRequest {
      * @memberof ContainersApiGetProductsContainer
      */
     readonly id: number
+
+    /**
+     * How many products the endpoint should return
+     * @type {number}
+     * @memberof ContainersApiGetProductsContainer
+     */
+    readonly take?: number
+
+    /**
+     * How many products should be skipped (for pagination)
+     * @type {number}
+     * @memberof ContainersApiGetProductsContainer
+     */
+    readonly skip?: number
 }
 
 /**
@@ -13356,7 +13439,7 @@ export class ContainersApi extends BaseAPI {
      * @memberof ContainersApi
      */
     public getProductsContainer(requestParameters: ContainersApiGetProductsContainerRequest, options?: RawAxiosRequestConfig) {
-        return ContainersApiFp(this.configuration).getProductsContainer(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+        return ContainersApiFp(this.configuration).getProductsContainer(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -13409,10 +13492,12 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
          * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
          * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
          * @param {Array<string>} [userTypes] List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
+         * @param {number} [take] How many fines the endpoint should return
+         * @param {number} [skip] How many fines should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        calculateFines: async (referenceDates: Array<string>, userTypes?: Array<string>, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        calculateFines: async (referenceDates: Array<string>, userTypes?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'referenceDates' is not null or undefined
             assertParamExists('calculateFines', 'referenceDates', referenceDates)
             const localVarPath = `/fines/eligible`;
@@ -13437,6 +13522,14 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
 
             if (referenceDates) {
                 localVarQueryParameter['referenceDates'] = referenceDates;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
             }
 
 
@@ -13840,11 +13933,13 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
          * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
          * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
          * @param {Array<string>} [userTypes] List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
+         * @param {number} [take] How many fines the endpoint should return
+         * @param {number} [skip] How many fines should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async calculateFines(referenceDates: Array<string>, userTypes?: Array<string>, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<UserToFineResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateFines(referenceDates, userTypes, options);
+        async calculateFines(referenceDates: Array<string>, userTypes?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserToFineResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateFines(referenceDates, userTypes, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.calculateFines']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -13987,8 +14082,8 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        calculateFines(requestParameters: DebtorsApiCalculateFinesRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<UserToFineResponse>> {
-            return localVarFp.calculateFines(requestParameters.referenceDates, requestParameters.userTypes, options).then((request) => request(axios, basePath));
+        calculateFines(requestParameters: DebtorsApiCalculateFinesRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserToFineResponse> {
+            return localVarFp.calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14102,6 +14197,20 @@ export interface DebtorsApiCalculateFinesRequest {
      * @memberof DebtorsApiCalculateFines
      */
     readonly userTypes?: Array<string>
+
+    /**
+     * How many fines the endpoint should return
+     * @type {number}
+     * @memberof DebtorsApiCalculateFines
+     */
+    readonly take?: number
+
+    /**
+     * How many fines should be skipped (for pagination)
+     * @type {number}
+     * @memberof DebtorsApiCalculateFines
+     */
+    readonly skip?: number
 }
 
 /**
@@ -14274,7 +14383,7 @@ export class DebtorsApi extends BaseAPI {
      * @memberof DebtorsApi
      */
     public calculateFines(requestParameters: DebtorsApiCalculateFinesRequest, options?: RawAxiosRequestConfig) {
-        return DebtorsApiFp(this.configuration).calculateFines(requestParameters.referenceDates, requestParameters.userTypes, options).then((request) => request(this.axios, this.basePath));
+        return DebtorsApiFp(this.configuration).calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -14990,10 +15099,12 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
          * 
          * @summary Find all users who are eligible for notification or creation of inactive administrative cost
          * @param {boolean} [notification] Whether to check for notification or for fine.
+         * @param {number} [take] How many users the endpoint should return
+         * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInactiveAdministrativeCostsEligibleUsers: async (notification?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getInactiveAdministrativeCostsEligibleUsers: async (notification?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/inactive-administrative-costs/eligible-users`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -15012,6 +15123,14 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
 
             if (notification !== undefined) {
                 localVarQueryParameter['notification'] = notification;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
             }
 
 
@@ -15202,11 +15321,13 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
          * 
          * @summary Find all users who are eligible for notification or creation of inactive administrative cost
          * @param {boolean} [notification] Whether to check for notification or for fine.
+         * @param {number} [take] How many users the endpoint should return
+         * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getInactiveAdministrativeCostsEligibleUsers(notification?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<UserToInactiveAdministrativeCostResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostsEligibleUsers(notification, options);
+        async getInactiveAdministrativeCostsEligibleUsers(notification?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserToInactiveAdministrativeCostResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostsEligibleUsers(notification, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getInactiveAdministrativeCostsEligibleUsers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -15314,8 +15435,8 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInactiveAdministrativeCostsEligibleUsers(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<Array<UserToInactiveAdministrativeCostResponse>> {
-            return localVarFp.getInactiveAdministrativeCostsEligibleUsers(requestParameters.notification, options).then((request) => request(axios, basePath));
+        getInactiveAdministrativeCostsEligibleUsers(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserToInactiveAdministrativeCostResponse> {
+            return localVarFp.getInactiveAdministrativeCostsEligibleUsers(requestParameters.notification, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -15471,6 +15592,20 @@ export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEli
      * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsers
      */
     readonly notification?: boolean
+
+    /**
+     * How many users the endpoint should return
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsers
+     */
+    readonly take?: number
+
+    /**
+     * How many users should be skipped (for pagination)
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsers
+     */
+    readonly skip?: number
 }
 
 /**
@@ -15589,7 +15724,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
      * @memberof InactiveAdministrativeCostsApi
      */
     public getInactiveAdministrativeCostsEligibleUsers(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest = {}, options?: RawAxiosRequestConfig) {
-        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostsEligibleUsers(requestParameters.notification, options).then((request) => request(this.axios, this.basePath));
+        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostsEligibleUsers(requestParameters.notification, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15874,10 +16009,12 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
          * @param {number} forId Filter on Id of the debtor
          * @param {string} fromDate Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
+         * @param {number} [take] How many transactions the endpoint should return
+         * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getEligibleTransactions: async (forId: number, fromDate: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getEligibleTransactions: async (forId: number, fromDate: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'forId' is not null or undefined
             assertParamExists('getEligibleTransactions', 'forId', forId)
             // verify required parameter 'fromDate' is not null or undefined
@@ -15908,6 +16045,14 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
 
             if (tillDate !== undefined) {
                 localVarQueryParameter['tillDate'] = tillDate;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
             }
 
 
@@ -16313,11 +16458,13 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
          * @param {number} forId Filter on Id of the debtor
          * @param {string} fromDate Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
+         * @param {number} [take] How many transactions the endpoint should return
+         * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getEligibleTransactions(forId: number, fromDate: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<TransactionResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getEligibleTransactions(forId, fromDate, tillDate, options);
+        async getEligibleTransactions(forId: number, fromDate: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedTransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getEligibleTransactions(forId, fromDate, tillDate, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InvoicesApi.getEligibleTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -16486,8 +16633,8 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getEligibleTransactions(requestParameters: InvoicesApiGetEligibleTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<TransactionResponse>> {
-            return localVarFp.getEligibleTransactions(requestParameters.forId, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
+        getEligibleTransactions(requestParameters: InvoicesApiGetEligibleTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedTransactionResponse> {
+            return localVarFp.getEligibleTransactions(requestParameters.forId, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16728,6 +16875,20 @@ export interface InvoicesApiGetEligibleTransactionsRequest {
      * @memberof InvoicesApiGetEligibleTransactions
      */
     readonly tillDate?: string
+
+    /**
+     * How many transactions the endpoint should return
+     * @type {number}
+     * @memberof InvoicesApiGetEligibleTransactions
+     */
+    readonly take?: number
+
+    /**
+     * How many transactions should be skipped (for pagination)
+     * @type {number}
+     * @memberof InvoicesApiGetEligibleTransactions
+     */
+    readonly skip?: number
 }
 
 /**
@@ -16946,7 +17107,7 @@ export class InvoicesApi extends BaseAPI {
      * @memberof InvoicesApi
      */
     public getEligibleTransactions(requestParameters: InvoicesApiGetEligibleTransactionsRequest, options?: RawAxiosRequestConfig) {
-        return InvoicesApiFp(this.configuration).getEligibleTransactions(requestParameters.forId, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
+        return InvoicesApiFp(this.configuration).getEligibleTransactions(requestParameters.forId, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -18637,10 +18798,12 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
          * 
          * @summary Returns the products of the requested Point of Sale, empty list if POS does not exist
          * @param {number} id The id of the point of sale
+         * @param {number} [take] How many products the endpoint should return
+         * @param {number} [skip] How many products should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPointOfSaleProducts: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPointOfSaleProducts: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getAllPointOfSaleProducts', 'id', id)
             const localVarPath = `/pointsofsale/{id}/products`
@@ -18659,6 +18822,14 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
 
 
     
@@ -18995,11 +19166,13 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
          * 
          * @summary Returns the products of the requested Point of Sale, empty list if POS does not exist
          * @param {number} id The id of the point of sale
+         * @param {number} [take] How many products the endpoint should return
+         * @param {number} [skip] How many products should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPointOfSaleProducts(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ProductResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointOfSaleProducts(id, options);
+        async getAllPointOfSaleProducts(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedProductResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointOfSaleProducts(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PointofsaleApi.getAllPointOfSaleProducts']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -19137,8 +19310,8 @@ export const PointofsaleApiFactory = function (configuration?: Configuration, ba
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPointOfSaleProducts(requestParameters: PointofsaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<ProductResponse>> {
-            return localVarFp.getAllPointOfSaleProducts(requestParameters.id, options).then((request) => request(axios, basePath));
+        getAllPointOfSaleProducts(requestParameters: PointofsaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedProductResponse> {
+            return localVarFp.getAllPointOfSaleProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -19271,6 +19444,20 @@ export interface PointofsaleApiGetAllPointOfSaleProductsRequest {
      * @memberof PointofsaleApiGetAllPointOfSaleProducts
      */
     readonly id: number
+
+    /**
+     * How many products the endpoint should return
+     * @type {number}
+     * @memberof PointofsaleApiGetAllPointOfSaleProducts
+     */
+    readonly take?: number
+
+    /**
+     * How many products should be skipped (for pagination)
+     * @type {number}
+     * @memberof PointofsaleApiGetAllPointOfSaleProducts
+     */
+    readonly skip?: number
 }
 
 /**
@@ -19465,7 +19652,7 @@ export class PointofsaleApi extends BaseAPI {
      * @memberof PointofsaleApi
      */
     public getAllPointOfSaleProducts(requestParameters: PointofsaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getAllPointOfSaleProducts(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+        return PointofsaleApiFp(this.configuration).getAllPointOfSaleProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -26975,11 +27162,12 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         /**
          * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
-         * @param {number} [take] Maximum number of users to return (default 50)
+         * @param {number} [take] How many users the endpoint should return
+         * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getRecentlyChargedUsers: async (take?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getRecentlyChargedUsers: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/users/recently-charged`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -26998,6 +27186,10 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
 
             if (take !== undefined) {
                 localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
             }
 
 
@@ -28631,12 +28823,13 @@ export const UsersApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
-         * @param {number} [take] Maximum number of users to return (default 50)
+         * @param {number} [take] How many users the endpoint should return
+         * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getRecentlyChargedUsers(take?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<UserResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getRecentlyChargedUsers(take, options);
+        async getRecentlyChargedUsers(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getRecentlyChargedUsers(take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getRecentlyChargedUsers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -29219,8 +29412,8 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getRecentlyChargedUsers(requestParameters: UsersApiGetRecentlyChargedUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<Array<UserResponse>> {
-            return localVarFp.getRecentlyChargedUsers(requestParameters.take, options).then((request) => request(axios, basePath));
+        getRecentlyChargedUsers(requestParameters: UsersApiGetRecentlyChargedUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserResponse> {
+            return localVarFp.getRecentlyChargedUsers(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -29799,11 +29992,18 @@ export interface UsersApiGetOrganSettingsRequest {
  */
 export interface UsersApiGetRecentlyChargedUsersRequest {
     /**
-     * Maximum number of users to return (default 50)
+     * How many users the endpoint should return
      * @type {number}
      * @memberof UsersApiGetRecentlyChargedUsers
      */
     readonly take?: number
+
+    /**
+     * How many users should be skipped (for pagination)
+     * @type {number}
+     * @memberof UsersApiGetRecentlyChargedUsers
+     */
+    readonly skip?: number
 }
 
 /**
@@ -30839,7 +31039,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getRecentlyChargedUsers(requestParameters: UsersApiGetRecentlyChargedUsersRequest = {}, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getRecentlyChargedUsers(requestParameters.take, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getRecentlyChargedUsers(requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
