@@ -35,6 +35,7 @@ import {
   ValidationError,
 } from '../../../helpers/specification-validation';
 import { maxLength } from './string-spec';
+import { getLatestStatus } from '../../../helpers/latest-status';
 import { validOrUndefinedDate } from './duration-spec';
 import { userMustExist } from './general-validators';
 import {
@@ -112,7 +113,7 @@ async function existsAndUpdatable<T extends UpdateInvoiceParams>(p: T) {
 
   // A missing invoice is answered as a 404 by the controller.
   if (!base) return toPass(p);
-  const { state: current } = InvoiceService.getLatestInvoiceStatus(base.invoiceStatus);
+  const { state: current } = getLatestStatus(base.invoiceStatus);
   if (p.state && current === p.state) {
     return toFail(SAME_INVOICE_STATE());
   }

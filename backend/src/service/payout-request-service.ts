@@ -45,7 +45,6 @@ import User from '../entity/user/user';
 import TransferService from './transfer-service';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import WithManager from '../database/with-manager';
-import { AppDataSource } from '../database/app-data-source';
 import Config from '../config';
 import { InsufficientBalanceError, InvalidStateTransitionError, NotFoundError } from '../errors';
 import BalanceService from './balance-service';
@@ -53,6 +52,7 @@ import UserService from './user-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import { getLatestStatus, latestStatusSubQuery } from '../helpers/latest-status';
 
 export interface PayoutRequestFilters {
   id?: number | number[],
@@ -64,22 +64,8 @@ export interface PayoutRequestFilters {
 }
 
 export default class PayoutRequestService extends WithManager {
-  /**
-   * The state of the latest status, ordered like {@link stateSubQuery}, since createdAt alone can tie.
-   */
-  public static latestState(req: PayoutRequest): PayoutRequestState | undefined {
-    if (!req.payoutRequestStatus?.length) return undefined;
-    return req.payoutRequestStatus.reduce((latest, current) => {
-      const timeDiff = current.createdAt.getTime() - latest.createdAt.getTime();
-      if (timeDiff > 0 || (timeDiff === 0 && current.id > latest.id)) {
-        return current;
-      }
-      return latest;
-    }).state;
-  }
-
   public static asBasePayoutRequestResponse(req: PayoutRequest): BasePayoutRequestResponse {
-    const status = PayoutRequestService.latestState(req);
+    const status = getLatestStatus(req.payoutRequestStatus)?.state;
     return {
       id: req.id,
       createdAt: req.createdAt.toISOString(),
@@ -274,7 +260,7 @@ export default class PayoutRequestService extends WithManager {
 
       const service = new PayoutRequestService(m);
       await service.canUpdateStatus(id, state);
-      const previousState = PayoutRequestService.latestState(await service.getSinglePayoutRequest(id));
+      const previousState = getLatestStatus((await service.getSinglePayoutRequest(id)).payoutRequestStatus)?.state;
 
       await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {
         payoutRequest,
@@ -302,19 +288,8 @@ export default class PayoutRequestService extends WithManager {
     });
   }
 
-  /**
-   * The id of the latest status of a payout request, since createdAt alone
-   * can tie (MariaDB stores it with second precision).
-   */
-  public static stateSubQuery(): string {
-    return AppDataSource.manager
-      .createQueryBuilder(PayoutRequestStatus, 'latestStatus')
-      .select('latestStatus.id')
-      .where('latestStatus.payoutRequestId = `PayoutRequest`.`id`')
-      .orderBy('latestStatus.createdAt', 'DESC')
-      .addOrderBy('latestStatus.id', 'DESC')
-      .limit(1)
-      .getSql();
+  private static stateSubQuery(): string {
+    return latestStatusSubQuery(PayoutRequestStatus, 'payoutRequestId', '`PayoutRequest`.`id`');
   }
 
   public static async getOptions(params: PayoutRequestFilters): Promise<FindManyOptions<PayoutRequest>> {
