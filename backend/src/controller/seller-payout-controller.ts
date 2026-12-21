@@ -113,8 +113,8 @@ export default class SellerPayoutController extends BaseController {
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {integer} requestedById.query - Requested by user ID
-   * @param {string} fromDate.query - Lower bound on seller payout creation date (inclusive)
-   * @param {string} tillDate.query - Upper bound on seller payout creation date (exclusive)
+   * @param {string} fromDate.query - Only return seller payouts whose endDate is after this date (exclusive)
+   * @param {string} tillDate.query - Only return seller payouts whose startDate is before this date (exclusive)
    * @param {integer} take.query - Number of write-offs to return
    * @param {integer} skip.query - Number of write-offs to skip
    * @return {PaginatedSellerPayoutResponse} 200 - Requested seller payouts
