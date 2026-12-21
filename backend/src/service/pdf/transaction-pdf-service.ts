@@ -29,6 +29,7 @@ import { PdfService } from './pdf-service';
 import Transaction from '../../entity/transactions/transaction';
 import { createTransactionPdf, ITransactionPdf } from '../../html/transaction.html';
 import { InvariantViolationError, NotFoundError } from '../../errors';
+import { splitVat } from '../../helpers/vat';
 
 export default class TransactionPdfService extends PdfService<Transaction, ITransactionPdf> {
 
@@ -61,16 +62,15 @@ export default class TransactionPdfService extends PdfService<Transaction, ITran
 
     const items = transaction.subTransactions.flatMap(st =>
       st.subTransactionRows.map(row => {
-        const priceIncl = row.product.priceInclVat.getAmount();
         const vatRate = row.product.vat.percentage;
-        const unitPriceExcl = Math.round(priceIncl / (1 + vatRate / 100)) / 100;
+        const { exclVat, vat } = splitVat(row.product.priceInclVat.getAmount(), vatRate);
 
         return {
           description: row.product.name,
           qty: row.amount,
-          unit: row.product.priceInclVat.toFormat(),
-          unitPriceExclVat: unitPriceExcl,
-          vatRate: vatRate,
+          unitExclVatCents: exclVat,
+          unitVatCents: vat,
+          vatRate,
         };
       }),
     );

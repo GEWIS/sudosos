@@ -19,7 +19,7 @@ Amounts are handled as integers via Dinero (no floating-point money). When you s
 
 VAT is explicit. A `ProductRevision` carries a VAT group, and transaction rows reference the product revision that was current when the purchase was made.
 
-For reporting, VAT is calculated **per product (revision)**, not “per transaction” (see `ReportService.addSelectTotals`).
+VAT is rounded to whole cents **per unit** and then multiplied by the quantity, not “per transaction” (see `splitVat` in `src/helpers/vat.ts` and `ReportService.addSelectTotals`). Invoices, seller payouts, sales reports and transaction PDFs all use this, so their amounts agree. The fine report and the inactive administrative cost report split the total of the period instead. Do not change either rule: it would change the amounts of documents that are already issued.
 
 ## Transactions (purchases)
 
