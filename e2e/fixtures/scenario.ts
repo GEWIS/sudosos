@@ -164,6 +164,26 @@ export interface ArrangedCustomRoleResult {
   permissionsCount: number;
 }
 
+export interface AccessRoleResult {
+  id: number;
+  name: string;
+}
+
+export interface InspectedRolePermission {
+  action: string;
+  relation: string;
+  entity: string;
+  attributes: string[];
+}
+
+export interface InspectedRole {
+  id: number;
+  name: string;
+  systemDefault: boolean;
+  permissions: InspectedRolePermission[];
+  userIds: number[];
+}
+
 export interface ArrangedPosLesserTokenResult {
   ok: true;
   userId: number;
@@ -325,6 +345,18 @@ export const scenario = {
       args.push('--permission', permission);
     }
     return runScenario<ArrangedCustomRoleResult>(args);
+  },
+
+  accessRole(params: { name: string; permissions?: readonly string[] }) {
+    const args = ['access-role', '--name', params.name];
+    for (const permission of params.permissions ?? []) {
+      args.push('--permission', permission);
+    }
+    return runScenario<AccessRoleResult>(args);
+  },
+
+  inspectRole(name: string) {
+    return runScenario<InspectedRole | null>(['inspect-role', '--name', name]);
   },
 
   arrangePosLesserToken(params: { email: string; pin?: string; posName?: string }) {
