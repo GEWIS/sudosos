@@ -403,15 +403,16 @@ export default class UserService extends WithManager {
    * @param id - ID of the user to return
    * @param options - Lookup options
    * @param options.allowDeleted - Whether to include soft-deleted users (default: false)
+   * @param options.allowPos - Whether to include point of sale users (default: false)
    * @returns User if exists
    * @returns undefined if user does not exist
    */
   public async getSingleUser(
     id: number,
-    options: { allowDeleted?: boolean } = {},
+    options: { allowDeleted?: boolean, allowPos?: boolean } = {},
   ): Promise<User | undefined> {
-    const { allowDeleted = false } = options;
-    const user = await this.manager.findOne(User, UserService.getOptions({ id, allowDeleted }));
+    const { allowDeleted = false, allowPos = false } = options;
+    const user = await this.manager.findOne(User, UserService.getOptions({ id, allowDeleted, allowPos }));
     if (!user) {
       return undefined;
     }
