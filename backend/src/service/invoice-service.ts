@@ -684,8 +684,7 @@ export default class InvoiceService extends WithManager {
     if (tIds.length === 0) return [];
 
     const transactions = await this.manager.find(Transaction, {
-      where: { id: In(tIds) },
-      relations: TransactionService.getRelations({ includeInvoice: true }),
+      ...TransactionService.getOptions({ id: tIds, includeInvoice: true }),
       order: { createdAt: 'DESC', id: 'DESC' },
       withDeleted: true,
     });
@@ -782,10 +781,8 @@ export default class InvoiceService extends WithManager {
       throw new InvalidInputError('User type cannot be invoiced.');
     }
 
-    const transactions = await this.manager.find(Transaction, {
-      where: { id: In(transactionIDs) },
-      relations: TransactionService.getRelations({ includeInvoice: true }),
-    });
+    const transactions = await this.manager.find(Transaction,
+      TransactionService.getOptions({ id: transactionIDs, includeInvoice: true }));
     if (transactions.length !== transactionIDs.length) throw new NotFoundError('Transaction not found');
 
     await this.checkIfInvoiced(transactions);

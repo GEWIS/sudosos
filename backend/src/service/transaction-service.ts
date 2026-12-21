@@ -24,7 +24,9 @@
  * @module transactions
  */
 
-import { Brackets, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
+import {
+  Brackets, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, SelectQueryBuilder,
+} from 'typeorm';
 import dinero from 'dinero.js';
 import {
   BaseTransactionResponse,
@@ -140,6 +142,16 @@ export interface TransactionContext {
 }
 
 /**
+ * Filters and extra relations for loading transactions.
+ */
+export interface TransactionOptions {
+  id?: number | number[];
+  fromId?: number;
+  includeInvoice?: boolean;
+  includePointOfSaleOwner?: boolean;
+}
+
+/**
  * Thrown when updating or deleting a transaction that has rows on an invoice:
  * either would delete those rows and with them the invoice links.
  */
@@ -190,14 +202,11 @@ export default class TransactionService extends WithManager {
 
       // Batch load all products in parallel using Promise.all
       const allProducts = await Promise.all(
-        uniqueProducts.map(async (p) => {
-          const options = await ProductService.getOptions({
-            productRevision: p.revision,
-            productId: p.id,
-            allowDeleted: true,
-          });
-          return this.manager.findOne(ProductRevision, options);
-        }),
+        uniqueProducts.map((p) => this.manager.findOne(ProductRevision, ProductService.getOptions({
+          productRevision: p.revision,
+          productId: p.id,
+          allowDeleted: true,
+        }))),
       );
 
       // Filter out null results
@@ -557,14 +566,11 @@ export default class TransactionService extends WithManager {
 
     if (uniqueProducts.length > 0) {
       const allProducts = await Promise.all(
-        uniqueProducts.map(async (p) => {
-          const options = await ProductService.getOptions({
-            productRevision: p.revision,
-            productId: p.id,
-            allowDeleted: true,
-          });
-          return this.manager.findOne(ProductRevision, options);
-        }),
+        uniqueProducts.map((p) => this.manager.findOne(ProductRevision, ProductService.getOptions({
+          productRevision: p.revision,
+          productId: p.id,
+          allowDeleted: true,
+        }))),
       );
 
       // Filter out null results and add to context
@@ -1276,13 +1282,16 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Standard relation tree for loading a full `Transaction` entity via `find`/`findOne`.
-   * @param options - Optional extra relations to load
+   * Standard query options for loading a full `Transaction` entity via `find`/`findOne`.
+   * @param params - Optional filters and extra relations to load
    */
-  public static getRelations(
-    options?: { includeInvoice?: boolean, includePointOfSaleOwner?: boolean },
-  ): FindOptionsRelations<Transaction> {
-    return {
+  public static getOptions(params: TransactionOptions = {}): FindManyOptions<Transaction> {
+    const where: FindOptionsWhere<Transaction> = {
+      ...(params.id !== undefined ? { id: Array.isArray(params.id) ? In(params.id) : params.id } : {}),
+      ...(params.fromId !== undefined ? { from: { id: params.fromId } } : {}),
+    };
+
+    const relations: FindOptionsRelations<Transaction> = {
       from: true,
       createdBy: true,
 
@@ -1290,7 +1299,7 @@ export default class TransactionService extends WithManager {
         to: true,
 
         subTransactionRows: {
-          ...(options?.includeInvoice ? { invoice: true } : {}),
+          ...(params.includeInvoice ? { invoice: true } : {}),
           product: {
             product: true,
             vat: true,
@@ -1303,23 +1312,24 @@ export default class TransactionService extends WithManager {
       },
 
       pointOfSale: {
-        pointOfSale: options?.includePointOfSaleOwner ? { owner: true } : true,
+        pointOfSale: params.includePointOfSaleOwner ? { owner: true } : true,
       },
     };
+
+    return { where, relations };
   }
 
   /**
    * Gets a single transaction from the database by id
    * @param {integer} id - the id of the requested transaction
-   * @param options - Optional extra relations to load, see {@link getRelations}
+   * @param options - Optional extra relations to load, see {@link getOptions}
    * @returns {Transaction.model} - the requested transaction transaction
    */
   public async getSingleTransaction(
-    id: number, options?: Parameters<typeof TransactionService.getRelations>[0],
+    id: number, options?: Pick<TransactionOptions, 'includeInvoice' | 'includePointOfSaleOwner'>,
   ): Promise<Transaction | undefined> {
     const transaction = await this.manager.findOne(Transaction, {
-      where: { id },
-      relations: TransactionService.getRelations(options),
+      ...TransactionService.getOptions({ id, ...options }),
       withDeleted: true,
     });
 

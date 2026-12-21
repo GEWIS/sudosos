@@ -74,7 +74,7 @@ export interface PointOfSaleParameters {
   /**
    * Filter based on point of sale owner.
    */
-  ownerId?: number;
+  ownerId?: number | number[];
   /**
    * Filter based on whether buyers have to authenticate themselves.
    */
@@ -228,7 +228,10 @@ export default class PointOfSaleService extends WithManager {
   ): Promise<[PointOfSaleRevision[], number]> {
     const { take, skip } = pagination;
 
-    const options = await PointOfSaleService.getOptions(filters, user);
+    const ownerId = user
+      ? (await new AuthenticationService(this.manager).getMemberAuthenticators(user)).map((u) => u.id)
+      : filters.ownerId;
+    const options = PointOfSaleService.getOptions({ ...filters, ownerId });
     return this.manager.findAndCount(PointOfSaleRevision, { ...options, take, skip });
   }
 
@@ -371,7 +374,7 @@ export default class PointOfSaleService extends WithManager {
       base.currentRevision = revision;
       await m.save(base);
 
-      const options = await PointOfSaleService.getOptions({ pointOfSaleId: base.id, returnContainers: true, returnProducts: true });
+      const options = PointOfSaleService.getOptions({ pointOfSaleId: base.id, returnContainers: true, returnProducts: true });
       return m.findOne(PointOfSaleRevision, { ...options });
     });
   }
@@ -469,7 +472,7 @@ export default class PointOfSaleService extends WithManager {
     return pointOfSale.owner.id === userId || pointOfSale.user?.id === userId;
   }
 
-  public static async getOptions(params: PointOfSaleParameters, user?: User): Promise<FindManyOptions<PointOfSaleRevision>> {
+  public static getOptions(params: PointOfSaleParameters): FindManyOptions<PointOfSaleRevision> {
     const filterMapping: FilterMapping = {
       pointOfSaleId: 'pointOfSaleId',
       name: '%name%',
@@ -507,11 +510,8 @@ export default class PointOfSaleService extends WithManager {
     revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery(params.pointOfSaleRevision)})`);
 
     let owner: FindOptionsWhere<User> = {};
-    if (user) {
-      const organIds = (await new AuthenticationService().getMemberAuthenticators(user)).map((u) => u.id);
-      owner = { id: In(organIds) };
-    } else if (params.ownerId !== undefined) {
-      owner = { id: params.ownerId };
+    if (params.ownerId !== undefined) {
+      owner = { id: Array.isArray(params.ownerId) ? In(params.ownerId) : params.ownerId };
     }
 
     let where: FindOptionsWhere<PointOfSaleRevision> = {

@@ -386,8 +386,7 @@ export default class UserDataExportService extends WithManager {
    */
   private async getPurchases(user: User): Promise<TransactionResponse[]> {
     const transactions = await this.manager.find(Transaction, {
-      where: { from: { id: user.id } },
-      relations: TransactionService.getRelations(),
+      ...TransactionService.getOptions({ fromId: user.id }),
       // Include soft-deleted products and containers, which old transactions still reference.
       withDeleted: true,
       order: { createdAt: 'DESC', id: 'DESC' },

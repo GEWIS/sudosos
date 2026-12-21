@@ -102,6 +102,8 @@ const user = await User.findOne(UserService.getOptions({ id }));
 // Pass allowPos: true for auth flows where POS users are valid
 ```
 
+A service's `getOptions` is a synchronous static method that builds `FindManyOptions` from one params object without database access. When a filter needs a lookup, the calling instance method resolves it first or the option uses a subquery.
+
 ### RBAC Field Gating
 
 Gate response fields in the **controller** (has `req.token.roles`, can strip before `res.json()`):

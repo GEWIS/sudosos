@@ -112,7 +112,7 @@ export default class PayoutRequestService extends WithManager {
     const { take, skip } = pagination;
 
     return this.manager.findAndCount(PayoutRequest, {
-      ...(await PayoutRequestService.getOptions(filters)),
+      ...PayoutRequestService.getOptions(filters),
       take,
       skip,
     });
@@ -124,7 +124,7 @@ export default class PayoutRequestService extends WithManager {
    * @returns {PayoutRequest | undefined} the payout request entity or undefined if not found
    */
   public async getSinglePayoutRequest(id: number): Promise<PayoutRequest | undefined> {
-    const payoutRequest = await this.manager.findOne(PayoutRequest, await PayoutRequestService.getOptions({ id }));
+    const payoutRequest = await this.manager.findOne(PayoutRequest, PayoutRequestService.getOptions({ id }));
 
     if (payoutRequest == null) return undefined;
 
@@ -292,7 +292,7 @@ export default class PayoutRequestService extends WithManager {
     return latestStatusSubQuery(PayoutRequestStatus, 'payoutRequestId', '`PayoutRequest`.`id`');
   }
 
-  public static async getOptions(params: PayoutRequestFilters): Promise<FindManyOptions<PayoutRequest>> {
+  public static getOptions(params: PayoutRequestFilters): FindManyOptions<PayoutRequest> {
     const filterMapping: FilterMapping = {
       id: 'id',
     };

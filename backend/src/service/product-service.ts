@@ -76,7 +76,7 @@ export interface ProductFilterParameters {
   /**
    * Filter based on product owner.
    */
-  ownerId?: number;
+  ownerId?: number | number[];
   /**
    * Filter based on the product category id.
    */
@@ -192,7 +192,10 @@ export default class ProductService extends WithManager {
     pagination: PaginationParameters = {}, user?: User): Promise<[ProductRevision[], number]> {
     const { take, skip } = pagination;
 
-    const options = await ProductService.getOptions(filters, user);
+    const ownerId = user
+      ? (await new AuthenticationService(this.manager).getMemberAuthenticators(user)).map((u) => u.id)
+      : filters.ownerId;
+    const options = ProductService.getOptions({ ...filters, ownerId });
 
     return this.manager.findAndCount(ProductRevision, { ...options, take, skip });
   }
@@ -326,7 +329,7 @@ export default class ProductService extends WithManager {
       await m.save(base);
       await new ProductService(m).propagateProductUpdate(base.id);
 
-      const options = await ProductService.getOptions({ productId: base.id });
+      const options = ProductService.getOptions({ productId: base.id });
       return m.findOne(ProductRevision, { ...options });
     });
   }
@@ -395,7 +398,7 @@ export default class ProductService extends WithManager {
    */
   public async deleteProduct(productId: number, actor: User): Promise<void> {
     return runInTransaction(this.manager, async (m) => {
-      const options = await ProductService.getOptions({ productId, returnContainers: true });
+      const options = ProductService.getOptions({ productId, returnContainers: true });
       const productRevision = await m.findOne(ProductRevision, options);
       if (productRevision == null) {
         throw new NotFoundError('Product not found!');
@@ -480,9 +483,8 @@ export default class ProductService extends WithManager {
   /**
    * Returns a FindManyOptions based on the given parameters
    * @param params - The parameters to filter on
-   * @param user - The user to filter on
    */
-  public static async getOptions(params: ProductFilterParameters, user?: User): Promise<FindManyOptions<ProductRevision>> {
+  public static getOptions(params: ProductFilterParameters): FindManyOptions<ProductRevision> {
     const filterMapping: FilterMapping = {
       productId: 'productId',
       categoryId: 'category.id',
@@ -511,11 +513,8 @@ export default class ProductService extends WithManager {
     };
 
     let owner: FindOptionsWhere<User> = {};
-    if (user) {
-      const organIds = (await new AuthenticationService().getMemberAuthenticators(user)).map((u) => u.id);
-      owner = { id: In(organIds) };
-    } else if (params.ownerId !== undefined) {
-      owner = { id: params.ownerId };
+    if (params.ownerId !== undefined) {
+      owner = { id: Array.isArray(params.ownerId) ? In(params.ownerId) : params.ownerId };
     }
 
     let revisionFilter: FindOptionsWhere<ProductRevision> = {};
