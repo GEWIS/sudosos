@@ -66,14 +66,14 @@ describe('BannerService', () => {
 
   describe('getBanners', () => {
     it('should return all banners when no filters are applied', async () => {
-      const [banners, count] = await BannerService.getBanners({});
+      const [banners, count] = await new BannerService().getBanners({});
       expect(banners.length).to.equal(ctx.banners.length);
       expect(count).to.equal(ctx.banners.length);
     });
 
     it('should filter by active=true', async () => {
       const filters: BannerFilterParameters = { active: true };
-      const [banners, count] = await BannerService.getBanners(filters);
+      const [banners, count] = await new BannerService().getBanners(filters);
       const activeBanners = ctx.banners.filter((b) => b.active);
 
       expect(banners.length).to.equal(activeBanners.length);
@@ -86,7 +86,7 @@ describe('BannerService', () => {
 
     it('should filter by active=false', async () => {
       const filters: BannerFilterParameters = { active: false };
-      const [banners, count] = await BannerService.getBanners(filters);
+      const [banners, count] = await new BannerService().getBanners(filters);
       const inactiveBanners = ctx.banners.filter((b) => !b.active);
 
       expect(banners.length).to.equal(inactiveBanners.length);
@@ -109,7 +109,7 @@ describe('BannerService', () => {
       await Banner.save(expiredBanner);
 
       const filters: BannerFilterParameters = { expired: true };
-      const [banners] = await BannerService.getBanners(filters);
+      const [banners] = await new BannerService().getBanners(filters);
 
       for (const banner of banners) {
         const dbBanner = await Banner.findOne({ where: { id: banner.id } });
@@ -132,7 +132,7 @@ describe('BannerService', () => {
       await Banner.save(futureBanner);
 
       const filters: BannerFilterParameters = { expired: false };
-      const [banners] = await BannerService.getBanners(filters);
+      const [banners] = await new BannerService().getBanners(filters);
 
       for (const banner of banners) {
         const dbBanner = await Banner.findOne({ where: { id: banner.id } });
@@ -163,8 +163,8 @@ describe('BannerService', () => {
 
       const clock = sinon.useFakeTimers({ now: fixedNow, toFake: ['Date'] });
       try {
-        const [expired, expiredCount] = await BannerService.getBanners({ expired: true });
-        const [notExpired, notExpiredCount] = await BannerService.getBanners({ expired: false });
+        const [expired, expiredCount] = await new BannerService().getBanners({ expired: true });
+        const [notExpired, notExpiredCount] = await new BannerService().getBanners({ expired: false });
 
         const expiredIds = expired.map((b) => b.id);
         const notExpiredIds = notExpired.map((b) => b.id);
@@ -182,7 +182,7 @@ describe('BannerService', () => {
 
     it('should order by startDate ASC', async () => {
       const filters: BannerFilterParameters = { order: 'ASC' };
-      const [banners] = await BannerService.getBanners(filters);
+      const [banners] = await new BannerService().getBanners(filters);
 
       for (let i = 1; i < banners.length; i += 1) {
         const prevDate = banners[i - 1].startDate.getTime();
@@ -193,7 +193,7 @@ describe('BannerService', () => {
 
     it('should order by startDate DESC', async () => {
       const filters: BannerFilterParameters = { order: 'DESC' };
-      const [banners] = await BannerService.getBanners(filters);
+      const [banners] = await new BannerService().getBanners(filters);
 
       for (let i = 1; i < banners.length; i += 1) {
         const prevDate = banners[i - 1].startDate.getTime();
@@ -203,7 +203,7 @@ describe('BannerService', () => {
     });
 
     it('should default to DESC order when order is not specified', async () => {
-      const [banners] = await BannerService.getBanners({});
+      const [banners] = await new BannerService().getBanners({});
 
       for (let i = 1; i < banners.length; i += 1) {
         const prevDate = banners[i - 1].startDate.getTime();
@@ -224,7 +224,7 @@ describe('BannerService', () => {
       await Banner.save(activeFutureBanner);
 
       const filters: BannerFilterParameters = { active: true, expired: false };
-      const [banners] = await BannerService.getBanners(filters);
+      const [banners] = await new BannerService().getBanners(filters);
 
       for (const banner of banners) {
         const dbBanner = await Banner.findOne({ where: { id: banner.id } });
@@ -238,7 +238,7 @@ describe('BannerService', () => {
 
     it('should combine all filters with order', async () => {
       const filters: BannerFilterParameters = { active: true, order: 'ASC' };
-      const [banners] = await BannerService.getBanners(filters);
+      const [banners] = await new BannerService().getBanners(filters);
 
       banners.forEach((banner) => {
         const originalBanner = ctx.banners.find((b) => b.id === banner.id);
@@ -255,7 +255,7 @@ describe('BannerService', () => {
     it('should respect pagination parameters', async () => {
       const take = 2;
       const skip = 1;
-      const [banners] = await BannerService.getBanners({}, { take, skip });
+      const [banners] = await new BannerService().getBanners({}, { take, skip });
 
       expect(banners.length).to.be.at.most(take);
     });
@@ -263,7 +263,7 @@ describe('BannerService', () => {
     it('should filter by bannerId', async () => {
       const targetBanner = ctx.banners[0];
       const filters: BannerFilterParameters = { bannerId: targetBanner.id };
-      const [banners] = await BannerService.getBanners(filters);
+      const [banners] = await new BannerService().getBanners(filters);
 
       expect(banners.length).to.equal(1);
       expect(banners[0].id).to.equal(targetBanner.id);
@@ -300,7 +300,7 @@ describe('BannerService', () => {
         return true;
       });
 
-      const deleted = await BannerService.deleteBanner(banner.id, fileService);
+      const deleted = await new BannerService().deleteBanner(banner.id, fileService);
 
       expect(deleted.id).to.equal(banner.id);
       expect(deleted.image.id).to.equal(image.id);
@@ -335,7 +335,7 @@ describe('BannerService', () => {
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
 
       try {
-        await BannerService.deleteBanner(banner.id, fileService);
+        await new BannerService().deleteBanner(banner.id, fileService);
         expect.fail('Expected deleteBanner to throw');
       } catch (e) {
         expect(e.message).to.equal('BannerImage delete failed');
@@ -368,7 +368,7 @@ describe('BannerService', () => {
 
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').rejects(new Error('Storage unavailable'));
 
-      const deleted = await BannerService.deleteBanner(banner.id, fileService);
+      const deleted = await new BannerService().deleteBanner(banner.id, fileService);
 
       expect(deleted.id).to.equal(banner.id);
       expect(deleteFileStub).to.have.been.calledOnce;
