@@ -23,7 +23,7 @@ import { json } from 'body-parser';
 import chai from 'chai';
 
 import PointOfSaleController from '../../../src/controller/point-of-sale-controller';
-import User, { UserType } from '../../../src/entity/user/user';
+import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import OrganSetting from '../../../src/entity/organ-setting';
 import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
@@ -70,6 +70,7 @@ import MemberUser from '../../../src/entity/user/member-user';
 import UserService, { asUserResponse } from '../../../src/service/user-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
+import Permission from '../../../src/entity/rbac/permission';
 import sinon from 'sinon';
 
 const { expect, request } = chai;
@@ -1243,6 +1244,81 @@ describe('PointOfSaleController', async () => {
         .send(req);
       expect(res.status).to.eq(200);
       updatePointOfSaleEq(req, res.body as PointOfSaleWithContainersResponse);
+    });
+  });
+  describe('relations', () => {
+    let pos: PointOfSale;
+    let managerRole: Role;
+    let managerToken: string;
+
+    const fakeRequest = (userId: number, organs: User[] = []): RequestWithToken => ({
+      params: { id: String(pos.id) }, token: { user: { id: userId }, organs },
+    } as unknown as RequestWithToken);
+
+    beforeAll(async () => {
+      const { pointOfSaleId } = await new PointOfSaleService().createPointOfSale({
+        ...ctx.validPOSRequest, ownerId: ctx.organUser.id,
+      }, ctx.adminUser);
+      pos = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
+
+      managerRole = await Role.save({ name: 'POS manager', systemDefault: false } as Role);
+      await Permission.save(['get', 'update', 'delete'].map((action) => ({
+        roleId: managerRole.id, action, relation: 'organ', entity: 'PointOfSale', attributes: ['*'],
+      } as Permission)));
+      managerToken = await ctx.tokenHandler.signToken({
+        user: ctx.localUser,
+        roles: [managerRole.name],
+        organs: [ctx.organUser],
+        acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+      }, 'nonce manager');
+    });
+
+    afterAll(async () => {
+      await Permission.delete({ roleId: managerRole.id });
+      await Role.delete(managerRole.id);
+      await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+      await PointOfSale.delete(pos.id);
+    });
+
+    it('should resolve own for the owner, organ for a member and all for anyone else', async () => {
+      const { localUser, organUser } = ctx;
+      for (const relation of [PointOfSaleController.getRelation, PointOfSaleController.mutateRelation]) {
+        expect(await relation(fakeRequest(organUser.id))).to.equal('own');
+        expect(await relation(fakeRequest(localUser.id, [organUser]))).to.equal('organ');
+        expect(await relation(fakeRequest(localUser.id))).to.equal('all');
+      }
+    });
+    it('should let the user of a point of sale read it as own, but not change it', async () => {
+      expect(await PointOfSaleController.getRelation(fakeRequest(pos.user.id))).to.equal('own');
+      expect(await PointOfSaleController.mutateRelation(fakeRequest(pos.user.id))).to.equal('all');
+    });
+    it('should return 404 instead of 403 with organ rights if the point of sale is missing or deleted', async () => {
+      const missingId = (await PointOfSale.count({ withDeleted: true })) + 1000;
+      const { name, containers, useAuthentication } = ctx.validPOSRequest;
+      for (const id of [missingId, ctx.deletedPointsOfSale[0].id]) {
+        const responses = [
+          await request(ctx.app).get(`/pointsofsale/${id}`).set('Authorization', `Bearer ${managerToken}`),
+          await request(ctx.app).patch(`/pointsofsale/${id}`).set('Authorization', `Bearer ${managerToken}`)
+            .send({ id, name, containers, useAuthentication }),
+          await request(ctx.app).delete(`/pointsofsale/${id}`).set('Authorization', `Bearer ${managerToken}`),
+          // The default Seller role reads transactions with organ rights only.
+          await request(ctx.app).get(`/pointsofsale/${id}/transactions`).set('Authorization', `Bearer ${ctx.organMemberToken}`),
+        ];
+        responses.forEach((res) => {
+          expect(res.status).to.equal(404);
+          expect(res.body.code).to.equal('POS_NOT_FOUND');
+        });
+      }
+    });
+    it('should still return 403 with organ rights for a point of sale of another owner', async () => {
+      const other = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.organUser.id);
+      const { name, containers, useAuthentication } = ctx.validPOSRequest;
+      const patch = await request(ctx.app).patch(`/pointsofsale/${other.id}`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ id: other.id, name, containers, useAuthentication });
+      const remove = await request(ctx.app).delete(`/pointsofsale/${other.id}`)
+        .set('Authorization', `Bearer ${managerToken}`);
+      expect([patch.status, remove.status]).to.deep.equal([403, 403]);
     });
   });
   describe('audit log', () => {

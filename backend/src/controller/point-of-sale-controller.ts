@@ -103,11 +103,11 @@ export default class PointOfSaleController extends BaseController {
         },
         PATCH: {
           body: { modelName: 'UpdatePointOfSaleRequest' },
-          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PointOfSaleController.getRelation(req), 'PointOfSale', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PointOfSaleController.mutateRelation(req), 'PointOfSale', ['*']),
           handler: this.updatePointOfSale.bind(this),
         },
         DELETE: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await PointOfSaleController.getRelation(req), 'PointOfSale', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await PointOfSaleController.mutateRelation(req), 'PointOfSale', ['*']),
           handler: this.deletePointOfSale.bind(this),
         },
       },
@@ -553,8 +553,9 @@ export default class PointOfSaleController extends BaseController {
   /**
    * Function to determine which credentials are needed to get POS
    *    'all' if user is not connected to POS
-   *    'organ' if user is connected to POS via organ
-   *    'own' if user is connected to POS
+   *    'organ' if user is connected to POS via organ,
+   *            or if the POS does not exist (or is soft deleted), so the handler can return 404
+   *    'own' if user owns the POS or is the user it authenticates as
    * @param req
    * @return whether POS is connected to used token
    */
@@ -562,7 +563,8 @@ export default class PointOfSaleController extends BaseController {
     const pointOfSaleId = asNumber(req.params.id);
     const pos = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
 
-    if (!pos) return 'all';
+    // Nothing to protect: let anyone with organ-level rights through, so they get a 404 instead of a 403.
+    if (!pos) return 'organ';
     if (userTokenInOrgan(req, pos.owner.id)) return 'organ';
 
     const canViewPointOfSale = await PointOfSaleService.canViewPointOfSale(
@@ -573,6 +575,27 @@ export default class PointOfSaleController extends BaseController {
       return 'own';
     }
 
+    return 'all';
+  }
+
+  /**
+   * Function to determine which credentials are needed to update or delete POS
+   *    'all' if user is not connected to POS
+   *    'organ' if user is connected to POS via organ,
+   *            or if the POS does not exist (or is soft deleted), so the handler can return 404
+   *    'own' if user owns the POS
+   * Unlike {@link getRelation}, the user a POS authenticates as does not own it here.
+   * @param req
+   * @return whether POS is connected to used token
+   */
+  static async mutateRelation(req: RequestWithToken): Promise<string> {
+    const pointOfSaleId = asNumber(req.params.id);
+    const pos = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
+
+    // Nothing to protect: let anyone with organ-level rights through, so they get a 404 instead of a 403.
+    if (!pos) return 'organ';
+    if (pos.owner.id === req.token.user.id) return 'own';
+    if (userTokenInOrgan(req, pos.owner.id)) return 'organ';
     return 'all';
   }
 }
