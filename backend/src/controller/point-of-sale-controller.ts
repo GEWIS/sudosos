@@ -31,7 +31,6 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import PointOfSaleService from '../service/point-of-sale-service';
 import ContainerService from '../service/container-service';
-import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import { asNumber } from '../helpers/validators';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import {
@@ -48,10 +47,10 @@ import userTokenInOrgan from '../helpers/token-helper';
 import TransactionService from '../service/transaction-service';
 import { PointOfSaleWithContainersResponse } from './response/point-of-sale-response';
 import UserService, { asUserResponse } from '../service/user-service';
-import OrganMembership from '../entity/organ/organ-membership';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { parseUserToResponse } from '../helpers/revision-to-response';
 import { getRequestBody } from '../helpers/request-body';
+import { NotFoundError } from '../errors';
 
 /**
  * Controller for managing all routes related to the `point of sale` entity.
@@ -229,7 +228,7 @@ export default class PointOfSaleController extends BaseController {
     try {
       const pointOfSaleId = parseInt(id, 10);
       // Check if point of sale exists.
-      if (!(await PointOfSale.findOne({ where: { id: pointOfSaleId } }))) {
+      if (!(await new PointOfSaleService().getSinglePointOfSale(pointOfSaleId))) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
@@ -266,7 +265,7 @@ export default class PointOfSaleController extends BaseController {
       const pointOfSaleRevision = parseInt(revision, 10);
 
       // Check if point of sale exists.
-      if (!(await PointOfSale.findOne({ where: { id: pointOfSaleId } }))) {
+      if (!(await new PointOfSaleService().getSinglePointOfSale(pointOfSaleId))) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
@@ -317,15 +316,13 @@ export default class PointOfSaleController extends BaseController {
         id: pointOfSaleId,
       };
 
-      const pointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId } });
-      if (!pointOfSale) {
-        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
-        return;
-      }
-
       const revision = await new PointOfSaleService().updatePointOfSale(params);
       res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
+        return;
+      }
       this.logger.error('point_of_sale.update.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -434,7 +431,7 @@ export default class PointOfSaleController extends BaseController {
     // handle request
     try {
       // Point of sale does not exist.
-      if (!(await PointOfSale.findOne({ where: { id: pointOfSaleId } }))) {
+      if (!(await new PointOfSaleService().getSinglePointOfSale(pointOfSaleId))) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
@@ -467,24 +464,14 @@ export default class PointOfSaleController extends BaseController {
 
     try {
       // Point of sale does not exist.
-      const pos = await PointOfSale.findOne({
-        where: { id: pointOfSaleId },
-        relations: { cashierRoles: true, owner: true },
-      });
-      if (!pos) {
+      const associates = await new PointOfSaleService().getPointOfSaleAssociates(pointOfSaleId);
+      if (!associates) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
+      const { pointOfSale: pos, ownerMembers: organMemberships } = associates;
       const { owner } = pos;
-
-      // Get organ memberships with indices
-      const organMemberships = await OrganMembership.find({
-        where: { organId: pos.owner.id },
-        relations: {
-          user: true,
-        },
-      });
 
       // Get cashiers (no indices needed)
       const [cashierUsers] = await new UserService().getUsers({
@@ -536,17 +523,14 @@ export default class PointOfSaleController extends BaseController {
     try {
       const pointOfSaleId = parseInt(id, 10);
 
-      const pointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId } });
-
-      if (pointOfSale == null) {
-        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
-        return;
-      }
-
       await new PointOfSaleService().deletePointOfSale(pointOfSaleId);
       res.status(204).send();
       return;
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
+        return;
+      }
       this.logger.error('point_of_sale.delete.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -577,10 +561,7 @@ export default class PointOfSaleController extends BaseController {
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const pointOfSaleId = asNumber(req.params.id);
-    const pos: PointOfSale = await PointOfSale.findOne({ where: { id: pointOfSaleId }, relations: {
-      owner: true,
-      user: true,
-    } });
+    const pos = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
 
     if (!pos) return 'all';
     if (userTokenInOrgan(req, pos.owner.id)) return 'organ';
