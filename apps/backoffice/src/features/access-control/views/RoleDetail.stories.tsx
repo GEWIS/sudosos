@@ -1,0 +1,158 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
+import { expect, fn, userEvent, within } from 'storybook/test';
+import {
+  accessControlStoryI18n,
+  AccessControlStoryFrame,
+  EMPTY_CUSTOM_ROLE,
+  POINT_OF_SALE_ROLE,
+  TREASURER_ROLE,
+} from '../story-kit';
+import { RoleDetailFrame, type RoleDetailFrameProps } from './RoleDetailView';
+
+const onRetry = fn();
+const onTabChange = fn();
+
+function LoadingThenLoaded(props: RoleDetailFrameProps) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div>
+      <button
+        className="sr-only"
+        data-testid="toggle-loaded"
+        onClick={() => setLoaded((value) => !value)}
+        type="button"
+      >
+        Toggle loaded state
+      </button>
+      <RoleDetailFrame
+        {...props}
+        role={loaded ? props.role : undefined}
+        state={loaded ? 'ready' : 'loading'}
+      />
+    </div>
+  );
+}
+
+const meta: Meta<typeof RoleDetailFrame> = {
+  title: 'Backoffice/AccessControl/RoleDetail',
+  component: RoleDetailFrame,
+  decorators: [
+    (Story) => (
+      <AccessControlStoryFrame initialPath="/access-control/roles/22">
+        <Story />
+      </AccessControlStoryFrame>
+    ),
+  ],
+  parameters: { layout: 'fullscreen' },
+  globals: { viewport: { value: 'desktop' } },
+  args: {
+    state: 'ready',
+    role: TREASURER_ROLE,
+    onRetry,
+    onTabChange,
+  },
+  beforeEach: async () => {
+    for (const handler of [onRetry, onTabChange]) {
+      handler.mockClear();
+    }
+    await accessControlStoryI18n.changeLanguage('en');
+  },
+};
+
+export default meta;
+type Story = StoryObj<typeof RoleDetailFrame>;
+
+export const SystemRole: Story = {
+  args: { role: POINT_OF_SALE_ROLE },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('heading', { name: 'Point of Sale', level: 1 })).toBeVisible();
+    await expect(canvas.getByText('System')).toBeVisible();
+    await expect(
+      canvas.getByText(
+        'System roles come from SudoSOS itself; their permissions cannot be changed here.',
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByRole('tab', { name: 'Permissions' })).toBeVisible();
+    await expect(canvas.queryByRole('tab', { name: 'People' })).toBeNull();
+  },
+};
+
+export const CustomRoleWithPermissions: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('link', { name: 'Access control' })).toBeVisible();
+    await expect(canvas.getByRole('heading', { name: 'Treasurer', level: 1 })).toBeVisible();
+    await expect(canvas.getByText('Custom')).toBeVisible();
+  },
+};
+
+export const EmptyCustomRole: Story = {
+  args: { role: EMPTY_CUSTOM_ROLE },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('This role has no permissions.'),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading', role: undefined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('link', { name: 'Access control' })).toBeVisible();
+    await expect(canvas.getByRole('tab', { name: 'Permissions' })).toBeVisible();
+    await expect(canvas.getByRole('columnheader', { name: 'Scope' })).toBeVisible();
+    await expect(canvas.getAllByRole('status')).toHaveLength(1);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading roles');
+  },
+};
+
+export const Failed: Story = {
+  args: { state: 'failed', role: undefined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('alert')).toHaveTextContent('The roles could not be loaded.');
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
+    await expect(onRetry).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const NoAccess: Story = {
+  args: { state: 'not-found', role: undefined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('link', { name: 'Back to Overview' })).toBeVisible();
+    await expect(canvas.queryByRole('tab', { name: 'Permissions' })).toBeNull();
+  },
+};
+
+export const LoadingToLoadedStability: Story = {
+  render: (args) => <LoadingThenLoaded {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('role-detail-skeleton')).toBeVisible();
+
+    const measure = () => ({
+      header: canvas.getByTestId('role-detail-header').getBoundingClientRect(),
+      tabs: canvas.getByRole('tablist').getBoundingClientRect(),
+      card: canvas.getByTestId('role-permissions-card').getBoundingClientRect(),
+    });
+    const before = measure();
+
+    await userEvent.click(canvas.getByTestId('toggle-loaded'));
+    await expect(await canvas.findByRole('heading', { name: 'Treasurer' })).toBeVisible();
+
+    const after = measure();
+    for (const key of ['header', 'tabs'] as const) {
+      await expect(after[key].left).toBeCloseTo(before[key].left, 0);
+      await expect(after[key].top).toBeCloseTo(before[key].top, 0);
+      await expect(after[key].width).toBeCloseTo(before[key].width, 0);
+      await expect(after[key].height).toBeCloseTo(before[key].height, 0);
+    }
+    await expect(after.card.left).toBeCloseTo(before.card.left, 0);
+    await expect(after.card.top).toBeCloseTo(before.card.top, 0);
+    await expect(after.card.width).toBeCloseTo(before.card.width, 0);
+  },
+};

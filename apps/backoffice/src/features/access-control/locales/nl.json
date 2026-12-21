@@ -1,4 +1,30 @@
 {
+  "nav": "Toegangsbeheer",
+  "title": "Toegangsbeheer",
+  "loading": "Rollen laden",
+  "loadError": "De rollen konden niet worden geladen.",
+  "actions": {
+    "retry": "Opnieuw proberen",
+    "backToList": "Toegangsbeheer"
+  },
+  "kinds": {
+    "system": "Systeem",
+    "custom": "Eigen"
+  },
+  "list": {
+    "filterLabel": "Rollen filteren",
+    "noMatch": "Geen rollen gevonden met dit filter.",
+    "columns": {
+      "name": "Naam",
+      "kind": "Soort"
+    }
+  },
+  "detail": {
+    "systemNotice": "Systeemrollen komen uit SudoSOS zelf; hun rechten kun je hier niet wijzigen.",
+    "tabs": {
+      "permissions": "Rechten"
+    }
+  },
   "permissions": {
     "columns": {
       "action": "Actie",

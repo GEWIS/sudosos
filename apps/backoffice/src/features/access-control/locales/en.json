@@ -1,4 +1,30 @@
 {
+  "nav": "Access control",
+  "title": "Access control",
+  "loading": "Loading roles",
+  "loadError": "The roles could not be loaded.",
+  "actions": {
+    "retry": "Try again",
+    "backToList": "Access control"
+  },
+  "kinds": {
+    "system": "System",
+    "custom": "Custom"
+  },
+  "list": {
+    "filterLabel": "Filter roles",
+    "noMatch": "No roles match this filter.",
+    "columns": {
+      "name": "Name",
+      "kind": "Kind"
+    }
+  },
+  "detail": {
+    "systemNotice": "System roles come from SudoSOS itself; their permissions cannot be changed here.",
+    "tabs": {
+      "permissions": "Permissions"
+    }
+  },
   "permissions": {
     "columns": {
       "action": "Action",
