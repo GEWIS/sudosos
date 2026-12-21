@@ -209,6 +209,27 @@ describe('SyncController', () => {
       expect(res.status).to.not.equal(500);
     });
 
+    it('should return a structured 503 when a sync source fails before running', async () => {
+      process.env.GEWISDB_API_KEY = 'test-key';
+      process.env.GEWISDB_API_URL = 'http://test-url.com';
+      const preStub = sinon.stub(GewisDBSyncService.prototype, 'pre').rejects(new Error('GEWISDB is not ready for syncing'));
+
+      try {
+        const res = await request(ctx.app)
+          .get('/sync/user')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .query({ service: 'gewisdb' });
+
+        expect(res.status).to.equal(503);
+        expect(res.body).to.deep.equal({
+          code: 'SYNC_SOURCE_UNAVAILABLE',
+          message: 'GEWISDB is not ready for syncing',
+        });
+      } finally {
+        preStub.restore();
+      }
+    });
+
     it('should use all available services when no service filter is provided', async () => {
       // Enable both services
       process.env.ENABLE_LDAP = 'true';

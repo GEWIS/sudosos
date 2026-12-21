@@ -83,6 +83,7 @@ export default class SyncController extends BaseController {
    * @return {UserSyncResponse} 200 - Dry-run sync results
    * @return {SyncErrorResponse} 400 - Bad request (invalid service parameters)
    * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {SyncErrorResponse} 503 - Sync source is unavailable (`SYNC_SOURCE_UNAVAILABLE`)
    */
   public async getUserSyncResults(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('sync.dry_run');
@@ -117,7 +118,17 @@ export default class SyncController extends BaseController {
 
       // Create sync manager and run dry-run
       const syncManager = new UserSyncManager(syncServices);
-      const results: SyncResults<User> = await syncManager.runDry();
+      let results: SyncResults<User>;
+      try {
+        results = await syncManager.runDry();
+      } catch (error) {
+        this.logger.error('sync.dry_run.source_unavailable', error);
+        const message = error instanceof Error && error.message
+          ? error.message
+          : 'A sync source is unavailable.';
+        sendError<SyncErrorResponse>(res, 503, 'SYNC_SOURCE_UNAVAILABLE', message);
+        return;
+      }
 
       const toView = (user: User): UserSyncResultUser => ({
         id: user.id,
