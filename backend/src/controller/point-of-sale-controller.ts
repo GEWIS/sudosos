@@ -52,6 +52,7 @@ import UserService from '../service/user-service';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { getRequestBody } from '../helpers/request-body';
 import { NotFoundError } from '../errors';
+import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 
 /**
  * Controller for managing all routes related to the `point of sale` entity.
@@ -146,6 +147,14 @@ export default class PointOfSaleController extends BaseController {
     };
   }
 
+  private async toPointOfSaleResponse(
+    revision: PointOfSaleRevision,
+  ): Promise<PointOfSaleWithContainersResponse> {
+    const service = new PointOfSaleService();
+    const details = await service.getDetails([revision]);
+    return PointOfSaleService.asPointOfSaleResponse(revision, details.get(revision)) as PointOfSaleWithContainersResponse;
+  }
+
   /**
    * POST /pointsofsale
    * @summary Create a new Point of Sale.
@@ -171,7 +180,7 @@ export default class PointOfSaleController extends BaseController {
         sendError<PointOfSaleErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Point of sale owner not found.');
         return;
       }
-      res.status(201).json((await PointOfSaleService.asPointOfSaleResponses([revision]))[0]);
+      res.status(201).json(await this.toPointOfSaleResponse(revision));
     } catch (error) {
       this.logger.error('point_of_sale.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -211,8 +220,10 @@ export default class PointOfSaleController extends BaseController {
 
     // Handle request
     try {
-      const [revisions, count] = await new PointOfSaleService().getPointsOfSale(filters, { take, skip });
-      const records = await PointOfSaleService.asPointOfSaleResponses(revisions);
+      const service = new PointOfSaleService();
+      const [revisions, count] = await service.getPointsOfSale(filters, { take, skip });
+      const details = await service.getDetails(revisions);
+      const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r, details.get(r)));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.list.failed', error);
@@ -244,7 +255,7 @@ export default class PointOfSaleController extends BaseController {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
-      res.json((await PointOfSaleService.asPointOfSaleResponses([revisions[0]]))[0]);
+      res.json(await this.toPointOfSaleResponse(revisions[0]));
     } catch (error) {
       this.logger.error('point_of_sale.get.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -271,13 +282,14 @@ export default class PointOfSaleController extends BaseController {
       const pointOfSaleId = parseInt(id, 10);
       const pointOfSaleRevision = parseInt(revision, 10);
 
+      const service = new PointOfSaleService();
       // Check if point of sale exists.
-      if (!(await new PointOfSaleService().getSinglePointOfSale(pointOfSaleId))) {
+      if (!(await service.getSinglePointOfSale(pointOfSaleId))) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
       }
 
-      const [revisions] = await new PointOfSaleService().getPointsOfSale({
+      const [revisions] = await service.getPointsOfSale({
         pointOfSaleId,
         pointOfSaleRevision,
         returnContainers: true,
@@ -289,7 +301,7 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      res.json((await PointOfSaleService.asPointOfSaleResponses([revisions[0]]))[0]);
+      res.json(await this.toPointOfSaleResponse(revisions[0]));
     } catch (error) {
       this.logger.error('point_of_sale.get_revision.failed', { id, revision }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -325,7 +337,7 @@ export default class PointOfSaleController extends BaseController {
       };
 
       const revision = await new PointOfSaleService().updatePointOfSale(params, req.token.user);
-      res.json((await PointOfSaleService.asPointOfSaleResponses([revision]))[0]);
+      res.json(await this.toPointOfSaleResponse(revision));
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');

@@ -90,6 +90,20 @@ export interface PointOfSaleParameters {
 }
 
 /**
+ * The parts of a point of sale response that are not on the revision itself.
+ */
+export interface PointOfSaleDetails {
+  /**
+   * The theme of the POS owner, or null if it has none or the POS does not use the owner theme.
+   */
+  ownerTheme: string | null;
+  /**
+   * The number of containers of the POS.
+   */
+  containerCount: number;
+}
+
+/**
  * Service class for the `point of sale` entity.
  */
 export default class PointOfSaleService extends WithManager {
@@ -113,14 +127,13 @@ export default class PointOfSaleService extends WithManager {
   /**
    * Transforms a point of sale revision into a response.
    * @param revision
-   * @param ownerTheme - The theme of the POS owner, if known. See {@link asPointOfSaleResponses}.
-   * @param containerCount - The number of containers. Required if the containers are not loaded.
+   * @param details - The theme of the POS owner and the number of containers. See
+   * {@link getDetails} to load them for a list of revisions.
    * @private
    */
   public static asPointOfSaleResponse(
     revision: PointOfSaleRevision,
-    ownerTheme: string | null = null,
-    containerCount: number = revision.containers?.length,
+    details: PointOfSaleDetails = { ownerTheme: null, containerCount: revision.containers?.length },
   ): PointOfSaleResponse | PointOfSaleWithContainersResponse {
     const response: PointOfSaleResponse = {
       ...PointOfSaleService.asBasePointOfSaleResponse(revision),
@@ -139,8 +152,8 @@ export default class PointOfSaleService extends WithManager {
         lastName: revision.pointOfSale.user.lastName,
       },
       cashierRoles: revision.pointOfSale.cashierRoles.map((r) => RBACService.asRoleResponse(r)),
-      theme: PointOfSaleService.themeFor(revision, ownerTheme),
-      containerCount,
+      theme: PointOfSaleService.themeFor(revision, details.ownerTheme),
+      containerCount: details.containerCount,
     };
     if (revision.containers) {
       return {
@@ -163,24 +176,24 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * Transforms point of sale revisions into responses, including the theme and the number of
-   * containers of each POS. Uses one query for all themes and one for all counts.
-   * @param revisions - The revisions to transform
+   * Loads the theme of the POS owner and the number of containers for each point of sale
+   * revision. Uses one query for all themes and one for all counts. Owners of POSs with
+   * authentication are not looked up.
+   * @param revisions - The revisions to load details for
    */
-  public static async asPointOfSaleResponses(
+  public async getDetails(
     revisions: PointOfSaleRevision[],
-  ): Promise<(PointOfSaleResponse | PointOfSaleWithContainersResponse)[]> {
+  ): Promise<Map<PointOfSaleRevision, PointOfSaleDetails>> {
     const ownerIds = Array.from(new Set(revisions
       .filter((r) => !r.useAuthentication)
       .map((r) => r.pointOfSale.owner.id)));
     const branding = await new OrganSettingsStore().getBranding(ownerIds);
     const themes = new Map(branding.map((b) => [b.organId, b.theme]));
-    const containerCounts = await new PointOfSaleService().countContainers(revisions.filter((r) => !r.containers));
-    return revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(
-      r,
-      themes.get(r.pointOfSale.owner.id) ?? null,
-      r.containers?.length ?? containerCounts.get(`${r.pointOfSaleId}-${r.revision}`) ?? 0,
-    ));
+    const containerCounts = await this.countContainers(revisions.filter((r) => !r.containers));
+    return new Map(revisions.map((r) => [r, {
+      ownerTheme: themes.get(r.pointOfSale.owner.id) ?? null,
+      containerCount: r.containers?.length ?? containerCounts.get(`${r.pointOfSaleId}-${r.revision}`) ?? 0,
+    }]));
   }
 
   /**

@@ -729,7 +729,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
 
       const responseStub = sinon
         .stub(TerminalPaymentService, 'asTerminalPaymentResponse')
-        .rejects(new Error('Something went wrong'));
+        .throws(new Error('Something went wrong'));
       stubs.push(responseStub);
 
       const res = await request(ctx.app)

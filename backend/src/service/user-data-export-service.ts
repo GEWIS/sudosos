@@ -24,7 +24,7 @@
  * @module users
  */
 
-import dinero, { Dinero } from 'dinero.js';
+import dinero from 'dinero.js';
 import { Not } from 'typeorm';
 import WithManager from '../database/with-manager';
 import User, { UserType } from '../entity/user/user';
@@ -32,7 +32,6 @@ import Role from '../entity/rbac/role';
 import OrganMembership from '../entity/organ/organ-membership';
 import Transaction from '../entity/transactions/transaction';
 import SubTransaction from '../entity/transactions/sub-transaction';
-import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import TerminalPayment from '../entity/transactions/terminal/terminal-payment';
 import AuditLogEntry from '../entity/audit/audit-log-entry';
 import PaymentRequest from '../entity/payment-request/payment-request';
@@ -52,7 +51,7 @@ import { DineroObjectResponse } from '../controller/response/dinero-response';
 import UserService from './user-service';
 import PointOfSaleService from './point-of-sale-service';
 import TermsOfServiceService from './terms-of-service-service';
-import TransactionService, { TransactionContext } from './transaction-service';
+import TransactionService, { sumSubTransactionRows } from './transaction-service';
 import TransferService from './transfer-service';
 import PayoutRequestService from './payout-request-service';
 import PaymentRequestService from './payment-request-service';
@@ -288,13 +287,6 @@ export async function redactOtherUsers<T>(
   return root;
 }
 
-function sumSubTransactionRows(rows: SubTransactionRow[]): Dinero {
-  return rows.reduce(
-    (sum, row) => sum.add(row.product.priceInclVat.multiply(row.amount)),
-    dinero({ amount: 0 }),
-  );
-}
-
 /**
  * Collects all personal data of one user into a single document, for GDPR
  * access requests (Art. 15) and data portability (Art. 20).
@@ -396,23 +388,9 @@ export default class UserDataExportService extends WithManager {
       .select('transaction.id', 'id')
       .getRawMany<{ id: number }>()).map((row) => Number(row.id)));
 
-    const transactionService = new TransactionService(this.manager);
-    return Promise.all(transactions.map((transaction) => {
-      const subTransactionCosts = new Map<number, Dinero>(transaction.subTransactions.map((sub, index) => [
-        index,
-        sumSubTransactionRows(sub.subTransactionRows),
-      ]));
-      const totalCost = [...subTransactionCosts.values()].reduce((sum, cost) => sum.add(cost), dinero({ amount: 0 }));
-
-      const context: TransactionContext = {
-        users: new Map(),
-        containers: new Map(),
-        products: new Map(),
-        totalCost,
-        subTransactionCosts,
-      };
-      return transactionService.asTransactionResponse(transaction, totalCost, context, paidByTerminal.has(transaction.id));
-    }));
+    return transactions.map((transaction) => TransactionService.asTransactionResponse(
+      transaction, paidByTerminal.has(transaction.id),
+    ));
   }
 
   /**

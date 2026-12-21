@@ -181,7 +181,7 @@ export default class StripeWebhookController extends BaseController {
       const terminalPayment = await service.getTerminalPaymentByPaymentIntentId(paymentIntentId);
       if (!terminalPayment) return;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       await WebSocketService.emitTerminalPaymentUpdated(response);
     } catch (error) {
       this.logger.error('stripe_webhook.emit_terminal_payment_update.failed', { paymentIntentId }, error);

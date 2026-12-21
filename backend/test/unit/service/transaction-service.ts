@@ -1046,7 +1046,7 @@ describe('TransactionService', (): void => {
       expect(savedTransaction.id, 'request not saved correctly').to.equal(fetchedTransaction.id);
 
       // Convert to response to check prices
-      const correctResponse = await new TransactionService().asTransactionResponse(fetchedTransaction);
+      const correctResponse = TransactionService.asTransactionResponse(fetchedTransaction, false);
 
       // check transaction response prices
       expect(correctResponse.totalPriceInclVat, 'top level price incorrect').to.eql(ctx.validTransReq.totalPriceInclVat);
@@ -1128,6 +1128,46 @@ describe('TransactionService', (): void => {
     });
   });
 
+  describe('Transaction response totals', () => {
+    it('should total rows per sub transaction and overall with amounts above one', async () => {
+      const transactionService = new TransactionService();
+      const verification = await transactionService.verifyTransaction(ctx.validTransReq);
+      if (!verification.valid || !verification.context) {
+        throw new Error('Invalid transaction in test');
+      }
+      const saved = await transactionService.createTransaction(ctx.validTransReq, verification.context);
+      try {
+        const transaction = await transactionService.getSingleTransaction(saved.id);
+        expect(transaction.subTransactions.length).to.be.greaterThan(1);
+        expect(
+          transaction.subTransactions.some((sub) => sub.subTransactionRows.some((row) => row.amount > 1)),
+        ).to.be.true;
+
+        const response = TransactionService.asTransactionResponse(transaction, false);
+        const rows: SubTransactionRowRequest[] = transaction.subTransactions.flatMap((sub) =>
+          sub.subTransactionRows.map((row) => ({
+            product: { id: row.product.productId, revision: row.product.revision },
+            amount: row.amount,
+            totalPriceInclVat: row.product.priceInclVat.multiply(row.amount).toObject(),
+          } as SubTransactionRowRequest)));
+
+        expect(response.totalPriceInclVat)
+          .to.eql((await new TransactionService().getTotalCost(rows)).toObject());
+
+        response.subTransactions.forEach((subResponse, index) => {
+          const sub = transaction.subTransactions[index];
+          const expected = sub.subTransactionRows.reduce(
+            (total, row) => total.add(row.product.priceInclVat.multiply(row.amount)),
+            dinero({ amount: 0 }),
+          );
+          expect(subResponse.totalPriceInclVat).to.eql(expected.toObject());
+        });
+      } finally {
+        await AppDataSource.getRepository(Transaction).delete(saved.id);
+      }
+    });
+  });
+
   describe('Delete a transaction', () => {
     it('should return a transaction entity corresponding to the deleted transaction', async () => {
       const transactionService = new TransactionService();
@@ -1153,7 +1193,7 @@ describe('TransactionService', (): void => {
       }));
 
       // Convert to response to check prices
-      const deletedResponse = await new TransactionService().asTransactionResponse(deletedTransaction);
+      const deletedResponse = TransactionService.asTransactionResponse(deletedTransaction, false);
 
       // check transaction response prices
       expect(deletedResponse.totalPriceInclVat, 'top level price incorrect').to.eql(ctx.validTransReq.totalPriceInclVat);
@@ -1215,7 +1255,7 @@ describe('TransactionService', (): void => {
       }));
 
       // Convert to response to check prices
-      const updatedResponse = await new TransactionService().asTransactionResponse(updatedTransaction);
+      const updatedResponse = TransactionService.asTransactionResponse(updatedTransaction, false);
 
       // check transaction response prices
       expect(updatedResponse.totalPriceInclVat, 'top level price incorrect').to.eql(updateReq.totalPriceInclVat);
@@ -1415,12 +1455,12 @@ describe('TransactionService', (): void => {
         const saved = await create(req);
 
         const service = new TransactionService();
-        const before = await service.asTransactionResponse(await service.getSingleTransaction(saved.id));
+        const before = TransactionService.asTransactionResponse(await service.getSingleTransaction(saved.id), false);
         expect(before.subTransactions.flatMap((sub) => sub.subTransactionRows)
           .every((row) => row.invoiceId === null)).to.be.true;
 
         const created = await invoice(req, saved.id, seller);
-        const after = await service.asTransactionResponse(await service.getSingleTransaction(saved.id));
+        const after = TransactionService.asTransactionResponse(await service.getSingleTransaction(saved.id), false);
         expect(after.subTransactions.flatMap((sub) => sub.subTransactionRows)
           .every((row) => row.invoiceId === created.id)).to.be.true;
       });

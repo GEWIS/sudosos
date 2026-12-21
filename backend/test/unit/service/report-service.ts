@@ -154,7 +154,7 @@ describe('ReportService', () => {
           forId: creditor.id,
         };
         const transactionService = new TransactionService();
-        const t = await transactionService.asTransactionResponse(await transactionService.getSingleTransaction(transaction.tId));
+        const t = TransactionService.asTransactionResponse(await transactionService.getSingleTransaction(transaction.tId), false);
 
         const report = await new SalesReportService().getReport(parameters);
         expect(report.totalInclVat.getAmount()).to.eq(t.totalPriceInclVat.amount);
@@ -427,7 +427,7 @@ describe('ReportService', () => {
           forId: debtor.id,
         };
         const transactionService = new TransactionService();
-        const t = await transactionService.asTransactionResponse(await transactionService.getSingleTransaction(transaction.tId));
+        const t = TransactionService.asTransactionResponse(await transactionService.getSingleTransaction(transaction.tId), false);
 
         const report = await new BuyerReportService().getReport(parameters);
         expect(report.totalInclVat.getAmount()).to.eq(t.totalPriceInclVat.amount);

@@ -197,7 +197,7 @@ describe('TerminalPaymentService', () => {
       const tp = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(tp).to.not.be.null;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(tp!);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(tp!);
 
       expect(response.id).to.equal(tp!.id);
       expect(response.version).to.equal(tp!.version);
@@ -226,7 +226,7 @@ describe('TerminalPaymentService', () => {
       const tp = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(tp).to.not.be.null;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(tp!);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(tp!);
 
       expect(response.id).to.equal(tp!.id);
       expect(response.state).to.equal(TerminalPaymentState.PAID);
@@ -252,7 +252,7 @@ describe('TerminalPaymentService', () => {
       const tp = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(tp).to.not.be.null;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(tp!);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(tp!);
 
       expect(response.id).to.equal(tp!.id);
       expect(response.state).to.equal(TerminalPaymentState.DECLINED);
@@ -276,7 +276,7 @@ describe('TerminalPaymentService', () => {
       const tp = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(tp).to.not.be.null;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(tp!);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(tp!);
 
       expect(response.id).to.equal(tp!.id);
       expect(response.state).to.equal(TerminalPaymentState.CANCELLED);
@@ -906,7 +906,7 @@ describe('TerminalPaymentService', () => {
 
         // Reload, as the webhook does to report the payment to the point of sale.
         const settled = await service.getTerminalPaymentByPaymentIntentId(tp.stripePaymentIntent.id);
-        const response = await TerminalPaymentService.asTerminalPaymentResponse(settled, undefined, manager);
+        const response = TerminalPaymentService.asTerminalPaymentResponse(settled);
         expect(response.state).to.equal(TerminalPaymentState.PAID);
         expect(response.transfer.amountInclVat).to.deep.equal(tp.stripePaymentIntent.amount.toObject());
         expect(response.transaction.from.id).to.equal(from.id);

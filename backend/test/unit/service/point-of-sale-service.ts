@@ -166,8 +166,10 @@ describe('PointOfSaleService', async (): Promise<void> => {
 
   describe('getPointsOfSale function', () => {
     it('should return all point of sales with no input specification', async () => {
-      const [revisions, count] = await new PointOfSaleService().getPointsOfSale();
-      const records = await PointOfSaleService.asPointOfSaleResponses(revisions);
+      const service = new PointOfSaleService();
+      const [revisions, count] = await service.getPointsOfSale();
+      const details = await service.getDetails(revisions);
+      const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r, details.get(r)));
 
       const withRevisions = ctx.pointsOfSale.filter((c) => c.currentRevision > 0);
       expect(records).to.be.length(withRevisions.length);
@@ -211,8 +213,10 @@ describe('PointOfSaleService', async (): Promise<void> => {
       expect(revisions).to.be.length(0);
     });
     it('should count the same containers as the single point of sale returns', async () => {
-      const [revisions] = await new PointOfSaleService().getPointsOfSale();
-      const records = await PointOfSaleService.asPointOfSaleResponses(revisions);
+      const service = new PointOfSaleService();
+      const [revisions] = await service.getPointsOfSale();
+      const details = await service.getDetails(revisions);
+      const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r, details.get(r)));
       expect(records.some((r) => r.containerCount > 0)).to.be.true;
 
       for (const record of records) {

@@ -138,7 +138,7 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
     const currentBalance = balance.amount.amount;
 
     // A terminal payment links its final transaction only after insert, so it cannot be paid by terminal yet.
-    const transaction = await new TransactionService(manager).asTransactionResponse(entity, undefined, undefined, false);
+    const transaction = TransactionService.asTransactionResponse(entity, false);
     if (transaction) {
       await this.sendReceipt(user, transaction, currentBalance);
     }

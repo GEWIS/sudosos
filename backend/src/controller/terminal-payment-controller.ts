@@ -163,7 +163,7 @@ export default class TerminalPaymentController extends BaseController {
 
       // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
       const terminalPayment = await new TerminalPaymentService().createTerminalPayment(request, context);
-      const result = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment, context);
+      const result = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
 
       res.status(200).json(result);
     } catch (error) {
@@ -200,7 +200,7 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      const result = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
+      const result = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       res.status(200).json(result);
     } catch (error) {
       this.logger.error('terminal_payment.get.failed', error);
@@ -325,7 +325,7 @@ export default class TerminalPaymentController extends BaseController {
       // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
       terminalPayment = await service.cancelTerminalPayment(id);
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       runInBackground(this.emitStateChange(id));
       res.status(200).json(response);
     } catch (error) {
@@ -390,7 +390,7 @@ export default class TerminalPaymentController extends BaseController {
     try {
       const terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
       if (!terminalPayment) return;
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       await WebSocketService.emitTerminalPaymentUpdated(response);
     } catch (error) {
       this.logger.error('terminal_payment.emit_update.failed', { id }, error);
