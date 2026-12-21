@@ -146,6 +146,29 @@ describe('ServerSettingsController', () => {
       expect(store.getSetting('maintenanceMode')).to.equal(enabled);
       await expect(store.getSettingFromDatabase('maintenanceMode')).to.eventually.equal(enabled);
     });
+    it('should return 204 and keep the setting if the websocket emit fails', async () => {
+      const store = ServerSettingsStore.getInstance();
+      const enabled = await store.getSettingFromDatabase('maintenanceMode');
+
+      const emitStub = sinon.stub(WebSocketService, 'emitMaintenanceMode')
+        .throws(new Error('Mock websocket error'));
+
+      try {
+        const res = await request(ctx.app)
+          .put('/server-settings/maintenance-mode')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ enabled: !enabled });
+        expect(res.status).to.equal(204);
+        expect(res.body).to.be.empty;
+        expect(emitStub.calledOnceWith(!enabled)).to.be.true;
+
+        expect(store.getSetting('maintenanceMode')).to.equal(!enabled);
+        await expect(store.getSettingFromDatabase('maintenanceMode')).to.eventually.equal(!enabled);
+      } finally {
+        emitStub.restore();
+        await store.setSetting('maintenanceMode', enabled);
+      }
+    });
     it('should allow disabling maintenance mode without accepted ToS', async () => {
       const store = ServerSettingsStore.getInstance();
       const previous = await store.getSettingFromDatabase('maintenanceMode');

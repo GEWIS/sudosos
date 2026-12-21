@@ -109,8 +109,13 @@ export default class ServerSettingsController extends BaseController {
       const store = ServerSettingsStore.getInstance();
       await store.setSetting('maintenanceMode', body.enabled);
 
-      // Send websocket message to POS
-      WebSocketService.emitMaintenanceMode(body.enabled);
+      // Send websocket message to POS. The setting is already persisted, so a
+      // broadcasting failure must not report the successful write as failed.
+      try {
+        WebSocketService.emitMaintenanceMode(body.enabled);
+      } catch (error) {
+        this.logger.error('server_settings.update_maintenance_mode.emit_failed', error);
+      }
 
       res.status(204).send();
     } catch (error) {

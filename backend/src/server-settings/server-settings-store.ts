@@ -160,8 +160,9 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
       throw new NotFoundError(`Setting with key "${key}" does not exist.`);
     }
     setting!.value = value;
+    const saved = await this.repo.save(setting!);
     this.settings[key] = value;
-    return this.repo.save(setting!);
+    return saved;
   }
 
   /**
