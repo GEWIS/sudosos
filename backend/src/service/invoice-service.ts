@@ -44,6 +44,7 @@ import {
 } from '../controller/response/invoice-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import Invoice from '../entity/invoices/invoice';
+import DeletedInvoiceEntry from '../entity/invoices/deleted-invoice-entry';
 import {
   CreateInvoiceParams, InvoiceTransactionsRequest,
   UpdateInvoiceParams,
@@ -123,10 +124,10 @@ export interface InvoiceDriftResult {
 
 export default class InvoiceService extends WithManager {
   /**
-   * Parses an subTransactionRow Object to a InvoiceEntryResponse
+   * Parses an invoiced row, or its copy on a deleted invoice, to a InvoiceEntryResponse
    * @param row
    */
-  private static subTransactionRowsAsInvoiceEntryResponse(row: SubTransactionRow): InvoiceEntryResponse {
+  private static asInvoiceEntryResponse(row: SubTransactionRow | DeletedInvoiceEntry): InvoiceEntryResponse {
     return {
       description: row.product.name,
       amount: row.amount,
@@ -191,8 +192,8 @@ export default class InvoiceService extends WithManager {
   public static asInvoiceResponse(invoice: Invoice)
     : InvoiceResponse {
     const invoiceEntries = InvoiceService.isState(invoice, InvoiceState.DELETED)
-      ? invoice.subTransactionRowsDeletedInvoice.map(InvoiceService.subTransactionRowsAsInvoiceEntryResponse)
-      : invoice.subTransactionRows.map(InvoiceService.subTransactionRowsAsInvoiceEntryResponse);
+      ? invoice.deletedEntries.map(InvoiceService.asInvoiceEntryResponse)
+      : invoice.subTransactionRows.map(InvoiceService.asInvoiceEntryResponse);
 
     return {
       ...InvoiceService.asBaseInvoiceResponse(invoice),
@@ -283,9 +284,13 @@ export default class InvoiceService extends WithManager {
       state: InvoiceState.DELETED,
     });
 
-    invoice.subTransactionRowsDeletedInvoice = invoice.subTransactionRows;
-    // Save inbetween to make sure the stRows are saved before deletion.
-    await this.manager.save(Invoice, invoice);
+    invoice.deletedEntries = invoice.subTransactionRows.map((row) => Object.assign(new DeletedInvoiceEntry(), {
+      invoice,
+      product: row.product,
+      amount: row.amount,
+      subTransactionRowId: row.id,
+    }));
+    await this.manager.save(DeletedInvoiceEntry, invoice.deletedEntries);
     await this.removeSubTransactionInvoice(invoice);
 
     // Add it to the invoice and save it.
@@ -587,7 +592,7 @@ export default class InvoiceService extends WithManager {
           vat: true,
         },
       };
-      relations.subTransactionRowsDeletedInvoice = {
+      relations.deletedEntries = {
         product: {
           vat: true,
         },

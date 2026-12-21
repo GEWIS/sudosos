@@ -52,9 +52,9 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
   }
 
   async getParameters(invoice: Invoice): Promise<IInvoicePdf> {
-    const rows = (InvoiceService.isState(invoice, InvoiceState.DELETED)
-      ? invoice.subTransactionRowsDeletedInvoice
-      : invoice.subTransactionRows) as SubTransactionRow[];
+    const rows: Array<Pick<SubTransactionRow, 'id' | 'product' | 'amount'>> = InvoiceService.isState(invoice, InvoiceState.DELETED)
+      ? invoice.deletedEntries.map((entry) => ({ id: entry.subTransactionRowId, product: entry.product, amount: entry.amount }))
+      : invoice.subTransactionRows;
 
     let subtotalExclCents = 0;
     let totalVatCents = 0;
