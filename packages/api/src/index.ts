@@ -351,11 +351,13 @@ export {
   ROLE_PEOPLE_PAGE_SIZE,
   sessionHoldsRole,
   useCreateRole,
+  useDeleteRole,
   useRenameRole,
   useRole,
   useRoleCashierPointsOfSale,
   useRolePeople,
   useRoles,
+  type DeleteRoleVariables,
   type RbacErrorKind,
   type RenameRoleVariables,
 } from './domains/rbac';

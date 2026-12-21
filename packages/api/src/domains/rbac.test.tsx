@@ -6,11 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApiClient } from '../client-setup';
 import { getAllUsersQueryKey } from '../generated/@tanstack/react-query.gen';
 import * as sdk from '../generated/sdk.gen';
+import type { AuthenticationResponse } from '../generated/types.gen';
 import { ApiError } from '../http';
 import { createSudososQueryClient } from '../query-client';
 import { SudososApiProvider } from '../session';
+import { sessionFromAuthResponse } from '../session-state';
+import { setTokenInStorage } from '../token';
 import {
   createRoleOptions,
+  deleteRoleOptions,
   cashierPointsOfSaleKey,
   POINTS_OF_SALE_PAGE_SIZE,
   rbacErrorKind,
@@ -38,6 +42,38 @@ function jwt(payload: Record<string, unknown>): string {
 const exp = () => Math.floor(Date.now() / 1000) + 3600;
 const tokenWithRoleIds = (roleIds: number[]) => jwt({ exp: exp(), user: { id: 7 }, roleIds });
 
+function installStorage() {
+  const store = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => store.set(key, value),
+    removeItem: (key: string) => store.delete(key),
+  });
+}
+
+const fresh = {
+  token: tokenWithRoleIds([]),
+  user: { id: 7, firstName: 'Ada', lastName: 'Lovelace', active: true, type: 'MEMBER' },
+  roles: [],
+  organs: [],
+  organBranding: [],
+  acceptedToS: 'ACCEPTED',
+  rolesWithPermissions: [],
+} as unknown as AuthenticationResponse;
+
+function stubRefresh() {
+  return vi.spyOn(sdk, 'refreshToken').mockResolvedValue({
+    data: fresh,
+    error: undefined,
+    request: new Request('http://localhost/api/v1/authentication/refreshToken'),
+    response: new Response(null, { status: 200 }),
+  } as never);
+}
+
+const session = {
+  updateSessionClaims: vi.fn((response: AuthenticationResponse) => sessionFromAuthResponse(response)),
+};
+
 function seeded() {
   const client = createSudososQueryClient();
   const keys = {
@@ -55,11 +91,18 @@ function seeded() {
 }
 
 describe('rbac domain mutations', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
   it('never retries and always reaches the network', () => {
     const { client } = seeded();
+    const session = { updateSessionClaims: vi.fn() };
     for (const options of [
       createRoleOptions(client),
       renameRoleOptions(client),
+      deleteRoleOptions(client, session),
     ]) {
       expect(options.retry).toBe(false);
       expect(options.networkMode).toBe('always');
@@ -81,6 +124,57 @@ describe('rbac domain mutations', () => {
     expect(client.getQueryState(keys.list)?.isInvalidated).toBe(true);
     expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
     expect(client.getQueryState(keys.otherDetail)?.isInvalidated).toBe(false);
+  });
+
+  it('deleting a role invalidates the list and cashier points of sale and removes its detail and people pages only', async () => {
+    installStorage();
+    const { client, keys } = seeded();
+    const options = deleteRoleOptions(client, { updateSessionClaims: vi.fn() });
+    const variables = { roleId: 3 };
+    await options.onSuccess(undefined, variables, options.onMutate(variables));
+    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.cashierPointsOfSale)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.detail)).toBeUndefined();
+    expect(client.getQueryState(keys.people)).toBeUndefined();
+    expect(client.getQueryState(keys.peoplePage2)).toBeUndefined();
+    expect(client.getQueryState(keys.otherDetail)).toBeDefined();
+    expect(client.getQueryState(keys.otherPeople)).toBeDefined();
+    expect(client.getQueryState(keys.allUsers)).toBeDefined();
+    expect(client.getQueryState(keys.allUsers)?.isInvalidated).toBe(false);
+  });
+
+  describe.each([
+    {
+      name: 'delete',
+      run: async (roleId: number) => {
+        const options = deleteRoleOptions(createSudososQueryClient(), session);
+        const variables = { roleId };
+        const context = options.onMutate(variables);
+        setTokenInStorage(tokenWithRoleIds([]));
+        await options.onSuccess(undefined, variables, context);
+      },
+    },
+  ])('$name refresh rule', ({ run }) => {
+    beforeEach(() => {
+      installStorage();
+      session.updateSessionClaims.mockClear();
+    });
+
+    it('refreshes the session claims when the session held the role before the request', async () => {
+      setTokenInStorage(tokenWithRoleIds([3]));
+      const refresh = stubRefresh();
+      await run(3);
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(session.updateSessionClaims).toHaveBeenCalledExactlyOnceWith(fresh);
+    });
+
+    it('does not refresh when the session does not hold the role', async () => {
+      setTokenInStorage(tokenWithRoleIds([4]));
+      const refresh = stubRefresh();
+      await run(3);
+      expect(refresh).not.toHaveBeenCalled();
+      expect(session.updateSessionClaims).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -201,6 +295,51 @@ describe('rbac domain queries', () => {
       ['/pointsofsale', String(POINTS_OF_SALE_PAGE_SIZE), '2'],
     ]);
     expect(result.data?.map((pos) => pos.id)).toEqual([1, 3]);
+  });
+
+  it('never fetches a deleted role again while its page is still mounted, and drops it once left', async () => {
+    installStorage();
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        calls.push(`${input.method} ${new URL(input.url).pathname}`);
+        return Response.json({ id: 3, name: 'Treasurer', systemDefault: false, permissions: [] });
+      }),
+    );
+    const client = createSudososQueryClient();
+
+    function Probe({ tick }: { tick: number }) {
+      useRole(3, { enabled: true });
+      useRolePeople(3, 1, { enabled: false });
+      return <span>{tick}</span>;
+    }
+
+    const renderPage = (tick: number | null) =>
+      act(() => {
+        root.render(
+          <SudososApiProvider baseUrl="http://api.test" queryClient={client}>
+            {tick === null ? null : <Probe tick={tick} />}
+          </SudososApiProvider>,
+        );
+      });
+
+    renderPage(0);
+    await vi.waitFor(() => expect(client.getQueryData(roleDetailKey(3))).toBeDefined());
+    calls.length = 0;
+
+    const options = deleteRoleOptions(client, { updateSessionClaims: vi.fn() });
+    const variables = { roleId: 3 };
+    await act(() => options.onSuccess(undefined, variables, options.onMutate(variables)));
+    renderPage(1);
+    await act(async () => {});
+
+    expect(calls).not.toContain('GET /rbac/roles/3');
+
+    renderPage(null);
+    expect(client.getQueryCache().find({ queryKey: roleDetailKey(3) })).toBeUndefined();
+    expect(client.getQueryCache().find({ queryKey: rolePeopleOptions(3, 1).queryKey })).toBeUndefined();
+    expect(calls).not.toContain('GET /rbac/roles/3');
   });
 
   it('sends no request when the hooks are disabled', () => {
