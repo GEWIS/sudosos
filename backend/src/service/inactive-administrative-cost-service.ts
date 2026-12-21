@@ -123,8 +123,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   private async lastTransferQuery(userId: number): Promise<Transfer | null> {
-    return Transfer.getRepository()
-      .createQueryBuilder('transfer')
+    return this.manager
+      .createQueryBuilder(Transfer, 'transfer')
       .leftJoin(InactiveAdministrativeCost, 'inactiveAdministrativeCost', 'inactiveAdministrativeCost.transferId = transfer.id')
       .where('inactiveAdministrativeCost.id IS NULL')
       .andWhere('(transfer.fromId = :userId OR transfer.toId = :userId)', { userId })
@@ -134,8 +134,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   private async lastTransactionQuery(userId: number): Promise<Transaction | null> {
-    return Transaction.getRepository()
-      .createQueryBuilder('transaction')
+    return this.manager
+      .createQueryBuilder(Transaction, 'transaction')
       .where('transaction.fromId = :userId', { userId })
       .orderBy('transaction.createdAt', 'DESC')
       .limit(1)
@@ -209,7 +209,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     : Promise<UserToInactiveAdministrativeCostResponse[]> {
     const { notification } = params;
 
-    const users = await User.find(UserService.getOptions({ type: EligibleInactiveUsers }));
+    const users = await this.manager.find(User, UserService.getOptions({ type: EligibleInactiveUsers }));
     const eligibleUserIds: number[] = [];
 
     // First, collect all users eligible based on date criteria and notification status
@@ -239,7 +239,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
       return [];
     }
 
-    const mapped = await User.find(UserService.getOptions({ id: eligibleUsersWithPositiveBalance }));
+    const mapped = await this.manager.find(User, UserService.getOptions({ id: eligibleUsersWithPositiveBalance }));
     return mapped.map(user => parseUserToBaseResponse(user, false));
   }
 
