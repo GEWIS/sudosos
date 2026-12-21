@@ -49,6 +49,16 @@ export interface UserToInactiveAdministrativeCostResponse extends BaseUserRespon
 }
 
 /**
+ * @typedef {object} PaginatedUserToInactiveAdministrativeCostResponse
+ * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {Array<UserToInactiveAdministrativeCostResponse>} records.required - Returned eligible users
+ */
+export interface PaginatedUserToInactiveAdministrativeCostResponse {
+  _pagination: PaginationResult,
+  records: UserToInactiveAdministrativeCostResponse[]
+}
+
+/**
  * @typedef {object} PaginatedInactiveAdministrativeCostResponse
  * @property {PaginationResult} _pagination.required - Pagination metadata
  * @property {Array<InactiveAdministrativeCostResponse>} records.required - Returned InactiveAdministrativeCost

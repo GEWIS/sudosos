@@ -49,6 +49,7 @@ import userTokenInOrgan from '../helpers/token-helper';
 import TransactionService from '../service/transaction-service';
 import { PointOfSaleWithContainersResponse } from './response/point-of-sale-response';
 import UserService from '../service/user-service';
+import ProductService from '../service/product-service';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { getRequestBody } from '../helpers/request-body';
 import { NotFoundError } from '../errors';
@@ -396,22 +397,33 @@ export default class PointOfSaleController extends BaseController {
    * @tags pointofsale - Operations of the point of sale controller
    * @security JWT
    * @param {integer} id.path.required - The id of the point of sale
-   * @return {Array.<ProductResponse>} 200 - All products of the requested Point of Sale
+   * @param {integer} take.query - How many products the endpoint should return
+   * @param {integer} skip.query - How many products should be skipped (for pagination)
+   * @return {PaginatedProductResponse} 200 - All products of the requested Point of Sale
+   * @return {PointOfSaleErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPointOfSaleProducts(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('point_of_sale.get_products', { id });
 
+    let take;
+    let skip;
+    try {
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<PointOfSaleErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+
     // Handle request
     try {
       const pointOfSaleId = parseInt(id, 10);
-      const [revisions] = await new PointOfSaleService().getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
-      const products = revisions
-        .map((r) => PointOfSaleService.asPointOfSaleResponse(r) as PointOfSaleWithContainersResponse)
-        .flatMap((p) => p.containers)
-        .flatMap((c) => c.products);
-      res.json(products);
+      const [revisions, count] = await new PointOfSaleService().getPointOfSaleProducts(pointOfSaleId, { take, skip });
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
+      res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.get_products.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

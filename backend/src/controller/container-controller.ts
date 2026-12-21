@@ -45,6 +45,7 @@ import userTokenInOrgan from '../helpers/token-helper';
 import { getRequestBody } from '../helpers/request-body';
 import { ContainerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import UserService from '../service/user-service';
+import ProductService from '../service/product-service';
 import { NotFoundError } from '../errors';
 
 /**
@@ -193,8 +194,11 @@ export default class ContainerController extends BaseController {
    * @operationId getProductsContainer
    * @tags containers - Operations of container controller
    * @param {integer} id.path.required - The id of the container which should be returned
+   * @param {integer} take.query - How many products the endpoint should return
+   * @param {integer} skip.query - How many products should be skipped (for pagination)
    * @security JWT
-   * @return {Array.<ProductResponse>} 200 - All products in the container
+   * @return {PaginatedProductResponse} 200 - All products in the container
+   * @return {ContainerErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {ContainerErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -204,15 +208,26 @@ export default class ContainerController extends BaseController {
 
     this.logger.trace('container.get_products', { id: containerId });
 
+    let take;
+    let skip;
     try {
-      const revision = await new ContainerService().getSingleContainer({ containerId, returnProducts: true });
-      if (!revision) {
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<ContainerErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+
+    try {
+      const result = await new ContainerService().getContainerProducts(containerId, { take, skip });
+      if (!result) {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-      const response = ContainerService.asContainerResponse(revision);
-      const products = 'products' in response ? response.products : [];
-      res.json(products);
+      const [revisions, count] = result;
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
+      res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('container.get_products.failed', { id: containerId }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

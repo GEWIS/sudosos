@@ -163,6 +163,33 @@ export default class ContainerService extends WithManager {
   }
 
   /**
+   * Returns the products in the current revision of a container.
+   * @param containerId - The container whose products to return.
+   * @param pagination - Pagination parameters.
+   * @returns The product revisions and total count, or undefined when the container does not exist,
+   * is soft deleted or has no current revision.
+   */
+  public async getContainerProducts(
+    containerId: number, pagination: PaginationParameters = {},
+  ): Promise<[ProductRevision[], number] | undefined> {
+    const container = await this.manager.findOne(Container, { where: { id: containerId } });
+    if (!container || container.currentRevision == null) return undefined;
+
+    const { take, skip } = pagination;
+    return this.manager.findAndCount(ProductRevision, {
+      where: {
+        containers: { containerId, revision: container.currentRevision },
+        product: { deletedAt: IsNull() },
+      },
+      relations: { product: { owner: true, image: true }, vat: true, category: true },
+      order: { name: 'ASC', productId: 'ASC' },
+      withDeleted: true,
+      take,
+      skip,
+    });
+  }
+
+  /**
    * The fields of a container revision recorded in the audit log when a container is updated.
    * @param revision - the revision, with its container and products loaded.
    */

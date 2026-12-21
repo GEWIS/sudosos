@@ -40,7 +40,7 @@ import BaseUserRequest, {
   UpdateUserRequest,
 } from './request/user-request';
 import {
-  maxPagination, parseRequestPagination, toCursorResponse, toResponse,
+  parseRequestPagination, toCursorResponse, toResponse,
 } from '../helpers/pagination';
 import { decodeFinancialMutationCursor } from '../helpers/financial-mutation-cursor';
 import ProductService from '../service/product-service';
@@ -2408,31 +2408,32 @@ export default class UserController extends BaseController {
    * quick suggestions in the authenticated POS flow.
    * @operationId getRecentlyChargedUsers
    * @tags users - Operations of user controller
-   * @param {integer} take.query - Maximum number of users to return (default 50)
+   * @param {integer} take.query - How many users the endpoint should return
+   * @param {integer} skip.query - How many users should be skipped (for pagination)
    * @security JWT
-   * @return {Array.<UserResponse>} 200 - List of recently charged users.
-   * @return {UserErrorResponse} 400 - Validation error
+   * @return {PaginatedUserResponse} 200 - List of recently charged users.
+   * @return {UserErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getRecentlyChargedUsers(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.list_recently_charged');
 
-    let take: number;
+    let pagination;
     try {
-      take = req.query.take !== undefined ? asNumber(req.query.take) : 50;
-      take = Math.min(Math.max(1, Math.trunc(take)), maxPagination());
+      pagination = parseRequestPagination(req);
     } catch (e) {
       sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const users = await new TransactionService().getRecentlyChargedUsers(req.token.user.id, take);
+      const [users, count] = await new TransactionService()
+        .getRecentlyChargedUsers(req.token.user.id, pagination);
       const records = users.map((u) => UserService.asUserResponse(u));
       if (!await this.canSeeEmail(req, 'all')) {
         records.forEach((u) => { u.email = undefined; });
       }
-      res.status(200).json(records);
+      res.status(200).json(toResponse(records, count, pagination));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('user.list_recently_charged.failed', e);

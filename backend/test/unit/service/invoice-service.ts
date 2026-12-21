@@ -36,7 +36,6 @@ import {
 import InvoiceService, { InvoiceFilterParameters } from '../../../src/service/invoice-service';
 import { CreateInvoiceParams, UpdateInvoiceParams } from '../../../src/controller/request/invoice-request';
 import TransactionService from '../../../src/service/transaction-service';
-import { TransactionResponse } from '../../../src/controller/response/transaction-response';
 import BalanceService from '../../../src/service/balance-service';
 import { createTransactionRequest, createTransactions, requestToTransaction } from '../../helpers/transaction-factory';
 import { inUserContext, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
@@ -341,12 +340,11 @@ describe('InvoiceService', () => {
           );
           const total = transactionsAfterDate.total;
 
-          const transactions = await new InvoiceService().getEligibleTransactions({
+          const [transactions] = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
             fromDate,
           });
 
-          expect(transactions).to.not.eq(false);
           expect(transactions).length.to.be.greaterThan(0);
 
           const createInvoiceRequest: CreateInvoiceParams = {
@@ -360,7 +358,7 @@ describe('InvoiceService', () => {
             description: 'Description',
             forId: debtor.id,
             date: new Date(),
-            transactionIDs: (transactions as TransactionResponse[]).map((t) => t.id),
+            transactionIDs: transactions.map((t) => t.id),
             amount: {
               amount: total,
               currency: 'EUR',
@@ -1518,16 +1516,15 @@ describe('InvoiceService', () => {
             return new InvoiceService(manager).createInvoice(createInvoiceRequest, ctx.users[0]);
           });
 
-          const eligible = await new InvoiceService().getEligibleTransactions({
+          const [eligible, count] = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
             fromDate: new Date(0),
           });
 
-          expect(eligible).to.not.equal(false);
-          const eligibleList = eligible as TransactionResponse[];
-          expect(eligibleList.map((t) => t.id)).to.deep.equal([uninvoiced.tId]);
-          expect(eligibleList[0].from.id).to.equal(debtor.id);
-          expect(eligibleList[0].subTransactions[0].to.id).to.equal(creditor.id);
+          expect(eligible.map((t) => t.id)).to.deep.equal([uninvoiced.tId]);
+          expect(count).to.equal(1);
+          expect(eligible[0].from.id).to.equal(debtor.id);
+          expect(eligible[0].subTransactions[0].to.id).to.equal(creditor.id);
         },
       );
     });
@@ -1563,12 +1560,13 @@ describe('InvoiceService', () => {
             return new InvoiceService(manager).createInvoice(createInvoiceRequest, ctx.users[0]);
           });
 
-          const eligible = await new InvoiceService().getEligibleTransactions({
+          const [eligible, count] = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
             fromDate: new Date(0),
           });
 
           expect(eligible).to.deep.equal([]);
+          expect(count).to.equal(0);
         },
       );
     });
@@ -1577,12 +1575,13 @@ describe('InvoiceService', () => {
       await inUserContext(
         await (await UserFactory()).clone(1),
         async (debtor: User) => {
-          const eligible = await new InvoiceService().getEligibleTransactions({
+          const [eligible, count] = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
             fromDate: new Date(0),
           });
 
           expect(eligible).to.deep.equal([]);
+          expect(count).to.equal(0);
         },
       );
     });
@@ -1618,13 +1617,13 @@ describe('InvoiceService', () => {
           row.invoice = invoice;
           await AppDataSource.manager.save(SubTransactionRow, row);
 
-          const eligible = await new InvoiceService().getEligibleTransactions({
+          const [eligible, count] = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
             fromDate: new Date(0),
           });
-          const eligibleList = eligible as TransactionResponse[];
-          expect(eligibleList.map((t) => t.id)).to.have.members([transactions[2].tId, transactions[3].tId]);
-          for (const transaction of eligibleList) {
+          expect(eligible.map((t) => t.id)).to.have.members([transactions[2].tId, transactions[3].tId]);
+          expect(count).to.equal(2);
+          for (const transaction of eligible) {
             expect(transaction.subTransactions.flatMap((sub) => sub.subTransactionRows)).to.have.length(3);
           }
         },
@@ -1640,11 +1639,12 @@ describe('InvoiceService', () => {
           );
           await markTransactionPaidByTerminal(transactions[0].tId, creditor);
 
-          const eligible = await new InvoiceService().getEligibleTransactions({
+          const [eligible, count] = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
             fromDate: new Date(0),
           });
-          expect((eligible as TransactionResponse[]).map((t) => t.id)).to.deep.equal([transactions[1].tId]);
+          expect(eligible.map((t) => t.id)).to.deep.equal([transactions[1].tId]);
+          expect(count).to.equal(1);
         },
       );
     });
@@ -1667,11 +1667,11 @@ describe('InvoiceService', () => {
             [toMySQLString(newer), transactions[1].tId],
           );
 
-          const eligible = await new InvoiceService().getEligibleTransactions({
+          const [eligible] = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
             fromDate: new Date(0),
           });
-          expect((eligible as TransactionResponse[]).map((t) => t.id))
+          expect(eligible.map((t) => t.id))
             .to.deep.equal([transactions[1].tId, transactions[0].tId]);
         },
       );
@@ -1692,12 +1692,39 @@ describe('InvoiceService', () => {
             [toMySQLString(createdAt), lower.tId, higher.tId],
           );
 
-          const eligible = await new InvoiceService().getEligibleTransactions({
+          const [eligible] = await new InvoiceService().getEligibleTransactions({
             forId: debtor.id,
             fromDate: new Date(0),
           });
-          expect((eligible as TransactionResponse[]).map((t) => t.id))
+          expect(eligible.map((t) => t.id))
             .to.deep.equal([higher.tId, lower.tId]);
+        },
+      );
+    });
+
+    it('should paginate eligible transactions and return the full count', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const { transactions } = await requestToTransaction(
+            await createTransactionRequest(debtor.id, creditor.id, 4),
+          );
+          try {
+            const [all] = await new InvoiceService().getEligibleTransactions({
+              forId: debtor.id,
+              fromDate: new Date(0),
+            });
+            expect(all).to.have.lengthOf(4);
+
+            const [eligible, count] = await new InvoiceService().getEligibleTransactions({
+              forId: debtor.id,
+              fromDate: new Date(0),
+            }, { take: 1, skip: 1 });
+            expect(eligible.map((t) => t.id)).to.deep.equal([all[1].id]);
+            expect(count).to.equal(4);
+          } finally {
+            await AppDataSource.manager.delete(Transaction, transactions.map((t) => t.tId));
+          }
         },
       );
     });

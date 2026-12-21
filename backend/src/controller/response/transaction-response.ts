@@ -118,3 +118,13 @@ export interface PaginatedBaseTransactionResponse {
   _pagination: PaginationResult,
   records: BaseTransactionResponse[],
 }
+
+/**
+ * @typedef {object} PaginatedTransactionResponse
+ * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {Array<TransactionResponse>} records.required - Returned transactions
+ */
+export interface PaginatedTransactionResponse {
+  _pagination: PaginationResult,
+  records: TransactionResponse[],
+}

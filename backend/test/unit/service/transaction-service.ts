@@ -1560,8 +1560,9 @@ describe('TransactionService', (): void => {
 
     it('should return empty array if cashier has no transactions', async () => {
       await inUserContext((await UserFactory()).clone(1), async (cashier: User) => {
-        const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
+        const [users, count] = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         expect(users).to.be.empty;
+        expect(count).to.equal(0);
       });
     });
 
@@ -1590,9 +1591,10 @@ describe('TransactionService', (): void => {
         expect(admin).to.not.be.null;
         await requestToTransaction([req1, req2], admin);
 
-        const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
+        const [users, count] = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         const ids = users.map((u) => u.id);
         expect(ids).to.include.members([buyer1.id, buyer2.id]);
+        expect(count).to.equal(ids.length);
       });
     });
 
@@ -1618,7 +1620,7 @@ describe('TransactionService', (): void => {
         expect(admin).to.not.be.null;
         await requestToTransaction([req], admin);
 
-        const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
+        const [users] = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         const ids = users.map((u) => u.id);
         expect(ids).to.not.include(buyer.id);
       });
@@ -1654,7 +1656,7 @@ describe('TransactionService', (): void => {
         req2.createdBy = cashier.id;
         await requestToTransaction([req2], admin);
 
-        const users = await new TransactionService().getRecentlyChargedUsers(cashier.id);
+        const [users] = await new TransactionService().getRecentlyChargedUsers(cashier.id);
         const ids = users.map((u) => u.id);
         expect(ids.indexOf(buyer2.id)).to.be.lessThan(ids.indexOf(buyer1.id));
       });
@@ -1685,8 +1687,88 @@ describe('TransactionService', (): void => {
           await requestToTransaction([req], admin);
         }
 
-        const users = await new TransactionService().getRecentlyChargedUsers(cashier.id, 2);
+        const [users, count] = await new TransactionService().getRecentlyChargedUsers(cashier.id, { take: 2 });
         expect(users.length).to.equal(2);
+        expect(count).to.equal(3);
+      });
+    });
+
+    it('should paginate recently charged users and return the full count', async () => {
+      await inUserContext((await UserFactory()).clone(4), async (cashier: User, b1: User, b2: User, b3: User) => {
+        await generateBalance(1000, b1.id);
+        await generateBalance(1000, b2.id);
+        await generateBalance(1000, b3.id);
+
+        const authPos = await PointOfSaleRevision.findOne({
+          where: { useAuthentication: true },
+          relations: {
+            containers: {
+              products: true,
+            },
+          },
+        });
+        const posResponse = await getPOSResponse(authPos);
+        const containerOwner = posResponse.containers[0].owner.id;
+
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
+        const transactionIds: number[] = [];
+        try {
+          for (const buyer of [b1, b2, b3]) {
+            const req = await createValidTransactionRequestPOS(buyer.id, containerOwner, 1, posResponse);
+            req.createdBy = cashier.id;
+            const { transactions } = await requestToTransaction([req], admin);
+            transactionIds.push(...transactions.map((t) => t.tId));
+          }
+
+          const [all] = await new TransactionService().getRecentlyChargedUsers(cashier.id);
+          expect(all).to.have.lengthOf(3);
+
+          const [users, count] = await new TransactionService()
+            .getRecentlyChargedUsers(cashier.id, { take: 1, skip: 1 });
+          expect(users.map((u) => u.id)).to.deep.equal([all[1].id]);
+          expect(count).to.equal(3);
+        } finally {
+          await AppDataSource.manager.delete(Transaction, transactionIds);
+        }
+      });
+    });
+
+    it('should exclude deleted buyers from records and count', async () => {
+      await inUserContext((await UserFactory()).clone(3), async (cashier: User, kept: User, deleted: User) => {
+        await generateBalance(1000, kept.id);
+        await generateBalance(1000, deleted.id);
+
+        const authPos = await PointOfSaleRevision.findOne({
+          where: { useAuthentication: true },
+          relations: {
+            containers: {
+              products: true,
+            },
+          },
+        });
+        const posResponse = await getPOSResponse(authPos);
+        const containerOwner = posResponse.containers[0].owner.id;
+
+        const admin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+        expect(admin).to.not.be.null;
+        const transactionIds: number[] = [];
+        try {
+          for (const buyer of [kept, deleted]) {
+            const req = await createValidTransactionRequestPOS(buyer.id, containerOwner, 1, posResponse);
+            req.createdBy = cashier.id;
+            const { transactions } = await requestToTransaction([req], admin);
+            transactionIds.push(...transactions.map((t) => t.tId));
+          }
+
+          await User.update(deleted.id, { deleted: true });
+          const [users, count] = await new TransactionService().getRecentlyChargedUsers(cashier.id);
+          expect(users.map((u) => u.id)).to.deep.equal([kept.id]);
+          expect(count).to.equal(1);
+        } finally {
+          await User.update(deleted.id, { deleted: false });
+          await AppDataSource.manager.delete(Transaction, transactionIds);
+        }
       });
     });
   });
