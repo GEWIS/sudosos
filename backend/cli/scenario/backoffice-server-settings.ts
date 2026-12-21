@@ -28,7 +28,7 @@ async function readServerSettings() {
   return { ok: true, maintenanceMode, wrappedEnabled };
 }
 
-/** `backoffice/server-settings`: maintenance and Wrapped toggles. */
+/** `backoffice/operations/server-settings`: maintenance and Wrapped toggles. */
 export function register(program: Command): void {
   program
     .command('set-wrapped-enabled')

@@ -86,7 +86,7 @@ Each Wave 3 slice registers its routes and `BackofficeNavItem` entries via `apps
 | **Money Out** (4) | `backoffice/seller-settlements` | `/backoffice/seller-settlements` | `can('get', 'all', 'SellerPayout', '*')` or `can('create', 'all', 'SellerPayout', '*')` (organ sales reports for `Seller` go via `UserController`, not `SellerPayoutController`, `BE-seller-dead-grants`) | `controller/seller-payout-controller.ts:63-97`; `controller/user-controller.ts:326` | Yes | No | No |
 | **Ledger & Accounting** (5) | `backoffice/transactions-transfers` | `/backoffice/transactions-transfers` | `can('get', ['organ', 'all'], 'Transaction', '*')` or `can('get', ['organ', 'all'], 'Transfer', '*')` (strictly `get` on `organ`/`all`, never `create:all:Transaction` from `AuthorizedBuyer`; note `BE-transaction-filter-organ`) | `controller/transaction-controller.ts:96-145,517-542`; `controller/transfer-controller.ts:62-97`; `controller/user-controller.ts:315,366` | Yes | Yes (organ ledger) | No |
 | **Ledger & Accounting** (5) | `backoffice/financial-reporting` | `/backoffice/financial-reporting` | `can('get', ['organ', 'all'], 'Balance', '*')` or `can('create', 'all', 'VatGroup', '*')` or `can('update', 'all', 'VatGroup', '*')` or `can('get', 'all', 'AuditLog', '*')` (never `get:all:VatGroup`, which every `User` holds; see `BE-vat-declaration-rbac` and `BE-financial-overview-permission`) | `controller/balance-controller.ts:65-83`; `controller/vat-group-controller.ts:67-96`; `controller/audit-controller.ts:52`; `rbac/default-roles.ts:86-88` | Yes | Yes (organ balance) | No |
-| **Operations** (6) | `backoffice/operations` | `/backoffice/operations` | `can('get', 'all', 'Banner', '*')` or `can('update', 'all', 'Maintenance', '*')` or `can('update', 'all', 'ServerSettings', 'wrappedEnabled')` (never `get:all:User` from `GET /sync/user`, `BE-sync-user-permission`; no backend endpoint or WebSocket room exists for live server logs) | `controller/banner-controller.ts:63-97`; `controller/server-settings-controller.ts:70-89`; `controller/sync-controller.ts:62-68`; `service/websocket-service.ts:167-294` | Yes | No | No |
+| **Operations** (6) | `backoffice/operations/banners`, `backoffice/operations/server-settings`, `backoffice/operations/user-sync` | `/backoffice/operations/*` | `can('get', 'all', 'Banner', '*')` or `can('update', 'all', 'Maintenance', '*')` or `can('update', 'all', 'ServerSettings', 'wrappedEnabled')` (never `get:all:User` from `GET /sync/user`, `BE-sync-user-permission`; no backend endpoint or WebSocket room exists for live server logs) | `controller/banner-controller.ts:63-97`; `controller/server-settings-controller.ts:70-89`; `controller/sync-controller.ts:62-68`; `service/websocket-service.ts:167-294` | Yes | No | No |
 
 ## 4. Scope & Non-Goals
 
@@ -103,7 +103,7 @@ Each Wave 3 slice registers its routes and `BackofficeNavItem` entries via `apps
 - **Out of scope:**
   - Any of the 12 domain slices themselves.
   - Live financial overview, debtor, payout, payment-request, or organ-balance cards on `/backoffice` (belong to `backoffice/financial-reporting` and their respective slices, `N4`).
-  - Toggling maintenance mode (belongs to `backoffice/operations`).
+  - Toggling maintenance mode (belongs to `backoffice/operations/server-settings`).
   - Moving admin sign-in behind Keycloak on a separate origin (`docs/admin-access-keycloak.md`).
   - Fixing the backend defects listed in Section 8 directly on `next` (logged in `specs/BACKEND_ISSUES.md` for `develop` PRs).
 
@@ -232,7 +232,7 @@ All keys below are mirrored in `specs/BACKEND_ISSUES.md`. None are Tier 1 blocke
 - **D3.** `apps/backoffice` owns its own `/backoffice/tos` pre-ToS route tree (reusing `@sudosos/auth` `TermsOfServiceGate`, gated on `!maintenance.isPending && !maintenance.active`), and `apps/wallet/src/layouts/PreTosLayout.tsx` receives the same maintenance guard.
 - **D4.** Slice routes and sidebar items auto-register via `import.meta.glob('./features/*/routes.tsx', { eager: true })` so all 12 Wave 3 slices run in parallel with zero shared-file edits.
 - **D5.** `apps/wallet/vite.config.ts` proxies `/backoffice` to `VITE_BACKOFFICE_TARGET` so both `pnpm dev` and `pnpm verify` share one origin between wallet and backoffice (mirroring `apps/wallet/Caddyfile`) while keeping `pos` origin-isolated.
-- **D6.** Live server logs mentioned in `docs/frontend-architecture.md` under `backoffice/operations` have no backend endpoint or WebSocket room (`service/websocket-service.ts:167-294`) and are omitted from shell predicates.
+- **D6.** Live server logs in the Operations domain have no backend endpoint or WebSocket room (`service/websocket-service.ts:167-294`) and are omitted from slice specs and shell predicates.
 
 ## 10. Verification Checklist (Stage B Definition of Done)
 

@@ -5,7 +5,7 @@
  * - New keys are descriptive slugs (`BE-deposit-prelink`), never numbers. Parallel slices
  *   would otherwise race for the next free number.
  * - Each key appears in exactly one ledger row.
- * - Every `BE-*` reference in a slice spec (`specs/<app>/*.md`) exists in the ledger.
+ * - Every `BE-*` reference in a slice spec (`specs/<app>/.../*.md`) exists in the ledger.
  *
  * Usage: node scripts/check-backend-issues.mjs
  */
@@ -27,6 +27,15 @@ export function ledgerKeys(ledger) {
     if (cell) keys.push(...[...cell.matchAll(/`(BE-[^`]+)`/g)].map((m) => m[1]));
   }
   return keys;
+}
+
+/** Returns every markdown spec file under `dir`, recursively, relative to `root`. */
+export function specFiles(root, dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return specFiles(root, full);
+    return entry.name.endsWith('.md') ? [path.relative(root, full)] : [];
+  });
 }
 
 /** Returns a list of problems; empty when the ledger and specs agree. */
@@ -54,12 +63,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const specs = fs
     .readdirSync(specsDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .flatMap((dir) =>
-      fs
-        .readdirSync(path.join(specsDir, dir.name))
-        .filter((name) => name.endsWith('.md'))
-        .map((name) => `specs/${dir.name}/${name}`),
-    )
+    .flatMap((dir) => specFiles(root, path.join(specsDir, dir.name)))
     .map((file) => [file, fs.readFileSync(path.join(root, file), 'utf8')]);
   const problems = checkBackendIssues(ledger, specs);
   if (problems.length) {

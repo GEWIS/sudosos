@@ -186,7 +186,9 @@ Later, outside these waves: putting all admin access behind Keycloak, see [admin
 | Money Out | `backoffice/seller-settlements` | Seller directory and date-range `SellerPayout` settlement with per-revision VAT breakdown (`own`/`organ` for committees + `all` for treasurers). | `seller-payout`, `user` (sellers) |
 | Ledger & Accounting | `backoffice/transactions-transfers` | Transaction search, detail, buyer/amount edits (loading historical POS revision), categorized transfers & aggregates. | `transaction`, `transfer` |
 | Ledger & Accounting | `backoffice/financial-reporting` | Financial overview balances/aggregates, VAT group management, audit log viewer. | `balance`, `vat-group`, `audit` |
-| Operations | `backoffice/operations` | Banners CRUD + images, maintenance & Wrapped toggles, user sync preview/trigger, live server logs. | `banner`, `simple-file`, `server-settings`, `sync` |
+| Operations | `backoffice/operations/banners` | Banners CRUD + images. | `banner`, `simple-file` |
+| Operations | `backoffice/operations/server-settings` | Maintenance & Wrapped toggles. | `server-settings` |
+| Operations | `backoffice/operations/user-sync` | User sync preview. | `sync` |
 
 ## 5. Multi-Contributor & Multi-Agent Flow
 
