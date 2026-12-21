@@ -120,5 +120,68 @@
       "saveMaintenance": "Could not save maintenance mode.",
       "saveWrapped": "Could not save Wrapped setting."
     }
+  },
+  "userSync": {
+    "title": "User sync preview",
+    "nav": "User sync",
+    "noAccessTitle": "No access to user sync",
+    "noAccess": "Your account does not have permission to preview user sync.",
+    "wip": {
+      "title": "Work in progress - user sync preview is disabled",
+      "body": "Running the full user sync for roughly 3,000 members exceeds the HTTP request timeout. The backend needs long-running task support before this page can be used.",
+      "link": "See PR #54 for the backend update."
+    },
+    "explanation": {
+      "trigger": "How this works",
+      "close": "Close",
+      "title": "What this preview does",
+      "intro": "Dry run of the nightly user classification. Nothing is saved and no accounts are changed. The real sync runs automatically on the server schedule.",
+      "fetch": "It does not include the separate 15-minute LDAP account and role fetch.",
+      "passed": "Passed users are handled by at least one selected source, including accounts that are already up to date.",
+      "failed": "Failed users may be acted on by the next real sync: LDAP failures remove LDAP bindings and may close accounts, while GEWISDB failures only close accounts when allowGewisSyncDelete is enabled (off by default and not exposed here). Per-user source errors also appear as Failed.",
+      "skipped": "Skipped users are not managed by any selected source."
+    },
+    "sourceLabel": "Sync source",
+    "sources": {
+      "all": "All configured sources",
+      "ldap": "LDAP/AD",
+      "gewisdb": "GEWISDB"
+    },
+    "run": "Run preview",
+    "runAgain": "Run preview again",
+    "retry": "Retry",
+    "refreshing": "Refreshing preview…",
+    "status": {
+      "completed": "Preview finished."
+    },
+    "summary": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "passedLabel": "Passed users",
+      "failedLabel": "Failed users",
+      "skippedLabel": "Skipped users"
+    },
+    "tabs": {
+      "label": "Preview results",
+      "passed": "Passed",
+      "failed": "Failed",
+      "skipped": "Skipped"
+    },
+    "table": {
+      "name": "Name",
+      "type": "Type",
+      "id": "ID",
+      "empty": {
+        "passed": "No passed users in this preview.",
+        "failed": "No failed users in this preview.",
+        "skipped": "No skipped users in this preview."
+      }
+    },
+    "emptyTitle": "No users were returned for this preview.",
+    "emptyDescription": "This preview returned no users. Check that the selected source is configured before reading this as healthy.",
+    "errors": {
+      "run": "Could not run the user sync preview."
+    }
   }
 }

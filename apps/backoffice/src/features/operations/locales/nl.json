@@ -120,5 +120,68 @@
       "saveMaintenance": "Onderhoudsmodus kon niet worden opgeslagen.",
       "saveWrapped": "Wrapped-instelling kon niet worden opgeslagen."
     }
+  },
+  "userSync": {
+    "title": "Gebruikerssynchronisatievoorbeeld",
+    "nav": "Gebruikerssynchronisatie",
+    "noAccessTitle": "Geen toegang tot gebruikerssynchronisatie",
+    "noAccess": "Je account heeft geen rechten om een voorbeeld van gebruikerssynchronisatie te bekijken.",
+    "wip": {
+      "title": "Werk in uitvoering - gebruikerssynchronisatievoorbeeld is uitgeschakeld",
+      "body": "De volledige gebruikerssynchronisatie voor ongeveer 3.000 leden duurt langer dan de HTTP-requesttime-out. De backend heeft ondersteuning voor langdurige taken nodig voordat deze pagina gebruikt kan worden.",
+      "link": "Zie PR #54 voor de backend-update."
+    },
+    "explanation": {
+      "trigger": "Hoe dit werkt",
+      "close": "Sluiten",
+      "title": "Wat dit voorbeeld doet",
+      "intro": "Proefdraai van de nachtelijke gebruikersclassificatie. Er wordt niets opgeslagen en er worden geen accounts gewijzigd. De echte synchronisatie draait automatisch volgens het serverplan.",
+      "fetch": "Dit omvat niet de aparte 15-minuten LDAP-ophaling van accounts en rollen.",
+      "passed": "Geslaagde gebruikers worden door minstens één geselecteerde bron afgehandeld, inclusief accounts die al actueel zijn.",
+      "failed": "Mislukte gebruikers kunnen bij de volgende echte synchronisatie worden aangepakt: LDAP-fouten verwijderen LDAP-koppelingen en kunnen accounts sluiten, terwijl GEWISDB-fouten alleen accounts sluiten wanneer allowGewisSyncDelete aanstaat (standaard uit en hier niet zichtbaar). Fouten per gebruiker bij een bron verschijnen ook als Mislukt.",
+      "skipped": "Overgeslagen gebruikers worden door geen enkele geselecteerde bron beheerd."
+    },
+    "sourceLabel": "Synchronisatiebron",
+    "sources": {
+      "all": "Alle ingestelde bronnen",
+      "ldap": "LDAP/AD",
+      "gewisdb": "GEWISDB"
+    },
+    "run": "Voorbeeld draaien",
+    "runAgain": "Voorbeeld opnieuw draaien",
+    "retry": "Opnieuw proberen",
+    "refreshing": "Voorbeeld verversen…",
+    "status": {
+      "completed": "Voorbeeld afgerond."
+    },
+    "summary": {
+      "passed": "Geslaagd",
+      "failed": "Mislukt",
+      "skipped": "Overgeslagen",
+      "passedLabel": "Geslaagde gebruikers",
+      "failedLabel": "Mislukte gebruikers",
+      "skippedLabel": "Overgeslagen gebruikers"
+    },
+    "tabs": {
+      "label": "Voorbeeldresultaten",
+      "passed": "Geslaagd",
+      "failed": "Mislukt",
+      "skipped": "Overgeslagen"
+    },
+    "table": {
+      "name": "Naam",
+      "type": "Type",
+      "id": "ID",
+      "empty": {
+        "passed": "Geen geslaagde gebruikers in dit voorbeeld.",
+        "failed": "Geen mislukte gebruikers in dit voorbeeld.",
+        "skipped": "Geen overgeslagen gebruikers in dit voorbeeld."
+      }
+    },
+    "emptyTitle": "Er zijn geen gebruikers teruggekomen voor dit voorbeeld.",
+    "emptyDescription": "Dit voorbeeld gaf geen gebruikers terug. Controleer of de geselecteerde bron is ingesteld voordat je dit als gezond beschouwt.",
+    "errors": {
+      "run": "Het gebruikerssynchronisatievoorbeeld kon niet worden uitgevoerd."
+    }
   }
 }

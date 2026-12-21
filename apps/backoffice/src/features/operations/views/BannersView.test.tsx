@@ -573,7 +573,7 @@ describe('BannersView', () => {
 
 describe('operations routes', () => {
   it('registers the guarded navigation item and validates banner search params', () => {
-    expect(navItems).toHaveLength(2);
+    expect(navItems).toHaveLength(3);
     const item = navItems.find((candidate) => candidate.id === 'banners')!;
     expect(item).toBeDefined();
     expect(item.domain).toBe('operations');

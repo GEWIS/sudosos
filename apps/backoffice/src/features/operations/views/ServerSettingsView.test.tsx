@@ -284,7 +284,7 @@ describe('ServerSettingsView', () => {
 
 describe('operations routes include server settings', () => {
   it('registers the exact server-settings nav guard and authenticated route', () => {
-    expect(navItems).toHaveLength(2);
+    expect(navItems).toHaveLength(3);
     const item = navItems.find((candidate) => candidate.id === 'server-settings');
     expect(item).toMatchObject({
       domain: 'operations',

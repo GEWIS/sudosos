@@ -1,6 +1,6 @@
-import { canOpenServerSettings } from '@sudosos/api';
+import { canOpenServerSettings, canPreviewUserSync } from '@sudosos/api';
 import { createRoute } from '@tanstack/react-router';
-import { Image as ImageIcon, Settings } from 'lucide-react';
+import { Image as ImageIcon, RefreshCw, Settings } from 'lucide-react';
 import type {
   BackofficeFeatureRouter,
   BackofficeFeatureRoutes,
@@ -10,6 +10,7 @@ import type {
 import { parseBannerListSearch, toBannerSearchParams } from './hooks/banners.pure';
 import { BannersView } from './views/BannersView';
 import { ServerSettingsView } from './views/ServerSettingsView';
+import { UserSyncView } from './views/UserSyncView';
 
 export const navItems: readonly BackofficeNavItem[] = [
   {
@@ -30,6 +31,15 @@ export const navItems: readonly BackofficeNavItem[] = [
     icon: Settings,
     isAllowed: ({ can }) => canOpenServerSettings(can),
   },
+  {
+    id: 'user-sync',
+    domain: 'operations',
+    order: 3,
+    to: '/operations/user-sync',
+    labelKey: 'operations.userSync.nav',
+    icon: RefreshCw,
+    isAllowed: ({ can }) => canPreviewUserSync(can),
+  },
 ];
 
 export function registerRoutes(trees: BackofficeRouteTrees) {
@@ -44,8 +54,13 @@ export function registerRoutes(trees: BackofficeRouteTrees) {
     path: '/operations/server-settings',
     component: ServerSettingsView,
   });
+  const userSync = createRoute({
+    getParentRoute: () => trees.authenticated,
+    path: '/operations/user-sync',
+    component: UserSyncView,
+  });
 
-  return { authenticated: [banners, serverSettings] } as const satisfies BackofficeFeatureRoutes;
+  return { authenticated: [banners, serverSettings, userSync] } as const satisfies BackofficeFeatureRoutes;
 }
 
 export type OperationsRouter = BackofficeFeatureRouter<ReturnType<typeof registerRoutes>>;

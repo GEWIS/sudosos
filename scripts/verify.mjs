@@ -22,6 +22,7 @@
 
 import { spawn, execFile } from 'node:child_process';
 import { startStaticFileServer } from './verify-static-server.mjs';
+import { startGewisdbStub } from './verify-gewisdb-stub.mjs';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -147,6 +148,7 @@ async function main() {
     getFreePort(),
   ]);
 
+  const gewisdbStub = await startGewisdbStub();
   const backendOrigin = `http://127.0.0.1:${backendPort}`;
   const backendUrl = `${backendOrigin}/v1`;
   const walletUrl = `http://127.0.0.1:${walletPort}`;
@@ -181,6 +183,9 @@ async function main() {
     // Test-only GEWIS Web app: specs sign their own HS512 tokens with this secret.
     GEWISWEB_PUBLIC_TOKEN: 'sudosos-verify',
     GEWISWEB_JWT_SECRET: randomBytes(32).toString('hex'),
+    ENABLE_LDAP: 'false',
+    GEWISDB_API_KEY: 'sudosos-verify-gewisdb',
+    GEWISDB_API_URL: gewisdbStub.url,
     LOG_LEVEL: 'error',
   };
 
@@ -218,6 +223,7 @@ async function main() {
     }
     await staticFileServer?.close();
     staticFileServer = undefined;
+    await gewisdbStub.close();
     fs.closeSync(logFile);
     fs.rmSync(scratchDir, { recursive: true, force: true });
   }
@@ -334,6 +340,7 @@ async function main() {
             VERIFY_WALLET_URL: walletUrl,
             VERIFY_POS_URL: posUrl,
             VERIFY_BACKOFFICE_URL: backofficeUrl,
+            VERIFY_GEWISDB_STUB_URL: gewisdbStub.url,
             VERIFY_PROOF_DIR: proofDir,
             VERIFY_SCENARIO_JS: scenarioJs,
           },

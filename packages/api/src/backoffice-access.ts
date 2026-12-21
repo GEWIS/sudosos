@@ -118,8 +118,16 @@ export function canOpenServerSettings(can: CanCheck): boolean {
   return canManageMaintenance(can) || canManageWrapped(can);
 }
 
+export function canPreviewUserSync(can: CanCheck): boolean {
+  return can('update', 'all', 'User', '*');
+}
+
 export function canOpenOperations(can: CanCheck): boolean {
-  return can('get', 'all', 'Banner', '*') || canOpenServerSettings(can);
+  return (
+    can('get', 'all', 'Banner', '*') ||
+    canOpenServerSettings(can) ||
+    canPreviewUserSync(can)
+  );
 }
 
 const BACKOFFICE_CAPABILITY_CHECKS = [

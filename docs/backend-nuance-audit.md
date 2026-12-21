@@ -14,7 +14,7 @@ Evidence-backed audit of every unauthenticated, pre-ToS, maintenance-bypass, les
     - `GewisAuthenticationController` (`/v1/authentication`): `GET /gewisweb`, `POST /gewisweb`, `POST /GEWIS/LDAP`.
     - `AuthenticationQRController` (`/v1/authentication/qr`): `POST /generate`, `GET /:sessionId/status`, `POST /:sessionId/cancel`.
   - **`TokenMiddleware` (`backend/src/middleware/token-middleware.ts:95-138`):** rejects missing/invalid JWT and `user.deleted === true`, allows `active: false`. Sliding refresh (`Set-Authorization`) re-derives user, roles, organs and `overrideMaintenance` from the database through `resolveRefreshPayload` (`backend/src/index.ts:189-211`) and re-reads ToS status through `AuthenticationService.makeJsonWebToken` (`backend/src/service/authentication-service.ts:219-229`).
-- **Dev RBAC bypass (`backend/src/rbac/role-manager.ts:82`):** `RoleManager.can()` unconditionally returns `true` when `NODE_ENV=development`. Missing permissions and POS `email` redaction do **not** reproduce in `development`; verify RBAC under `NODE_ENV=test` (or prod-like roles).
+- **RBAC is enforced in every environment (`backend/src/rbac/role-manager.ts:76-128`):** the former `NODE_ENV=development` bypass was removed in `c6b29650`; missing permissions and POS `email` redaction fail the same way locally and in production. Proof still runs under `NODE_ENV=test` against production-like roles.
 
 ## 2. Unauthenticated & Pre-Auth Route Matrix
 
