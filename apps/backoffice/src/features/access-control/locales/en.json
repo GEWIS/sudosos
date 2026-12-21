@@ -76,5 +76,11 @@
     "name": "Name",
     "warning": "If this role follows an AD group, renaming it stops that.",
     "submit": "Rename"
+  },
+  "selfLockout": {
+    "body": "This removes your own access to {{what}} right away. You may not be able to undo it. Continue?",
+    "whatMany_one": "{{count}} permission of {{role}}",
+    "whatMany_other": "{{count}} permissions of {{role}}",
+    "confirm": "Remove my access"
   }
 }

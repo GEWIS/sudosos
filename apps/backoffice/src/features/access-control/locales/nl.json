@@ -76,5 +76,11 @@
     "name": "Naam",
     "warning": "Volgt deze rol een AD-groep, dan stopt dat als je hem hernoemt.",
     "submit": "Hernoemen"
+  },
+  "selfLockout": {
+    "body": "Hiermee haal je je eigen toegang tot {{what}} meteen weg. Misschien kun je dat niet meer terugdraaien. Doorgaan?",
+    "whatMany_one": "{{count}} recht van {{role}}",
+    "whatMany_other": "{{count}} rechten van {{role}}",
+    "confirm": "Mijn toegang weghalen"
   }
 }
