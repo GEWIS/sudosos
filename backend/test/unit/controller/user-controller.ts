@@ -99,7 +99,9 @@ import { encodeFinancialMutationCursor } from '../../../src/helpers/financial-mu
 import sinon from 'sinon';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
-import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import {
+  ADMIN_USER, acceptCurrentTos, ensureProductionRoles, signTokenFor,
+} from '../../helpers/user-factory';
 import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
@@ -1693,7 +1695,7 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
-        'PaginatedTransactionResponse',
+        'PaginatedBaseTransactionResponse',
         res.body,
         false,
         true,
@@ -5409,12 +5411,24 @@ describe('UserController', (): void => {
   });
 
   describe('GET /users/recently-charged', () => {
-    it('should return 200 with an array for admin token', async () => {
+    async function chargeBuyers(cashier: User, buyers: User[]): Promise<number[]> {
+      const pointOfSale = await PointOfSaleRevision.findOneOrFail({ where: { useAuthentication: true } });
+      const transactions = await AppDataSource.manager.save(Transaction, buyers.map((from) => (
+        Object.assign(new Transaction(), { from, createdBy: cashier, pointOfSale, subTransactions: [] })
+      )));
+      return transactions.map((t) => t.id);
+    }
+
+    it('should return 200 with the paginated envelope for admin token', async () => {
       const res = await request(ctx.app)
         .get('/users/recently-charged')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(res.body).to.be.an('array');
+      expect(res.body.records).to.be.an('array');
+      expect(res.body._pagination).to.include({
+        take: defaultPagination(),
+        skip: 0,
+      });
     });
 
     it('should return 200 for POS token', async () => {
@@ -5422,7 +5436,7 @@ describe('UserController', (): void => {
         .get('/users/recently-charged')
         .set('Authorization', `Bearer ${ctx.posToken}`);
       expect(res.status).to.equal(200);
-      expect(res.body).to.be.an('array');
+      expect(res.body.records).to.be.an('array');
     });
 
     it('should return 403 for regular user token', async () => {
@@ -5437,6 +5451,7 @@ describe('UserController', (): void => {
         .get('/users/recently-charged?take=notanumber')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
     });
 
     it('should return correct user shapes', async () => {
@@ -5445,7 +5460,7 @@ describe('UserController', (): void => {
         .get('/users/recently-charged')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      (res.body as UserResponse[]).forEach((u) => verifyUserResponse(spec, u));
+      (res.body.records as UserResponse[]).forEach((u) => verifyUserResponse(spec, u));
     });
 
     it('should respect the take query parameter', async () => {
@@ -5453,7 +5468,62 @@ describe('UserController', (): void => {
         .get('/users/recently-charged?take=1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect((res.body as UserResponse[]).length).to.be.at.most(1);
+      expect((res.body.records as UserResponse[]).length).to.be.at.most(1);
+    });
+
+    it('should paginate recently charged users and return the full count', async () => {
+      const cashier = await (await UserFactory(await ADMIN_USER())).get();
+      await acceptCurrentTos(cashier);
+      const cashierToken = await signTokenFor(cashier, ctx.tokenHandler);
+      let transactionIds: number[] = [];
+      await inUserContext(await (await UserFactory()).clone(3), async (...buyers: User[]) => {
+        try {
+          transactionIds = await chargeBuyers(cashier, buyers);
+
+          const fullRes = await request(ctx.app)
+            .get('/users/recently-charged')
+            .query({ take: 500 })
+            .set('Authorization', `Bearer ${cashierToken}`);
+          expect(fullRes.status).to.equal(200);
+          const all = fullRes.body.records as UserResponse[];
+          expect(all).to.have.lengthOf(3);
+
+          const res = await request(ctx.app)
+            .get('/users/recently-charged')
+            .query({ take: 1, skip: 1 })
+            .set('Authorization', `Bearer ${cashierToken}`);
+          expect(res.status).to.equal(200);
+          expect(res.body.records).to.deep.equal(all.slice(1, 2));
+          expect(res.body._pagination).to.deep.equal({ take: 1, skip: 1, count: 3 });
+        } finally {
+          if (transactionIds.length > 0) await AppDataSource.manager.delete(Transaction, transactionIds);
+          await User.delete(cashier.id);
+        }
+      });
+    });
+
+    it('should exclude deleted buyers from records and count', async () => {
+      const cashier = await (await UserFactory(await ADMIN_USER())).get();
+      await acceptCurrentTos(cashier);
+      const cashierToken = await signTokenFor(cashier, ctx.tokenHandler);
+      let transactionIds: number[] = [];
+      await inUserContext(await (await UserFactory()).clone(2), async (kept: User, deleted: User) => {
+        try {
+          transactionIds = await chargeBuyers(cashier, [kept, deleted]);
+          await User.update(deleted.id, { deleted: true });
+
+          const res = await request(ctx.app)
+            .get('/users/recently-charged')
+            .set('Authorization', `Bearer ${cashierToken}`);
+          expect(res.status).to.equal(200);
+          expect((res.body.records as UserResponse[]).map((u) => u.id)).to.deep.equal([kept.id]);
+          expect(res.body._pagination.count).to.equal(1);
+        } finally {
+          await User.update(deleted.id, { deleted: false });
+          if (transactionIds.length > 0) await AppDataSource.manager.delete(Transaction, transactionIds);
+          await User.delete(cashier.id);
+        }
+      });
     });
   });
 

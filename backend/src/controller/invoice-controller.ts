@@ -31,6 +31,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import InvoiceService, { InvoiceFilterParameters } from '../service/invoice-service';
 import { parseInvoiceFilterParameters } from './request/filters/invoice-filters';
+import TransactionService from '../service/transaction-service';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import {
   CreateInvoiceParams,
@@ -632,8 +633,10 @@ export default class InvoiceController extends BaseController {
    * @param {integer} forId.query.required - Filter on Id of the debtor
    * @param {string} fromDate.query.required - Start date for selected transactions (inclusive)
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
-   * @return {Array.<TransactionResponse>} 200 - The eligible transactions
-   * @return {InvoiceErrorResponse} 400 - Validation error
+   * @param {integer} take.query - How many transactions the endpoint should return
+   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @return {PaginatedTransactionResponse} 200 - The eligible transactions
+   * @return {InvoiceErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getEligibleTransactions(req: RequestWithToken, res: Response): Promise<void> {
@@ -642,6 +645,7 @@ export default class InvoiceController extends BaseController {
     let fromDate: Date;
     let tillDate: Date | undefined;
     let forId: number;
+    let pagination;
     try {
       const parsedForId = asNumber(req.query.forId);
       const parsedFromDate = asDate(req.query.fromDate);
@@ -650,18 +654,20 @@ export default class InvoiceController extends BaseController {
       forId = parsedForId;
       fromDate = parsedFromDate;
       tillDate = req.query.tillDate ? asDate(req.query.tillDate) : undefined;
+      pagination = parseRequestPagination(req);
     } catch (e) {
       sendError<InvoiceErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const transactions = await new InvoiceService().getEligibleTransactions({
+      const [transactions, count] = await new InvoiceService().getEligibleTransactions({
         forId,
         fromDate,
         tillDate,
-      });
-      res.json(transactions);
+      }, pagination);
+      const records = transactions.map((transaction) => TransactionService.asTransactionResponse(transaction, false));
+      res.json(toResponse(records, count, pagination));
     } catch (error) {
       if (error instanceof InvalidInputError) {
         sendError<InvoiceErrorResponse>(res, 400, 'INVALID_FILTER', error.message);

@@ -55,6 +55,9 @@ import { UpdateContainerRequest } from '../../../src/controller/request/containe
 import ContainerController from '../../../src/controller/container-controller';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import Container from '../../../src/entity/container/container';
+import ContainerRevision from '../../../src/entity/container/container-revision';
+import ProductRevision from '../../../src/entity/product/product-revision';
+import Product from '../../../src/entity/product/product';
 import express, { Express } from 'express';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
@@ -819,7 +822,7 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
-        'PaginatedTransactionResponse',
+        'PaginatedBaseTransactionResponse',
         res.body,
         false,
         true,
@@ -831,7 +834,7 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(ctx.specification.validateModel(
-        'PaginatedTransactionResponse',
+        'PaginatedBaseTransactionResponse',
         res.body,
         false,
         true,
@@ -847,7 +850,7 @@ describe('PointOfSaleController', async () => {
 
       expect(res.status).to.equal(200);
       const validation = ctx.specification.validateModel(
-        'PaginatedTransactionResponse',
+        'PaginatedBaseTransactionResponse',
         res.body,
         false,
         true,
@@ -991,6 +994,52 @@ describe('PointOfSaleController', async () => {
     });
   });
   describe('GET /pointsofsale/:id/products', async () => {
+    async function createProductsPointOfSale(productLists: ProductRevision[][]) {
+      const user = await User.save(Object.assign(new User(), {
+        firstName: 'Products POS user',
+        type: UserType.POINT_OF_SALE,
+        active: true,
+        tosRequired: false,
+      }));
+      const pointOfSale = await PointOfSale.save(Object.assign(new PointOfSale(), {
+        owner: ctx.adminUser,
+        user,
+      }));
+      const containers: Container[] = [];
+      const containerRevisions: ContainerRevision[] = [];
+      for (const products of productLists) {
+        const container = await Container.save(Object.assign(new Container(), {
+          owner: ctx.adminUser,
+          public: true,
+        }));
+        containers.push(container);
+        containerRevisions.push(await ContainerRevision.save(Object.assign(new ContainerRevision(), {
+          container,
+          revision: 1,
+          name: `Products container ${containers.length}`,
+          products,
+        })));
+      }
+      await PointOfSale.update(pointOfSale.id, { currentRevision: 1 });
+      await PointOfSaleRevision.save(Object.assign(new PointOfSaleRevision(), {
+        pointOfSale,
+        revision: 1,
+        name: 'Products POS',
+        useAuthentication: false,
+        containers: containerRevisions,
+      }));
+      return {
+        pointOfSale,
+        cleanup: async () => {
+          await PointOfSaleRevision.delete({ pointOfSaleId: pointOfSale.id });
+          await PointOfSale.delete({ id: pointOfSale.id });
+          await User.delete(user.id);
+          await ContainerRevision.delete({ containerId: In(containers.map((c) => c.id)) });
+          await Container.delete({ id: In(containers.map((c) => c.id)) });
+        },
+      };
+    }
+
     it('should return correct model', async () => {
       const pos = await PointOfSale.findOne({ relations: {
         owner: true,
@@ -1002,7 +1051,13 @@ describe('PointOfSaleController', async () => {
         .get(`/pointsofsale/${id}/products`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      res.body.forEach((p: ProductResponse) => {
+      expect(ctx.specification.validateModel(
+        'PaginatedProductResponse',
+        res.body,
+        false,
+        true,
+      ).valid).to.be.true;
+      res.body.records.forEach((p: ProductResponse) => {
         const validation = ctx.specification.validateModel(
           'ProductResponse',
           p,
@@ -1020,12 +1075,42 @@ describe('PointOfSaleController', async () => {
         .query({ take, skip })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      const products = res.body as ProductResponse[];
+      const products = res.body.records as ProductResponse[];
 
       expect(res.status).to.equal(200);
       expect(products.length).to.be.at.least(1);
     });
-    it('should return an HTTP 200 and the products in the given point of sale if owner', async () => {
+    it('should adhere to pagination and return the full count', async () => {
+      const all = await request(ctx.app)
+        .get('/pointsofsale/1/products')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(all.status).to.equal(200);
+      const records = all.body.records as ProductResponse[];
+      expect(records.length).to.be.greaterThan(1);
+
+      const take = 1;
+      const skip = 1;
+      const res = await request(ctx.app)
+        .get('/pointsofsale/1/products')
+        .query({ take, skip })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.deep.equal(records.slice(skip, skip + take));
+      // eslint-disable-next-line no-underscore-dangle
+      const pagination = res.body._pagination as PaginationResult;
+      expect(pagination).to.deep.equal({ take, skip, count: records.length });
+    });
+    it('should return an HTTP 400 INVALID_FILTER on invalid pagination', async () => {
+      const res = await request(ctx.app)
+        .get('/pointsofsale/1/products')
+        .query({ take: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+    });
+    it('should return the products in the given point of sale if owner', async () => {
       const pos = ctx.pointOfSaleRevisions.find((p) => p.pointOfSale.owner.id === ctx.organUser.id
         && p.revision === p.pointOfSale.currentRevision && p.containers.length > 0 && p.containers.some((c) => c.products.length > 0));
       expect(pos).to.not.be.null;
@@ -1035,10 +1120,63 @@ describe('PointOfSaleController', async () => {
         .get(`/pointsofsale/${id}/products`)
         .set('Authorization', `Bearer ${ctx.organMemberToken}`);
 
-      const products = res.body as ProductResponse[];
+      const products = res.body.records as ProductResponse[];
 
       expect(res.status).to.equal(200);
       expect(products.length).to.be.at.least(1);
+    });
+    it('should return a product in two containers of a point of sale once', async () => {
+      const productRevision = await ProductRevision.findOne({
+        where: { product: { owner: { id: ctx.adminUser.id }, deletedAt: IsNull() } },
+        relations: { product: true },
+      });
+      expect(productRevision).to.not.be.null;
+
+      const fixture = await createProductsPointOfSale([[productRevision], [productRevision]]);
+      try {
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${fixture.pointOfSale.id}/products`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body.records.length).to.equal(1);
+        expect(res.body.records[0].id).to.equal(productRevision.productId);
+        expect(res.body.records[0].revision).to.equal(productRevision.revision);
+        // eslint-disable-next-line no-underscore-dangle
+        expect(res.body._pagination.count).to.equal(1);
+      } finally {
+        await fixture.cleanup();
+      }
+    });
+    it('should leave out a soft-deleted product', async () => {
+      const activeRevision = await ProductRevision.findOne({
+        where: { product: { owner: { id: ctx.adminUser.id }, deletedAt: IsNull() } },
+        relations: { product: true },
+      });
+      expect(activeRevision).to.not.be.null;
+      const deletedProduct = await Product.findOne({
+        where: { deletedAt: Not(IsNull()) },
+        withDeleted: true,
+      });
+      expect(deletedProduct).to.not.be.null;
+      const deletedRevision = await ProductRevision.findOne({
+        where: { productId: deletedProduct.id, revision: deletedProduct.currentRevision },
+      });
+      expect(deletedRevision).to.not.be.null;
+
+      const fixture = await createProductsPointOfSale([[activeRevision, deletedRevision]]);
+      try {
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${fixture.pointOfSale.id}/products`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body.records.map((p: ProductResponse) => p.id)).to.deep.equal([activeRevision.productId]);
+        // eslint-disable-next-line no-underscore-dangle
+        expect(res.body._pagination.count).to.equal(1);
+      } finally {
+        await fixture.cleanup();
+      }
     });
     it('should return an HTTP 200 and an empty list if point of sale does not exist', async () => {
       const res = await request(ctx.app)
@@ -1046,7 +1184,9 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect((res.body as ProductResponse[]).length).to.equal(0);
+      expect(res.body.records).to.deep.equal([]);
+      // eslint-disable-next-line no-underscore-dangle
+      expect(res.body._pagination.count).to.equal(0);
     });
   });
 

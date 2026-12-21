@@ -91,6 +91,10 @@ Services may import the DTO types in `controller/request/` and `controller/respo
 
 For picking an error status, see the 'Error status codes' table in `docs/content/general/3-system-architecture.md`.
 
+### Pagination
+
+Every list endpoint answers the standard envelope from `toResponse` (`{ _pagination, records }`) using `parseRequestPagination(req)`. Lists that stay tiny by nature are exempt and return a plain array: `GET /rbac/vocabulary`, `GET /rbac/roles`, `GET /users/{id}/roles`, `GET /terminal-payments/terminals`, `GET /transactions/{id}/invoices` and `GET /users/{id}/deposits` (only deposits in progress).
+
 ### Entity Access
 
 **Always use the service's access filter**, never raw `Entity.findOne()`:

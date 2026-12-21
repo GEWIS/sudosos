@@ -58,7 +58,6 @@ import TransferService from './transfer-service';
 import TransferRequest from '../controller/request/transfer-request';
 import TransactionService from './transaction-service';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
-import { TransactionResponse } from '../controller/response/transaction-response';
 import { PaginationParameters } from '../helpers/pagination';
 import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
@@ -672,33 +671,46 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Gets all uninvoiced transactions for a given user
-   * @param params
+   * Gets the transactions of a user that can be invoiced, newest first. Leaves out transactions
+   * with an invoiced row and those paid by card terminal.
+   * @param params - The user and the date range
+   * @param pagination
    */
-  public async getEligibleTransactions(params: InvoiceTransactionsRequest): Promise<TransactionResponse[]> {
+  public async getEligibleTransactions(
+    params: InvoiceTransactionsRequest, pagination: PaginationParameters = {},
+  ): Promise<[Transaction[], number]> {
     const { forId, fromDate, tillDate } = params;
     if (forId === undefined || !fromDate || Number.isNaN(fromDate.getTime())) {
       throw new InvalidInputError('forId and fromDate are required.');
     }
-    const transactionService = new TransactionService(this.manager);
 
-    const [tRecords] = await transactionService.getTransactions({ fromId: forId, fromDate, tillDate }, {});
-    const tIds = tRecords.filter((t) => !t.paidByTerminal).map((t) => t.id);
-    if (tIds.length === 0) return [];
+    const rowsOf = (transactionId: string, alias: string) => this.manager
+      .createQueryBuilder(SubTransactionRow, alias)
+      .innerJoin(`${alias}.subTransaction`, `${alias}Sub`)
+      .select('1')
+      .where(`${alias}Sub.transactionId = ${transactionId}`);
+    const terminalPaymentsOf = (transactionId: string) => this.manager
+      .createQueryBuilder('TerminalPayment', 'terminalPayment')
+      .select('1')
+      .where(`terminalPayment.finalTransactionId = ${transactionId}`);
 
-    const transactions = await this.manager.find(Transaction, {
-      ...TransactionService.getOptions({ id: tIds, includeInvoice: true }),
+    return this.manager.findAndCount(Transaction, {
+      where: {
+        from: { id: forId },
+        createdAt: QueryFilter.createFilterWhereDate(fromDate, tillDate),
+        // A transaction can only be invoiced as a whole, so exclude it as soon as any row is invoiced.
+        id: Raw((id) => [
+          `EXISTS (${rowsOf(id, 'eligibleRow').getQuery()})`,
+          `NOT EXISTS (${rowsOf(id, 'invoicedRow').andWhere('invoicedRow.invoiceId IS NOT NULL').getQuery()})`,
+          `NOT EXISTS (${terminalPaymentsOf(id).getQuery()})`,
+        ].join(' AND ')),
+      },
+      relations: TransactionService.getOptions().relations,
       order: { createdAt: 'DESC', id: 'DESC' },
       withDeleted: true,
+      take: pagination.take,
+      skip: pagination.skip,
     });
-
-    // A transaction can only be invoiced as a whole, so exclude it as soon as any row is invoiced.
-    const eligible = transactions.filter((transaction) => {
-      const rows = transaction.subTransactions.flatMap((sub) => sub.subTransactionRows);
-      return rows.length > 0 && rows.every((row) => row.invoice == null && row.invoiceId == null);
-    });
-
-    return eligible.map((transaction) => TransactionService.asTransactionResponse(transaction, false));
   }
 
   /**

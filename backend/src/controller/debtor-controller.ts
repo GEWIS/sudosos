@@ -231,14 +231,17 @@ export default class DebtorController extends BaseController {
    * @param {Array<string>} userTypes.query - List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
    * @param {Array<string>} referenceDates.query.required - Dates to base the fines on. Every returned user has at
    *    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
-   * @return {Array<UserToFineResponse>} 200 - List of eligible fines
-   * @return {DebtorErrorResponse} 400 - Validation error
+   * @param {integer} take.query - How many fines the endpoint should return
+   * @param {integer} skip.query - How many fines should be skipped (for pagination)
+   * @return {PaginatedUserToFineResponse} 200 - List of eligible fines
+   * @return {DebtorErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async calculateFines(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('fine.calculate');
 
     let params;
+    let pagination;
     try {
       if (req.query.referenceDates === undefined) throw new InvalidInputError('referenceDates is required');
       const referenceDates = asArrayOfDates(req.query.referenceDates);
@@ -248,13 +251,19 @@ export default class DebtorController extends BaseController {
         referenceDates,
       };
       if (params.userTypes === undefined && req.query.userTypes !== undefined) throw new InvalidInputError('userTypes is not a valid array of UserTypes');
+      pagination = parseRequestPagination(req);
     } catch (e) {
       sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      res.json(await new DebtorService().calculateFinesOnDate(params));
+      const fines = await new DebtorService().calculateFinesOnDate(params);
+      res.json(toResponse(
+        fines.slice(pagination.skip, pagination.skip + pagination.take),
+        fines.length,
+        pagination,
+      ));
     } catch (error) {
       this.logger.error('fine.calculate.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

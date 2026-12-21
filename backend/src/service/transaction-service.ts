@@ -60,7 +60,7 @@ import { DineroObjectRequest } from '../controller/request/dinero-request';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
 import BalanceService from './balance-service';
 import DebtorService from './debtor-service';
-import { maxPagination, PaginationParameters } from '../helpers/pagination';
+import { PaginationParameters } from '../helpers/pagination';
 import { toMySQLString } from '../helpers/timestamps';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
@@ -1470,29 +1470,44 @@ export default class TransactionService extends WithManager {
   /**
    * Returns the distinct set of users that the given user has most recently charged
    * via an authenticated point of sale (useAuthentication = true), ordered by the
-   * most recent transaction timestamp descending.
+   * most recent transaction timestamp descending, then by user id ascending.
    * @param createdById - The user whose cashier history to query
-   * @param take - Maximum number of users to return
+   * @param pagination - Pagination parameters
    */
-  public async getRecentlyChargedUsers(createdById: number, take = 50): Promise<User[]> {
-    take = Math.min(Math.max(1, Math.trunc(take)), maxPagination());
-    const rows = await this.manager
+  public async getRecentlyChargedUsers(
+    createdById: number, pagination: PaginationParameters = {},
+  ): Promise<[User[], number]> {
+    const query = this.manager
       .createQueryBuilder(Transaction, 't')
-      .select('t.fromId', 'fromId')
       .innerJoin('t.pointOfSale', 'pos')
+      .innerJoin('t.from', 'buyer')
       .where('t.createdById = :createdById', { createdById })
       .andWhere('pos.useAuthentication = :auth', { auth: true })
+      .andWhere('buyer.deleted = :deleted', { deleted: false })
+      .andWhere('buyer.type != :posType', { posType: UserType.POINT_OF_SALE });
+
+    const [{ count }] = await query.clone()
+      .select('COUNT(DISTINCT t.fromId)', 'count')
+      .getRawMany<{ count: number }>();
+
+    const rowsQuery = query.clone()
+      .select('t.fromId', 'fromId')
       .groupBy('t.fromId')
       .orderBy('MAX(t.createdAt)', 'DESC')
-      .limit(take)
-      .getRawMany<{ fromId: number }>();
+      .addOrderBy('t.fromId', 'ASC');
+    if (pagination.take !== undefined) rowsQuery.limit(pagination.take);
+    if (pagination.skip !== undefined) rowsQuery.offset(pagination.skip);
+    const rows = await rowsQuery.getRawMany<{ fromId: number }>();
 
-    if (rows.length === 0) return [];
+    if (rows.length === 0) return [[], Number(count)];
 
     const ids = rows.map((r) => Number(r.fromId));
     const [users] = await new UserService(this.manager).getUsers({ id: ids });
 
     const order = new Map(ids.map((id, i) => [id, i]));
-    return users.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    return [
+      users.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)),
+      Number(count),
+    ];
   }
 }

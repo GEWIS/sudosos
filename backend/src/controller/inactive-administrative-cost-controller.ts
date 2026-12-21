@@ -284,19 +284,33 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {boolean} notification.query - Whether to check for notification or for fine.
-   * @return {Array<UserToInactiveAdministrativeCostResponse>} 200 - List of eligible users
+   * @param {integer} take.query - How many users the endpoint should return
+   * @param {integer} skip.query - How many users should be skipped (for pagination)
+   * @return {PaginatedUserToInactiveAdministrativeCostResponse} 200 - List of eligible users
+   * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async checkInactiveUsers(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
     this.logger.trace('inactive_administrative_cost.check_inactive_users', { request: body });
 
+    let notification: boolean;
+    let pagination;
     try {
-      const notification = asBoolean(req.query.notification);
+      notification = asBoolean(req.query.notification);
+      pagination = parseRequestPagination(req);
+    } catch (e) {
+      sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
 
+    try {
       const usersResponses = await new InactiveAdministrativeCostService().checkInactiveUsers({ notification });
-
-      res.json(usersResponses);
+      res.json(toResponse(
+        usersResponses.slice(pagination.skip, pagination.skip + pagination.take),
+        usersResponses.length,
+        pagination,
+      ));
     } catch (error) {
       this.logger.error('inactive_administrative_cost.check_inactive_users.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

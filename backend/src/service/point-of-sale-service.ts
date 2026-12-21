@@ -37,6 +37,7 @@ import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User, { UserType } from '../entity/user/user';
 import Container from '../entity/container/container';
 import ContainerRevision from '../entity/container/container-revision';
+import ProductRevision from '../entity/product/product-revision';
 import ContainerService from './container-service';
 import { PaginationParameters } from '../helpers/pagination';
 import { CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../controller/request/point-of-sale-request';
@@ -246,6 +247,37 @@ export default class PointOfSaleService extends WithManager {
       : filters.ownerId;
     const options = PointOfSaleService.getOptions({ ...filters, ownerId });
     return this.manager.findAndCount(PointOfSaleRevision, { ...options, take, skip });
+  }
+
+  /**
+   * Returns the products in the current revision of a point of sale.
+   * A product that appears in multiple containers of the point of sale is returned once.
+   * @param pointOfSaleId - The point of sale whose products to return.
+   * @param pagination - Pagination parameters.
+   * @returns The product revisions and total count, or an empty list when the point of sale
+   * does not exist, is soft deleted or has no current revision.
+   */
+  public async getPointOfSaleProducts(
+    pointOfSaleId: number, pagination: PaginationParameters = {},
+  ): Promise<[ProductRevision[], number]> {
+    const pointOfSale = await this.manager.findOne(PointOfSale, { where: { id: pointOfSaleId } });
+    if (!pointOfSale || pointOfSale.currentRevision == null) return [[], 0];
+
+    const { take, skip } = pagination;
+    return this.manager.findAndCount(ProductRevision, {
+      where: {
+        containers: {
+          container: { deletedAt: IsNull() },
+          pointsOfSale: { pointOfSaleId, revision: pointOfSale.currentRevision },
+        },
+        product: { deletedAt: IsNull() },
+      },
+      relations: { product: { owner: true, image: true }, vat: true, category: true },
+      order: { name: 'ASC', productId: 'ASC' },
+      withDeleted: true,
+      take,
+      skip,
+    });
   }
 
   /**

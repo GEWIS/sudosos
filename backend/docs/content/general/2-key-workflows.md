@@ -62,7 +62,7 @@ flowchart TD
 - Finance/admin groups eligible purchase rows into an invoice. Conceptually this is a **top-up** paid via bank transfer.
 
 **API surface**
-- `GET /invoices/eligible-transactions` (discover what can be invoiced)
+- `GET /invoices/eligible-transactions` (discover what can be invoiced; the list is paged, so a client must fetch all pages before totalling an invoice)
 - `POST /invoices` (create)
 - `GET /invoices/:id` and `GET /invoices` (read)
 - `POST /invoices/preview` (stateless draft PDF or HTML)
@@ -199,6 +199,7 @@ flowchart TD
 - The admin picks a **measurement date** (usually now) and the **previous measurement date** (defaults to when the last `FineHandoutEvent` was created).
 - `A`: users at or below -5 EUR on the measurement date (`GET /fines/eligible` with one reference date).
 - `F`: users at or below -5 EUR on both dates (`GET /fines/eligible` with the previous measurement date first, then the measurement date). These users are fined.
+- `GET /fines/eligible` is paged. Fetch all pages of both lists before handing out fines, otherwise the later users are skipped.
 - `W = A \ F`: users in debt now, but not at the previous measurement. These users only get a warning.
 - The dashboard first calls `POST /fines/handout` for `F` with the previous measurement date as `referenceDate`, then `POST /fines/notify` for `W` with the measurement date. If the handout fails, no warnings are sent.
 - The handout is called even when `F` is empty. The empty `FineHandoutEvent` is still created, so the next round's previous measurement date defaults to this round and not an older one.

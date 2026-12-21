@@ -240,7 +240,9 @@ export default class InactiveAdministrativeCostService extends WithManager {
     }
 
     const mapped = await this.manager.find(User, UserService.getOptions({ id: eligibleUsersWithPositiveBalance }));
-    return mapped.map(user => UserService.asBaseUserResponse(user, false));
+    return mapped
+      .sort((a, b) => a.id - b.id)
+      .map(user => UserService.asBaseUserResponse(user, false));
   }
 
   /**

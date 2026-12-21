@@ -58,6 +58,7 @@ import {
   ZERO_LENGTH_STRING,
 } from '../../../src/controller/request/validators/validation-errors';
 import { acceptCurrentTos, inUserContext, INTEGRATION_USER, INVOICE_USER, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
+import { TransactionResponse } from '../../../src/controller/response/transaction-response';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
 import BalanceService from '../../../src/service/balance-service';
 import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoice-status';
@@ -904,10 +905,59 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(200);
-        expect(res.body).to.have.lengthOf(1);
-        expect(res.body[0].id).to.equal(transactions[1].tId);
-        expect(ctx.specification.validateModel('TransactionResponse', res.body[0], false, true).valid).to.be.true;
+        expect(ctx.specification.validateModel(
+          'PaginatedTransactionResponse',
+          res.body,
+          false,
+          true,
+        ).valid).to.be.true;
+        expect(res.body.records).to.have.lengthOf(1);
+        expect(res.body.records[0].id).to.equal(transactions[1].tId);
+        expect(res.body._pagination).to.deep.equal({
+          take: defaultPagination(),
+          skip: 0,
+          count: 1,
+        });
       });
+    });
+    it('should paginate eligible transactions and return the full count', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const { transactions } = await requestToTransaction(
+          await createTransactionRequest(debtor.id, creditor.id, 3),
+        );
+        try {
+          const fullRes = await request(ctx.app)
+            .get('/invoices/eligible-transactions')
+            .query({ forId: debtor.id, fromDate: new Date(0).toISOString(), take: 500 })
+            .set('Authorization', `Bearer ${ctx.adminToken}`);
+          expect(fullRes.status).to.equal(200);
+          const all = fullRes.body.records as TransactionResponse[];
+          expect(all).to.have.lengthOf(3);
+
+          const res = await request(ctx.app)
+            .get('/invoices/eligible-transactions')
+            .query({
+              forId: debtor.id,
+              fromDate: new Date(0).toISOString(),
+              take: 1,
+              skip: 1,
+            })
+            .set('Authorization', `Bearer ${ctx.adminToken}`);
+          expect(res.status).to.equal(200);
+          expect((res.body.records as TransactionResponse[]).map((t) => t.id)).to.deep.equal([all[1].id]);
+          expect(res.body._pagination).to.deep.equal({ take: 1, skip: 1, count: 3 });
+        } finally {
+          await AppDataSource.manager.delete(Transaction, transactions.map((t) => t.tId));
+        }
+      });
+    });
+    it('should return 400 for invalid pagination', async () => {
+      const res = await request(ctx.app)
+        .get('/invoices/eligible-transactions')
+        .query({ forId: ctx.localUser.id, fromDate: new Date(0).toISOString(), take: 'invalid' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
     });
     it('should reject malformed query parameters', async () => {
       const res = await request(ctx.app)

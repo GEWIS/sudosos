@@ -34,6 +34,7 @@ import { parseGetContainerFilters } from '../../../src/controller/request/filter
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import Container from '../../../src/entity/container/container';
 import Product from '../../../src/entity/product/product';
+import ProductRevision from '../../../src/entity/product/product-revision';
 import { ContainerResponse } from '../../../src/controller/response/container-response';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
@@ -401,6 +402,101 @@ describe('ContainerService', async (): Promise<void> => {
     });
   });
 
+  describe('getContainerProducts function', () => {
+    it('should return the products of the current revision with a full count', async () => {
+      const container = await Container.findOne({ where: { id: 1 } });
+      const [all, total] = await new ContainerService().getContainerProducts(container.id);
+
+      expect(all).to.not.be.empty;
+      expect(total).to.equal(all.length);
+      all.forEach((revision) => {
+        expect(revision.product.deletedAt).to.be.null;
+        expect(revision.product.owner).to.not.be.undefined;
+        expect(revision.vat).to.not.be.undefined;
+        expect(revision.category).to.not.be.undefined;
+      });
+      const pairs = all.map((r) => ({ name: r.name, productId: r.productId }));
+      expect(pairs).to.deep.equal([...pairs]
+        .sort((a, b) => a.name.localeCompare(b.name) || a.productId - b.productId));
+    });
+    it('should adhere to pagination and return the full count', async () => {
+      const container = await Container.findOne({ where: { id: 1 } });
+      const [all, total] = await new ContainerService().getContainerProducts(container.id);
+      expect(all.length).to.be.greaterThan(1);
+
+      const [page, count] = await new ContainerService().getContainerProducts(container.id, { take: 1, skip: 1 });
+      expect(count).to.equal(total);
+      expect(page.map((r) => `${r.productId}-${r.revision}`))
+        .to.deep.equal([all[1]].map((r) => `${r.productId}-${r.revision}`));
+    });
+    it('should return undefined for a missing, deleted or unrevisioned container', async () => {
+      const missingId = (await Container.count({ withDeleted: true })) + 1000;
+      expect(await new ContainerService().getContainerProducts(missingId)).to.be.undefined;
+      expect(await new ContainerService().getContainerProducts(ctx.deletedContainers[0].id)).to.be.undefined;
+
+      const container = ctx.containers[0];
+      const { currentRevision } = await Container.findOne({ where: { id: container.id } });
+      await Container.update(container.id, { currentRevision: null });
+      try {
+        expect(await new ContainerService().getContainerProducts(container.id)).to.be.undefined;
+      } finally {
+        await Container.update(container.id, { currentRevision });
+      }
+    });
+    it('should leave out a soft-deleted product', async () => {
+      const template = await ProductRevision.findOne({
+        where: { product: { deletedAt: IsNull() } },
+        relations: { product: { owner: true }, category: true, vat: true },
+      });
+      const owner = template.product.owner;
+      const activeProduct = await Product.save(Object.assign(new Product(), { owner }));
+      const deletedProduct = await Product.save(Object.assign(new Product(), { owner }));
+      await Product.getRepository().softDelete(deletedProduct.id);
+      const activeRevision = await ProductRevision.save(Object.assign(new ProductRevision(), {
+        product: activeProduct,
+        revision: 1,
+        name: 'Active product',
+        category: template.category,
+        vat: template.vat,
+        priceInclVat: template.priceInclVat,
+        alcoholPercentage: 0,
+        featured: false,
+        preferred: false,
+        priceList: false,
+      }));
+      const deletedRevision = await ProductRevision.save(Object.assign(new ProductRevision(), {
+        product: deletedProduct,
+        revision: 1,
+        name: 'Deleted product',
+        category: template.category,
+        vat: template.vat,
+        priceInclVat: template.priceInclVat,
+        alcoholPercentage: 0,
+        featured: false,
+        preferred: false,
+        priceList: false,
+      }));
+      const container = await Container.save(Object.assign(new Container(), { owner, public: true }));
+      await ContainerRevision.save(Object.assign(new ContainerRevision(), {
+        container,
+        revision: 1,
+        name: 'Product filter container',
+        products: [activeRevision, deletedRevision],
+      }));
+      await Container.update(container.id, { currentRevision: 1 });
+
+      try {
+        const [revisions, count] = await new ContainerService().getContainerProducts(container.id);
+        expect(count).to.equal(1);
+        expect(revisions.map((r) => r.productId)).to.deep.equal([activeProduct.id]);
+      } finally {
+        await ContainerRevision.delete({ containerId: container.id });
+        await Container.delete({ id: container.id });
+        await ProductRevision.delete({ productId: In([activeProduct.id, deletedProduct.id]) });
+        await Product.delete({ id: In([activeProduct.id, deletedProduct.id]) });
+      }
+    });
+  });
   describe('canViewContainer function', () => {
     it('should return true if the container is public', async () => {
       // Sanity check

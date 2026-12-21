@@ -258,7 +258,8 @@ export default class DebtorService extends WithManager {
     const [debtorsOnReferenceDate, ...debtors] = balances;
     const userBalancesToFine = debtorsOnReferenceDate[0]
       .filter((d1) => debtors.every((b) => b[0]
-        .some((d2) => d1.id === d2.id)));
+        .some((d2) => d1.id === d2.id)))
+      .sort((a, b) => a.id - b.id);
 
     return userBalancesToFine.map((u) => {
       const fine = calculateFine(u.amount);
