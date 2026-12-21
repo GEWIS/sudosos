@@ -63,7 +63,7 @@ anything it needs to record it must pass explicitly.
 
 Some financial mutations are recorded in `audit_log_entry`, so it stays answerable
 who changed what: invoices, seller payouts, payout requests, write-offs, products,
-product categories, containers, points of sale, transfers, changed or deleted
+product categories, containers, VAT groups, points of sale, transfers, changed or deleted
 transactions, fine handouts and deletions, fine waivers, payment requests (creation,
 cancellation, marking fulfilled externally) and inactive administrative costs. Changes
 to roles and role assignments are recorded too. `AuditService.log` writes the entry and
@@ -122,6 +122,7 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - product categories: create, update, delete (`ProductCategoryService`)
 - containers: create, update, delete (`ContainerService`, including the new point of
   sale revisions it propagates to)
+- VAT groups: create, update (`VatGroupService`)
 - points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
   from a container or product change write no entry of their own)
 - product images: upload, delete (`ProductService`; the replaced or deleted file is

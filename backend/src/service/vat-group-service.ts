@@ -31,7 +31,10 @@ import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { BaseVatGroupResponse, VatGroupResponse } from '../controller/response/vat-group-response';
 import { UpdateVatGroupRequest, VatGroupRequest } from '../controller/request/vat-group-request';
 import ProductService from './product-service';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
+import User from '../entity/user/user';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 export interface VatGroupFilterParameters {
   vatGroupId?: number;
@@ -56,7 +59,7 @@ export async function canSetVatGroupToDeleted(vatGroupId: number): Promise<boole
  * Service class for the `vat group` entity.
  */
 export default class VatGroupService extends WithManager {
-  public static toBaseResponse(vatGroup: VatGroup): BaseVatGroupResponse {
+  public static asBaseVatGroupResponse(vatGroup: VatGroup): BaseVatGroupResponse {
     return {
       id: vatGroup.id,
       createdAt: vatGroup.createdAt.toISOString(),
@@ -67,10 +70,21 @@ export default class VatGroupService extends WithManager {
     };
   }
 
-  public static toResponse(vatGroup: VatGroup): VatGroupResponse {
+  public static asVatGroupResponse(vatGroup: VatGroup): VatGroupResponse {
     return {
-      ...this.toBaseResponse(vatGroup),
+      ...this.asBaseVatGroupResponse(vatGroup),
       name: vatGroup.name,
+      deleted: vatGroup.deleted,
+    };
+  }
+
+  /**
+   * The fields of a VAT group recorded in the audit log.
+   */
+  private static auditedFields(vatGroup: VatGroup): Record<string, unknown> {
+    return {
+      name: vatGroup.name,
+      hidden: vatGroup.hidden,
       deleted: vatGroup.deleted,
     };
   }
@@ -125,35 +139,56 @@ export default class VatGroupService extends WithManager {
   }
 
   /**
-   * Save a new VAT group to the database
-   * @param vatGroupReq
+   * Save a new VAT group to the database, together with the audit entry for it.
+   * @param vatGroupReq - The VAT group to create.
+   * @param actor - The user recorded in the audit log.
    */
-  public async createVatGroup(vatGroupReq: VatGroupRequest): Promise<VatGroup> {
-    const vatGroup = Object.assign(new VatGroup(), {
-      name: vatGroupReq.name,
-      percentage: vatGroupReq.percentage,
-    });
+  public async createVatGroup(vatGroupReq: VatGroupRequest, actor: User): Promise<VatGroup> {
+    return runInTransaction(this.manager, async (m) => {
+      const vatGroup = Object.assign(new VatGroup(), {
+        name: vatGroupReq.name,
+        percentage: vatGroupReq.percentage,
+      });
 
-    return this.manager.save(VatGroup, vatGroup);
+      const saved = await m.save(VatGroup, vatGroup);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.VAT_GROUP_CREATE,
+        entityType: AuditEntityType.VAT_GROUP,
+        entityId: saved.id,
+        changes: { name: saved.name, percentage: saved.percentage },
+      });
+      return saved;
+    });
   }
 
   /**
-   * Update a VAT group
-   * @param id
-   * @param vatGroupReq
+   * Update a VAT group, together with the audit entry for it.
+   * @param id - The VAT group to update.
+   * @param vatGroupReq - The update to apply.
+   * @param actor - The user recorded in the audit log.
    */
   public async updateVatGroup(
-    id: number, vatGroupReq: UpdateVatGroupRequest,
+    id: number, vatGroupReq: UpdateVatGroupRequest, actor: User,
   ): Promise<VatGroup | undefined> {
-    const vatGroup: VatGroup = await this.manager.findOne(VatGroup, { where: { id } });
-    if (!vatGroup) {
-      return undefined;
-    }
+    return runInTransaction(this.manager, async (m) => {
+      const vatGroup: VatGroup = await m.findOne(VatGroup, { where: { id } });
+      if (!vatGroup) {
+        return undefined;
+      }
 
-    vatGroup.name = vatGroupReq.name;
-    vatGroup.deleted = vatGroupReq.deleted;
-    vatGroup.hidden = vatGroupReq.hidden;
+      const before = VatGroupService.auditedFields(vatGroup);
+      vatGroup.name = vatGroupReq.name;
+      vatGroup.deleted = vatGroupReq.deleted;
+      vatGroup.hidden = vatGroupReq.hidden;
 
-    return this.manager.save(VatGroup, vatGroup);
+      const saved = await m.save(VatGroup, vatGroup);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.VAT_GROUP_UPDATE,
+        entityType: AuditEntityType.VAT_GROUP,
+        entityId: id,
+        changes: AuditService.diff(before, VatGroupService.auditedFields(saved)),
+      });
+      return saved;
+    });
   }
 }
