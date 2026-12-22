@@ -642,8 +642,8 @@ export default class PaymentRequestService extends WithManager {
    * is that path: it creates the Transfer and then marks the request PAID.
    *
    * A request that is already PAID or CANCELLED is never credited (again).
-   * Stripe did receive the money, so the payment is logged as an error for a
-   * manual refund, and the request stays as it is.
+   * Stripe did receive the money, so the payment is logged as an error and
+   * recorded in the audit log for a manual refund, and the request stays as it is.
    *
    * The caller is expected to have loaded the `paymentRequestAttempt`
    * relation (nested down to the `PaymentRequest` itself) on `paymentIntent`
@@ -666,6 +666,17 @@ export default class PaymentRequestService extends WithManager {
           status: request.status,
           paymentIntentId: paymentIntent.id,
           stripeId: paymentIntent.stripeId,
+        });
+        await new AuditService(manager).log(SystemActor.STRIPE, {
+          action: AuditAction.PAYMENT_REQUEST_SETTLE_REFUSED,
+          entityType: AuditEntityType.PAYMENT_REQUEST,
+          entityId: request.id,
+          changes: {
+            forId: request.for.id,
+            amount: paymentIntent.amount.toObject(),
+            status: request.status,
+            stripeId: paymentIntent.stripeId,
+          },
         });
         return request;
       }

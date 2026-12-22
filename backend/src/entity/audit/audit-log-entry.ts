@@ -140,6 +140,8 @@ export enum AuditAction {
   STRIPE_DEPOSIT_SETTLE = 'stripe_deposit.settle',
   PAYMENT_REQUEST_START = 'payment_request.start',
   PAYMENT_REQUEST_SETTLE = 'payment_request.settle',
+  /** Stripe received a payment for a request that was already closed. It is not credited and needs a refund. */
+  PAYMENT_REQUEST_SETTLE_REFUSED = 'payment_request.settle_refused',
 }
 
 /**

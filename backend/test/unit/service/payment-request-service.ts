@@ -497,6 +497,26 @@ describe('PaymentRequestService', async (): Promise<void> => {
 
     const credits = (request: PaymentRequest) => Transfer.findBy({ paymentRequest: { id: request.id } });
 
+    async function expectOneRefusal(request: PaymentRequest, intent: StripePaymentIntent, status: PaymentRequestStatus) {
+      const entries = await AuditLogEntry.findBy({
+        action: AuditAction.PAYMENT_REQUEST_SETTLE_REFUSED, entityId: request.id,
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(entries[0].actor).to.be.null;
+      expect(entries[0].systemActor).to.equal(SystemActor.STRIPE);
+      expect(entries[0].changes).to.deep.equal({
+        forId: ctx.member.id,
+        amount: intent.amount.toObject(),
+        status,
+        stripeId: intent.stripeId,
+      });
+    }
+
+    const countSettlements = (request: PaymentRequest) => AuditLogEntry.countBy({
+      action: AuditAction.PAYMENT_REQUEST_SETTLE, entityId: request.id,
+    });
+
     it('links the Stripe credit and marks a pending request paid', async () => {
       const request = await create();
       const intent = await startAttempt(request);
@@ -520,6 +540,8 @@ describe('PaymentRequestService', async (): Promise<void> => {
       expect(linked[0].description).to.include('Bank transfer');
       const saved = await PaymentRequest.findOneOrFail({ where: { id: request.id }, relations: { fulfilledBy: true } });
       expect(saved.fulfilledBy.id).to.equal(ctx.admin.id);
+      await expectOneRefusal(request, intent, PaymentRequestStatus.PAID);
+      expect(await countSettlements(request)).to.equal(0);
     });
 
     it('records the settlement in the audit log with the Stripe system actor', async () => {
@@ -542,6 +564,9 @@ describe('PaymentRequestService', async (): Promise<void> => {
         amount: request.amount.toObject(),
         transferId: credit.id,
       });
+      expect(await AuditLogEntry.countBy({
+        action: AuditAction.PAYMENT_REQUEST_SETTLE_REFUSED, entityId: request.id,
+      })).to.equal(0);
     });
 
     it('credits once when two checkouts of the same request succeed', async () => {
@@ -553,6 +578,8 @@ describe('PaymentRequestService', async (): Promise<void> => {
       await new StripeWebhookService().createNewPaymentIntentStatus(second.id, StripePaymentIntentState.SUCCEEDED);
       const linked = await credits(request);
       expect(linked.map((credit) => credit.description)).to.deep.equal([first.stripeId]);
+      await expectOneRefusal(request, second, PaymentRequestStatus.PAID);
+      expect(await countSettlements(request)).to.equal(1);
     });
 
     it('cancels the other checkouts once one is paid, except one that is being paid', async () => {
@@ -597,7 +624,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
       }
     });
 
-    it('does not credit a cancelled request, and logs the payment for a refund', async () => {
+    it('does not credit a cancelled request, and records the payment for a refund', async () => {
       const request = await create();
       const intent = await startAttempt(request);
       await ctx.service.cancelPaymentRequest(request, ctx.admin, [intent.id]);
@@ -616,9 +643,8 @@ describe('PaymentRequestService', async (): Promise<void> => {
       expect(await credits(request)).to.be.empty;
       expect((await PaymentRequest.findOneByOrFail({ id: request.id })).status).to.equal(PaymentRequestStatus.CANCELLED);
 
-      expect(await AuditLogEntry.countBy({
-        action: AuditAction.PAYMENT_REQUEST_SETTLE, entityId: request.id,
-      })).to.equal(0);
+      await expectOneRefusal(request, intent, PaymentRequestStatus.CANCELLED);
+      expect(await countSettlements(request)).to.equal(0);
     });
   });
 
