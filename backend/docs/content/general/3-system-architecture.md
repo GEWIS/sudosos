@@ -160,10 +160,10 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - product images: upload, delete (`ProductService`; the replaced or deleted file is
   removed from storage only after commit)
 - roles: create, update, delete, changing permissions, assigning and unassigning
-  (`RBACService`)
+  (`RBACService`; `RoleManager.setRoleUsers` and `LdapSyncService` for the LDAP sync)
 - users: create, update, delete, change the user type, accept the terms (`UserService`),
   and accounts created or updated by a login or a sync (`AuthenticationService`, `Gewis`,
-  `ADService`)
+  `ADService`, `UserSyncService`, `UserExpiryService`)
 - authenticators: set, delete, request a password reset, reset a password
   (`AuthenticationService`)
 - organ members (`AuthenticationService`)
