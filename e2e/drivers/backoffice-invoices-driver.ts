@@ -319,17 +319,11 @@ export class BackofficeInvoicesDriver extends BackofficeDriver {
   }
 
   public async triggerPdfDownload(
-    buttonLabel: 'Download PDF' | 'Regenerate PDF',
     invoiceId: number,
-    expectForce: boolean,
   ): Promise<{ response: Response; download: Download; body: Buffer }> {
-    const responsePromise = this.waitForApiResponse(
-      'GET',
-      `/invoices/${invoiceId}/pdf/download`,
-      (params) => (expectForce ? params.get('force') === 'true' : params.get('force') !== 'true'),
-    );
+    const responsePromise = this.waitForApiResponse('GET', `/invoices/${invoiceId}/pdf/download`);
     const downloadPromise = this.invoicesPage.waitForEvent('download');
-    await this.button(buttonLabel).click();
+    await this.button('Download PDF').click();
     const [response, download] = await Promise.all([responsePromise, downloadPromise]);
     const body = await response.body();
     return { response, download, body };

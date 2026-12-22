@@ -184,8 +184,6 @@
     },
     "actions": {
       "download": "Download PDF",
-      "regenerate": "Regenerate PDF",
-      "regenerateHint": "Makes a new PDF and replaces the stored one",
       "mark": {
         "SENT": "Mark as sent",
         "PAID": "Mark as paid"
@@ -195,7 +193,6 @@
     },
     "pdf": {
       "download": "Preparing the PDF...",
-      "regenerate": "Making a new PDF, which replaces the stored copy...",
       "errors": {
         "service": "The PDF service could not make this invoice. Try again in a moment.",
         "other": "Could not download the PDF. Try again."

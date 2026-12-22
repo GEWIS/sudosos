@@ -275,7 +275,6 @@ export const zUpdateUserRequest = z.object({
     deleted: z.boolean().optional(),
     active: z.boolean().optional(),
     extensiveDataProcessing: z.boolean().optional(),
-    inactiveNotificationSend: z.boolean().optional(),
     expiryDate: z.string().nullish(),
     productSelfService: z.boolean().optional()
 });
@@ -682,6 +681,8 @@ export const zDebtorErrorResponse = z.object({
         'INVALID_FILTER',
         'FINE_HANDOUT_EVENT_NOT_FOUND',
         'FINE_NOT_FOUND',
+        'USER_DELETED',
+        'FINES_ALREADY_HANDED_OUT',
         'PDF_SERVICE_FAILED'
     ]),
     message: z.string()
@@ -691,6 +692,8 @@ export const zInactiveAdministrativeCostErrorResponse = z.object({
     code: z.enum([
         'INVALID_FILTER',
         'COST_NOT_FOUND',
+        'USER_DELETED',
+        'INSUFFICIENT_BALANCE',
         'NOT_IMPLEMENTED',
         'PDF_SERVICE_FAILED'
     ]),
@@ -706,7 +709,8 @@ export const zInvoiceErrorResponse = z.object({
         'USER_NOT_FOUND',
         'INVOICE_USER_NOT_FOUND',
         'INVALID_USER_TYPE',
-        'PDF_SERVICE_FAILED'
+        'PDF_SERVICE_FAILED',
+        'PDF_NOT_FOUND'
     ]),
     message: z.string()
 });
@@ -746,7 +750,8 @@ export const zSellerPayoutErrorResponse = z.object({
         'INVALID_DATE',
         'INVALID_DATE_RANGE',
         'OVERLAPPING_WINDOW',
-        'PDF_SERVICE_FAILED'
+        'PDF_SERVICE_FAILED',
+        'PDF_NOT_FOUND'
     ]),
     message: z.string()
 });
@@ -765,6 +770,9 @@ export const zTransferErrorResponse = z.object({
         'INVALID_CREATED_AT',
         'TRANSFER_NOT_FOUND',
         'TRANSFER_REFERENCED',
+        'TRANSFER_ALREADY_REVERSED',
+        'TRANSFER_IS_REVERSAL',
+        'USER_DELETED',
         'PDF_SERVICE_FAILED',
         'DECORATED_TRANSFER'
     ]),
@@ -787,7 +795,10 @@ export const zWriteOffErrorResponse = z.object({
         'INVALID_FILTER',
         'WRITE_OFF_NOT_FOUND',
         'USER_NOT_FOUND',
+        'CANNOT_WRITE_OFF_SELF',
+        'INVALID_USER_TYPE',
         'USER_HAS_BALANCE',
+        'VAT_GROUP_NOT_CONFIGURED',
         'PDF_SERVICE_FAILED'
     ]),
     message: z.string()
@@ -1099,6 +1110,11 @@ export const zPdfUrlResponse = z.object({
     pdf: z.string().optional()
 });
 
+export const zPdfVersionResponse = z.object({
+    id: z.int(),
+    createdAt: z.string()
+});
+
 export const zStripePublicKeyResponse = z.object({
     publicKey: z.string(),
     returnUrl: z.string(),
@@ -1216,7 +1232,9 @@ export const zTransferSummaryResponse = z.object({
     terminalPayments: zTransferAggregateResponse,
     paymentRequests: zTransferAggregateResponse,
     manualCreations: zTransferAggregateResponse,
-    manualDeletions: zTransferAggregateResponse
+    manualDeletions: zTransferAggregateResponse,
+    reversalCreations: zTransferAggregateResponse,
+    reversalDeletions: zTransferAggregateResponse
 });
 
 export const zUpdateKeyResponse = z.object({
@@ -1420,6 +1438,7 @@ export const zPaginatedAuditLogEntryResponse = z.object({
 
 export const zBalanceResponse = zBaseUserResponse.and(z.object({
     type: z.string(),
+    active: z.boolean(),
     date: z.string(),
     amount: zDineroObject,
     fine: zDineroObject.optional(),
@@ -2105,7 +2124,9 @@ export const zTransferResponse = zBaseResponse.and(z.object({
     sellerPayout: zSellerPayoutResponse.optional(),
     creditInvoice: zBaseInvoiceResponse.optional(),
     terminalPayment: zTransferTerminalPaymentResponse.optional(),
-    paymentRequest: zBasePaymentRequestResponse.optional()
+    paymentRequest: zBasePaymentRequestResponse.optional(),
+    reversesId: z.int().nullish(),
+    reversedById: z.int().nullish()
 }));
 
 export const zPaginatedTransferResponse = z.object({
@@ -2393,7 +2414,7 @@ export const zGetAllBalanceQuery = z.object({
     orderBy: z.string().optional(),
     orderDirection: z.enum(['ASC', 'DESC']).optional(),
     includeDeleted: z.boolean().optional(),
-    inactive: z.boolean().optional(),
+    active: z.boolean().optional(),
     take: z.int().optional(),
     skip: z.int().optional()
 });
@@ -2627,7 +2648,8 @@ export const zDeleteFinePath = z.object({
 export const zDeleteFineResponse = z.void();
 
 export const zCalculateFinesQuery = z.object({
-    userTypes: z.array(z.string()).optional(),
+    userTypes: z.array(zUserType).optional(),
+    active: z.boolean().optional(),
     referenceDates: z.array(z.string()),
     take: z.int().optional(),
     skip: z.int().optional()
@@ -2746,31 +2768,33 @@ export const zPreviewInvoiceQuery = z.object({
  */
 export const zPreviewInvoiceResponse = z.string();
 
-export const zGetInvoicePdfPath = z.object({
-    id: z.int()
-});
-
-export const zGetInvoicePdfQuery = z.object({
-    force: z.boolean().optional()
-});
-
-/**
- * The pdf location information.
- */
-export const zGetInvoicePdfResponse = zPdfUrlResponse;
-
 export const zDownloadInvoicePdfPath = z.object({
     id: z.int()
-});
-
-export const zDownloadInvoicePdfQuery = z.object({
-    force: z.boolean().optional()
 });
 
 /**
  * The requested invoice PDF
  */
 export const zDownloadInvoicePdfResponse = z.string();
+
+export const zGetInvoicePdfsPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The stored pdf versions
+ */
+export const zGetInvoicePdfsResponse = z.array(zPdfVersionResponse);
+
+export const zDownloadInvoicePdfVersionPath = z.object({
+    id: z.int(),
+    pdfId: z.int()
+});
+
+/**
+ * The requested invoice PDF
+ */
+export const zDownloadInvoicePdfVersionResponse = z.string();
 
 export const zDeleteInvoiceUserPath = z.object({
     id: z.int()
@@ -2985,10 +3009,6 @@ export const zCancelPayoutRequestResponse = zPayoutRequestResponse;
 
 export const zGetPayoutRequestPdfPath = z.object({
     id: z.int()
-});
-
-export const zGetPayoutRequestPdfQuery = z.object({
-    force: z.boolean().optional()
 });
 
 /**
@@ -3439,14 +3459,29 @@ export const zGetSellerPayoutReportPdfPath = z.object({
     id: z.int()
 });
 
-export const zGetSellerPayoutReportPdfQuery = z.object({
-    force: z.boolean().optional()
-});
-
 /**
  * The requested report
  */
 export const zGetSellerPayoutReportPdfResponse = zPdfUrlResponse;
+
+export const zGetSellerPayoutReportPdfsPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The stored pdf versions
+ */
+export const zGetSellerPayoutReportPdfsResponse = z.array(zPdfVersionResponse);
+
+export const zDownloadSellerPayoutReportPdfVersionPath = z.object({
+    id: z.int(),
+    pdfId: z.int()
+});
+
+/**
+ * The requested seller payout report PDF
+ */
+export const zDownloadSellerPayoutReportPdfVersionResponse = z.string();
 
 export const zSetMaintenanceModeBody = zUpdateMaintenanceModeRequest;
 
@@ -3686,7 +3721,7 @@ export const zDeleteTransferPath = z.object({
 });
 
 /**
- * Transfer successfully deleted
+ * Transfer successfully reversed
  */
 export const zDeleteTransferResponse = z.void();
 
@@ -4296,18 +4331,14 @@ export const zUpdateVatGroupPath = z.object({
  */
 export const zUpdateVatGroupResponse = zVatGroupResponse;
 
-export const zGetWriteOffPdfPath = z.object({
+export const zDownloadWriteOffPdfPath = z.object({
     id: z.int()
 });
 
-export const zGetWriteOffPdfQuery = z.object({
-    force: z.boolean().optional()
-});
-
 /**
- * The pdf location information.
+ * The requested write-off PDF
  */
-export const zGetWriteOffPdfResponse = zPdfUrlResponse;
+export const zDownloadWriteOffPdfResponse = z.string();
 
 /**
  * Public key
@@ -4371,7 +4402,7 @@ export const zGetInactiveAdministrativeCostsResponse = zInactiveAdministrativeCo
 export const zHandoutInactiveAdministrativeCostsUsersBody = zHandoutInactiveAdministrativeCostsRequest;
 
 /**
- * Success
+ * The costs of the users that were charged
  */
 export const zHandoutInactiveAdministrativeCostsUsersResponse = z.array(zInactiveAdministrativeCostResponse);
 
@@ -4567,7 +4598,9 @@ export const zGetUsersFinancialMutationsQuery = z.object({
         'terminalPayment',
         'paymentRequest',
         'manualCreation',
-        'manualDeletion'
+        'manualDeletion',
+        'reversalCreation',
+        'reversalDeletion'
     ])).optional(),
     cursor: z.string().optional()
 });
@@ -4579,7 +4612,7 @@ export const zGetUsersFinancialMutationsResponse = zPaginatedFinancialMutationRe
 
 export const zGetAllWriteOffsQuery = z.object({
     toId: z.int().optional(),
-    amount: z.int().optional(),
+    writeOffId: z.int().optional(),
     take: z.int().optional(),
     skip: z.int().optional(),
     fromDate: z.string().optional(),

@@ -493,7 +493,6 @@ describe('InvoiceDetailView actions', () => {
     expect(Boolean(button('Mark as paid'))).toBe(paid);
     expect(Boolean(button('Cancel invoice'))).toBe(cancel);
     expect(button('Download PDF')).toBeDefined();
-    expect(button('Regenerate PDF')).toBeDefined();
   });
 
   it('hides cancelling without the delete permission', async () => {
@@ -582,35 +581,34 @@ describe('InvoiceDetailView PDF', () => {
     return { names, revoke };
   }
 
-  it('downloads as invoice-<id>.pdf, regenerates with force and revokes the previous blob', async () => {
+  it('downloads as invoice-<id>.pdf and revokes the previous blob', async () => {
     const { names, revoke } = captureDownloads();
     await mount();
 
     await press('Download PDF');
-    expect(mocks.pdf).toHaveBeenLastCalledWith({ id: 7, force: false });
+    expect(mocks.pdf).toHaveBeenLastCalledWith({ id: 7 });
     expect(revoke).not.toHaveBeenCalled();
 
-    await press('Regenerate PDF');
-    expect(mocks.pdf).toHaveBeenLastCalledWith({ id: 7, force: true });
+    await press('Download PDF');
+    expect(mocks.pdf).toHaveBeenLastCalledWith({ id: 7 });
     expect(names).toEqual(['invoice-7.pdf', 'invoice-7.pdf']);
     expect(revoke).toHaveBeenCalledWith('blob:1');
   });
 
-  it('starts one download at a time and says that regenerating replaces the stored PDF', async () => {
+  it('starts one download at a time and shows a preparing status', async () => {
     captureDownloads();
     let finish: (blob: Blob) => void = () => {};
     mocks.pdf.mockImplementation(() => new Promise<Blob>((resolve) => (finish = resolve)));
     await mount();
 
-    const regenerate = button('Regenerate PDF')!;
+    const download = button('Download PDF')!;
     act(() => {
-      regenerate.click();
-      regenerate.click();
-      button('Download PDF')!.click();
+      download.click();
+      download.click();
     });
 
     expect(mocks.pdf).toHaveBeenCalledTimes(1);
-    expect(text()).toContain('replaces the stored copy');
+    expect(text()).toContain('Preparing the PDF');
     expect(button('Download PDF')!.disabled).toBe(true);
     await act(async () => finish(new Blob(['pdf'])));
     expect(button('Download PDF')!.disabled).toBe(false);

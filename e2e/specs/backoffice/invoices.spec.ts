@@ -744,7 +744,7 @@ test.describe('backoffice/invoices', () => {
     );
   });
 
-  test('S5: An admin previews a draft PDF, downloads and regenerates invoice PDFs, and sees clean errors when compilation fails', async ({
+  test('S5: An admin previews a draft PDF, downloads invoice PDFs, and sees clean errors when compilation fails', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -843,11 +843,7 @@ test.describe('backoffice/invoices', () => {
     await driver.openDetail(activeInvoice.invoiceId);
     await expect(driver.heading('INV-S5-ACTIVE', { level: 1 })).toBeVisible();
 
-    const activeDownload = await driver.triggerPdfDownload(
-      'Download PDF',
-      activeInvoice.invoiceId,
-      false,
-    );
+    const activeDownload = await driver.triggerPdfDownload(activeInvoice.invoiceId);
     expect(activeDownload.response.status()).toBe(200);
     expect(activeDownload.response.headers()['content-type']).toMatch(/^application\/pdf/);
     expect(activeDownload.download.suggestedFilename()).toBe(
@@ -861,31 +857,10 @@ test.describe('backoffice/invoices', () => {
     expect(inspectedActiveDownload.invoice?.pdfDownloadName).toBeTruthy();
     expect(inspectedActiveDownload.invoice?.pdfHash).toBeTruthy();
 
-    const activeRegen = await driver.triggerPdfDownload(
-      'Regenerate PDF',
-      activeInvoice.invoiceId,
-      true,
-    );
-    expect(activeRegen.response.status()).toBe(200);
-    expect(activeRegen.body.subarray(0, 8).toString('ascii')).toContain('%PDF-1.4');
-
-    const inspectedActiveRegen = await scenario.inspectInvoice({
-      invoiceId: activeInvoice.invoiceId,
-    });
-    expect(inspectedActiveRegen.invoice?.pdfDownloadName).toBeTruthy();
-    expect(inspectedActiveRegen.invoice?.pdfHash).toBeTruthy();
-    expect(inspectedActiveRegen.invoice?.pdfDownloadName).not.toBe(
-      inspectedActiveDownload.invoice?.pdfDownloadName,
-    );
-
     await driver.openDetail(deletedInvoice.invoiceId);
     await expect(driver.heading('INV-S5-DELETED', { level: 1 })).toBeVisible();
 
-    const deletedDownload = await driver.triggerPdfDownload(
-      'Download PDF',
-      deletedInvoice.invoiceId,
-      false,
-    );
+    const deletedDownload = await driver.triggerPdfDownload(deletedInvoice.invoiceId);
     expect(deletedDownload.response.status()).toBe(200);
     expect(deletedDownload.body.subarray(0, 8).toString('ascii')).toContain('%PDF-1.4');
 
@@ -894,23 +869,6 @@ test.describe('backoffice/invoices', () => {
     });
     expect(inspectedDeletedDownload.invoice?.pdfDownloadName).toBeTruthy();
     expect(inspectedDeletedDownload.invoice?.pdfHash).toBeTruthy();
-
-    const deletedRegen = await driver.triggerPdfDownload(
-      'Regenerate PDF',
-      deletedInvoice.invoiceId,
-      true,
-    );
-    expect(deletedRegen.response.status()).toBe(200);
-    expect(deletedRegen.body.subarray(0, 8).toString('ascii')).toContain('%PDF-1.4');
-
-    const inspectedDeletedRegen = await scenario.inspectInvoice({
-      invoiceId: deletedInvoice.invoiceId,
-    });
-    expect(inspectedDeletedRegen.invoice?.pdfDownloadName).toBeTruthy();
-    expect(inspectedDeletedRegen.invoice?.pdfHash).toBeTruthy();
-    expect(inspectedDeletedRegen.invoice?.pdfDownloadName).not.toBe(
-      inspectedDeletedDownload.invoice?.pdfDownloadName,
-    );
 
     await driver.openDetail(failingInvoice.invoiceId);
     await expect(driver.heading('INV-S5-PDF-STUB-FAIL', { level: 1 })).toBeVisible();
@@ -1120,7 +1078,7 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.button('Mark as paid')).toHaveCount(0);
     await expect(driver.button('Cancel invoice')).toHaveCount(0);
 
-    const download = await driver.triggerPdfDownload('Download PDF', invoice.invoiceId, false);
+    const download = await driver.triggerPdfDownload(invoice.invoiceId);
     expect(download.response.status()).toBe(200);
     expect(download.body.subarray(0, 8).toString('ascii')).toContain('%PDF-1.4');
 
@@ -1308,7 +1266,6 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.tab('Overzicht')).toBeVisible();
     await expect(driver.tab('Regels')).toBeVisible();
     await expect(driver.button('PDF downloaden')).toBeVisible();
-    await expect(driver.button('PDF opnieuw maken')).toBeVisible();
     await expect(driver.button('Markeer als verzonden')).toBeVisible();
     await expect(driver.button('Factuur annuleren')).toBeVisible();
     await expect(driver.summaryCard()).toContainText('Samenvatting');

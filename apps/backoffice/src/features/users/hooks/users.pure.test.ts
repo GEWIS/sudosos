@@ -56,6 +56,7 @@ function makeBalance(overrides?: Partial<BalanceResponse>): BalanceResponse {
     firstName: 'Ada',
     lastName: 'Lovelace',
     type: 'MEMBER',
+    active: true,
     date: '2026-10-15T00:00:00.000Z',
     amount: { amount: -1000, currency: 'EUR', precision: 2 },
     fine: { amount: 500, currency: 'EUR', precision: 2 },

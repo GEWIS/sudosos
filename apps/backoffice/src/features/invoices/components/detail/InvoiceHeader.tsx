@@ -68,15 +68,6 @@ export function InvoiceHeader({
             >
               {t('invoices.detail.actions.download')}
             </Button>
-            <Button
-              disabled={pdf.pending !== null}
-              onClick={() => void pdf.regenerate(invoice.id)}
-              size="sm"
-              title={t('invoices.detail.actions.regenerateHint')}
-              variant="ghost"
-            >
-              {t('invoices.detail.actions.regenerate')}
-            </Button>
             {transitions.map((next, index) => (
               <Button
                 disabled={locked}

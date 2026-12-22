@@ -215,7 +215,11 @@ async function actionPresent(
     }
   }
 
-  return stripe.testHelpers.terminal.readers.presentPaymentMethod(readerId, params);
+  const result = await stripe.testHelpers.terminal.readers.presentPaymentMethod(readerId, params);
+  if ((result as Stripe.Terminal.DeletedReader).deleted) {
+    throw new Error(`Reader ${readerId} has been deleted.`);
+  }
+  return result as Stripe.Terminal.Reader;
 }
 
 /**

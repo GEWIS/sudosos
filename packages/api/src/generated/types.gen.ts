@@ -210,7 +210,7 @@ export type UpdateContainerRequest = {
 
 export type HandoutFinesRequest = {
     /**
-     * Users to fine. If a user is not eligible for a fine, a fine of 0,00 will be handed out.
+     * Users to fine or to warn. Users who are not eligible are skipped.
      */
     userIds: Array<number>;
     /**
@@ -812,7 +812,6 @@ export type UpdateUserRequest = {
     deleted?: boolean;
     active?: boolean;
     extensiveDataProcessing?: boolean;
-    inactiveNotificationSend?: boolean;
     /**
      * ISO date at which the account expires; pass null to clear
      */
@@ -1031,6 +1030,10 @@ export type BalanceResponse = BaseUserResponse & {
      * The user's type
      */
     type: string;
+    /**
+     * Whether the account is active now, whatever the date of the balance
+     */
+    active: boolean;
     /**
      * Date at which this user had this balance
      */
@@ -1532,7 +1535,7 @@ export type DebtorErrorResponse = {
     /**
      * Reason the debtor request was rejected
      */
-    code: 'INVALID_FILTER' | 'FINE_HANDOUT_EVENT_NOT_FOUND' | 'FINE_NOT_FOUND' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'FINE_HANDOUT_EVENT_NOT_FOUND' | 'FINE_NOT_FOUND' | 'USER_DELETED' | 'FINES_ALREADY_HANDED_OUT' | 'PDF_SERVICE_FAILED';
     /**
      * Human-readable error message
      */
@@ -1543,7 +1546,7 @@ export type InactiveAdministrativeCostErrorResponse = {
     /**
      * Reason the inactive administrative cost request was rejected
      */
-    code: 'INVALID_FILTER' | 'COST_NOT_FOUND' | 'NOT_IMPLEMENTED' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'COST_NOT_FOUND' | 'USER_DELETED' | 'INSUFFICIENT_BALANCE' | 'NOT_IMPLEMENTED' | 'PDF_SERVICE_FAILED';
     /**
      * Human-readable error message
      */
@@ -1554,7 +1557,7 @@ export type InvoiceErrorResponse = {
     /**
      * Reason the invoice request was rejected
      */
-    code: 'INVALID_FILTER' | 'INVOICE_NOT_FOUND' | 'TRANSACTION_NOT_FOUND' | 'INVOICE_CONFLICT' | 'USER_NOT_FOUND' | 'INVOICE_USER_NOT_FOUND' | 'INVALID_USER_TYPE' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'INVOICE_NOT_FOUND' | 'TRANSACTION_NOT_FOUND' | 'INVOICE_CONFLICT' | 'USER_NOT_FOUND' | 'INVOICE_USER_NOT_FOUND' | 'INVALID_USER_TYPE' | 'PDF_SERVICE_FAILED' | 'PDF_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -1587,7 +1590,7 @@ export type SellerPayoutErrorResponse = {
     /**
      * Reason the seller payout operation was rejected
      */
-    code: 'INVALID_FILTER' | 'SELLER_PAYOUT_NOT_FOUND' | 'USER_NOT_FOUND' | 'INVALID_DATE' | 'INVALID_DATE_RANGE' | 'OVERLAPPING_WINDOW' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'SELLER_PAYOUT_NOT_FOUND' | 'USER_NOT_FOUND' | 'INVALID_DATE' | 'INVALID_DATE_RANGE' | 'OVERLAPPING_WINDOW' | 'PDF_SERVICE_FAILED' | 'PDF_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -1598,7 +1601,7 @@ export type TransferErrorResponse = {
     /**
      * Reason the transfer operation was rejected
      */
-    code: 'INVALID_FILTER' | 'MISSING_PARTY' | 'SAME_PARTY' | 'INVALID_AMOUNT' | 'USER_NOT_FOUND' | 'USER_TYPE_NOT_ALLOWED' | 'DESCRIPTION_REQUIRED' | 'DESCRIPTION_TOO_LONG' | 'VAT_GROUP_NOT_FOUND' | 'INVALID_CREATED_AT' | 'TRANSFER_NOT_FOUND' | 'TRANSFER_REFERENCED' | 'PDF_SERVICE_FAILED' | 'DECORATED_TRANSFER';
+    code: 'INVALID_FILTER' | 'MISSING_PARTY' | 'SAME_PARTY' | 'INVALID_AMOUNT' | 'USER_NOT_FOUND' | 'USER_TYPE_NOT_ALLOWED' | 'DESCRIPTION_REQUIRED' | 'DESCRIPTION_TOO_LONG' | 'VAT_GROUP_NOT_FOUND' | 'INVALID_CREATED_AT' | 'TRANSFER_NOT_FOUND' | 'TRANSFER_REFERENCED' | 'TRANSFER_ALREADY_REVERSED' | 'TRANSFER_IS_REVERSAL' | 'USER_DELETED' | 'PDF_SERVICE_FAILED' | 'DECORATED_TRANSFER';
     /**
      * Human-readable error message
      */
@@ -1620,7 +1623,7 @@ export type WriteOffErrorResponse = {
     /**
      * Reason the write-off operation was rejected
      */
-    code: 'INVALID_FILTER' | 'WRITE_OFF_NOT_FOUND' | 'USER_NOT_FOUND' | 'USER_HAS_BALANCE' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'WRITE_OFF_NOT_FOUND' | 'USER_NOT_FOUND' | 'CANNOT_WRITE_OFF_SELF' | 'INVALID_USER_TYPE' | 'USER_HAS_BALANCE' | 'VAT_GROUP_NOT_CONFIGURED' | 'PDF_SERVICE_FAILED';
     /**
      * Human-readable error message
      */
@@ -2548,6 +2551,17 @@ export type PdfUrlResponse = {
     pdf?: string;
 };
 
+export type PdfVersionResponse = {
+    /**
+     * The id of this version of the PDF
+     */
+    id: number;
+    /**
+     * When this version was stored
+     */
+    createdAt: string;
+};
+
 export type StripePublicKeyResponse = {
     /**
      * Stripe public key
@@ -2830,6 +2844,14 @@ export type TransferResponse = BaseResponse & {
     creditInvoice?: BaseInvoiceResponse;
     terminalPayment?: TransferTerminalPaymentResponse;
     paymentRequest?: BasePaymentRequestResponse;
+    /**
+     * ID of the transfer that this transfer reverses
+     */
+    reversesId?: number | null;
+    /**
+     * ID of the transfer that reverses this transfer
+     */
+    reversedById?: number | null;
 };
 
 export type PaginatedTransferResponse = {
@@ -2863,6 +2885,8 @@ export type TransferSummaryResponse = {
     paymentRequests: TransferAggregateResponse;
     manualCreations: TransferAggregateResponse;
     manualDeletions: TransferAggregateResponse;
+    reversalCreations: TransferAggregateResponse;
+    reversalDeletions: TransferAggregateResponse;
 };
 
 export type UpdateKeyResponse = {
@@ -4267,9 +4291,9 @@ export type GetAllBalanceData = {
          */
         includeDeleted?: boolean;
         /**
-         * Whether to only return inactive users
+         * Only active (true) or inactive (false) users. Both if omitted
          */
-        inactive?: boolean;
+        active?: boolean;
         /**
          * How many transactions the endpoint should return
          */
@@ -4985,9 +5009,13 @@ export type HandoutFinesData = {
 
 export type HandoutFinesErrors = {
     /**
-     * Validation error
+     * Validation error, or the reference date is in the future
      */
     400: ValidationResponse;
+    /**
+     * Fines were already handed out after the reference date (`FINES_ALREADY_HANDED_OUT`)
+     */
+    409: DebtorErrorResponse;
     /**
      * Internal server error
      */
@@ -5022,6 +5050,10 @@ export type DeleteFineHandoutErrors = {
      * Not found error
      */
     404: DebtorErrorResponse;
+    /**
+     * One of the fined users is deleted (`USER_DELETED`)
+     */
+    409: DebtorErrorResponse;
     /**
      * Internal server error
      */
@@ -5091,6 +5123,10 @@ export type DeleteFineErrors = {
      */
     404: DebtorErrorResponse;
     /**
+     * The fined user is deleted (`USER_DELETED`)
+     */
+    409: DebtorErrorResponse;
+    /**
      * Internal server error
      */
     500: InternalServerErrorResponse;
@@ -5112,9 +5148,13 @@ export type CalculateFinesData = {
     path?: never;
     query: {
         /**
-         * List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
+         * User types to calculate fines for. MEMBER and LOCAL_USER if omitted. POINT_OF_SALE users are never returned.
          */
-        userTypes?: Array<string>;
+        userTypes?: Array<UserType>;
+        /**
+         * Only active (true) or inactive (false) users. Both if omitted
+         */
+        active?: boolean;
         /**
          * Dates to base the fines on. Every returned user has at
          * least five euros debt on every reference date. The height of the fine is based on the first date in the array.
@@ -5358,6 +5398,10 @@ export type CreateInactiveAdministrativeCostsErrors = {
      */
     400: ValidationResponse;
     /**
+     * The user has no balance to charge (`INSUFFICIENT_BALANCE`)
+     */
+    409: InactiveAdministrativeCostErrorResponse;
+    /**
      * Internal server error
      */
     500: InternalServerErrorResponse;
@@ -5395,6 +5439,10 @@ export type DeleteInactiveAdministrativeCostErrors = {
      * InactiveAdministrativeCost not found
      */
     404: InactiveAdministrativeCostErrorResponse;
+    /**
+     * The charged user is deleted (`USER_DELETED`)
+     */
+    409: InactiveAdministrativeCostErrorResponse;
     /**
      * Internal server error
      */
@@ -5451,7 +5499,9 @@ export type GetInactiveAdministrativeCostsEligibleUsersData = {
     path?: never;
     query?: {
         /**
-         * Whether to check for notification or for fine.
+         * If true, returns the users to warn: inactive for 2 years or more and not
+         * warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago
+         * and not charged in the last year. Both only contain users with a positive balance.
          */
         notification?: boolean;
         /**
@@ -5545,7 +5595,7 @@ export type HandoutInactiveAdministrativeCostsUsersError = HandoutInactiveAdmini
 
 export type HandoutInactiveAdministrativeCostsUsersResponses = {
     /**
-     * Success
+     * The costs of the users that were charged
      */
     201: Array<InactiveAdministrativeCostResponse>;
 };
@@ -5901,49 +5951,6 @@ export type PreviewInvoiceResponses = {
 
 export type PreviewInvoiceResponse = PreviewInvoiceResponses[keyof PreviewInvoiceResponses];
 
-export type GetInvoicePdfData = {
-    body?: never;
-    path: {
-        /**
-         * The id of the invoice to return
-         */
-        id: number;
-    };
-    query?: {
-        /**
-         * Force creation of pdf
-         */
-        force?: boolean;
-    };
-    url: '/invoices/{id}/pdf';
-};
-
-export type GetInvoicePdfErrors = {
-    /**
-     * Invoice not found
-     */
-    404: InvoiceErrorResponse;
-    /**
-     * Internal server error
-     */
-    500: InternalServerErrorResponse;
-    /**
-     * PDF Generator service failed
-     */
-    502: InvoiceErrorResponse;
-};
-
-export type GetInvoicePdfError = GetInvoicePdfErrors[keyof GetInvoicePdfErrors];
-
-export type GetInvoicePdfResponses = {
-    /**
-     * The pdf location information.
-     */
-    200: PdfUrlResponse;
-};
-
-export type GetInvoicePdfResponse = GetInvoicePdfResponses[keyof GetInvoicePdfResponses];
-
 export type DownloadInvoicePdfData = {
     body?: never;
     path: {
@@ -5952,12 +5959,7 @@ export type DownloadInvoicePdfData = {
          */
         id: number;
     };
-    query?: {
-        /**
-         * Force creation of pdf
-         */
-        force?: boolean;
-    };
+    query?: never;
     url: '/invoices/{id}/pdf/download';
 };
 
@@ -5986,6 +5988,78 @@ export type DownloadInvoicePdfResponses = {
 };
 
 export type DownloadInvoicePdfResponse = DownloadInvoicePdfResponses[keyof DownloadInvoicePdfResponses];
+
+export type GetInvoicePdfsData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the invoice to list the pdfs of
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/invoices/{id}/pdfs';
+};
+
+export type GetInvoicePdfsErrors = {
+    /**
+     * Invoice not found
+     */
+    404: InvoiceErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetInvoicePdfsError = GetInvoicePdfsErrors[keyof GetInvoicePdfsErrors];
+
+export type GetInvoicePdfsResponses = {
+    /**
+     * The stored pdf versions
+     */
+    200: Array<PdfVersionResponse>;
+};
+
+export type GetInvoicePdfsResponse = GetInvoicePdfsResponses[keyof GetInvoicePdfsResponses];
+
+export type DownloadInvoicePdfVersionData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the invoice
+         */
+        id: number;
+        /**
+         * The id of the stored pdf version
+         */
+        pdfId: number;
+    };
+    query?: never;
+    url: '/invoices/{id}/pdfs/{pdfId}/download';
+};
+
+export type DownloadInvoicePdfVersionErrors = {
+    /**
+     * Invoice not found or pdf not found (`PDF_NOT_FOUND`)
+     */
+    404: InvoiceErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DownloadInvoicePdfVersionError = DownloadInvoicePdfVersionErrors[keyof DownloadInvoicePdfVersionErrors];
+
+export type DownloadInvoicePdfVersionResponses = {
+    /**
+     * The requested invoice PDF
+     */
+    200: Blob | File;
+};
+
+export type DownloadInvoicePdfVersionResponse = DownloadInvoicePdfVersionResponses[keyof DownloadInvoicePdfVersionResponses];
 
 export type DeleteInvoiceUserData = {
     body?: never;
@@ -6815,12 +6889,7 @@ export type GetPayoutRequestPdfData = {
          */
         id: number;
     };
-    query?: {
-        /**
-         * Whether to force regeneration of the pdf
-         */
-        force?: boolean;
-    };
+    query?: never;
     url: '/payout-requests/{id}/pdf';
 };
 
@@ -8445,12 +8514,7 @@ export type GetSellerPayoutReportPdfData = {
          */
         id: number;
     };
-    query?: {
-        /**
-         * Force the generation of the PDF
-         */
-        force?: boolean;
-    };
+    query?: never;
     url: '/seller-payouts/{id}/report/pdf';
 };
 
@@ -8479,6 +8543,78 @@ export type GetSellerPayoutReportPdfResponses = {
 };
 
 export type GetSellerPayoutReportPdfResponse = GetSellerPayoutReportPdfResponses[keyof GetSellerPayoutReportPdfResponses];
+
+export type GetSellerPayoutReportPdfsData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the seller payout to list the pdfs of
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/seller-payouts/{id}/report/pdfs';
+};
+
+export type GetSellerPayoutReportPdfsErrors = {
+    /**
+     * SellerPayout not found.
+     */
+    404: SellerPayoutErrorResponse;
+    /**
+     * Internal server error.
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetSellerPayoutReportPdfsError = GetSellerPayoutReportPdfsErrors[keyof GetSellerPayoutReportPdfsErrors];
+
+export type GetSellerPayoutReportPdfsResponses = {
+    /**
+     * The stored pdf versions
+     */
+    200: Array<PdfVersionResponse>;
+};
+
+export type GetSellerPayoutReportPdfsResponse = GetSellerPayoutReportPdfsResponses[keyof GetSellerPayoutReportPdfsResponses];
+
+export type DownloadSellerPayoutReportPdfVersionData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the seller payout
+         */
+        id: number;
+        /**
+         * The id of the stored pdf version
+         */
+        pdfId: number;
+    };
+    query?: never;
+    url: '/seller-payouts/{id}/report/pdfs/{pdfId}/download';
+};
+
+export type DownloadSellerPayoutReportPdfVersionErrors = {
+    /**
+     * SellerPayout not found or pdf not found (`PDF_NOT_FOUND`)
+     */
+    404: SellerPayoutErrorResponse;
+    /**
+     * Internal server error.
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DownloadSellerPayoutReportPdfVersionError = DownloadSellerPayoutReportPdfVersionErrors[keyof DownloadSellerPayoutReportPdfVersionErrors];
+
+export type DownloadSellerPayoutReportPdfVersionResponses = {
+    /**
+     * The requested seller payout report PDF
+     */
+    200: Blob | File;
+};
+
+export type DownloadSellerPayoutReportPdfVersionResponse = DownloadSellerPayoutReportPdfVersionResponses[keyof DownloadSellerPayoutReportPdfVersionResponses];
 
 export type SetMaintenanceModeData = {
     body: UpdateMaintenanceModeRequest;
@@ -9260,7 +9396,7 @@ export type DeleteTransactionErrors = {
      */
     404: TransactionErrorResponse;
     /**
-     * Transaction has invoiced rows or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `TERMINAL_PAID_TRANSACTION`)
+     * Transaction has invoiced rows, is part of a seller payout, or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `TERMINAL_PAID_TRANSACTION`)
      */
     409: TransactionErrorResponse;
     /**
@@ -9343,7 +9479,7 @@ export type UpdateTransactionErrors = {
      */
     404: TransactionErrorResponse;
     /**
-     * Transaction has invoiced rows, insufficient balance, or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`, `TERMINAL_PAID_TRANSACTION`)
+     * Transaction has invoiced rows, is part of a seller payout, insufficient balance, or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`, `TERMINAL_PAID_TRANSACTION`)
      */
     409: TransactionErrorResponse;
     /**
@@ -9492,7 +9628,7 @@ export type GetTransferAggregateData = {
          */
         toId?: number;
         /**
-         * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
+         * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          */
         category?: string;
     };
@@ -9588,7 +9724,7 @@ export type GetAllTransfersData = {
          */
         toId?: number;
         /**
-         * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          */
         category?: string;
         /**
@@ -9663,7 +9799,7 @@ export type DeleteTransferData = {
     body?: never;
     path: {
         /**
-         * The id of the transfer which should be deleted
+         * The id of the transfer which should be undone
          */
         id: number;
     };
@@ -9677,7 +9813,7 @@ export type DeleteTransferErrors = {
      */
     404: TransferErrorResponse;
     /**
-     * Cannot delete transfer because it is referenced by another entity (`TRANSFER_REFERENCED`)
+     * The transfer is referenced by another entity (`TRANSFER_REFERENCED`), already reversed (`TRANSFER_ALREADY_REVERSED`), a reversal itself (`TRANSFER_IS_REVERSAL`), or belongs to a deleted user (`USER_DELETED`)
      */
     409: TransferErrorResponse;
     /**
@@ -9690,7 +9826,7 @@ export type DeleteTransferError = DeleteTransferErrors[keyof DeleteTransferError
 
 export type DeleteTransferResponses = {
     /**
-     * Transfer successfully deleted
+     * Transfer successfully reversed
      */
     204: void;
 };
@@ -9745,7 +9881,7 @@ export type GetTransferPdfData = {
 
 export type GetTransferPdfErrors = {
     /**
-     * Transfer is decorated and has its own PDF service (`DECORATED_TRANSFER`)
+     * Transfer has its own PDF service, or is a reversal and has none (`DECORATED_TRANSFER`)
      */
     400: TransferErrorResponse;
     /**
@@ -11217,7 +11353,7 @@ export type GetUsersFinancialMutationsData = {
         /**
          * Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
          */
-        kind?: Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion'>;
+        kind?: Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion' | 'reversalCreation' | 'reversalDeletion'>;
         /**
          * The `_pagination.nextCursor` of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
          */
@@ -12002,9 +12138,9 @@ export type GetAllWriteOffsData = {
          */
         toId?: number;
         /**
-         * Filter on the amount of the write-off
+         * Filter on the ID of the write-off
          */
-        amount?: number;
+        writeOffId?: number;
         /**
          * Number of write-offs to return
          */
@@ -12059,15 +12195,15 @@ export type CreateWriteOffData = {
 
 export type CreateWriteOffErrors = {
     /**
-     * Validation error
+     * Validation error, your own account (`CANNOT_WRITE_OFF_SELF`) or a user that is not a member or local user (`INVALID_USER_TYPE`)
      */
-    400: ValidationResponse;
+    400: ValidationResponse | WriteOffErrorResponse;
     /**
      * User not found
      */
     404: WriteOffErrorResponse;
     /**
-     * Non-negative balance (`USER_HAS_BALANCE`) or open Stripe deposit (`DEPOSIT_PENDING`)
+     * Non-negative balance (`USER_HAS_BALANCE`), no high VAT group in the server settings (`VAT_GROUP_NOT_CONFIGURED`) or open Stripe deposit (`DEPOSIT_PENDING`)
      */
     409: WriteOffErrorResponse | OpenDepositsErrorResponse;
     /**
@@ -12121,24 +12257,19 @@ export type GetSingleWriteOffResponses = {
 
 export type GetSingleWriteOffResponse = GetSingleWriteOffResponses[keyof GetSingleWriteOffResponses];
 
-export type GetWriteOffPdfData = {
+export type DownloadWriteOffPdfData = {
     body?: never;
     path: {
         /**
-         * The ID of the write-off object that should be returned
+         * The ID of the write-off to download
          */
         id: number;
     };
-    query?: {
-        /**
-         * Whether to force regeneration of the pdf
-         */
-        force?: boolean;
-    };
-    url: '/write-offs/{id}/pdf';
+    query?: never;
+    url: '/write-offs/{id}/pdf/download';
 };
 
-export type GetWriteOffPdfErrors = {
+export type DownloadWriteOffPdfErrors = {
     /**
      * Nonexistent write off id
      */
@@ -12153,16 +12284,16 @@ export type GetWriteOffPdfErrors = {
     502: WriteOffErrorResponse;
 };
 
-export type GetWriteOffPdfError = GetWriteOffPdfErrors[keyof GetWriteOffPdfErrors];
+export type DownloadWriteOffPdfError = DownloadWriteOffPdfErrors[keyof DownloadWriteOffPdfErrors];
 
-export type GetWriteOffPdfResponses = {
+export type DownloadWriteOffPdfResponses = {
     /**
-     * The pdf location information.
+     * The requested write-off PDF
      */
-    200: PdfUrlResponse;
+    200: Blob | File;
 };
 
-export type GetWriteOffPdfResponse = GetWriteOffPdfResponses[keyof GetWriteOffPdfResponses];
+export type DownloadWriteOffPdfResponse = DownloadWriteOffPdfResponses[keyof DownloadWriteOffPdfResponses];
 
 export type GetGewisWebPublicData = {
     body?: never;

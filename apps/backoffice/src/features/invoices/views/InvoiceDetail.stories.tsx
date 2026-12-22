@@ -118,7 +118,7 @@ const TRANSACTIONS: BaseTransactionResponse[] = [900, 901].map((id) => ({
   paidByTerminal: false,
 }));
 
-const PDF: InvoicePdfControl = { download: fn(), regenerate: fn(), pending: null, error: null };
+const PDF: InvoicePdfControl = { download: fn(), pending: null, error: null };
 
 const LONG = 'A very long name that keeps going well past what fits in one column of the page';
 
