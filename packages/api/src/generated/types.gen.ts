@@ -2285,10 +2285,21 @@ export type PointOfSaleWithContainersResponse = PointOfSaleResponse & {
 };
 
 /**
- * A `UserResponse` augmented with a stable position index, used to keep ordered user lists
- * (e.g. POS owner members) rendering in a consistent order across requests.
+ * A user associated with a `point of sale`. Everyone who may read the POS sees these users,
+ * so it only identifies them.
  */
-export type UserWithIndex = UserResponse & {
+export type PointOfSaleAssociateResponse = BaseUserResponse & {
+    /**
+     * The email of the user. Only included if the caller may read the email of all users
+     */
+    email?: string;
+};
+
+/**
+ * A `PointOfSaleAssociateResponse` augmented with a stable position index, used to keep the
+ * POS owner members rendering in a consistent order across requests.
+ */
+export type UserWithIndex = PointOfSaleAssociateResponse & {
     /**
      * Stable position index for sorting
      */
@@ -2298,10 +2309,9 @@ export type UserWithIndex = UserResponse & {
 /**
  * API Response describing who is associated with a `point of sale`: its owner, the owner's
  * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
- * The `email` of each user is only included if the caller may read the email of all users.
  */
 export type PointOfSaleAssociateUsersResponse = {
-    owner: UserResponse;
+    owner: PointOfSaleAssociateResponse;
     /**
      * Members that belong to the owner with stable indices
      */
@@ -2310,7 +2320,7 @@ export type PointOfSaleAssociateUsersResponse = {
      * Users that belong to at least one
      * cashier role of this point of sale
      */
-    cashiers: Array<UserResponse>;
+    cashiers: Array<PointOfSaleAssociateResponse>;
 };
 
 /**
