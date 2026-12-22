@@ -19,7 +19,7 @@ const HEADER_CELL =
   'h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground';
 const GROUP_CELL =
   'bg-muted/40 px-4 py-2 text-left text-xs font-semibold tracking-[0.02em] text-foreground';
-const BODY_CELL = 'h-11 px-4 py-1.5 align-middle';
+const BODY_CELL = 'h-11 px-4 py-1 align-middle';
 
 function PermissionsTableHead({ withRemove }: { withRemove: boolean }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });

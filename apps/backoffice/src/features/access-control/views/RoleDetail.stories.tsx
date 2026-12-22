@@ -186,6 +186,7 @@ export const LoadingToLoadedStability: Story = {
       header: canvas.getByTestId('role-detail-header').getBoundingClientRect(),
       tabs: canvas.getByRole('tablist').getBoundingClientRect(),
       card: canvas.getByTestId('role-permissions-card').getBoundingClientRect(),
+      row: canvasElement.querySelector('tbody tr:nth-child(2)')!.getBoundingClientRect(),
     });
     const before = measure();
 
@@ -199,6 +200,7 @@ export const LoadingToLoadedStability: Story = {
       await expect(after[key].width).toBeCloseTo(before[key].width, 0);
       await expect(after[key].height).toBeCloseTo(before[key].height, 0);
     }
+    await expect(after.row.height).toBeCloseTo(before.row.height, 0);
     await expect(after.card.left).toBeCloseTo(before.card.left, 0);
     await expect(after.card.top).toBeCloseTo(before.card.top, 0);
     await expect(after.card.width).toBeCloseTo(before.card.width, 0);
