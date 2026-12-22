@@ -101,7 +101,8 @@ What `changes` holds depends on the kind of action:
   its entry also holds the id of the reversal (`reversedById`).
 - **Creates** hold the fields that identify the new object, such as its owner and
   amount.
-- **Secrets** are never stored, nor their hashes.
+- **Secrets** are never stored, nor their hashes. An authenticator entry only names the kind
+  (`pin`, `nfc`, `key`, `local` or `ldap`).
 - **Names and email addresses** of a user are only marked as `{ changed: true }`
   (`UserService.diffForAudit`), and a member number is not stored. `entityId` points to the
   user, who has the current values.
@@ -161,7 +162,11 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - roles: create, update, delete, changing permissions, assigning and unassigning
   (`RBACService`)
 - users: create, update, delete, change the user type, accept the terms (`UserService`),
-  and accounts created or updated by a GEWISWeb login (`Gewis`)
+  and accounts created or updated by a login or a sync (`AuthenticationService`, `Gewis`,
+  `ADService`)
+- authenticators: set, delete, request a password reset, reset a password
+  (`AuthenticationService`)
+- organ members (`AuthenticationService`)
 - a user computing their Wrapped (`WrappedService`)
 
 This only holds if every query the service makes goes through that manager, reads
