@@ -71,10 +71,10 @@ export const useSellerPayoutStore = defineStore('seller-payout', {
       });
     },
     async deletePayout(id: number): Promise<boolean> {
-      return await ApiService.sellerPayouts.deleteSellerPayout({ id }).then(() => {
-        delete this.payouts[id];
-        return true;
-      });
+      await ApiService.sellerPayouts.deleteSellerPayout({ id });
+      // The payout is kept as reversed.
+      await this.fetchPayout(id);
+      return true;
     },
     async updatePayoutAmount(id: number, amount: number): Promise<boolean> {
       return await ApiService.sellerPayouts
