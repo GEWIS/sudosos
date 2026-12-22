@@ -21,22 +21,22 @@ const SYSTEM_ROLES = [
 ] as const;
 
 const SYSTEM_ROLE_NOTICE =
-  'System roles come from SudoSOS itself; their permissions cannot be changed here.';
+  "System roles' permissions cannot be changed.";
 const NEW_ROLE_HELP =
   'If an AD group with exactly this name is synced, the sync decides who has this role from then on.';
 const DUPLICATE_NAME = 'A role with this name already exists.';
 const EMPTY_ROLE = 'This role has no permissions.';
-const RENAME_WARNING = 'If this role follows an AD group, renaming it stops that.';
+const RENAME_WARNING = 'Renaming stops the sync with an AD group.';
 const MANAGEMENT_LOCKOUT =
   'This would leave nobody able to manage roles. Give another role this permission first.';
 const DUPLICATE_PERMISSION = 'This role already has this permission.';
-const PERMISSION_CHANGED = 'Done. SudoSOS applies this right away to everyone with this role.';
+const PERMISSION_CHANGED = 'Saved. This applies right away.';
 const SAVE_FAILED = 'That did not save. Check your connection and try again.';
 const NOBODY_ASSIGNED = 'Nobody has been given this role directly.';
 const ASSIGNED_TAIL =
-  'gets this role within 30 minutes, or right away when they reload SudoSOS.';
+  'gets this role within 30 minutes.';
 const REMOVED_TAIL =
-  'loses this role within 30 minutes. To take access away right now, remove the permission from the role instead.';
+  'loses this role within 30 minutes.';
 const REMOVE_PERMISSION_TAIL = 'Everyone with this role loses it right away.';
 const IMMEDIATE_LOCKOUT = /This removes your own access to .+ right away\./;
 const IMMEDIATE_LOCKOUT_TAIL = 'You may not be able to undo it. Continue?';
@@ -530,7 +530,7 @@ test.describe('backoffice/access-control', () => {
 
     const deleteDialog = await driver.openDeleteDialog('Treasury');
     await expect(deleteDialog).toContainText(
-      '1 person given this role directly loses it right away, along with its 1 permission. Deleted accounts that held it lose it too. This cannot be undone.',
+      '1 person given this role directly loses it right away, along with its 1 permission. This cannot be undone.',
     );
     await expect(driver.dialogButton(deleteDialog, 'Cancel')).toBeVisible();
     await driver.saveProofScreenshot('backoffice-access-control-s9-delete-dialog.png');
@@ -890,7 +890,7 @@ test.describe('backoffice/access-control', () => {
     await driver.openRole(synced.id);
     await expect(
       driver.main().getByText(
-        'The AD group Network admins decides who has this role. The sync replaces changes made here every 15 minutes.',
+        'The AD group Network admins decides who has this role.',
         { exact: true },
       ),
     ).toBeVisible();

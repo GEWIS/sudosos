@@ -92,7 +92,7 @@ export const SystemRole: Story = {
     await expect(canvas.getByText('System')).toBeVisible();
     await expect(
       canvas.getByText(
-        'System roles come from SudoSOS itself; their permissions cannot be changed here.',
+        "System roles' permissions cannot be changed.",
       ),
     ).toBeVisible();
     await expect(canvas.getByRole('tab', { name: 'Permissions' })).toBeVisible();
@@ -161,7 +161,7 @@ export const LdapManagedRole: Story = {
   args: { role: LDAP_ROLE },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('note')).toHaveTextContent(
-      `The AD group ${LDAP_ROLE.ldapGroup} decides who has this role. The sync replaces changes made here every 15 minutes.`,
+      `The AD group ${LDAP_ROLE.ldapGroup} decides who has this role.`,
     );
   },
 };
@@ -180,7 +180,7 @@ export const AfterPermissionChange: Story = {
   args: { status: { kind: 'permission-changed' } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
-      'Done. SudoSOS applies this right away to everyone with this role.',
+      'Saved. This applies right away.',
     );
   },
 };

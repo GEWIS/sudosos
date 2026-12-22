@@ -18,7 +18,7 @@ const onRemove = fn();
 const onPageChange = fn();
 const onRetry = fn();
 
-const NOTE = 'Only people given this role directly are listed.';
+const NOTE = 'Only direct assignments are listed.';
 
 function LoadingThenLoaded(props: RolePeopleTabProps) {
   const [loaded, setLoaded] = useState(false);

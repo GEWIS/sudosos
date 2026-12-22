@@ -179,7 +179,7 @@ async function renderPanel({ role = TREASURER, initialPage = 1, usedByCashiers =
     await router.load();
   });
   await vi.waitFor(() => {
-    expect(host.textContent).toContain('Only people given this role directly are listed.');
+    expect(host.textContent).toContain('Only direct assignments are listed.');
     expect(host.textContent).not.toContain('Loading people');
   });
 }

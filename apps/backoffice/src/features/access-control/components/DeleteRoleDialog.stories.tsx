@@ -51,7 +51,7 @@ export const Idle: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement);
     await expect(dialog).toHaveAccessibleDescription(
-      '3 people given this role directly lose it right away, along with its 2 permissions. Deleted accounts that held it lose it too. This cannot be undone.',
+      '3 people given this role directly lose it right away, along with its 2 permissions. This cannot be undone.',
     );
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete role' }));
     await expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -62,7 +62,7 @@ export const OnePersonOnePermission: Story = {
   args: { peopleCount: 1, permissionCount: 1 },
   play: async ({ canvasElement }) => {
     await expect(await dialogOf(canvasElement)).toHaveAccessibleDescription(
-      '1 person given this role directly loses it right away, along with its 1 permission. Deleted accounts that held it lose it too. This cannot be undone.',
+      '1 person given this role directly loses it right away, along with its 1 permission. This cannot be undone.',
     );
   },
 };
@@ -71,7 +71,7 @@ export const CashierRole: Story = {
   args: { cashierPointsOfSale: ['BAC bar', 'Gewis kiosk'] },
   play: async ({ canvasElement }) => {
     await expect(await dialogOf(canvasElement)).toHaveAccessibleDescription(
-      '3 people given this role directly lose it right away, along with its 2 permissions. Deleted accounts that held it lose it too. BAC bar and Gewis kiosk stop using it as a cashier role. This cannot be undone.',
+      '3 people given this role directly lose it right away, along with its 2 permissions. BAC bar and Gewis kiosk stop using it as a cashier role. This cannot be undone.',
     );
   },
 };
@@ -80,7 +80,7 @@ export const PeopleCountUnknown: Story = {
   args: { peopleCount: null },
   play: async ({ canvasElement }) => {
     await expect(await dialogOf(canvasElement)).toHaveAccessibleDescription(
-      'Everyone given this role directly loses it right away, along with its 2 permissions. Deleted accounts that held it lose it too. This cannot be undone.',
+      'Everyone given this role directly loses it right away, along with its 2 permissions. This cannot be undone.',
     );
   },
 };
@@ -138,7 +138,7 @@ export const SelfLockout: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement);
     await expect(dialog).toHaveAccessibleDescription(
-      '1 person given this role directly loses it right away, along with its 2 permissions. Deleted accounts that held it lose it too. This cannot be undone. This removes your own access to 2 permissions of Treasury right away. You may not be able to undo it. Continue?',
+      '1 person given this role directly loses it right away, along with its 2 permissions. This cannot be undone. This removes your own access to 2 permissions of Treasury right away. You may not be able to undo it. Continue?',
     );
     await expect(within(dialog).queryByRole('button', { name: 'Delete role' })).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove my access' }));

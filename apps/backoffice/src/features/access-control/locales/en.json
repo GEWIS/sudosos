@@ -28,13 +28,13 @@
     }
   },
   "detail": {
-    "systemNotice": "System roles come from SudoSOS itself; their permissions cannot be changed here.",
+    "systemNotice": "System roles' permissions cannot be changed.",
     "tabs": {
       "permissions": "Permissions",
       "people": "People"
     },
     "cashierLine": "Used as a cashier role at: {{pointsOfSale}}.",
-    "ldapNotice": "The AD group {{name}} decides who has this role. The sync replaces changes made here every 15 minutes."
+    "ldapNotice": "The AD group {{name}} decides who has this role."
   },
   "permissions": {
     "columns": {
@@ -47,7 +47,7 @@
     "removeLabel": "Remove {{permission}}"
   },
   "people": {
-    "note": "Only people given this role directly are listed.",
+    "note": "Only direct assignments are listed.",
     "loading": "Loading people",
     "loadError": "The people could not be loaded.",
     "empty": "Nobody has been given this role directly.",
@@ -110,14 +110,14 @@
   "rename": {
     "title": "Rename role",
     "name": "Name",
-    "warning": "If this role follows an AD group, renaming it stops that.",
+    "warning": "Renaming stops the sync with an AD group.",
     "submit": "Rename"
   },
   "delete": {
     "title": "Delete {{name}}?",
-    "body_one": "{{count}} person given this role directly loses it right away, along with its {{permissions}}. Deleted accounts that held it lose it too.",
-    "body_other": "{{count}} people given this role directly lose it right away, along with its {{permissions}}. Deleted accounts that held it lose it too.",
-    "bodyUnknownCount": "Everyone given this role directly loses it right away, along with its {{permissions}}. Deleted accounts that held it lose it too.",
+    "body_one": "{{count}} person given this role directly loses it right away, along with its {{permissions}}.",
+    "body_other": "{{count}} people given this role directly lose it right away, along with its {{permissions}}.",
+    "bodyUnknownCount": "Everyone given this role directly loses it right away, along with its {{permissions}}.",
     "permissions_one": "{{count}} permission",
     "permissions_other": "{{count}} permissions",
     "submit": "Delete role",
@@ -165,9 +165,9 @@
     "confirm": "Remove my access"
   },
   "status": {
-    "permissionChanged": "Done. SudoSOS applies this right away to everyone with this role.",
-    "assigned": "{{name}} gets this role within 30 minutes, or right away when they reload SudoSOS.",
-    "personRemoved": "{{name}} loses this role within 30 minutes. To take access away right now, remove the permission from the role instead.",
+    "permissionChanged": "Saved. This applies right away.",
+    "assigned": "{{name}} gets this role within 30 minutes.",
+    "personRemoved": "{{name}} loses this role within 30 minutes.",
     "tillAccess": "Till access changes right away."
   }
 }
