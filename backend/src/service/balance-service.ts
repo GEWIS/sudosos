@@ -61,7 +61,7 @@ export interface GetBalanceParameters extends UpdateBalanceParameters {
   userTypes?: UserType[];
   orderBy?: BalanceOrderColumn;
   orderDirection?: OrderingDirection;
-  allowDeleted?: boolean;
+  includeDeleted?: boolean;
   inactive?: boolean;
 }
 
@@ -220,14 +220,14 @@ export default class BalanceService extends WithManager {
    * Get balance of users matching the given filters.
    *
    * See {@link GetBalanceParameters} for the full list of filter fields (user ids, date snapshot,
-   * min/max balance and fine, user types, ordering, `allowDeleted`, `inactive`).
+   * min/max balance and fine, user types, ordering, `includeDeleted`, `inactive`).
    *
    * @param params - filter fields; see {@link GetBalanceParameters}.
    * @param pagination - pagination options.
    * @returns the balances and the total count.
    */
   public async getBalances({
-    ids, date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderDirection, orderBy, allowDeleted, inactive,
+    ids, date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderDirection, orderBy, includeDeleted, inactive,
   }: GetBalanceParameters, pagination: PaginationParameters = {}): Promise<[BalanceResponse[], number]> {
     if (ids?.length === 0 || userTypes?.length === 0) {
       return [[], 0];
@@ -373,7 +373,7 @@ export default class BalanceService extends WithManager {
       query += `and u.type in (${userTypes.map(() => '?').join(',')}) `;
       parameters.push(...userTypes);
     }
-    if (!allowDeleted) query += 'and u.deleted = 0 ';
+    if (!includeDeleted) query += 'and u.deleted = 0 ';
     if (inactive) query += 'and u.active = 0 ';
 
     // Column and direction names cannot be bound as parameters, so only known values get in.
@@ -415,16 +415,16 @@ export default class BalanceService extends WithManager {
    * @param date Date to calculate balance for
    */
   public async getBalance(id: number, date?: Date): Promise<BalanceResponse> {
-    return (await this.getBalances({ ids: [id], allowDeleted: true, date }))[0][0];
+    return (await this.getBalances({ ids: [id], includeDeleted: true, date }))[0][0];
   }
 
   /**
    * Get the total balance of SudoSOS and
    * @param date Date to check the balances for
-   * @param allowDeleted allow balances of deleted users to be returned
+   * @param includeDeleted allow balances of deleted users to be returned
    */
-  public async calculateTotalBalances(date: Date, allowDeleted?: boolean): Promise<TotalBalanceResponse> {
-    const getBalancesResponse = await this.getBalances({ date, allowDeleted });
+  public async calculateTotalBalances(date: Date, includeDeleted?: boolean): Promise<TotalBalanceResponse> {
+    const getBalancesResponse = await this.getBalances({ date, includeDeleted });
     const allBalanceResponses = getBalancesResponse[0];
 
     const posBalanceRes = allBalanceResponses.filter((response) => response.amount.amount >= 0);

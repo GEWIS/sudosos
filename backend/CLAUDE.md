@@ -124,6 +124,16 @@ if (!roleManager.can(req.token.roles, 'get', 'relation', 'User', ['email'])) {
 
 **`src/` must never import from `test/`.** Seeders live in `test/seed/`. CLI scripts in `cli/` may import from both.
 
+### Query Parameters
+
+Use the same query parameter names across controllers:
+
+- `fromDate` / `tillDate` — start and end of a date range. Seller payouts match payouts whose period overlaps the range.
+- `orderBy` / `orderDirection` — column to sort by and direction (`ASC` or `DESC`).
+- `includeDeleted` — include deleted records in addition to non-deleted records.
+- `deleted` — filter on only deleted (`true`) or non-deleted (`false`) records.
+- `status` — filter on resource status values.
+
 ### Entity Relations & Import Cycles
 
 Relations point at the class: `@ManyToOne(() => User)`. Entity imports form cycles, which is harmless because the arrow runs only when TypeORM builds its metadata.

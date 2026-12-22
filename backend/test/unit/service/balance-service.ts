@@ -326,7 +326,7 @@ describe('BalanceService', (): void => {
     it('should return all users with certain user type', async () => {
       const type = UserType.LOCAL_USER;
       const users = ctx.users.filter((u) => u.type === type);
-      const [records] = await new BalanceService().getBalances({ userTypes: [type], allowDeleted: true });
+      const [records] = await new BalanceService().getBalances({ userTypes: [type], includeDeleted: true });
 
       expect(records.length).to.equal(users.length);
 
@@ -354,7 +354,7 @@ describe('BalanceService', (): void => {
     it('should return all users with certain user type from set of types', async () => {
       const userTypes = [UserType.LOCAL_USER, UserType.LOCAL_ADMIN];
       const users = ctx.users.filter((u) => userTypes.includes(u.type));
-      const [records] = await new BalanceService().getBalances({ userTypes, allowDeleted: true });
+      const [records] = await new BalanceService().getBalances({ userTypes, includeDeleted: true });
 
       expect(records.length).to.equal(users.length);
 
@@ -422,14 +422,14 @@ describe('BalanceService', (): void => {
     });
     it('should adhere to pagination take', async () => {
       const take = 10;
-      const [records, count] = await new BalanceService().getBalances({ allowDeleted: true }, { take });
+      const [records, count] = await new BalanceService().getBalances({ includeDeleted: true }, { take });
       expect(records.length).to.equal(take);
       expect(count).to.equal(ctx.users.length);
     });
     it('should adhere to pagination skip', async () => {
       const take = 4;
       const skip = ctx.users.length - take;
-      const [records, count] = await new BalanceService().getBalances({ allowDeleted: true }, { skip });
+      const [records, count] = await new BalanceService().getBalances({ includeDeleted: true }, { skip });
       expect(records.length).to.equal(take);
       expect(count).to.equal(ctx.users.length);
     });
@@ -903,7 +903,7 @@ describe('BalanceService', (): void => {
 
     const [allRecords] = await new BalanceService().getBalances({
       date,
-      allowDeleted: true,
+      includeDeleted: true,
     });
 
     const { positiveBalances, negativeBalances } = allRecords

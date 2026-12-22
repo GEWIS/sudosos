@@ -36,6 +36,7 @@ import FileService from '../service/file-service';
 import { BANNER_IMAGE_LOCATION } from '../files/storage';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { asBoolean } from '../helpers/validators';
+import { asOrderingDirection } from '../helpers/ordering';
 import { isFail } from '../helpers/specification-validation';
 import { BannerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { validateImageUpload } from '../helpers/image-validation';
@@ -115,7 +116,7 @@ export default class BannerController extends BaseController {
    * @param {integer} skip.query - How many banners should be skipped (for pagination)
    * @param {boolean} active.query - Filter by active status
    * @param {boolean} expired.query - Filter by expired status (endDate <= now)
-   * @param {string} order.query - Sort order by startDate (ASC or DESC, default: DESC)
+   * @param {string} orderDirection.query - enum:ASC,DESC - Sort direction by start date, defaults to DESC
    * @return {PaginatedBannerResponse} 200 - All existing banners
    * @return {BannerErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -125,34 +126,24 @@ export default class BannerController extends BaseController {
 
     let take;
     let skip;
+    const filters: BannerFilterParameters = {};
     try {
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
+
+      if (req.query.active !== undefined) {
+        filters.active = asBoolean(req.query.active);
+      }
+
+      if (req.query.expired !== undefined) {
+        filters.expired = asBoolean(req.query.expired);
+      }
+
+      filters.order = asOrderingDirection(req.query.orderDirection);
     } catch (e) {
       sendError<BannerErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
-    }
-
-    // Parse filter parameters
-    const filters: BannerFilterParameters = {};
-
-    if (req.query.active !== undefined) {
-      filters.active = asBoolean(req.query.active);
-    }
-
-    if (req.query.expired !== undefined) {
-      filters.expired = asBoolean(req.query.expired);
-    }
-
-    if (req.query.order !== undefined) {
-      const order = String(req.query.order).toUpperCase();
-      if (order === 'ASC' || order === 'DESC') {
-        filters.order = order;
-      } else {
-        sendError<BannerErrorResponse>(res, 400, 'INVALID_ORDER', 'Invalid order parameter. Must be ASC or DESC.');
-        return;
-      }
     }
 
     // handle request

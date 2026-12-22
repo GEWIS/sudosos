@@ -125,7 +125,7 @@ export default class BalanceController extends BaseController {
    * @param {Array<UserType>} userTypes.query - Filter based on user type.
    * @param {string} orderBy.query - Column to order balance by - eg: id,amount
    * @param {string} orderDirection.query - enum:ASC,DESC - Order direction
-   * @param {boolean} allowDeleted.query - Whether to include deleted users
+   * @param {boolean} includeDeleted.query - Whether to include deleted users
    * @param {boolean} inactive.query - Whether to only return inactive users
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
@@ -150,7 +150,7 @@ export default class BalanceController extends BaseController {
         userTypes: asArrayOfUserTypes(req.query.userTypes),
         orderBy: asBalanceOrderColumn(req.query.orderBy),
         orderDirection: asOrderingDirection(req.query.orderDirection),
-        allowDeleted: asBoolean(req.query.allowDeleted),
+        includeDeleted: asBoolean(req.query.includeDeleted),
         inactive: asBoolean(req.query.inactive),
       };
       const pagination = parseRequestPagination(req);
@@ -208,7 +208,7 @@ export default class BalanceController extends BaseController {
    * @tags balance - Operations of balance controller
    * @security JWT
    * @param {string} date.query.required - The date for which to calculate the balance.
-   * @param {boolean} allowDeleted.query - Whether to include deleted users
+   * @param {boolean} includeDeleted.query - Whether to include deleted users
    * @return {TotalBalanceResponse} 200 - The requested user's balance
    * @return {BalanceErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -227,9 +227,9 @@ export default class BalanceController extends BaseController {
     }
 
     try {
-      const allowDeleted = asBoolean(req.query.allowDeleted);
+      const includeDeleted = asBoolean(req.query.includeDeleted);
 
-      const balances = await new BalanceService().calculateTotalBalances(date, allowDeleted);
+      const balances = await new BalanceService().calculateTotalBalances(date, includeDeleted);
       res.json(balances);
     } catch (error) {
       this.logger.error('balance.calculate_total.failed', error);

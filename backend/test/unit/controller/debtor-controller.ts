@@ -787,26 +787,26 @@ describe('DebtorController', () => {
   describe('GET /fines/report', () => {
     it('should return report', async () => {
       const fromDate = new Date('2021-01-01');
-      const toDate = new Date();
+      const tillDate = new Date();
 
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(200);
 
       const report = res.body as FineReportResponse;
       expect(report.fromDate).to.equal(fromDate.toISOString());
-      expect(report.toDate).to.equal(toDate.toISOString());
+      expect(report.toDate).to.equal(tillDate.toISOString());
     });
 
     it('should return correct model', async () => {
       const fromDate = new Date('2021-01-01');
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(200);
 
       const report = res.body as FineReportResponse;
@@ -816,42 +816,42 @@ describe('DebtorController', () => {
 
     it('should return 400 if fromDate is not a valid date', async () => {
       const fromDate = '39Vooooo';
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
-    it('should return 400 if toDate is not a valid date', async () => {
+    it('should return 400 if tillDate is not a valid date', async () => {
       const fromDate = new Date();
-      const toDate = '39Vooooo';
+      const tillDate = '39Vooooo';
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
-    it('should return 400 if fromDate is not before toDate', async () => {
+    it('should return 400 if fromDate is not before tillDate', async () => {
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime());
-      toDate.setDate(toDate.getDate() - 1);
+      const tillDate = new Date(fromDate.getTime());
+      tillDate.setDate(tillDate.getDate() - 1);
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
     it('should return 403 if not admin', async () => {
       const fromDate = new Date();
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.userToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(403);
     });
   });
@@ -868,11 +868,11 @@ describe('DebtorController', () => {
     it('should return 200 if admin', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.equal('application/pdf');
       expect(res.headers['content-disposition']).to.match(/\.pdf"; filename\*=UTF-8''[^;]*\.pdf$/);
@@ -880,11 +880,11 @@ describe('DebtorController', () => {
     it('should return raw HTML without compiling when fileType is HTML', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'HTML' });
+        .query({ fromDate, tillDate, fileType: 'HTML' });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.match(/^text\/html/);
       expect(res.headers['content-disposition']).to.match(/\.html"; filename\*=UTF-8''[^;]*\.html$/);
@@ -893,59 +893,59 @@ describe('DebtorController', () => {
     it('should default to PDF if fileType is omitted', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.equal('application/pdf');
     });
     it('should return 502 if pdf generation fails', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').rejects(new PdfError('Failed to generate PDF'));
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(502);
     });
     it('should return 403 if not admin', async () => {
       const fromDate = new Date();
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.userToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(403);
     });
     it('should return 400 if fromDate is not a valid date', async () => {
       const fromDate = '41Vooooo';
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(400);
     });
-    it('should return 400 if toDate is not a valid date', async () => {
+    it('should return 400 if tillDate is not a valid date', async () => {
       const fromDate = new Date();
-      const toDate = '41Vooooo';
+      const tillDate = '41Vooooo';
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(400);
     });
-    it('should return 400 if fromDate is not before toDate', async () => {
+    it('should return 400 if fromDate is not before tillDate', async () => {
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime());
-      toDate.setDate(toDate.getDate() - 1);
+      const tillDate = new Date(fromDate.getTime());
+      tillDate.setDate(tillDate.getDate() - 1);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(400);
     });
   });

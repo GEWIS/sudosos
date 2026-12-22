@@ -34,14 +34,13 @@ export enum OrderingDirection {
 /**
  * Convert the given input to an OrderingDirection object or undefined if correct. Throw error otherwise
  * @throws {InvalidInputError} input not a valid OrderingDirection
- * @param input - case-insensitive, so both `asc` and `ASC` are accepted.
+ * @param input - Must be `ASC` or `DESC`.
  */
 export function asOrderingDirection(input?: any): OrderingDirection | undefined {
   if (input === undefined) return undefined;
-  const normalized = typeof input === 'string' ? input.toUpperCase() : input;
-  if (!Object.values(OrderingDirection).includes(normalized)) {
+  if (!Object.values(OrderingDirection).includes(input)) {
     throw new InvalidInputError(`Input '${input}' is not a valid OrderingDirection`);
   }
 
-  return normalized as OrderingDirection;
+  return input as OrderingDirection;
 }

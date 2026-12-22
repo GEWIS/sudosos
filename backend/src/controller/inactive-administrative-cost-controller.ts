@@ -376,7 +376,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {string} fromDate.query - The start date of the report, inclusive
-   * @param {string} toDate.query - The end date of the report, exclusive
+   * @param {string} tillDate.query - The end date of the report, exclusive
    * @return {InactiveAdministrativeCostReportResponse} 200 - The requested report
    * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -384,18 +384,18 @@ export default class InactiveAdministrativeCostController extends BaseController
   public async getInactiveAdministrativeCostReport(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('inactive_administrative_cost.get_report', { query: req.query });
 
-    let fromDate, toDate;
+    let fromDate, tillDate;
     try {
-      const filters = asFromAndTillDate(req.query.fromDate, req.query.toDate);
+      const filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
       fromDate = filters.fromDate;
-      toDate = filters.tillDate;
+      tillDate = filters.tillDate;
     } catch (e) {
       sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, toDate);
+      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, tillDate);
       res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostReportResponse(report));
     } catch (error) {
       this.logger.error('inactive_administrative_cost.get_report.failed', error);
@@ -410,7 +410,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {string} fromDate.query.required - The start date of the report, inclusive
-   * @param {string} toDate.query.required - The end date of the report, exclusive
+   * @param {string} tillDate.query.required - The end date of the report, exclusive
    * @returns {string} 200 - The requested report - application/pdf
    * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error
    * @return {InactiveAdministrativeCostErrorResponse} 502 - PDF Generator service failed
@@ -419,22 +419,22 @@ export default class InactiveAdministrativeCostController extends BaseController
   public async getInactiveAdministrativeCostReportPdf(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('inactive_administrative_cost.get_report_pdf', { query: req.query });
 
-    let fromDate, toDate;
+    let fromDate, tillDate;
     try {
-      const filters = asFromAndTillDate(req.query.fromDate, req.query.toDate);
+      const filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
       fromDate = filters.fromDate;
-      toDate = filters.tillDate;
+      tillDate = filters.tillDate;
     } catch (e) {
       sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, toDate);
+      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, tillDate);
 
       const pdf = await new InactiveAdministrativeCostReportPdfService().pdf(report);
       const from = formatTitleDate(fromDate);
-      const to = formatTitleDate(toDate);
+      const to = formatTitleDate(tillDate);
       const fileName = `inactive-cost-report-${from}-${to}.pdf`;
 
       res.setHeader('Content-Type', 'application/pdf');

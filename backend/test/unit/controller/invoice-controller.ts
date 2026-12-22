@@ -302,9 +302,9 @@ describe('InvoiceController', async () => {
       expect(expected('CREATED')).to.not.be.empty;
       expect(expected('SENT')).to.not.be.empty;
 
-      expect(await statesOf('currentState=SENT')).to.have.members(expected('SENT'));
-      expect(await statesOf(`currentState=${InvoiceState.SENT}`)).to.have.members(expected('SENT'));
-      expect(await statesOf(`currentState=CREATED&currentState=${InvoiceState.SENT}`))
+      expect(await statesOf('status=SENT')).to.have.members(expected('SENT'));
+      expect(await statesOf(`status=${InvoiceState.SENT}`)).to.have.members(expected('SENT'));
+      expect(await statesOf(`status=CREATED&status=${InvoiceState.SENT}`))
         .to.have.members(expected('CREATED', 'SENT'));
     });
     it('should search by reference', async () => {
@@ -322,8 +322,8 @@ describe('InvoiceController', async () => {
     });
     it('should return an HTTP 400 for invalid filters', async () => {
       for (const query of [
-        'currentState=UNKNOWN', 'currentState=9', 'currentState=SENT&currentState=UNKNOWN', 'currentState=SENT&currentState=',
-        'currentState[0][0]=1', 'search=a&search=b', 'description=a&description=b', 'fromDate=nope',
+        'status=UNKNOWN', 'status=9', 'status=SENT&status=UNKNOWN', 'status=SENT&status=',
+        'status[0][0]=1', 'search=a&search=b', 'description=a&description=b', 'fromDate=nope',
       ]) {
         const res = await request(ctx.app)
           .get(`/invoices?${query}`)
@@ -730,7 +730,7 @@ describe('InvoiceController', async () => {
       const res = await request(ctx.app)
         .get('/invoices')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ currentState: 'SENT' });
+        .query({ status: 'SENT' });
 
       expect(res.status).to.equal(200);
       res.body.records.forEach((invoice: InvoiceResponse) => {
