@@ -167,6 +167,14 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **The till card keeps its widths while loading.** The number's placeholder covers an invisible stand-in of the same width: the session's `E{id}` with every digit as `0`, or `0000` for a member, whose number only the profile has. The real number is never in the page while loading. The E-number instruction renders the real id invisibly under its placeholder, so the sentence wraps the same way loaded and loading. Neither the instruction nor the card moves when the profile arrives (`components/TillCard.tsx`).
 - **The till buttons stack full width when the card is narrower than 19rem** (a container query), so Dutch labels at 320px do not wrap into two ragged right-aligned buttons. Change PIN stays last in reading order and both stay 44px (`components/TillCard.tsx`).
 
+## Invoices (`apps/backoffice`)
+
+- **A sent invoice is read-only**, because its printed fields must match what the recipient got, and GEWIS/sudosos#560 makes the backend refuse such edits. State changes and cancelling still work from `SENT` (`views/InvoiceDetailView.tsx`, `hooks/invoice-state.pure.ts`).
+- **State changes and cancelling wait for unsaved edits** to be saved or undone, so a click never drops typing or prints a half-edited invoice. The form lives above the tabs and tab switches skip the leave guard (`ignoreBlocker`), so edits survive them. When the invoice stops being editable, the page shows the server's values from a second form and says the unsaved changes were dropped (`views/InvoiceDetailView.tsx`, `components/detail/InvoiceHeader.tsx`).
+- **A save sends the dirty fields and resets only those** (`resetField`). The mutation resolves after the refetch, so resetting the whole form with the submitted values would put old values back and the next save would revert someone else's change. A field typed back to its first value after the server's value changed is dirty, so it is sent (`views/InvoiceDetailView.tsx`, `hooks/forms.pure.ts`).
+- **A refetch keeps dirty fields** (`keepDirtyValues`). Undo passes `REPLACE_EDITS`, because `reset` otherwise inherits that option and `keepFieldsRef` is what writes the new values into the inputs (`components/detail/InvoiceEditForm.tsx`).
+- **PDFs come from the authenticated download.** The last `blob:` URL is revoked on the next download, as in the wallet's data export. Regenerate stays available on a cancelled invoice, so its stored copy can be rebuilt (`hooks/useInvoicePdf.ts`).
+
 ## Access control (`apps/backoffice`)
 
 - **"Add permission" sits under the permissions table.** The loading page cannot know whether the role is a custom one, so a button above the table would push it down when the role arrives (`RolePermissionsTab.tsx`).
