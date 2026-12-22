@@ -61,7 +61,6 @@ export interface CreateUserRequest extends BaseUserRequest {
  * @property {boolean} deleted
  * @property {boolean} active
  * @property {boolean} extensiveDataProcessing
- * @property {boolean} inactiveNotificationSend
  * @property {string} expiryDate - ISO date at which the account expires; pass null to clear - json:{"nullable":true}
  * @property {boolean} productSelfService - Whether organ members can manage this organ's
  *    products and containers without BAC/GEWIS PM. Only meaningful for organ users.
@@ -70,7 +69,6 @@ export interface UpdateUserRequest extends Partial<BaseUserRequest> {
   active?: boolean;
   deleted?: boolean;
   extensiveDataProcessing?: boolean
-  inactiveNotificationSend?: boolean
   expiryDate?: string | null;
   productSelfService?: boolean;
 }

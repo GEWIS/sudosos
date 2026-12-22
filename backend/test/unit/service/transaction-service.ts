@@ -1062,38 +1062,6 @@ describe('TransactionService', (): void => {
         }
       }
     });
-    it('should reset a users inactive notification send to false', async () => {
-      const user = await User.findOne({ where: { id: ctx.validTransReq.from } });
-      user.inactiveNotificationSend = true;
-      await user.save();
-
-      const transactionService = new TransactionService();
-      const verification = await transactionService.verifyTransaction(ctx.validTransReq);
-      if (!verification.valid || !verification.context) {
-        throw new Error('Invalid transaction in test');
-      }
-      await transactionService.createTransaction(ctx.validTransReq, verification.context);
-
-      const updatedUser = await User.findOne({ where: { id: ctx.validTransReq.from } });
-      expect(updatedUser.inactiveNotificationSend).to.be.eq(false);
-    });
-    it('should keep the inactive notification flag when the transaction rolls back', async () => {
-      const user = await User.findOne({ where: { id: ctx.validTransReq.from } });
-      user.inactiveNotificationSend = true;
-      await user.save();
-
-      await expect(AppDataSource.manager.transaction(async (manager) => {
-        const transactionService = new TransactionService(manager);
-        const verification = await transactionService.verifyTransaction(ctx.validTransReq);
-        await transactionService.createTransaction(ctx.validTransReq, verification.context!);
-        throw new Error('Rollback');
-      })).to.be.rejectedWith('Rollback');
-
-      const updatedUser = await User.findOne({ where: { id: ctx.validTransReq.from } });
-      expect(updatedUser.inactiveNotificationSend).to.be.eq(true);
-      updatedUser.inactiveNotificationSend = false;
-      await updatedUser.save();
-    });
     it('should announce the transaction only once its database transaction commits', async () => {
       const emit = sinon.stub(WebSocketService, 'emitTransactionCreated').resolves();
       try {

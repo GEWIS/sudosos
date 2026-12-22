@@ -21,9 +21,8 @@
 import log4js from 'log4js';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import AuditService from './audit-service';
-import { withSqliteTransactionLock } from '../helpers/database';
-import { lockUsers, runInTransactionWithLockedUsers } from '../helpers/lock-users';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import WithManager from '../database/with-manager';
 import UserService from './user-service';
 import { FindManyOptions, FindOptionsRelations } from 'typeorm';
 import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
@@ -58,10 +57,21 @@ import {
 } from '../notifications/notification-options';
 import { InactiveAdministrativeCostReport } from '../entity/report/inactive-administrative-cost-report';
 import VatGroup from '../entity/vat-group';
-import { ConfigurationError, ConflictError } from '../errors';
+import { ConfigurationError, ConflictError, InsufficientBalanceError } from '../errors';
 
+// Years without activity before a user is warned.
 const ADMINISTRATIVE_COST_NOTIFY_YEARS = 2;
+// Years without activity before a user is charged.
 const ADMINISTRATIVE_COST_HANDOUT_YEARS = 3;
+// Years between the warning and the first charge, and between two charges.
+const ADMINISTRATIVE_COST_INTERVAL_YEARS = 1;
+
+interface EligibleInactiveUser {
+  user: User;
+  balance: Dinero;
+  /** What a handout deducts from the balance, always more than zero. */
+  deduction: number;
+}
 
 export interface InactiveAdministrativeCostFilterParameters {
   /**
@@ -168,42 +178,83 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   /**
-   * Years since the user's most recent transfer or transaction. Inactive administrative
+   * Date of the user's most recent transfer or transaction. Inactive administrative
    * cost transfers, reversed transfers and their reversals do not count as activity.
    * Returns null if the user has no activity.
    * @param userId
    */
-  private async yearsSinceLastActivity(userId: number): Promise<number | null> {
-    const [lastTransfer, lastTransaction] = await Promise.all([
-      this.lastTransferQuery(userId),
-      this.lastTransactionQuery(userId),
-    ]);
+  private async getLastActivity(userId: number): Promise<Date | null> {
+    const lastTransfer = await this.lastTransferQuery(userId);
+    const lastTransaction = await this.lastTransactionQuery(userId);
+    if (!lastTransfer || !lastTransaction) return (lastTransfer ?? lastTransaction)?.createdAt ?? null;
 
-    const activityYears = [lastTransfer, lastTransaction]
-      .filter((activity) => activity != null)
-      .map((activity) => InactiveAdministrativeCostService.yearDifference(activity.createdAt));
-
-    return activityYears.length > 0 ? Math.min(...activityYears) : null;
+    return lastTransfer.createdAt > lastTransaction.createdAt ? lastTransfer.createdAt : lastTransaction.createdAt;
   }
 
   /**
-   * Whether the user should be notified of upcoming administrative costs: inactive for at
-   * least ADMINISTRATIVE_COST_NOTIFY_YEARS, but not yet long enough for a handout.
-   * @param userId
+   * Whether the user should be warned about upcoming administrative costs: inactive for at
+   * least ADMINISTRATIVE_COST_NOTIFY_YEARS, and not warned since their last activity.
+   * @param user
    */
-  private async isEligibleForNotification(userId: number): Promise<boolean> {
-    const years = await this.yearsSinceLastActivity(userId);
-    return years != null && years >= ADMINISTRATIVE_COST_NOTIFY_YEARS && years < ADMINISTRATIVE_COST_HANDOUT_YEARS;
+  private async isEligibleForNotification(user: User): Promise<boolean> {
+    const lastActivity = await this.getLastActivity(user.id);
+    if (!lastActivity) return false;
+
+    const warnedAt = user.inactiveNotificationSentAt;
+    return InactiveAdministrativeCostService.yearDifference(lastActivity) >= ADMINISTRATIVE_COST_NOTIFY_YEARS
+      && (!warnedAt || warnedAt <= lastActivity);
   }
 
   /**
    * Whether administrative costs should be handed out to the user: inactive for at least
-   * ADMINISTRATIVE_COST_HANDOUT_YEARS.
-   * @param userId
+   * ADMINISTRATIVE_COST_HANDOUT_YEARS, and both the warning about it and the previous
+   * charge are at least ADMINISTRATIVE_COST_INTERVAL_YEARS old.
+   * @param user
    */
-  private async isEligibleForHandout(userId: number): Promise<boolean> {
-    const years = await this.yearsSinceLastActivity(userId);
-    return years != null && years >= ADMINISTRATIVE_COST_HANDOUT_YEARS;
+  private async isEligibleForHandout(user: User): Promise<boolean> {
+    const { yearDifference } = InactiveAdministrativeCostService;
+
+    const warnedAt = user.inactiveNotificationSentAt;
+    if (!warnedAt || yearDifference(warnedAt) < ADMINISTRATIVE_COST_INTERVAL_YEARS) return false;
+
+    const lastActivity = await this.getLastActivity(user.id);
+    // Activity after the warning starts the cycle over, so that warning no longer counts.
+    if (!lastActivity || warnedAt <= lastActivity) return false;
+    if (yearDifference(lastActivity) < ADMINISTRATIVE_COST_HANDOUT_YEARS) return false;
+
+    const [lastCost] = await this.manager.find(InactiveAdministrativeCost, {
+      ...InactiveAdministrativeCostService.getOptions({ fromId: user.id }), take: 1,
+    });
+    return !lastCost || yearDifference(lastCost.createdAt) >= ADMINISTRATIVE_COST_INTERVAL_YEARS;
+  }
+
+  /**
+   * The users that can be warned or charged right now: eligible by type, dates and earlier
+   * warnings and charges, with a balance to deduct from.
+   * @param notification - Whether to return the users to warn instead of the users to charge.
+   * @param ids - Only consider these users.
+   */
+  private async getEligibleUsers(notification: boolean, ids?: number[]): Promise<EligibleInactiveUser[]> {
+    const users = await this.manager.find(User, UserService.getOptions({ id: ids, type: EligibleInactiveUsers }));
+
+    const inactiveUsers: User[] = [];
+    for (const user of users) {
+      const isEligible = notification
+        ? await this.isEligibleForNotification(user)
+        : await this.isEligibleForHandout(user);
+      if (isEligible) inactiveUsers.push(user);
+    }
+
+    const [balances] = await new BalanceService(this.manager).getBalances({ ids: inactiveUsers.map((u) => u.id) });
+    const balanceByUser = new Map(balances.map((b) => [b.id, dinero(b.amount)]));
+
+    return inactiveUsers
+      .map((user) => {
+        const balance = balanceByUser.get(user.id)!;
+        return { user, balance, deduction: this.getDeductionAmount(balance) };
+      })
+      .filter(({ deduction }) => deduction > 0)
+      .sort((a, b) => a.user.id - b.user.id);
   }
 
   /**
@@ -212,42 +263,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
    */
   public async checkInactiveUsers(params: InactiveAdministrativeCostFilterParameters)
   : Promise<UserToInactiveAdministrativeCostResponse[]> {
-    const { notification } = params;
-
-    const users = await this.manager.find(User, UserService.getOptions({ type: EligibleInactiveUsers }));
-    const eligibleUserIds: number[] = [];
-
-    // First, collect all users eligible based on date criteria and notification status
-    for (const user of users) {
-      if (notification && user.inactiveNotificationSend) continue;
-
-      const isEligible = notification
-        ? await this.isEligibleForNotification(user.id)
-        : await this.isEligibleForHandout(user.id);
-
-      if (isEligible) {
-        eligibleUserIds.push(user.id);
-      }
-    }
-
-    // Then, get balances for all eligible users in a single query
-    if (eligibleUserIds.length === 0) {
-      return [];
-    }
-
-    const [balanceRecords] = await new BalanceService(this.manager).getBalances({ ids: eligibleUserIds });
-    const eligibleUsersWithPositiveBalance = balanceRecords
-      .filter(balance => balance.amount.amount > 0)
-      .map(balance => balance.id);
-
-    if (eligibleUsersWithPositiveBalance.length === 0) {
-      return [];
-    }
-
-    const mapped = await this.manager.find(User, UserService.getOptions({ id: eligibleUsersWithPositiveBalance }));
-    return mapped
-      .sort((a, b) => a.id - b.id)
-      .map(user => UserService.asBaseUserResponse(user, false));
+    const eligible = await this.getEligibleUsers(params.notification ?? false);
+    return eligible.map(({ user }) => UserService.asBaseUserResponse(user, false));
   }
 
   /**
@@ -300,20 +317,25 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
   /**
    * Creates an InactiveAdministrativeCost from an InactiveAdministrativeCostRequest,
-   * together with the audit entry for it.
+   * together with the audit entry for it. This charges one user by hand, so it does not
+   * check whether they are inactive or were warned.
    * @param inactiveAdministrativeCostRequest - The InactiveAdministrativeCost request to create
    * @param actor - The user creating the cost, recorded in the audit log
+   * @throws InsufficientBalanceError when the user has no balance to deduct from.
    */
   public async createInactiveAdministrativeCost(
     inactiveAdministrativeCostRequest: CreateInactiveAdministrativeCostRequest, actor: User,
   ): Promise<InactiveAdministrativeCost> {
     const { forId } = inactiveAdministrativeCostRequest;
-    return runInTransaction(this.manager, async (manager) => {
+    return runInTransactionWithLockedUsers(this.manager, [forId], async (manager) => {
       const user = await manager.findOne(User, UserService.getOptions({ id: forId }));
       if (!user) throw new Error(`User ${forId} does not exist.`);
       const userBalanceResponse = await new BalanceService(manager).getBalance(user.id);
       const service = new InactiveAdministrativeCostService(manager);
-      const created = await service.deduct(user, service.getDeductionAmount(dinero(userBalanceResponse.amount)));
+      const deduction = service.getDeductionAmount(dinero(userBalanceResponse.amount));
+      if (deduction <= 0) throw new InsufficientBalanceError(forId);
+
+      const created = await service.deduct(user, deduction);
       await new AuditService(manager).log(actor, {
         action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_CREATE,
         entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
@@ -362,24 +384,17 @@ export default class InactiveAdministrativeCostService extends WithManager {
   /**
    * Deduct the administrative cost from each given user in one database transaction that
    * locks them, with an audit entry per cost, then email the users that were charged.
-   * Users with nothing to deduct are skipped, and each user is charged at most once.
+   * Users that are not eligible (any more) are skipped, so a repeated handout charges nobody twice.
    * @param users - The users to charge
    * @param actor - The user handing out the costs, for the audit log
    */
   public async handOutInactiveAdministrativeCost(users: HandoutInactiveAdministrativeCostsRequest, actor: User)
   : Promise<InactiveAdministrativeCost[]> {
     const userIds = [...new Set(users.userIds)];
-    const costs = await withSqliteTransactionLock(() => runInTransaction(this.manager, async (manager) => {
-      await lockUsers(manager, userIds);
+    const costs = await runInTransactionWithLockedUsers(this.manager, userIds, async (manager) => {
       const service = new InactiveAdministrativeCostService(manager);
       const created: InactiveAdministrativeCost[] = [];
-      for (const userId of userIds) {
-        const user = await manager.findOne(User, UserService.getOptions({ id: userId }));
-        if (!user) throw new Error(`User ${userId} does not exist.`);
-        const balance = await new BalanceService(manager).getBalance(user.id);
-        const deduction = service.getDeductionAmount(dinero(balance.amount));
-        if (deduction <= 0) continue;
-
+      for (const { user, deduction } of await service.getEligibleUsers(false, userIds)) {
         const cost = await service.deduct(user, deduction);
         await new AuditService(manager).log(actor, {
           action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_CREATE,
@@ -390,7 +405,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
         created.push(cost);
       }
       return created;
-    }));
+    });
 
     // The costs are committed by now, so a failed email must not fail the handout.
     for (const cost of costs) {
@@ -413,33 +428,36 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   /**
-   * Email all users with the given ids. These users will get notified that in a year time money will be deducted from their
-   * account as they have been inactive for three years.
-   * @param users
+   * Warn the given users that administrative costs will be deducted from their balance if they
+   * stay inactive for another year, and store when they were warned.
+   * Users that are not eligible (any more) are skipped, so nobody is warned twice.
+   * @param users - The users to warn
    */
   public async sendInactiveNotification(users: HandoutInactiveAdministrativeCostsRequest)
   : Promise<void> {
+    const userIds = [...new Set(users.userIds)];
+    const warned = await runInTransactionWithLockedUsers(this.manager, userIds, async (manager) => {
+      const eligible = await new InactiveAdministrativeCostService(manager).getEligibleUsers(true, userIds);
+      for (const { user } of eligible) {
+        await manager.update(User, user.id, { inactiveNotificationSentAt: new Date() });
+      }
+      return eligible;
+    });
 
-    await Promise.all(users.userIds.map(async (u) => {
-      const user = await this.manager.findOne(User, UserService.getOptions({ id: u }));
-
-      const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
-      const monetaryAmount = this.getDeductionAmount(dinero(userBalanceResponse.amount));
-
-      await this.manager.update(User, { id: user.id }, { inactiveNotificationSend: true });
-
-      const currentUserBalance = dinero({ amount: userBalanceResponse.amount.amount });
-
-      return Notifier.getInstance().notify({
-        type: NotificationTypes.InactiveAdministrativeCostNotification,
-        userId: user.id,
-        params: new InactiveAdministrativeCostNotificationOptions(
-          dinero({ amount: monetaryAmount }),
-          currentUserBalance,
-        ),
-      });
-    }),
-    );
+    for (const { user, balance, deduction } of warned) {
+      try {
+        await Notifier.getInstance().notify({
+          type: NotificationTypes.InactiveAdministrativeCostNotification,
+          userId: user.id,
+          params: new InactiveAdministrativeCostNotificationOptions(dinero({ amount: deduction }), balance),
+        });
+      } catch (error) {
+        // Without the email the user was not warned, so they must not be charged in a year.
+        await this.manager.update(User, user.id, { inactiveNotificationSentAt: null });
+        log4js.getLogger('InactiveAdministrativeCostService')
+          .error('inactive_administrative_cost.notify.failed', { userId: user.id }, error);
+      }
+    }
   }
 
   /**
