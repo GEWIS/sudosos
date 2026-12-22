@@ -53,6 +53,42 @@ Clients should branch on `code`, not on `message`.
 
 The practical rule: **controllers should stay thin**. Structural validation belongs in the middleware layers; deeper domain rules belong in a service or, when they need to run before the handler, in a spec registered with `AsyncValidatorRegistry`.
 
+## Where the API types come from: Zod and OpenAPI
+
+Zod is the input, OpenAPI is the output. You write the shape of a request or response once, as a Zod schema. The backend generates the OpenAPI spec from those schemas, and never reads the spec itself.
+
+```mermaid
+flowchart LR
+  Zod[Zod schemas] --> Types[TypeScript types]
+  Zod --> Validation[Request validation]
+  Zod --> Spec[OpenAPI spec]
+  Operation["@Operation"] --> Spec
+  Spec --> UI[Swagger UI]
+  Spec --> Clients[Frontend clients]
+```
+
+| Piece | Job | Where |
+|---|---|---|
+| Zod schema | What the data looks like | `src/controller/request/`, `src/controller/response/` |
+| `@Operation` | Which schemas an endpoint uses, with its description and status codes | Above the handler in the controller |
+| `getPolicy()` | The route, who may call it, and the schema that validates the body | In the controller |
+| OpenAPI spec | Description of the API, served on `/api-docs`. Generated, never edit it | `out/swagger.json`, from `pnpm swagger` |
+| Frontend clients | Typed API calls. Generated, never edit them | `packages/sudosos-client` for the legacy frontend, `packages/api` on `next` |
+
+The compiler checks that a handler only sends documented response bodies. `test/unit/openapi/operations.ts` checks that `@Operation` and `getPolicy()` agree on the route and the body schema. Query and path parameters are documented with Zod, but the handler still parses them itself.
+
+**Example: add a field to banners**
+
+1. Add the field to `BannerRequest`, `BannerResponse` or both. The types, the validation and the spec follow.
+2. Save the field and return it in `BannerService`.
+3. Run `pnpm generate:client` and commit the result. CI fails when the legacy client is out of date.
+
+**Why the frontend has Zod schemas too**
+
+The client on `next` contains Zod schemas that are generated from the OpenAPI spec. They are copies, not the files of the backend. The frontend never imports backend schemas: the spec is the only link between them.
+
+The rules for writing schemas are in `backend/CLAUDE.md`, under "Zod & OpenAPI".
+
 ## Logging
 
 Log calls pass a constant message first and their variable parts in an object after

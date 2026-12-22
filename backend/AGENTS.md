@@ -288,4 +288,5 @@ What stops each rule from being broken. **Prose** means that only you and the re
 | Raw SQL binds its values | Prose |
 | Controllers hold no business rules | Prose |
 | Response bodies match their documentation | TypeScript (`@Operation`) |
+| `@Operation` and `getPolicy()` agree on the route and body schema | Test (`test/unit/openapi/operations.ts`) |
 | Financial records and audit entries are not hard-deleted by new code | Prose |
