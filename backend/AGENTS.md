@@ -134,7 +134,7 @@ return runInTransaction(this.manager, async (manager) => {
 - **Writes are sequential.** Never `Promise.all` on a transaction's manager.
 - **Never call Stripe** or another external service while a transaction is open.
 - **WebSocket events, mails and file removal** happen after the commit. When you may be inside a caller's transaction, use `afterCommit`.
-- **Every new mutating method writes an audit entry** in the same transaction. Purchases are the only exception. Never put a secret or its hash in `changes`.
+- **Every new mutating method writes an audit entry** in the same transaction. Purchases are the only exception. Never put a secret or its hash in `changes`. Code that runs without a signed-in user passes a `SystemActor`.
 
 ### Errors
 
