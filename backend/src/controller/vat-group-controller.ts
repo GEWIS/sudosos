@@ -82,7 +82,7 @@ export default class VatGroupController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'VatGroup', ['*']),
           handler: this.getSingleVatGroup.bind(this),
         },
-        PATCH: {
+        PUT: {
           body: { modelName: 'UpdateVatGroupRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'VatGroup', ['*']),
           handler: this.updateVatGroup.bind(this),
@@ -201,7 +201,7 @@ export default class VatGroupController extends BaseController {
   }
 
   /**
-   * PATCH /vatgroups/{id}
+   * PUT /vatgroups/{id}
    * @summary Create a new VAT group
    * @operationId updateVatGroup
    * @tags vatGroups - Operations of the VAT group controller

@@ -1443,7 +1443,7 @@ describe('TransactionController', (): void => {
     return updateReq;
   }
 
-  describe('PATCH /transactions', () => {
+  describe('PUT /transactions', () => {
     it('should return an HTTP 200 and the updated transaction if the transaction is valid and user is admin', async () => {
       const id = await createTransaction();
       let res = await request(ctx.app)
@@ -1452,7 +1452,7 @@ describe('TransactionController', (): void => {
       const toUpdate = res.body;
 
       res = await request(ctx.app)
-        .patch(`/transactions/${id}`)
+        .put(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(withOneMoreOfFirstRow(ctx.validTransReq));
       expect(ctx.specification.validateModel(
@@ -1470,7 +1470,7 @@ describe('TransactionController', (): void => {
       const updateReq = withOneMoreOfFirstRow(ctx.validTransReq);
 
       const res = await request(ctx.app)
-        .patch(`/transactions/${id}`)
+        .put(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(updateReq);
       expect(res.status).to.equal(200);
@@ -1506,7 +1506,7 @@ describe('TransactionController', (): void => {
       } as TransactionRequest;
 
       res = await request(ctx.app)
-        .patch('/transactions/1')
+        .put('/transactions/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(badReq);
       expect(res.status).to.equal(400);
@@ -1520,7 +1520,7 @@ describe('TransactionController', (): void => {
     it('should return an HTTP 400 if the correction changes who rang it up', async () => {
       const id = await createTransaction();
       const res = await request(ctx.app)
-        .patch(`/transactions/${id}`)
+        .put(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...withOneMoreOfFirstRow(ctx.validTransReq), createdBy: ctx.users[0].id });
       expect(res.status).to.equal(400);
@@ -1533,7 +1533,7 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       const res = await request(ctx.app)
-        .patch(`/transactions/${id}`)
+        .put(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validTransReq, from: ctx.users[0].id });
       expect(res.status).to.equal(409);
@@ -1550,7 +1550,7 @@ describe('TransactionController', (): void => {
     it('should return an HTTP 404 if the transaction does not exist', async () => {
       // update a nonexistent transaction in the database
       const res = await request(ctx.app)
-        .patch('/transactions/0')
+        .put('/transactions/0')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validTransReq);
       expect(res.body).to.deep.equal({
@@ -1562,7 +1562,7 @@ describe('TransactionController', (): void => {
     it('should return an HTTP 403 if not admin', async () => {
       // update a transaction in the database with non admin token
       const res = await request(ctx.app)
-        .patch('/transactions/1')
+        .put('/transactions/1')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.validTransReq);
       expect(res.status).to.equal(403);
@@ -1574,7 +1574,7 @@ describe('TransactionController', (): void => {
 
       try {
         const res = await request(ctx.app)
-          .patch(`/transactions/${id}`)
+          .put(`/transactions/${id}`)
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send({ ...ctx.validTransReq, from: ctx.users[0].id, createdBy: ctx.users[0].id });
         expect(res.status).to.equal(403);
@@ -1600,7 +1600,7 @@ describe('TransactionController', (): void => {
         }, '39');
 
         const res = await request(ctx.app)
-          .patch(`/transactions/${transactionId}`)
+          .put(`/transactions/${transactionId}`)
           .set('Authorization', `Bearer ${lesserAdminToken}`)
           .send(ctx.validTransReq);
         

@@ -361,12 +361,12 @@ describe('VatGroupController', () => {
     });
   });
 
-  describe('PATCH /vatgroups/{id}', () => {
+  describe('PUT /vatgroups/{id}', () => {
     it('should update and return an HTTP 200 with the VAT group with the given id', async () => {
       const { id } = ctx.vatGroups[1];
 
       const res = await request(ctx.app)
-        .patch(`/vatgroups/${id}`)
+        .put(`/vatgroups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validUpdateVatGroupReq);
 
@@ -389,7 +389,7 @@ describe('VatGroupController', () => {
       const { id } = vatGroup;
 
       res = await request(ctx.app)
-        .patch(`/vatgroups/${id}`)
+        .put(`/vatgroups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send({
           ...ctx.validUpdateVatGroupReq,
@@ -423,7 +423,7 @@ describe('VatGroupController', () => {
       const { hidden, ...body } = ctx.validUpdateVatGroupReq;
 
       const res = await request(ctx.app)
-        .patch(`/vatgroups/${id}`)
+        .put(`/vatgroups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(body);
 
@@ -435,7 +435,7 @@ describe('VatGroupController', () => {
       const { id } = ctx.vatGroups[0];
 
       const res = await request(ctx.app)
-        .patch(`/vatgroups/${id}`)
+        .put(`/vatgroups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send({ percentage: 21 });
 
@@ -445,7 +445,7 @@ describe('VatGroupController', () => {
       const id = 1;
 
       const res = await request(ctx.app)
-        .patch(`/vatgroups/${id}`)
+        .put(`/vatgroups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send({
           ...ctx.validUpdateVatGroupReq,
@@ -462,7 +462,7 @@ describe('VatGroupController', () => {
       const id = ctx.vatGroups[0].id + 1000;
 
       const res = await request(ctx.app)
-        .patch(`/vatgroups/${id}`)
+        .put(`/vatgroups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validUpdateVatGroupReq);
 

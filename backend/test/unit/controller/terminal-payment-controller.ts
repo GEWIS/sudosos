@@ -744,7 +744,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     });
   });
 
-  describe('POST /terminal-payments/:id/process', () => {
+  describe('POST /terminal-payments/:id/start', () => {
     it('should start the terminal payment and return HTTP 204 if admin', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
@@ -752,7 +752,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
@@ -779,7 +779,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({});
 
@@ -791,7 +791,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       const id = ctx.terminalPayments.length + 1000;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${id}/process`)
+        .post(`/terminal-payments/${id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
@@ -810,7 +810,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: 'non-existing-terminal' });
 
@@ -829,7 +829,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID });
 
@@ -848,7 +848,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
@@ -867,7 +867,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
@@ -890,7 +890,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID });
 
@@ -909,7 +909,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
@@ -929,7 +929,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       stubs.push(startStub);
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
@@ -941,12 +941,12 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     });
   });
 
-  describe('DELETE /terminal-payments/:id', () => {
+  describe('POST /terminal-payments/:id/cancel', () => {
     it('should return HTTP 404 if the terminal payment does not exist', async () => {
       const id = ctx.terminalPayments.length + 1000;
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${id}`)
+        .post(`/terminal-payments/${id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
@@ -964,7 +964,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(409);
@@ -984,7 +984,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
@@ -1003,7 +1003,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       stubs.push(cancelStub);
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(500);
@@ -1022,7 +1022,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment, 'Precondition failed: no CREATED terminal payment seeded').to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
@@ -1048,7 +1048,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment, 'Precondition failed: no DECLINED terminal payment seeded').to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
@@ -1063,7 +1063,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       // The POS user is the creator of this terminal payment and has the
       // cancel-own permission on TerminalPayment.
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${ctx.posTerminalPayment.id}`)
+        .post(`/terminal-payments/${ctx.posTerminalPayment.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.posToken}`);
 
       expect(res.status).to.equal(200);

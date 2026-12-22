@@ -3428,7 +3428,7 @@ describe('UserController', (): void => {
         };
 
         res = await request(ctx.app)
-          .patch(`/transactions/${tx.id}`)
+          .put(`/transactions/${tx.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(updateReq);
         expect(res.status).to.equal(200);

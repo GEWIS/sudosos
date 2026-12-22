@@ -569,8 +569,8 @@ describe('PayoutRequestController', () => {
     });
   });
 
-  describe('POST /payoutrequests/{id}/status', async () => {
-    it('should correctly update a payout request status as admin', async () => {
+  describe('POST /payoutrequests/{id}/{action}', async () => {
+    it('should approve a payout request as admin', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.adminUser.id
         && req.payoutRequestStatus.length === 1)[1];
       const before = await PayoutRequest.findOne({
@@ -582,22 +582,16 @@ describe('PayoutRequestController', () => {
       });
       await generateBalance(before.amount.getAmount() * 2, before.requestedBy.id);
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/status`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ state: PayoutRequestState.APPROVED });
+        .post(`/payoutrequests/${id}/approve`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PayoutRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
 
       const payoutRequest = res.body as PayoutRequestResponse;
 
       const validation = ctx.specification.validateModel('PayoutRequestResponse', payoutRequest, false, true);
       expect(validation.valid).to.be.true;
       expect(payoutRequest.statuses.length).to.equal(before.payoutRequestStatus.length + 1);
+      expect(payoutRequest.statuses.map((status) => status.state)).to.include(PayoutRequestState.APPROVED);
 
       const entry = await AuditLogEntry.findOne({
         where: { action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS, entityId: String(id) },
@@ -607,6 +601,24 @@ describe('PayoutRequestController', () => {
       expect(entry.changes).to.deep.equal({
         state: { before: before.payoutRequestStatus[0].state, after: PayoutRequestState.APPROVED },
       });
+    });
+
+    it('should deny a payout request as admin', async () => {
+      // The approve test above already moved the second one out of CREATED.
+      const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.adminUser.id
+        && req.payoutRequestStatus.length === 1)[2];
+      const res = await request(ctx.app)
+        .post(`/payoutrequests/${id}/deny`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel(
+        'PayoutRequestResponse',
+        res.body,
+        false,
+        true,
+      ).valid).to.be.true;
+      const payoutRequest = res.body as PayoutRequestResponse;
+      expect(payoutRequest.statuses.map((status) => status.state)).to.include(PayoutRequestState.DENIED);
     });
 
     it("should return 409 if admin tries to approve someone else's payout request with insufficient balance", async () => {
@@ -632,9 +644,8 @@ describe('PayoutRequestController', () => {
 
         // Try to approve payout request
         res = await request(ctx.app)
-          .post(`/payoutrequests/${res.body.id}/status`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({ state: 'APPROVED' });
+          .post(`/payoutrequests/${res.body.id}/approve`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(409);
         expect(res.body).to.deep.equal({
           code: 'INSUFFICIENT_BALANCE',
@@ -659,15 +670,13 @@ describe('PayoutRequestController', () => {
         expect(created.status).to.equal(201);
 
         const denied = await request(ctx.app)
-          .post(`/payoutrequests/${created.body.id}/status`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({ state: PayoutRequestState.DENIED });
+          .post(`/payoutrequests/${created.body.id}/deny`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(denied.status).to.equal(200);
 
         const repeat = await request(ctx.app)
-          .post(`/payoutrequests/${created.body.id}/status`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({ state: PayoutRequestState.APPROVED });
+          .post(`/payoutrequests/${created.body.id}/approve`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(repeat.status).to.equal(409);
         expect(repeat.body.code).to.equal('INVALID_STATE_TRANSITION');
       });
@@ -677,18 +686,25 @@ describe('PayoutRequestController', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.adminUser.id
         && req.payoutRequestStatus.length === 1)[1];
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/status`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ state: PayoutRequestState.CANCELLED });
+        .post(`/payoutrequests/${id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('FORBIDDEN_STATE_CHANGE');
+    });
+
+    it('should return 403 if not admin tries to approve', async () => {
+      const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.localUser.id)[0];
+      const res = await request(ctx.app)
+        .post(`/payoutrequests/${id}/approve`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
 
-    it('should return 403 if not admin', async () => {
+    it('should return 403 if not admin tries to deny', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.localUser.id)[0];
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/status`)
-        .set('Authorization', `Bearer ${ctx.userToken}`)
-        .send({ state: PayoutRequestState.APPROVED });
+        .post(`/payoutrequests/${id}/deny`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
 
@@ -698,14 +714,22 @@ describe('PayoutRequestController', () => {
       can.withArgs(sinon.match.any, 'update', 'own', 'PayoutRequest', ['*']).resolves(true);
 
       try {
-        const changeState = (state: PayoutRequestState) => request(ctx.app)
-          .post(`/payoutrequests/${payout.id}/status`)
-          .set('Authorization', `Bearer ${ctx.userToken}`)
-          .send({ state });
-
-        expect((await changeState(PayoutRequestState.DENIED)).status).to.equal(403);
-        const cancelled = await changeState(PayoutRequestState.CANCELLED);
+        expect((await request(ctx.app)
+          .post(`/payoutrequests/${payout.id}/deny`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)).status).to.equal(403);
+        expect((await request(ctx.app)
+          .post(`/payoutrequests/${payout.id}/approve`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)).status).to.equal(403);
+        const cancelled = await request(ctx.app)
+          .post(`/payoutrequests/${payout.id}/cancel`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
         expect(cancelled.status).to.equal(200);
+        expect(ctx.specification.validateModel(
+          'PayoutRequestResponse',
+          cancelled.body,
+          false,
+          true,
+        ).valid).to.be.true;
         const states = (cancelled.body as PayoutRequestResponse).statuses.map((status) => status.state);
         expect(states).to.have.members([PayoutRequestState.CREATED, PayoutRequestState.CANCELLED]);
       } finally {
@@ -719,31 +743,38 @@ describe('PayoutRequestController', () => {
           && req.payoutRequestStatus.length === 1);
       const { id } = userRequests[0];
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/status`)
-        .set('Authorization', `Bearer ${ctx.userToken}`)
-        .send({ state: PayoutRequestState.CANCELLED });
+        .post(`/payoutrequests/${id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
 
-    it('should return 404 if payout request does not exist', async () => {
+    it('should return 404 for approve if payout request does not exist', async () => {
       const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/status`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ state: PayoutRequestState.APPROVED });
+        .post(`/payoutrequests/${id}/approve`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
       expect(res.body.message).to.be.a('string');
     });
 
-    it('should return 400 if sending invalid state', async () => {
-      const { id } = ctx.payoutRequests[0];
+    it('should return 404 for deny if payout request does not exist', async () => {
+      const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/status`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ state: 'Yeeee' });
-      expect(res.status).to.equal(400);
-      expect(res.body.code).to.equal('VALIDATION_ERROR');
+        .post(`/payoutrequests/${id}/deny`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
+      expect(res.body.message).to.be.a('string');
+    });
+
+    it('should return 404 for cancel if payout request does not exist', async () => {
+      const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
+      const res = await request(ctx.app)
+        .post(`/payoutrequests/${id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
       expect(res.body.message).to.be.a('string');
     });
   });

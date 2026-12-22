@@ -113,7 +113,7 @@ flowchart TD
 
 **API surface**
 - `POST /terminal-payments` (create transaction to be paid, booked on the POS's own `POINT_OF_SALE` account as payer)
-- `POST /terminal-payments/{id}/process` (assign terminal payment to Stripe Terminal Reader and start physical transaction)
+- `POST /terminal-payments/{id}/start` (assign terminal payment to Stripe Terminal Reader and start physical transaction)
 - `GET /terminal-payments/terminals` (get all Stripe Terminal Readers)
 
 **Entities touched**
@@ -177,7 +177,9 @@ flowchart TD
 
 **API surface**
 - `POST /payoutrequests` (create request)
-- `POST /payoutrequests/:id/status` (cancel, approve, process, etc.)
+- `POST /payoutrequests/:id/approve` (treasurer approves the request)
+- `POST /payoutrequests/:id/deny` (treasurer denies the request)
+- `POST /payoutrequests/:id/cancel` (requester cancels their own request)
 - `GET /payoutrequests` and `GET /payoutrequests/:id` (read)
 - `GET /payoutrequests/:id/pdf` (PDF)
 

@@ -30,7 +30,6 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import PayoutRequestService from '../service/payout-request-service';
 import { parseGetPayoutRequestsFilters } from './request/filters/payout-request-filters';
-import { PayoutRequestStatusRequest } from './request/payout-request-status-request';
 import { PayoutRequestState } from '../entity/transactions/payout/payout-request-status';
 import PayoutRequestRequest from './request/payout-request-request';
 import { PdfUrlResponse } from './response/simple-file-response';
@@ -83,11 +82,22 @@ export default class PayoutRequestController extends BaseController {
           handler: this.getPayoutRequestPdf.bind(this),
         },
       },
-      '/:id(\\d+)/status': {
+      '/:id(\\d+)/approve': {
         POST: {
-          body: { modelName: 'PayoutRequestStatusRequest' },
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'PayoutRequest', ['*']),
+          handler: this.approvePayoutRequest.bind(this),
+        },
+      },
+      '/:id(\\d+)/deny': {
+        POST: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'PayoutRequest', ['*']),
+          handler: this.denyPayoutRequest.bind(this),
+        },
+      },
+      '/:id(\\d+)/cancel': {
+        POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
-          handler: this.updatePayoutRequestStatus.bind(this),
+          handler: this.cancelPayoutRequest.bind(this),
         },
       },
     };
@@ -223,34 +233,67 @@ export default class PayoutRequestController extends BaseController {
   }
 
   /**
-   * POST /payoutrequests/{id}/status
-   * @summary Create a new status for a payout request
-   * @operationId setPayoutRequestStatus
+   * POST /payoutrequests/{id}/approve
+   * @summary Approve a payout request
+   * @operationId approvePayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
-   * @param {integer} id.path.required - The ID of the payout request object that should be returned
-   * @param {PayoutRequestStatusRequest} request.body.required - New state of payout request
+   * @param {integer} id.path.required - The ID of the payout request object that should be approved
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The updated payout request
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {PayoutRequestErrorResponse} 403 - Forbidden state change
    * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
    * @return {PayoutRequestErrorResponse} 409 - Insufficient balance or invalid state transition (`INSUFFICIENT_BALANCE`, `INVALID_STATE_TRANSITION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
-  public async updatePayoutRequestStatus(req: RequestWithToken, res: Response): Promise<void> {
+  public async approvePayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
+    await this.transitionPayoutRequest(req, res, PayoutRequestState.APPROVED, 'approve');
+  }
+
+  /**
+   * POST /payoutrequests/{id}/deny
+   * @summary Deny a payout request
+   * @operationId denyPayoutRequest
+   * @tags payoutRequests - Operations of the payout request controller
+   * @param {integer} id.path.required - The ID of the payout request object that should be denied
+   * @security JWT
+   * @return {PayoutRequestResponse} 200 - The updated payout request
+   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
+   * @return {PayoutRequestErrorResponse} 409 - Invalid state transition (`INVALID_STATE_TRANSITION`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async denyPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
+    await this.transitionPayoutRequest(req, res, PayoutRequestState.DENIED, 'deny');
+  }
+
+  /**
+   * POST /payoutrequests/{id}/cancel
+   * @summary Cancel a payout request
+   * @operationId cancelPayoutRequest
+   * @tags payoutRequests - Operations of the payout request controller
+   * @param {integer} id.path.required - The ID of the payout request object that should be cancelled
+   * @security JWT
+   * @return {PayoutRequestResponse} 200 - The updated payout request
+   * @return {PayoutRequestErrorResponse} 403 - Forbidden state change
+   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
+   * @return {PayoutRequestErrorResponse} 409 - Invalid state transition (`INVALID_STATE_TRANSITION`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async cancelPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
+    await this.transitionPayoutRequest(req, res, PayoutRequestState.CANCELLED, 'cancel');
+  }
+
+  private async transitionPayoutRequest(
+    req: RequestWithToken, res: Response, state: PayoutRequestState, action: string,
+  ): Promise<void> {
     const parameters = req.params;
-    const body = req.body as PayoutRequestStatusRequest;
-    this.logger.trace('payout_request.update_status', { id: parameters.id, request: body });
-
     const id = parseInt(parameters.id, 10);
+    this.logger.trace(`payout_request.${action}`, { id });
 
-    // Check if payout request exists
     let payoutRequest;
     try {
       payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id);
     } catch (e) {
+      this.logger.error(`payout_request.${action}.failed`, e);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-      this.logger.error('payout_request.update_status.failed', e);
       return;
     }
 
@@ -259,19 +302,13 @@ export default class PayoutRequestController extends BaseController {
       return;
     }
 
-    // Everyone can cancel their own payout requests, but only admins can update to other states.
-    if (body.state !== PayoutRequestState.CANCELLED) {
-      if (!(await this.roleManager.can(req.token.roles, 'update', 'all', 'PayoutRequest', ['*']))) {
-        sendError<PayoutRequestErrorResponse>(res, 403, 'FORBIDDEN_STATE_CHANGE', 'You can only cancel your own payout requests.');
-        return;
-      }
-    } else if (payoutRequest.requestedBy.id !== req.token.user.id) {
+    if (state === PayoutRequestState.CANCELLED && payoutRequest.requestedBy.id !== req.token.user.id) {
       sendError<PayoutRequestErrorResponse>(res, 403, 'FORBIDDEN_STATE_CHANGE', 'You can only cancel your own payout requests.');
       return;
     }
 
     try {
-      const updatedPayoutRequest = await new PayoutRequestService().updateStatus(id, body.state, req.token.user);
+      const updatedPayoutRequest = await new PayoutRequestService().updateStatus(id, state, req.token.user);
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(updatedPayoutRequest));
     } catch (e) {
       if (e instanceof InsufficientBalanceError) {
@@ -287,10 +324,9 @@ export default class PayoutRequestController extends BaseController {
         return;
       }
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-      this.logger.error('payout_request.update_status.failed', e);
+      this.logger.error(`payout_request.${action}.failed`, e);
     }
   }
-
 
   /**
    * GET /payoutrequests/{id}/pdf
