@@ -192,7 +192,10 @@
           "payoutRequests": "Payout Requests",
           "manualDeletions": "Manual Deletions",
           "sellerPayouts": "Seller Payouts",
-          "manual": "Manual Mutations"
+          "manual": "Manual Mutations",
+          "reversals": "Reversed Mutations",
+          "reversalCreations": "Returned to users",
+          "reversalDeletions": "Taken back from users"
         }
       },
       "administrative": {
@@ -277,7 +280,9 @@
           "writeOffs": "Write-off",
           "payoutRequests": "Payout request",
           "manualCreations": "Manual creation",
-          "manualDeletions": "Manual deletion"
+          "manualDeletions": "Manual deletion",
+          "reversalCreations": "Returned to user",
+          "reversalDeletions": "Taken back from user"
         },
         "saldo": "Saldo (€)",
         "widget": {
