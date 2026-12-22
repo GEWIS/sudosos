@@ -78,7 +78,7 @@ export const useWriteOffStore = defineStore('writeoff', {
         orderDirection:
           orderDirection === 'ASC' ? GetAllBalanceOrderDirectionEnum.Asc : GetAllBalanceOrderDirectionEnum.Desc,
         includeDeleted: true,
-        inactive: true,
+        active: false,
         take,
         skip,
       });
