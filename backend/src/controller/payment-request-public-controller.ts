@@ -41,6 +41,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import PaymentRequestService from '../service/payment-request-service';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
+import { SystemActor } from '../entity/audit/audit-log-entry';
 import { PaymentRequestStartResponse } from './response/payment-request-response';
 import {
   InternalServerErrorResponse,
@@ -132,7 +133,7 @@ export default class PaymentRequestPublicController extends BaseController {
         return;
       }
       const checkout = new PaymentRequestCheckoutService();
-      const { intentId, clientSecret } = await checkout.startPayment(request);
+      const { intentId, clientSecret } = await checkout.startPayment(request, SystemActor.PAYMENT_LINK);
       const response: PaymentRequestStartResponse = {
         paymentRequestId: request.id,
         stripeId: intentId,

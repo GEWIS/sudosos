@@ -49,6 +49,8 @@ import Config from '../config';
 import { STRIPE_API_VERSION } from './stripe-api-version';
 import { AppDataSource } from '../database/app-data-source';
 import BalanceService from './balance-service';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { ConfigurationError, ConflictError, ExternalServiceError, InvariantViolationError } from '../errors';
 
 export { STRIPE_API_VERSION };
@@ -499,6 +501,25 @@ export default class StripeService extends WithManager {
     return createHash('sha256').update(idempotencyKey).digest('hex');
   }
 
+  private static async saveDeposit(
+    manager: EntityManager,
+    stripePaymentIntent: StripePaymentIntent,
+    user: User,
+    amount: Dinero,
+    idempotencyKey: string | null,
+  ): Promise<StripeDeposit> {
+    const savedDeposit = await manager.save(StripeDeposit, {
+      stripePaymentIntent, to: user, idempotencyKey,
+    });
+    await new AuditService(manager).log(user, {
+      action: AuditAction.STRIPE_DEPOSIT_CREATE,
+      entityType: AuditEntityType.STRIPE_DEPOSIT,
+      entityId: savedDeposit.id,
+      changes: { toId: user.id, amount: amount.toObject() },
+    });
+    return savedDeposit;
+  }
+
   /**
    * Create deposit with a payment intent and save it to the database
    * @param user User that wants to deposit some money into their account
@@ -514,7 +535,7 @@ export default class StripeService extends WithManager {
     // Webhooks must only see a committed wallet intent together with its recipient.
     const { linked, clientSecret } = await this.createStripePaymentIntent(
       user, amount, 'digital', metadata,
-      (manager, stripePaymentIntent) => manager.save(StripeDeposit, { stripePaymentIntent, to: user, idempotencyKey: storedKey }),
+      (manager, stripePaymentIntent) => StripeService.saveDeposit(manager, stripePaymentIntent, user, amount, storedKey),
     );
     // A digital intent always has a client secret: requestPaymentIntent checks it.
     return { deposit: linked, clientSecret: clientSecret! };
@@ -596,7 +617,7 @@ export default class StripeService extends WithManager {
           // On SQLite the checks run outside a transaction, so open one just for the saves.
           const deposit = await runInTransaction(manager, async (m) => {
             const stripePaymentIntent = await StripeService.savePaymentIntent(m, paymentIntent.id, amount);
-            return m.save(StripeDeposit, { stripePaymentIntent, to: user, idempotencyKey: storedKey ?? null });
+            return StripeService.saveDeposit(m, stripePaymentIntent, user, amount, storedKey ?? null);
           });
           return { deposit, clientSecret: paymentIntent.client_secret };
         });
@@ -643,31 +664,41 @@ export default class StripeService extends WithManager {
    * @param paymentIntent Stripe PaymentIntent that has been successfully paid
    */
   public async handleStripeDepositPaid(paymentIntent: StripePaymentIntent) {
-    if (!paymentIntent.deposit) throw new InvariantViolationError('Given paymentIntent does not have a deposit');
-    if (paymentIntent.deposit.transfer) throw new ConflictError('Given paymentIntent\'s deposit already has a transfer attached');
+    return runInTransaction(this.manager, async (manager) => {
+      const deposit = paymentIntent.deposit;
+      if (!deposit) throw new InvariantViolationError('Given paymentIntent does not have a deposit');
+      if (deposit.transfer) throw new ConflictError('Given paymentIntent\'s deposit already has a transfer attached');
 
-    const transfer = await new TransferService(this.manager).createTransfer({
-      amount: paymentIntent.amount.toObject(),
-      toId: paymentIntent.deposit.to.id,
-      description: paymentIntent.stripeId,
-      fromId: undefined,
-    });
-
-    // Another delivery may have settled the deposit since we read it. Roll back the losing transfer.
-    const { affected } = await this.manager.update(StripeDeposit, { id: paymentIntent.deposit.id, transfer: IsNull() }, { transfer });
-    if (affected !== 1) throw new ConflictError('Deposit already settled');
-    paymentIntent.deposit.transfer = transfer;
-
-    // Closure cancels unpaid deposits and waits for paying ones, but a payment can still race it.
-    // The money was received, so credit it anyway and flag the balance for a refund.
-    if (paymentIntent.deposit.to.deleted) {
-      this.logger.error('stripe_deposit.deleted_recipient', {
-        depositId: paymentIntent.deposit.id,
-        userId: paymentIntent.deposit.to.id,
-        transferId: transfer.id,
-        stripeId: paymentIntent.stripeId,
+      const transfer = await new TransferService(manager).createTransfer({
+        amount: paymentIntent.amount.toObject(),
+        toId: deposit.to.id,
+        description: paymentIntent.stripeId,
+        fromId: undefined,
       });
-    }
+
+      // Another delivery may have settled the deposit since we read it. Roll back the losing transfer.
+      const { affected } = await manager.update(StripeDeposit, { id: deposit.id, transfer: IsNull() }, { transfer });
+      if (affected !== 1) throw new ConflictError('Deposit already settled');
+      deposit.transfer = transfer;
+
+      await new AuditService(manager).log(SystemActor.STRIPE, {
+        action: AuditAction.STRIPE_DEPOSIT_SETTLE,
+        entityType: AuditEntityType.STRIPE_DEPOSIT,
+        entityId: deposit.id,
+        changes: { toId: deposit.to.id, amount: paymentIntent.amount.toObject(), transferId: transfer.id },
+      });
+
+      // Closure cancels unpaid deposits and waits for paying ones, but a payment can still race it.
+      // The money was received, so credit it anyway and flag the balance for a refund.
+      if (deposit.to.deleted) {
+        this.logger.error('stripe_deposit.deleted_recipient', {
+          depositId: deposit.id,
+          userId: deposit.to.id,
+          transferId: transfer.id,
+          stripeId: paymentIntent.stripeId,
+        });
+      }
+    });
   }
 
   /**

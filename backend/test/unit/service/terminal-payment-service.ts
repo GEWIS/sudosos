@@ -45,6 +45,7 @@ import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transa
 import Transfer from '../../../src/entity/transactions/transfer';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 const FAKE_PAYMENT_INTENT = 'fake_payment_intent_for_testing_do_not_use';
 const FAKE_READER_ID = 'fake_reader_id_do_not_use';
@@ -450,6 +451,7 @@ describe('TerminalPaymentService', () => {
       const terminalPayment = await service.createTerminalPayment(
         req,
         context!,
+        ctx.users[0],
       );
 
       expect(terminalPayment).to.not.be.null;
@@ -466,6 +468,21 @@ describe('TerminalPaymentService', () => {
         .getRepository(TerminalPayment)
         .findOne({ where: { id } });
       expect(dbTerminalPayment).to.not.be.null;
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CREATE, entityId: String(id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(id));
+      expect(entry.actor.id).to.equal(ctx.users[0].id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({
+        fromId: ctx.validTransactionRequest.from,
+        pointOfSaleId: ctx.validTransactionRequest.pointOfSale.id,
+        amount: terminalPayment.stripePaymentIntent.amount.toObject(),
+      });
 
       // Correctly created Stripe PaymentIntent
       expect(paymentIntentsCreateStub).to.be.calledOnce;
@@ -506,6 +523,7 @@ describe('TerminalPaymentService', () => {
           },
         },
         context!,
+        ctx.users[0],
       );
 
       // Error message differs per database (SQLite vs MariaDB), so only check that it rejects.
@@ -528,7 +546,7 @@ describe('TerminalPaymentService', () => {
         .resolves(undefined);
       stubs.push(asTransactionStub);
 
-      const promise = service.createTerminalPayment(req, context!);
+      const promise = service.createTerminalPayment(req, context!, ctx.users[0]);
       await expect(promise).to.eventually.be.rejectedWith(
         'Could not transform transaction request into a transaction entity',
       );
@@ -549,7 +567,7 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const response = await service.startTerminalPayment(ctxTerminalPayment!.id, {
         stripeTerminalId: FAKE_READER_ID,
-      });
+      }, ctx.users[0]);
 
       expect(response).to.not.be.null;
       expect(response.getState()).to.equal(TerminalPaymentState.PROCESSING);
@@ -558,8 +576,40 @@ describe('TerminalPaymentService', () => {
         payment_intent: ctxTerminalPayment?.stripePaymentIntent.stripeId,
       });
 
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_START, entityId: String(ctxTerminalPayment!.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(ctxTerminalPayment!.id));
+      expect(entry.actor.id).to.equal(ctx.users[0].id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({ stripeTerminalId: FAKE_READER_ID });
+
       // Cleanup
       await TerminalPayment.save(ctxTerminalPayment);
+    });
+
+    it('should record every restart in the audit log', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(ctxTerminalPayment).to.not.be.undefined;
+      const service = new TerminalPaymentService();
+      const id = ctxTerminalPayment!.id;
+      const before = await AuditLogEntry.count({
+        where: { action: AuditAction.TERMINAL_PAYMENT_START, entityId: String(id) },
+      });
+
+      await service.startTerminalPayment(id, { stripeTerminalId: FAKE_READER_ID }, ctx.users[0]);
+      await service.startTerminalPayment(id, { stripeTerminalId: FAKE_READER_ID }, ctx.users[0]);
+
+      expect(await AuditLogEntry.count({
+        where: { action: AuditAction.TERMINAL_PAYMENT_START, entityId: String(id) },
+      })).to.equal(before + 2);
+
+      await ctx.connection.getRepository(TerminalPayment).update(id, { processedByTerminal: null });
     });
 
     it('should throw if the terminal payment does not exist', async () => {
@@ -568,7 +618,7 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const promise = service.startTerminalPayment(id, {
         stripeTerminalId: FAKE_READER_ID,
-      });
+      }, ctx.users[0]);
       await expect(promise).to.eventually.be.rejectedWith(
         `TerminalPayment with ID "${id}" not found`,
       );
@@ -590,7 +640,7 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const promise = service.startTerminalPayment(ctxTerminalPayment!.id, {
         stripeTerminalId: unknownTerminalId,
-      });
+      }, ctx.users[0]);
       await expect(promise).to.eventually.be.rejectedWith(
         `Stripe Terminal with ID "${unknownTerminalId}" not found`,
       );
@@ -608,7 +658,7 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const promise = service.startTerminalPayment(ctxTerminalPayment!.id, {
         stripeTerminalId: FAKE_READER_ID,
-      });
+      }, ctx.users[0]);
 
       await expect(promise).to.eventually.be.rejectedWith('Reader offline');
       const dbTerminalPayment = await service.getTerminalPayment(ctxTerminalPayment!.id);
@@ -646,6 +696,21 @@ describe('TerminalPaymentService', () => {
 
       const finalT = res.finalTransaction!;
       const transfer = res.transfer!;
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_SETTLE, entityId: String(res.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(res.id));
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.STRIPE);
+      expect(entry.changes).to.deep.equal({
+        transactionId: finalT.id,
+        transferId: transfer.id,
+        amount: tp!.stripePaymentIntent.amount.toObject(),
+      });
 
       const nrTransactionsAfter = await ctx.connection
         .getRepository(Transaction)
@@ -802,8 +867,8 @@ describe('TerminalPaymentService', () => {
 
       const service = new TerminalPaymentService();
       const getStub = sinon
-        .stub(service, 'getTerminalPayment')
-        .resolves(null);
+        .stub(TerminalPaymentService.prototype, 'getTerminalPayment')
+        .resolves(undefined);
       stubs.push(getStub);
 
       const promise = service.handleTerminalPaymentSuccess(tp.stripePaymentIntent);
@@ -826,7 +891,7 @@ describe('TerminalPaymentService', () => {
 
       const service = new TerminalPaymentService();
       const getStub = sinon
-        .stub(service, 'getTerminalPayment')
+        .stub(TerminalPaymentService.prototype, 'getTerminalPayment')
         .resolves(fakeTerminalPayment);
       stubs.push(getStub);
 
@@ -962,6 +1027,17 @@ describe('TerminalPaymentService', () => {
       expect(paymentIntentsCancelStub).to.not.be.called;
       expect(result.processedByTerminal).to.be.null;
 
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_DECLINE, entityId: String(ctxTerminalPayment!.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(ctxTerminalPayment!.id));
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.STRIPE);
+      expect(entry.changes).to.deep.equal({ stripeTerminalId: processedByTerminal });
+
       // The payment keeps its temporary transaction, so it can be sent again
       const dbTerminalPayment = await new TerminalPaymentService().getTerminalPayment(ctxTerminalPayment!.id);
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.DECLINED);
@@ -997,8 +1073,8 @@ describe('TerminalPaymentService', () => {
   });
 
   describe('#cancelTerminalPayment', () => {
-    const cancel = (id: number, sendStripeCancellation = true) => ctx.connection.manager.transaction(
-      (manager) => new TerminalPaymentService(manager).cancelTerminalPayment(id, sendStripeCancellation),
+    const cancel = (id: number, actor: User, sendStripeCancellation = true) => ctx.connection.manager.transaction(
+      (manager) => new TerminalPaymentService(manager).cancelTerminalPayment(id, actor, sendStripeCancellation),
     );
 
     it('should correctly cancel a terminal payment', async () => {
@@ -1017,7 +1093,18 @@ describe('TerminalPaymentService', () => {
         .count();
 
       const service = new TerminalPaymentService();
-      const result = await cancel(ctxTerminalPayment!.id);
+      const result = await cancel(ctxTerminalPayment!.id, ctx.users[0]);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(ctxTerminalPayment!.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(ctxTerminalPayment!.id));
+      expect(entry.actor.id).to.equal(ctx.users[0].id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.be.null;
 
       // The terminal reader should stop the payment
       expect(readersCancelActionStub).to.be.calledOnceWith(
@@ -1079,7 +1166,7 @@ describe('TerminalPaymentService', () => {
       ).to.not.be.undefined;
 
       const service = new TerminalPaymentService();
-      const result = await service.cancelTerminalPayment(ctxTerminalPayment!.id);
+      const result = await service.cancelTerminalPayment(ctxTerminalPayment!.id, ctx.users[0]);
 
       // No reader is processing it, but its intent is still open at Stripe
       expect(readersCancelActionStub).to.not.be.called;
@@ -1118,7 +1205,7 @@ describe('TerminalPaymentService', () => {
         .count();
 
       const service = new TerminalPaymentService();
-      const result = await cancel(ctxTerminalPayment!.id, false);
+      const result = await cancel(ctxTerminalPayment!.id, ctx.users[0], false);
 
       // The Stripe payment intent should NOT have been cancelled
       expect(paymentIntentsCancelStub).to.not.be.called;
@@ -1180,7 +1267,7 @@ describe('TerminalPaymentService', () => {
         .count();
 
       const service = new TerminalPaymentService();
-      const result = await cancel(ctxTerminalPayment!.id);
+      const result = await cancel(ctxTerminalPayment!.id, ctx.users[0]);
 
       // The reader should NOT have been cancelled
       expect(readersCancelActionStub).to.not.be.called;
@@ -1239,7 +1326,7 @@ describe('TerminalPaymentService', () => {
         'Precondition failed: could not find terminal payment with state "PAID"',
       ).to.not.be.undefined;
 
-      const promise = cancel(ctxTerminalPayment!.id, false);
+      const promise = cancel(ctxTerminalPayment!.id, ctx.users[0], false);
 
       await expect(promise).to.eventually.be.rejectedWith('TerminalPayment has state "paid", but expected state "created", "processing" or "declined"');
       expect(readersCancelActionStub).to.not.have.been.called;
@@ -1253,7 +1340,7 @@ describe('TerminalPaymentService', () => {
       paymentIntentsCancelStub.rejects(new Error('Stripe is down'));
 
       const service = new TerminalPaymentService();
-      const promise = service.cancelTerminalPayment(ctxTerminalPayment!.id);
+      const promise = service.cancelTerminalPayment(ctxTerminalPayment!.id, ctx.users[0]);
 
       await expect(promise).to.eventually.be.rejectedWith('Stripe is down');
       const dbTerminalPayment = await service.getTerminalPayment(ctxTerminalPayment!.id);
@@ -1265,7 +1352,7 @@ describe('TerminalPaymentService', () => {
     it('should throw when terminal payment does not exist', async () => {
       const id = ctx.terminalPayments.length + 100;
 
-      const promise = cancel(id);
+      const promise = cancel(id, ctx.users[0]);
 
       await expect(promise).to.eventually.be.rejectedWith(`TerminalPayment with ID "${id}" not found`);
       expect(readersCancelActionStub).to.not.have.been.called;

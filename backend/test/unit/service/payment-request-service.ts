@@ -37,6 +37,7 @@ import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../../../src/errors';
 import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 describe('PaymentRequestService', async (): Promise<void> => {
   let ctx: {
@@ -519,6 +520,28 @@ describe('PaymentRequestService', async (): Promise<void> => {
       expect(saved.fulfilledBy.id).to.equal(ctx.admin.id);
     });
 
+    it('records the settlement in the audit log with the Stripe system actor', async () => {
+      const request = await create();
+      const intent = await startAttempt(request);
+      await new StripeWebhookService().createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED);
+      const [credit] = await credits(request);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYMENT_REQUEST_SETTLE, entityId: request.id },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(entry.entityId).to.equal(request.id);
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.STRIPE);
+      expect(entry.changes).to.deep.equal({
+        forId: ctx.member.id,
+        amount: request.amount.toObject(),
+        transferId: credit.id,
+      });
+    });
+
     it('links a successful Stripe credit even after the request was cancelled', async () => {
       const request = await create();
       const intent = await startAttempt(request);
@@ -528,6 +551,21 @@ describe('PaymentRequestService', async (): Promise<void> => {
       expect(linked).to.have.length(1);
       expect(linked[0].description).to.equal(intent.stripeId);
       expect((await PaymentRequest.findOneByOrFail({ id: request.id })).status).to.equal(PaymentRequestStatus.CANCELLED);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYMENT_REQUEST_SETTLE, entityId: request.id },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(entry.entityId).to.equal(request.id);
+      expect(entry.systemActor).to.equal(SystemActor.STRIPE);
+      expect(entry.actor).to.be.null;
+      expect(entry.changes).to.deep.equal({
+        forId: ctx.member.id,
+        amount: request.amount.toObject(),
+        transferId: linked[0].id,
+      });
     });
   });
 

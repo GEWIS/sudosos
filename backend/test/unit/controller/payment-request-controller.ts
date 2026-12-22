@@ -23,6 +23,7 @@ import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { expect } from 'chai';
 import sinon from 'sinon';
+import Stripe from 'stripe';
 import { request } from '../../helpers/request';
 
 import PaymentRequestController from '../../../src/controller/payment-request-controller';
@@ -43,6 +44,7 @@ import { CreatePaymentRequestRequest } from '../../../src/controller/request/pay
 import { BasePaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import UserService from '../../../src/service/user-service';
+import { StripeFactory } from '../../../src/service/stripe-service';
 
 describe('PaymentRequestController', (): void => {
   let ctx: {
@@ -444,6 +446,38 @@ describe('PaymentRequestController', (): void => {
     expect(res.status).to.equal(201);
     return res.body as BasePaymentRequestResponse;
   }
+
+  describe('POST /payment-requests/:id/start', () => {
+    it('should record the start with the signed-in user as actor', async () => {
+      const created = await createPendingRequest();
+      const create = sinon.stub().resolves({ id: 'pi_authenticated_start', client_secret: 'secret_test' });
+      // Only `paymentIntents.create` is exercised by a successful start.
+      const stripeClient = { paymentIntents: { create } } as unknown as Stripe;
+      const factoryStub = sinon.stub(StripeFactory, 'create').returns(stripeClient);
+      try {
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${created.uuid}/start`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
+        expect(res.status).to.equal(200);
+      } finally {
+        factoryStub.restore();
+      }
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYMENT_REQUEST_START, entityId: created.uuid },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(entry.entityId).to.equal(created.uuid);
+      expect(entry.actor.id).to.equal(ctx.localUser.id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({
+        stripeId: 'pi_authenticated_start',
+        amount: created.amount,
+      });
+    });
+  });
 
   // Seeder assigns statuses by `i % 4`: 0=PENDING, 1=PAID, 2=CANCELLED, 3=EXPIRED.
   // With count=8 we have two rows per status. We use indices explicitly (rather

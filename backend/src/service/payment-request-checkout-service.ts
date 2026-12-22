@@ -43,6 +43,8 @@ import PaymentRequestService from './payment-request-service';
 import StripeService from './stripe-service';
 import WithManager from '../database/with-manager';
 import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
+import AuditService, { AuditActor } from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { IllegalPaymentRequestTransitionError } from '../errors';
 
 /**
@@ -61,6 +63,8 @@ export default class PaymentRequestCheckoutService extends WithManager {
   /**
    * Start a Stripe payment session for the given PaymentRequest.
    *
+   * @param request - The PaymentRequest to start payment for.
+   * @param actor - The user or system part starting the payment, recorded in the audit log.
    * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
    * @throws {InvalidPaymentRequestBeneficiaryError} if the beneficiary is no
    *   longer payable (soft-deleted, type became invalid, etc.).
@@ -69,7 +73,7 @@ export default class PaymentRequestCheckoutService extends WithManager {
    *   Stripe `client_secret` the caller forwards to the browser.
    */
   public async startPayment(
-    request: PaymentRequest,
+    request: PaymentRequest, actor: AuditActor,
   ): Promise<{ intentId: string; clientSecret: string }> {
     if (request.status !== PaymentRequestStatus.PENDING) {
       throw new IllegalPaymentRequestTransitionError(
@@ -85,11 +89,18 @@ export default class PaymentRequestCheckoutService extends WithManager {
       request.amount,
       'digital',
       { paymentRequestId: request.id },
-      (manager, paymentIntent) => {
+      async (manager, paymentIntent) => {
         const attempt = new PaymentRequestAttempt();
         attempt.paymentRequest = request;
         attempt.paymentIntent = paymentIntent;
-        return manager.getRepository(PaymentRequestAttempt).save(attempt);
+        const saved = await manager.getRepository(PaymentRequestAttempt).save(attempt);
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.PAYMENT_REQUEST_START,
+          entityType: AuditEntityType.PAYMENT_REQUEST,
+          entityId: request.id,
+          changes: { stripeId: paymentIntent.stripeId, amount: request.amount.toObject() },
+        });
+        return saved;
       },
     );
 

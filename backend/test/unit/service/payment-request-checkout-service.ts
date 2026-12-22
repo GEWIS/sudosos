@@ -33,6 +33,7 @@ import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-r
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../../../src/errors';
 
 describe('PaymentRequestCheckoutService', async (): Promise<void> => {
@@ -112,7 +113,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
 
       const attemptCountBefore = await PaymentRequestAttempt.count();
 
-      const { intentId, clientSecret } = await ctx.checkoutService.startPayment(request);
+      const { intentId, clientSecret } = await ctx.checkoutService.startPayment(request, ctx.member);
 
       expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
       expect(intentId).to.be.a('string').and.not.empty;
@@ -127,6 +128,21 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       });
       expect(attempt).to.not.equal(null);
       expect(attempt!.paymentIntent.stripeId).to.equal(intentId);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYMENT_REQUEST_START, entityId: request.id },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(entry.entityId).to.equal(request.id);
+      expect(entry.actor.id).to.equal(ctx.member.id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({
+        stripeId: intentId,
+        amount: request.amount.toObject(),
+      });
+      expect(JSON.stringify(entry)).to.not.include('secret_test');
     });
 
     it('saves no intent and cancels it at Stripe when the attempt cannot be recorded', async () => {
@@ -144,7 +160,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       ctx.connection.subscribers.push(subscriber);
 
       try {
-        await expect(ctx.checkoutService.startPayment(request)).to.eventually.be.rejectedWith('Attempt insert failed');
+        await expect(ctx.checkoutService.startPayment(request, ctx.member)).to.eventually.be.rejectedWith('Attempt insert failed');
       } finally {
         ctx.connection.subscribers.splice(ctx.connection.subscribers.indexOf(subscriber), 1);
       }
@@ -162,7 +178,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       });
       await ctx.service.cancelPaymentRequest(request, ctx.admin);
 
-      await expect(ctx.checkoutService.startPayment(request))
+      await expect(ctx.checkoutService.startPayment(request, ctx.member))
         .to.be.rejectedWith(IllegalPaymentRequestTransitionError);
       expect(paymentIntentsCreateStub.called).to.equal(false);
     });
@@ -178,7 +194,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       request.amount = DineroTransformer.Instance.from(500);
       request.expiresAt = new Date(Date.now() + 86400000);
 
-      await expect(ctx.checkoutService.startPayment(request))
+      await expect(ctx.checkoutService.startPayment(request, ctx.member))
         .to.be.rejectedWith(InvalidPaymentRequestBeneficiaryError);
       expect(paymentIntentsCreateStub.called).to.equal(false);
     });
