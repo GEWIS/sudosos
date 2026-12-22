@@ -55,7 +55,7 @@ import DebtorService from '../../src/service/debtor-service';
 import InactiveAdministrativeCostService from '../../src/service/inactive-administrative-cost-service';
 import { emitJson, findUserByEmail, getUserBalanceCents, parseIntOption, setCreatedAt, withBackend } from './core';
 
-const READER_ID = 'tmr_scenario';
+export const READER_ID = 'tmr_scenario';
 const POINT_OF_SALE = 'Scenario Bar';
 const MINUTE = 60_000;
 
@@ -80,7 +80,7 @@ interface Catalogue {
 }
 
 /** The real Stripe SDK would call Stripe. Hand out synthetic intents, as `pnpm verify` does for the backend. */
-function stubStripeHardwareAndIntents(): void {
+export function stubStripeHardwareAndIntents(): void {
   const sampleStripe = new Stripe('sk_test_ledger');
   const readers = Object.getPrototypeOf(sampleStripe.terminal.readers);
   readers.list = async () => ({ data: [{ id: READER_ID, label: 'Scenario reader', last_seen_at: Date.now() }] });
