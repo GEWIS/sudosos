@@ -102,6 +102,9 @@ What `changes` holds depends on the kind of action:
 - **Creates** hold the fields that identify the new object, such as its owner and
   amount.
 - **Secrets** are never stored, nor their hashes.
+- **Names and email addresses** of a user are only marked as `{ changed: true }`
+  (`UserService.diffForAudit`), and a member number is not stored. `entityId` points to the
+  user, who has the current values.
 
 Read them through `GET /audit-logs`, which filters on actor, action, object and a
 `createdAt` date range. The `AuditLog` permission gates it; only Super admin holds
@@ -150,6 +153,9 @@ failed insert answers 500 and leaves nothing changed. That covers:
   removed from storage only after commit)
 - roles: create, update, delete, changing permissions, assigning and unassigning
   (`RBACService`)
+- users: create, update, delete, change the user type, accept the terms (`UserService`),
+  and accounts created or updated by a GEWISWeb login (`Gewis`)
+- a user computing their Wrapped (`WrappedService`)
 
 This only holds if every query the service makes goes through that manager, reads
 included. On MariaDB a read on another connection does not see the transaction's
