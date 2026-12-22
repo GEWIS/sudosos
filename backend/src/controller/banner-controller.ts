@@ -173,7 +173,7 @@ export default class BannerController extends BaseController {
 
     // handle request
     try {
-      const banner = await new BannerService().createBanner(body);
+      const banner = await new BannerService().createBanner(body, req.token.user);
       res.status(201).json(BannerService.asBannerResponse(banner));
     } catch (error) {
       this.logger.error('banner.create.failed', error);
@@ -224,21 +224,22 @@ export default class BannerController extends BaseController {
     const bannerId = parseInt(id, 10);
 
     try {
-      const banner = await new BannerService().getSingleBanner(bannerId);
-      if (banner) {
-        const validation = await validateImageUpload(file, 'banner');
-        if (isFail(validation)) {
-          sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', validation.fail.value);
-          return;
-        }
-        await this.fileService.uploadEntityImage(
-          banner, validation.pass, req.token.user,
-        );
-        res.status(204).send();
+      const service = new BannerService();
+      const banner = await service.getSingleBanner(bannerId);
+      if (!banner) {
+        sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
         return;
       }
-      sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
-      return;
+      const validation = await validateImageUpload(file, 'banner');
+      if (isFail(validation)) {
+        sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', validation.fail.value);
+        return;
+      }
+      if (!(await service.setBannerImage(bannerId, validation.pass, req.token.user, this.fileService))) {
+        sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
+        return;
+      }
+      res.status(204).send();
     } catch (error) {
       this.logger.error('banner.update_image.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -295,7 +296,7 @@ export default class BannerController extends BaseController {
 
     // handle request
     try {
-      const banner = await new BannerService().updateBanner(Number.parseInt(id, 10), body);
+      const banner = await new BannerService().updateBanner(Number.parseInt(id, 10), body, req.token.user);
       if (banner) {
         res.json(BannerService.asBannerResponse(banner));
       } else {
@@ -325,7 +326,7 @@ export default class BannerController extends BaseController {
     // handle request
     try {
       // check if banner in database
-      const banner = await new BannerService().deleteBanner(Number.parseInt(id, 10), this.fileService);
+      const banner = await new BannerService().deleteBanner(Number.parseInt(id, 10), this.fileService, req.token.user);
       if (banner) {
         res.status(204).send();
       } else {
