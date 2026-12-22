@@ -301,7 +301,8 @@ export default class TransferService extends WithManager {
   }
 
   /**
-   * Sets `reversedBy` on the given transfers. This is a separate query, because the query in
+   * Sets `reversedBy` on the given transfers, and links their seller payouts back to them, which
+   * need it to tell whether they are reversed. This is a separate query, because the query in
    * {@link getTransfers} already joins as many tables as MariaDB allows (61).
    */
   private async loadReversals(transfers: Transfer[]): Promise<void> {
@@ -310,6 +311,7 @@ export default class TransferService extends WithManager {
     const byOriginalId = new Map(reversals.map((reversal) => [reversal.reversesId, reversal]));
     for (const transfer of transfers) {
       transfer.reversedBy = byOriginalId.get(transfer.id) ?? null;
+      if (transfer.sellerPayout) transfer.sellerPayout.transfer = transfer;
     }
   }
 
@@ -582,16 +584,16 @@ export default class TransferService extends WithManager {
    * Unlike {@link createTransfer} this is not activity of the users involved, so it does not
    * reset their inactivity notification.
    *
-   * Call it inside a transaction started with `runInSerialTransaction` that locked the
-   * transfer before its first read. Otherwise a concurrent reversal can go unnoticed until
-   * the insert fails on the unique `reversesId`.
+   * Call it inside a transaction started with `runInSerialTransaction` that, before its first
+   * read, locked the transfer, or the user whose lock guards its record. Otherwise a concurrent reversal can
+   * go unnoticed until the insert fails on the unique `reversesId`.
    * @param id - the id of the transfer to reverse.
    * @returns the original transfer and its reversal.
    * @throws {NotFoundError} when the transfer does not exist.
    * @throws {TransferNotReversibleError} when the transfer is a reversal, is already reversed,
    * or one of its users is deleted.
    */
-  private async reverseTransfer(id: number): Promise<{ transfer: Transfer, reversal: Transfer }> {
+  public async reverseTransfer(id: number): Promise<{ transfer: Transfer, reversal: Transfer }> {
     const transfer = await this.manager.findOne(Transfer, {
       where: { id },
       relations: { vat: true, reversedBy: true },
