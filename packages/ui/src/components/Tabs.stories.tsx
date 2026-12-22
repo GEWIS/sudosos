@@ -61,6 +61,8 @@ export const Underline: Story = {
     const indicator = canvas.getByTestId('tabs-indicator');
     const ledgerTab = canvas.getByRole('tab', { name: 'Ledger' });
     await expect(indicator).toBeInTheDocument();
+    await expect(ledgerTab).toHaveAttribute('data-tab-value', 'ledger');
+    await expect(canvas.getByRole('tabpanel')).toHaveAttribute('data-sudosos-tab-panel', '');
     await userEvent.click(canvas.getByRole('tab', { name: 'Permissions' }));
     await expect(canvas.getByText('Assigned RBAC roles and scopes.')).toBeVisible();
     await userEvent.click(ledgerTab);

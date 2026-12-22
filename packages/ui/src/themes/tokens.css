@@ -11,6 +11,7 @@
 @theme {
   --ease-spring: linear(0, 0.099, 0.286, 0.472, 0.626, 0.742, 0.826, 0.885, 0.925, 0.951, 0.969, 0.98,
     0.987, 0.992, 0.995, 0.997, 1);
+  --ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
@@ -481,4 +482,202 @@
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 150ms;
+}
+
+@keyframes sudosos-tab-out-left {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+}
+
+@keyframes sudosos-tab-in-from-right {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sudosos-tab-out-right {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+}
+
+@keyframes sudosos-tab-in-from-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sudosos-page-peer-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.996);
+  }
+}
+
+@keyframes sudosos-page-peer-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.996);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sudosos-page-push-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+}
+
+@keyframes sudosos-page-push-in {
+  from {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sudosos-page-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0);
+  }
+}
+
+@keyframes sudosos-page-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/*
+ * Directional tab and page view transitions keep shell chrome (topbar, sidebar, footer,
+ * and the spring-driven tab indicator) live by disabling the root snapshot and naming
+ * only the transitioning panel or main region.
+ */
+:root:active-view-transition-type(tab-next, tab-prev, page-peer, page-push, page-pop) {
+  view-transition-name: none;
+}
+
+:root:active-view-transition-type(tab-next, tab-prev)
+  [data-sudosos-tabs][data-tabs-transitioning]
+  [data-sudosos-tab-panel][data-state='active'] {
+  view-transition-name: sudosos-tab-panel;
+}
+
+:root:active-view-transition-type(page-peer, page-push, page-pop) [data-sudosos-page-main] {
+  view-transition-name: sudosos-page-main;
+}
+
+::view-transition-group(sudosos-tab-panel),
+::view-transition-group(sudosos-page-main) {
+  animation-duration: 0ms;
+  overflow: clip;
+}
+
+::view-transition-old(sudosos-tab-panel),
+::view-transition-new(sudosos-tab-panel),
+::view-transition-old(sudosos-page-main),
+::view-transition-new(sudosos-page-main) {
+  height: auto;
+  width: 100%;
+  object-fit: none;
+  object-position: top left;
+  mix-blend-mode: normal;
+}
+
+:root:active-view-transition-type(tab-next)::view-transition-old(sudosos-tab-panel) {
+  animation: sudosos-tab-out-left 160ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(tab-next)::view-transition-new(sudosos-tab-panel) {
+  animation: sudosos-tab-in-from-right 260ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(tab-prev)::view-transition-old(sudosos-tab-panel) {
+  animation: sudosos-tab-out-right 160ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(tab-prev)::view-transition-new(sudosos-tab-panel) {
+  animation: sudosos-tab-in-from-left 260ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(page-peer)::view-transition-old(sudosos-page-main) {
+  animation: sudosos-page-peer-out 140ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(page-peer)::view-transition-new(sudosos-page-main) {
+  animation: sudosos-page-peer-in 260ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(page-push)::view-transition-old(sudosos-page-main) {
+  animation: sudosos-page-push-out 160ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(page-push)::view-transition-new(sudosos-page-main) {
+  animation: sudosos-page-push-in 280ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(page-pop)::view-transition-old(sudosos-page-main) {
+  animation: sudosos-page-pop-out 160ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(page-pop)::view-transition-new(sudosos-page-main) {
+  animation: sudosos-page-pop-in 280ms var(--ease-fluid) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:active-view-transition-type(tab-next, tab-prev)::view-transition-old(sudosos-tab-panel),
+  :root:active-view-transition-type(page-peer, page-push, page-pop)::view-transition-old(sudosos-page-main) {
+    animation: sudosos-fade-out 120ms ease-in both;
+  }
+
+  :root:active-view-transition-type(tab-next, tab-prev)::view-transition-new(sudosos-tab-panel),
+  :root:active-view-transition-type(page-peer, page-push, page-pop)::view-transition-new(sudosos-page-main) {
+    animation: sudosos-fade-in 120ms ease-out both;
+  }
 }

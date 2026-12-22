@@ -128,6 +128,23 @@ export {
   type MoneyParts,
 } from './lib/money.pure';
 export {
+  classifyPageTransition,
+  createRouterViewTransitionOptions,
+  isViewTransitionActive,
+  markTransitioningTabs,
+  normalizeTransitionPath,
+  prefersReducedMotion,
+  resolveDomTabTransition,
+  supportsViewTransitionTypes,
+  type PageTransitionOptions,
+  type PageTransitionType,
+  type RouterLocationChangeInfo,
+  type RouterLocationSnapshot,
+  type RouterViewTransitionOptions,
+  type TabTransitionType,
+  type ViewTransitionType,
+} from './lib/view-transitions';
+export {
   applyTheme,
   GEWIS_THEMES,
   getStoredColorMode,
