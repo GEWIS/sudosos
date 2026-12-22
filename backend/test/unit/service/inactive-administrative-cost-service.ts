@@ -747,7 +747,25 @@ describe('InactiveAdministrativeCostService', () => {
       expect(costs).to.have.lengthOf.at.most(2);
       expect(count).to.be.a('number');
     });
+    it('should order costs with the same creation date by id across pages', async () => {
+      const user = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, 100000);
+      const service = new InactiveAdministrativeCostService();
+      const ids: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        ids.push((await service.createInactiveAdministrativeCost({ forId: user.id }, ctx.users[0])).id);
+      }
+      await ctx.connection.query(
+        'UPDATE inactive_administrative_cost SET createdAt = ? WHERE fromId = ?',
+        [toMySQLString(new Date()), user.id],
+      );
 
+      const paged: number[] = [];
+      for (let skip = 0; skip < ids.length; skip++) {
+        const [page] = await service.getPaginatedInactiveAdministrativeCosts({ fromId: user.id }, { take: 1, skip });
+        paged.push(...page.map((c) => c.id));
+      }
+      expect(paged).to.deep.equal([...ids].reverse());
+    });
   });
 
   describe('getInactiveAdministrativeCostReport', async (): Promise<void> => {

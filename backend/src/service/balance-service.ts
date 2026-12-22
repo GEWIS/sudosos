@@ -376,14 +376,17 @@ export default class BalanceService extends WithManager {
     if (active !== undefined) where('and u.active = ? ', active ? 1 : 0);
 
     // Column and direction names cannot be bound as parameters, so only known values get in.
+    query += 'order by ';
     if (orderBy !== undefined) {
       if (!Object.values(BalanceOrderColumn).includes(orderBy)) throw new TypeError(`Invalid order column '${orderBy}'.`);
       const direction = orderDirection?.toUpperCase();
       if (direction !== undefined && direction !== 'ASC' && direction !== 'DESC') {
         throw new TypeError(`Invalid order direction '${orderDirection}'.`);
       }
-      query += `order by ${orderBy} ${direction ?? ''} `;
+      query += `${orderBy} ${direction ?? ''}, `;
     }
+    // Always end on the unique id, so rows with equal values keep their place across pages.
+    query += 'id ';
 
     const take = pagination.skip || pagination.take ? pagination.take || defaultPagination() : pagination.take;
     const skip = pagination.skip;

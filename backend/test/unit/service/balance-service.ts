@@ -426,6 +426,26 @@ describe('BalanceService', (): void => {
         expect(response.amount.amount).to.be.greaterThanOrEqual(responses[index - 1].amount.amount);
       });
     });
+    it('should order balances with equal values by id across pages', async () => {
+      const take = 5;
+      const orders = [
+        { orderBy: BalanceOrderColumn.FINEAMOUNT, orderDirection: OrderingDirection.ASC, hasFine: false },
+        { orderBy: BalanceOrderColumn.FINEAMOUNT, orderDirection: OrderingDirection.DESC, hasFine: false },
+        {},
+      ];
+      for (const params of orders) {
+        const paged: number[] = [];
+        let total = Infinity;
+        for (let skip = 0; skip < total; skip += take) {
+          const [page, count] = await new BalanceService().getBalances(params, { take, skip });
+          paged.push(...page.map((b) => b.id));
+          total = count;
+        }
+        expect(paged).to.have.lengthOf(total);
+        expect(paged).to.deep.equal([...paged].sort((a, b) => a - b));
+        expect(new Set(paged).size).to.equal(total);
+      }
+    });
     it('should set pagination metadata correctly when pagination parameters are undefined', async () => {
       const [records, count] = await new BalanceService().getBalances({}, {});
       expect(count).to.equal(records.length);

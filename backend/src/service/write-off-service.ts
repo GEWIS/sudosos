@@ -236,7 +236,7 @@ export default class WriteOffService extends WithManager {
 
     const options: FindManyOptions<WriteOff> = {
       where,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
       relations,
     };
 
