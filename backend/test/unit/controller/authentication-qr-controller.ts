@@ -25,7 +25,7 @@ import chai from 'chai';
 
 import { QRCodeResponse, QRStatusResponse } from '../../../src/controller/response/authentication-qr-response';
 import AuthenticationQRController from '../../../src/controller/authentication-qr-controller';
-import { json } from 'body-parser';
+import express from 'express';
 import { PointOfSaleSeeder, QRAuthenticatorSeeder, UserSeeder } from '../../seed';
 import QRService from '../../../src/service/qr-service';
 import sinon from 'sinon';
@@ -57,7 +57,7 @@ describe('AuthenticationQRController', () => {
     await ServerSettingsStore.getInstance().initialize();
     await ensureProductionRoles();
 
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     const controller = new AuthenticationQRController({ specification: c.specification, roleManager: c.roleManager }, c.tokenHandler);
     c.app.use('/authentication/qr', controller.getRouter());

@@ -19,7 +19,6 @@
  */
 
 import { DataSource, In, IsNull, Not } from 'typeorm';
-import { json } from 'body-parser';
 import chai from 'chai';
 import sinon from 'sinon';
 
@@ -178,7 +177,7 @@ describe('PointOfSaleController', async () => {
 
     const controller = new PointOfSaleController({ specification: specification, roleManager });
     const containerController = new ContainerController({ specification: specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/points-of-sale', controller.getRouter());
     app.use('/containers', containerController.getRouter());

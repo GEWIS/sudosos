@@ -21,7 +21,6 @@
 import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
-import { json } from 'body-parser';
 import chai, { expect } from 'chai';
 import express, { Application } from 'express';
 import { DataSource } from 'typeorm';
@@ -307,7 +306,7 @@ describe('PermissionVocabulary', () => {
       const adminToken = await signTokenFor(admin, tokenHandler, 'nonce admin');
 
       const controller = new RbacController({ specification, roleManager });
-      app.use(json());
+      app.use(express.json());
       app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
       app.use('/rbac', controller.getRouter());
 

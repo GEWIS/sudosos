@@ -19,7 +19,6 @@
  */
 
 import express, { Application, NextFunction, Request, Response } from 'express';
-import { json } from 'body-parser';
 import chai from 'chai';
 import ErrorMiddleware from '../../../src/middleware/error-middleware';
 
@@ -30,7 +29,7 @@ describe('ErrorMiddleware', (): void => {
 
   beforeAll(() => {
     app = express();
-    app.use(json({ limit: '10b' }));
+    app.use(express.json({ limit: '10b' }));
     app.post('/echo', (req: Request, res: Response) => {
       res.json(req.body);
     });

@@ -30,7 +30,6 @@ import * as http from 'http';
 import * as util from 'util';
 import * as crypto from 'crypto';
 import { promises as fs } from 'fs';
-import { json } from 'body-parser';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import dinero, { Currency } from 'dinero.js';
 import express from 'express';
@@ -259,8 +258,8 @@ export default async function createApp(): Promise<Application> {
   application.specification = await Swagger.initialize(application.app);
   // Only Stripe needs the unparsed body, to verify the webhook signature. A body parsed
   // here is skipped by the general JSON parser below.
-  application.app.use('/v1/stripe/webhook', json({ verify: extractRawBody }));
-  application.app.use(json());
+  application.app.use('/v1/stripe/webhook', express.json({ verify: extractRawBody }));
+  application.app.use(express.json());
   application.app.use(fileUpload({
     limits: {
       fileSize: MAX_UPLOAD_FILE_SIZE,

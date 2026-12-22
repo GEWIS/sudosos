@@ -23,7 +23,6 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import TransactionController from '../../src/controller/transaction-controller';
 import Database from '../../src/database/database';
 import Swagger from '../../src/start/swagger';
@@ -222,7 +221,7 @@ describe('POS Token Flow Integration Tests', (): void => {
       roleManager: ctx.roleManager,
     }, ctx.tokenHandler);
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     // Register authentication controller first (no token required)
     ctx.app.use('/authentication', authController.getRouter());
     // Register token middleware for JWT-protected endpoints and other routes

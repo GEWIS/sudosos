@@ -21,7 +21,6 @@
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
 
 import Stripe from 'stripe';
@@ -86,7 +85,7 @@ describe('StripeWebhookController', async (): Promise<void> => {
     const { stripeDeposits } = await new DepositSeeder().seed(users);
 
     const controller = new StripeWebhookController({ specification, roleManager });
-    app.use(json({
+    app.use(express.json({
       verify: extractRawBody,
     }));
     app.use('/stripe', controller.getRouter());

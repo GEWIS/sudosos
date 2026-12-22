@@ -25,7 +25,7 @@
 import {
   Column, Entity, JoinColumn, ManyToOne, PrimaryColumn,
 } from 'typeorm';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import User from '../user/user';
 import PointOfSale from '../point-of-sale/point-of-sale';
@@ -126,7 +126,7 @@ export default class QRAuthenticator extends BaseEntityWithoutId {
 
   constructor() {
     super();
-    this.sessionId = uuidv4();
+    this.sessionId = randomUUID();
     this.user = null;
     this.cancelled = false;
     this.expiresAt = new Date(Date.now() + Config.get().auth.qrAuthenticatorExpiresInMs);

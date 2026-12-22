@@ -23,7 +23,6 @@ import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource, IsNull, Not } from 'typeorm';
-import { json } from 'body-parser';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import UserController from '../../../src/controller/user-controller';
 import TransactionController from '../../../src/controller/transaction-controller';
@@ -259,7 +258,7 @@ describe('UserController', (): void => {
       roleManager,
     });
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     ctx.app.use('/users', ctx.controller.getRouter());
     ctx.app.use('/transactions', transactionController.getRouter());

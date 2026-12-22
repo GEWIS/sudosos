@@ -35,7 +35,6 @@ import {
   UserSeeder,
 } from '../../seed';
 import Swagger from '../../../src/start/swagger';
-import bodyParser from 'body-parser';
 import { finishTestDB } from '../../helpers/test-helpers';
 import InactiveAdministrativeCost from '../../../src/entity/transactions/inactive-administrative-cost';
 import InactiveAdministrativeCostSeeder from '../../seed/ledger/inactive-administrative-cost-seeder';
@@ -190,7 +189,7 @@ describe('InactiveAdministrativeCostService', () => {
     // start app
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(bodyParser.json());
+    app.use(express.json());
 
     redis = new Redis({
       host: process.env.REDIS_HOST || 'localhost',

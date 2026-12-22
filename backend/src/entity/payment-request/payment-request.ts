@@ -88,7 +88,7 @@
 import {
   Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryColumn,
 } from 'typeorm';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { Dinero } from 'dinero.js';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import User from '../user/user';
@@ -216,7 +216,7 @@ export default class PaymentRequest extends BaseEntityWithoutId {
 
   constructor() {
     super();
-    this.id = uuidv4();
+    this.id = randomUUID();
     this.cancelledAt = null;
     this.cancelledBy = null;
     this.paidAt = null;

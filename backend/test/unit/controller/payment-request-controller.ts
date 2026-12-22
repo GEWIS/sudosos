@@ -21,7 +21,6 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
 
 const { expect, request } = chai;
@@ -102,7 +101,7 @@ describe('PaymentRequestController', (): void => {
 
     const controller = new PaymentRequestController({ specification, roleManager });
     const userController = new UserController({ specification, roleManager }, tokenHandler);
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/payment-requests', controller.getRouter());
     app.use('/users', userController.getRouter());

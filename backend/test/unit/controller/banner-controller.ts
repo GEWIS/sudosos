@@ -18,7 +18,6 @@
  *  @license
  */
 
-import { json } from 'body-parser';
 import chai from 'chai';
 
 import express, { Application } from 'express';
@@ -134,7 +133,7 @@ describe('BannerController', async (): Promise<void> => {
     const token = await signTokenFor(localUser, tokenHandler);
 
     const controller = new BannerController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(fileUpload({
       limits: {
         fileSize: MAX_UPLOAD_FILE_SIZE,

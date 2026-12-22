@@ -24,7 +24,7 @@
  * @module internal/middleware
  */
 
-import { v4 as uuid4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import log4js from 'log4js';
 import { NextFunction, RequestHandler, Response } from 'express';
 import TokenHandler from '../authentication/token-handler';
@@ -211,7 +211,7 @@ export default class TokenMiddleware {
       }
       let newToken: string;
       try {
-        newToken = await this.options.tokenHandler.refreshToken(tokenString, uuid4(), resolvedPayload);
+        newToken = await this.options.tokenHandler.refreshToken(tokenString, randomUUID(), resolvedPayload);
       } catch (error) {
         this.logger.error('token.refresh.failed', { userId: req.token.user.id }, error);
         sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

@@ -18,7 +18,6 @@
  *  @license
  */
 
-import { json } from 'body-parser';
 import chai from 'chai';
 
 import RootController from '../../../src/controller/root-controller';
@@ -56,7 +55,7 @@ describe('RootController', async (): Promise<void> => {
     const { banners } = await new BannerSeeder().seed([user, admin]);
 
     const controller = new RootController({ specification: ctx.specification, roleManager: ctx.roleManager });
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use('', controller.getRouter());
 
     ServerSettingsStore.deleteInstance();

@@ -26,7 +26,6 @@ import chai from 'chai';
 
 const { request, expect } = chai;
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
@@ -180,7 +179,7 @@ describe('ContainerController', async (): Promise<void> => {
     const selfServiceOrganMemberToken = await signTokenFor(localUser, tokenHandler, 'nonce self-service organ', [selfServiceOrgan]);
 
     const controller = new ContainerController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/containers', controller.getRouter());
 

@@ -21,7 +21,6 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
 
 import PayoutRequestController from '../../../src/controller/payout-request-controller';
@@ -104,7 +103,7 @@ describe('PayoutRequestController', () => {
     const userToken = await signTokenFor(localUser, tokenHandler);
 
     const controller = new PayoutRequestController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/payout-requests', controller.getRouter());
 

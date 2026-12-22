@@ -18,7 +18,6 @@
  *  @license
  */
 
-import { json } from 'body-parser';
 import chai from 'chai';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -221,7 +220,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     const selfServiceToken = await signTokenFor(selfServicePos!.user, tokenHandler);
 
     const controller = new TerminalPaymentController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/terminal-payments', controller.getRouter());
 

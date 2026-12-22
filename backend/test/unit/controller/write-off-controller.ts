@@ -29,7 +29,7 @@ import { WriteOffResponse } from '../../../src/controller/response/write-off-res
 import WriteOffController from '../../../src/controller/write-off-controller';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import BalanceService from '../../../src/service/balance-service';
-import { json } from 'body-parser';
+import express from 'express';
 import VatGroup from '../../../src/entity/vat-group';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { WriteOffSeeder } from '../../seed';
@@ -73,7 +73,7 @@ describe('WriteOffController', () => {
     const token = await signTokenFor(localUser, c.tokenHandler);
 
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(tokenMiddleware);
     const controller = new WriteOffController({ specification: c.specification, roleManager: c.roleManager });
     c.app.use('/write-offs', controller.getRouter());

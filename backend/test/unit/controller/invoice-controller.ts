@@ -21,7 +21,6 @@
 import { DataSource, In, Not } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
 import sinon from 'sinon';
 
@@ -172,7 +171,7 @@ describe('InvoiceController', async () => {
     const invoiceToken = await signTokenFor(invoiceUser, tokenHandler);
 
     const controller = new InvoiceController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/invoices', controller.getRouter());
 

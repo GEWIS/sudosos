@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { json } from 'body-parser';
+import express from 'express';
 import chai from 'chai';
 
 import sinon from 'sinon';
@@ -55,7 +55,7 @@ describe('TermsOfServiceController', () => {
     const userToken = await signTokenFor(regularUser, c.tokenHandler, 'nonce user');
 
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(tokenMiddleware);
     const controller = new TermsOfServiceController({ specification: c.specification, roleManager: c.roleManager });
     c.app.use('/terms-of-service', controller.getRouter());

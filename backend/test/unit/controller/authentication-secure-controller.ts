@@ -21,7 +21,6 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
 
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -108,7 +107,7 @@ describe('AuthenticationSecureController', () => {
     const controller = new AuthenticationSecureController(
       { specification, roleManager }, tokenHandler,
     );
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/authentication', controller.getRouter());
 
