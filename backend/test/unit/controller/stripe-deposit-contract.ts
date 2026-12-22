@@ -104,7 +104,7 @@ describe('Stripe deposit contract', () => {
 
     it('creates an intent for the JWT user and returns its secret and deposit ID', async () => {
       const res = await post({ amount });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(specification.validateModel('StripePaymentIntentResponse', res.body, false, true).valid).to.be.true;
       const paymentIntent: StripePaymentIntentResponse = res.body;
       expect(paymentIntent.clientSecret).to.equal('secret_test');
@@ -198,7 +198,7 @@ describe('Stripe deposit contract', () => {
       await Transfer.save({ fromId: localUser.id, amountInclVat: money(833) });
       createIntent.resolves({ id: 'pi_debt', client_secret: 'secret_test' });
       expect((await post({ amount: money(832).toObject() })).status).to.equal(400);
-      expect((await post({ amount: money(833).toObject() })).status).to.equal(200);
+      expect((await post({ amount: money(833).toObject() })).status).to.equal(201);
       expect(createIntent).to.have.been.calledOnce;
     });
 
@@ -235,8 +235,8 @@ describe('Stripe deposit contract', () => {
     it('counts open deposits against the balance cap until they are cancelled, also after a failure', async () => {
       await fund(13000);
       const first = await post(1000);
-      expect(first.status).to.equal(200);
-      expect((await post(1000)).status).to.equal(200);
+      expect(first.status).to.equal(201);
+      expect((await post(1000)).status).to.equal(201);
       const third = await post(1000);
       expect(third.status).to.equal(400);
       expect(third.body).to.deep.equal({ code: 'AMOUNT_TOO_HIGH', message: 'Top-up amount is too high.' });
@@ -247,14 +247,14 @@ describe('Stripe deposit contract', () => {
       expect((await post(1000)).status).to.equal(400);
 
       await StripePaymentIntentStatus.save({ stripePaymentIntent, state: State.CANCELLED });
-      expect((await post(1000)).status).to.equal(200);
+      expect((await post(1000)).status).to.equal(201);
       expect(createIntent).to.have.been.calledThrice;
     });
 
     it('lets only one of two concurrent starts pass the cap', async () => {
       await fund(13500);
       const statuses = (await Promise.all([post(1000), post(1000)])).map((res) => res.status);
-      expect(statuses.sort()).to.deep.equal([200, 400]);
+      expect(statuses.sort()).to.deep.equal([201, 400]);
       expect(createIntent).to.have.been.calledOnce;
       expect(await StripeDeposit.countBy({ to: { id: localUser.id } })).to.equal(1);
     });
@@ -263,8 +263,8 @@ describe('Stripe deposit contract', () => {
       await fund(14000);
       const first = await post(1000, 'tab-1');
       const again = await post(1000, 'tab-1');
-      expect(first.status).to.equal(200);
-      expect(again.status).to.equal(200);
+      expect(first.status).to.equal(201);
+      expect(again.status).to.equal(201);
       expect(again.body).to.deep.equal(first.body);
       expect(createIntent).to.have.been.calledOnce;
       // Stripe would replay a saved 500 for the same key, so it never sees the client's key.
@@ -275,14 +275,14 @@ describe('Stripe deposit contract', () => {
 
     it('creates one deposit for concurrent requests with the same key', async () => {
       const responses = await Promise.all([post(1000, 'double-tap'), post(1000, 'double-tap')]);
-      expect(responses.map((res) => res.status)).to.deep.equal([200, 200]);
+      expect(responses.map((res) => res.status)).to.deep.equal([201, 201]);
       expect(responses[0].body.id).to.equal(responses[1].body.id);
       expect(responses[0].body.clientSecret).to.equal(responses[1].body.clientSecret);
       expect(createIntent).to.have.been.calledOnce;
     });
 
     it('refuses a key reused with another amount', async () => {
-      expect((await post(1000, 'reused')).status).to.equal(200);
+      expect((await post(1000, 'reused')).status).to.equal(201);
       const res = await post(2000, 'reused');
       expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('IDEMPOTENCY_KEY_REUSED');
@@ -295,8 +295,8 @@ describe('Stripe deposit contract', () => {
       const otherToken = await signTokenFor(other, tokenHandler);
       const mine = await post(1000, 'shared');
       const theirs = await post(1000, 'shared', otherToken);
-      expect(mine.status).to.equal(200);
-      expect(theirs.status).to.equal(200);
+      expect(mine.status).to.equal(201);
+      expect(theirs.status).to.equal(201);
       expect(theirs.body.id).to.not.equal(mine.body.id);
       expect(createIntent).to.have.been.calledTwice;
     });
@@ -310,19 +310,19 @@ describe('Stripe deposit contract', () => {
     it('treats idempotency keys as case-sensitive', async () => {
       const upper = await post(1000, 'Key-Case');
       const lower = await post(1000, 'key-case');
-      expect(upper.status).to.equal(200);
-      expect(lower.status).to.equal(200);
+      expect(upper.status).to.equal(201);
+      expect(lower.status).to.equal(201);
       expect(lower.body.id).to.not.equal(upper.body.id);
     });
 
     it('releases the per-user deposit lock after a Stripe error', async () => {
       createIntent.onFirstCall().rejects(new Error('Stripe transient error'));
       expect((await post(1000, 'retry-after-fail')).status).to.equal(500);
-      expect((await post(1000, 'retry-after-fail')).status).to.equal(200);
+      expect((await post(1000, 'retry-after-fail')).status).to.equal(201);
     });
 
     it('accepts a 255 character key', async () => {
-      expect((await post(1000, 'k'.repeat(255))).status).to.equal(200);
+      expect((await post(1000, 'k'.repeat(255))).status).to.equal(201);
     });
   });
 

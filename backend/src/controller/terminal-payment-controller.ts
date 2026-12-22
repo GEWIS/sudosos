@@ -111,7 +111,7 @@ export default class TerminalPaymentController extends BaseController {
    * @security JWT
    * @param {CreateTerminalPaymentRequest} request.body.required - The terminal
    * payment that should be created.
-   * @return {TerminalPaymentResponse} 200 - Terminal Payment
+   * @return {TerminalPaymentResponse} 201 - Terminal Payment
    * @return {TerminalPaymentErrorResponse} 400 - Validation failure (`INVALID_TERMINAL_PAYMENT`, `UNSUPPORTED_USER_TYPE`)
    * @return {TerminalPaymentErrorResponse} 403 - POS authorization error (`POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
@@ -165,7 +165,7 @@ export default class TerminalPaymentController extends BaseController {
       const terminalPayment = await new TerminalPaymentService().createTerminalPayment(request, context);
       const result = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
 
-      res.status(200).json(result);
+      res.status(201).json(result);
     } catch (error) {
       this.logger.error('terminal_payment.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

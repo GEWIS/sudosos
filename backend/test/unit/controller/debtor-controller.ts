@@ -484,7 +484,7 @@ describe('DebtorController', () => {
         .post('/fines/handout')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id), referenceDate });
-      expect(created.status).to.equal(200);
+      expect(created.status).to.equal(201);
       const event = created.body as FineHandoutEventResponse;
       expect(event.fines.length).to.be.greaterThan(0);
 
@@ -555,7 +555,7 @@ describe('DebtorController', () => {
         .post('/fines/handout')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
 
@@ -570,7 +570,7 @@ describe('DebtorController', () => {
         .post('/fines/handout')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds, referenceDate });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const entry = await AuditLogEntry.findOne({
         where: { action: AuditAction.FINE_HANDOUT, entityId: String(res.body.id) },
@@ -635,7 +635,7 @@ describe('DebtorController', () => {
         .post('/fines/handout')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id), referenceDate });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
       expect(fineHandoutEventResponse.referenceDate).to.equal(referenceDate.toISOString());
@@ -666,7 +666,7 @@ describe('DebtorController', () => {
         .post('/fines/handout')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: [], referenceDate: new Date()  });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
       expect(fineHandoutEventResponse.fines.length).to.equal(0);

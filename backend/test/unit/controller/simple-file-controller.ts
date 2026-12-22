@@ -71,6 +71,19 @@ describe('SimpleFileController', () => {
   });
 
   describe('POST /files', () => {
+    it('should return 201 with the uploaded file response when valid', async () => {
+      const uploaded = { id: 42, name: 'receipt' };
+      sinon.stub(FileService.prototype, 'uploadSimpleFile').resolves(uploaded as never);
+
+      const res = await request(app)
+        .post('/files')
+        .field('name', 'receipt')
+        .attach('file', Buffer.from('hello'), 'hello.txt');
+
+      expect(res.status).to.equal(201);
+      expect(res.body).to.deep.equal(uploaded);
+    });
+
     it('should return 400 INVALID_UPLOAD when no file is uploaded', async () => {
       const res = await request(app)
         .post('/files')

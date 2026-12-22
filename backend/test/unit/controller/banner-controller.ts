@@ -510,7 +510,7 @@ describe('BannerController', async (): Promise<void> => {
         .post('/banners')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validBannerReq);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       // check if number of banners in the database increased
       expect(count + 1).to.equal(await Banner.count());
@@ -520,7 +520,7 @@ describe('BannerController', async (): Promise<void> => {
       expect(bannerEq(databaseBanner, res.body as BannerResponse)).to.be.true;
 
       // success code
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
     });
     it('should return an HTTP 400 if the given banner is invalid', async () => {
       // number of banners in the database
@@ -594,7 +594,7 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(withoutActive);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body.active).to.be.false;
       await Banner.delete(res.body.id);
     });

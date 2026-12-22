@@ -321,7 +321,7 @@ describe('PaymentRequestController', (): void => {
         .post('/payment-requests')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body.for.id).to.equal(ctx.localUser.id);
       expect(res.body.amount.amount).to.equal(1250);
       expect(res.body.status).to.equal(PaymentRequestStatus.PENDING);
@@ -343,7 +343,7 @@ describe('PaymentRequestController', (): void => {
         .post('/payment-requests')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const entry = await AuditLogEntry.findOne({
         where: { action: AuditAction.PAYMENT_REQUEST_CREATE, entityId: res.body.uuid },
@@ -376,7 +376,7 @@ describe('PaymentRequestController', (): void => {
         .post('/payment-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(body);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body.for.id).to.equal(ctx.otherUser.id);
     });
 
@@ -421,7 +421,7 @@ describe('PaymentRequestController', (): void => {
       .post('/payment-requests')
       .set('Authorization', `Bearer ${ctx.adminToken}`)
       .send(body);
-    expect(res.status).to.equal(200);
+    expect(res.status).to.equal(201);
     return res.body as BasePaymentRequestResponse;
   }
 

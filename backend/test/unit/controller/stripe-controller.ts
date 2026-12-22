@@ -167,7 +167,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
 
       const paymentIntent = res.body as StripePaymentIntentResponse;
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(ctx.specification.validateModel(
         'StripePaymentIntentResponse',
         res.body,

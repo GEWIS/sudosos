@@ -163,7 +163,7 @@ export default class BannerController extends BaseController {
    * @tags banners - Operations of banner controller
    * @param {BannerRequest} request.body.required - The banner which should be created
    * @security JWT
-   * @return {BannerResponse} 200 - The created banner entity
+   * @return {BannerResponse} 201 - The created banner entity
    * @return {ValidationResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -174,7 +174,7 @@ export default class BannerController extends BaseController {
     // handle request
     try {
       const banner = await new BannerService().createBanner(body);
-      res.json(BannerService.asBannerResponse(banner));
+      res.status(201).json(BannerService.asBannerResponse(banner));
     } catch (error) {
       this.logger.error('banner.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

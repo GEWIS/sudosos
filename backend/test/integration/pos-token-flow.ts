@@ -267,7 +267,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${authRes.body.token}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
     it('should allow NFC authentication with posId and create transaction', async () => {
@@ -298,7 +298,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${authRes.body.token}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
     it('should reject transaction when PIN posId does not match', async () => {
@@ -357,7 +357,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${authRes.body.token}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
     it('should reject PIN authentication when posId does not match in non-strict mode', async () => {
@@ -397,7 +397,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
     it('should allow transaction with organ member token (non-lesser token)', async () => {
@@ -410,7 +410,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${ctx.organMemberToken}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
   });

@@ -246,7 +246,7 @@ export default class PaymentRequestController extends BaseController {
    * @tags paymentRequests - Operations of the payment-request controller
    * @param {CreatePaymentRequestRequest} request.body.required - The request to create
    * @security JWT
-   * @return {BasePaymentRequestResponse} 200 - The created payment request
+   * @return {BasePaymentRequestResponse} 201 - The created payment request
    * @return {PaymentRequestErrorResponse} 400 - Validation error
    * @return {PaymentRequestErrorResponse} 404 - Beneficiary user not found
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -280,7 +280,7 @@ export default class PaymentRequestController extends BaseController {
         expiresAt,
         description: body.description ?? null,
       });
-      res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(request));
+      res.status(201).json(PaymentRequestService.asBasePaymentRequestResponse(request));
     } catch (e) {
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
         sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);

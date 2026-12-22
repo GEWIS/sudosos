@@ -97,7 +97,7 @@ export default class SimpleFileController extends BaseController {
    * @consumes multipart/form-data
    * @param {FileUpload} request.body.required - simple file - multipart/form-data
    * @security JWT
-   * @return {SimpleFileResponse} 200 - The uploaded file entity
+   * @return {SimpleFileResponse} 201 - The uploaded file entity
    * @return {SimpleFileErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -116,7 +116,7 @@ export default class SimpleFileController extends BaseController {
 
     // handle request
     try {
-      res.json(await this.fileService.uploadSimpleFile(
+      res.status(201).json(await this.fileService.uploadSimpleFile(
         req.token.user, files.file as UploadedFile, body as SimpleFileRequest,
       ));
     } catch (error) {
