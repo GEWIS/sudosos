@@ -135,7 +135,6 @@ export default class BalanceService extends WithManager {
     query: string, parameters: any[], column: string, ids?: number[],
   ) {
     if (ids !== undefined) {
-      // eslint-disable-next-line no-param-reassign
       query += `AND ${column} IN ( ${(new Array(ids.length)).fill('?').toString()} ) `;
       parameters.push(...ids);
     }
@@ -146,7 +145,6 @@ export default class BalanceService extends WithManager {
     query: string, parameters: any[], column: string, date?: string,
   ) {
     if (date !== undefined) {
-      // eslint-disable-next-line no-param-reassign
       query += `AND ${column} <= ? `;
       parameters.push(date);
     }
@@ -163,7 +161,6 @@ export default class BalanceService extends WithManager {
 
     const parameters: any[] = [];
 
-    // eslint-disable-next-line prefer-template
     let query = 'REPLACE INTO balance '
       + 'select '
       + (isSqlite ? "datetime('now'), " : 'NOW(), ')

@@ -127,7 +127,6 @@ export default class ProductRevision extends BaseEntityWithoutId {
   public containers: ContainerRevision[];
 
   @BeforeUpdate()
-  // eslint-disable-next-line class-methods-use-this
   denyUpdate() {
     throw new InvariantViolationError('Immutable entities cannot be updated.');
   }

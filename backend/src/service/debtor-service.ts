@@ -309,7 +309,6 @@ export default class DebtorService extends WithManager {
 
       // Create and save the fine information. Sequential: the transaction's manager runs one query at a time.
       const fines: Fine[] = [];
-      /* eslint-disable no-await-in-loop */
       for (const b of balanceRecords) {
         const amount = calculateFine(b.amount);
         // A balance above -5 euros yields no fine, so do not create a transfer, fine or notification for it.
@@ -357,7 +356,6 @@ export default class DebtorService extends WithManager {
           transfer,
         }));
       }
-      /* eslint-enable no-await-in-loop */
       const savedFines = await manager.save(fines);
       await new AuditService(manager).log(createdBy, {
         action: AuditAction.FINE_HANDOUT,

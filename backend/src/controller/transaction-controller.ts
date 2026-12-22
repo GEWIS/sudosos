@@ -347,7 +347,6 @@ export default class TransactionController extends BaseController {
    * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `TERMINAL_PAID_TRANSACTION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
-  // eslint-disable-next-line class-methods-use-this
   public async deleteTransaction(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('transaction.delete', { id });

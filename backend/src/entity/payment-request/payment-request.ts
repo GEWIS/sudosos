@@ -127,7 +127,6 @@ export default class PaymentRequest extends BaseEntityWithoutId {
   @ManyToOne(() => User, { nullable: false, eager: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'forId' })
   // Keep the domain term: `for` reads naturally as "PaymentRequest for a user".
-  // eslint-disable-next-line @typescript-eslint/naming-convention
   public for: User;
 
   /** Audit: who issued this request. */

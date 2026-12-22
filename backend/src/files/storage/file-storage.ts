@@ -34,7 +34,6 @@ export interface FileUpload {
   data: Buffer;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export default abstract class FileStorage {
   /**
    * Save a file with the given name to storage
