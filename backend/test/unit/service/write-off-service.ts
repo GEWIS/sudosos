@@ -41,6 +41,7 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import { WriteOffSeeder } from '../../seed';
 import Transfer from '../../../src/entity/transactions/transfer';
 import BalanceService from '../../../src/service/balance-service';
+import { toMySQLString } from '../../../src/helpers/timestamps';
 
 describe('WriteOffService', () => {
   let ctx: {
@@ -77,6 +78,18 @@ describe('WriteOffService', () => {
       expect(records.length).to.equal(ctx.writeOffs.length);
       expect(count).to.equal(ctx.writeOffs.length);
       expect(records.map(writeOff => writeOff.id)).to.deep.equalInAnyOrder(ctx.writeOffs.map(writeOff => writeOff.id));
+    });
+    it('should order write-offs with the same creation date by id across pages', async () => {
+      const ids = ctx.writeOffs.map((w) => w.id).sort((a, b) => b - a);
+      expect(ids.length).to.be.greaterThan(1);
+      await ctx.connection.query('UPDATE write_off SET createdAt = ?', [toMySQLString(new Date())]);
+
+      const paged: number[] = [];
+      for (let skip = 0; skip < ids.length; skip++) {
+        const [page] = await new WriteOffService().getWriteOffs({}, { take: 1, skip });
+        paged.push(...page.map((w) => w.id));
+      }
+      expect(paged).to.deep.equal(ids);
     });
   });
   describe('getOptions function', () => {

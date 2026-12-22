@@ -21,6 +21,7 @@
 import { DataSource } from 'typeorm';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
+import { toMySQLString } from '../../../src/helpers/timestamps';
 import Transaction from '../../../src/entity/transactions/transaction';
 import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
@@ -704,6 +705,19 @@ describe('DebtorService', (): void => {
       const [events] = await new DebtorService().getFineHandoutEvents({ take, skip });
 
       expect(events.length).to.equal(Math.max(0, allEvents.length - skip));
+    });
+
+    it('should order events with the same creation date by id across pages', async () => {
+      const ids = (await FineHandoutEvent.find()).map((e) => e.id).sort((a, b) => b - a);
+      expect(ids.length).to.be.greaterThan(1);
+      await ctx.connection.query('UPDATE fine_handout_event SET createdAt = ?', [toMySQLString(new Date())]);
+
+      const paged: number[] = [];
+      for (let skip = 0; skip < ids.length; skip++) {
+        const [page] = await new DebtorService().getFineHandoutEvents({ take: 1, skip });
+        paged.push(...page.map((e) => e.id));
+      }
+      expect(paged).to.deep.equal(ids);
     });
 
     it('should return correct count', async () => {

@@ -234,7 +234,7 @@ export default class DebtorService extends WithManager {
 
     const events = await this.manager.find(FineHandoutEvent, { take, skip,
       relations: { createdBy: true, fines: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
     });
     const count = await this.manager.count(FineHandoutEvent);
 

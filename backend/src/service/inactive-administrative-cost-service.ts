@@ -501,7 +501,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
       where: {
         ...QueryFilter.createFilterWhereClause(filterMapping, params),
       },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
     };
 
     return { ...options, relations };
