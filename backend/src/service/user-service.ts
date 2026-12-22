@@ -43,7 +43,7 @@ import {
   FinancialMutationType,
 } from '../helpers/financial-mutation-cursor';
 import { AcceptTosRequest } from '../controller/request/accept-tos-request';
-import AuthenticationService from './authentication-service';
+import AuthenticationService, { ResetTokenInfo } from './authentication-service';
 import BalanceService from './balance-service';
 import AssignedRole from '../entity/rbac/assigned-role';
 import { NotificationTypes } from '../notifications/notification-types';
@@ -64,6 +64,9 @@ import Config from '../config';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { ConflictError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import AuditService, { AuditFieldChange } from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { afterCommit } from '../subscriber/after-commit-subscriber';
 
 /**
  * Parameters used to filter on Get Users functions.
@@ -448,9 +451,10 @@ export default class UserService extends WithManager {
   /**
    * Function for creating a user
    * @param createUserRequest - The user to create
+   * @param actor - The user creating the account, recorded in the audit log.
    * @returns The created user
    */
-  public async createUser(createUserRequest: CreateUserRequest): Promise<User | undefined> {
+  public async createUser(createUserRequest: CreateUserRequest, actor: User): Promise<User | undefined> {
     // Check if user needs to accept TOS.
     const tosRequired = TOSRequired.includes(createUserRequest.type);
 
@@ -460,30 +464,44 @@ export default class UserService extends WithManager {
       expiryDate.setMonth(expiryDate.getMonth() + 18);
     }
 
-    const user = await this.manager.save(User, {
-      ...createUserRequest,
-      lastName: createUserRequest.lastName || '',
-      tosRequired,
-      expiryDate,
-    } as User);
+    const { user, resetTokenInfo } = await runInTransaction(this.manager, async (manager) => {
+      const saved = await manager.save(User, {
+        ...createUserRequest,
+        lastName: createUserRequest.lastName || '',
+        tosRequired,
+        expiryDate,
+      } as User);
+
+      let token: ResetTokenInfo | undefined;
+      if (LocalUserTypes.includes(saved.type)) {
+        token = await new AuthenticationService(manager).createResetToken(saved);
+      }
+
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_CREATE,
+        entityType: AuditEntityType.USER,
+        entityId: saved.id,
+        changes: { type: UserType[saved.type] },
+      });
+      return { user: saved, resetTokenInfo: token };
+    });
 
     // Local users will receive a reset link.
-    if (LocalUserTypes.includes(user.type)) {
-      const resetTokenInfo = await new AuthenticationService(this.manager).createResetToken(user);
-      await Notifier.getInstance().notify({
+    if (resetTokenInfo) {
+      await afterCommit(this.manager, () => Notifier.getInstance().notify({
         type: NotificationTypes.WelcomeWithReset,
         userId: user.id,
         params: new WelcomeWithResetOptions(
           user.email,
           resetTokenInfo,
         ),
-      });
+      }));
     } else {
-      await Notifier.getInstance().notify({
+      await afterCommit(this.manager, () => Notifier.getInstance().notify({
         type: NotificationTypes.WelcomeToSudosos,
         userId: user.id,
         params: new WelcomeToSudososOptions(),
-      });
+      }));
     }
     return Promise.resolve(this.getSingleUser(user.id));
   }
@@ -528,18 +546,28 @@ export default class UserService extends WithManager {
    * authenticator. Open Stripe deposits are resolved first, then the user is locked
    * for the rest of the work.
    * @param userId - The user to delete.
+   * @param actor - The user deleting the account, recorded in the audit log.
    * @throws NotFoundError when the user does not exist or is already deleted.
    * @throws ConflictError when the user's balance is not zero.
    * @throws OpenDepositsError when a deposit to the user is processing or paid.
    */
-  public async deleteUser(userId: number): Promise<void> {
+  public async deleteUser(userId: number, actor: User): Promise<void> {
     const user = await this.getSingleUser(userId);
     if (!user) throw new NotFoundError(`User ${userId} does not exist.`);
 
     const resolvedDepositIds = await this.resolveOpenDeposits(userId);
     await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
+      const current = await manager.findOne(User, UserService.getOptions({ id: userId }));
+      if (!current) throw new NotFoundError(`User ${userId} does not exist.`);
+
       await new UserService(manager).closeUser(userId, true, resolvedDepositIds);
       await manager.delete(NfcAuthenticator, userId);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_DELETE,
+        entityType: AuditEntityType.USER,
+        entityId: userId,
+        changes: { type: UserType[current.type] },
+      });
     });
   }
 
@@ -594,30 +622,83 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal.
+   * The changes of a user to record in the audit log. Names and email addresses are only marked
+   * as changed: audit entries are never deleted, so personal data in them could not be erased.
+   * @param before - The account fields before the change.
+   * @param after - The account fields after the change.
+   * @returns the changed fields, or undefined when nothing changed.
    */
-  public async patchUser(
-    userId: number, changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent'>>,
-  ): Promise<void> {
-    if (Object.keys(changes).length === 0) return;
-    if (changes.extensiveDataProcessing === false) {
-      await runInTransaction(this.manager, async (manager) => {
-        await manager.update(User, userId, changes);
-        await new WrappedService(manager).deleteWrappedForUser(userId);
-      });
-    } else {
-      await this.manager.update(User, userId, changes);
+  public static diffForAudit(
+    before: Record<string, unknown>, after: Record<string, unknown>,
+  ): Record<string, AuditFieldChange | { changed: true }> | undefined {
+    const changes: Record<string, AuditFieldChange | { changed: true }> | undefined = AuditService.diff(before, after);
+    if (!changes) return undefined;
+    for (const field of ['firstName', 'lastName', 'nickname', 'email']) {
+      if (changes[field]) changes[field] = { changed: true };
     }
+    return changes;
   }
 
-  public async updateUser(userId: number, updateUserRequest: UpdateUserRequest):
+  /**
+   * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal.
+   * @param userId - The user to update.
+   * @param changes - The fields to update.
+   * @param actor - The user making the change, recorded in the audit log.
+   */
+  public async patchUser(
+    userId: number,
+    changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent'>>,
+    actor: User,
+  ): Promise<void> {
+    if (Object.keys(changes).length === 0) return;
+    await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
+      const user = await manager.findOne(User, UserService.getOptions({
+        id: userId, allowDeleted: true, allowPos: true,
+      }));
+
+      const before: Record<string, unknown> = {};
+      const after: Record<string, unknown> = {};
+      if (user) {
+        for (const [key, value] of Object.entries(changes)) {
+          if (value === undefined) continue;
+          before[key] = (user as unknown as Record<string, unknown>)[key];
+          after[key] = value;
+        }
+      }
+
+      await manager.update(User, userId, changes);
+      if (changes.extensiveDataProcessing === false) {
+        await new WrappedService(manager).deleteWrappedForUser(userId);
+      }
+
+      if (user) {
+        const diff = UserService.diffForAudit(before, after);
+        if (diff) {
+          await new AuditService(manager).log(actor, {
+            action: AuditAction.USER_UPDATE,
+            entityType: AuditEntityType.USER,
+            entityId: userId,
+            changes: diff,
+          });
+        }
+      }
+    });
+  }
+
+  /**
+   * Update a user and record the change.
+   * @param userId - The user to update.
+   * @param updateUserRequest - The fields to update.
+   * @param actor - The user making the change, recorded in the audit log.
+   */
+  public async updateUser(userId: number, updateUserRequest: UpdateUserRequest, actor: User):
   Promise<User | undefined> {
     const user = await this.manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true }));
     if (!user) return undefined;
     const { expiryDate, ...fields } = updateUserRequest;
     await this.patchUser(userId, {
       ...fields, expiryDate: typeof expiryDate === 'string' ? new Date(expiryDate) : expiryDate,
-    });
+    }, actor);
     return (await this.manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true }))) ?? undefined;
   }
 
@@ -660,6 +741,15 @@ export default class UserService extends WithManager {
         if (withdrawsConsent) {
           await new WrappedService(manager).deleteWrappedForUser(userId);
         }
+        await new AuditService(manager).log(user, {
+          action: AuditAction.USER_ACCEPT_TOS,
+          entityType: AuditEntityType.USER,
+          entityId: userId,
+          changes: {
+            version: params.version,
+            extensiveDataProcessing: params.extensiveDataProcessing,
+          },
+        });
         return AcceptTosResult.SUCCESS;
       });
     } catch (error) {
@@ -777,19 +867,57 @@ export default class UserService extends WithManager {
     return rightIds.some((id) => leftIds.includes(id));
   }
 
-  public async updateUserType(user: User, toType: UserType) {
+  /**
+   * Change a user's type and record it.
+   * @param user - The user to change.
+   * @param toType - The new user type.
+   * @param actor - The user making the change, recorded in the audit log.
+   */
+  public async updateUserType(user: User, toType: UserType, actor: User) {
     const fromType = user.type;
-    user.type = toType;
-    if (toType === UserType.MEMBER) {
-      user.expiryDate = null;
-      user.expiryNotificationSent = false;
-    }
-    await this.manager.save(user);
+    await runInTransaction(this.manager, async (manager) => {
+      user.type = toType;
+      if (toType === UserType.MEMBER) {
+        user.expiryDate = null;
+        user.expiryNotificationSent = false;
+      }
+      await manager.save(user);
+
+      let removedLocalAuthenticator = false;
+      if (toType === UserType.MEMBER) {
+        // When an account is converted to a member account, remove local authenticator if it exists
+        const localAuthenticator = await manager.findOne(LocalAuthenticator, { where: { user: { id: user.id } }, relations: {
+          user: true,
+        } });
+        if (localAuthenticator) {
+          await manager.remove(localAuthenticator);
+          removedLocalAuthenticator = true;
+        }
+      }
+
+      const audit = new AuditService(manager);
+      await audit.log(actor, {
+        action: AuditAction.USER_UPDATE_TYPE,
+        entityType: AuditEntityType.USER,
+        entityId: user.id,
+        changes: {
+          type: { before: UserType[fromType], after: UserType[toType] },
+        },
+      });
+      if (removedLocalAuthenticator) {
+        await audit.log(actor, {
+          action: AuditAction.USER_DELETE_AUTHENTICATOR,
+          entityType: AuditEntityType.USER,
+          entityId: user.id,
+          changes: { authenticator: 'local' },
+        });
+      }
+    });
 
     switch (toType) {
       case UserType.LOCAL_USER:
         // When an account is converted to a local account, a password needs to be set.
-        await Notifier.getInstance().notify({
+        await afterCommit(this.manager, () => Notifier.getInstance().notify({
           type: NotificationTypes.UserTypeUpdatedWithReset,
           userId: user.id,
           params: new UserTypeUpdatedWithResetOptions(
@@ -797,26 +925,18 @@ export default class UserService extends WithManager {
             fromType,
             toType,
           ),
-        });
+        }));
         return;
       case UserType.MEMBER:
-        // When an account is converted to a member account, remove local authenticator if it exists
-        const localAuthenticator = await this.manager.findOne(LocalAuthenticator, { where: { user: { id: user.id } }, relations: {
-          user: true,
-        } });
-        if (localAuthenticator) {
-          await this.manager.remove(localAuthenticator);
-        }
-
         // Notify the user of the change made to their account
-        await Notifier.getInstance().notify({
+        await afterCommit(this.manager, () => Notifier.getInstance().notify({
           type: NotificationTypes.UserTypeUpdated,
           userId: user.id,
           params: new UserTypeUpdatedOptions(
             fromType,
             toType,
           ),
-        });
+        }));
         return;
     }
   }

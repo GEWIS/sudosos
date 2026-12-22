@@ -1039,6 +1039,25 @@ describe('UserController', (): void => {
         .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
       expect(res.status).to.equal(201);
     });
+
+    it('should record the creation in the audit log with the caller as actor', async () => {
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, email: 'audit-create@gewis.nl' });
+      expect(res.status).to.equal(201);
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_CREATE,
+          entityType: AuditEntityType.USER,
+          entityId: String(res.body.id),
+        },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.users[6].id);
+      expect(entry.changes).to.deep.equal({ type: UserType[UserType.MEMBER] });
+    });
   });
 
   describe('PATCH /users/:id', () => {
@@ -1329,6 +1348,40 @@ describe('UserController', (): void => {
         .send({ firstName: 'StillDeleted' });
       expect(res.status).to.equal(404);
     });
+
+    it('should record updates to another user with the admin as actor and skip unchanged updates', async () => {
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'Audit Before',
+        lastName: 'Patch',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: false,
+      } as User));
+      const res = await request(ctx.app)
+        .patch(`/users/${target.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ firstName: 'Audit After' });
+      expect(res.status).to.equal(200);
+
+      const filter = {
+        action: AuditAction.USER_UPDATE,
+        entityType: AuditEntityType.USER,
+        entityId: String(target.id),
+      };
+      const entries = await AuditLogEntry.find({ where: filter });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.users[6].id);
+      expect(entries[0].changes).to.deep.equal({
+        firstName: { changed: true },
+      });
+
+      const unchangedRes = await request(ctx.app)
+        .patch(`/users/${target.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ firstName: 'Audit After' });
+      expect(unchangedRes.status).to.equal(200);
+      expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
+    });
   });
 
   describe('DELETE /users/:id', () => {
@@ -1456,6 +1509,25 @@ describe('UserController', (): void => {
         .delete(`/users/${user.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res2.status).to.equal(404);
+    });
+
+    it('should record the deletion in the audit log with the caller as actor', async () => {
+      const user = await createUserWithoutBalance();
+      const res = await request(ctx.app)
+        .delete(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_DELETE,
+          entityType: AuditEntityType.USER,
+          entityId: String(user.id),
+        },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.users[6].id);
+      expect(entry.changes).to.deep.equal({ type: UserType[UserType.LOCAL_USER] });
     });
   });
 
@@ -2124,6 +2196,46 @@ describe('UserController', (): void => {
         where: { userId: user.id, versionNumber: currentVersion },
       });
       expect(acceptance).to.not.be.null;
+    });
+    it('should record the acceptance in the audit log and write none for other results', async () => {
+      const user = await User.save(Object.assign(new User(), {
+        firstName: 'AuditTos',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User));
+      const token = await signTokenFor(user, ctx.tokenHandler);
+      const res = await request(ctx.app)
+        .post('/users/accept-tos')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+      expect(res.status).to.equal(204);
+
+      const filter = {
+        action: AuditAction.USER_ACCEPT_TOS,
+        entityType: AuditEntityType.USER,
+        entityId: String(user.id),
+      };
+      const entries = await AuditLogEntry.find({ where: filter });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(user.id);
+      expect(entries[0].changes).to.deep.equal({
+        version: currentVersion,
+        extensiveDataProcessing: true,
+      });
+
+      const duplicate = await request(ctx.app)
+        .post('/users/accept-tos')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+      expect(duplicate.status).to.equal(409);
+      const outdated = await request(ctx.app)
+        .post('/users/accept-tos')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ ...body, version: '0.1' });
+      expect(outdated.status).to.equal(409);
+      expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
     });
     it('should return 409 if ToS version already accepted', async () => {
       const { id } = ctx.users[0];
@@ -4150,6 +4262,31 @@ describe('UserController', (): void => {
       expect(res.body.year).to.equal(2023);
     });
 
+    it('should record computing the wrapped and skip reuse of an existing one', async () => {
+      const filter = {
+        action: AuditAction.USER_COMPUTE_WRAPPED,
+        entityType: AuditEntityType.USER,
+        entityId: String(ctx.users[0].id),
+      };
+      const before = await AuditLogEntry.count({ where: filter });
+
+      const res = await request(ctx.app)
+        .post(`/users/${ctx.users[0].id}/wrapped`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(200);
+
+      const entries = await AuditLogEntry.find({ where: filter, order: { id: 'DESC' } });
+      expect(entries).to.have.length(before + 1);
+      expect(entries[0].actor.id).to.equal(ctx.users[0].id);
+      expect(entries[0].changes).to.deep.equal({ year: 2023 });
+
+      const second = await request(ctx.app)
+        .post(`/users/${ctx.users[0].id}/wrapped`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(second.status).to.equal(200);
+      expect(await AuditLogEntry.count({ where: filter })).to.equal(before + 1);
+    });
+
     it('should return an existing wrapped without computing it again', async () => {
       await saveWrapped(ctx.users[0].id, 2023);
 
@@ -5487,6 +5624,49 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: UserType.LOCAL_USER });
       expect(res.status).to.equal(409);
+    });
+
+    it('should record the type change and removed local authenticator', async () => {
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'AuditType',
+        lastName: 'Local',
+        email: 'audit-user-type@local.com',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: target.id,
+        user: target,
+        memberId: 987001,
+      }));
+      await LocalAuthenticator.save(Object.assign(new LocalAuthenticator(), {
+        userId: target.id,
+        user: target,
+        hash: 'audit-local-hash',
+      }));
+      const res = await request(ctx.app)
+        .patch(`/users/${target.id}/user-type`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userType: 'MEMBER' });
+      expect(res.status).to.equal(200);
+
+      const entries = await AuditLogEntry.find({
+        where: {
+          entityType: AuditEntityType.USER,
+          entityId: String(target.id),
+        },
+        order: { id: 'ASC' },
+      });
+      expect(entries.map((entry) => entry.action)).to.deep.equal([
+        AuditAction.USER_UPDATE_TYPE,
+        AuditAction.USER_DELETE_AUTHENTICATOR,
+      ]);
+      expect(entries[0].actor.id).to.equal(ctx.users[6].id);
+      expect(entries[0].changes).to.deep.equal({
+        type: { before: 'LOCAL_USER', after: 'MEMBER' },
+      });
+      expect(entries[1].changes).to.deep.equal({ authenticator: 'local' });
     });
   });
 
