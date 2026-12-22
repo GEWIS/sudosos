@@ -134,12 +134,6 @@ export type AuditErrorResponseCodeEnum = typeof AuditErrorResponseCodeEnum[keyof
  */
 export interface AuditLogEntryResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof AuditLogEntryResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof AuditLogEntryResponse
@@ -157,6 +151,12 @@ export interface AuditLogEntryResponse {
      * @memberof AuditLogEntryResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof AuditLogEntryResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -189,10 +189,10 @@ export interface AuditLogEntryResponse {
     'entityId'?: string;
     /**
      * The fields that changed, keyed by field name
-     * @type {object}
+     * @type {{ [key: string]: any; }}
      * @memberof AuditLogEntryResponse
      */
-    'changes'?: object;
+    'changes'?: { [key: string]: any; };
 }
 
 export const AuditLogEntryResponseActionEnum = {
@@ -456,19 +456,6 @@ export interface AuthenticationPinRequest {
 /**
  * 
  * @export
- * @interface AuthenticationQRConfirmRequest
- */
-export interface AuthenticationQRConfirmRequest {
-    /**
-     * 
-     * @type {string}
-     * @memberof AuthenticationQRConfirmRequest
-     */
-    'sessionId': string;
-}
-/**
- * 
- * @export
  * @interface AuthenticationResetTokenRequest
  */
 export interface AuthenticationResetTokenRequest {
@@ -522,11 +509,11 @@ export interface AuthenticationResponse {
      */
     'token': string;
     /**
-     * Whether the related user has accepted the Terms of Service  or is not required to.
-     * @type {string}
+     * 
+     * @type {TermsOfServiceStatus}
      * @memberof AuthenticationResponse
      */
-    'acceptedToS': string;
+    'acceptedToS': TermsOfServiceStatus;
     /**
      * All unique RBAC permissions the user has
      * @type {Array<RoleWithPermissionsResponse>}
@@ -534,6 +521,8 @@ export interface AuthenticationResponse {
      */
     'rolesWithPermissions': Array<RoleWithPermissionsResponse>;
 }
+
+
 /**
  * 
  * @export
@@ -607,12 +596,6 @@ export type BalanceErrorResponseCodeEnum = typeof BalanceErrorResponseCodeEnum[k
  */
 export interface BalanceResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BalanceResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof BalanceResponse
@@ -631,6 +614,12 @@ export interface BalanceResponse {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BalanceResponse
+     */
+    'id': number;
+    /**
      * The name of the user.
      * @type {string}
      * @memberof BalanceResponse
@@ -647,13 +636,13 @@ export interface BalanceResponse {
      * @type {string}
      * @memberof BalanceResponse
      */
-    'nickname'?: string;
+    'nickname'?: string | null;
     /**
      * The user\'s type
      * @type {string}
      * @memberof BalanceResponse
      */
-    'type': string;
+    'type': BalanceResponseTypeEnum;
     /**
      * Date at which this user had this balance
      * @type {string}
@@ -668,16 +657,16 @@ export interface BalanceResponse {
     'amount': DineroObject;
     /**
      * 
-     * @type {DineroObject}
+     * @type {BalanceResponseFine}
      * @memberof BalanceResponse
      */
-    'fine'?: DineroObject;
+    'fine'?: BalanceResponseFine | null;
     /**
      * 
-     * @type {DineroObject}
+     * @type {BalanceResponseFineWaived}
      * @memberof BalanceResponse
      */
-    'fineWaived'?: DineroObject;
+    'fineWaived'?: BalanceResponseFineWaived | null;
     /**
      * Timestamp of the first fine
      * @type {string}
@@ -695,7 +684,7 @@ export interface BalanceResponse {
      * @type {number}
      * @memberof BalanceResponse
      */
-    'lastTransactionId'?: number;
+    'lastTransactionId': number;
     /**
      * The timestamp of this user\'s last transaction. NULL if this user has not made any transactions
      * @type {string}
@@ -707,13 +696,76 @@ export interface BalanceResponse {
      * @type {number}
      * @memberof BalanceResponse
      */
-    'lastTransferId'?: number;
+    'lastTransferId': number;
     /**
      * The external member ID of the user (e.g., GEWIS member ID), if any
      * @type {number}
      * @memberof BalanceResponse
      */
     'memberId'?: number | null;
+}
+
+export const BalanceResponseTypeEnum = {
+    Member: 'MEMBER',
+    Organ: 'ORGAN',
+    LocalUser: 'LOCAL_USER',
+    LocalAdmin: 'LOCAL_ADMIN',
+    Invoice: 'INVOICE',
+    PointOfSale: 'POINT_OF_SALE',
+    Integration: 'INTEGRATION'
+} as const;
+
+export type BalanceResponseTypeEnum = typeof BalanceResponseTypeEnum[keyof typeof BalanceResponseTypeEnum];
+
+/**
+ * The amount of fines this user has at the current point in time, aka \"now\" (if any). Should be ignored if date is not now.
+ * @export
+ * @interface BalanceResponseFine
+ */
+export interface BalanceResponseFine {
+    /**
+     * The amount of money as integer in the given precision.
+     * @type {number}
+     * @memberof BalanceResponseFine
+     */
+    'amount': number;
+    /**
+     * The precision of the amount, in decimal places.
+     * @type {number}
+     * @memberof BalanceResponseFine
+     */
+    'precision': number;
+    /**
+     * The ISO 4217 currency code.
+     * @type {string}
+     * @memberof BalanceResponseFine
+     */
+    'currency': string;
+}
+/**
+ * The amount of fines that have been waived. Should be subtracted from the \"fine\" property to calculate the actual amount of fines the user has. Only represents the current point in time, aka \"now\" (if any). Should be ignored if date is not now.
+ * @export
+ * @interface BalanceResponseFineWaived
+ */
+export interface BalanceResponseFineWaived {
+    /**
+     * The amount of money as integer in the given precision.
+     * @type {number}
+     * @memberof BalanceResponseFineWaived
+     */
+    'amount': number;
+    /**
+     * The precision of the amount, in decimal places.
+     * @type {number}
+     * @memberof BalanceResponseFineWaived
+     */
+    'precision': number;
+    /**
+     * The ISO 4217 currency code.
+     * @type {string}
+     * @memberof BalanceResponseFineWaived
+     */
+    'currency': string;
 }
 /**
  * 
@@ -781,17 +833,11 @@ export interface BannerRequest {
     'endDate': string;
 }
 /**
- * 
+ * API Response for the `banner` entity.
  * @export
  * @interface BannerResponse
  */
 export interface BannerResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BannerResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -810,6 +856,12 @@ export interface BannerResponse {
      * @memberof BannerResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BannerResponse
+     */
+    'id': number;
     /**
      * Name/label of the banner
      * @type {string}
@@ -848,17 +900,11 @@ export interface BannerResponse {
     'endDate': string;
 }
 /**
- * 
+ * Base API Response for the `container` entity.
  * @export
  * @interface BaseContainerResponse
  */
 export interface BaseContainerResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseContainerResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -877,6 +923,12 @@ export interface BaseContainerResponse {
      * @memberof BaseContainerResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseContainerResponse
+     */
+    'id': number;
     /**
      * The name of the container.
      * @type {string}
@@ -903,12 +955,6 @@ export interface BaseContainerResponse {
  */
 export interface BaseFineHandoutEventResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseFineHandoutEventResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof BaseFineHandoutEventResponse
@@ -927,6 +973,12 @@ export interface BaseFineHandoutEventResponse {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseFineHandoutEventResponse
+     */
+    'id': number;
+    /**
      * Reference date of fines
      * @type {string}
      * @memberof BaseFineHandoutEventResponse
@@ -937,7 +989,7 @@ export interface BaseFineHandoutEventResponse {
      * @type {BaseUserResponse}
      * @memberof BaseFineHandoutEventResponse
      */
-    'createdBy': BaseUserResponse;
+    'createdBy'?: BaseUserResponse;
     /**
      * The amount of fines that were handed out
      * @type {number}
@@ -952,12 +1004,6 @@ export interface BaseFineHandoutEventResponse {
  */
 export interface BaseInactiveAdministrativeCostResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseInactiveAdministrativeCostResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof BaseInactiveAdministrativeCostResponse
@@ -975,6 +1021,12 @@ export interface BaseInactiveAdministrativeCostResponse {
      * @memberof BaseInactiveAdministrativeCostResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseInactiveAdministrativeCostResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -995,12 +1047,6 @@ export interface BaseInactiveAdministrativeCostResponse {
  */
 export interface BaseInvoiceResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseInvoiceResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof BaseInvoiceResponse
@@ -1018,6 +1064,12 @@ export interface BaseInvoiceResponse {
      * @memberof BaseInvoiceResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseInvoiceResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1073,13 +1125,13 @@ export interface BaseInvoiceResponse {
      */
     'postalCode': string;
     /**
-     *  City of the invoice.
+     * City of the invoice.
      * @type {string}
      * @memberof BaseInvoiceResponse
      */
     'city': string;
     /**
-     *  Country of the invoice.
+     * Country of the invoice.
      * @type {string}
      * @memberof BaseInvoiceResponse
      */
@@ -1122,29 +1174,29 @@ export interface BaseInvoiceResponse {
  */
 export interface BasePaymentRequestResponse {
     /**
-     * UUID v4 identifier (also the public share-link id).
-     * @type {string}
-     * @memberof BasePaymentRequestResponse
-     */
-    'uuid': string;
-    /**
-     * ISO-8601 creation timestamp.
+     * The creation Date of the entity.
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
     'createdAt'?: string;
     /**
-     * ISO-8601 last update timestamp.
+     * The last update Date of the entity.
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
     'updatedAt'?: string;
     /**
-     * Optimistic-locking version.
+     * The version of the entity.
      * @type {number}
      * @memberof BasePaymentRequestResponse
      */
     'version'?: number;
+    /**
+     * UUID v4 identifier (also the public share-link id).
+     * @type {string}
+     * @memberof BasePaymentRequestResponse
+     */
+    'uuid': string;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1174,31 +1226,31 @@ export interface BasePaymentRequestResponse {
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
-    'paidAt'?: string | null;
+    'paidAt': string | null;
     /**
      * ISO-8601 timestamp the request was cancelled (null if not cancelled).
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
-    'cancelledAt'?: string | null;
+    'cancelledAt': string | null;
     /**
      * 
-     * @type {BaseUserResponse}
+     * @type {BasePaymentRequestResponseCancelledBy}
      * @memberof BasePaymentRequestResponse
      */
-    'cancelledBy'?: BaseUserResponse;
+    'cancelledBy': BasePaymentRequestResponseCancelledBy | null;
     /**
      * 
-     * @type {BaseUserResponse}
+     * @type {BasePaymentRequestResponseFulfilledBy}
      * @memberof BasePaymentRequestResponse
      */
-    'fulfilledBy'?: BaseUserResponse;
+    'fulfilledBy': BasePaymentRequestResponseFulfilledBy | null;
     /**
      * Optional human-readable description.
      * @type {string}
      * @memberof BasePaymentRequestResponse
      */
-    'description'?: string | null;
+    'description': string | null;
     /**
      * Derived lifecycle status.
      * @type {string}
@@ -1217,17 +1269,109 @@ export const BasePaymentRequestResponseStatusEnum = {
 export type BasePaymentRequestResponseStatusEnum = typeof BasePaymentRequestResponseStatusEnum[keyof typeof BasePaymentRequestResponseStatusEnum];
 
 /**
+ * The user that cancelled the request (null if not cancelled).
+ * @export
+ * @interface BasePaymentRequestResponseCancelledBy
+ */
+export interface BasePaymentRequestResponseCancelledBy {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof BasePaymentRequestResponseCancelledBy
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof BasePaymentRequestResponseCancelledBy
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof BasePaymentRequestResponseCancelledBy
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BasePaymentRequestResponseCancelledBy
+     */
+    'id': number;
+    /**
+     * The name of the user.
+     * @type {string}
+     * @memberof BasePaymentRequestResponseCancelledBy
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof BasePaymentRequestResponseCancelledBy
+     */
+    'lastName': string;
+    /**
+     * The nickname of the user
+     * @type {string}
+     * @memberof BasePaymentRequestResponseCancelledBy
+     */
+    'nickname'?: string | null;
+}
+/**
+ * The admin that marked the request paid out-of-band (null for Stripe-settled or unpaid requests).
+ * @export
+ * @interface BasePaymentRequestResponseFulfilledBy
+ */
+export interface BasePaymentRequestResponseFulfilledBy {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof BasePaymentRequestResponseFulfilledBy
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof BasePaymentRequestResponseFulfilledBy
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof BasePaymentRequestResponseFulfilledBy
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BasePaymentRequestResponseFulfilledBy
+     */
+    'id': number;
+    /**
+     * The name of the user.
+     * @type {string}
+     * @memberof BasePaymentRequestResponseFulfilledBy
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof BasePaymentRequestResponseFulfilledBy
+     */
+    'lastName': string;
+    /**
+     * The nickname of the user
+     * @type {string}
+     * @memberof BasePaymentRequestResponseFulfilledBy
+     */
+    'nickname'?: string | null;
+}
+/**
  * 
  * @export
  * @interface BasePayoutRequestResponse
  */
 export interface BasePayoutRequestResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BasePayoutRequestResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -1246,6 +1390,12 @@ export interface BasePayoutRequestResponse {
      * @memberof BasePayoutRequestResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BasePayoutRequestResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1288,17 +1438,11 @@ export const BasePayoutRequestResponseStatusEnum = {
 export type BasePayoutRequestResponseStatusEnum = typeof BasePayoutRequestResponseStatusEnum[keyof typeof BasePayoutRequestResponseStatusEnum];
 
 /**
- * 
+ * Minimal API Response for the `point of sale` entity, carrying only the id and revision.
  * @export
  * @interface BasePointOfSaleInfoResponse
  */
 export interface BasePointOfSaleInfoResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BasePointOfSaleInfoResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -1317,6 +1461,12 @@ export interface BasePointOfSaleInfoResponse {
      * @memberof BasePointOfSaleInfoResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BasePointOfSaleInfoResponse
+     */
+    'id': number;
     /**
      * Revision of the POS
      * @type {number}
@@ -1325,17 +1475,11 @@ export interface BasePointOfSaleInfoResponse {
     'revision': number;
 }
 /**
- * 
+ * Base API Response for the `point of sale` entity.
  * @export
  * @interface BasePointOfSaleResponse
  */
 export interface BasePointOfSaleResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BasePointOfSaleResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -1354,6 +1498,12 @@ export interface BasePointOfSaleResponse {
      * @memberof BasePointOfSaleResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BasePointOfSaleResponse
+     */
+    'id': number;
     /**
      * The name of the point-of-sale.
      * @type {string}
@@ -1374,17 +1524,11 @@ export interface BasePointOfSaleResponse {
     'useAuthentication': boolean;
 }
 /**
- * 
+ * Base API Response for the `product` entity.
  * @export
  * @interface BaseProductResponse
  */
 export interface BaseProductResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseProductResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -1403,6 +1547,12 @@ export interface BaseProductResponse {
      * @memberof BaseProductResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseProductResponse
+     */
+    'id': number;
     /**
      * The name of the product.
      * @type {string}
@@ -1431,72 +1581,10 @@ export interface BaseProductResponse {
 /**
  * 
  * @export
- * @interface BaseResponse
- */
-export interface BaseResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseResponse
-     */
-    'id': number;
-    /**
-     * The creation Date of the entity.
-     * @type {string}
-     * @memberof BaseResponse
-     */
-    'createdAt'?: string;
-    /**
-     * The last update Date of the entity.
-     * @type {string}
-     * @memberof BaseResponse
-     */
-    'updatedAt'?: string;
-    /**
-     * The version of the entity.
-     * @type {number}
-     * @memberof BaseResponse
-     */
-    'version'?: number;
-}
-/**
- * Standard timestamp/version fields every response shares, without an `id`. Responses that key on a UUID (or any non-integer identifier) extend this and add their own `id` field. Responses keyed on an integer id extend `BaseResponse` instead, which adds `id: number`.  Parallel to `BaseEntityWithoutId` on the entity side.
- * @export
- * @interface BaseResponseWithoutId
- */
-export interface BaseResponseWithoutId {
-    /**
-     * The creation Date of the entity.
-     * @type {string}
-     * @memberof BaseResponseWithoutId
-     */
-    'createdAt'?: string;
-    /**
-     * The last update Date of the entity.
-     * @type {string}
-     * @memberof BaseResponseWithoutId
-     */
-    'updatedAt'?: string;
-    /**
-     * The version of the entity.
-     * @type {number}
-     * @memberof BaseResponseWithoutId
-     */
-    'version'?: number;
-}
-/**
- * 
- * @export
  * @interface BaseTransactionResponse
  */
 export interface BaseTransactionResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseTransactionResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof BaseTransactionResponse
@@ -1514,6 +1602,12 @@ export interface BaseTransactionResponse {
      * @memberof BaseTransactionResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseTransactionResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1552,12 +1646,6 @@ export interface BaseTransactionResponse {
  */
 export interface BaseUserNotificationPreferenceResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseUserNotificationPreferenceResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof BaseUserNotificationPreferenceResponse
@@ -1576,35 +1664,41 @@ export interface BaseUserNotificationPreferenceResponse {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseUserNotificationPreferenceResponse
+     */
+    'id': number;
+    /**
      * 
      * @type {BaseUserResponse}
      * @memberof BaseUserNotificationPreferenceResponse
      */
-    'user'?: BaseUserResponse;
+    'user': BaseUserResponse;
     /**
      * The notification type
      * @type {string}
      * @memberof BaseUserNotificationPreferenceResponse
      */
-    'type'?: string;
+    'type': string;
     /**
      * The notification channel
      * @type {string}
      * @memberof BaseUserNotificationPreferenceResponse
      */
-    'channel'?: string;
+    'channel': string;
     /**
      * Whether the preference is enabled
      * @type {boolean}
      * @memberof BaseUserNotificationPreferenceResponse
      */
-    'enabled'?: boolean;
+    'enabled': boolean;
     /**
      * Whether the type is mandatory
      * @type {boolean}
      * @memberof BaseUserNotificationPreferenceResponse
      */
-    'isMandatory'?: boolean;
+    'isMandatory': boolean;
 }
 /**
  * 
@@ -1613,12 +1707,6 @@ export interface BaseUserNotificationPreferenceResponse {
  */
 export interface BaseUserResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseUserResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof BaseUserResponse
@@ -1636,6 +1724,12 @@ export interface BaseUserResponse {
      * @memberof BaseUserResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseUserResponse
+     */
+    'id': number;
     /**
      * The name of the user.
      * @type {string}
@@ -1653,20 +1747,14 @@ export interface BaseUserResponse {
      * @type {string}
      * @memberof BaseUserResponse
      */
-    'nickname'?: string;
+    'nickname'?: string | null;
 }
 /**
- * 
+ * Base API Response for the `vat group` entity.
  * @export
  * @interface BaseVatGroupResponse
  */
 export interface BaseVatGroupResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseVatGroupResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -1685,6 +1773,12 @@ export interface BaseVatGroupResponse {
      * @memberof BaseVatGroupResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseVatGroupResponse
+     */
+    'id': number;
     /**
      * Percentage of VAT
      * @type {number}
@@ -1705,12 +1799,6 @@ export interface BaseVatGroupResponse {
  */
 export interface BaseWriteOffResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof BaseWriteOffResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof BaseWriteOffResponse
@@ -1728,6 +1816,12 @@ export interface BaseWriteOffResponse {
      * @memberof BaseWriteOffResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof BaseWriteOffResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1770,17 +1864,11 @@ export const ContainerErrorResponseCodeEnum = {
 export type ContainerErrorResponseCodeEnum = typeof ContainerErrorResponseCodeEnum[keyof typeof ContainerErrorResponseCodeEnum];
 
 /**
- * 
+ * API Response for the `container` entity.
  * @export
  * @interface ContainerResponse
  */
 export interface ContainerResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof ContainerResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -1799,6 +1887,12 @@ export interface ContainerResponse {
      * @memberof ContainerResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof ContainerResponse
+     */
+    'id': number;
     /**
      * The name of the container.
      * @type {string}
@@ -1825,17 +1919,11 @@ export interface ContainerResponse {
     'owner': BaseUserResponse;
 }
 /**
- * 
+ * API Response for the `container` entity, including its products.
  * @export
  * @interface ContainerWithProductsResponse
  */
 export interface ContainerWithProductsResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof ContainerWithProductsResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -1854,6 +1942,12 @@ export interface ContainerWithProductsResponse {
      * @memberof ContainerWithProductsResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof ContainerWithProductsResponse
+     */
+    'id': number;
     /**
      * The name of the container.
      * @type {string}
@@ -1898,7 +1992,7 @@ export interface CreateContainerRequest {
      */
     'name': string;
     /**
-     *    IDs or requests of the products to add to the container
+     * IDs or requests of the products to add to the container
      * @type {Array<number>}
      * @memberof CreateContainerRequest
      */
@@ -2043,7 +2137,7 @@ export interface CreatePaymentRequestRequest {
      * @type {string}
      * @memberof CreatePaymentRequestRequest
      */
-    'description'?: string;
+    'description'?: string | null;
 }
 /**
  * 
@@ -2241,7 +2335,7 @@ export interface CreateUserRequest {
      * @type {string}
      * @memberof CreateUserRequest
      */
-    'nickname'?: string;
+    'nickname'?: string | null;
     /**
      * 
      * @type {boolean}
@@ -2338,25 +2432,6 @@ export interface DineroObject {
      * @memberof DineroObject
      */
     'currency': string;
-}
-/**
- * 
- * @export
- * @interface ErrorResponse
- */
-export interface ErrorResponse {
-    /**
-     * Machine-readable error code
-     * @type {string}
-     * @memberof ErrorResponse
-     */
-    'code': string;
-    /**
-     * Human-readable error message
-     * @type {string}
-     * @memberof ErrorResponse
-     */
-    'message': string;
 }
 /**
  * Minimal record of an audit log entry performed by the exported user. Omits `changes` and `actor` to avoid exposing other people\'s data.
@@ -2504,7 +2579,7 @@ export interface ExportedNotificationLogResponse {
      * @type {string}
      * @memberof ExportedNotificationLogResponse
      */
-    'type': string;
+    'type': ExportedNotificationLogResponseTypeEnum;
     /**
      * The channel it was sent through
      * @type {string}
@@ -2519,6 +2594,28 @@ export interface ExportedNotificationLogResponse {
     'createdAt': string;
 }
 
+export const ExportedNotificationLogResponseTypeEnum = {
+    ChangedPin: 'ChangedPin',
+    HelloWorld: 'HelloWorld',
+    InactiveAdministrativeCostNotification: 'InactiveAdministrativeCostNotification',
+    MembershipExpiryNotification: 'MembershipExpiryNotification',
+    PasswordReset: 'PasswordReset',
+    UserDebtNotification: 'UserDebtNotification',
+    UserDebtReminder: 'UserDebtReminder',
+    UserGotFined: 'UserGotFined',
+    UserGotInactiveAdministrativeCost: 'UserGotInactiveAdministrativeCost',
+    UserWillGetFined: 'UserWillGetFined',
+    WelcomeToSudosos: 'WelcomeToSudosos',
+    WelcomeWithReset: 'WelcomeWithReset',
+    TransactionNotificationSelf: 'TransactionNotificationSelf',
+    TransactionNotificationChargedByOther: 'TransactionNotificationChargedByOther',
+    UserTypeUpdated: 'UserTypeUpdated',
+    UserTypeUpdatedWithReset: 'UserTypeUpdatedWithReset',
+    UserNearExpiration: 'UserNearExpiration',
+    UserAccountExpired: 'UserAccountExpired'
+} as const;
+
+export type ExportedNotificationLogResponseTypeEnum = typeof ExportedNotificationLogResponseTypeEnum[keyof typeof ExportedNotificationLogResponseTypeEnum];
 export const ExportedNotificationLogResponseHandlerEnum = {
     Email: 'EMAIL'
 } as const;
@@ -2560,7 +2657,7 @@ export interface ExportedPaymentRequestResponse {
      * @type {string}
      * @memberof ExportedPaymentRequestResponse
      */
-    'description'?: string | null;
+    'description': string | null;
     /**
      * 
      * @type {BaseUserResponse}
@@ -2650,12 +2747,6 @@ export type FinancialMutationResponseMutation = BaseTransactionResponse | Transf
  */
 export interface FineHandoutEventResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof FineHandoutEventResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof FineHandoutEventResponse
@@ -2674,6 +2765,12 @@ export interface FineHandoutEventResponse {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof FineHandoutEventResponse
+     */
+    'id': number;
+    /**
      * Reference date of fines
      * @type {string}
      * @memberof FineHandoutEventResponse
@@ -2684,7 +2781,7 @@ export interface FineHandoutEventResponse {
      * @type {BaseUserResponse}
      * @memberof FineHandoutEventResponse
      */
-    'createdBy': BaseUserResponse;
+    'createdBy'?: BaseUserResponse;
     /**
      * The amount of fines that were handed out
      * @type {number}
@@ -2748,12 +2845,6 @@ export interface FineReportResponse {
  */
 export interface FineResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof FineResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof FineResponse
@@ -2771,6 +2862,12 @@ export interface FineResponse {
      * @memberof FineResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof FineResponse
+     */
+    'id': number;
     /**
      * 
      * @type {DineroObject}
@@ -2803,26 +2900,10 @@ export interface FineResponse {
     'referenceBalance'?: DineroObject;
 }
 /**
- * 
- * @export
- * @enum {string}
- */
-
-export const GetAllInvoicesStatusParameterInner = {
-    Created: 'CREATED',
-    Sent: 'SENT',
-    Paid: 'PAID',
-    Deleted: 'DELETED'
-} as const;
-
-export type GetAllInvoicesStatusParameterInner = typeof GetAllInvoicesStatusParameterInner[keyof typeof GetAllInvoicesStatusParameterInner];
-
-
-/**
- * @type GetAllPayoutRequestsRequestedByIdParameter
+ * @type GetUsersTransactionsTransactionIdParameter
  * @export
  */
-export type GetAllPayoutRequestsRequestedByIdParameter = Array<number> | number;
+export type GetUsersTransactionsTransactionIdParameter = Array<number> | number;
 
 /**
  * 
@@ -2986,12 +3067,6 @@ export interface InactiveAdministrativeCostReportResponse {
  */
 export interface InactiveAdministrativeCostResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof InactiveAdministrativeCostResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof InactiveAdministrativeCostResponse
@@ -3009,6 +3084,12 @@ export interface InactiveAdministrativeCostResponse {
      * @memberof InactiveAdministrativeCostResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof InactiveAdministrativeCostResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -3084,37 +3165,6 @@ export interface InvoiceDriftResponse {
      * @memberof InvoiceDriftResponse
      */
     'deltaAmount': DineroObject;
-}
-/**
- * 
- * @export
- * @interface InvoiceEntryRequest
- */
-export interface InvoiceEntryRequest {
-    /**
-     * The description of the entry
-     * @type {string}
-     * @memberof InvoiceEntryRequest
-     */
-    'description': string;
-    /**
-     * Amount of item sold.
-     * @type {number}
-     * @memberof InvoiceEntryRequest
-     */
-    'amount': number;
-    /**
-     * 
-     * @type {DineroObject}
-     * @memberof InvoiceEntryRequest
-     */
-    'priceInclVat': DineroObject;
-    /**
-     * The percentage of VAT applied to this item
-     * @type {number}
-     * @memberof InvoiceEntryRequest
-     */
-    'vatPercentage': number;
 }
 /**
  * 
@@ -3199,12 +3249,6 @@ export type InvoiceErrorResponseCodeEnum = typeof InvoiceErrorResponseCodeEnum[k
  */
 export interface InvoiceResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof InvoiceResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof InvoiceResponse
@@ -3222,6 +3266,12 @@ export interface InvoiceResponse {
      * @memberof InvoiceResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof InvoiceResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -3277,13 +3327,13 @@ export interface InvoiceResponse {
      */
     'postalCode': string;
     /**
-     *  City of the invoice.
+     * City of the invoice.
      * @type {string}
      * @memberof InvoiceResponse
      */
     'city': string;
     /**
-     *  Country of the invoice.
+     * Country of the invoice.
      * @type {string}
      * @memberof InvoiceResponse
      */
@@ -3332,12 +3382,6 @@ export interface InvoiceResponse {
  */
 export interface InvoiceResponseTypes {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof InvoiceResponseTypes
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof InvoiceResponseTypes
@@ -3355,6 +3399,12 @@ export interface InvoiceResponseTypes {
      * @memberof InvoiceResponseTypes
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof InvoiceResponseTypes
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -3410,13 +3460,13 @@ export interface InvoiceResponseTypes {
      */
     'postalCode': string;
     /**
-     *  City of the invoice.
+     * City of the invoice.
      * @type {string}
      * @memberof InvoiceResponseTypes
      */
     'city': string;
     /**
-     *  Country of the invoice.
+     * Country of the invoice.
      * @type {string}
      * @memberof InvoiceResponseTypes
      */
@@ -3574,32 +3624,6 @@ export interface MemberAuthenticationPinRequest {
      */
     'posId': number;
 }
-/**
- * 
- * @export
- * @interface MethodNotAllowedErrorResponse
- */
-export interface MethodNotAllowedErrorResponse {
-    /**
-     * HTTP method is not supported on this route
-     * @type {string}
-     * @memberof MethodNotAllowedErrorResponse
-     */
-    'code': MethodNotAllowedErrorResponseCodeEnum;
-    /**
-     * Human-readable error message
-     * @type {string}
-     * @memberof MethodNotAllowedErrorResponse
-     */
-    'message': string;
-}
-
-export const MethodNotAllowedErrorResponseCodeEnum = {
-    MethodNotAllowed: 'METHOD_NOT_ALLOWED'
-} as const;
-
-export type MethodNotAllowedErrorResponseCodeEnum = typeof MethodNotAllowedErrorResponseCodeEnum[keyof typeof MethodNotAllowedErrorResponseCodeEnum];
-
 /**
  * 
  * @export
@@ -3831,25 +3855,6 @@ export interface PaginatedContainerResponse {
      * @memberof PaginatedContainerResponse
      */
     'records': Array<ContainerResponse>;
-}
-/**
- * Paginated API Response for the `container` entity, with each container\'s products inlined.
- * @export
- * @interface PaginatedContainerWithProductResponse
- */
-export interface PaginatedContainerWithProductResponse {
-    /**
-     * 
-     * @type {PaginationResult}
-     * @memberof PaginatedContainerWithProductResponse
-     */
-    '_pagination': PaginationResult;
-    /**
-     * Returned containers
-     * @type {Array<ContainerWithProductsResponse>}
-     * @memberof PaginatedContainerWithProductResponse
-     */
-    'records': Array<ContainerWithProductsResponse>;
 }
 /**
  * 
@@ -4239,11 +4244,11 @@ export interface PatchUserSettingsRequest {
      */
     'betaEnabled'?: boolean;
     /**
-     * Dashboard theme configuration with organId and organName, or null
-     * @type {object}
+     * 
+     * @type {UserSettingsResponseDashboardTheme}
      * @memberof PatchUserSettingsRequest
      */
-    'dashboardTheme'?: object | null;
+    'dashboardTheme'?: UserSettingsResponseDashboardTheme | null;
     /**
      * ISO language code or undefined
      * @type {string}
@@ -4406,12 +4411,6 @@ export interface PayoutRequestRequest {
  */
 export interface PayoutRequestResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof PayoutRequestResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof PayoutRequestResponse
@@ -4429,6 +4428,12 @@ export interface PayoutRequestResponse {
      * @memberof PayoutRequestResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof PayoutRequestResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -4495,12 +4500,6 @@ export type PayoutRequestResponseStatusEnum = typeof PayoutRequestResponseStatus
  */
 export interface PayoutRequestStatusResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof PayoutRequestStatusResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof PayoutRequestStatusResponse
@@ -4519,12 +4518,28 @@ export interface PayoutRequestStatusResponse {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof PayoutRequestStatusResponse
+     */
+    'id': number;
+    /**
      * The state of this status change
      * @type {string}
      * @memberof PayoutRequestStatusResponse
      */
-    'state': string;
+    'state': PayoutRequestStatusResponseStateEnum;
 }
+
+export const PayoutRequestStatusResponseStateEnum = {
+    Created: 'CREATED',
+    Approved: 'APPROVED',
+    Denied: 'DENIED',
+    Cancelled: 'CANCELLED'
+} as const;
+
+export type PayoutRequestStatusResponseStateEnum = typeof PayoutRequestStatusResponseStateEnum[keyof typeof PayoutRequestStatusResponseStateEnum];
+
 /**
  * 
  * @export
@@ -4536,7 +4551,7 @@ export interface PdfUrlResponse {
      * @type {string}
      * @memberof PdfUrlResponse
      */
-    'pdf'?: string;
+    'pdf': string;
 }
 /**
  * 
@@ -4576,30 +4591,24 @@ export interface PermissionVocabularyResponse {
      */
     'action': string;
     /**
-     * Every relation a check can pass for this pair.    Always contains \'all\'.
+     * Every relation a check can pass for this pair. Always contains \'all\'.
      * @type {Array<string>}
      * @memberof PermissionVocabularyResponse
      */
     'relations': Array<string>;
     /**
-     * The named attributes a check asks for, besides \'*\'.    Empty when every check asks for all attributes, so only \'*\' grants access.
+     * The named attributes a check asks for, besides \'*\'. Empty when every check asks for all attributes, so only \'*\' grants access.
      * @type {Array<string>}
      * @memberof PermissionVocabularyResponse
      */
     'attributes': Array<string>;
 }
 /**
- * 
+ * A user associated with a `point of sale`. Everyone who may read the POS sees these users, so it only identifies them.
  * @export
  * @interface PointOfSaleAssociateResponse
  */
 export interface PointOfSaleAssociateResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof PointOfSaleAssociateResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -4619,6 +4628,12 @@ export interface PointOfSaleAssociateResponse {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'id': number;
+    /**
      * The name of the user.
      * @type {string}
      * @memberof PointOfSaleAssociateResponse
@@ -4635,7 +4650,7 @@ export interface PointOfSaleAssociateResponse {
      * @type {string}
      * @memberof PointOfSaleAssociateResponse
      */
-    'nickname'?: string;
+    'nickname'?: string | null;
     /**
      * The email of the user. Only included if the caller may read the email of all users
      * @type {string}
@@ -4698,17 +4713,11 @@ export const PointOfSaleErrorResponseCodeEnum = {
 export type PointOfSaleErrorResponseCodeEnum = typeof PointOfSaleErrorResponseCodeEnum[keyof typeof PointOfSaleErrorResponseCodeEnum];
 
 /**
- * 
+ * API Response for the `point of sale` entity.
  * @export
  * @interface PointOfSaleResponse
  */
 export interface PointOfSaleResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof PointOfSaleResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -4727,6 +4736,12 @@ export interface PointOfSaleResponse {
      * @memberof PointOfSaleResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof PointOfSaleResponse
+     */
+    'id': number;
     /**
      * The name of the point-of-sale.
      * @type {string}
@@ -4777,17 +4792,11 @@ export interface PointOfSaleResponse {
     'containerCount': number;
 }
 /**
- * 
+ * API Response for the `point of sale` entity, including its containers and their products.
  * @export
  * @interface PointOfSaleWithContainersResponse
  */
 export interface PointOfSaleWithContainersResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof PointOfSaleWithContainersResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -4806,6 +4815,12 @@ export interface PointOfSaleWithContainersResponse {
      * @memberof PointOfSaleWithContainersResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof PointOfSaleWithContainersResponse
+     */
+    'id': number;
     /**
      * The name of the point-of-sale.
      * @type {string}
@@ -4937,17 +4952,11 @@ export interface ProductCategoryRequest {
     'parentCategoryId'?: number | null;
 }
 /**
- * 
+ * API Response for the `product category` entity. Includes a nested `parent` so the full ancestor chain can be walked client-side.
  * @export
  * @interface ProductCategoryResponse
  */
 export interface ProductCategoryResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof ProductCategoryResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -4966,6 +4975,12 @@ export interface ProductCategoryResponse {
      * @memberof ProductCategoryResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof ProductCategoryResponse
+     */
+    'id': number;
     /**
      * The name of the productCategory.
      * @type {string}
@@ -5015,17 +5030,11 @@ export const ProductErrorResponseCodeEnum = {
 export type ProductErrorResponseCodeEnum = typeof ProductErrorResponseCodeEnum[keyof typeof ProductErrorResponseCodeEnum];
 
 /**
- * 
+ * API Response for the `product` entity.
  * @export
  * @interface ProductResponse
  */
 export interface ProductResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof ProductResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -5044,6 +5053,12 @@ export interface ProductResponse {
      * @memberof ProductResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof ProductResponse
+     */
+    'id': number;
     /**
      * The name of the product.
      * @type {string}
@@ -5152,7 +5167,7 @@ export interface PublicPaymentRequestResponse {
      * @type {string}
      * @memberof PublicPaymentRequestResponse
      */
-    'description'?: string | null;
+    'description': string | null;
     /**
      * Derived lifecycle status.
      * @type {string}
@@ -5466,25 +5481,6 @@ export interface ReportDataResponse {
 /**
  * 
  * @export
- * @interface ReportEntryResponse
- */
-export interface ReportEntryResponse {
-    /**
-     * 
-     * @type {DineroObject}
-     * @memberof ReportEntryResponse
-     */
-    'totalExclVat': DineroObject;
-    /**
-     * 
-     * @type {DineroObject}
-     * @memberof ReportEntryResponse
-     */
-    'totalInclVat': DineroObject;
-}
-/**
- * 
- * @export
  * @interface ReportPosEntryResponse
  */
 export interface ReportPosEntryResponse {
@@ -5591,7 +5587,7 @@ export interface ReportResponse {
      * @type {number}
      * @memberof ReportResponse
      */
-    'transactionCount'?: number;
+    'transactionCount': number;
 }
 /**
  * 
@@ -5686,12 +5682,6 @@ export interface RevisionRequest {
  */
 export interface RoleResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof RoleResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof RoleResponse
@@ -5709,6 +5699,12 @@ export interface RoleResponse {
      * @memberof RoleResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof RoleResponse
+     */
+    'id': number;
     /**
      * The name of the role.
      * @type {string}
@@ -5732,7 +5728,7 @@ export interface RoleResponse {
      * @type {string}
      * @memberof RoleResponse
      */
-    'ldapGroup'?: string | null;
+    'ldapGroup': string | null;
 }
 /**
  * 
@@ -5741,12 +5737,6 @@ export interface RoleResponse {
  */
 export interface RoleWithPermissionsResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof RoleWithPermissionsResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof RoleWithPermissionsResponse
@@ -5764,6 +5754,12 @@ export interface RoleWithPermissionsResponse {
      * @memberof RoleWithPermissionsResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof RoleWithPermissionsResponse
+     */
+    'id': number;
     /**
      * The name of the role.
      * @type {string}
@@ -5787,7 +5783,7 @@ export interface RoleWithPermissionsResponse {
      * @type {string}
      * @memberof RoleWithPermissionsResponse
      */
-    'ldapGroup'?: string | null;
+    'ldapGroup': string | null;
     /**
      * The permissions with regards to the entity.
      * @type {Array<PermissionResponse>}
@@ -5860,12 +5856,6 @@ export type SellerPayoutErrorResponseCodeEnum = typeof SellerPayoutErrorResponse
  */
 export interface SellerPayoutResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof SellerPayoutResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof SellerPayoutResponse
@@ -5883,6 +5873,12 @@ export interface SellerPayoutResponse {
      * @memberof SellerPayoutResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof SellerPayoutResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -5957,28 +5953,9 @@ export type SimpleFileErrorResponseCodeEnum = typeof SimpleFileErrorResponseCode
 /**
  * 
  * @export
- * @interface SimpleFileRequest
- */
-export interface SimpleFileRequest {
-    /**
-     * Name of the file
-     * @type {string}
-     * @memberof SimpleFileRequest
-     */
-    'name'?: string;
-}
-/**
- * 
- * @export
  * @interface SimpleFileResponse
  */
 export interface SimpleFileResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof SimpleFileResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -5997,6 +5974,12 @@ export interface SimpleFileResponse {
      * @memberof SimpleFileResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof SimpleFileResponse
+     */
+    'id': number;
     /**
      * The filename of the file
      * @type {string}
@@ -6105,12 +6088,6 @@ export type StripeDepositReceiptResponseStatusEnum = typeof StripeDepositReceipt
  */
 export interface StripeDepositResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof StripeDepositResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof StripeDepositResponse
@@ -6128,6 +6105,12 @@ export interface StripeDepositResponse {
      * @memberof StripeDepositResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof StripeDepositResponse
+     */
+    'id': number;
     /**
      * The ID of the payment intent in Stripe
      * @type {string}
@@ -6187,12 +6170,6 @@ export type StripeErrorResponseCodeEnum = typeof StripeErrorResponseCodeEnum[key
  */
 export interface StripePaymentIntentResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof StripePaymentIntentResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof StripePaymentIntentResponse
@@ -6210,6 +6187,12 @@ export interface StripePaymentIntentResponse {
      * @memberof StripePaymentIntentResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof StripePaymentIntentResponse
+     */
+    'id': number;
     /**
      * ID of the intent in Stripe.
      * @type {string}
@@ -6230,12 +6213,6 @@ export interface StripePaymentIntentResponse {
  */
 export interface StripePaymentIntentStatusResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof StripePaymentIntentStatusResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof StripePaymentIntentStatusResponse
@@ -6253,6 +6230,12 @@ export interface StripePaymentIntentStatusResponse {
      * @memberof StripePaymentIntentStatusResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof StripePaymentIntentStatusResponse
+     */
+    'id': number;
     /**
      * State of the Stripe deposit: 1 (CREATED), 2 (PROCESSING), 3 (SUCCEEDED), 4 (FAILED), 5 (CANCELLED)
      * @type {number}
@@ -6411,12 +6394,6 @@ export interface SubTransactionRequest {
  */
 export interface SubTransactionResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof SubTransactionResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof SubTransactionResponse
@@ -6435,6 +6412,12 @@ export interface SubTransactionResponse {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof SubTransactionResponse
+     */
+    'id': number;
+    /**
      * 
      * @type {BaseUserResponse}
      * @memberof SubTransactionResponse
@@ -6447,7 +6430,7 @@ export interface SubTransactionResponse {
      */
     'container': BaseContainerResponse;
     /**
-     * The rows of this     SubTransaction
+     * The rows of this SubTransaction
      * @type {Array<SubTransactionRowResponse>}
      * @memberof SubTransactionResponse
      */
@@ -6491,12 +6474,6 @@ export interface SubTransactionRowRequest {
  */
 export interface SubTransactionRowResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof SubTransactionRowResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof SubTransactionRowResponse
@@ -6514,6 +6491,12 @@ export interface SubTransactionRowResponse {
      * @memberof SubTransactionRowResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof SubTransactionRowResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseProductResponse}
@@ -6664,12 +6647,6 @@ export type TerminalPaymentErrorResponseCodeEnum = typeof TerminalPaymentErrorRe
  */
 export interface TerminalPaymentResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof TerminalPaymentResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof TerminalPaymentResponse
@@ -6687,6 +6664,12 @@ export interface TerminalPaymentResponse {
      * @memberof TerminalPaymentResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TerminalPaymentResponse
+     */
+    'id': number;
     /**
      * 
      * @type {TransactionResponse}
@@ -6710,7 +6693,7 @@ export interface TerminalPaymentResponse {
      * @type {string}
      * @memberof TerminalPaymentResponse
      */
-    'state': string;
+    'state': TerminalPaymentResponseStateEnum;
     /**
      * 
      * @type {DineroObject}
@@ -6718,6 +6701,17 @@ export interface TerminalPaymentResponse {
      */
     'amount': DineroObject;
 }
+
+export const TerminalPaymentResponseStateEnum = {
+    Created: 'created',
+    Processing: 'processing',
+    Paid: 'paid',
+    Cancelled: 'cancelled',
+    Declined: 'declined'
+} as const;
+
+export type TerminalPaymentResponseStateEnum = typeof TerminalPaymentResponseStateEnum[keyof typeof TerminalPaymentResponseStateEnum];
+
 /**
  * 
  * @export
@@ -6950,12 +6944,6 @@ export interface TransactionRequest {
  */
 export interface TransactionResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof TransactionResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof TransactionResponse
@@ -6973,6 +6961,12 @@ export interface TransactionResponse {
      * @memberof TransactionResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransactionResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -7097,13 +7091,13 @@ export interface TransferRequest {
      * @type {number}
      * @memberof TransferRequest
      */
-    'fromId'?: number;
+    'fromId'?: number | null;
     /**
      * to which user the money is being transferred.
      * @type {number}
      * @memberof TransferRequest
      */
-    'toId'?: number;
+    'toId'?: number | null;
     /**
      * The vat group id for the transfer.
      * @type {number}
@@ -7117,12 +7111,6 @@ export interface TransferRequest {
  * @interface TransferResponse
  */
 export interface TransferResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof TransferResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -7141,6 +7129,12 @@ export interface TransferResponse {
      * @memberof TransferResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponse
+     */
+    'id': number;
     /**
      * Description of the transfer
      * @type {string}
@@ -7167,76 +7161,840 @@ export interface TransferResponse {
     'to'?: BaseUserResponse;
     /**
      * 
-     * @type {BaseInvoiceResponse}
+     * @type {TransferResponseInvoice}
      * @memberof TransferResponse
      */
-    'invoice'?: BaseInvoiceResponse;
+    'invoice'?: TransferResponseInvoice | null;
     /**
      * 
-     * @type {StripeDepositResponse}
+     * @type {TransferResponseDeposit}
      * @memberof TransferResponse
      */
-    'deposit'?: StripeDepositResponse;
+    'deposit'?: TransferResponseDeposit | null;
     /**
      * 
-     * @type {BasePayoutRequestResponse}
+     * @type {TransferResponsePayoutRequest}
      * @memberof TransferResponse
      */
-    'payoutRequest'?: BasePayoutRequestResponse;
+    'payoutRequest'?: TransferResponsePayoutRequest | null;
     /**
      * 
-     * @type {FineResponse}
+     * @type {TransferResponseFine}
      * @memberof TransferResponse
      */
-    'fine'?: FineResponse;
+    'fine'?: TransferResponseFine | null;
     /**
      * 
-     * @type {VatGroupResponse}
+     * @type {TransferResponseVat}
      * @memberof TransferResponse
      */
-    'vat'?: VatGroupResponse;
+    'vat'?: TransferResponseVat | null;
     /**
      * 
-     * @type {BaseWriteOffResponse}
+     * @type {TransferResponseWriteOff}
      * @memberof TransferResponse
      */
-    'writeOff'?: BaseWriteOffResponse;
+    'writeOff'?: TransferResponseWriteOff | null;
     /**
      * 
-     * @type {UserFineGroupResponse}
+     * @type {TransferResponseWaivedFines}
      * @memberof TransferResponse
      */
-    'waivedFines'?: UserFineGroupResponse;
+    'waivedFines'?: TransferResponseWaivedFines | null;
     /**
      * 
-     * @type {BaseInactiveAdministrativeCostResponse}
+     * @type {TransferResponseInactiveAdministrativeCost}
      * @memberof TransferResponse
      */
-    'inactiveAdministrativeCost'?: BaseInactiveAdministrativeCostResponse;
+    'inactiveAdministrativeCost'?: TransferResponseInactiveAdministrativeCost | null;
     /**
      * 
-     * @type {SellerPayoutResponse}
+     * @type {TransferResponseSellerPayout}
      * @memberof TransferResponse
      */
-    'sellerPayout'?: SellerPayoutResponse;
+    'sellerPayout'?: TransferResponseSellerPayout | null;
     /**
      * 
-     * @type {BaseInvoiceResponse}
+     * @type {TransferResponseCreditInvoice}
      * @memberof TransferResponse
      */
-    'creditInvoice'?: BaseInvoiceResponse;
+    'creditInvoice'?: TransferResponseCreditInvoice | null;
     /**
      * 
-     * @type {TransferTerminalPaymentResponse}
+     * @type {TransferResponseTerminalPayment}
      * @memberof TransferResponse
      */
-    'terminalPayment'?: TransferTerminalPaymentResponse;
+    'terminalPayment'?: TransferResponseTerminalPayment | null;
     /**
      * 
-     * @type {BasePaymentRequestResponse}
+     * @type {TransferResponsePaymentRequest}
      * @memberof TransferResponse
      */
-    'paymentRequest'?: BasePaymentRequestResponse;
+    'paymentRequest'?: TransferResponsePaymentRequest | null;
+}
+/**
+ * invoice that this transfer reverses (credit note or deletion)
+ * @export
+ * @interface TransferResponseCreditInvoice
+ */
+export interface TransferResponseCreditInvoice {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'id': number;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'to': BaseUserResponse;
+    /**
+     * Name of the addressed.
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'addressee': string;
+    /**
+     * Reference of the invoice.
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'reference': string;
+    /**
+     * Special attention to the addressee
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'attention': string;
+    /**
+     * Description of the invoice.
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'description': string;
+    /**
+     * 
+     * @type {InvoiceStatusResponse}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'currentState': InvoiceStatusResponse;
+    /**
+     * All states of the invoice in chronological order.
+     * @type {Array<InvoiceStatusResponse>}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'history': Array<InvoiceStatusResponse>;
+    /**
+     * Street of the invoice.
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'street': string;
+    /**
+     * Postal code of the invoice.
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'postalCode': string;
+    /**
+     * City of the invoice.
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'city': string;
+    /**
+     * Country of the invoice.
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'country': string;
+    /**
+     * Date of the invoice
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'date': string;
+    /**
+     * 
+     * @type {TransferResponse}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'transfer'?: TransferResponse;
+    /**
+     * 
+     * @type {TransferResponse}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'creditTransfer'?: TransferResponse;
+    /**
+     * Pdf url path linked to the invoice
+     * @type {string}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'pdf'?: string;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponseCreditInvoice
+     */
+    'totalInclVat': DineroObject;
+}
+/**
+ * deposit belonging to this transfer
+ * @export
+ * @interface TransferResponseDeposit
+ */
+export interface TransferResponseDeposit {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseDeposit
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseDeposit
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponseDeposit
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponseDeposit
+     */
+    'id': number;
+    /**
+     * The ID of the payment intent in Stripe
+     * @type {string}
+     * @memberof TransferResponseDeposit
+     */
+    'stripeId': string;
+    /**
+     * Current status of the deposit
+     * @type {Array<StripePaymentIntentStatusResponse>}
+     * @memberof TransferResponseDeposit
+     */
+    'depositStatus': Array<StripePaymentIntentStatusResponse>;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponseDeposit
+     */
+    'amount': DineroObject;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponseDeposit
+     */
+    'to': BaseUserResponse;
+}
+/**
+ * fine belonging to this transfer
+ * @export
+ * @interface TransferResponseFine
+ */
+export interface TransferResponseFine {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseFine
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseFine
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponseFine
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponseFine
+     */
+    'id': number;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponseFine
+     */
+    'amount': DineroObject;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponseFine
+     */
+    'user': BaseUserResponse;
+    /**
+     * ID of the fine handout round that created this fine
+     * @type {number}
+     * @memberof TransferResponseFine
+     */
+    'fineHandoutEventId'?: number;
+    /**
+     * Reference date of the fine handout round
+     * @type {string}
+     * @memberof TransferResponseFine
+     */
+    'referenceDate'?: string;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponseFine
+     */
+    'referenceBalance'?: DineroObject;
+}
+/**
+ * inactive administrative cost that belongs to this transfer
+ * @export
+ * @interface TransferResponseInactiveAdministrativeCost
+ */
+export interface TransferResponseInactiveAdministrativeCost {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseInactiveAdministrativeCost
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseInactiveAdministrativeCost
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponseInactiveAdministrativeCost
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponseInactiveAdministrativeCost
+     */
+    'id': number;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponseInactiveAdministrativeCost
+     */
+    'from': BaseUserResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponseInactiveAdministrativeCost
+     */
+    'amount': DineroObject;
+}
+/**
+ * invoice belonging to this transfer
+ * @export
+ * @interface TransferResponseInvoice
+ */
+export interface TransferResponseInvoice {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponseInvoice
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponseInvoice
+     */
+    'id': number;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponseInvoice
+     */
+    'to': BaseUserResponse;
+    /**
+     * Name of the addressed.
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'addressee': string;
+    /**
+     * Reference of the invoice.
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'reference': string;
+    /**
+     * Special attention to the addressee
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'attention': string;
+    /**
+     * Description of the invoice.
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'description': string;
+    /**
+     * 
+     * @type {InvoiceStatusResponse}
+     * @memberof TransferResponseInvoice
+     */
+    'currentState': InvoiceStatusResponse;
+    /**
+     * All states of the invoice in chronological order.
+     * @type {Array<InvoiceStatusResponse>}
+     * @memberof TransferResponseInvoice
+     */
+    'history': Array<InvoiceStatusResponse>;
+    /**
+     * Street of the invoice.
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'street': string;
+    /**
+     * Postal code of the invoice.
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'postalCode': string;
+    /**
+     * City of the invoice.
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'city': string;
+    /**
+     * Country of the invoice.
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'country': string;
+    /**
+     * Date of the invoice
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'date': string;
+    /**
+     * 
+     * @type {TransferResponse}
+     * @memberof TransferResponseInvoice
+     */
+    'transfer'?: TransferResponse;
+    /**
+     * 
+     * @type {TransferResponse}
+     * @memberof TransferResponseInvoice
+     */
+    'creditTransfer'?: TransferResponse;
+    /**
+     * Pdf url path linked to the invoice
+     * @type {string}
+     * @memberof TransferResponseInvoice
+     */
+    'pdf'?: string;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponseInvoice
+     */
+    'totalInclVat': DineroObject;
+}
+/**
+ * payment request that this transfer settles
+ * @export
+ * @interface TransferResponsePaymentRequest
+ */
+export interface TransferResponsePaymentRequest {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'version'?: number;
+    /**
+     * UUID v4 identifier (also the public share-link id).
+     * @type {string}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'uuid': string;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'for': BaseUserResponse;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'createdBy': BaseUserResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'amount': DineroObject;
+    /**
+     * ISO-8601 timestamp after which payments stop being accepted.
+     * @type {string}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'expiresAt': string;
+    /**
+     * ISO-8601 timestamp the request was marked paid (null if not paid).
+     * @type {string}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'paidAt': string | null;
+    /**
+     * ISO-8601 timestamp the request was cancelled (null if not cancelled).
+     * @type {string}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'cancelledAt': string | null;
+    /**
+     * 
+     * @type {BasePaymentRequestResponseCancelledBy}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'cancelledBy': BasePaymentRequestResponseCancelledBy | null;
+    /**
+     * 
+     * @type {BasePaymentRequestResponseFulfilledBy}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'fulfilledBy': BasePaymentRequestResponseFulfilledBy | null;
+    /**
+     * Optional human-readable description.
+     * @type {string}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'description': string | null;
+    /**
+     * Derived lifecycle status.
+     * @type {string}
+     * @memberof TransferResponsePaymentRequest
+     */
+    'status': TransferResponsePaymentRequestStatusEnum;
+}
+
+export const TransferResponsePaymentRequestStatusEnum = {
+    Pending: 'PENDING',
+    Paid: 'PAID',
+    Expired: 'EXPIRED',
+    Cancelled: 'CANCELLED'
+} as const;
+
+export type TransferResponsePaymentRequestStatusEnum = typeof TransferResponsePaymentRequestStatusEnum[keyof typeof TransferResponsePaymentRequestStatusEnum];
+
+/**
+ * payout request belonging to this transfer
+ * @export
+ * @interface TransferResponsePayoutRequest
+ */
+export interface TransferResponsePayoutRequest {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponsePayoutRequest
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponsePayoutRequest
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponsePayoutRequest
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponsePayoutRequest
+     */
+    'id': number;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponsePayoutRequest
+     */
+    'requestedBy': BaseUserResponse;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponsePayoutRequest
+     */
+    'approvedBy'?: BaseUserResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponsePayoutRequest
+     */
+    'amount': DineroObject;
+    /**
+     * The current status of the payout request
+     * @type {string}
+     * @memberof TransferResponsePayoutRequest
+     */
+    'status'?: TransferResponsePayoutRequestStatusEnum;
+    /**
+     * The PDF of the payout request
+     * @type {string}
+     * @memberof TransferResponsePayoutRequest
+     */
+    'pdf'?: string;
+}
+
+export const TransferResponsePayoutRequestStatusEnum = {
+    Created: 'CREATED',
+    Approved: 'APPROVED',
+    Denied: 'DENIED',
+    Cancelled: 'CANCELLED'
+} as const;
+
+export type TransferResponsePayoutRequestStatusEnum = typeof TransferResponsePayoutRequestStatusEnum[keyof typeof TransferResponsePayoutRequestStatusEnum];
+
+/**
+ * seller payout belonging to this transfer
+ * @export
+ * @interface TransferResponseSellerPayout
+ */
+export interface TransferResponseSellerPayout {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseSellerPayout
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseSellerPayout
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponseSellerPayout
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponseSellerPayout
+     */
+    'id': number;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponseSellerPayout
+     */
+    'requestedBy': BaseUserResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponseSellerPayout
+     */
+    'amount': DineroObject;
+    /**
+     * The lower bound of the time range used for this seller payout (inclusive)
+     * @type {string}
+     * @memberof TransferResponseSellerPayout
+     */
+    'startDate': string;
+    /**
+     * The upper bound of the time range used for this seller payout (exclusive)
+     * @type {string}
+     * @memberof TransferResponseSellerPayout
+     */
+    'endDate': string;
+    /**
+     * Reference of the payout
+     * @type {string}
+     * @memberof TransferResponseSellerPayout
+     */
+    'reference': string;
+}
+/**
+ * card terminal payment that this transfer credits
+ * @export
+ * @interface TransferResponseTerminalPayment
+ */
+export interface TransferResponseTerminalPayment {
+    /**
+     * ID of the terminal payment
+     * @type {number}
+     * @memberof TransferResponseTerminalPayment
+     */
+    'id': number;
+    /**
+     * ID of the transaction that was paid, if any
+     * @type {number}
+     * @memberof TransferResponseTerminalPayment
+     */
+    'transactionId': number | null;
+}
+/**
+ * vat group belonging to this transfer
+ * @export
+ * @interface TransferResponseVat
+ */
+export interface TransferResponseVat {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseVat
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseVat
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponseVat
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponseVat
+     */
+    'id': number;
+    /**
+     * Percentage of VAT
+     * @type {number}
+     * @memberof TransferResponseVat
+     */
+    'percentage': number;
+    /**
+     * Whether VAT should be hidden
+     * @type {boolean}
+     * @memberof TransferResponseVat
+     */
+    'hidden': boolean;
+}
+/**
+ * fines that have been waived by this transfer
+ * @export
+ * @interface TransferResponseWaivedFines
+ */
+export interface TransferResponseWaivedFines {
+    /**
+     * Fines that have been handed out
+     * @type {Array<FineResponse>}
+     * @memberof TransferResponseWaivedFines
+     */
+    'fines': Array<FineResponse>;
+}
+/**
+ * write-off belonging to this transfer
+ * @export
+ * @interface TransferResponseWriteOff
+ */
+export interface TransferResponseWriteOff {
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseWriteOff
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TransferResponseWriteOff
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TransferResponseWriteOff
+     */
+    'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TransferResponseWriteOff
+     */
+    'id': number;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TransferResponseWriteOff
+     */
+    'to': BaseUserResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof TransferResponseWriteOff
+     */
+    'amount': DineroObject;
 }
 /**
  * 
@@ -7346,7 +8104,7 @@ export interface TransferTerminalPaymentResponse {
      * @type {number}
      * @memberof TransferTerminalPaymentResponse
      */
-    'transactionId'?: number | null;
+    'transactionId': number | null;
 }
 /**
  * API Request for updating a `container` entity.
@@ -7361,7 +8119,7 @@ export interface UpdateContainerRequest {
      */
     'name': string;
     /**
-     *    IDs or requests of the products to add to the container
+     * IDs or requests of the products to add to the container
      * @type {Array<number>}
      * @memberof UpdateContainerRequest
      */
@@ -7725,7 +8483,7 @@ export interface UpdateUserRequest {
      * @type {string}
      * @memberof UpdateUserRequest
      */
-    'nickname'?: string;
+    'nickname'?: string | null;
     /**
      * 
      * @type {boolean}
@@ -7775,7 +8533,7 @@ export interface UpdateUserRequest {
      */
     'expiryDate'?: string | null;
     /**
-     * Whether organ members can manage this organ\'s    products and containers without BAC/GEWIS PM. Only meaningful for organ users.
+     * Whether organ members can manage this organ\'s products and containers without BAC/GEWIS PM. Only meaningful for organ users.
      * @type {boolean}
      * @memberof UpdateUserRequest
      */
@@ -7947,7 +8705,7 @@ export interface UserDataExportResponse {
     'notifications': Array<ExportedNotificationLogResponse>;
 }
 /**
- * `VALIDATION_ERROR` comes from request body validation and is a `ValidationResponse`, which also carries `valid` and `errors`.
+ * `VALIDATION_ERROR` comes from the request body validation and is a `ValidationResponse`, which also carries `valid` and `errors`.
  * @export
  * @interface UserErrorResponse
  */
@@ -8043,37 +8801,6 @@ export type UserNotificationPreferenceErrorResponseCodeEnum = typeof UserNotific
 /**
  * 
  * @export
- * @interface UserNotificationPreferenceRequest
- */
-export interface UserNotificationPreferenceRequest {
-    /**
-     * The user
-     * @type {number}
-     * @memberof UserNotificationPreferenceRequest
-     */
-    'userId': number;
-    /**
-     * The notification type code
-     * @type {string}
-     * @memberof UserNotificationPreferenceRequest
-     */
-    'type': string;
-    /**
-     * The notification channel
-     * @type {string}
-     * @memberof UserNotificationPreferenceRequest
-     */
-    'channel': string;
-    /**
-     * Whether the preference is enabled
-     * @type {boolean}
-     * @memberof UserNotificationPreferenceRequest
-     */
-    'enabled'?: boolean;
-}
-/**
- * 
- * @export
  * @interface UserNotificationPreferenceUpdateRequest
  */
 export interface UserNotificationPreferenceUpdateRequest {
@@ -8097,12 +8824,6 @@ export interface UserNotificationPreferenceUpdateRequest {
  */
 export interface UserResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof UserResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof UserResponse
@@ -8121,6 +8842,12 @@ export interface UserResponse {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof UserResponse
+     */
+    'id': number;
+    /**
      * The name of the user.
      * @type {string}
      * @memberof UserResponse
@@ -8137,7 +8864,7 @@ export interface UserResponse {
      * @type {string}
      * @memberof UserResponse
      */
-    'nickname'?: string;
+    'nickname'?: string | null;
     /**
      * Whether the user activated
      * @type {boolean}
@@ -8232,11 +8959,11 @@ export interface UserSettingsResponse {
      */
     'betaEnabled': boolean;
     /**
-     * Dashboard theme configuration with organId and organName, or null
-     * @type {object}
+     * 
+     * @type {UserSettingsResponseDashboardTheme}
      * @memberof UserSettingsResponse
      */
-    'dashboardTheme': object | null;
+    'dashboardTheme': UserSettingsResponseDashboardTheme | null;
     /**
      * ISO language code (e.g., \"nl-NL\", \"en-US\") or undefined
      * @type {string}
@@ -8258,6 +8985,25 @@ export const UserSettingsResponseLanguageEnum = {
 
 export type UserSettingsResponseLanguageEnum = typeof UserSettingsResponseLanguageEnum[keyof typeof UserSettingsResponseLanguageEnum];
 
+/**
+ * Dashboard theme configuration with organId and organName, or null
+ * @export
+ * @interface UserSettingsResponseDashboardTheme
+ */
+export interface UserSettingsResponseDashboardTheme {
+    /**
+     * 
+     * @type {number}
+     * @memberof UserSettingsResponseDashboardTheme
+     */
+    'organId': number;
+    /**
+     * 
+     * @type {string}
+     * @memberof UserSettingsResponseDashboardTheme
+     */
+    'organName': string;
+}
 /**
  * 
  * @export
@@ -8372,12 +9118,6 @@ export interface UserToFineResponse {
  */
 export interface UserToInactiveAdministrativeCostResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof UserToInactiveAdministrativeCostResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof UserToInactiveAdministrativeCostResponse
@@ -8396,6 +9136,12 @@ export interface UserToInactiveAdministrativeCostResponse {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof UserToInactiveAdministrativeCostResponse
+     */
+    'id': number;
+    /**
      * The name of the user.
      * @type {string}
      * @memberof UserToInactiveAdministrativeCostResponse
@@ -8412,7 +9158,7 @@ export interface UserToInactiveAdministrativeCostResponse {
      * @type {string}
      * @memberof UserToInactiveAdministrativeCostResponse
      */
-    'nickname'?: string;
+    'nickname'?: string | null;
 }
 /**
  * 
@@ -8490,7 +9236,7 @@ export interface UserTypeTotalBalanceResponse {
      * @type {string}
      * @memberof UserTypeTotalBalanceResponse
      */
-    'userType': string;
+    'userType': UserTypeTotalBalanceResponseUserTypeEnum;
     /**
      * 
      * @type {DineroObject}
@@ -8504,18 +9250,25 @@ export interface UserTypeTotalBalanceResponse {
      */
     'totalNegative': DineroObject;
 }
+
+export const UserTypeTotalBalanceResponseUserTypeEnum = {
+    Member: 'MEMBER',
+    Organ: 'ORGAN',
+    LocalUser: 'LOCAL_USER',
+    LocalAdmin: 'LOCAL_ADMIN',
+    Invoice: 'INVOICE',
+    PointOfSale: 'POINT_OF_SALE',
+    Integration: 'INTEGRATION'
+} as const;
+
+export type UserTypeTotalBalanceResponseUserTypeEnum = typeof UserTypeTotalBalanceResponseUserTypeEnum[keyof typeof UserTypeTotalBalanceResponseUserTypeEnum];
+
 /**
- * 
+ * A `PointOfSaleAssociateResponse` augmented with a stable position index, used to keep the POS owner members rendering in a consistent order across requests.
  * @export
  * @interface UserWithIndex
  */
 export interface UserWithIndex {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof UserWithIndex
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -8535,6 +9288,12 @@ export interface UserWithIndex {
      */
     'version'?: number;
     /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof UserWithIndex
+     */
+    'id': number;
+    /**
      * The name of the user.
      * @type {string}
      * @memberof UserWithIndex
@@ -8551,7 +9310,7 @@ export interface UserWithIndex {
      * @type {string}
      * @memberof UserWithIndex
      */
-    'nickname'?: string;
+    'nickname'?: string | null;
     /**
      * The email of the user. Only included if the caller may read the email of all users
      * @type {string}
@@ -8634,7 +9393,7 @@ export const VatGroupErrorResponseCodeEnum = {
 export type VatGroupErrorResponseCodeEnum = typeof VatGroupErrorResponseCodeEnum[keyof typeof VatGroupErrorResponseCodeEnum];
 
 /**
- * 
+ * API Request for creating a new `vat group` entity. Adds the immutable `percentage` on top of the mutable fields in {@link UpdateVatGroupRequest}.
  * @export
  * @interface VatGroupRequest
  */
@@ -8665,17 +9424,11 @@ export interface VatGroupRequest {
     'percentage': number;
 }
 /**
- * 
+ * API Response for the `vat group` entity.
  * @export
  * @interface VatGroupResponse
  */
 export interface VatGroupResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof VatGroupResponse
-     */
-    'id': number;
     /**
      * The creation Date of the entity.
      * @type {string}
@@ -8694,6 +9447,12 @@ export interface VatGroupResponse {
      * @memberof VatGroupResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof VatGroupResponse
+     */
+    'id': number;
     /**
      * Percentage of VAT
      * @type {number}
@@ -9132,12 +9891,6 @@ export interface WriteOffRequest {
  */
 export interface WriteOffResponse {
     /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof WriteOffResponse
-     */
-    'id': number;
-    /**
      * The creation Date of the entity.
      * @type {string}
      * @memberof WriteOffResponse
@@ -9155,6 +9908,12 @@ export interface WriteOffResponse {
      * @memberof WriteOffResponse
      */
     'version'?: number;
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof WriteOffResponse
+     */
+    'id': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -9792,7 +10551,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
-         * @summary LDAP login and hand out token    If user has never signed in before this also creates an GEWIS account.
+         * @summary LDAP login and hand out token If user has never signed in before this also creates an GEWIS account.
          * @param {AuthenticationLDAPRequest} authenticationLDAPRequest The LDAP login.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -10357,7 +11116,7 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary LDAP login and hand out token    If user has never signed in before this also creates an GEWIS account.
+         * @summary LDAP login and hand out token If user has never signed in before this also creates an GEWIS account.
          * @param {AuthenticationLDAPRequest} authenticationLDAPRequest The LDAP login.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -10608,7 +11367,7 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
-         * @summary LDAP login and hand out token    If user has never signed in before this also creates an GEWIS account.
+         * @summary LDAP login and hand out token If user has never signed in before this also creates an GEWIS account.
          * @param {AuthenticateApiGewisLDAPAuthenticationRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -11065,7 +11824,7 @@ export class AuthenticateApi extends BaseAPI {
 
     /**
      * 
-     * @summary LDAP login and hand out token    If user has never signed in before this also creates an GEWIS account.
+     * @summary LDAP login and hand out token If user has never signed in before this also creates an GEWIS account.
      * @param {AuthenticateApiGewisLDAPAuthenticationRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -12620,7 +13379,7 @@ export const ContainersApiAxiosParamCreator = function (configuration?: Configur
         /**
          * 
          * @summary Create a new container.
-         * @param {CreateContainerRequest} createContainerRequest    The container which should be created
+         * @param {CreateContainerRequest} createContainerRequest The container which should be created
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -12898,7 +13657,7 @@ export const ContainersApiAxiosParamCreator = function (configuration?: Configur
          * 
          * @summary Update an existing container.
          * @param {number} id The id of the container which should be updated
-         * @param {UpdateContainerRequest} updateContainerRequest    The container which should be updated
+         * @param {UpdateContainerRequest} updateContainerRequest The container which should be updated
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -12951,7 +13710,7 @@ export const ContainersApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Create a new container.
-         * @param {CreateContainerRequest} createContainerRequest    The container which should be created
+         * @param {CreateContainerRequest} createContainerRequest The container which should be created
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -13039,7 +13798,7 @@ export const ContainersApiFp = function(configuration?: Configuration) {
          * 
          * @summary Update an existing container.
          * @param {number} id The id of the container which should be updated
-         * @param {UpdateContainerRequest} updateContainerRequest    The container which should be updated
+         * @param {UpdateContainerRequest} updateContainerRequest The container which should be updated
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -13139,7 +13898,7 @@ export const ContainersApiFactory = function (configuration?: Configuration, bas
  */
 export interface ContainersApiCreateContainerRequest {
     /**
-     *    The container which should be created
+     * The container which should be created
      * @type {CreateContainerRequest}
      * @memberof ContainersApiCreateContainer
      */
@@ -13293,7 +14052,7 @@ export interface ContainersApiUpdateContainerRequest {
     readonly id: number
 
     /**
-     *    The container which should be updated
+     * The container which should be updated
      * @type {UpdateContainerRequest}
      * @memberof ContainersApiUpdateContainer
      */
@@ -13402,8 +14161,8 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
     return {
         /**
          * 
-         * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
-         * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
+         * @summary Return all users that had at most -5 euros balance both now and on the reference date. For all these users, also return their fine based on the reference date.
+         * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at least five euros debt on every reference date. The height of the fine is based on the first date in the array.
          * @param {Array<string>} [userTypes] List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
          * @param {number} [take] How many fines the endpoint should return
          * @param {number} [skip] How many fines should be skipped (for pagination)
@@ -13843,8 +14602,8 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
-         * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
+         * @summary Return all users that had at most -5 euros balance both now and on the reference date. For all these users, also return their fine based on the reference date.
+         * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at least five euros debt on every reference date. The height of the fine is based on the first date in the array.
          * @param {Array<string>} [userTypes] List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
          * @param {number} [take] How many fines the endpoint should return
          * @param {number} [skip] How many fines should be skipped (for pagination)
@@ -13990,7 +14749,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
     return {
         /**
          * 
-         * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
+         * @summary Return all users that had at most -5 euros balance both now and on the reference date. For all these users, also return their fine based on the reference date.
          * @param {DebtorsApiCalculateFinesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -14098,7 +14857,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
  */
 export interface DebtorsApiCalculateFinesRequest {
     /**
-     * Dates to base the fines on. Every returned user has at    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
+     * Dates to base the fines on. Every returned user has at least five euros debt on every reference date. The height of the fine is based on the first date in the array.
      * @type {Array<string>}
      * @memberof DebtorsApiCalculateFines
      */
@@ -14289,7 +15048,7 @@ export interface DebtorsApiReturnSingleFineHandoutEventRequest {
 export class DebtorsApi extends BaseAPI {
     /**
      * 
-     * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
+     * @summary Return all users that had at most -5 euros balance both now and on the reference date. For all these users, also return their fine based on the reference date.
      * @param {DebtorsApiCalculateFinesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -15837,7 +16596,7 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
-         * @param {Array<GetAllInvoicesStatusParameterInner>} [status] Filter based on Invoice State (OR relation)
+         * @param {Array<GetAllInvoicesStatusEnum>} [status] Filter based on Invoice State (OR relation)
          * @param {boolean} [returnEntries] Boolean if invoice entries should be returned
          * @param {string} [fromDate] Only return invoices with an invoice date from this date (inclusive)
          * @param {string} [tillDate] Only return invoices with an invoice date before this date (exclusive)
@@ -15848,7 +16607,7 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllInvoices: async (toId?: number, invoiceId?: number, status?: Array<GetAllInvoicesStatusParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllInvoices: async (toId?: number, invoiceId?: number, status?: Array<GetAllInvoicesStatusEnum>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/invoices`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -16348,7 +17107,7 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
-         * @param {Array<GetAllInvoicesStatusParameterInner>} [status] Filter based on Invoice State (OR relation)
+         * @param {Array<GetAllInvoicesStatusEnum>} [status] Filter based on Invoice State (OR relation)
          * @param {boolean} [returnEntries] Boolean if invoice entries should be returned
          * @param {string} [fromDate] Only return invoices with an invoice date from this date (inclusive)
          * @param {string} [tillDate] Only return invoices with an invoice date before this date (exclusive)
@@ -16359,7 +17118,7 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllInvoices(toId?: number, invoiceId?: number, status?: Array<GetAllInvoicesStatusParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInvoiceResponse>> {
+        async getAllInvoices(toId?: number, invoiceId?: number, status?: Array<GetAllInvoicesStatusEnum>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInvoiceResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInvoices(toId, invoiceId, status, returnEntries, fromDate, tillDate, description, search, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InvoicesApi.getAllInvoices']?.[index]?.url;
@@ -16418,7 +17177,7 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getSingleInvoice(id: number, returnEntries?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InvoiceResponse>> {
+        async getSingleInvoice(id: number, returnEntries?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InvoiceResponseTypes>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSingleInvoice(id, returnEntries, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InvoicesApi.getSingleInvoice']?.[index]?.url;
@@ -16576,7 +17335,7 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSingleInvoice(requestParameters: InvoicesApiGetSingleInvoiceRequest, options?: RawAxiosRequestConfig): AxiosPromise<InvoiceResponse> {
+        getSingleInvoice(requestParameters: InvoicesApiGetSingleInvoiceRequest, options?: RawAxiosRequestConfig): AxiosPromise<InvoiceResponseTypes> {
             return localVarFp.getSingleInvoice(requestParameters.id, requestParameters.returnEntries, options).then((request) => request(axios, basePath));
         },
         /**
@@ -16707,10 +17466,10 @@ export interface InvoicesApiGetAllInvoicesRequest {
 
     /**
      * Filter based on Invoice State (OR relation)
-     * @type {Array<GetAllInvoicesStatusParameterInner>}
+     * @type {Array<'CREATED' | 'SENT' | 'PAID' | 'DELETED'>}
      * @memberof InvoicesApiGetAllInvoices
      */
-    readonly status?: Array<GetAllInvoicesStatusParameterInner>
+    readonly status?: Array<GetAllInvoicesStatusEnum>
 
     /**
      * Boolean if invoice entries should be returned
@@ -17111,6 +17870,16 @@ export class InvoicesApi extends BaseAPI {
 /**
  * @export
  */
+export const GetAllInvoicesStatusEnum = {
+    Created: 'CREATED',
+    Sent: 'SENT',
+    Paid: 'PAID',
+    Deleted: 'DELETED'
+} as const;
+export type GetAllInvoicesStatusEnum = typeof GetAllInvoicesStatusEnum[keyof typeof GetAllInvoicesStatusEnum];
+/**
+ * @export
+ */
 export const PreviewInvoiceFileTypeEnum = {
     Pdf: 'PDF',
     Html: 'HTML'
@@ -17311,7 +18080,7 @@ export const PaymentRequestsApiAxiosParamCreator = function (configuration?: Con
         },
         /**
          * 
-         * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer).   Creates a void->user credit Transfer manually.
+         * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer). Creates a void->user credit Transfer manually.
          * @param {string} id UUID v4 of the payment request.
          * @param {MarkFulfilledExternallyRequest} markFulfilledExternallyRequest The audit reason
          * @param {*} [options] Override http request option.
@@ -17461,7 +18230,7 @@ export const PaymentRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer).   Creates a void->user credit Transfer manually.
+         * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer). Creates a void->user credit Transfer manually.
          * @param {string} id UUID v4 of the payment request.
          * @param {MarkFulfilledExternallyRequest} markFulfilledExternallyRequest The audit reason
          * @param {*} [options] Override http request option.
@@ -17538,7 +18307,7 @@ export const PaymentRequestsApiFactory = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer).   Creates a void->user credit Transfer manually.
+         * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer). Creates a void->user credit Transfer manually.
          * @param {PaymentRequestsApiMarkPaymentRequestFulfilledExternallyRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17749,7 +18518,7 @@ export class PaymentRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer).   Creates a void->user credit Transfer manually.
+     * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer). Creates a void->user credit Transfer manually.
      * @param {PaymentRequestsApiMarkPaymentRequestFulfilledExternallyRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -17792,7 +18561,7 @@ export const PaymentRequestsPublicApiAxiosParamCreator = function (configuration
     return {
         /**
          * 
-         * @summary Fetch a PaymentRequest via the public share link. Returns a   trimmed response that omits internal audit fields.
+         * @summary Fetch a PaymentRequest via the public share link. Returns a trimmed response that omits internal audit fields.
          * @param {string} id UUID v4 of the payment request.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17826,7 +18595,7 @@ export const PaymentRequestsPublicApiAxiosParamCreator = function (configuration
         },
         /**
          * 
-         * @summary Start a Stripe payment session for the given PaymentRequest   without authentication — the share link IS the credential.
+         * @summary Start a Stripe payment session for the given PaymentRequest without authentication — the share link IS the credential.
          * @param {string} id UUID v4 of the payment request.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17870,7 +18639,7 @@ export const PaymentRequestsPublicApiFp = function(configuration?: Configuration
     return {
         /**
          * 
-         * @summary Fetch a PaymentRequest via the public share link. Returns a   trimmed response that omits internal audit fields.
+         * @summary Fetch a PaymentRequest via the public share link. Returns a trimmed response that omits internal audit fields.
          * @param {string} id UUID v4 of the payment request.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17883,7 +18652,7 @@ export const PaymentRequestsPublicApiFp = function(configuration?: Configuration
         },
         /**
          * 
-         * @summary Start a Stripe payment session for the given PaymentRequest   without authentication — the share link IS the credential.
+         * @summary Start a Stripe payment session for the given PaymentRequest without authentication — the share link IS the credential.
          * @param {string} id UUID v4 of the payment request.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17906,7 +18675,7 @@ export const PaymentRequestsPublicApiFactory = function (configuration?: Configu
     return {
         /**
          * 
-         * @summary Fetch a PaymentRequest via the public share link. Returns a   trimmed response that omits internal audit fields.
+         * @summary Fetch a PaymentRequest via the public share link. Returns a trimmed response that omits internal audit fields.
          * @param {PaymentRequestsPublicApiGetPublicPaymentRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17916,7 +18685,7 @@ export const PaymentRequestsPublicApiFactory = function (configuration?: Configu
         },
         /**
          * 
-         * @summary Start a Stripe payment session for the given PaymentRequest   without authentication — the share link IS the credential.
+         * @summary Start a Stripe payment session for the given PaymentRequest without authentication — the share link IS the credential.
          * @param {PaymentRequestsPublicApiStartPaymentRequestPublicRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17964,7 +18733,7 @@ export interface PaymentRequestsPublicApiStartPaymentRequestPublicRequest {
 export class PaymentRequestsPublicApi extends BaseAPI {
     /**
      * 
-     * @summary Fetch a PaymentRequest via the public share link. Returns a   trimmed response that omits internal audit fields.
+     * @summary Fetch a PaymentRequest via the public share link. Returns a trimmed response that omits internal audit fields.
      * @param {PaymentRequestsPublicApiGetPublicPaymentRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -17976,7 +18745,7 @@ export class PaymentRequestsPublicApi extends BaseAPI {
 
     /**
      * 
-     * @summary Start a Stripe payment session for the given PaymentRequest   without authentication — the share link IS the credential.
+     * @summary Start a Stripe payment session for the given PaymentRequest without authentication — the share link IS the credential.
      * @param {PaymentRequestsPublicApiStartPaymentRequestPublicRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -18152,8 +18921,8 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         /**
          * 
          * @summary Returns all payout requests given the filter parameters
-         * @param {GetAllPayoutRequestsRequestedByIdParameter} [requestedById] ID of user(s) who requested a payout
-         * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
+         * @param {GetUsersTransactionsTransactionIdParameter} [requestedById] ID of user(s) who requested a payout
+         * @param {GetUsersTransactionsTransactionIdParameter} [approvedById] ID of user(s) who approved a payout
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {Array<string>} [status] Status of the payout requests (OR relation)
@@ -18162,7 +18931,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPayoutRequests: async (requestedById?: GetUsersTransactionsTransactionIdParameter, approvedById?: GetUsersTransactionsTransactionIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/payout-requests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18368,8 +19137,8 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Returns all payout requests given the filter parameters
-         * @param {GetAllPayoutRequestsRequestedByIdParameter} [requestedById] ID of user(s) who requested a payout
-         * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
+         * @param {GetUsersTransactionsTransactionIdParameter} [requestedById] ID of user(s) who requested a payout
+         * @param {GetUsersTransactionsTransactionIdParameter} [approvedById] ID of user(s) who approved a payout
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {Array<string>} [status] Status of the payout requests (OR relation)
@@ -18378,7 +19147,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
+        async getAllPayoutRequests(requestedById?: GetUsersTransactionsTransactionIdParameter, approvedById?: GetUsersTransactionsTransactionIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPayoutRequests(requestedById, approvedById, fromDate, tillDate, status, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.getAllPayoutRequests']?.[index]?.url;
@@ -18558,17 +19327,17 @@ export interface PayoutRequestsApiDenyPayoutRequestRequest {
 export interface PayoutRequestsApiGetAllPayoutRequestsRequest {
     /**
      * ID of user(s) who requested a payout
-     * @type {GetAllPayoutRequestsRequestedByIdParameter}
+     * @type {GetUsersTransactionsTransactionIdParameter}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
-    readonly requestedById?: GetAllPayoutRequestsRequestedByIdParameter
+    readonly requestedById?: GetUsersTransactionsTransactionIdParameter
 
     /**
      * ID of user(s) who approved a payout
-     * @type {GetAllPayoutRequestsRequestedByIdParameter}
+     * @type {GetUsersTransactionsTransactionIdParameter}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
-    readonly approvedById?: GetAllPayoutRequestsRequestedByIdParameter
+    readonly approvedById?: GetUsersTransactionsTransactionIdParameter
 
     /**
      * Start date for selected transactions (inclusive)
@@ -19144,7 +19913,7 @@ export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Config
          * 
          * @summary Update an existing Point of Sale.
          * @param {number} id The id of the Point of Sale which should be updated
-         * @param {UpdatePointOfSaleRequest} updatePointOfSaleRequest    The Point of Sale which should be updated
+         * @param {UpdatePointOfSaleRequest} updatePointOfSaleRequest The Point of Sale which should be updated
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -19326,7 +20095,7 @@ export const PointsOfSaleApiFp = function(configuration?: Configuration) {
          * 
          * @summary Update an existing Point of Sale.
          * @param {number} id The id of the Point of Sale which should be updated
-         * @param {UpdatePointOfSaleRequest} updatePointOfSaleRequest    The Point of Sale which should be updated
+         * @param {UpdatePointOfSaleRequest} updatePointOfSaleRequest The Point of Sale which should be updated
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -19666,7 +20435,7 @@ export interface PointsOfSaleApiUpdatePointOfSaleRequest {
     readonly id: number
 
     /**
-     *    The Point of Sale which should be updated
+     * The Point of Sale which should be updated
      * @type {UpdatePointOfSaleRequest}
      * @memberof PointsOfSaleApiUpdatePointOfSale
      */
@@ -21606,7 +22375,7 @@ export const RbacApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async createRole(updateRoleRequest: UpdateRoleRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<RoleResponse>> {
+        async createRole(updateRoleRequest: UpdateRoleRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<RoleWithPermissionsResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createRole(updateRoleRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['RbacApi.createRole']?.[index]?.url;
@@ -21701,7 +22470,7 @@ export const RbacApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async updateRole(id: number, updateRoleRequest: UpdateRoleRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<RoleResponse>> {
+        async updateRole(id: number, updateRoleRequest: UpdateRoleRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<RoleWithPermissionsResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.updateRole(id, updateRoleRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['RbacApi.updateRole']?.[index]?.url;
@@ -21734,7 +22503,7 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createRole(requestParameters: RbacApiCreateRoleRequest, options?: RawAxiosRequestConfig): AxiosPromise<RoleResponse> {
+        createRole(requestParameters: RbacApiCreateRoleRequest, options?: RawAxiosRequestConfig): AxiosPromise<RoleWithPermissionsResponse> {
             return localVarFp.createRole(requestParameters.updateRoleRequest, options).then((request) => request(axios, basePath));
         },
         /**
@@ -21802,7 +22571,7 @@ export const RbacApiFactory = function (configuration?: Configuration, basePath?
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        updateRole(requestParameters: RbacApiUpdateRoleRequest, options?: RawAxiosRequestConfig): AxiosPromise<RoleResponse> {
+        updateRole(requestParameters: RbacApiUpdateRoleRequest, options?: RawAxiosRequestConfig): AxiosPromise<RoleWithPermissionsResponse> {
             return localVarFp.updateRole(requestParameters.id, requestParameters.updateRoleRequest, options).then((request) => request(axios, basePath));
         },
     };
@@ -24599,11 +25368,11 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
-         * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
+         * @param {GetUsersTransactionsTransactionIdParameter} [transactionId] Transaction ID(s) for selected transactions
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllTransactions: async (fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, invoiceId?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllTransactions: async (fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, invoiceId?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetUsersTransactionsTransactionIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/transactions`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -24939,11 +25708,11 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
-         * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
+         * @param {GetUsersTransactionsTransactionIdParameter} [transactionId] Transaction ID(s) for selected transactions
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllTransactions(fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, invoiceId?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
+        async getAllTransactions(fromId?: number, createdById?: number, toId?: number, excludeById?: number, excludeFromId?: number, pointOfSaleId?: number, productId?: number, productRevision?: number, invoiceId?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetUsersTransactionsTransactionIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllTransactions(fromId, createdById, toId, excludeById, excludeFromId, pointOfSaleId, productId, productRevision, invoiceId, fromDate, tillDate, take, skip, transactionId, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['TransactionsApi.getAllTransactions']?.[index]?.url;
@@ -25235,10 +26004,10 @@ export interface TransactionsApiGetAllTransactionsRequest {
 
     /**
      * Transaction ID(s) for selected transactions
-     * @type {GetAllPayoutRequestsRequestedByIdParameter}
+     * @type {GetUsersTransactionsTransactionIdParameter}
      * @memberof TransactionsApiGetAllTransactions
      */
-    readonly transactionId?: GetAllPayoutRequestsRequestedByIdParameter
+    readonly transactionId?: GetUsersTransactionsTransactionIdParameter
 }
 
 /**
@@ -27594,7 +28363,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Get the PaymentRequests where the given user is the beneficiary.   Regular users can hit this for their own id; admins can hit it for any user.
+         * @summary Get the PaymentRequests where the given user is the beneficiary. Regular users can hit this for their own id; admins can hit it for any user.
          * @param {number} id The id of the beneficiary user.
          * @param {number} [createdById] Filter by creator user id.
          * @param {GetUsersPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
@@ -28090,11 +28859,11 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
-         * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
+         * @param {GetUsersTransactionsTransactionIdParameter} [transactionId] Transaction ID(s) for selected transactions
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersTransactions: async (id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersTransactions: async (id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetUsersTransactionsTransactionIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersTransactions', 'id', id)
             const localVarPath = `/users/{id}/transactions`
@@ -28491,7 +29260,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * 
          * @summary Put a user\'s local password
          * @param {number} id The id of the user
-         * @param {UpdateLocalRequest} updateLocalRequest    The password update
+         * @param {UpdateLocalRequest} updateLocalRequest The password update
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -28535,7 +29304,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * 
          * @summary Put a users NFC code
          * @param {number} id The id of the user
-         * @param {UpdateNfcRequest} updateNfcRequest    The NFC code to update to
+         * @param {UpdateNfcRequest} updateNfcRequest The NFC code to update to
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -28579,7 +29348,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * 
          * @summary Put an users pin code
          * @param {number} id The id of the user
-         * @param {UpdatePinRequest} updatePinRequest    The PIN code to update to
+         * @param {UpdatePinRequest} updatePinRequest The PIN code to update to
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -29010,7 +29779,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get the PaymentRequests where the given user is the beneficiary.   Regular users can hit this for their own id; admins can hit it for any user.
+         * @summary Get the PaymentRequests where the given user is the beneficiary. Regular users can hit this for their own id; admins can hit it for any user.
          * @param {number} id The id of the beneficiary user.
          * @param {number} [createdById] Filter by creator user id.
          * @param {GetUsersPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
@@ -29158,11 +29927,11 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transactions (exclusive)
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
-         * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
+         * @param {GetUsersTransactionsTransactionIdParameter} [transactionId] Transaction ID(s) for selected transactions
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersTransactions(id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
+        async getUsersTransactions(id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetUsersTransactionsTransactionIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersTransactions(id, fromId, createdById, toId, productId, productRevision, fromDate, tillDate, take, skip, transactionId, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersTransactions']?.[index]?.url;
@@ -29273,7 +30042,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * 
          * @summary Put a user\'s local password
          * @param {number} id The id of the user
-         * @param {UpdateLocalRequest} updateLocalRequest    The password update
+         * @param {UpdateLocalRequest} updateLocalRequest The password update
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -29287,7 +30056,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * 
          * @summary Put a users NFC code
          * @param {number} id The id of the user
-         * @param {UpdateNfcRequest} updateNfcRequest    The NFC code to update to
+         * @param {UpdateNfcRequest} updateNfcRequest The NFC code to update to
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -29301,7 +30070,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * 
          * @summary Put an users pin code
          * @param {number} id The id of the user
-         * @param {UpdatePinRequest} updatePinRequest    The PIN code to update to
+         * @param {UpdatePinRequest} updatePinRequest The PIN code to update to
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -29560,7 +30329,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
-         * @summary Get the PaymentRequests where the given user is the beneficiary.   Regular users can hit this for their own id; admins can hit it for any user.
+         * @summary Get the PaymentRequests where the given user is the beneficiary. Regular users can hit this for their own id; admins can hit it for any user.
          * @param {UsersApiGetUsersPaymentRequestsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -30668,10 +31437,10 @@ export interface UsersApiGetUsersTransactionsRequest {
 
     /**
      * Transaction ID(s) for selected transactions
-     * @type {GetAllPayoutRequestsRequestedByIdParameter}
+     * @type {GetUsersTransactionsTransactionIdParameter}
      * @memberof UsersApiGetUsersTransactions
      */
-    readonly transactionId?: GetAllPayoutRequestsRequestedByIdParameter
+    readonly transactionId?: GetUsersTransactionsTransactionIdParameter
 }
 
 /**
@@ -30856,7 +31625,7 @@ export interface UsersApiUpdateUserLocalPasswordRequest {
     readonly id: number
 
     /**
-     *    The password update
+     * The password update
      * @type {UpdateLocalRequest}
      * @memberof UsersApiUpdateUserLocalPassword
      */
@@ -30877,7 +31646,7 @@ export interface UsersApiUpdateUserNfcRequest {
     readonly id: number
 
     /**
-     *    The NFC code to update to
+     * The NFC code to update to
      * @type {UpdateNfcRequest}
      * @memberof UsersApiUpdateUserNfc
      */
@@ -30898,7 +31667,7 @@ export interface UsersApiUpdateUserPinRequest {
     readonly id: number
 
     /**
-     *    The PIN code to update to
+     * The PIN code to update to
      * @type {UpdatePinRequest}
      * @memberof UsersApiUpdateUserPin
      */
@@ -31201,7 +31970,7 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get the PaymentRequests where the given user is the beneficiary.   Regular users can hit this for their own id; admins can hit it for any user.
+     * @summary Get the PaymentRequests where the given user is the beneficiary. Regular users can hit this for their own id; admins can hit it for any user.
      * @param {UsersApiGetUsersPaymentRequestsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
