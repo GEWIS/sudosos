@@ -100,6 +100,24 @@ export function aggregatePurchaseLines(
     );
 }
 
+export interface LinePreviewSummary {
+  count: number;
+  names: string[];
+  more: number;
+}
+
+export function summarizeLinePreview(
+  lines: readonly AggregatedPurchaseLine[],
+  maxNames = 3,
+): LinePreviewSummary {
+  const names = lines.slice(0, maxNames).map((line) => line.productName);
+  return {
+    count: lines.length,
+    names,
+    more: Math.max(0, lines.length - names.length),
+  };
+}
+
 export function itemsSummary(transaction: TransactionResponse): string {
   const counts = new Map<string, number>();
   for (const { subTransactionRows } of transaction.subTransactions) {

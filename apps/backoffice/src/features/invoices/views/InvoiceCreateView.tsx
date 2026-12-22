@@ -28,6 +28,7 @@ import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
 import { BillingDetailsForm } from '../components/create/BillingDetailsForm';
 import {
   EligibleTransactionsCard,
+  type EligibleDisclosure,
   type EligibleState,
   type ItemDrilldownFilter,
 } from '../components/create/EligibleTransactionsCard';
@@ -174,7 +175,7 @@ export function InvoiceCreateFrame({
     scope,
     ids: new Set(),
   });
-  const [expanded, setExpanded] = useState(false);
+  const [disclosure, setDisclosure] = useState<EligibleDisclosure>('closed');
   const [itemFilter, setItemFilter] = useState<ItemDrilldownFilter | null>(null);
   const [saveFor, setSaveFor] = useState<number | null>(null);
   const [problem, setProblem] = useState<CreateProblem | null>(null);
@@ -273,16 +274,23 @@ export function InvoiceCreateFrame({
 
   function changeRecipient(next: UserResponse | null) {
     resetRecipientFields();
-    setExpanded(false);
+    setDisclosure('closed');
     setItemFilter(null);
     onRecipientChange(next);
   }
 
   function handleQuickPick(userId: number) {
     resetRecipientFields();
-    setExpanded(false);
+    setDisclosure('closed');
     setItemFilter(null);
     onQuickPick?.(userId);
+  }
+
+  function applyPreset(preset: DatePreset) {
+    setExclusions({ scope, ids: new Set() });
+    setItemFilter(null);
+    setDisclosure('closed');
+    onApplyPreset?.(preset);
   }
 
   const presets: readonly DatePreset[] = latestRecipientInvoice
@@ -341,7 +349,7 @@ export function InvoiceCreateFrame({
                         )}
                         disabled={busy !== null}
                         key={preset}
-                        onClick={() => onApplyPreset?.(preset)}
+                        onClick={() => applyPreset(preset)}
                         size="sm"
                         type="button"
                         variant="outline"
@@ -357,7 +365,7 @@ export function InvoiceCreateFrame({
                         'border-accent-text bg-primary-soft text-accent-text hover:bg-primary-soft',
                     )}
                     disabled={busy !== null}
-                    onClick={() => setExpanded(true)}
+                    onClick={() => setDisclosure('purchases')}
                     size="sm"
                     type="button"
                     variant="outline"
@@ -396,10 +404,10 @@ export function InvoiceCreateFrame({
             </div>
           }
           disabled={busy !== null}
+          disclosure={disclosure}
           eligible={shown}
-          expanded={expanded}
           itemFilter={itemFilter}
-          onExpandedChange={setExpanded}
+          onDisclosureChange={setDisclosure}
           onItemFilterChange={setItemFilter}
           onQuickPick={onQuickPick ? handleQuickPick : undefined}
           onRefresh={onRefresh}

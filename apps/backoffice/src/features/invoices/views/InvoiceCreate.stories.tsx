@@ -114,7 +114,8 @@ const PURCHASES: TransactionResponse[] = [
 const MANY: TransactionResponse[] = Array.from({ length: 300 }, (_, index) => {
   const vat = index % 2 === 0 ? 21 : 9;
   const day = String((index % 27) + 1).padStart(2, '0');
-  const name = vat === 21 ? 'Grolsch Premium Pilsner' : 'Coca-Cola Zero';
+  const productIndex = (index % 12) + 1;
+  const name = `Item ${String(productIndex).padStart(2, '0')} Special Beverage`;
   return makePurchase(1000 + index, `2026-12-${day}`, name, 24, vat === 21 ? 121 : 109, vat);
 });
 
@@ -298,9 +299,13 @@ export const FailedTransactions: Story = {
 export const Selected: Story = {
   play: async (context) => {
     const canvas = within(context.canvasElement);
-    await expect(await canvas.findByTestId('aggregated-lines-preview')).toBeVisible();
+    await expect(await canvas.findByTestId('eligible-summary')).toBeVisible();
     await expect(canvas.getByTestId('matched-span')).toHaveTextContent('Dec 1, 2026 - Dec 10, 2026');
+    await expect(canvas.getByTestId('items-summary')).toHaveTextContent(
+      '3 items \u00B7 Beer fust 50L, Grolsch Premium Pilsner, Coca-Cola Zero',
+    );
     await expect(canvas.getByTestId('date-presets')).toBeVisible();
+    await expect(canvas.queryByTestId('aggregated-lines-preview')).toBeNull();
     await expect(canvas.queryByTestId('dates-and-purchases-panel')).toBeNull();
     await expect(canvas.getByText('Latest: BAC-2026-008')).toBeVisible();
     await fillRequired(context);
@@ -308,13 +313,27 @@ export const Selected: Story = {
   },
 };
 
-export const ExpandedWithHeatmap: Story = {
+export const ItemsExpanded: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Items (3)' }));
+    const preview = await canvas.findByTestId('aggregated-lines-preview');
+    await waitFor(() => expect(preview).toBeVisible());
+    await expect(within(preview).getByText('Grolsch Premium Pilsner')).toBeVisible();
+    await expect(within(preview).getByText('Beer fust 50L')).toBeVisible();
+    await expect(canvas.queryByTestId('dates-and-purchases-panel')).toBeNull();
+    await noPageScroll();
+  },
+};
+
+export const PurchasesExpanded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole('button', { name: 'Dates & purchases (4)' }));
     await waitFor(() => expect(canvas.getByTestId('purchase-heatmap')).toBeVisible());
     await expect(canvas.getByLabelText('From')).toHaveValue('2026-12-01');
     await expect(canvas.getByLabelText('Till')).toHaveValue('2026-12-10');
+    await expect(canvas.queryByTestId('aggregated-lines-preview')).toBeNull();
     await noPageScroll();
   },
 };
@@ -322,14 +341,16 @@ export const ExpandedWithHeatmap: Story = {
 export const FilteredByItem: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Items (3)' }));
     const preview = within(await canvas.findByTestId('aggregated-lines-preview'));
     await userEvent.click(preview.getByRole('button', { name: /Beer fust 50L/ }));
-    await waitFor(() =>
-      expect(canvas.getByTestId('item-filter-bar')).toBeVisible(),
-    );
+    await waitFor(() => expect(canvas.getByTestId('item-filter-bar')).toBeVisible());
     await expect(canvas.getByTestId('item-filter-bar')).toHaveTextContent(
       'Showing purchases with Beer fust 50L (1)',
     );
+    await expect(
+      within(canvas.getByTestId('item-filter-bar')).getByRole('button', { name: 'Back to items' }),
+    ).toBeVisible();
     await noPageScroll();
   },
 };
@@ -337,9 +358,18 @@ export const FilteredByItem: Story = {
 export const ManyPurchases: Story = {
   args: { eligible: loaded(MANY) },
   play: async (context) => {
+    const canvas = within(context.canvasElement);
     await fillRequired(context);
-    const card = within(context.canvasElement).getByTestId('eligible-card');
+    const card = canvas.getByTestId('eligible-card');
     await expect(card.getBoundingClientRect().height).toBeLessThan(window.innerHeight);
+    await userEvent.click(canvas.getByRole('button', { name: 'Items (12)' }));
+    const filter = await canvas.findByTestId('aggregated-lines-filter');
+    await waitFor(() => expect(filter).toBeVisible());
+    await userEvent.type(filter, 'Item 05');
+    await expect(
+      within(canvas.getByTestId('aggregated-lines-preview')).getByText('Item 05 Special Beverage'),
+    ).toBeVisible();
+    await noPageScroll();
   },
 };
 
@@ -378,7 +408,9 @@ export const PhoneDutch: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByTestId('aggregated-lines-preview')).toBeVisible();
+    await expect(await canvas.findByTestId('eligible-summary')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Producten (3)' }));
+    await waitFor(() => expect(canvas.getByTestId('aggregated-lines-preview')).toBeVisible());
     await userEvent.click(canvas.getByRole('button', { name: 'Datums en aankopen (4)' }));
     await waitFor(() => expect(canvas.getByTestId('purchase-heatmap')).toBeVisible());
     await noPageScroll();

@@ -8,6 +8,7 @@ import {
   purchaseSource,
   sellerNames,
   sortPurchases,
+  summarizeLinePreview,
 } from './create.pure';
 
 const failure = (status: number, code?: string) =>
@@ -175,5 +176,34 @@ describe('aggregatePurchaseLines', () => {
         transactionIds: [2],
       },
     ]);
+  });
+});
+
+describe('summarizeLinePreview', () => {
+  const line = (productName: string) => ({
+    key: productName,
+    productName,
+    vatPercentage: 21,
+    unitPriceInclVatCents: 100,
+    quantity: 1,
+    totalInclVatCents: 100,
+    transactionIds: [1],
+  });
+
+  it('returns zero count for no lines', () => {
+    expect(summarizeLinePreview([])).toEqual({ count: 0, names: [], more: 0 });
+  });
+
+  it('lists up to three names and counts the remaining lines', () => {
+    expect(summarizeLinePreview([line('A'), line('B'), line('C')])).toEqual({
+      count: 3,
+      names: ['A', 'B', 'C'],
+      more: 0,
+    });
+    expect(summarizeLinePreview([line('A'), line('B'), line('C'), line('D'), line('E')])).toEqual({
+      count: 5,
+      names: ['A', 'B', 'C'],
+      more: 2,
+    });
   });
 });
