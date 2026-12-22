@@ -126,9 +126,9 @@ export default class PayoutRequestController extends BaseController {
    * @security JWT
    * @param {integer | Array<integer>} requestedById.query - ID of user(s) who requested a payout
    * @param {integer | Array<integer>} approvedById.query - ID of user(s) who approved a payout
-   * @param {string} fromDate.query - Start date for selected transactions (inclusive)
-   * @param {string} tillDate.query - End date for selected transactions (exclusive)
-   * @param {Array<string>} status.query - Status of the payout requests (OR relation)
+   * @param {string} fromDate.query - Start of the creation date range of the payout requests (inclusive)
+   * @param {string} tillDate.query - End of the creation date range of the payout requests (exclusive)
+   * @param {Array<string>} status.query - enum:CREATED,APPROVED,DENIED,CANCELLED - Current status of the payout requests (OR relation)
    * @param {integer} take.query - How many payout requests the endpoint should return
    * @param {integer} skip.query - How many payout requests should be skipped (for pagination)
    * @return {PaginatedBasePayoutRequestResponse} 200 - All existing payout requests
@@ -199,8 +199,7 @@ export default class PayoutRequestController extends BaseController {
    * @param {PayoutRequestRequest} request.body.required - New payout request
    * @security JWT
    * @return {PayoutRequestResponse} 201 - The created payout request.
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {PayoutRequestErrorResponse} 400 - Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`)
+   * @return {ValidationResponse|PayoutRequestErrorResponse} 400 - Validation error, amount not positive (`INVALID_AMOUNT`) or user does not exist (`USER_NOT_FOUND`)
    * @return {PayoutRequestErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */

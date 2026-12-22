@@ -46,7 +46,7 @@ export interface BasePayoutRequestResponse extends BaseResponse {
 
 /**
  * @typedef {allOf|BaseResponse} PayoutRequestStatusResponse
- * @property {string} state.required - The state of this status change
+ * @property {string} state.required - enum:CREATED,APPROVED,DENIED,CANCELLED - The state of this status change
  */
 export interface PayoutRequestStatusResponse extends BaseResponse {
   state: PayoutRequestState
