@@ -4569,6 +4569,7 @@ export const PayoutRequestErrorResponseCodeEnum = {
     PayoutRequestNotApproved: 'PAYOUT_REQUEST_NOT_APPROVED',
     UserNotFound: 'USER_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',
+    UserDeleted: 'USER_DELETED',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
     ForbiddenStateChange: 'FORBIDDEN_STATE_CHANGE',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
@@ -4727,6 +4728,12 @@ export interface PayoutRequestStatusResponse {
      * @memberof PayoutRequestStatusResponse
      */
     'state': PayoutRequestStatusResponseStateEnum;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof PayoutRequestStatusResponse
+     */
+    'changedBy'?: BaseUserResponse;
 }
 
 export const PayoutRequestStatusResponseStateEnum = {
