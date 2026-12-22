@@ -12,8 +12,10 @@ import { createSudososQueryClient } from '../query-client';
 import { SudososApiProvider } from '../session';
 import { sessionFromAuthResponse } from '../session-state';
 import { setTokenInStorage } from '../token';
+import { userRolesOptions } from './users';
 import {
   addPermissionsOptions,
+  assignRoleOptions,
   createRoleOptions,
   deleteRoleOptions,
   isSessionUser,
@@ -30,6 +32,7 @@ import {
   rolesListKey,
   sessionHoldsRole,
   sessionRelationTo,
+  unassignRoleOptions,
   usePersonSearch,
   useRbacVocabulary,
   useRole,
@@ -91,6 +94,8 @@ function seeded() {
     peoplePage2: rolePeopleOptions(3, 2).queryKey,
     otherPeople: rolePeopleOptions(4, 1).queryKey,
     allUsers: getAllUsersQueryKey({ query: { take: 20, skip: 0 } }),
+    userRoles: userRolesOptions(12).queryKey,
+    otherUserRoles: userRolesOptions(13).queryKey,
     cashierPointsOfSale: cashierPointsOfSaleKey(),
   };
   for (const key of Object.values(keys)) client.setQueryData(key, {});
@@ -112,6 +117,8 @@ describe('rbac domain mutations', () => {
       deleteRoleOptions(client, session),
       addPermissionsOptions(client, session),
       removePermissionOptions(client, session),
+      assignRoleOptions(client, session),
+      unassignRoleOptions(client, session),
     ]) {
       expect(options.retry).toBe(false);
       expect(options.networkMode).toBe('always');
@@ -194,6 +201,65 @@ describe('rbac domain mutations', () => {
     await options.mutationFn({ roleId: 3, entity: 'User', action: 'get', relation: 'all' });
     expect(spy).toHaveBeenCalledWith({
       path: { id: 3, entity: 'User', action: 'get', relation: 'all' },
+      throwOnError: true,
+    });
+  });
+
+  it.each([
+    { name: 'assigning', optionsFor: assignRoleOptions },
+    { name: 'removing', optionsFor: unassignRoleOptions },
+  ])('$name a person invalidates every people page of that role and the roles of that person only', async ({ optionsFor }) => {
+    installStorage();
+    const { client, keys } = seeded();
+    const options = optionsFor(client, { updateSessionClaims: vi.fn() });
+    const variables = { userId: 12, roleId: 3 };
+    await options.onSuccess(undefined, variables, options.onMutate(variables));
+    expect(client.getQueryState(keys.people)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.peoplePage2)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.userRoles)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.otherPeople)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.otherUserRoles)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(false);
+  });
+
+  it.each([
+    { name: 'assigning', optionsFor: assignRoleOptions },
+    { name: 'removing', optionsFor: unassignRoleOptions },
+  ])('$name yourself refreshes the session claims, someone else does not', async ({ optionsFor }) => {
+    installStorage();
+    session.updateSessionClaims.mockClear();
+    const refresh = stubRefresh();
+    const options = optionsFor(createSudososQueryClient(), session);
+
+    setTokenInStorage(tokenWithRoleIds([]));
+    const someoneElse = { userId: 12, roleId: 3 };
+    await options.onSuccess(undefined, someoneElse, options.onMutate(someoneElse));
+    expect(refresh).not.toHaveBeenCalled();
+
+    const self = { userId: 7, roleId: 3 };
+    await options.onSuccess(undefined, self, options.onMutate(self));
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(session.updateSessionClaims).toHaveBeenCalledExactlyOnceWith(fresh);
+  });
+
+  it('sends the role in the body when assigning and in the path when removing', async () => {
+    const add = vi.spyOn(sdk, 'addUserRole').mockResolvedValue({ data: undefined } as never);
+    const remove = vi.spyOn(sdk, 'deleteUserRole').mockResolvedValue({ data: undefined } as never);
+    const client = createSudososQueryClient();
+    const variables = { userId: 12, roleId: 3 };
+
+    await assignRoleOptions(client, session).mutationFn(variables);
+    expect(add).toHaveBeenCalledExactlyOnceWith({
+      path: { id: 12 },
+      body: { roleId: 3 },
+      throwOnError: true,
+    });
+    expect(remove).not.toHaveBeenCalled();
+
+    await unassignRoleOptions(client, session).mutationFn(variables);
+    expect(remove).toHaveBeenCalledExactlyOnceWith({
+      path: { id: 12, roleId: 3 },
       throwOnError: true,
     });
   });

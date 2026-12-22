@@ -18,9 +18,11 @@ import {
 } from '../generated/@tanstack/react-query.gen';
 import {
   addPermissions,
+  addUserRole,
   createRole,
   deletePermission,
   deleteRole,
+  deleteUserRole,
   getAllPointsOfSale,
   getAllUsers,
   updateRole,
@@ -31,6 +33,7 @@ import type { RbacRelation } from '../rbac';
 import { useSession, type SessionContextValue } from '../session';
 import { decodeSudososToken, getValidToken, type DecodedSudososToken } from '../token';
 import { refreshSessionClaims } from './profile';
+import { userRolesOptions } from './users';
 
 export const ROLE_PEOPLE_PAGE_SIZE = 20;
 export const POINTS_OF_SALE_PAGE_SIZE = 500;
@@ -74,8 +77,17 @@ export interface RemovePermissionVariables {
   relation: string;
 }
 
+export interface RoleAssignmentVariables {
+  userId: number;
+  roleId: number;
+}
+
 interface HeldRoleContext {
   heldRole: boolean;
+}
+
+interface AssignmentContext {
+  isSelf: boolean;
 }
 
 function tokenClaims(token: string | null): DecodedSudososToken | null {
@@ -344,6 +356,42 @@ export const removePermissionOptions = (client: QueryClient, session: ClaimsSess
   },
 });
 
+async function followAssignment(
+  client: QueryClient,
+  session: ClaimsSession,
+  { userId, roleId }: RoleAssignmentVariables,
+  context: AssignmentContext | undefined,
+) {
+  await Promise.all([
+    client.invalidateQueries({ predicate: (query) => isRolePeopleQuery(query, roleId) }),
+    client.invalidateQueries({ queryKey: userRolesOptions(userId).queryKey }),
+  ]);
+  if (context?.isSelf) await refreshSessionClaims(session);
+}
+
+export const assignRoleOptions = (client: QueryClient, session: ClaimsSession) => ({
+  mutationFn: async ({ userId, roleId }: RoleAssignmentVariables): Promise<void> => {
+    await addUserRole({ path: { id: userId }, body: { roleId }, throwOnError: true });
+  },
+  retry: false,
+  networkMode: 'always' as const,
+  onMutate: ({ userId }: RoleAssignmentVariables): AssignmentContext => ({
+    isSelf: isSessionUser(getValidToken(), userId),
+  }),
+  onSuccess: (
+    _result: void,
+    variables: RoleAssignmentVariables,
+    context: AssignmentContext | undefined,
+  ) => followAssignment(client, session, variables, context),
+});
+
+export const unassignRoleOptions = (client: QueryClient, session: ClaimsSession) => ({
+  ...assignRoleOptions(client, session),
+  mutationFn: async ({ userId, roleId }: RoleAssignmentVariables): Promise<void> => {
+    await deleteUserRole({ path: { id: userId, roleId }, throwOnError: true });
+  },
+});
+
 export function useCreateRole() {
   return useMutation(createRoleOptions(useQueryClient()));
 }
@@ -362,4 +410,12 @@ export function useAddPermissions() {
 
 export function useRemovePermission() {
   return useMutation(removePermissionOptions(useQueryClient(), useSession()));
+}
+
+export function useAssignRole() {
+  return useMutation(assignRoleOptions(useQueryClient(), useSession()));
+}
+
+export function useUnassignRole() {
+  return useMutation(unassignRoleOptions(useQueryClient(), useSession()));
 }
