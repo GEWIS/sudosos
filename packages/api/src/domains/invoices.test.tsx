@@ -333,34 +333,13 @@ describe('invoice PDFs', () => {
     });
   });
 
-  it.each([
-    [{ id: 5 }, null],
-    [{ id: 5, force: false }, null],
-    [{ id: 5, force: true }, 'true'],
-  ])('downloads %o', async (variables, force) => {
+  it('downloads the invoice PDF', async () => {
     const calls = stubFetch(pdfResponse);
     const client = createSudososQueryClient();
-    const blob = await mutate(client, downloadInvoicePdfOptions(client), variables);
+    const blob = await mutate(client, downloadInvoicePdfOptions(), { id: 5 });
 
     expect(blob).toBeInstanceOf(Blob);
     expect(calls[0]!.url.pathname).toBe('/invoices/5/pdf/download');
-    expect(calls[0]!.url.searchParams.get('force')).toBe(force);
-  });
-
-  it('invalidates the invoice only after a regenerating download', async () => {
-    stubFetch(pdfResponse);
-    const client = createSudososQueryClient();
-    const own = getSingleInvoiceQueryKey({ path: { id: 5 }, query: { returnEntries: true } });
-    const other = getSingleInvoiceQueryKey({ path: { id: 6 }, query: { returnEntries: true } });
-    client.setQueryData(own, {} as never);
-    client.setQueryData(other, {} as never);
-
-    await mutate(client, downloadInvoicePdfOptions(client), { id: 5 });
-    expect(client.getQueryState(own)?.isInvalidated).toBe(false);
-
-    await mutate(client, downloadInvoicePdfOptions(client), { id: 5, force: true });
-    expect(client.getQueryState(own)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
   });
 });
 

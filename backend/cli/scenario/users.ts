@@ -169,7 +169,9 @@ export function register(program: Command): void {
           }
         }
 
-        if (opts.withFine) await new UserService().updateUser(user.id, { inactiveNotificationSend: true });
+        if (opts.withFine) {
+          await manager.update(User, user.id, { inactiveNotificationSentAt: new Date(Date.now() - 1000) });
+        }
         const balanceCents = await getUserBalanceCents(manager, user.id);
         return {
           ok: true,

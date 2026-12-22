@@ -60,7 +60,6 @@ const FIELD_NAMES = INVOICE_FIELDS.map((field) => field.name);
 
 const SKELETON_ACTIONS = [
   { label: 'download', bordered: true },
-  { label: 'regenerate', bordered: false },
   { label: 'mark.SENT', bordered: false },
   { label: 'mark.PAID', bordered: true },
   { label: 'cancel', bordered: true },

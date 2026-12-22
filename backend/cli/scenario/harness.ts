@@ -140,9 +140,11 @@ export function register(program: Command): void {
             where: { to: { id: user.id } }, relations: { transfer: true, stripePaymentIntent: { paymentIntentStatuses: true } }, order: { id: 'ASC' },
           });
           const credits = await manager.find(Transfer, { where: { to: { id: user.id } }, relations: { from: true } });
+          const warned = user.inactiveNotificationSentAt !== null
+            && !credits.some((tr) => tr.createdAt > user.inactiveNotificationSentAt!);
           return {
             ok: drifts.length === 0, drifts, balance: serviceMap.get(user.id), cached: cachedMap.get(user.id),
-            active: user.active, warned: user.inactiveNotificationSend, fined: !!user.currentFines,
+            active: user.active, warned, fined: !!user.currentFines,
             intents: (await manager.find(StripePaymentIntent)).filter((pi) => pi.stripeId.startsWith('pi_verify_')).length, credits: credits.length,
             deposits: deposits.map(({ id, stripePaymentIntent: intent, transfer }) => ({
               id, stripeId: intent.stripeId, states: intent.paymentIntentStatuses.map((s) => s.state).sort(),

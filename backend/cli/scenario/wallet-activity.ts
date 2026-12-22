@@ -41,6 +41,7 @@ import UserService, { AcceptTosResult } from '../../src/service/user-service';
 import AuthenticationService from '../../src/service/authentication-service';
 import TermsOfServiceService from '../../src/service/terms-of-service-service';
 import TransferService from '../../src/service/transfer-service';
+import BalanceService from '../../src/service/balance-service';
 import TransactionService from '../../src/service/transaction-service';
 import ProductService from '../../src/service/product-service';
 import ContainerService from '../../src/service/container-service';
@@ -317,7 +318,7 @@ class History {
     await this.manual(-(balance + 2000), 'Scenario debt');
     await this.pinUnpinned(new Date(this.now.getTime() - 2 * MINUTE));
     const debtors = new DebtorService(this.manager);
-    const { fines } = await debtors.handOutFines({ referenceDate: this.now, userIds: [this.account.id] }, this.admin);
+    const { fines } = await debtors.handOutFines({ referenceDate: new Date(), userIds: [this.account.id] }, this.admin);
     const [fine] = fines;
     if (!fine || fine.amount.getAmount() <= 0) throw new Error('Expected a fine');
     this.add('fine', fine.transfer, -fine.amount.getAmount());
@@ -443,7 +444,10 @@ export function register(program: Command): void {
           deletedTransfer = (await transfers.createTransfer({
             fromId: undefined, toId: id, amount: dinero({ amount: 700 }).toObject(), description: 'Mistaken correction',
           })).id;
-          await transfers.deleteTransfer(deletedTransfer, admin);
+          // Manual transfer deletion now reverses instead of removing the row (#577);
+          // hard-delete this throwaway row so the scenario still produces a 404 id.
+          await manager.delete(Transfer, deletedTransfer);
+          await new BalanceService(manager).clearBalanceCache([id]);
         }
         if (opts.deactivate) await new UserService().updateUser(id, { active: false });
 

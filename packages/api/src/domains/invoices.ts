@@ -8,7 +8,6 @@ import {
   getAllInvoicesOptions,
   getAllInvoicesQueryKey,
   getSingleInvoiceOptions,
-  getSingleInvoiceQueryKey,
   getSingleInvoiceUserQueryKey,
   putInvoiceUserMutation,
   updateInvoiceMutation,
@@ -58,7 +57,6 @@ export interface EligibleInvoiceTransactionsParams {
 
 export interface DownloadInvoicePdfVariables {
   id: number;
-  force?: boolean;
 }
 
 export interface LatestInvoiceParams {
@@ -359,11 +357,10 @@ export function usePreviewInvoicePdf() {
   return useMutation(previewInvoicePdfOptions());
 }
 
-export const downloadInvoicePdfOptions = (client: QueryClient) => ({
-  mutationFn: async ({ id, force }: DownloadInvoicePdfVariables): Promise<Blob> => {
+export const downloadInvoicePdfOptions = () => ({
+  mutationFn: async ({ id }: DownloadInvoicePdfVariables): Promise<Blob> => {
     const { data } = await downloadInvoicePdf({
       path: { id },
-      query: force ? { force } : undefined,
       parseAs: 'blob',
       throwOnError: true,
     });
@@ -371,12 +368,8 @@ export const downloadInvoicePdfOptions = (client: QueryClient) => ({
   },
   retry: false,
   networkMode: 'always' as const,
-  onSuccess: (_blob: Blob, { id, force }: DownloadInvoicePdfVariables) =>
-    force
-      ? client.invalidateQueries({ queryKey: getSingleInvoiceQueryKey({ path: { id } }) })
-      : undefined,
 });
 
 export function useDownloadInvoicePdf() {
-  return useMutation(downloadInvoicePdfOptions(useQueryClient()));
+  return useMutation(downloadInvoicePdfOptions());
 }

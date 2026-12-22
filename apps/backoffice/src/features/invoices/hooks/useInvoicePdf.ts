@@ -2,11 +2,10 @@ import { useDownloadInvoicePdf } from '@sudosos/api';
 import { useRef, useState } from 'react';
 import { pdfErrorKey, type InvoicePdfErrorKey } from './detail.pure';
 
-type PdfAction = 'download' | 'regenerate';
+type PdfAction = 'download';
 
 export interface InvoicePdfControl {
   download: (id: number) => Promise<void>;
-  regenerate: (id: number) => Promise<void>;
   pending: PdfAction | null;
   error: InvoicePdfErrorKey | null;
 }
@@ -29,13 +28,13 @@ export function useInvoicePdf(): InvoicePdfControl {
   const lastUrlRef = useRef<string | null>(null);
   const busyRef = useRef(false);
 
-  async function run(action: PdfAction, id: number) {
+  async function download(id: number) {
     if (busyRef.current) return;
     busyRef.current = true;
-    setPending(action);
+    setPending('download');
     setError(null);
     try {
-      const blob = await mutation.mutateAsync({ id, force: action === 'regenerate' });
+      const blob = await mutation.mutateAsync({ id });
       if (lastUrlRef.current) URL.revokeObjectURL(lastUrlRef.current);
       lastUrlRef.current = saveFile(blob, `invoice-${id}.pdf`);
     } catch (caught) {
@@ -47,8 +46,7 @@ export function useInvoicePdf(): InvoicePdfControl {
   }
 
   return {
-    download: (id) => run('download', id),
-    regenerate: (id) => run('regenerate', id),
+    download,
     pending,
     error,
   };

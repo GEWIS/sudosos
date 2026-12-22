@@ -184,8 +184,6 @@
     },
     "actions": {
       "download": "PDF downloaden",
-      "regenerate": "PDF opnieuw maken",
-      "regenerateHint": "Maakt een nieuwe PDF en vervangt de opgeslagen versie",
       "mark": {
         "SENT": "Markeer als verzonden",
         "PAID": "Markeer als betaald"
@@ -195,7 +193,6 @@
     },
     "pdf": {
       "download": "PDF wordt klaargezet...",
-      "regenerate": "Nieuwe PDF wordt gemaakt en vervangt de opgeslagen versie...",
       "errors": {
         "service": "De PDF-service kon deze factuur niet maken. Probeer het zo opnieuw.",
         "other": "De PDF kon niet worden gedownload. Probeer het opnieuw."

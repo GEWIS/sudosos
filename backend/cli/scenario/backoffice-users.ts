@@ -133,9 +133,8 @@ export function register(program: Command): void {
         const balanceService = new BalanceService(manager);
 
         const now = Date.now();
-        const debtAt = new Date(now - 48 * HOUR_MS);
-        const referenceDate = new Date(now - 24 * HOUR_MS);
-        const adjustAt = new Date(now - 12 * HOUR_MS);
+        const debtAt = new Date(now - 2 * 60_000);
+        const referenceDate = new Date(now);
 
         await balanceService.clearBalanceCache([user.id]);
 
@@ -157,19 +156,6 @@ export function register(program: Command): void {
           });
         }
 
-        const preFineCents = await getUserBalanceCents(manager, user.id);
-        const targetPreFineCents = -debtCents;
-        const adjustDeltaCents = targetPreFineCents - preFineCents;
-        if (adjustDeltaCents !== 0) {
-          await transferService.createTransfer({
-            fromId: adjustDeltaCents < 0 ? user.id : undefined,
-            toId: adjustDeltaCents > 0 ? user.id : undefined,
-            amount: dinero({ amount: Math.abs(adjustDeltaCents) }).toObject(),
-            description: adjustDeltaCents > 0 ? 'Scenario partial repayment' : 'Scenario additional debt',
-            createdAt: adjustAt.toISOString(),
-          });
-        }
-
         await balanceService.clearBalanceCache([user.id]);
 
         const admin = (await findUserByEmail(manager, 'admin@sudosos.nl'))
@@ -181,7 +167,7 @@ export function register(program: Command): void {
 
         const debtorService = new DebtorService(manager);
         const handoutEvent = await debtorService.handOutFines(
-          { referenceDate, userIds: [user.id] },
+          { referenceDate: new Date(), userIds: [user.id] },
           admin,
         );
         const [handedFine] = handoutEvent.fines;
@@ -189,6 +175,18 @@ export function register(program: Command): void {
           throw new Error(
             `Expected fine of ${fineCents} cents, got ${handedFine ? handedFine.amount.getAmount() : 0}.`,
           );
+        }
+
+        const postFineCents = await getUserBalanceCents(manager, user.id);
+        const targetPostFineCents = -(debtCents + fineCents);
+        const adjustDeltaCents = targetPostFineCents - postFineCents;
+        if (adjustDeltaCents !== 0) {
+          await transferService.createTransfer({
+            fromId: adjustDeltaCents < 0 ? user.id : undefined,
+            toId: adjustDeltaCents > 0 ? user.id : undefined,
+            amount: dinero({ amount: Math.abs(adjustDeltaCents) }).toObject(),
+            description: adjustDeltaCents > 0 ? 'Scenario partial repayment' : 'Scenario additional debt',
+          });
         }
 
         if (waivedCents !== undefined) {

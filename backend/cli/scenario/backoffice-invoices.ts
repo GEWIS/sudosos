@@ -38,6 +38,7 @@ import VatGroup from '../../src/entity/vat-group';
 import BalanceService from '../../src/service/balance-service';
 import ContainerService from '../../src/service/container-service';
 import InvoiceService from '../../src/service/invoice-service';
+import InvoicePdfService from '../../src/service/pdf/invoice-pdf-service';
 import PointOfSaleService from '../../src/service/point-of-sale-service';
 import ProductService from '../../src/service/product-service';
 import TermsOfServiceService from '../../src/service/terms-of-service-service';
@@ -618,6 +619,7 @@ export function register(program: Command): void {
               where: { invoice: { id: invoice.id } },
             });
             const recipientBalanceCents = await getUserBalanceCents(manager, invoice.to.id);
+            const [latestPdf] = await new InvoicePdfService(manager).getVersions(invoice.id);
             out.invoice = {
               id: invoice.id,
               reference: invoice.reference,
@@ -637,8 +639,8 @@ export function register(program: Command): void {
               deletedEntryCount,
               recipientId: invoice.to.id,
               recipientBalanceCents,
-              pdfDownloadName: invoice.pdf?.downloadName ?? null,
-              pdfHash: invoice.pdf?.hash ?? null,
+              pdfDownloadName: latestPdf?.downloadName ?? null,
+              pdfHash: latestPdf?.hash ?? null,
             };
           }
         }
