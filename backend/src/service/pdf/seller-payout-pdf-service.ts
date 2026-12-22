@@ -28,10 +28,12 @@ import SellerPayout from '../../entity/transactions/payout/seller-payout';
 import SellerPayoutPdf from '../../entity/file/seller-payout-pdf';
 import { createSellerPayoutPdf, ISellerPayoutPdf } from '../../html/seller-payout.html';
 import { SellerPayoutReportService } from '../report-service';
+import SellerPayoutService from '../seller-payout-service';
 import { StoredPdfService } from './pdf-service';
 import User from '../../entity/user/user';
 import { SELLER_PAYOUT_PDF_LOCATION } from '../../files/storage';
 import { reportToDocumentLines } from '../../helpers/pdf';
+import { ConflictError } from '../../errors';
 
 export default class SellerPayoutPdfService extends StoredPdfService<SellerPayout, SellerPayoutPdf, ISellerPayoutPdf> {
   readonly location = SELLER_PAYOUT_PDF_LOCATION;
@@ -48,6 +50,18 @@ export default class SellerPayoutPdfService extends StoredPdfService<SellerPayou
 
   isIssued(): boolean {
     return true;
+  }
+
+  /**
+   * A reversed payout keeps the PDFs it had, and never gets a new one: its sales are unlinked,
+   * so a new one would be empty.
+   * @throws ConflictError when the payout was reversed before it got a PDF.
+   */
+  async getOrCreate(entity: SellerPayout): Promise<SellerPayoutPdf> {
+    if (!SellerPayoutService.isReversed(entity)) return super.getOrCreate(entity);
+    const [current] = await this.getVersions(entity.id);
+    if (!current) throw new ConflictError('Seller payout is reversed and has no PDF.');
+    return current;
   }
 
   async getParameters(entity: SellerPayout): Promise<ISellerPayoutPdf> {

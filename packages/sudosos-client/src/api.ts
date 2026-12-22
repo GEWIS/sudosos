@@ -5884,6 +5884,8 @@ export const SellerPayoutErrorResponseCodeEnum = {
     InvalidDate: 'INVALID_DATE',
     InvalidDateRange: 'INVALID_DATE_RANGE',
     OverlappingWindow: 'OVERLAPPING_WINDOW',
+    SellerPayoutReversed: 'SELLER_PAYOUT_REVERSED',
+    UserDeleted: 'USER_DELETED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED',
     PdfNotFound: 'PDF_NOT_FOUND'
 } as const;
@@ -5950,6 +5952,12 @@ export interface SellerPayoutResponse {
      * @memberof SellerPayoutResponse
      */
     'reference': string;
+    /**
+     * When the payout was deleted, which reversed it
+     * @type {string}
+     * @memberof SellerPayoutResponse
+     */
+    'reversedAt'?: string | null;
 }
 /**
  * 
@@ -22416,8 +22424,8 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
-         * @summary Delete an existing seller payout
-         * @param {number} id ID of the seller payout that should be updated
+         * @summary Undo a seller payout. The payout is kept, and a transfer that returns the money to the seller is added.
+         * @param {number} id ID of the seller payout that should be undone
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22774,8 +22782,8 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Delete an existing seller payout
-         * @param {number} id ID of the seller payout that should be updated
+         * @summary Undo a seller payout. The payout is kept, and a transfer that returns the money to the seller is added.
+         * @param {number} id ID of the seller payout that should be undone
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22904,7 +22912,7 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
         },
         /**
          * 
-         * @summary Delete an existing seller payout
+         * @summary Undo a seller payout. The payout is kept, and a transfer that returns the money to the seller is added.
          * @param {SellerPayoutsApiDeleteSellerPayoutRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -23006,7 +23014,7 @@ export interface SellerPayoutsApiCreateSellerPayoutRequest {
  */
 export interface SellerPayoutsApiDeleteSellerPayoutRequest {
     /**
-     * ID of the seller payout that should be updated
+     * ID of the seller payout that should be undone
      * @type {number}
      * @memberof SellerPayoutsApiDeleteSellerPayout
      */
@@ -23174,7 +23182,7 @@ export class SellerPayoutsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Delete an existing seller payout
+     * @summary Undo a seller payout. The payout is kept, and a transfer that returns the money to the seller is added.
      * @param {SellerPayoutsApiDeleteSellerPayoutRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

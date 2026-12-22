@@ -93,9 +93,8 @@ What `changes` holds depends on the kind of action:
 - **Updates** hold only the fields that differ, each as `{ before, after }`
   (`AuditService.diff`). An update that changed nothing stores no `changes`.
 - **Deletes** hold what the deleted object was (amount, users involved), because
-  the row itself is gone afterwards. A deleted seller payout's entry also names
-  the stored PDF files that are kept. A deleted transfer is kept, so its entry
-  also holds the id of the reversal (`reversedById`).
+  the row itself is gone afterwards. A deleted transfer or seller payout is kept, so
+  its entry also holds the id of the reversal (`reversedById`).
 - **Creates** hold the fields that identify the new object, such as its owner and
   amount.
 
@@ -123,7 +122,7 @@ failed insert answers 500 and leaves nothing changed. That covers:
 
 - invoices: create, update, delete, and updating or deleting a user's invoice
   defaults (`InvoiceService`)
-- seller payouts: create, update, delete (`SellerPayoutService`)
+- seller payouts: create, update, delete by reversing the transfer (`SellerPayoutService`)
 - payout requests: create, status update (`PayoutRequestService`)
 - write-offs: create (`WriteOffService`, including closing the user; the transaction
   starts after open Stripe deposits are resolved)
