@@ -512,14 +512,15 @@ describe('DebtorController', () => {
 
     it('should record the deleted handout and its fines in the audit log', async () => {
       // Hand out fines of our own, so deleting them leaves the seeded state as it was.
-      const referenceDate = new Date('2021-02-12');
       const created = await request(ctx.app)
         .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ userIds: ctx.users.map((u) => u.id), referenceDate });
+        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
       expect(created.status).to.equal(201);
       const event = created.body as FineHandoutEventResponse;
       expect(event.fines.length).to.be.greaterThan(0);
+      // MariaDB stores the reference date without milliseconds.
+      const { referenceDate } = await FineHandoutEvent.findOneByOrFail({ id: event.id });
 
       const res = await request(ctx.app)
         .delete(`/fines/handouts/${event.id}`)
@@ -545,7 +546,7 @@ describe('DebtorController', () => {
       const created = await request(ctx.app)
         .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date('2021-02-12') });
+        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
       expect(created.status).to.equal(201);
       const event = created.body as FineHandoutEventResponse;
       expect(event.fines.length).to.be.greaterThan(1);
@@ -667,7 +668,10 @@ describe('DebtorController', () => {
       expect(entry).to.not.be.null;
       expect(entry.entityType).to.equal(AuditEntityType.FINE_HANDOUT_EVENT);
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
-      expect(entry.changes).to.deep.equal({ userIds, referenceDate: referenceDate.toISOString() });
+      const finedIds = (res.body as FineHandoutEventResponse).fines.map((f) => f.user.id);
+      expect(finedIds.length).to.be.greaterThan(0);
+      expect(finedIds.length).to.be.lessThan(userIds.length);
+      expect(entry.changes).to.deep.equal({ userIds: finedIds, referenceDate: referenceDate.toISOString() });
     });
     it('should hand out no fines when the audit entry cannot be written', async () => {
       const eventCount = await FineHandoutEvent.count();
@@ -717,8 +721,14 @@ describe('DebtorController', () => {
       expect(res.body.valid).to.be.false;
       expect(res.body.errors[0]).to.include(`User with ID ${invalidId} does not exist.`);
     });
-    it('should return fines based on reference date', async () => {
-      const referenceDate = new Date('2021-02-12');
+    it('should accept the moment of the previous handout as reference date', async () => {
+      const previous = await request(ctx.app)
+        .post('/fines/handouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: [], referenceDate: new Date() });
+      expect(previous.status).to.equal(201);
+
+      const referenceDate = (previous.body as FineHandoutEventResponse).createdAt;
       const res = await request(ctx.app)
         .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -726,7 +736,30 @@ describe('DebtorController', () => {
       expect(res.status).to.equal(201);
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
-      expect(fineHandoutEventResponse.referenceDate).to.equal(referenceDate.toISOString());
+      expect(fineHandoutEventResponse.referenceDate).to.equal(referenceDate);
+    });
+    it('should return 409 if fines were already handed out after the reference date', async () => {
+      const eventCount = await FineHandoutEvent.count();
+      const fineCount = await Fine.count();
+      const res = await request(ctx.app)
+        .post('/fines/handouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date('2021-02-12') });
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('FINES_ALREADY_HANDED_OUT');
+      expect(ctx.specification.validateModel('DebtorErrorResponse', res.body, false, true).valid).to.be.true;
+      expect(await FineHandoutEvent.count()).to.equal(eventCount);
+      expect(await Fine.count()).to.equal(fineCount);
+    });
+    it('should return 400 if the reference date is in the future', async () => {
+      const eventCount = await FineHandoutEvent.count();
+      const res = await request(ctx.app)
+        .post('/fines/handouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date(Date.now() + 60 * 60 * 1000) });
+      expect(res.status).to.equal(400);
+      expect(res.body.valid).to.be.false;
+      expect(await FineHandoutEvent.count()).to.equal(eventCount);
     });
     it('should return 400 if no reference date', async () => {
       const res = await request(ctx.app)

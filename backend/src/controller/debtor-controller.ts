@@ -43,6 +43,7 @@ import {
   InternalServerErrorResponse,
   sendError,
 } from './response/error-response';
+import { sendValidationError } from './response/validation-response';
 
 /**
  * Controller for the `/fines` endpoints in the {@link debtors | debtors} module. Covers
@@ -277,13 +278,14 @@ export default class DebtorController extends BaseController {
 
   /**
    * POST /fines/handouts
-   * @summary Handout fines to all given users. Fines will be handed out "now" to prevent rewriting history.
+   * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
    * @tags debtors - Operations of the debtor controller
    * @operationId handoutFines
    * @security JWT
    * @param {HandoutFinesRequest} request.body.required
    * @return {FineHandoutEventResponse} 201 - Created fine handout event with corresponding fines
-   * @return {ValidationResponse} 400 - Validation error
+   * @return {ValidationResponse} 400 - Validation error, or the reference date is in the future
+   * @return {DebtorErrorResponse} 409 - Fines were already handed out after the reference date (`FINES_ALREADY_HANDED_OUT`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async handoutFines(req: RequestWithToken, res: Response): Promise<void> {
@@ -296,6 +298,14 @@ export default class DebtorController extends BaseController {
       const event = await new DebtorService().handOutFines({ referenceDate, userIds: body.userIds }, req.token.user);
       res.status(201).json(DebtorService.asFineHandoutEventResponse(event));
     } catch (error) {
+      if (error instanceof InvalidInputError) {
+        sendValidationError(res, [error.message]);
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<DebtorErrorResponse>(res, 409, 'FINES_ALREADY_HANDED_OUT', error.message);
+        return;
+      }
       this.logger.error('fine.handout.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

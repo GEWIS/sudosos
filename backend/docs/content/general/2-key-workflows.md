@@ -223,7 +223,8 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 
 **Critical checks**
 - the fine amount is based on the balance on the first reference date (the previous measurement date), capped at 5 EUR
-- `POST /fines/handouts` does not re-check eligibility: every listed user gets a `Fine`, possibly of 0 EUR
+- `POST /fines/handouts` locks the listed users and checks again that they are at or below -5 EUR, both now and on the `referenceDate`. Users who paid after the review are skipped: they get no `Fine` and no email, and the audit entry does not list them.
+- a round covers the time from its `referenceDate` until now. If another round was handed out in that time, `POST /fines/handouts` returns `409` with code `FINES_ALREADY_HANDED_OUT`, so a double submit or a second admin cannot fine everyone twice. Delete the earlier round to run it again.
 
 ## Inactive administrative costs (yearly charge on idle accounts)
 
