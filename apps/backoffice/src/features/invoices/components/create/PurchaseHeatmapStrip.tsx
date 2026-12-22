@@ -16,11 +16,11 @@ export interface PurchaseHeatmapStripProps {
   onSelect: (ids: ReadonlySet<number>) => void;
 }
 
-const INTENSITY_CLASSES: Record<PurchaseHeatmapIntensity, string> = {
-  1: 'bg-muted/40 border-border',
-  2: 'bg-primary-soft/70 border-border',
-  3: 'bg-primary-soft border-accent-text/40',
-  4: 'bg-primary/15 border-accent-text/60',
+const SELECTED_INTENSITY_CLASSES: Record<PurchaseHeatmapIntensity, string> = {
+  1: 'border-border bg-muted/50 text-foreground hover:bg-muted/80',
+  2: 'border-border bg-muted/75 text-foreground hover:bg-muted',
+  3: 'border-border bg-primary-soft/50 text-foreground hover:bg-primary-soft/70',
+  4: 'border-border bg-primary-soft/80 text-foreground hover:bg-primary-soft',
 };
 
 function formatBucketLabel(
@@ -65,43 +65,58 @@ export function PurchaseHeatmapStrip({
   }
 
   return (
-    <div className="shrink-0 space-y-1.5" data-testid="purchase-heatmap">
+    <div className="shrink-0 space-y-2" data-testid="purchase-heatmap">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
           {t(heatmap.granularity === 'month' ? 'hintMonth' : 'hintDay')}
         </p>
         {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
       </div>
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="flex flex-wrap gap-1.5">
         {heatmap.buckets.map((bucket) => {
           const selectedCount = bucket.ids.filter((id) => selected.has(id)).length;
           const allSelected = selectedCount === bucket.ids.length;
           const someSelected = selectedCount > 0 && !allSelected;
+          const label = formatBucketLabel(bucket.key, heatmap.granularity, i18n.language);
+          const countLabel = t('count', { count: bucket.count });
           return (
             <button
               aria-pressed={allSelected ? true : someSelected ? 'mixed' : false}
               className={cn(
-                'flex shrink-0 cursor-pointer flex-col items-start rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50',
-                INTENSITY_CLASSES[bucket.intensity],
-                allSelected && 'border-accent-text ring-2 ring-accent-text/70',
-                someSelected && 'border-accent-text/70 ring-1 ring-accent-text/50',
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50',
+                allSelected
+                  ? SELECTED_INTENSITY_CLASSES[bucket.intensity]
+                  : someSelected
+                    ? 'border-dashed border-border bg-muted/40 text-foreground hover:bg-muted/60'
+                    : 'border-dashed border-border/60 bg-transparent text-muted-foreground line-through hover:bg-muted/30',
               )}
               data-bucket-key={bucket.key}
               data-intensity={bucket.intensity}
               disabled={disabled}
               key={bucket.key}
               onClick={() => toggleBucket(bucket)}
+              title={countLabel}
               type="button"
             >
-              <span className="font-medium text-foreground">
-                {formatBucketLabel(bucket.key, heatmap.granularity, i18n.language)}
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'size-1.5 shrink-0 rounded-full',
+                  allSelected
+                    ? 'bg-foreground/60'
+                    : someSelected
+                      ? 'bg-muted-foreground/70'
+                      : 'border border-muted-foreground/40 bg-transparent',
+                )}
+              />
+              <span className="font-medium">{label}</span>
+              <span aria-hidden="true" className="text-muted-foreground">
+                {'\u00B7'}
               </span>
-              <span className="flex items-center gap-2 tabular-nums">
-                <span className="text-muted-foreground">{t('count', { count: bucket.count })}</span>
-                <span className="font-semibold text-foreground">
-                  <Money cents={bucket.totalCents} />
-                </span>
+              <span className="tabular-nums">
+                <Money cents={bucket.totalCents} />
               </span>
+              <span className="sr-only">{`, ${countLabel}`}</span>
             </button>
           );
         })}

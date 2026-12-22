@@ -225,8 +225,18 @@ async function expandItems(count: number) {
   await press(`Items (${count})`);
 }
 
-async function expandDetails(count = purchases.length) {
-  await press(`Dates & purchases (${count})`);
+async function openCustomDates() {
+  await press('Custom dates');
+}
+
+async function toggleItemRow(name: string) {
+  const itemButton = [
+    ...host.querySelectorAll<HTMLButtonElement>('[data-testid="aggregated-lines-preview"] tbody button'),
+  ].find((candidate) => candidate.textContent?.includes(name));
+  if (!itemButton) throw new Error(`Item row "${name}" not found`);
+  await act(async () => {
+    itemButton.click();
+  });
 }
 
 async function fillRest() {
@@ -408,22 +418,21 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     expect(text()).not.toContain('Not all matches are shown');
   });
 
-  it('auto-includes all eligible purchases on load with compact Level 1 summary, matched span, and VAT totals', async () => {
+  it('auto-includes all eligible purchases on load with compact date-hero Level 1 summary, single Items toggle, and VAT totals', async () => {
     await mount();
     await choose(MEMBER);
 
     expect(host.querySelector('[data-testid="eligible-summary"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="aggregated-lines-preview"]')).toBeNull();
-    expect(host.querySelector('[data-testid="dates-and-purchases-panel"]')).toBeNull();
-    expect(text()).toContain('2 purchases');
+    expect(host.querySelector('[data-testid="dates-panel"]')).toBeNull();
     expect(host.querySelector('[data-testid="matched-span"]')?.textContent).toBe(
       'Dec 1, 2026 - Dec 2, 2026',
     );
     expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
-      '2 items \u00B7 Grolsch, Cola',
+      '2 items \u00B7 2 purchases',
     );
+    expect(text()).not.toContain('Dates & purchases');
     expect(button('Items (2)').getAttribute('aria-expanded')).toBe('false');
-    expect(button('Dates & purchases (2)').getAttribute('aria-expanded')).toBe('false');
     expect(totals()).toContain('21%');
     expect(totals()).toContain('9%');
     expect(totals()).toContain('€ 4,60');
@@ -442,7 +451,7 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
       { forId: 50, fromDate: dayStartIso(ALL_UNINVOICED_FROM), tillDate: undefined },
       true,
     );
-    await expandDetails();
+    await openCustomDates();
     expect(field('From').value).toBe('2026-12-01');
     expect(field('Till').value).toBe('2026-12-02');
     expect(text()).not.toContain(ALL_UNINVOICED_FROM);
@@ -467,7 +476,7 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     expect(button('Items (2)').getAttribute('aria-expanded')).toBe('true');
 
     const rows = [
-      ...host.querySelectorAll('[data-testid="aggregated-lines-preview"] tbody tr'),
+      ...host.querySelectorAll('[data-testid="aggregated-lines-preview"] tbody tr[data-item-row="true"]'),
     ];
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toContain('Beer fust');
@@ -483,7 +492,7 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     expect(host.querySelector('[data-collapse]')?.getAttribute('data-collapse')).toBe('closed');
   });
 
-  it('shows a search filter in Items when more than 8 lines exist and summarizes extra items in Level 1', async () => {
+  it('shows a search filter in Items when more than 8 lines exist', async () => {
     purchases = Array.from({ length: 10 }, (_, index) =>
       purchase(
         index + 1,
@@ -497,7 +506,7 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     await choose(COMPANY);
 
     expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
-      '10 items \u00B7 Product 01, Product 02, Product 03, +7 more',
+      '10 items \u00B7 10 purchases',
     );
     await expandItems(10);
 
@@ -511,7 +520,7 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
       search.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(
-      host.querySelectorAll('[data-testid="aggregated-lines-preview"] tbody tr'),
+      host.querySelectorAll('[data-testid="aggregated-lines-preview"] tbody tr[data-item-row="true"]'),
     ).toHaveLength(1);
     expect(host.querySelector('[data-testid="aggregated-lines-preview"]')?.textContent).toContain(
       'Product 09',
@@ -526,57 +535,64 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     );
   });
 
-  it('drills down from an aggregated line to its purchases, updates exclusions and totals live, and supports Back to items and Show all purchases', async () => {
+  it('expands item transactions inline with POS, seller, and also includes note, updates totals live, and keeps a 0-qty expanded row until collapsed', async () => {
+    const mixedTx = {
+      id: 2,
+      createdAt: '2026-12-02T20:00:00.000Z',
+      pointOfSale: { id: 1, name: 'BAC Borrel' },
+      totalPriceInclVat: money(14500),
+      subTransactions: [
+        {
+          to: { firstName: 'BAC', lastName: '' },
+          subTransactionRows: [
+            {
+              amount: 1,
+              product: { name: 'Beer fust', priceInclVat: money(12000), vat: { percentage: 21 } },
+            },
+            {
+              amount: 5,
+              product: { name: 'Cheese Platter', priceInclVat: money(500), vat: { percentage: 9 } },
+            },
+          ],
+        },
+      ],
+    } as unknown as TransactionResponse;
+
     purchases = [
       purchase(1, 121, 21, 'Grolsch', '2026-12-01'),
-      purchase(2, 6000, 21, 'Beer fust', '2026-12-02'),
+      mixedTx,
       purchase(3, 121, 21, 'Grolsch', '2026-12-03'),
     ];
     await mount();
     await choose(COMPANY);
-    await expandItems(2);
+    await expandItems(3);
+    await toggleItemRow('Beer fust');
 
-    const fustButton = [
-      ...host.querySelectorAll<HTMLButtonElement>('[data-testid="aggregated-lines-preview"] tbody button'),
-    ].find((candidate) => candidate.textContent?.includes('Beer fust'))!;
-    await act(async () => {
-      fustButton.click();
-    });
-
-    expect(button('Dates & purchases (3)').getAttribute('aria-expanded')).toBe('true');
-    expect(button('Items (2)').getAttribute('aria-expanded')).toBe('false');
-    const filterBar = host.querySelector('[data-testid="item-filter-bar"]');
-    expect(filterBar?.textContent).toContain('Showing purchases with Beer fust (1)');
-    expect(
-      host.querySelectorAll('[data-testid="dates-and-purchases-panel"] tbody tr'),
-    ).toHaveLength(1);
+    const subRow = host.querySelector('[data-testid="item-transactions-row"]')!;
+    expect(subRow).not.toBeNull();
+    expect(subRow.textContent).toContain('#2');
+    expect(subRow.textContent).toContain('BAC Borrel \u00B7 BAC');
+    expect(subRow.textContent).toContain('1x');
+    expect(subRow.textContent).toContain('also includes 5x Cheese Platter');
 
     await press('Select purchase #2');
-    expect(text()).toContain('2 of 3 purchases (1 excluded)');
     expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
-      '1 item \u00B7 Grolsch',
+      '1 item \u00B7 2 of 3 purchases (1 excluded)',
     );
     expect(totals()).toContain('€ 4,84');
-    expect(
-      host.querySelectorAll('[data-testid="dates-and-purchases-panel"] tbody tr'),
-    ).toHaveLength(1);
     expect(button('Select purchase #2').getAttribute('aria-checked')).toBe('false');
+    expect(host.querySelector('[data-testid="aggregated-lines-preview"]')?.textContent).toContain(
+      'Beer fust',
+    );
 
-    await press('Back to items');
-    expect(button('Items (1)').getAttribute('aria-expanded')).toBe('true');
+    await toggleItemRow('Beer fust');
+    expect(host.querySelector('[data-testid="item-transactions-row"]')).toBeNull();
     expect(
       host.querySelector('[data-testid="aggregated-lines-preview"]')?.textContent,
     ).not.toContain('Beer fust');
-
-    await expandDetails(3);
-    await press('Show all purchases');
-    expect(host.querySelector('[data-testid="item-filter-bar"]')).toBeNull();
-    expect(
-      host.querySelectorAll('[data-testid="dates-and-purchases-panel"] tbody tr'),
-    ).toHaveLength(3);
   });
 
-  it('toggles Dates & purchases open and closed, and switches to custom range on manual date edit while resetting exclusions', async () => {
+  it('toggles Custom dates open and closed without a raw transaction table, and switches to custom range on manual date edit while resetting exclusions', async () => {
     await mount();
     await choose(MEMBER);
 
@@ -586,14 +602,20 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
       true,
     );
 
-    await expandDetails();
-    expect(button('Dates & purchases (2)').getAttribute('aria-expanded')).toBe('true');
+    await openCustomDates();
+    expect(button('Custom dates').getAttribute('aria-expanded')).toBe('true');
+    expect(host.querySelector('[data-testid="dates-panel"] table')).toBeNull();
     expect(field('From').value).toBe('2026-12-01');
     expect(field('Till').value).toBe('2026-12-02');
 
+    await expandItems(2);
+    await toggleItemRow('Grolsch');
     await press('Select purchase #1');
-    expect(text()).toContain('1 of 2 purchases (1 excluded)');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '1 item \u00B7 1 of 2 purchases (1 excluded)',
+    );
 
+    await openCustomDates();
     await type('Till', '2026-12-01');
     expect(button('Custom dates').getAttribute('aria-pressed')).toBe('true');
     expect(mocks.eligible).toHaveBeenLastCalledWith(
@@ -604,29 +626,32 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
       },
       true,
     );
-    expect(text()).toContain('2 purchases');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '2 items \u00B7 2 purchases',
+    );
 
-    await press('Dates & purchases (2)');
-    expect(button('Dates & purchases (2)').getAttribute('aria-expanded')).toBe('false');
+    await openCustomDates();
+    expect(button('Custom dates').getAttribute('aria-expanded')).toBe('false');
     expect(host.querySelector('[data-collapse]')?.getAttribute('data-collapse')).toBe('closed');
   });
 
-  it('names the point of sale and seller under the date in expanded Level 3 rows for narrow screens', async () => {
+  it('omits also includes when an expanded transaction contains only the expanded item', async () => {
     await mount();
     await choose(MEMBER);
-    await expandDetails();
+    await expandItems(2);
+    await toggleItemRow('Grolsch');
 
-    const dateCell = host.querySelector(
-      '[data-testid="dates-and-purchases-panel"] tbody tr td:nth-child(2)',
-    )!;
-    expect(dateCell.textContent).toContain('BAC Borrel · BAC');
-    expect(dateCell.querySelector('[title="BAC Borrel · BAC"]')).not.toBeNull();
+    const subRow = host.querySelector('[data-testid="item-transactions-row"]')!;
+    expect(subRow.textContent).toContain('BAC Borrel \u00B7 BAC');
+    expect(subRow.textContent).toContain('2x');
+    expect(subRow.textContent).not.toContain('also includes');
   });
 
-  it('keeps the same checkbox in place when it is toggled, so keyboard focus stays', async () => {
+  it('keeps the same checkbox in place when it is toggled inside an expanded item row, so keyboard focus stays', async () => {
     await mount();
     await choose(MEMBER);
-    await expandDetails();
+    await expandItems(2);
+    await toggleItemRow('Grolsch');
     const box = button('Select purchase #1');
     box.focus();
 
@@ -636,15 +661,15 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     expect(document.activeElement).toBe(box);
   });
 
-  it('shows No items included with one-click Include all in Level 1 when every purchase is excluded', async () => {
+  it('shows No purchases included with one-click Include all in Level 1 when every purchase is excluded', async () => {
     await mount();
     await choose(MEMBER);
-    await expandDetails();
+    await openCustomDates();
 
-    await press('Select all purchases');
-    expect(text()).toContain('0 of 2 purchases included');
+    await press('Clear selection');
+    expect(text()).toContain('No purchases included');
     expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
-      'No items included',
+      '0 items \u00B7 0 of 2 purchases included',
     );
     expect(button('Create invoice').disabled).toBe(true);
 
@@ -655,55 +680,66 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     await act(async () => {
       includeButton.click();
     });
-    expect(text()).toContain('2 purchases');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '2 items \u00B7 2 purchases',
+    );
     expect(totals()).toContain('€ 4,60');
   });
 
-  it('resets exclusions, clears item filter, and closes disclosure when recipient or preset changes', async () => {
+  it('resets exclusions, collapses expanded item, and closes disclosure when recipient or preset changes', async () => {
     await mount();
     await choose(MEMBER);
     await expandItems(2);
-
-    const grolschButton = [
-      ...host.querySelectorAll<HTMLButtonElement>('[data-testid="aggregated-lines-preview"] tbody button'),
-    ].find((candidate) => candidate.textContent?.includes('Grolsch'))!;
-    await act(async () => {
-      grolschButton.click();
-    });
+    await toggleItemRow('Grolsch');
     await press('Select purchase #1');
-    expect(text()).toContain('1 of 2 purchases (1 excluded)');
-    expect(host.querySelector('[data-testid="item-filter-bar"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '1 item \u00B7 1 of 2 purchases (1 excluded)',
+    );
+    expect(host.querySelector('[data-testid="item-transactions-row"]')).not.toBeNull();
 
     await press('Last month');
-    expect(text()).toContain('2 purchases');
-    expect(button('Dates & purchases (2)').getAttribute('aria-expanded')).toBe('false');
-    expect(host.querySelector('[data-testid="item-filter-bar"]')).toBeNull();
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '2 items \u00B7 2 purchases',
+    );
+    expect(button('Items (2)').getAttribute('aria-expanded')).toBe('false');
 
-    await expandDetails();
+    await expandItems(2);
+    expect(host.querySelector('[data-testid="item-transactions-row"]')).toBeNull();
+    await toggleItemRow('Grolsch');
     await press('Select purchase #1');
-    expect(text()).toContain('1 of 2 purchases (1 excluded)');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '1 item \u00B7 1 of 2 purchases (1 excluded)',
+    );
 
     await choose(COMPANY);
-    expect(text()).toContain('2 purchases');
-    expect(button('Dates & purchases (2)').getAttribute('aria-expanded')).toBe('false');
-    expect(host.querySelector('[data-testid="item-filter-bar"]')).toBeNull();
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '2 items \u00B7 2 purchases',
+    );
+    expect(button('Items (2)').getAttribute('aria-expanded')).toBe('false');
   });
 
   it('prunes an excluded purchase that disappears from the list, so it is included if it returns', async () => {
     await mount();
     await choose(MEMBER);
-    await expandDetails();
+    await expandItems(2);
+    await toggleItemRow('Grolsch');
     await press('Select purchase #1');
-    expect(text()).toContain('1 of 2 purchases (1 excluded)');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '1 item \u00B7 1 of 2 purchases (1 excluded)',
+    );
 
     purchases = [PURCHASES[1]!];
     refresh();
-    expect(text()).toContain('1 purchase');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '1 item \u00B7 1 purchase',
+    );
     expect(totals()).not.toContain('21%');
 
     purchases = PURCHASES;
     refresh();
-    expect(text()).toContain('2 purchases');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '2 items \u00B7 2 purchases',
+    );
     expect(totals()).toContain('21%');
   });
 });
@@ -882,12 +918,17 @@ describe('InvoiceCreateView submitting', () => {
     expect(button('Create invoice').disabled).toBe(false);
     expect(button('Preview PDF').disabled).toBe(false);
 
-    await expandDetails();
-    await press('Select all purchases');
+    await openCustomDates();
+    await press('Clear selection');
     expect(button('Create invoice').disabled).toBe(true);
     expect(button('Preview PDF').disabled).toBe(true);
 
-    await press('Select purchase #1');
+    const firstBucket = host.querySelector<HTMLButtonElement>(
+      '[data-testid="purchase-heatmap"] [data-bucket-key]',
+    )!;
+    await act(async () => {
+      firstBucket.click();
+    });
     expect(button('Create invoice').disabled).toBe(false);
     expect(button('Preview PDF').disabled).toBe(false);
 
@@ -942,11 +983,12 @@ describe('InvoiceCreateView submitting', () => {
     mocks.create.mockImplementation(() => new Promise(() => {}));
     await mount();
     await ready();
-    await expandDetails();
+    await expandItems(2);
+    await toggleItemRow('Grolsch');
     await press('Create invoice');
 
     await act(async () => {
-      host.querySelector<HTMLElement>('[data-testid="dates-and-purchases-panel"] tbody tr')!.click();
+      button('Select purchase #1').click();
     });
 
     expect(text()).toContain('2 purchases');
@@ -959,7 +1001,8 @@ describe('InvoiceCreateView submitting', () => {
     });
     await mount();
     await ready();
-    await expandDetails();
+    await expandItems(2);
+    await toggleItemRow('Grolsch');
     await press('Create invoice');
     refresh();
 
@@ -1152,7 +1195,7 @@ describe('InvoiceCreateView workflow enhancements', () => {
     expect(button('Since last invoice').getAttribute('aria-pressed')).toBe('true');
 
     await press('Custom dates');
-    expect(host.querySelector('[data-testid="dates-and-purchases-panel"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="dates-panel"]')).not.toBeNull();
     expect(field('From').value).toBe('2026-12-01');
 
     await type('From', '2026-03-01');
@@ -1163,7 +1206,7 @@ describe('InvoiceCreateView workflow enhancements', () => {
   it('supports clearing selection and picking a single day in two clicks via the heatmap strip', async () => {
     await mount();
     await choose(MEMBER);
-    await expandDetails();
+    await openCustomDates();
 
     const buckets = [
       ...host.querySelectorAll<HTMLButtonElement>('[data-testid="purchase-heatmap"] [data-bucket-key]'),
@@ -1172,6 +1215,7 @@ describe('InvoiceCreateView workflow enhancements', () => {
     expect(buckets[0]!.getAttribute('aria-pressed')).toBe('true');
 
     await press('Clear selection');
+    expect(text()).toContain('No purchases included');
     expect(text()).toContain('0 of 2 purchases included');
     expect(buckets[0]!.getAttribute('aria-pressed')).toBe('false');
 
