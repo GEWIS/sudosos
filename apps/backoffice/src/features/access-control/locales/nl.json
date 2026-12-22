@@ -140,6 +140,17 @@
     "body": "{{action}} · {{scope}} · {{resource}} weghalen uit {{role}}? Iedereen met deze rol verliest het meteen.",
     "submit": "Weghalen"
   },
+  "assign": {
+    "title": "{{role}} toekennen",
+    "search": "Zoek op naam of lidnummer",
+    "searching": "Mensen zoeken",
+    "noMatch": "Niemand gevonden met deze zoekopdracht.",
+    "searchError": "Het zoeken is mislukt.",
+    "hasRole": "Heeft deze rol",
+    "outOfScope": "Je kunt deze persoon de rol niet geven",
+    "fullControl": "{{role}} kan rollen en rechten beheren. {{name}} kan zichzelf daarmee elke toegang in SudoSOS geven. Toch toekennen?",
+    "submit": "Toekennen"
+  },
   "selfLockout": {
     "body": "Hiermee haal je je eigen toegang tot {{what}} meteen weg. Misschien kun je dat niet meer terugdraaien. Doorgaan?",
     "whatMany_one": "{{count}} recht van {{role}}",

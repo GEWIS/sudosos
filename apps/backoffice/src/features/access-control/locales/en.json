@@ -140,6 +140,17 @@
     "body": "Remove {{action}} · {{scope}} · {{resource}} from {{role}}? Everyone with this role loses it right away.",
     "submit": "Remove"
   },
+  "assign": {
+    "title": "Assign {{role}}",
+    "search": "Search by name or member number",
+    "searching": "Searching people",
+    "noMatch": "Nobody matches this search.",
+    "searchError": "The search failed.",
+    "hasRole": "Has this role",
+    "outOfScope": "You cannot assign this person",
+    "fullControl": "{{role}} can manage roles and permissions. {{name}} could give themselves any access in SudoSOS. Assign anyway?",
+    "submit": "Assign"
+  },
   "selfLockout": {
     "body": "This removes your own access to {{what}} right away. You may not be able to undo it. Continue?",
     "whatMany_one": "{{count}} permission of {{role}}",
