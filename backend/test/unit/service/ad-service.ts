@@ -469,6 +469,8 @@ describe('AD Service', (): void => {
           });
           sinon.assert.calledOnce(adService.getUsers as sinon.SinonStub);
           sinon.assert.calledOnce(roleManager.setRoleUsers as sinon.SinonStub);
+          expect((roleManager.setRoleUsers as sinon.SinonStub)
+            .calledWith(sinon.match.array, ldapGroup.cn, SystemActor.LDAP_SYNC)).to.be.true;
         });
 
         it('should not throw an error even if no users are found in the group', async () => {
