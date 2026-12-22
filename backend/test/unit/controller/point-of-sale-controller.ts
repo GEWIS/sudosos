@@ -745,44 +745,68 @@ describe('PointOfSaleController', async () => {
         )));
       });
 
-      it('should leave out deleted members, sort by index and serialize every user the same way', async () => {
+      /**
+       * Checks the complete body of the associates endpoint, so that any field on top of the names fails.
+       */
+      async function expectAssociates(token: string, { withEmail }: { withEmail: boolean }) {
         const res = await request(ctx.app)
           .get(`/points-of-sale/${pointOfSale.id}/associates`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`);
+          .set('Authorization', `Bearer ${token}`);
         expect(res.status).to.equal(200);
 
-        const serialize = async (id: number) => JSON.parse(JSON.stringify(
-          UserService.asUserResponse(await new UserService().getSingleUser(id), true),
-        ));
+        const serialize = async (id: number) => {
+          const user = await User.findOneOrFail({ where: { id } });
+          return JSON.parse(JSON.stringify({
+            id: user.id,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            nickname: user.nickname,
+            email: withEmail ? user.email : undefined,
+          }));
+        };
         const members = original
           .map((m, i) => ({ userId: m.userId, index: original.length - 1 - i }))
           .filter((m) => m.userId !== deletedId)
           .reverse();
-        const expectedMembers = await Promise.all(
-          members.map(async (m) => ({ ...await serialize(m.userId), index: m.index })),
-        );
 
-        expect(res.body.ownerMembers).to.deep.equal(expectedMembers);
-        expect(res.body.ownerMembers.at(-1).memberId).to.equal(987654);
         expect(res.body.owner).to.deep.equal(await serialize(ctx.organUser.id));
+        expect(res.body.ownerMembers).to.deep.equal(await Promise.all(
+          members.map(async (m) => ({ ...await serialize(m.userId), index: m.index })),
+        ));
         expect(res.body.cashiers).to.deep.equalInAnyOrder(
           await Promise.all([ctx.feut1.id, ctx.feut2.id].map(serialize)),
         );
+        return res.body as PointOfSaleAssociateUsersResponse;
+      }
+
+      it('should return names and emails, sorted by index and without deleted members, if admin', async () => {
+        const { owner, ownerMembers, cashiers } = await expectAssociates(ctx.adminToken, { withEmail: true });
+        [owner, ...ownerMembers, ...cashiers].forEach((u) => {
+          expect(u.email).to.be.a('string');
+        });
       });
-      it('should hide the email of every associate from the point of sale itself', async () => {
+      it('should return emails to an organ member, who may read the email of all users', async () => {
+        await expectAssociates(ctx.organMemberToken, { withEmail: true });
+      });
+      it('should return only names to a caller who may not read the email of all users', async () => {
+        const role = await Role.save({ name: 'Till reader', systemDefault: false } as Role);
+        await Permission.save({
+          roleId: role.id, entity: 'PointOfSale', action: 'get', relation: 'all', attributes: ['*'],
+        } as Permission);
+        const token = await ctx.tokenHandler.signToken({
+          user: ctx.localUser, roles: [role.name], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+        }, 'nonce till reader');
+        try {
+          await expectAssociates(token, { withEmail: false });
+        } finally {
+          await Permission.delete({ roleId: role.id });
+          await Role.delete(role.id);
+        }
+      });
+      it('should return only names to the point of sale itself', async () => {
         const posUser = await new UserService().getSingleUser(pointOfSale.user.id, { allowPos: true });
         const posToken = await signTokenFor(posUser, ctx.tokenHandler, 'nonce pos');
-        const res = await request(ctx.app)
-          .get(`/points-of-sale/${pointOfSale.id}/associates`)
-          .set('Authorization', `Bearer ${posToken}`);
-        expect(res.status).to.equal(200);
-
-        const { owner, ownerMembers, cashiers } = res.body as PointOfSaleAssociateUsersResponse;
-        expect(ownerMembers).to.not.be.empty;
-        expect(cashiers).to.not.be.empty;
-        [owner, ...ownerMembers, ...cashiers].forEach((u) => {
-          expect(u).to.not.have.property('email');
-        });
+        await expectAssociates(posToken, { withEmail: false });
       });
     });
     it('should return an HTTP 403 if not admin and not connected via organ', async () => {
