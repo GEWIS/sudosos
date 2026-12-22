@@ -146,6 +146,9 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - VAT groups: create, update (`VatGroupService`)
 - points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
   from a container or product change write no entry of their own)
+- settings of a user (`UserSettingsStore`), an organ (`OrganSettingsStore`) and the server
+  (`ServerSettingsStore.updateSetting`)
+- notification preferences (`UserNotificationPreferenceService`)
 - product images: upload, delete (`ProductService`; the replaced or deleted file is
   removed from storage only after commit)
 - roles: create, update, delete, changing permissions, assigning and unassigning
