@@ -69,12 +69,17 @@ export default class Notifier {
     return this.instance;
   }
 
-  async notify<P extends TemplateOptions>(payload: NotificationPayload<P>): Promise<void> {
+  /**
+   * Send a notification over the user's channels.
+   * @returns Whether at least one channel accepted it. An accepted email may still be
+   *   queued, so this does not mean that it was delivered.
+   */
+  async notify<P extends TemplateOptions>(payload: NotificationPayload<P>): Promise<boolean> {
     const notifyType = NotificationTypeRegistry.get<P>(payload.type);
 
     if (!notifyType) {
       this.logger.error('notifier.unknown_type', { type: payload.type });
-      return;
+      return false;
     }
 
     const user = await User.findOne(UserService.getOptions({ id: payload.userId, allowDeleted: true, allowPos: true }));
@@ -101,11 +106,21 @@ export default class Notifier {
       throw new NoNotificationChannelError('No channel found to send for.');
     }
 
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       channelsToUse.map(ch =>
         this.sendViaChannel(ch, user, notifyType, payload.params),
       ),
     );
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        this.logger.error('notifier.channel_send.failed', {
+          channel: channelsToUse[index].constructor.name,
+          type: notifyType.type,
+          userId: user.id,
+        }, result.reason);
+      }
+    });
+    return results.some((result) => result.status === 'fulfilled' && result.value);
   }
 
   private async getPreferences(user: User, notifyType: NotificationTypes): Promise<string[]> {
@@ -128,21 +143,26 @@ export default class Notifier {
     user: User,
     notifyType: NotificationType<P>,
     params: P,
-  ) {
+  ): Promise<boolean> {
     const template = channel.getTemplate(notifyType.type);
     if (!template) {
       this.logger.error('notifier.channel_not_implemented', { channel: channel.constructor.name, type: notifyType.type });
-      return;
+      return false;
     }
 
     const rendered = await channel.apply(template, params);
-    try {
-      await channel.send(user, rendered);
-    } catch (error) {
-      throw error;
-    }
+    await channel.send(user, rendered);
 
-    await channel.log(user, notifyType.type);
+    try {
+      await channel.log(user, notifyType.type);
+    } catch (error) {
+      this.logger.error('notifier.channel_log.failed', {
+        channel: channel.constructor.name,
+        type: notifyType.type,
+        userId: user.id,
+      }, error);
+    }
+    return true;
   }
 
   private async noChannelLog(user: User, code: NotificationTypes): Promise<void> {
