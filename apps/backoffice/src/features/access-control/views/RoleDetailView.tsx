@@ -26,7 +26,7 @@ import {
 } from '@sudosos/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
 import { createFeatureRouteApi } from '../../../route-trees';
@@ -36,6 +36,7 @@ import { DeleteRoleDialog } from '../components/DeleteRoleDialog';
 import { RemovePermissionDialog } from '../components/RemovePermissionDialog';
 import { RenameRoleDialog } from '../components/RenameRoleDialog';
 import { RoleKindBadge } from '../components/RoleKindBadge';
+import { RolePeopleSkeleton } from '../components/RolePeopleTab';
 import { RolePermissionsSkeleton, RolePermissionsTab } from '../components/RolePermissionsTab';
 import { permissionRows, type PermissionRow } from '../hooks/permission-rows.pure';
 import { addPermissionError, roleChangeError, roleSaveError } from '../hooks/role-form.pure';
@@ -51,6 +52,7 @@ import {
 import { selfLockout, type RoleChange, type SelfLockout } from '../hooks/self-lockout.pure';
 import { permissionChoices } from '../hooks/vocabulary.pure';
 import type { AccessControlRouter } from '../routes';
+import { RolePeoplePanel } from './RolePeoplePanel';
 
 const roleDetailRoute = createFeatureRouteApi<AccessControlRouter>()(
   '/authenticated/access-control/roles/$roleId',
@@ -68,6 +70,7 @@ export interface RoleDetailFrameProps {
   canDelete?: boolean;
   canAddPermission?: boolean;
   canRemovePermission?: boolean;
+  people?: ReactNode;
   onTabChange?: (tab: RoleDetailTab) => void;
   onRetry?: () => void;
   onOpenRename?: () => void;
@@ -76,13 +79,25 @@ export interface RoleDetailFrameProps {
   onRemovePermission?: (permission: PermissionRow) => void;
 }
 
-function RoleDetailSkeleton() {
+function RoleDetailTabsList() {
+  const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
+  return (
+    <TabsList>
+      <TabsTrigger value="permissions">{t('detail.tabs.permissions')}</TabsTrigger>
+      <TabsTrigger value="people">{t('detail.tabs.people')}</TabsTrigger>
+    </TabsList>
+  );
+}
+
+function RoleDetailSkeleton({ activeTab }: { activeTab: RoleDetailTab }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   return (
     <div aria-busy="true" className="flex flex-col gap-4" data-testid="role-detail-skeleton">
-      <p className="sr-only" role="status">
-        {t('loading')}
-      </p>
+      {activeTab === 'permissions' ? (
+        <p className="sr-only" role="status">
+          {t('loading')}
+        </p>
+      ) : null}
       <header
         className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1.5"
         data-testid="role-detail-header"
@@ -93,12 +108,13 @@ function RoleDetailSkeleton() {
         </h1>
         <Skeleton className="h-6 w-16 rounded-full" />
       </header>
-      <Tabs data-testid="role-detail-tabs" value="permissions" variant="underline">
-        <TabsList>
-          <TabsTrigger value="permissions">{t('detail.tabs.permissions')}</TabsTrigger>
-        </TabsList>
+      <Tabs data-testid="role-detail-tabs" value={activeTab} variant="underline">
+        <RoleDetailTabsList />
         <TabsContent className="mt-3" value="permissions">
           <RolePermissionsSkeleton />
+        </TabsContent>
+        <TabsContent className="mt-3" value="people">
+          <RolePeopleSkeleton />
         </TabsContent>
       </Tabs>
     </div>
@@ -115,6 +131,7 @@ export function RoleDetailFrame({
   canDelete = false,
   canAddPermission = false,
   canRemovePermission = false,
+  people = null,
   onTabChange,
   onRetry,
   onOpenRename,
@@ -126,9 +143,6 @@ export function RoleDetailFrame({
   const joinNames = useJoinNames();
 
   if (state === 'not-found') return <BackofficeNotFoundContent />;
-
-  const visibleTabs: readonly RoleDetailTab[] = ['permissions'];
-  const resolvedTab: RoleDetailTab = visibleTabs.includes(activeTab) ? activeTab : 'permissions';
 
   return (
     <div className="flex flex-col gap-3" data-testid="role-detail-root">
@@ -145,7 +159,7 @@ export function RoleDetailFrame({
       </div>
 
       {state === 'loading' ? (
-        <RoleDetailSkeleton />
+        <RoleDetailSkeleton activeTab={activeTab} />
       ) : state === 'failed' || !role ? (
         <div className="flex flex-col gap-4" data-testid="role-detail-failed">
           <PageHeader title={t('title')} />
@@ -205,12 +219,10 @@ export function RoleDetailFrame({
             onValueChange={(value) => {
               if (isRoleDetailTab(value)) onTabChange?.(value);
             }}
-            value={resolvedTab}
+            value={activeTab}
             variant="underline"
           >
-            <TabsList>
-              <TabsTrigger value="permissions">{t('detail.tabs.permissions')}</TabsTrigger>
-            </TabsList>
+            <RoleDetailTabsList />
             <TabsContent className="mt-3" value="permissions">
               <RolePermissionsTab
                 canAdd={canAddPermission && !role.systemDefault}
@@ -219,6 +231,9 @@ export function RoleDetailFrame({
                 onRemove={(permission) => onRemovePermission?.(permission)}
                 role={role}
               />
+            </TabsContent>
+            <TabsContent className="mt-3" value="people">
+              {people}
             </TabsContent>
           </Tabs>
         </div>
@@ -397,6 +412,18 @@ export function RoleDetailView() {
         }}
         onRetry={() => void roleQuery.refetch()}
         onTabChange={(tab) => updateSearch({ tab, page: 1 })}
+        people={
+          role ? (
+            <RolePeoplePanel
+              key={role.id}
+              onPageChange={(page) => updateSearch({ page })}
+              onStatus={(change) => setLastChange({ roleId: role.id, status: change })}
+              page={search.page}
+              role={role}
+              usedByCashiers={cashierPointsOfSale.length > 0}
+            />
+          ) : null
+        }
         role={role}
         state={state}
         status={status}

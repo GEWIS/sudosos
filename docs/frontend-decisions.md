@@ -158,6 +158,9 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 ## Access control (`apps/backoffice`)
 
 - **"Add permission" sits under the permissions table.** The loading page cannot know whether the role is a custom one, so a button above the table would push it down when the role arrives (`RolePermissionsTab.tsx`).
+- **Who already has the role comes from a second search, not from the People page.** The people list is paged, so the picker sends `GET /users` twice with the same `search` and `take`, the second time with `assignedRoleIds`. Both answers are ordered by id, so every holder among the people found is also in the second answer (`rbac.ts` `usePersonSearch`, `RolePeoplePanel.tsx`).
+- **The person search waits inside its query function.** Every keystroke is a new query key, and TanStack Query aborts the previous one, so only the text someone pauses on reaches the server. `gcTime: 0` drops each answer once nothing shows it, so an old answer never offers someone who has just been given the role (`rbac.ts`).
+- **A page number past the end shows the last page.** The count of the requested page decides which page is shown, so removing the last person on a page never leaves an empty table (`RolePeoplePanel.tsx`).
 - **One dialog per action.** When removing a permission or deleting a role would take away the admin's own access, the self-lockout warning replaces the remove copy, or is added to the delete body, and the confirm button reads "Remove my access". The lockout is computed when the dialog opens, so a destructive change never needs two confirms and the copy cannot change while the request runs (`RoleDetailView.tsx`, `RemovePermissionDialog.tsx`, `DeleteRoleDialog.tsx`).
 
 ## UI (`packages/ui`)

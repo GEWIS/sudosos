@@ -30,7 +30,8 @@
   "detail": {
     "systemNotice": "Systeemrollen komen uit SudoSOS zelf; hun rechten kun je hier niet wijzigen.",
     "tabs": {
-      "permissions": "Rechten"
+      "permissions": "Rechten",
+      "people": "Mensen"
     },
     "cashierLine": "Gebruikt als kassarol bij: {{pointsOfSale}}."
   },

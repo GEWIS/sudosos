@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fn, userEvent, within } from 'storybook/test';
+import { RolePeopleSkeleton } from '../components/RolePeopleTab';
 import {
   accessControlStoryI18n,
   AccessControlStoryFrame,
@@ -94,7 +95,7 @@ export const SystemRole: Story = {
       ),
     ).toBeVisible();
     await expect(canvas.getByRole('tab', { name: 'Permissions' })).toBeVisible();
-    await expect(canvas.queryByRole('tab', { name: 'People' })).toBeNull();
+    await expect(canvas.getByRole('tab', { name: 'People' })).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Add permission' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Rename' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Delete' })).toBeNull();
@@ -118,6 +119,8 @@ export const CustomRoleWithPermissions: Story = {
     );
     await userEvent.click(canvas.getByRole('button', { name: 'Add permission' }));
     await expect(onAddPermission).toHaveBeenCalledTimes(1);
+    await userEvent.click(canvas.getByRole('tab', { name: 'People' }));
+    await expect(onTabChange).toHaveBeenCalledWith('people');
   },
 };
 
@@ -150,6 +153,16 @@ export const CashierRole: Story = {
     await expect(
       within(canvasElement).getByText('Used as a cashier role at: BAC bar and Gewis kiosk.'),
     ).toBeVisible();
+  },
+};
+
+export const LoadingPeople: Story = {
+  args: { state: 'loading', role: undefined, activeTab: 'people', people: <RolePeopleSkeleton /> },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('columnheader', { name: 'Member number' })).toBeVisible();
+    await expect(canvas.getAllByRole('status')).toHaveLength(1);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading people');
   },
 };
 

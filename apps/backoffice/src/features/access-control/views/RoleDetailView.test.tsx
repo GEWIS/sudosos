@@ -23,6 +23,7 @@ import { registerRoutes } from '../routes';
 import {
   accessControlStoryI18n,
   ALL_ROLES,
+  ANNA,
   POINT_OF_SALE_ROLE,
   RBAC_VOCABULARY,
   TREASURER_ROLE,
@@ -136,6 +137,20 @@ async function openTreasurer() {
   const router = await renderAt('/access-control/roles/22');
   await vi.waitFor(() => expect(host.querySelector('h1')?.textContent).toBe('Treasurer'));
   return router;
+}
+
+function selectedTab(): string | null | undefined {
+  return host.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+}
+
+async function chooseTab(name: string) {
+  const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+    (candidate) => candidate.textContent === name,
+  );
+  expect(tab).toBeTruthy();
+  await act(async () => {
+    tab?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+  });
 }
 
 async function openAddPermission() {
@@ -265,14 +280,38 @@ describe('RoleDetailView role contents', () => {
     expect(findButton(INVOICE_CREATE_LABEL, host)).toBeUndefined();
   });
 
-  it('shows the permissions for a tab this page does not offer', async () => {
+  it('opens the people of the role from the address and loads them only on that tab', async () => {
+    handlers[`GET ${TREASURER_PATH}/users`] = () =>
+      Response.json({ _pagination: { take: 20, skip: 0, count: 1 }, records: [ANNA] });
+    await openTreasurer();
+    expect(count('GET', `${TREASURER_PATH}/users`)).toBe(0);
+
+    act(() => root.unmount());
+    root = createRoot(host);
     await renderAt('/access-control/roles/22?tab=people');
 
-    await vi.waitFor(() => expect(host.querySelector('h1')?.textContent).toBe('Treasurer'));
-    const tab = host.querySelector('[role="tab"]');
-    expect(tab?.textContent).toBe('Permissions');
-    expect(tab?.getAttribute('aria-selected')).toBe('true');
-    expect(findButton(INVOICE_CREATE_LABEL, host)).toBeTruthy();
+    await vi.waitFor(() => expect(host.textContent).toContain(ANNA.firstName));
+    expect(selectedTab()).toBe('People');
+    expect(findButton(INVOICE_CREATE_LABEL, host)).toBeUndefined();
+  });
+
+  it('keeps the chosen tab in the address', async () => {
+    const router = await openTreasurer();
+
+    await chooseTab('People');
+    await vi.waitFor(() => expect(router.state.location.search).toEqual({ tab: 'people' }));
+
+    await chooseTab('Permissions');
+    await vi.waitFor(() => expect(router.state.location.search).toEqual({}));
+  });
+
+  it('shows the people while the role is still loading when the address asks for them', async () => {
+    handlers[`GET ${TREASURER_PATH}`] = () => new Promise<Response>(() => {});
+    await renderAt('/access-control/roles/22?tab=people');
+
+    expect(selectedTab()).toBe('People');
+    expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading people');
   });
 
   it('names the points of sale that use the role as a cashier role, only with the point of sale grant', async () => {
