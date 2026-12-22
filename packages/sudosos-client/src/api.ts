@@ -2276,6 +2276,113 @@ export type CreateWriteOff409Response = OpenDepositsErrorResponse | WriteOffErro
 /**
  * 
  * @export
+ * @interface CreatedPaymentRequestResponse
+ */
+export interface CreatedPaymentRequestResponse {
+    /**
+     * UUID v4 identifier (also the public share-link id).
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'uuid': string;
+    /**
+     * ISO-8601 creation timestamp.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'createdAt'?: string;
+    /**
+     * ISO-8601 last update timestamp.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * Optimistic-locking version.
+     * @type {number}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'version'?: number;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'for': BaseUserResponse;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'createdBy': BaseUserResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'amount': DineroObject;
+    /**
+     * ISO-8601 timestamp after which payments stop being accepted.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'expiresAt': string;
+    /**
+     * ISO-8601 timestamp the request was marked paid (null if not paid).
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'paidAt'?: string | null;
+    /**
+     * ISO-8601 timestamp the request was cancelled (null if not cancelled).
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'cancelledAt'?: string | null;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'cancelledBy'?: BaseUserResponse;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'fulfilledBy'?: BaseUserResponse;
+    /**
+     * Optional human-readable description.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'description'?: string | null;
+    /**
+     * Derived lifecycle status.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'status': CreatedPaymentRequestResponseStatusEnum;
+    /**
+     * Whether an email with the payment link was accepted for sending to the beneficiary. False when they have no email address or sending failed.
+     * @type {boolean}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'emailSent': boolean;
+}
+
+export const CreatedPaymentRequestResponseStatusEnum = {
+    Pending: 'PENDING',
+    Paid: 'PAID',
+    Expired: 'EXPIRED',
+    Cancelled: 'CANCELLED'
+} as const;
+
+export type CreatedPaymentRequestResponseStatusEnum = typeof CreatedPaymentRequestResponseStatusEnum[keyof typeof CreatedPaymentRequestResponseStatusEnum];
+
+/**
+ * 
+ * @export
  * @interface DebtorErrorResponse
  */
 export interface DebtorErrorResponse {
@@ -17258,7 +17365,7 @@ export const PaymentRequestsApiAxiosParamCreator = function (configuration?: Con
         },
         /**
          * 
-         * @summary Create a new PaymentRequest.
+         * @summary Create a new PaymentRequest and email the payment link to the beneficiary.
          * @param {CreatePaymentRequestRequest} createPaymentRequestRequest The request to create
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17510,12 +17617,12 @@ export const PaymentRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Create a new PaymentRequest.
+         * @summary Create a new PaymentRequest and email the payment link to the beneficiary.
          * @param {CreatePaymentRequestRequest} createPaymentRequestRequest The request to create
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async createPaymentRequest(createPaymentRequestRequest: CreatePaymentRequestRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<BasePaymentRequestResponse>> {
+        async createPaymentRequest(createPaymentRequestRequest: CreatePaymentRequestRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CreatedPaymentRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createPaymentRequest(createPaymentRequestRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PaymentRequestsApi.createPaymentRequest']?.[index]?.url;
@@ -17602,12 +17709,12 @@ export const PaymentRequestsApiFactory = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Create a new PaymentRequest.
+         * @summary Create a new PaymentRequest and email the payment link to the beneficiary.
          * @param {PaymentRequestsApiCreatePaymentRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createPaymentRequest(requestParameters: PaymentRequestsApiCreatePaymentRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<BasePaymentRequestResponse> {
+        createPaymentRequest(requestParameters: PaymentRequestsApiCreatePaymentRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<CreatedPaymentRequestResponse> {
             return localVarFp.createPaymentRequest(requestParameters.createPaymentRequestRequest, options).then((request) => request(axios, basePath));
         },
         /**
@@ -17807,7 +17914,7 @@ export class PaymentRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Create a new PaymentRequest.
+     * @summary Create a new PaymentRequest and email the payment link to the beneficiary.
      * @param {PaymentRequestsApiCreatePaymentRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
