@@ -59,10 +59,17 @@
  * other side moves. {@link balance | Balance} treats transfers and transactions symmetrically
  * when computing a user's running total.
  *
+ * ### Undoing a transfer
+ * `DELETE /transfers/{id}` keeps a manual transfer and posts a reversal: a transfer of the same
+ * amount in the opposite direction, dated now, whose `reverses` points to the original. A
+ * transfer has at most one reversal, and a reversal cannot be reversed. A transfer that belongs
+ * to another record is undone through that record.
+ *
  * ### PDF
  * `GET /transfers/{id}/pdf` renders a generic receipt using `TransferPdfService`. It rejects
  * transfers that are the `transfer` of an invoice, payout request, deposit, fine, write-off
  * or inactive administrative cost, and waived-fine transfers; those have their own documents.
+ * It also rejects reversals, which have no document.
  * Other linked transfers, such as seller payouts and invoice credit transfers, still get the
  * generic receipt.
  *
@@ -111,6 +118,14 @@ export enum TransferCategory {
    * without a linked payout request, invoice, etc.
    */
   MANUAL_DELETION = 'manualDeletion',
+  /**
+   * Reversal of another transfer where fromId IS NULL — money returning to a user.
+   */
+  REVERSAL_CREATION = 'reversalCreation',
+  /**
+   * Reversal of another transfer where toId IS NULL — money taken back from a user.
+   */
+  REVERSAL_DELETION = 'reversalDeletion',
 }
 
 /**
@@ -128,6 +143,7 @@ export enum TransferCategory {
  * @property {integer} type.required - The type of transfer.
  * @property {string} description - If the transfer is of type 'custom', this contains a
  * description of the transfer.
+ * @property {integer} reversesId - The transfer that this transfer reverses, if any.
  */
 @Entity()
 export default class Transfer extends BaseEntity {
@@ -198,4 +214,15 @@ export default class Transfer extends BaseEntity {
   @ManyToOne(() => PaymentRequest, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'paymentRequestId' })
   public paymentRequest: PaymentRequest | null;
+
+  @Column({ nullable: true })
+  public reversesId?: number | null;
+
+  /** The transfer this one undoes. The one-to-one relation allows one reversal per transfer. */
+  @OneToOne(() => Transfer, (t) => t.reversedBy, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'reversesId' })
+  public reverses?: Transfer | null;
+
+  @OneToOne(() => Transfer, (t) => t.reverses, { nullable: true })
+  public reversedBy?: Transfer | null;
 }

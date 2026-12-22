@@ -94,7 +94,8 @@ What `changes` holds depends on the kind of action:
   (`AuditService.diff`). An update that changed nothing stores no `changes`.
 - **Deletes** hold what the deleted object was (amount, users involved), because
   the row itself is gone afterwards. A deleted seller payout's entry also names
-  the stored PDF files that are kept.
+  the stored PDF files that are kept. A deleted transfer is kept, so its entry
+  also holds the id of the reversal (`reversedById`).
 - **Creates** hold the fields that identify the new object, such as its owner and
   amount.
 

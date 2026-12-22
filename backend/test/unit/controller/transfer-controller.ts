@@ -608,7 +608,7 @@ describe('TransferController', async (): Promise<void> => {
     });
   });
   describe('DELETE /transfers/{id}', () => {
-    it('should return HTTP 204 when successfully deleting a transfer', async () => {
+    it('should return HTTP 204 and keep the transfer next to its reversal', async () => {
       const transfer = await Transfer.save({
         fromId: ctx.users[0].id,
         amountInclVat: DineroTransformer.Instance.from(100),
@@ -622,8 +622,21 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(204);
-      expect(await Transfer.count()).to.equal(transferCount - 1);
-      expect(await Transfer.findOne({ where: { id: transfer.id } })).to.be.null;
+      expect(await Transfer.count()).to.equal(transferCount + 1);
+      const original = await request(app)
+        .get(`/transfers/${transfer.id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      const reversal = await Transfer.findOneOrFail({ where: { reversesId: transfer.id } });
+      expect(original.body.reversedById).to.equal(reversal.id);
+
+      const again = await request(app)
+        .delete(`/transfers/${transfer.id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(again.status).to.equal(409);
+      expect(again.body).to.deep.equal({
+        code: 'TRANSFER_ALREADY_REVERSED',
+        message: 'Transfer is already reversed.',
+      });
     });
 
     it('should record the deletion in the audit log', async () => {
@@ -647,11 +660,13 @@ describe('TransferController', async (): Promise<void> => {
       expect(entry).to.not.be.null;
       expect(entry.entityType).to.equal(AuditEntityType.TRANSFER);
       expect(entry.actor.id).to.equal(1);
+      const reversal = await Transfer.findOneOrFail({ where: { reversesId: transfer.id } });
       expect(entry.changes).to.deep.equal({
         fromId: ctx.users[0].id,
         toId: ctx.users[1].id,
         amount: DineroTransformer.Instance.from(100).toObject(),
         description: 'Test transfer for audited deletion',
+        reversedById: reversal.id,
       });
     });
 
@@ -756,6 +771,27 @@ describe('TransferController', async (): Promise<void> => {
         code: 'TRANSFER_NOT_FOUND',
         message: 'Transfer not found.',
       });
+    });
+
+    it('should return HTTP 400 if transfer is a reversal', async () => {
+      createPdfStub.restore();
+      compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+      const transfer = await Transfer.save({
+        toId: ctx.users[0].id,
+        amountInclVat: DineroTransformer.Instance.from(100),
+        description: 'Test transfer to reverse',
+        version: 1,
+      });
+      await request(app).delete(`/transfers/${transfer.id}`).set('Authorization', `Bearer ${adminToken}`);
+      const reversal = await Transfer.findOneOrFail({ where: { reversesId: transfer.id } });
+
+      const res = await request(app)
+        .get(`/transfers/${reversal.id}/pdf`)
+        .set('Authorization', `Bearer ${adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('DECORATED_TRANSFER');
+      expect(compileStub).to.not.have.been.called;
     });
 
     it('should return HTTP 400 if transfer has invoice', async () => {

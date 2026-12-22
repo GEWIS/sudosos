@@ -117,7 +117,10 @@ export default class InactiveAdministrativeCostService extends WithManager {
     return this.manager
       .createQueryBuilder(Transfer, 'transfer')
       .leftJoin(InactiveAdministrativeCost, 'inactiveAdministrativeCost', 'inactiveAdministrativeCost.transferId = transfer.id')
+      .leftJoin('transfer.reversedBy', 'reversedBy')
       .where('inactiveAdministrativeCost.id IS NULL')
+      .andWhere('transfer.reversesId IS NULL')
+      .andWhere('reversedBy.id IS NULL')
       .andWhere('(transfer.fromId = :userId OR transfer.toId = :userId)', { userId })
       .orderBy('transfer.createdAt', 'DESC')
       .limit(1)
@@ -166,7 +169,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
   /**
    * Years since the user's most recent transfer or transaction. Inactive administrative
-   * cost transfers do not count as activity. Returns null if the user has no activity.
+   * cost transfers, reversed transfers and their reversals do not count as activity.
+   * Returns null if the user has no activity.
    * @param userId
    */
   private async yearsSinceLastActivity(userId: number): Promise<number | null> {

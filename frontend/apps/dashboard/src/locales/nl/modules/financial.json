@@ -192,7 +192,10 @@
           "payoutRequests": "Uitbetalingsverzoeken",
           "manualDeletions": "Handmatige verwijderingen",
           "sellerPayouts": "Verkopersuitbetalingen",
-          "manual": "Handmatige mutaties"
+          "manual": "Handmatige mutaties",
+          "reversals": "Teruggedraaide mutaties",
+          "reversalCreations": "Teruggegeven aan gebruikers",
+          "reversalDeletions": "Teruggenomen van gebruikers"
         }
       },
       "administrative": {
@@ -277,7 +280,9 @@
           "writeOffs": "Afschrijvingstransacties",
           "payoutRequests": "Uitbetalingsverzoektransacties",
           "manualCreations": "Transacties van handmatige aanmaak",
-          "manualDeletions": "Transacties van handmatige verwijdering"
+          "manualDeletions": "Transacties van handmatige verwijdering",
+          "reversalCreations": "Teruggaven aan gebruikers",
+          "reversalDeletions": "Terugnames van gebruikers"
         },
         "saldo": "Saldo (€)",
         "widget": {

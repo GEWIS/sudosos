@@ -375,6 +375,27 @@ const fetchData = async () => {
           },
         ],
       });
+      categoryRows.push({
+        transferType: tt('reversals'),
+        credit: amt(s.reversalCreations),
+        debit: amt(s.reversalDeletions),
+        children: [
+          {
+            name: tt('reversalCreations'),
+            credit: amt(s.reversalCreations),
+            debit: 0,
+            id: 'reversalCreations',
+            transferCategory: 'reversalCreation',
+          },
+          {
+            name: tt('reversalDeletions'),
+            credit: 0,
+            debit: amt(s.reversalDeletions),
+            id: 'reversalDeletions',
+            transferCategory: 'reversalDeletion',
+          },
+        ],
+      });
 
       financialMutations.value = categoryRows;
     })

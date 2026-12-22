@@ -7085,6 +7085,9 @@ export const TransferErrorResponseCodeEnum = {
     InvalidCreatedAt: 'INVALID_CREATED_AT',
     TransferNotFound: 'TRANSFER_NOT_FOUND',
     TransferReferenced: 'TRANSFER_REFERENCED',
+    TransferAlreadyReversed: 'TRANSFER_ALREADY_REVERSED',
+    TransferIsReversal: 'TRANSFER_IS_REVERSAL',
+    UserDeleted: 'USER_DELETED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED',
     DecoratedTransfer: 'DECORATED_TRANSFER'
 } as const;
@@ -7260,6 +7263,18 @@ export interface TransferResponse {
      * @memberof TransferResponse
      */
     'paymentRequest'?: BasePaymentRequestResponse;
+    /**
+     * ID of the transfer that this transfer reverses
+     * @type {number}
+     * @memberof TransferResponse
+     */
+    'reversesId'?: number | null;
+    /**
+     * ID of the transfer that reverses this transfer
+     * @type {number}
+     * @memberof TransferResponse
+     */
+    'reversedById'?: number | null;
 }
 /**
  * 
@@ -7351,6 +7366,18 @@ export interface TransferSummaryResponse {
      * @memberof TransferSummaryResponse
      */
     'manualDeletions': TransferAggregateResponse;
+    /**
+     * 
+     * @type {TransferAggregateResponse}
+     * @memberof TransferSummaryResponse
+     */
+    'reversalCreations': TransferAggregateResponse;
+    /**
+     * 
+     * @type {TransferAggregateResponse}
+     * @memberof TransferSummaryResponse
+     */
+    'reversalDeletions': TransferAggregateResponse;
 }
 /**
  * 
@@ -25728,8 +25755,8 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
         },
         /**
          * 
-         * @summary Deletes a transfer.
-         * @param {number} id The id of the transfer which should be deleted
+         * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
+         * @param {number} id The id of the transfer which should be undone
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -25771,7 +25798,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -25878,7 +25905,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -26047,8 +26074,8 @@ export const TransfersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Deletes a transfer.
-         * @param {number} id The id of the transfer which should be deleted
+         * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
+         * @param {number} id The id of the transfer which should be undone
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -26065,7 +26092,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -26097,7 +26124,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -26158,7 +26185,7 @@ export const TransfersApiFactory = function (configuration?: Configuration, base
         },
         /**
          * 
-         * @summary Deletes a transfer.
+         * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
          * @param {TransfersApiDeleteTransferRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -26240,7 +26267,7 @@ export interface TransfersApiCreateTransferRequest {
  */
 export interface TransfersApiDeleteTransferRequest {
     /**
-     * The id of the transfer which should be deleted
+     * The id of the transfer which should be undone
      * @type {number}
      * @memberof TransfersApiDeleteTransfer
      */
@@ -26282,7 +26309,7 @@ export interface TransfersApiGetAllTransfersRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
      * @type {string}
      * @memberof TransfersApiGetAllTransfers
      */
@@ -26352,7 +26379,7 @@ export interface TransfersApiGetTransferAggregateRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
      * @type {string}
      * @memberof TransfersApiGetTransferAggregate
      */
@@ -26429,7 +26456,7 @@ export class TransfersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Deletes a transfer.
+     * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
      * @param {TransfersApiDeleteTransferRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -30490,7 +30517,7 @@ export interface UsersApiGetUsersFinancialMutationsRequest {
 
     /**
      * Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
-     * @type {Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion'>}
+     * @type {Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion' | 'reversalCreation' | 'reversalDeletion'>}
      * @memberof UsersApiGetUsersFinancialMutations
      */
     readonly kind?: Array<GetUsersFinancialMutationsKindEnum>
@@ -31739,7 +31766,9 @@ export const GetUsersFinancialMutationsKindEnum = {
     TerminalPayment: 'terminalPayment',
     PaymentRequest: 'paymentRequest',
     ManualCreation: 'manualCreation',
-    ManualDeletion: 'manualDeletion'
+    ManualDeletion: 'manualDeletion',
+    ReversalCreation: 'reversalCreation',
+    ReversalDeletion: 'reversalDeletion'
 } as const;
 export type GetUsersFinancialMutationsKindEnum = typeof GetUsersFinancialMutationsKindEnum[keyof typeof GetUsersFinancialMutationsKindEnum];
 /**

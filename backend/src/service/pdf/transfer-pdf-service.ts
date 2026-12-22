@@ -54,6 +54,10 @@ export default class TransferPdfService extends PdfService<Transfer, ITransferPd
       throw new NotFoundError('Transfer not found');
     }
 
+    if (transfer.reversesId != null) {
+      throw new DecoratedTransferError(transfer.id, `Transfer ${transfer.id} reverses another transfer and has no document.`);
+    }
+
     // Seller payout, credit invoice, terminal payment and payment request transfers
     // deliberately still get the generic receipt.
     if (transfer.invoice || transfer.deposit || transfer.payoutRequest || transfer.fine
