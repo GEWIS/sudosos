@@ -181,6 +181,8 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Create does not submit on Enter**, because it moves money (`components/create/BillingDetailsForm.tsx`).
 - **The recipient search asks once per account type.** `GET /v1/users` takes a single `type`, and filtering a mixed page in the browser could hide a match behind points of sale or organs (`hooks/useRecipientSearch.ts`).
 - **The purchase table is memoised and its checkboxes read a context.** `DataTable` renders cell functions as components, so new column definitions would remount every checkbox and drop keyboard focus, and hundreds of rows must not re-render on each keystroke (`components/create/EligibleTransactionsCard.tsx`).
+- **An invoice date is sent as noon in `Europe/Amsterdam`.** Midnight in Amsterdam falls on the previous calendar day in UTC (`22:00Z` or `23:00Z`), which would shift the date under a UTC formatter or boundary check, and DST clock changes skip or repeat early-morning hours. Noon (`11:00Z` in CET, `10:00Z` in CEST) stays on the chosen Dutch calendar day in both UTC and `Europe/Amsterdam` (`hooks/days.pure.ts`).
+- **Changing the recipient or period drops the transaction selection.** A selection carried across a recipient change would refer to another account's purchases, and keeping hidden selections across a period change could bill purchases no longer shown in the table. Keying the selection by recipient and period (and pruning IDs missing after a refresh) keeps the VAT totals and submitted `transactionIDs` bound to the visible rows (`views/InvoiceCreateView.tsx`).
 
 ## Access control (`apps/backoffice`)
 
