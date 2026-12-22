@@ -65,15 +65,16 @@ export interface PayoutRequestFilters {
 
 export default class PayoutRequestService extends WithManager {
   public static asBasePayoutRequestResponse(req: PayoutRequest): BasePayoutRequestResponse {
-    const status = getLatestStatus(req.payoutRequestStatus)?.state;
+    const latestStatus = getLatestStatus(req.payoutRequestStatus);
     return {
       id: req.id,
       createdAt: req.createdAt.toISOString(),
-      updatedAt: req.updatedAt.toISOString(),
+      // Denying or cancelling only adds a status, so the request's own updatedAt stays behind.
+      updatedAt: (latestStatus?.createdAt ?? req.updatedAt).toISOString(),
       amount: req.amount.toObject(),
       requestedBy: UserService.asBaseUserResponse(req.requestedBy, true),
       approvedBy: req.approvedBy == null ? undefined : UserService.asBaseUserResponse(req.approvedBy, true),
-      status,
+      status: latestStatus?.state,
       pdf: currentPdf(req.pdfs)?.downloadName,
     };
   }
@@ -101,7 +102,10 @@ export default class PayoutRequestService extends WithManager {
 
 
   /**
-   * Get all payout requests with the given filters
+   * Get all payout requests with the given filters, the most recent status change first.
+   * The order comes from the status history, like `updatedAt` in the response, because the
+   * column does not change when a request is denied or cancelled. Requests with an equal
+   * time are ordered by id, so they keep their place across pages.
    * @param filters
    * @param pagination
    * @returns {[PayoutRequest[], number]} payout requests and total count
@@ -111,11 +115,16 @@ export default class PayoutRequestService extends WithManager {
   ): Promise<[PayoutRequest[], number]> {
     const { take, skip } = pagination;
 
-    return this.manager.findAndCount(PayoutRequest, {
-      ...PayoutRequestService.getOptions(filters),
-      take,
-      skip,
-    });
+    // The alias must be `PayoutRequest`, because stateSubQuery refers to it.
+    return this.manager.createQueryBuilder(PayoutRequest, 'PayoutRequest')
+      .setFindOptions({ ...PayoutRequestService.getOptions(filters), take, skip })
+      .addSelect((qb) => qb
+        .select('MAX(statusChange.createdAt)')
+        .from(PayoutRequestStatus, 'statusChange')
+        .where('statusChange.payoutRequestId = PayoutRequest.id'), 'lastStatusChangeAt')
+      .orderBy('lastStatusChangeAt', 'DESC')
+      .addOrderBy('PayoutRequest.id', 'DESC')
+      .getManyAndCount();
   }
 
   /**
@@ -333,11 +342,6 @@ export default class PayoutRequestService extends WithManager {
       ...userIdFilter,
     };
 
-    const options: FindManyOptions<PayoutRequest> = {
-      where,
-      order: { updatedAt: 'DESC' },
-    };
-
-    return { ...options, relations };
+    return { where, relations };
   }
 }
