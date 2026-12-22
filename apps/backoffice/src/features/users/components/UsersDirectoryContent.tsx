@@ -25,7 +25,7 @@ import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
-import { buildPaginationItems } from '../../../lib/pagination.pure';
+import { PaginationFooter } from '../../../lib/PaginationFooter';
 import {
   formatUserFullName,
   formatUserIdentifier,
@@ -36,7 +36,6 @@ import {
   USER_PAGE_SIZES,
   type UserAgeFilter,
   type UserDirectoryType,
-  type UserPageSize,
   type UsersDirectorySearch,
   type UserStatusFilter,
 } from '../hooks/users.pure';
@@ -90,7 +89,6 @@ export function UsersDirectoryContent({
   const { t, i18n } = useTranslation();
   const id = useId();
   const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
-  const paginationItems = buildPaginationItems(search.page, totalPages);
   const showClear = hasActiveDirectoryFilters(search);
 
   function renderTypeLabel(userType: string): string {
@@ -454,112 +452,28 @@ export function UsersDirectoryContent({
                 )}
               </div>
 
-              <div
-                className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3"
+              <PaginationFooter
                 data-testid="users-pagination"
-              >
-                <div className="flex flex-wrap items-center gap-4">
-                  {state === 'loading' ? (
-                    <Skeleton className="h-5 w-48" />
-                  ) : (
-                    <p className="text-sm tabular-nums text-muted-foreground">
-                      {t('users.table.pageSummary', {
-                        page: search.page,
-                        totalPages,
-                        count: totalCount,
-                      })}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <Label
-                      className="text-sm font-normal whitespace-nowrap text-muted-foreground"
-                      htmlFor={`${id}-page-size`}
-                      id={`${id}-page-size-label`}
-                    >
-                      {t('users.table.pageSize')}
-                    </Label>
-                    <Select
-                      onValueChange={(value) =>
-                        onSearchChange({
-                          pageSize: Number(value) as UserPageSize,
-                          page: 1,
-                        })
-                      }
-                      value={String(search.pageSize)}
-                    >
-                      <SelectTrigger
-                        aria-labelledby={`${id}-page-size-label`}
-                        className="h-8 w-[4.5rem] tabular-nums"
-                        id={`${id}-page-size`}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {USER_PAGE_SIZES.map((size) => (
-                          <SelectItem key={size} value={String(size)}>
-                            {size}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <nav
-                  aria-label={t('users.table.paginationNav')}
-                  className="flex flex-wrap items-center gap-1.5"
-                >
-                  <Button
-                    className="tabular-nums hover:shadow-xs"
-                    disabled={state !== 'loaded' || search.page <= 1}
-                    onClick={() => onSearchChange({ page: search.page - 1 })}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    {t('users.actions.previous')}
-                  </Button>
-                  {state === 'loaded' && totalPages > 1
-                    ? paginationItems.map((item, index) =>
-                        item === 'ellipsis' ? (
-                          <span
-                            aria-hidden="true"
-                            className="px-1.5 text-sm text-muted-foreground"
-                            key={`ellipsis-${index}`}
-                          >
-                            ...
-                          </span>
-                        ) : (
-                          <Button
-                            aria-current={item === search.page ? 'page' : undefined}
-                            aria-label={t('users.table.goToPage', { page: item })}
-                            className="min-w-8 px-2 tabular-nums hover:shadow-xs"
-                            key={item}
-                            onClick={() => {
-                              if (item !== search.page) {
-                                onSearchChange({ page: item });
-                              }
-                            }}
-                            size="sm"
-                            type="button"
-                            variant={item === search.page ? 'primary' : 'outline'}
-                          >
-                            {item}
-                          </Button>
-                        ),
-                      )
-                    : null}
-                  <Button
-                    className="tabular-nums hover:shadow-xs"
-                    disabled={state !== 'loaded' || search.page >= totalPages}
-                    onClick={() => onSearchChange({ page: search.page + 1 })}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    {t('users.actions.next')}
-                  </Button>
-                </nav>
-              </div>
+                labels={{
+                  summary: t('users.table.pageSummary', {
+                    page: search.page,
+                    totalPages,
+                    count: totalCount,
+                  }),
+                  pageSize: t('users.table.pageSize'),
+                  navigation: t('users.table.paginationNav'),
+                  previous: t('users.actions.previous'),
+                  next: t('users.actions.next'),
+                  goToPage: (page) => t('users.table.goToPage', { page }),
+                }}
+                onPageChange={(page) => onSearchChange({ page })}
+                onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
+                page={search.page}
+                pageSize={search.pageSize}
+                pageSizes={USER_PAGE_SIZES}
+                state={state}
+                totalPages={totalPages}
+              />
             </CardContent>
           </Card>
         </>
