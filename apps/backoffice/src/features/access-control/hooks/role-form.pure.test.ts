@@ -1,6 +1,7 @@
 import { ApiError } from '@sudosos/api';
 import { describe, expect, it } from 'vitest';
 import {
+  addPermissionError,
   isRoleNameTaken,
   roleChangeError,
   roleNameFormSchema,
@@ -77,11 +78,23 @@ describe('save errors', () => {
     );
   });
 
+  it.each([
+    [400, 'DUPLICATE_PERMISSIONS', 'duplicate-permission'],
+    [403, 'ROLE_ESCALATION', 'escalation'],
+    [404, 'ROLE_NOT_FOUND', 'changed-concurrently'],
+    [400, 'UNKNOWN_PERMISSION', 'failed'],
+    [403, 'INSUFFICIENT_PERMISSIONS', 'failed'],
+    [409, 'ROLE_MANAGEMENT_LOCKOUT', 'failed'],
+  ])('reads %i %s while adding a permission as %s', (status, code, expected) => {
+    expect(addPermissionError(new ApiError(status, 'Refused', { code, message: 'no' }))).toBe(expected);
+  });
+
   it('reads anything else as a failed save', () => {
     expect(
       roleChangeError(new ApiError(400, 'Bad request', { code: 'SYSTEM_DEFAULT_ROLE', message: 'no' })),
     ).toBe('failed');
     expect(roleSaveError(new ApiError(500, 'Server error'))).toBe('failed');
     expect(roleSaveError(new TypeError('Failed to fetch'))).toBe('failed');
+    expect(addPermissionError(new TypeError('Failed to fetch'))).toBe('failed');
   });
 });

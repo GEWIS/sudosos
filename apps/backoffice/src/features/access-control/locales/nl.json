@@ -66,6 +66,8 @@
   },
   "errors": {
     "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
+    "duplicatePermission": "Deze rol heeft dit recht al.",
+    "escalation": "Je kunt alleen rechten geven die je zelf hebt.",
     "changedConcurrently": "Iemand anders heeft deze rol gewijzigd. De pagina toont nu de huidige stand.",
     "managementLockout": "Dan kan niemand meer rollen beheren. Geef eerst een andere rol dit recht."
   },
@@ -91,6 +93,19 @@
     "submit": "Rol verwijderen",
     "cashier": "{{pointsOfSale}} gebruiken hem dan niet meer als kassarol.",
     "irreversible": "Dit kan niet ongedaan worden gemaakt."
+  },
+  "addPermission": {
+    "title": "Recht toevoegen",
+    "loading": "Rechten laden",
+    "loadError": "De rechten konden niet worden geladen.",
+    "resource": "Onderdeel",
+    "resourcePlaceholder": "Kies een onderdeel",
+    "action": "Actie",
+    "actionPlaceholder": "Kies een actie",
+    "scope": "Bereik",
+    "fields": "Velden",
+    "onlyTheseFields": "Alleen deze velden",
+    "submit": "Toevoegen"
   },
   "removePermission": {
     "title": "Recht weghalen",

@@ -66,6 +66,8 @@
   },
   "errors": {
     "saveFailed": "That did not save. Check your connection and try again.",
+    "duplicatePermission": "This role already has this permission.",
+    "escalation": "You can only give permissions you have yourself.",
     "changedConcurrently": "Someone else changed this role. The page now shows the current state.",
     "managementLockout": "This would leave nobody able to manage roles. Give another role this permission first."
   },
@@ -91,6 +93,19 @@
     "submit": "Delete role",
     "cashier": "{{pointsOfSale}} stop using it as a cashier role.",
     "irreversible": "This cannot be undone."
+  },
+  "addPermission": {
+    "title": "Add permission",
+    "loading": "Loading permissions",
+    "loadError": "The permissions could not be loaded.",
+    "resource": "Resource",
+    "resourcePlaceholder": "Choose a resource",
+    "action": "Action",
+    "actionPlaceholder": "Choose an action",
+    "scope": "Scope",
+    "fields": "Fields",
+    "onlyTheseFields": "Only these fields",
+    "submit": "Add"
   },
   "removePermission": {
     "title": "Remove permission",

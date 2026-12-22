@@ -1,4 +1,8 @@
-import type { RoleResponse, RoleWithPermissionsResponse } from '@sudosos/api';
+import type {
+  PermissionVocabularyResponse,
+  RoleResponse,
+  RoleWithPermissionsResponse,
+} from '@sudosos/api';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
 import {
   createMemoryHistory,
@@ -78,6 +82,21 @@ export const CUSTOM_ROLES: readonly RoleResponse[] = [
 ];
 
 export const ALL_ROLES: readonly RoleResponse[] = [...SYSTEM_ROLES, ...CUSTOM_ROLES];
+
+export const RBAC_VOCABULARY: PermissionVocabularyResponse[] = [
+  { entity: 'AuditLog', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'Container', action: 'get', relations: ['own', 'organ', 'public', 'all'], attributes: [] },
+  { entity: 'Invoice', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'Invoice', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'Invoice', action: 'get', relations: ['own', 'all'], attributes: [] },
+  { entity: 'Permission', action: 'create', relations: ['all'], attributes: [] },
+  {
+    entity: 'User',
+    action: 'get',
+    relations: ['own', 'organ', 'all'],
+    attributes: ['email', 'firstName', 'id', 'lastName', 'settings'],
+  },
+];
 
 export const POINT_OF_SALE_ROLE: RoleWithPermissionsResponse = {
   id: 6,
