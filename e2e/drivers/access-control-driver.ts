@@ -339,6 +339,58 @@ export class AccessControlDriver extends BackofficeDriver {
     return dialog;
   }
 
+  public peopleTable(): Locator {
+    return this.tabPanel().getByRole('table');
+  }
+
+  public personRow(name: string): Locator {
+    return this.peopleTable()
+      .getByRole('row')
+      .filter({ has: this.accessPage.getByRole('cell', { name, exact: true }) });
+  }
+
+  public assignPersonButton(): Locator {
+    return this.main().getByRole('button', { name: 'Assign person', exact: true });
+  }
+
+  public removePersonButton(name: string): Locator {
+    return this.tabPanel().getByRole('button', { name: `Remove ${name}`, exact: true });
+  }
+
+  public async openPeopleTab(): Promise<void> {
+    await this.tab('People').click();
+    await expect(this.tab('People')).toHaveAttribute('aria-selected', 'true');
+    await expect(this.tabPanel().getByRole('status')).toHaveCount(0);
+  }
+
+  public async openAssignDialog(roleName: string): Promise<Locator> {
+    await this.assignPersonButton().click();
+    const dialog = this.dialog(`Assign ${roleName}`);
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  public personSearch(dialog: Locator): Locator {
+    return dialog.getByRole('combobox', { name: 'Search by name or member number', exact: true });
+  }
+
+  public personOption(dialog: Locator, name: string): Locator {
+    return dialog.getByRole('option', { name: new RegExp(`^${escapeRegExp(name)}`) });
+  }
+
+  public async pickPerson(dialog: Locator, search: string, name: string): Promise<void> {
+    await this.personSearch(dialog).fill(search);
+    await this.personOption(dialog, name).click();
+    await expect(this.personSearch(dialog)).toHaveValue(name);
+  }
+
+  public async openRemovePersonConfirm(name: string, text: string | RegExp): Promise<Locator> {
+    await this.removePersonButton(name).click();
+    const dialog = this.confirmDialog(text);
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
   public async cancelDialog(dialog: Locator): Promise<void> {
     await this.dialogButton(dialog, 'Cancel').click();
     await expect(this.accessPage.getByRole('dialog')).toHaveCount(0);

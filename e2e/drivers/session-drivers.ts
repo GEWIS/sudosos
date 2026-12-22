@@ -7,6 +7,7 @@ export interface DecodedWalletToken {
   acceptedToS?: string;
   overrideMaintenance?: boolean;
   posId?: number;
+  roles?: string[];
 }
 
 export class WalletSessionDriver {
