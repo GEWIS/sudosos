@@ -1,5 +1,4 @@
 import {
-  ApiError,
   type BalanceResponse,
   type SessionOrgan,
   type UpdateUserRequest,
@@ -7,13 +6,6 @@ import {
   type UsersListParams,
 } from '@sudosos/api';
 import { z } from 'zod';
-
-export function getApiErrorCode(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return null;
-  if (typeof error.details !== 'object' || error.details === null) return null;
-  if (!('code' in error.details)) return null;
-  return typeof error.details.code === 'string' ? error.details.code : null;
-}
 
 export const USER_DIRECTORY_TYPES = [
   'MEMBER',
@@ -133,29 +125,6 @@ export function toUsersSearchParams(
     page: search.page > 1 ? String(search.page) : undefined,
     pageSize: search.pageSize === 20 ? undefined : String(search.pageSize),
   };
-}
-
-export type PaginationItem = number | 'ellipsis';
-
-export function buildPaginationItems(
-  currentPage: number,
-  totalPages: number,
-): readonly PaginationItem[] {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-  const safeCurrent = Math.min(Math.max(1, currentPage), totalPages);
-  const items: PaginationItem[] = [1];
-  const left = Math.max(2, safeCurrent - 1);
-  const right = Math.min(totalPages - 1, safeCurrent + 1);
-
-  if (left > 2) items.push('ellipsis');
-  for (let page = left; page <= right; page += 1) {
-    items.push(page);
-  }
-  if (right < totalPages - 1) items.push('ellipsis');
-  items.push(totalPages);
-  return items;
 }
 
 export function hasActiveDirectoryFilters(search: UsersDirectorySearch): boolean {

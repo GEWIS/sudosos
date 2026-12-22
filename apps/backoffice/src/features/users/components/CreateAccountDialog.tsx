@@ -22,10 +22,10 @@ import { LoaderCircle } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { getApiErrorCode } from '../../../lib/api-error.pure';
 import {
   CREATE_ACCOUNT_TYPES,
   createAccountSchema,
-  getApiErrorCode,
   type CreateAccountFormValues,
 } from '../hooks/users.pure';
 
