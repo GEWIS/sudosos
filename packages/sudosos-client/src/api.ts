@@ -1325,12 +1325,6 @@ export interface BasePayoutRequestResponse {
      * @memberof BasePayoutRequestResponse
      */
     'status'?: BasePayoutRequestResponseStatusEnum;
-    /**
-     * The PDF of the payout request
-     * @type {string}
-     * @memberof BasePayoutRequestResponse
-     */
-    'pdf'?: string;
 }
 
 export const BasePayoutRequestResponseStatusEnum = {
@@ -4566,6 +4560,7 @@ export const PayoutRequestErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     InvalidAmount: 'INVALID_AMOUNT',
     PayoutRequestNotFound: 'PAYOUT_REQUEST_NOT_FOUND',
+    PayoutRequestNotApproved: 'PAYOUT_REQUEST_NOT_APPROVED',
     UserNotFound: 'USER_NOT_FOUND',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
     ForbiddenStateChange: 'FORBIDDEN_STATE_CHANGE',
@@ -4660,12 +4655,6 @@ export interface PayoutRequestResponse {
      * @memberof PayoutRequestResponse
      */
     'status'?: PayoutRequestResponseStatusEnum;
-    /**
-     * The PDF of the payout request
-     * @type {string}
-     * @memberof PayoutRequestResponse
-     */
-    'pdf'?: string;
     /**
      * Statuses of this payout response over time
      * @type {Array<PayoutRequestStatusResponse>}
@@ -18529,6 +18518,44 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
+         * @summary Download the pdf of an approved payout request.
+         * @param {number} id The ID of the payout request to download
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadPayoutRequestPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadPayoutRequestPdf', 'id', id)
+            const localVarPath = `/payout-requests/{id}/pdf/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Returns all payout requests given the filter parameters
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [requestedById] ID of user(s) who requested a payout
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
@@ -18588,44 +18615,6 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
             }
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Get a payout request pdf
-         * @param {number} id The ID of the payout request object that should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getPayoutRequestPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('getPayoutRequestPdf', 'id', id)
-            const localVarPath = `/payout-requests/{id}/pdf`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -18740,6 +18729,19 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Download the pdf of an approved payout request.
+         * @param {number} id The ID of the payout request to download
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadPayoutRequestPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadPayoutRequestPdf(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['PayoutRequestsApi.downloadPayoutRequestPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Returns all payout requests given the filter parameters
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [requestedById] ID of user(s) who requested a payout
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
@@ -18755,19 +18757,6 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPayoutRequests(requestedById, approvedById, fromDate, tillDate, status, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.getAllPayoutRequests']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Get a payout request pdf
-         * @param {number} id The ID of the payout request object that should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getPayoutRequestPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getPayoutRequestPdf(id, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PayoutRequestsApi.getPayoutRequestPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -18835,6 +18824,16 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
+         * @summary Download the pdf of an approved payout request.
+         * @param {PayoutRequestsApiDownloadPayoutRequestPdfRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadPayoutRequestPdf(requestParameters: PayoutRequestsApiDownloadPayoutRequestPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadPayoutRequestPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Returns all payout requests given the filter parameters
          * @param {PayoutRequestsApiGetAllPayoutRequestsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -18842,16 +18841,6 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
          */
         getAllPayoutRequests(requestParameters: PayoutRequestsApiGetAllPayoutRequestsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBasePayoutRequestResponse> {
             return localVarFp.getAllPayoutRequests(requestParameters.requestedById, requestParameters.approvedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.status, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get a payout request pdf
-         * @param {PayoutRequestsApiGetPayoutRequestPdfRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getPayoutRequestPdf(requestParameters: PayoutRequestsApiGetPayoutRequestPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getPayoutRequestPdf(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -18923,6 +18912,20 @@ export interface PayoutRequestsApiDenyPayoutRequestRequest {
 }
 
 /**
+ * Request parameters for downloadPayoutRequestPdf operation in PayoutRequestsApi.
+ * @export
+ * @interface PayoutRequestsApiDownloadPayoutRequestPdfRequest
+ */
+export interface PayoutRequestsApiDownloadPayoutRequestPdfRequest {
+    /**
+     * The ID of the payout request to download
+     * @type {number}
+     * @memberof PayoutRequestsApiDownloadPayoutRequestPdf
+     */
+    readonly id: number
+}
+
+/**
  * Request parameters for getAllPayoutRequests operation in PayoutRequestsApi.
  * @export
  * @interface PayoutRequestsApiGetAllPayoutRequestsRequest
@@ -18976,20 +18979,6 @@ export interface PayoutRequestsApiGetAllPayoutRequestsRequest {
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
     readonly skip?: number
-}
-
-/**
- * Request parameters for getPayoutRequestPdf operation in PayoutRequestsApi.
- * @export
- * @interface PayoutRequestsApiGetPayoutRequestPdfRequest
- */
-export interface PayoutRequestsApiGetPayoutRequestPdfRequest {
-    /**
-     * The ID of the payout request object that should be returned
-     * @type {number}
-     * @memberof PayoutRequestsApiGetPayoutRequestPdf
-     */
-    readonly id: number
 }
 
 /**
@@ -19063,6 +19052,18 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Download the pdf of an approved payout request.
+     * @param {PayoutRequestsApiDownloadPayoutRequestPdfRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PayoutRequestsApi
+     */
+    public downloadPayoutRequestPdf(requestParameters: PayoutRequestsApiDownloadPayoutRequestPdfRequest, options?: RawAxiosRequestConfig) {
+        return PayoutRequestsApiFp(this.configuration).downloadPayoutRequestPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Returns all payout requests given the filter parameters
      * @param {PayoutRequestsApiGetAllPayoutRequestsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -19071,18 +19072,6 @@ export class PayoutRequestsApi extends BaseAPI {
      */
     public getAllPayoutRequests(requestParameters: PayoutRequestsApiGetAllPayoutRequestsRequest = {}, options?: RawAxiosRequestConfig) {
         return PayoutRequestsApiFp(this.configuration).getAllPayoutRequests(requestParameters.requestedById, requestParameters.approvedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.status, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get a payout request pdf
-     * @param {PayoutRequestsApiGetPayoutRequestPdfRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof PayoutRequestsApi
-     */
-    public getPayoutRequestPdf(requestParameters: PayoutRequestsApiGetPayoutRequestPdfRequest, options?: RawAxiosRequestConfig) {
-        return PayoutRequestsApiFp(this.configuration).getPayoutRequestPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
