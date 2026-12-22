@@ -26,7 +26,7 @@ import PayoutRequest from '../../../src/entity/transactions/payout/payout-reques
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
-import PayoutRequestService from '../../../src/service/payout-request-service';
+import PayoutRequestService, { PayoutRequestFilters } from '../../../src/service/payout-request-service';
 import PayoutRequestStatus, { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
 import PayoutRequestRequest from '../../../src/controller/request/payout-request-request';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -36,6 +36,7 @@ import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import { InsufficientBalanceError } from '../../../src/errors';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
+import { toMySQLString } from '../../../src/helpers/timestamps';
 
 describe('PayoutRequestService', () => {
   let ctx: {
@@ -214,6 +215,11 @@ describe('PayoutRequestService', () => {
         pdf: undefined,
       } as unknown as PayoutRequest;
 
+      // The row itself was not touched by the last status change.
+      expect(PayoutRequestService.asBasePayoutRequestResponse({
+        ...payoutRequest, updatedAt: baseDate,
+      } as unknown as PayoutRequest).updatedAt).to.equal(newerDate.toISOString());
+
       expect(PayoutRequestService.asBasePayoutRequestResponse(payoutRequest).status)
         .to.equal(PayoutRequestState.APPROVED);
       expect(statuses.map((s) => s.id)).to.deep.equal([3, 1, 2]);
@@ -226,6 +232,75 @@ describe('PayoutRequestService', () => {
         ...payoutRequest,
         payoutRequestStatus: tiedStatuses,
       } as unknown as PayoutRequest).status).to.equal(PayoutRequestState.CANCELLED);
+    });
+
+    /**
+     * The given ids in the order of the list, read one request per page.
+     */
+    async function listIds(ids: number[], filters: PayoutRequestFilters = {}): Promise<number[]> {
+      const listed: number[] = [];
+      let total = Infinity;
+      for (let skip = 0; skip < total; skip += 1) {
+        const [page, count] = await new PayoutRequestService()
+          .getPayoutRequests({ requestedById: ctx.users[2].id, ...filters }, { take: 1, skip });
+        listed.push(...page.map((r) => r.id));
+        total = count;
+      }
+      return listed.filter((id) => ids.includes(id));
+    }
+
+    /**
+     * Create pending payout requests, the first one with the oldest status.
+     */
+    async function createPending(count: number): Promise<number[]> {
+      const ids: number[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const { id } = await new PayoutRequestSeeder().init(ctx.users[2], 100);
+        await AppDataSource.query('UPDATE payout_request_status SET createdAt = ? WHERE payoutRequestId = ?',
+          [toMySQLString(new Date(Date.now() - (count - i) * 60 * 60 * 1000)), id]);
+        ids.push(id);
+      }
+      return ids;
+    }
+
+    [PayoutRequestState.APPROVED, PayoutRequestState.DENIED, PayoutRequestState.CANCELLED].forEach((state) => {
+      it(`should list a request first after it is ${state}`, async () => {
+        const ids = await createPending(3);
+        const [oldest, middle, newest] = ids;
+        expect(await listIds(ids)).to.deep.equal([newest, middle, oldest]);
+
+        await new TransferService().createTransfer({
+          amount: { amount: 100000, currency: 'EUR', precision: 2 },
+          toId: ctx.users[2].id,
+          fromId: undefined,
+          description: 'Funding',
+        });
+        await new PayoutRequestService().updateStatus(oldest, state, ctx.users[1]);
+
+        expect(await listIds(ids)).to.deep.equal([oldest, newest, middle]);
+        const [unpaged] = await new PayoutRequestService().getPayoutRequests({ requestedById: ctx.users[2].id });
+        const listed = unpaged.filter((r) => ids.includes(r.id));
+        expect(listed.map((r) => r.id)).to.deep.equal([oldest, newest, middle]);
+
+        // The response shows the time of the status change that the list is ordered on.
+        const change = listed[0].payoutRequestStatus.find((s) => s.state === state);
+        expect(PayoutRequestService.asBasePayoutRequestResponse(listed[0]).updatedAt)
+          .to.equal(change.createdAt.toISOString());
+        const pending = listed[1];
+        expect(PayoutRequestService.asBasePayoutRequestResponse(pending).updatedAt)
+          .to.equal(pending.payoutRequestStatus[0].createdAt.toISOString());
+      });
+    });
+
+    it('should order requests with the same status time by id across pages', async () => {
+      const ids = await createPending(4);
+      await AppDataSource.query(
+        `UPDATE payout_request_status SET createdAt = ? WHERE payoutRequestId IN (${ids.map(() => '?').join(', ')})`,
+        [toMySQLString(new Date()), ...ids]);
+
+      const expected = [...ids].reverse();
+      expect(await listIds(ids)).to.deep.equal(expected);
+      expect(await listIds(ids, { status: [PayoutRequestState.CREATED] })).to.deep.equal(expected);
     });
   });
 
