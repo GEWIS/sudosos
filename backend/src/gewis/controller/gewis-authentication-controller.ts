@@ -112,7 +112,7 @@ export default class GewisAuthenticationController extends BaseController {
    * GET /authentication/gewisweb
    * @summary Get the GEWISWeb public token used by SudoSOS
    * @operationId getGEWISWebPublic
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @returns {string} 200 - Public key
    */
   public async getGEWISWebPublic(req: Request, res: Response): Promise<void> {
@@ -127,7 +127,7 @@ export default class GewisAuthenticationController extends BaseController {
     * This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS
     * token if the GEWIS token is valid.
     * @operationId gewisWebAuthentication
-    * @tags authenticate - Operations of authentication controller
+    * @tags authenticate - Operations of the authentication controller
     * @param {GewiswebAuthenticationRequest} request.body.required - The mock login.
     * @return {AuthenticationResponse} 200 - The created json web token.
     * @return {ValidationResponse} 400 - Validation error.
@@ -182,7 +182,7 @@ export default class GewisAuthenticationController extends BaseController {
    * @summary LDAP login and hand out token
    *    If user has never signed in before this also creates an GEWIS account.
    * @operationId gewisLDAPAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {AuthenticationLDAPRequest} request.body.required - The LDAP login.
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.

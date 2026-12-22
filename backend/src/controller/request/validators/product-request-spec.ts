@@ -34,7 +34,7 @@ import {
 import { catalogNameSpec } from './string-spec';
 import { INVALID_PRODUCT_PRICE } from './validation-errors';
 import { ownerIsOrgan } from './general-validators';
-import { DineroObjectRequest } from '../dinero-request';
+import { DineroObject } from '../../response/dinero-object';
 import ProductCategoryService from '../../../service/product-category-service';
 import VatGroupService from '../../../service/vat-group-service';
 
@@ -64,7 +64,7 @@ const validVatGroup = async (vat: number) => {
   return toPass(vat);
 };
 
-const validPrice = (priceInclVat: DineroObjectRequest) => {
+const validPrice = (priceInclVat: DineroObject) => {
   if (priceInclVat.amount < 0) {
     return toFail(INVALID_PRODUCT_PRICE());
   }

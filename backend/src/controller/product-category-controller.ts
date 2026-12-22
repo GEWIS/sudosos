@@ -87,7 +87,7 @@ export default class ProductCategoryController extends BaseController {
    * GET /productcategories
    * @summary Returns all existing productcategories
    * @operationId getAllProductCategories
-   * @tags productCategories - Operations of productcategory controller
+   * @tags productCategories - Operations of the product category controller
    * @security JWT
    * @param {boolean} onlyRoot.query - Whether to return only root categories
    * @param {boolean} onlyLeaf.query - Whether to return only leaf categories
@@ -134,7 +134,7 @@ export default class ProductCategoryController extends BaseController {
    * POST /productcategories
    * @summary Post a new productCategory.
    * @operationId createProductCategory
-   * @tags productCategories - Operations of productcategory controller
+   * @tags productCategories - Operations of the product category controller
    * @param {ProductCategoryRequest} request.body.required
    * - The productCategory which should be created
    * @security JWT
@@ -162,7 +162,7 @@ export default class ProductCategoryController extends BaseController {
    * GET /productcategories/{id}
    * @summary Returns the requested productcategory
    * @operationId getSingleProductCategory
-   * @tags productCategories - Operations of productcategory controller
+   * @tags productCategories - Operations of the product category controller
    * @param {integer} id.path.required - The id of the productcategory which should be returned
    * @security JWT
    * @return {ProductCategoryResponse} 200 - The requested productcategory entity
@@ -193,7 +193,7 @@ export default class ProductCategoryController extends BaseController {
    * PATCH /productcategories/{id}
    * @summary Update an existing productcategory.
    * @operationId updateProductCategory
-   * @tags productCategories - Operations of productcategory controller
+   * @tags productCategories - Operations of the product category controller
    * @param {integer} id.path.required - The id of the productcategory which should be updated
    * @param {ProductCategoryRequest} request.body.required
    * - The updated productcategory values
@@ -239,7 +239,7 @@ export default class ProductCategoryController extends BaseController {
    * @description A category can only be deleted when it has no child categories and no product
    * uses it in its current revision. Old product revisions and reports keep the category.
    * @operationId deleteProductCategory
-   * @tags productCategories - Operations of productcategory controller
+   * @tags productCategories - Operations of the product category controller
    * @param {integer} id.path.required - The id of the productcategory which should be deleted
    * @security JWT
    * @return 204 - Success

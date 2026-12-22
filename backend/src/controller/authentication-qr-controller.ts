@@ -85,7 +85,7 @@ export default class AuthenticationQRController extends BaseController {
    * POST /authentication/qr/generate
    * @summary Generate a QR code for authentication at the calling point of sale
    * @operationId generateQRCode
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @return {QRCodeResponse} 201 - The QR code session information
    * @return {QRErrorResponse} 403 - The token does not belong to a point of sale (`NOT_POINT_OF_SALE`)
@@ -114,7 +114,7 @@ export default class AuthenticationQRController extends BaseController {
    * GET /authentication/qr/{sessionId}/status
    * @summary Get the status of a QR authentication session and the point of sale that requested it
    * @operationId getQRStatus
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @param {string} sessionId.path.required - The session ID
    * @return {QRStatusResponse} 200 - The session status
@@ -153,7 +153,7 @@ export default class AuthenticationQRController extends BaseController {
    * POST /authentication/qr/{sessionId}/cancel
    * @summary Cancel QR code authentication. Only the point of sale that started the session can cancel it.
    * @operationId cancelQRCode
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
    * @return 204 - Successfully cancelled, or the session does not exist

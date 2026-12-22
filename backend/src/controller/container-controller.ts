@@ -115,7 +115,7 @@ export default class ContainerController extends BaseController {
    * GET /containers
    * @summary Returns all existing containers
    * @operationId getAllContainers
-   * @tags containers - Operations of container controller
+   * @tags containers - Operations of the container controller
    * @security JWT
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
@@ -159,7 +159,7 @@ export default class ContainerController extends BaseController {
    * GET /containers/{id}
    * @summary Returns the requested container
    * @operationId getSingleContainer
-   * @tags containers - Operations of container controller
+   * @tags containers - Operations of the container controller
    * @param {integer} id.path.required - The id of the container which should be returned
    * @security JWT
    * @return {ContainerWithProductsResponse} 200 - The requested container
@@ -192,7 +192,7 @@ export default class ContainerController extends BaseController {
    * GET /containers/{id}/products
    * @summary Returns all the products in the container
    * @operationId getProductsContainer
-   * @tags containers - Operations of container controller
+   * @tags containers - Operations of the container controller
    * @param {integer} id.path.required - The id of the container which should be returned
    * @param {integer} take.query - How many products the endpoint should return
    * @param {integer} skip.query - How many products should be skipped (for pagination)
@@ -238,7 +238,7 @@ export default class ContainerController extends BaseController {
    * POST /containers
    * @summary Create a new container.
    * @operationId createContainer
-   * @tags containers - Operations of container controller
+   * @tags containers - Operations of the container controller
    * @param {CreateContainerRequest} request.body.required -
    *    The container which should be created
    * @security JWT
@@ -275,7 +275,7 @@ export default class ContainerController extends BaseController {
    * GET /containers/public
    * @summary Returns all public container
    * @operationId getPublicContainers
-   * @tags containers - Operations of container controller
+   * @tags containers - Operations of the container controller
    * @security JWT
    * @param {integer} take.query - How many containers the endpoint should return
    * @param {integer} skip.query - How many containers should be skipped (for pagination)
@@ -321,7 +321,7 @@ export default class ContainerController extends BaseController {
    * PATCH /containers/{id}
    * @summary Update an existing container.
    * @operationId updateContainer
-   * @tags containers - Operations of container controller
+   * @tags containers - Operations of the container controller
    * @param {integer} id.path.required - The id of the container which should be updated
    * @param {UpdateContainerRequest} request.body.required -
    *    The container which should be updated
@@ -361,7 +361,7 @@ export default class ContainerController extends BaseController {
    * DELETE /containers/{id}
    * @summary (Soft) delete the given container. Cannot be undone.
    * @operationId deleteContainer
-   * @tags containers - Operations of container controller
+   * @tags containers - Operations of the container controller
    * @param {integer} id.path.required - The id of the container which should be deleted
    * @security JWT
    * @return 204 - Success

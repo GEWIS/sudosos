@@ -89,7 +89,7 @@ export default class StripeController extends BaseController {
    * GET /stripe/deposits/{depositId}
    * @summary Get a deposit receipt for the authenticated recipient
    * @operationId getStripeDepositReceipt
-   * @tags stripe - Operations of the stripe controller
+   * @tags stripe - Operations of the Stripe controller
    * @param {integer} depositId.path.required - Deposit ID returned by deposit
    * @return {StripeDepositReceiptResponse} 200 - Deposit receipt
    * @return {StripeErrorResponse} 400 - Invalid deposit ID (`INVALID_DEPOSIT_ID`)
@@ -124,7 +124,7 @@ export default class StripeController extends BaseController {
    * POST /stripe/deposit
    * @summary Start the stripe deposit flow
    * @operationId deposit
-   * @tags stripe - Operations of the stripe controller
+   * @tags stripe - Operations of the Stripe controller
    * @param {StripeRequest} request.body.required - The deposit that should be created
    * @param {string} Idempotency-Key.header - Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
    * @return {StripePaymentIntentResponse} 201 - Payment Intent information

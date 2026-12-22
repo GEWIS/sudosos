@@ -95,7 +95,7 @@ export default class VatGroupController extends BaseController {
    * GET /vatgroups
    * @summary Get a list of all VAT groups
    * @operationId getAllVatGroups
-   * @tags vatGroups - Operations of the VAT groups controller
+   * @tags vatGroups - Operations of the VAT group controller
    * @security JWT
    * @param {integer} vatGroupId.query - ID of the VAT group
    * @param {string} name.query - Name of the VAT group
@@ -139,7 +139,7 @@ export default class VatGroupController extends BaseController {
    * GET /vatgroups/{id}
    * @summary Returns the requested VAT group
    * @operationId getSingleVatGroup
-   * @tags vatGroups - Operations of the VAT groups controller
+   * @tags vatGroups - Operations of the VAT group controller
    * @security JWT
    * @param {integer} id.path.required - The ID of the VAT group which should be returned
    * @return {VatGroupResponse} 200 - The requested VAT group entity

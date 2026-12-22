@@ -110,7 +110,7 @@ export default class BannerController extends BaseController {
    * GET /banners
    * @summary Returns all existing banners
    * @operationId getAllBanners
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @security JWT
    * @param {integer} take.query - How many banners the endpoint should return
    * @param {integer} skip.query - How many banners should be skipped (for pagination)
@@ -160,7 +160,7 @@ export default class BannerController extends BaseController {
    * POST /banners
    * @summary Saves a banner to the database
    * @operationId create
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {BannerRequest} request.body.required - The banner which should be created
    * @security JWT
    * @return {BannerResponse} 201 - The created banner entity
@@ -185,7 +185,7 @@ export default class BannerController extends BaseController {
    * POST /banners/{id}/image
    * @summary Uploads a banner image to the given banner
    * @operationId updateImage
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {integer} id.path.required - The id of the banner
    * @param {FileRequest} request.body.required - banner image - multipart/form-data
    * @security JWT
@@ -249,7 +249,7 @@ export default class BannerController extends BaseController {
    * GET /banners/{id}
    * @summary Returns the requested banner
    * @operationId getBanner
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {integer} id.path.required - The id of the banner which should be returned
    * @security JWT
    * @return {BannerResponse} 200 - The requested banner entity
@@ -279,7 +279,7 @@ export default class BannerController extends BaseController {
    * PATCH /banners/{id}
    * @summary Updates the requested banner
    * @operationId update
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {integer} id.path.required - The id of the banner which should be updated
    * @param {BannerRequest} request.body.required - The updated banner
    * @security JWT
@@ -311,7 +311,7 @@ export default class BannerController extends BaseController {
    * DELETE /banners/{id}
    * @summary Deletes the requested banner
    * @operationId delete
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {integer} id.path.required - The id of the banner which should be deleted
    * @security JWT
    * @return 204 - Update success
@@ -341,7 +341,7 @@ export default class BannerController extends BaseController {
    * GET /banners/active
    * @summary Returns all active banners
    * @operationId getActive
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @security JWT
    * @param {integer} take.query - How many banners the endpoint should return
    * @param {integer} skip.query - How many banners should be skipped (for pagination)

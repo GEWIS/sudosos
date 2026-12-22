@@ -24,7 +24,7 @@
  * @module seller-payouts
  */
 
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 
 /**
  * @typedef {object} CreateSellerPayoutRequest
@@ -44,8 +44,8 @@ export interface CreateSellerPayoutRequest {
 
 /**
  * @typedef {object} UpdateSellerPayoutRequest
- * @property {DineroObjectRequest} amount.required - The new total value of the Seller Payout
+ * @property {DineroObject} amount.required - The new total value of the Seller Payout
  */
 export interface UpdateSellerPayoutRequest {
-  amount: DineroObjectRequest
+  amount: DineroObject
 }

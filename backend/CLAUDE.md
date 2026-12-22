@@ -155,6 +155,12 @@ The compiler does not check the string: keep it equal to the property's type. El
 
 **`@typedef` JSDoc blocks are load-bearing for Swagger spec generation — never remove them.** Extra prose goes above the `@typedef` line, not as a replacement.
 
+- Money fields use `DineroObject` in requests and responses.
+- Dates use ISO 8601 strings.
+- A response for one stored entity with an integer id extends `BaseResponse`.
+- Write arrays as `Array<T>`.
+- Tags are camelCase with one fixed description per tag.
+
 ---
 
 ## Testing

@@ -167,7 +167,7 @@ export default class AuthenticationController extends BaseController {
    * GET /authentication/public
    * @summary Get the JWT public key used by SudoSOS
    * @operationId getJWTPublicKey
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @returns {string} 200 - Public key
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
@@ -228,7 +228,7 @@ export default class AuthenticationController extends BaseController {
    * GET /authentication/providers
    * @summary Get which optional authentication providers are enabled
    * @operationId getAuthProviders
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @return {AuthProvidersResponse} 200 - Enabled authentication providers
    */
   public async getProviders(req: Request, res: Response): Promise<void> {
@@ -244,7 +244,7 @@ export default class AuthenticationController extends BaseController {
    * @summary LDAP login and hand out token
    * If user has never signed in before this also creates an account.
    * @operationId ldapAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {AuthenticationLDAPRequest} request.body.required - The LDAP login.
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
@@ -281,7 +281,7 @@ export default class AuthenticationController extends BaseController {
    * POST /authentication/local
    * @summary Local login and hand out token
    * @operationId localAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {AuthenticationLocalRequest} request.body.required - The local login.
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
@@ -331,7 +331,7 @@ export default class AuthenticationController extends BaseController {
    * PUT /authentication/local
    * @summary Reset local authentication using the provided token
    * @operationId resetLocalWithToken
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {AuthenticationResetTokenRequest} request.body.required - The reset token.
    * @return 204 - Successfully reset
    * @return {ValidationResponse} 400 - Validation error.
@@ -368,7 +368,7 @@ export default class AuthenticationController extends BaseController {
    * POST /authentication/local/reset
    * @summary Creates a reset token for the local authentication
    * @operationId resetLocal
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {ResetLocalRequest} request.body.required - The reset info.
    * @return 204 - Creation success
    * @return {ValidationResponse} 400 - Validation error
@@ -413,7 +413,7 @@ export default class AuthenticationController extends BaseController {
    * POST /authentication/key
    * @summary Key login and hand out token.
    * @operationId keyAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {AuthenticationKeyRequest} request.body.required - The key login.
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
@@ -462,7 +462,7 @@ export default class AuthenticationController extends BaseController {
    * POST /authentication/mock
    * @summary Mock login and hand out token.
    * @operationId mockAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {AuthenticationMockRequest} request.body.required - The mock login.
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.

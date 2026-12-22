@@ -26,7 +26,7 @@
 
 import { TerminalPaymentState } from '../../entity/transactions/terminal/terminal-payment';
 import BaseResponse from './base-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { TransactionResponse } from './transaction-response';
 import { TransferResponse } from './transfer-response';
 import { BaseUserResponse } from './user-response';
@@ -42,7 +42,7 @@ import { BaseUserResponse } from './user-response';
  * @property {string} state.required - The state of the terminal
  * payment. One of 'created', 'processing', 'declined', 'paid' or
  * 'cancelled'.
- * @property {DineroObjectResponse} amount.required - The total amount to be
+ * @property {DineroObject} amount.required - The total amount to be
  * paid
  */
 export interface TerminalPaymentResponse extends BaseResponse {
@@ -50,5 +50,5 @@ export interface TerminalPaymentResponse extends BaseResponse {
   transfer?: TransferResponse;
   createdBy: BaseUserResponse;
   state: TerminalPaymentState;
-  amount: DineroObjectResponse
+  amount: DineroObject
 }

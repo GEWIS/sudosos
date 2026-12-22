@@ -95,7 +95,7 @@ export default class RootController extends BaseController {
    * GET /open/banners
    * @summary Returns all existing banners
    * @operationId getAllOpenBanners
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {integer} take.query - How many banners the endpoint should return
    * @param {integer} skip.query - How many banners should be skipped (for pagination)
    * @return {PaginatedBannerResponse} 200 - All existing banners
@@ -176,7 +176,7 @@ export default class RootController extends BaseController {
    * GET /terms-of-service/latest
    * @summary Get the latest terms of service version
    * @operationId getLatestTermsOfService
-   * @tags terms-of-service - Operations of terms of service controller
+   * @tags termsOfService - Operations of the terms of service controller
    * @return {TermsOfServiceResponse} 200 - The requested terms of service version
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */

@@ -25,7 +25,7 @@
  */
 
 import { InvoiceState } from '../../entity/invoices/invoice-status';
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 
 export interface BaseUpdateInvoice {
   addressee?: string,
@@ -64,12 +64,6 @@ export interface UpdateInvoiceRequest extends BaseUpdateInvoice {
   state?: Exclude<keyof typeof InvoiceState, 'DELETED'>,
 }
 
-export interface InvoiceTransactionsRequest {
-  forId: number,
-  fromDate: Date,
-  tillDate?: Date,
-}
-
 export interface BaseInvoice {
   forId: number,
   transactionIDs: number[],
@@ -84,8 +78,8 @@ export interface CreateInvoiceParams extends BaseInvoice {
   city: string;
   country: string;
   addressee: string,
-  date: Date,
-  amount: DineroObjectRequest,
+  date?: string,
+  amount: DineroObject,
   attention?: string,
 }
 
@@ -103,7 +97,7 @@ export interface CreateInvoiceParams extends BaseInvoice {
  * @property {string} country - Country to use on the invoice, overwrites the users default.
  * @property {string} date - Date to use on the invoice, overwrites the creation date.
  * @property {string} attention - Attention to use on the invoice.
- * @property {DineroObjectRequest} amount.required - The amount to use on the invoice; must equal the sum of the selected transactions.
+ * @property {DineroObject} amount.required - The amount to use on the invoice; must equal the sum of the selected transactions.
  */
 export interface CreateInvoiceRequest extends BaseInvoice {
   byId?: number,
@@ -116,5 +110,5 @@ export interface CreateInvoiceRequest extends BaseInvoice {
   attention?: string,
   reference: string,
   description: string,
-  amount: DineroObjectRequest,
+  amount: DineroObject,
 }

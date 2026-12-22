@@ -24,13 +24,12 @@
  * @module invoicing
  */
 
-import { DineroObject } from 'dinero.js';
+import { DineroObject } from './dinero-object';
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
 import { TransferResponse } from './transfer-response';
 import { PaginationResult } from '../../helpers/pagination';
 import { InvoiceState } from '../../entity/invoices/invoice-status';
-import { DineroObjectResponse } from './dinero-response';
 
 /**
  * @typedef {object} InvoiceStatusResponse
@@ -79,7 +78,7 @@ export interface InvoiceEntryResponse {
  * @property {TransferResponse} transfer - Transfer linked to the invoice.
  * @property {TransferResponse} creditTransfer - Credit transfer created when the invoice was deleted.
  * @property {string} pdf - Pdf url path linked to the invoice
- * @property {DineroObjectResponse} totalInclVat.required - Total amount of the invoice, including custom entries.
+ * @property {DineroObject} totalInclVat.required - Total amount of the invoice, including custom entries.
  */
 export interface BaseInvoiceResponse extends BaseResponse {
   to: BaseUserResponse,
@@ -97,7 +96,7 @@ export interface BaseInvoiceResponse extends BaseResponse {
   transfer?: TransferResponse,
   creditTransfer?: TransferResponse,
   pdf?: string,
-  totalInclVat: DineroObjectResponse,
+  totalInclVat: DineroObject,
 }
 
 /**
@@ -129,15 +128,15 @@ export interface PaginatedInvoiceResponse {
 /**
  * @typedef {object} InvoiceDriftResponse
  * @property {BaseInvoiceResponse} invoice.required - The invoice whose transfer amount has drifted.
- * @property {DineroObjectResponse} actualAmount.required - The transfer amount currently recorded.
- * @property {DineroObjectResponse} expectedAmount.required - For non-deleted invoices: sum of sub-transaction row totals. For deleted invoices: the credit transfer amount, or 0 when no credit transfer exists.
- * @property {DineroObjectResponse} deltaAmount.required - The difference between actual and expected (actual − expected).
+ * @property {DineroObject} actualAmount.required - The transfer amount currently recorded.
+ * @property {DineroObject} expectedAmount.required - For non-deleted invoices: sum of sub-transaction row totals. For deleted invoices: the credit transfer amount, or 0 when no credit transfer exists.
+ * @property {DineroObject} deltaAmount.required - The difference between actual and expected (actual − expected).
  */
 export interface InvoiceDriftResponse {
   invoice: BaseInvoiceResponse;
-  actualAmount: DineroObjectResponse;
-  expectedAmount: DineroObjectResponse;
-  deltaAmount: DineroObjectResponse;
+  actualAmount: DineroObject;
+  expectedAmount: DineroObject;
+  deltaAmount: DineroObject;
 }
 
 /**

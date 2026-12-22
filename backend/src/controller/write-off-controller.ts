@@ -90,7 +90,7 @@ export default class WriteOffController extends BaseController {
    * GET /writeoffs
    * @summary Returns all write-offs in the system.
    * @operationId getAllWriteOffs
-   * @tags writeoffs - Operations of the writeoffs controller
+   * @tags writeOffs - Operations of the write-off controller
    * @security JWT
    * @param {integer} toId.query - Filter on Id of the debtor
    * @param {integer} amount.query - Filter on the amount of the write-off
@@ -132,7 +132,7 @@ export default class WriteOffController extends BaseController {
    * GET /writeoffs/{id}
    * @summary Get a single write-off
    * @operationId getSingleWriteOff
-   * @tags writeoffs - Operations of the writeoff controller
+   * @tags writeOffs - Operations of the write-off controller
    * @param {integer} id.path.required - The ID of the write-off object that should be returned
    * @security JWT
    * @return {WriteOffResponse} 200 - Single write off with given id
@@ -162,7 +162,7 @@ export default class WriteOffController extends BaseController {
    * POST /writeoffs
    * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user's account.
    * @operationId createWriteOff
-   * @tags writeoffs - Operations of the writeoff controller
+   * @tags writeOffs - Operations of the write-off controller
    * @param {WriteOffRequest} request.body.required - New write off
    * @security JWT
    * @return {WriteOffResponse} 201 - The created write off.
@@ -202,7 +202,7 @@ export default class WriteOffController extends BaseController {
    * GET /writeoffs/{id}/pdf
    * @summary Get a write-off pdf
    * @operationId getWriteOffPdf
-   * @tags writeoffs - Operations of the writeoff controller
+   * @tags writeOffs - Operations of the write-off controller
    * @security JWT
    * @param {integer} id.path.required - The ID of the write-off object that should be returned
    * @param {boolean} force.query - Whether to force regeneration of the pdf

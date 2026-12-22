@@ -474,7 +474,7 @@ describe('InvoiceController', async () => {
             description: 'Description',
             forId: debtor.id,
             transactionIDs: tIds,
-            date: new Date(),
+            date: new Date().toISOString(),
             reference: 'BAC-41',
             amount: {
               amount: total,
@@ -1043,7 +1043,7 @@ describe('InvoiceController', async () => {
         const createParams: CreateInvoiceParams = {
           city: 'city', country: 'country', postalCode: 'postalCode', street: 'street',
           reference: 'BAC-41', byId: ctx.adminUser.id, addressee: 'Addressee',
-          description: 'Description', forId: debtor.id, date: new Date(),
+          description: 'Description', forId: debtor.id, date: new Date().toISOString(),
           transactionIDs: tIds, amount: { amount: total, currency: 'EUR', precision: 2 },
         };
 
@@ -1073,7 +1073,7 @@ describe('InvoiceController', async () => {
         const createParams: CreateInvoiceParams = {
           city: 'city', country: 'country', postalCode: 'postalCode', street: 'street',
           reference: 'BAC-41', byId: ctx.adminUser.id, addressee: 'Addressee',
-          description: 'Description', forId: debtor.id, date: new Date(),
+          description: 'Description', forId: debtor.id, date: new Date().toISOString(),
           transactionIDs: tIds, amount: { amount: total, currency: 'EUR', precision: 2 },
         };
 

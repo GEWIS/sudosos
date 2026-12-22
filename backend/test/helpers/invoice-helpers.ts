@@ -47,7 +47,7 @@ export async function createInvoiceWithTransfers(
     addressee: 'Addressee',
     description: 'Description',
     forId: debtorId,
-    date: new Date(),
+    date: new Date().toISOString(),
     transactionIDs: transactions.map((t) => t.tId),
     amount: {
       amount: total,

@@ -45,7 +45,7 @@ import { ProductResponse } from '../../../src/controller/response/product-respon
 import Product from '../../../src/entity/product/product';
 import ProductCategory from '../../../src/entity/product/product-category';
 import ProductController from '../../../src/controller/product-controller';
-import { DineroObjectRequest } from '../../../src/controller/request/dinero-request';
+import { DineroObject } from '../../../src/controller/response/dinero-object';
 import { DiskStorage, MAX_UPLOAD_FILE_SIZE } from '../../../src/files/storage';
 import VatGroup from '../../../src/entity/vat-group';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -163,7 +163,7 @@ describe('ProductController', async (): Promise<void> => {
         amount: 72,
         currency: 'EUR',
         precision: 2,
-      } as DineroObjectRequest,
+      } as DineroObject,
       alcoholPercentage: 0,
       category: 2,
       vat: 2,

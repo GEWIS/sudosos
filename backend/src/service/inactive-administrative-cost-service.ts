@@ -37,7 +37,7 @@ import {
 } from '../controller/request/inactive-administrative-cost-request';
 import TransferRequest from '../controller/request/transfer-request';
 import dinero, { Dinero } from 'dinero.js';
-import { DineroObjectRequest } from '../controller/request/dinero-request';
+import { DineroObject } from '../controller/response/dinero-object';
 import Transfer from '../entity/transactions/transfer';
 import Transaction from '../entity/transactions/transaction';
 import { PaginationParameters } from '../helpers/pagination';
@@ -315,7 +315,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
   private async deduct(user: User, monetaryAmount: number): Promise<InactiveAdministrativeCost> {
     const forId = user.id;
-    const amount: DineroObjectRequest = {
+    const amount: DineroObject = {
       amount: monetaryAmount,
       currency: 'EUR',
       precision: 2,

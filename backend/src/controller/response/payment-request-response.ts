@@ -26,7 +26,7 @@
 
 import BaseResponseWithoutId from './base-response-without-id';
 import { BaseUserResponse } from './user-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { PaginationResult } from '../../helpers/pagination';
 import { PaymentRequestStatus } from '../../entity/payment-request/payment-request-status';
 
@@ -44,7 +44,7 @@ import { PaymentRequestStatus } from '../../entity/payment-request/payment-reque
  * @property {integer} version - Optimistic-locking version.
  * @property {BaseUserResponse} for.required - The user whose balance will be credited on payment.
  * @property {BaseUserResponse} createdBy.required - The user that issued this request.
- * @property {DineroObjectResponse} amount.required - Fixed, immutable amount.
+ * @property {DineroObject} amount.required - Fixed, immutable amount.
  * @property {string} expiresAt.required - ISO-8601 timestamp after which payments stop being accepted.
  * @property {string} paidAt - ISO-8601 timestamp the request was marked paid (null if not paid). - json:{"nullable":true}
  * @property {string} cancelledAt - ISO-8601 timestamp the request was cancelled (null if not cancelled). - json:{"nullable":true}
@@ -57,7 +57,7 @@ export interface BasePaymentRequestResponse extends BaseResponseWithoutId {
   uuid: string;
   for: BaseUserResponse;
   createdBy: BaseUserResponse;
-  amount: DineroObjectResponse;
+  amount: DineroObject;
   expiresAt: string;
   paidAt: string | null;
   cancelledAt: string | null;
@@ -76,7 +76,7 @@ export interface BasePaymentRequestResponse extends BaseResponseWithoutId {
  * @typedef {object} PublicPaymentRequestResponse
  * @property {string} uuid.required - UUID v4 identifier.
  * @property {string} forDisplayName.required - Recipient display name (e.g. "John D.").
- * @property {DineroObjectResponse} amount.required - Fixed amount to be paid.
+ * @property {DineroObject} amount.required - Fixed amount to be paid.
  * @property {string} expiresAt.required - ISO-8601 timestamp after which payments stop being accepted.
  * @property {string} description - Optional human-readable description. - json:{"nullable":true}
  * @property {string} status.required - enum:PENDING,PAID,EXPIRED,CANCELLED - Derived lifecycle status.
@@ -84,7 +84,7 @@ export interface BasePaymentRequestResponse extends BaseResponseWithoutId {
 export interface PublicPaymentRequestResponse {
   uuid: string;
   forDisplayName: string;
-  amount: DineroObjectResponse;
+  amount: DineroObject;
   expiresAt: string;
   description: string | null;
   status: PaymentRequestStatus;

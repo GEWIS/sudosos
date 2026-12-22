@@ -96,7 +96,7 @@ import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import BalanceService from './balance-service';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
-import dinero, { Dinero, DineroObject } from 'dinero.js';
+import dinero, { Dinero } from 'dinero.js';
 import {
   BaseFineHandoutEventResponse,
   FineHandoutEventResponse,
@@ -108,8 +108,7 @@ import {
 import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import Fine from '../entity/fine/fine';
 import TransferService from './transfer-service';
-import { DineroObjectResponse } from '../controller/response/dinero-response';
-import { DineroObjectRequest } from '../controller/request/dinero-request';
+import { DineroObject } from '../controller/response/dinero-object';
 import UserFineGroup from '../entity/fine/userFineGroup';
 import { PaginationParameters } from '../helpers/pagination';
 import Transfer from '../entity/transactions/transfer';
@@ -139,14 +138,14 @@ export interface SendDebtNotificationsParams {
 }
 
 export interface WaiveFinesParams {
-  amount: DineroObjectRequest;
+  amount: DineroObject;
 }
 
 /**
  * Calculate the fine given a (negative) balance between [0, 5.00] euros
  * @param balance
  */
-function calculateFine(balance: DineroObject | DineroObjectResponse | DineroObjectRequest): Dinero {
+function calculateFine(balance: DineroObject): Dinero {
   return DineroTransformer.Instance.from(
     Math.max(
       Math.min(
