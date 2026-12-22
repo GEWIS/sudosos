@@ -99,6 +99,7 @@
       "itemsCount_one": "{{count}} item",
       "itemsCount_other": "{{count}} items",
       "includeAll": "Include all",
+      "selectAll": "Select all",
       "clearSelection": "Clear selection",
       "noneIncluded": "No purchases included",
       "quickPickTitle": "Invoice accounts with a negative balance"

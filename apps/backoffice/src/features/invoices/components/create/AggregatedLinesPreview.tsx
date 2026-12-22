@@ -66,7 +66,7 @@ export function AggregatedLinesPreview({
   if (visibleLines.length === 0) {
     return (
       <div
-        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-md border border-border p-4 text-center text-sm text-muted-foreground"
+        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-4 text-center text-sm text-muted-foreground"
         data-testid="aggregated-lines-empty"
       >
         <p>{t('purchases.noneIncluded')}</p>
@@ -97,9 +97,9 @@ export function AggregatedLinesPreview({
           value={query}
         />
       ) : null}
-      <div className="max-h-96 overflow-auto rounded-md border border-border">
+      <div className="max-h-96 overflow-auto">
         <table className="w-full border-collapse text-sm">
-          <thead className="sticky top-0 z-10 border-b border-border bg-muted/90 text-xs font-medium text-muted-foreground backdrop-blur-xs">
+          <thead className="sticky top-0 z-10 border-b border-border bg-card/95 text-xs font-medium text-muted-foreground backdrop-blur-xs">
             <tr>
               <th className="w-full px-3 py-2 text-left" scope="col">
                 {t('lines.item')}

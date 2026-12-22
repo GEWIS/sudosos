@@ -99,6 +99,7 @@
       "itemsCount_one": "{{count}} product",
       "itemsCount_other": "{{count}} producten",
       "includeAll": "Alles meenemen",
+      "selectAll": "Alles selecteren",
       "clearSelection": "Selectie wissen",
       "noneIncluded": "Geen aankopen meegenomen",
       "quickPickTitle": "Factuuraccounts met een negatief saldo"

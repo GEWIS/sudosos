@@ -91,20 +91,57 @@ describe('buildPurchaseHeatmap', () => {
     ]);
   });
 
-  it('switches to monthly buckets when distinct days exceed 14', () => {
-    const items = Array.from({ length: 15 }, (_, index) =>
+  it('keeps daily buckets for 20 active days inside a single month', () => {
+    const items = Array.from({ length: 20 }, (_, index) =>
       tx(index + 1, `2026-12-${String(index + 1).padStart(2, '0')}T12:00:00.000Z`, 100),
     );
     const result = buildPurchaseHeatmap(items);
 
+    expect(result.granularity).toBe('day');
+    expect(result.buckets).toHaveLength(20);
+    expect(result.buckets[0]?.key).toBe('2026-12-01');
+    expect(result.buckets[19]?.key).toBe('2026-12-20');
+  });
+
+  it('switches to monthly buckets when multiple months have more than 31 active days', () => {
+    const items = [
+      ...Array.from({ length: 20 }, (_, index) =>
+        tx(index + 1, `2026-11-${String(index + 1).padStart(2, '0')}T12:00:00.000Z`, 100),
+      ),
+      ...Array.from({ length: 12 }, (_, index) =>
+        tx(index + 21, `2026-12-${String(index + 1).padStart(2, '0')}T12:00:00.000Z`, 200),
+      ),
+    ];
+    const result = buildPurchaseHeatmap(items);
+
     expect(result.granularity).toBe('month');
-    expect(result.buckets).toHaveLength(1);
+    expect(result.buckets).toHaveLength(2);
     expect(result.buckets[0]).toEqual({
-      key: '2026-12',
-      count: 15,
-      totalCents: 1500,
-      ids: items.map((item) => item.id),
+      key: '2026-11',
+      count: 20,
+      totalCents: 2000,
+      ids: items.slice(0, 20).map((item) => item.id),
       intensity: 4,
+    });
+    expect(result.buckets[1]).toEqual({
+      key: '2026-12',
+      count: 12,
+      totalCents: 2400,
+      ids: items.slice(20).map((item) => item.id),
+      intensity: 4,
+    });
+  });
+
+  it('ignores undated purchases and scales zero-total buckets to intensity 1', () => {
+    const result = buildPurchaseHeatmap([
+      tx(1, '', 500),
+      tx(2, 'bad-date', 500),
+      tx(3, '2026-12-10T12:00:00.000Z', 0),
+    ]);
+
+    expect(result).toEqual({
+      granularity: 'day',
+      buckets: [{ key: '2026-12-10', count: 1, totalCents: 0, ids: [3], intensity: 1 }],
     });
   });
 
@@ -149,9 +186,13 @@ describe('matchedPurchaseSpan', () => {
 });
 
 describe('displayedPeriodRange', () => {
-  it('shows the matched span for any active preset when purchases are loaded', () => {
+  it('shows the matched span for any active preset or sentinel period when purchases are loaded', () => {
     const span = { firstDay: '2026-11-28', lastDay: '2026-12-22' };
     expect(displayedPeriodRange({ from: ALL_UNINVOICED_FROM, till: '' }, 'all', span)).toEqual({
+      from: '2026-11-28',
+      till: '2026-12-22',
+    });
+    expect(displayedPeriodRange({ from: ALL_UNINVOICED_FROM, till: '' }, null, span)).toEqual({
       from: '2026-11-28',
       till: '2026-12-22',
     });
