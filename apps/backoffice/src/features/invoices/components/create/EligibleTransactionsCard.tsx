@@ -11,7 +11,7 @@ import {
   Skeleton,
 } from '@sudosos/ui';
 import { ChevronDown } from 'lucide-react';
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { aggregatePurchaseLines } from '../../hooks/create.pure';
 import { formatDay } from '../../hooks/days.pure';
@@ -20,8 +20,6 @@ import { recipientName } from '../../hooks/recipient.pure';
 import { linesFromTransactions, vatTotals } from '../../hooks/vat.pure';
 import { AggregatedLinesPreview } from './AggregatedLinesPreview';
 import { PurchaseHeatmapStrip } from './PurchaseHeatmapStrip';
-
-export type EligibleDisclosure = 'closed' | 'items' | 'dates';
 
 export type EligibleState =
   | { state: 'idle' }
@@ -39,8 +37,9 @@ export interface EligibleTransactionsCardProps {
   dateControls: ReactNode;
   eligible: EligibleState;
   selected: ReadonlySet<number>;
-  disclosure: EligibleDisclosure;
-  onDisclosureChange: (panel: EligibleDisclosure) => void;
+  datesOpen: boolean;
+  itemsOpen: boolean;
+  onItemsOpenChange: (open: boolean) => void;
   expandedItemKey: string | null;
   onExpandedItemKeyChange: (key: string | null) => void;
   periodReversed: boolean;
@@ -52,14 +51,14 @@ export interface EligibleTransactionsCardProps {
   onRefresh: () => void;
 }
 
-const LEVEL_ONE_CLASS = 'h-32 sm:h-24';
+const LEVEL_ONE_CLASS = 'h-28 sm:h-16';
 const MAX_QUICK_PICK = 6;
 const EMPTY_TRANSACTIONS: readonly TransactionResponse[] = [];
 
 function Notice({ children }: { children: ReactNode }) {
   return (
     <div
-      className={`${LEVEL_ONE_CLASS} flex flex-col items-center justify-center gap-3 rounded-md border border-border p-4 text-center text-sm text-muted-foreground`}
+      className={`${LEVEL_ONE_CLASS} flex flex-col items-center justify-center gap-2 border-t border-border pt-3 text-center text-sm text-muted-foreground`}
     >
       {children}
     </div>
@@ -71,8 +70,9 @@ export function EligibleTransactionsCard({
   dateControls,
   eligible,
   selected,
-  disclosure,
-  onDisclosureChange,
+  datesOpen,
+  itemsOpen,
+  onItemsOpenChange,
   expandedItemKey,
   onExpandedItemKeyChange,
   periodReversed,
@@ -85,11 +85,8 @@ export function EligibleTransactionsCard({
 }: EligibleTransactionsCardProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'invoices.create.purchases' });
   const { t: tRoot } = useTranslation();
-  const panelId = useId();
-  const [renderedPanel, setRenderedPanel] = useState<'items' | 'dates'>('items');
-  if (disclosure !== 'closed' && renderedPanel !== disclosure) {
-    setRenderedPanel(disclosure);
-  }
+  const datesPanelId = useId();
+  const itemsPanelId = useId();
 
   const transactions = eligible.state === 'loaded' ? eligible.transactions : EMPTY_TRANSACTIONS;
   const selectedTransactions = useMemo(
@@ -127,9 +124,6 @@ export function EligibleTransactionsCard({
 
   const sublineText = `${t('itemsCount', { count: selectedLines.length })} \u00B7 ${purchaseCountText}`;
 
-  const panelOpen =
-    disclosure === 'dates' || (disclosure === 'items' && transactions.length > 0);
-
   function handleIncludeAll() {
     onSelect(new Set(transactions.map((tx) => tx.id)));
   }
@@ -145,10 +139,51 @@ export function EligibleTransactionsCard({
       </CardHeader>
       <CardContent className="flex flex-col gap-3 pb-5">
         {controls}
+        <Collapse id={datesPanelId} open={datesOpen}>
+          <div className="space-y-3 border-t border-border pt-3" data-testid="dates-panel">
+            {transactions.length > 0 ? (
+              <PurchaseHeatmapStrip
+                actions={
+                  <>
+                    {selected.size < transactions.length ? (
+                      <Button
+                        disabled={disabled}
+                        onClick={handleIncludeAll}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        {t('selectAll')}
+                      </Button>
+                    ) : null}
+                    {selected.size > 0 ? (
+                      <Button
+                        disabled={disabled}
+                        onClick={handleClearSelection}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        {t('clearSelection')}
+                      </Button>
+                    ) : null}
+                  </>
+                }
+                disabled={disabled}
+                heatmap={heatmap}
+                onSelect={onSelect}
+                selected={selected}
+              />
+            ) : null}
+            <div className={cn(transactions.length > 0 && 'border-t border-border pt-3')}>
+              {dateControls}
+            </div>
+          </div>
+        </Collapse>
         {eligible.state === 'idle' ? (
           quickPick.length > 0 && onQuickPick ? (
             <div
-              className="flex min-h-32 flex-col justify-center gap-4 overflow-auto rounded-md border border-border p-4 sm:min-h-24"
+              className="flex min-h-28 flex-col justify-center gap-3 overflow-auto border-t border-border pt-3 sm:min-h-16"
               data-testid="quick-pick-panel"
             >
               <p className="text-center text-sm text-muted-foreground">{t('idle')}</p>
@@ -182,7 +217,7 @@ export function EligibleTransactionsCard({
         ) : eligible.state === 'loading' ? (
           <div
             aria-busy="true"
-            className={`${LEVEL_ONE_CLASS} flex flex-col justify-center gap-3 overflow-hidden rounded-md border border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between`}
+            className={`${LEVEL_ONE_CLASS} flex flex-col justify-center gap-3 overflow-hidden border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between`}
             data-testid="eligible-skeleton"
           >
             <div className="min-w-0 flex-1 space-y-2">
@@ -205,7 +240,7 @@ export function EligibleTransactionsCard({
           <Notice>{periodReversed ? t('period') : t('empty')}</Notice>
         ) : (
           <div
-            className="flex min-h-32 flex-col justify-center gap-3 rounded-md border border-border px-4 py-3 sm:min-h-24 sm:flex-row sm:items-center sm:justify-between"
+            className="flex min-h-28 flex-col justify-center gap-3 border-t border-border pt-3 sm:min-h-16 sm:flex-row sm:items-center sm:justify-between"
             data-testid="eligible-summary"
           >
             <div className="min-w-0 flex-1 space-y-1">
@@ -256,14 +291,14 @@ export function EligibleTransactionsCard({
                 <Money cents={total} />
               </span>
               <Button
-                aria-controls={disclosure === 'items' ? panelId : undefined}
-                aria-expanded={disclosure === 'items'}
+                aria-controls={itemsOpen ? itemsPanelId : undefined}
+                aria-expanded={itemsOpen}
                 className={cn(
-                  disclosure === 'items' &&
+                  itemsOpen &&
                     'border-accent-text bg-primary-soft text-accent-text hover:bg-primary-soft',
                 )}
                 disabled={disabled}
-                onClick={() => onDisclosureChange(disclosure === 'items' ? 'closed' : 'items')}
+                onClick={() => onItemsOpenChange(!itemsOpen)}
                 size="sm"
                 type="button"
                 variant="outline"
@@ -273,65 +308,25 @@ export function EligibleTransactionsCard({
                   aria-hidden="true"
                   className={cn(
                     'size-4 transition-transform motion-reduce:transition-none',
-                    disclosure === 'items' && 'rotate-180',
+                    itemsOpen && 'rotate-180',
                   )}
                 />
               </Button>
             </div>
           </div>
         )}
-        <Collapse id={panelId} open={panelOpen}>
-          {renderedPanel === 'items' ? (
-            <div className="border-t border-border pt-3" data-testid="items-panel">
-              <AggregatedLinesPreview
-                disabled={disabled}
-                expandedKey={expandedItemKey}
-                onExpandedKeyChange={onExpandedItemKeyChange}
-                onIncludeAll={handleIncludeAll}
-                onToggleTransaction={onToggle}
-                selected={selected}
-                transactions={transactions}
-              />
-            </div>
-          ) : (
-            <div className="space-y-3 border-t border-border pt-3" data-testid="dates-panel">
-              {dateControls}
-              {transactions.length > 0 ? (
-                <PurchaseHeatmapStrip
-                  actions={
-                    <>
-                      {selected.size > 0 ? (
-                        <Button
-                          disabled={disabled}
-                          onClick={handleClearSelection}
-                          size="sm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          {t('clearSelection')}
-                        </Button>
-                      ) : null}
-                      {selected.size < transactions.length ? (
-                        <Button
-                          disabled={disabled}
-                          onClick={handleIncludeAll}
-                          size="sm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          {t('includeAll')}
-                        </Button>
-                      ) : null}
-                    </>
-                  }
-                  disabled={disabled}
-                  heatmap={heatmap}
-                  onSelect={onSelect}
-                  selected={selected}
-                />
-              ) : null}
-            </div>
-          )}
+        <Collapse id={itemsPanelId} open={itemsOpen && transactions.length > 0}>
+          <div className="border-t border-border pt-3" data-testid="items-panel">
+            <AggregatedLinesPreview
+              disabled={disabled}
+              expandedKey={expandedItemKey}
+              onExpandedKeyChange={onExpandedItemKeyChange}
+              onIncludeAll={handleIncludeAll}
+              onToggleTransaction={onToggle}
+              selected={selected}
+              transactions={transactions}
+            />
+          </div>
         </Collapse>
       </CardContent>
     </Card>

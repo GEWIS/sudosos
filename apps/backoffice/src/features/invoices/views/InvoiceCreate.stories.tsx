@@ -24,9 +24,14 @@ import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { BackofficeShellFrame } from '../../../layouts/BackofficeLayout';
+import type { DatePreset } from '../hooks/heatmap.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
-import { InvoiceCreateFrame, type InvoiceCreateFrameProps } from './InvoiceCreateView';
+import {
+  InvoiceCreateFrame,
+  type InvoiceCreateFrameProps,
+  type InvoicePeriod,
+} from './InvoiceCreateView';
 
 const shellLocale = {
   shell: {
@@ -220,9 +225,35 @@ function SwapHarness({ to, ...args }: InvoiceCreateFrameProps & { to: InvoiceCre
   );
 }
 
+function StoryFrame(props: InvoiceCreateFrameProps) {
+  const [activePreset, setActivePreset] = useState<DatePreset | null>(props.activePreset ?? null);
+  const [period, setPeriod] = useState<InvoicePeriod>(props.period);
+  return (
+    <InvoiceCreateFrame
+      {...props}
+      activePreset={activePreset}
+      onApplyPreset={(preset) => {
+        setActivePreset(preset);
+        props.onApplyPreset?.(preset);
+      }}
+      onPeriodChange={(next) => {
+        setPeriod(next);
+        setActivePreset(null);
+        props.onPeriodChange(next);
+      }}
+      onSelectCustomDates={() => {
+        setActivePreset(null);
+        props.onSelectCustomDates?.();
+      }}
+      period={period}
+    />
+  );
+}
+
 const meta: Meta<typeof InvoiceCreateFrame> = {
   title: 'Backoffice/Invoices/InvoiceCreate',
   component: InvoiceCreateFrame,
+  render: (args) => <StoryFrame {...args} />,
   decorators: [
     (Story) => (
       <RoutedStory>
@@ -250,6 +281,7 @@ const meta: Meta<typeof InvoiceCreateFrame> = {
     onPeriodChange: fn(),
     activePreset: 'all',
     onApplyPreset: fn(),
+    onSelectCustomDates: fn(),
     latestRecipientInvoice: LAST_RECIPIENT_INVOICE,
     latestReference: 'BAC-2026-008',
     todoAccounts: TODO_ACCOUNTS,
@@ -373,12 +405,47 @@ export const ItemRowExpanded: Story = {
 export const DatesExpanded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: 'Custom dates' }));
+    const allButton = await canvas.findByRole('button', { name: 'All uninvoiced' });
+    const customButton = canvas.getByRole('button', { name: 'Custom dates' });
+    await expect(allButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(customButton).toHaveAttribute('aria-pressed', 'false');
+
+    await userEvent.click(customButton);
     await waitFor(() => expect(canvas.getByTestId('purchase-heatmap')).toBeVisible());
+    await expect(allButton).toHaveAttribute('aria-pressed', 'false');
+    await expect(customButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas.getByTestId('items-summary')).toHaveTextContent(
+      '0 items \u00B7 0 of 4 purchases included',
+    );
     await expect(canvas.getByLabelText('From')).toHaveValue('2026-12-01');
     await expect(canvas.getByLabelText('Till')).toHaveValue('2026-12-10');
     await expect(canvas.queryByTestId('aggregated-lines-preview')).toBeNull();
     await expect(within(canvas.getByTestId('dates-panel')).queryByRole('table')).toBeNull();
+
+    const firstDay = canvasElement.querySelector<HTMLButtonElement>(
+      '[data-testid="purchase-heatmap"] [data-bucket-key="2026-12-01"]',
+    )!;
+    await expect(firstDay).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(firstDay);
+    await expect(firstDay).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas.getByTestId('items-summary')).toHaveTextContent(
+      '1 item \u00B7 1 of 4 purchases (3 excluded)',
+    );
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Items (1)' }));
+    await expect(customButton).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(canvas.getByTestId('aggregated-lines-preview')).toBeVisible());
+    await expect(canvas.getByTestId('items-summary')).toHaveTextContent(
+      '1 item \u00B7 1 of 4 purchases (3 excluded)',
+    );
+
+    await userEvent.click(customButton);
+    await waitFor(() => expect(canvas.getByTestId('purchase-heatmap')).toBeVisible());
+    await expect(
+      canvasElement.querySelector(
+        '[data-testid="purchase-heatmap"] [data-bucket-key="2026-12-01"]',
+      ),
+    ).toHaveAttribute('aria-pressed', 'true');
     await noPageScroll();
   },
 };

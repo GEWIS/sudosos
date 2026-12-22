@@ -194,6 +194,24 @@ describe('aggregatePurchaseLines', () => {
     ]);
   });
 
+  it('breaks ties on identical total, quantity, and name by VAT percentage and unit price', () => {
+    const result = aggregatePurchaseLines([
+      makeTx(1, [
+        [
+          { name: 'Snack', vat: 21, price: 200, amount: 1 },
+          { name: 'Snack', vat: 9, price: 200, amount: 1 },
+        ],
+      ]),
+    ]);
+    expect(result.map((line) => line.vatPercentage)).toEqual([9, 21]);
+    expect(
+      sortPurchases([
+        { ...makeTx(4, []), createdAt: undefined as unknown as string },
+        { ...makeTx(2, []), createdAt: undefined as unknown as string },
+      ]).map((tx) => tx.id),
+    ).toEqual([2, 4]);
+  });
+
   it('tracks selected quantity separately from totalQuantity and keeps all transactionIds and sort order when unselected', () => {
     const transactions = [
       makeTx(1, [[{ name: 'Cola', vat: 9, price: 150, amount: 2 }]], '2026-12-01T20:00:00.000Z'),

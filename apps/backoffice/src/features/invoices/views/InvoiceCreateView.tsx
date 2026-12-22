@@ -28,7 +28,6 @@ import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
 import { BillingDetailsForm } from '../components/create/BillingDetailsForm';
 import {
   EligibleTransactionsCard,
-  type EligibleDisclosure,
   type EligibleState,
 } from '../components/create/EligibleTransactionsCard';
 import { InvoiceTotalsCard, type CreateProblem } from '../components/create/InvoiceTotalsCard';
@@ -84,6 +83,7 @@ export interface InvoiceCreateFrameProps {
   onPeriodChange: (period: InvoicePeriod) => void;
   activePreset?: DatePreset | null;
   onApplyPreset?: (preset: DatePreset) => void;
+  onSelectCustomDates?: () => void;
   latestRecipientInvoice?: InvoiceResponseTypes | null;
   latestReference?: string | null;
   todoAccounts?: readonly BalanceResponse[];
@@ -141,6 +141,7 @@ export function InvoiceCreateFrame({
   onPeriodChange,
   activePreset = null,
   onApplyPreset,
+  onSelectCustomDates,
   latestRecipientInvoice = null,
   latestReference = null,
   todoAccounts = [],
@@ -174,7 +175,7 @@ export function InvoiceCreateFrame({
     scope,
     ids: new Set(),
   });
-  const [disclosure, setDisclosure] = useState<EligibleDisclosure>('closed');
+  const [itemsOpen, setItemsOpen] = useState(false);
   const [expandedItemKey, setExpandedItemKey] = useState<string | null>(null);
   const [saveFor, setSaveFor] = useState<number | null>(null);
   const [problem, setProblem] = useState<CreateProblem | null>(null);
@@ -264,21 +265,21 @@ export function InvoiceCreateFrame({
     setSaveFor(null);
   }
 
-  function handleDisclosureChange(next: EligibleDisclosure) {
-    setDisclosure(next);
-    if (next !== 'items') setExpandedItemKey(null);
+  function handleItemsOpenChange(next: boolean) {
+    setItemsOpen(next);
+    if (!next) setExpandedItemKey(null);
   }
 
   function changeRecipient(next: UserResponse | null) {
     resetRecipientFields();
-    setDisclosure('closed');
+    setItemsOpen(false);
     setExpandedItemKey(null);
     onRecipientChange(next);
   }
 
   function handleQuickPick(userId: number) {
     resetRecipientFields();
-    setDisclosure('closed');
+    setItemsOpen(false);
     setExpandedItemKey(null);
     onQuickPick?.(userId);
   }
@@ -286,8 +287,15 @@ export function InvoiceCreateFrame({
   function applyPreset(preset: DatePreset) {
     setExclusions({ scope, ids: new Set() });
     setExpandedItemKey(null);
-    setDisclosure('closed');
     onApplyPreset?.(preset);
+  }
+
+  function handleCustomDatesClick() {
+    if (activePreset !== null) {
+      onSelectCustomDates?.();
+      setExclusions({ scope, ids: new Set(activeTransactions.map((tx) => tx.id)) });
+      setExpandedItemKey(null);
+    }
   }
 
   const presets: readonly DatePreset[] = latestRecipientInvoice
@@ -356,16 +364,13 @@ export function InvoiceCreateFrame({
                     );
                   })}
                   <Button
-                    aria-expanded={disclosure === 'dates'}
                     aria-pressed={activePreset === null}
                     className={cn(
-                      (activePreset === null || disclosure === 'dates') &&
+                      activePreset === null &&
                         'border-accent-text bg-primary-soft text-accent-text hover:bg-primary-soft',
                     )}
                     disabled={busy !== null}
-                    onClick={() =>
-                      handleDisclosureChange(disclosure === 'dates' ? 'closed' : 'dates')
-                    }
+                    onClick={handleCustomDatesClick}
                     size="sm"
                     type="button"
                     variant="outline"
@@ -403,12 +408,13 @@ export function InvoiceCreateFrame({
               />
             </div>
           }
+          datesOpen={activePreset === null && recipient !== null}
           disabled={busy !== null}
-          disclosure={disclosure}
           eligible={shown}
           expandedItemKey={expandedItemKey}
-          onDisclosureChange={handleDisclosureChange}
+          itemsOpen={itemsOpen}
           onExpandedItemKeyChange={setExpandedItemKey}
+          onItemsOpenChange={handleItemsOpenChange}
           onQuickPick={onQuickPick ? handleQuickPick : undefined}
           onRefresh={onRefresh}
           onSelect={selectIds}
@@ -596,6 +602,7 @@ function InvoiceCreate({
       onRecipientChange={handleRecipientChange}
       onRefresh={() => void transactions.refetch()}
       onRetryDefaults={() => void defaults.refetch()}
+      onSelectCustomDates={() => setActivePreset(null)}
       period={period}
       recipient={recipient}
       todoAccounts={todo.data ?? []}

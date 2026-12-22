@@ -27,7 +27,7 @@ export interface PurchaseHeatmap {
 }
 
 const DAY_MS = 86_400_000;
-const MAX_DAILY_BUCKETS = 14;
+const MAX_DAILY_BUCKETS = 31;
 const MAX_DAILY_SPAN_DAYS = 62;
 
 function endOfPreviousMonth(today: string): string {
@@ -99,8 +99,11 @@ export function displayedPeriodRange(
   activePreset: DatePreset | null,
   matchedSpan: PurchaseSpan | null,
 ): { from: string; till: string } {
-  if (activePreset !== null && matchedSpan) {
-    return { from: matchedSpan.firstDay, till: matchedSpan.lastDay };
+  if ((activePreset !== null || period.from === ALL_UNINVOICED_FROM) && matchedSpan) {
+    return {
+      from: matchedSpan.firstDay,
+      till: period.till || matchedSpan.lastDay,
+    };
   }
   return {
     from: period.from === ALL_UNINVOICED_FROM ? '' : period.from,
@@ -124,13 +127,16 @@ export function buildPurchaseHeatmap(transactions: readonly TransactionResponse[
   }
 
   const sortedDays = [...distinctDays].sort((a, b) => a.localeCompare(b));
+  const distinctMonths = new Set(sortedDays.map((day) => day.slice(0, 7)));
   const firstDay = sortedDays[0]!;
   const lastDay = sortedDays[sortedDays.length - 1]!;
   const daySpan = Math.round(
     (Date.parse(`${lastDay}T00:00:00.000Z`) - Date.parse(`${firstDay}T00:00:00.000Z`)) / DAY_MS,
   );
   const granularity: PurchaseHeatmapGranularity =
-    distinctDays.size > MAX_DAILY_BUCKETS || daySpan > MAX_DAILY_SPAN_DAYS ? 'month' : 'day';
+    distinctMonths.size > 1 && (distinctDays.size > MAX_DAILY_BUCKETS || daySpan > MAX_DAILY_SPAN_DAYS)
+      ? 'month'
+      : 'day';
 
   const groups = new Map<string, { count: number; totalCents: number; ids: number[] }>();
   for (const { tx, day } of dated) {

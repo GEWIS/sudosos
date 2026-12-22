@@ -592,35 +592,92 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     ).not.toContain('Beer fust');
   });
 
-  it('toggles Custom dates open and closed without a raw transaction table, and switches to custom range on manual date edit while resetting exclusions', async () => {
+  it('enters Custom dates exclusively with all purchases deselected, preserves picked days across Items, and resets on manual date edit or preset switch', async () => {
     await mount();
-    await choose(MEMBER);
+    await choose(COMPANY);
 
-    const from = startOfMonth(amsterdamToday());
-    expect(mocks.eligible).toHaveBeenLastCalledWith(
-      { forId: 40, fromDate: dayStartIso(from), tillDate: undefined },
-      true,
-    );
+    expect(button('All uninvoiced').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Custom dates').getAttribute('aria-pressed')).toBe('false');
 
     await openCustomDates();
-    expect(button('Custom dates').getAttribute('aria-expanded')).toBe('true');
+    expect(button('All uninvoiced').getAttribute('aria-pressed')).toBe('false');
+    expect(button('Custom dates').getAttribute('aria-pressed')).toBe('true');
+    expect(
+      host.querySelector('[data-testid="dates-panel"]')?.closest('[data-collapse]')?.getAttribute('data-collapse'),
+    ).toBe('open');
     expect(host.querySelector('[data-testid="dates-panel"] table')).toBeNull();
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '0 items \u00B7 0 of 2 purchases included',
+    );
+    expect(totals()).toContain('€ 0,00');
+
+    await expandItems(0);
+    expect(host.querySelector('[data-testid="aggregated-lines-empty"]')).not.toBeNull();
+    const emptyIncludeAll = host.querySelector<HTMLButtonElement>(
+      '[data-testid="aggregated-lines-empty"] button',
+    )!;
+    await act(async () => {
+      emptyIncludeAll.click();
+    });
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '2 items \u00B7 2 purchases',
+    );
+    expect(totals()).toContain('€ 4,60');
+
+    await press('Clear selection');
+    await press('Items (0)');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '0 items \u00B7 0 of 2 purchases included',
+    );
     expect(field('From').value).toBe('2026-12-01');
     expect(field('Till').value).toBe('2026-12-02');
 
-    await expandItems(2);
-    await toggleItemRow('Grolsch');
-    await press('Select purchase #1');
+    const heatmap = host.querySelector('[data-testid="purchase-heatmap"]')!;
+    const fromField = field('From');
+    expect(heatmap.compareDocumentPosition(fromField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const firstDay = host.querySelector<HTMLButtonElement>(
+      '[data-testid="purchase-heatmap"] [data-bucket-key="2026-12-01"]',
+    )!;
+    const secondDay = host.querySelector<HTMLButtonElement>(
+      '[data-testid="purchase-heatmap"] [data-bucket-key="2026-12-02"]',
+    )!;
+    expect(firstDay.getAttribute('aria-pressed')).toBe('false');
+    expect(secondDay.getAttribute('aria-pressed')).toBe('false');
+
+    await act(async () => {
+      firstDay.click();
+    });
+    expect(firstDay.getAttribute('aria-pressed')).toBe('true');
+    expect(secondDay.getAttribute('aria-pressed')).toBe('false');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '1 item \u00B7 1 of 2 purchases (1 excluded)',
+    );
+    expect(totals()).toContain('€ 2,42');
+
+    await expandItems(1);
+    expect(button('Custom dates').getAttribute('aria-pressed')).toBe('true');
+    expect(button('All uninvoiced').getAttribute('aria-pressed')).toBe('false');
+    expect(
+      host.querySelector('[data-testid="dates-panel"]')?.closest('[data-collapse]')?.getAttribute('data-collapse'),
+    ).toBe('open');
+    expect(
+      host.querySelector('[data-testid="items-panel"]')?.closest('[data-collapse]')?.getAttribute('data-collapse'),
+    ).toBe('open');
+    expect(
+      host
+        .querySelector('[data-testid="purchase-heatmap"] [data-bucket-key="2026-12-01"]')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
     expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
       '1 item \u00B7 1 of 2 purchases (1 excluded)',
     );
 
-    await openCustomDates();
     await type('Till', '2026-12-01');
     expect(button('Custom dates').getAttribute('aria-pressed')).toBe('true');
     expect(mocks.eligible).toHaveBeenLastCalledWith(
       {
-        forId: 40,
+        forId: 50,
         fromDate: dayStartIso('2026-12-01'),
         tillDate: tillDayToExclusiveIso('2026-12-01'),
       },
@@ -630,9 +687,15 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
       '2 items \u00B7 2 purchases',
     );
 
-    await openCustomDates();
-    expect(button('Custom dates').getAttribute('aria-expanded')).toBe('false');
-    expect(host.querySelector('[data-collapse]')?.getAttribute('data-collapse')).toBe('closed');
+    await press('All uninvoiced');
+    expect(button('All uninvoiced').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Custom dates').getAttribute('aria-pressed')).toBe('false');
+    expect(
+      host.querySelector('[data-testid="dates-panel"]')?.closest('[data-collapse]')?.getAttribute('data-collapse'),
+    ).toBe('closed');
+    expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
+      '2 items \u00B7 2 purchases',
+    );
   });
 
   it('omits also includes when an expanded transaction contains only the expanded item', async () => {
@@ -666,7 +729,6 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     await choose(MEMBER);
     await openCustomDates();
 
-    await press('Clear selection');
     expect(text()).toContain('No purchases included');
     expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
       '0 items \u00B7 0 of 2 purchases included',
@@ -686,7 +748,7 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     expect(totals()).toContain('€ 4,60');
   });
 
-  it('resets exclusions, collapses expanded item, and closes disclosure when recipient or preset changes', async () => {
+  it('resets exclusions and collapses expanded item on preset change while keeping Items open, and closes Items when recipient changes', async () => {
     await mount();
     await choose(MEMBER);
     await expandItems(2);
@@ -701,10 +763,14 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
       '2 items \u00B7 2 purchases',
     );
-    expect(button('Items (2)').getAttribute('aria-expanded')).toBe('false');
-
-    await expandItems(2);
+    expect(button('Items (2)').getAttribute('aria-expanded')).toBe('true');
     expect(host.querySelector('[data-testid="item-transactions-row"]')).toBeNull();
+
+    await openCustomDates();
+    expect(button('Items (0)').getAttribute('aria-expanded')).toBe('true');
+
+    await press('This month');
+    expect(button('Items (2)').getAttribute('aria-expanded')).toBe('true');
     await toggleItemRow('Grolsch');
     await press('Select purchase #1');
     expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
@@ -919,7 +985,6 @@ describe('InvoiceCreateView submitting', () => {
     expect(button('Preview PDF').disabled).toBe(false);
 
     await openCustomDates();
-    await press('Clear selection');
     expect(button('Create invoice').disabled).toBe(true);
     expect(button('Preview PDF').disabled).toBe(true);
 
@@ -1195,35 +1260,51 @@ describe('InvoiceCreateView workflow enhancements', () => {
     expect(button('Since last invoice').getAttribute('aria-pressed')).toBe('true');
 
     await press('Custom dates');
+    expect(button('Since last invoice').getAttribute('aria-pressed')).toBe('false');
+    expect(button('Custom dates').getAttribute('aria-pressed')).toBe('true');
     expect(host.querySelector('[data-testid="dates-panel"]')).not.toBeNull();
-    expect(field('From').value).toBe('2026-12-01');
+    expect(field('From').value).toBe('2026-03-11');
 
     await type('From', '2026-03-01');
     expect(button('Since last invoice').getAttribute('aria-pressed')).toBe('false');
     expect(button('Custom dates').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('supports clearing selection and picking a single day in two clicks via the heatmap strip', async () => {
+  it('starts Custom dates with a clean slate and lets the admin pick single days, Select all, or Clear selection', async () => {
     await mount();
     await choose(MEMBER);
+    const from = startOfMonth(amsterdamToday());
+    expect(mocks.eligible).toHaveBeenLastCalledWith(
+      { forId: 40, fromDate: dayStartIso(from), tillDate: undefined },
+      true,
+    );
     await openCustomDates();
 
     const buckets = [
       ...host.querySelectorAll<HTMLButtonElement>('[data-testid="purchase-heatmap"] [data-bucket-key]'),
     ];
     expect(buckets).toHaveLength(2);
-    expect(buckets[0]!.getAttribute('aria-pressed')).toBe('true');
-
-    await press('Clear selection');
+    expect(buckets[0]!.getAttribute('aria-pressed')).toBe('false');
+    expect(buckets[1]!.getAttribute('aria-pressed')).toBe('false');
     expect(text()).toContain('No purchases included');
     expect(text()).toContain('0 of 2 purchases included');
-    expect(buckets[0]!.getAttribute('aria-pressed')).toBe('false');
 
     await act(async () => {
       buckets[0]!.click();
     });
     expect(text()).toContain('1 of 2 purchases (1 excluded)');
     expect(buckets[0]!.getAttribute('aria-pressed')).toBe('true');
+    expect(buckets[1]!.getAttribute('aria-pressed')).toBe('false');
+
+    await press('Select all');
+    expect(text()).toContain('2 purchases');
+    expect(buckets[0]!.getAttribute('aria-pressed')).toBe('true');
+    expect(buckets[1]!.getAttribute('aria-pressed')).toBe('true');
+
+    await press('Clear selection');
+    expect(text()).toContain('No purchases included');
+    expect(text()).toContain('0 of 2 purchases included');
+    expect(buckets[0]!.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('shows the latest global invoice reference as a helper hint under Reference', async () => {
