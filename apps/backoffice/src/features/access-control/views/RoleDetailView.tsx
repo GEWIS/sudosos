@@ -384,6 +384,7 @@ export function RoleDetailView() {
       params: { roleId: String(roleId) },
       search: toRoleDetailSearchParams({ ...search, ...patch }),
       replace: true,
+      resetScroll: false,
     });
   }
 

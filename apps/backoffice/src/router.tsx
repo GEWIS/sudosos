@@ -86,6 +86,8 @@ export function createBackofficeRouter(options?: CreateBackofficeRouterOptions) 
       rootIsParent: false,
       excludePaths: ['/login', '/tos'],
     }),
+    defaultPreload: 'intent',
+    scrollRestoration: true,
     history: options?.history,
     isServer: options?.isServer,
     origin: options?.origin,

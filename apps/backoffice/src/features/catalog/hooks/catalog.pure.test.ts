@@ -5,6 +5,7 @@ import {
   type VatGroupResponse,
 } from '@sudosos/api';
 import { describe, expect, it } from 'vitest';
+import { productImageUrl } from '../../../lib/product-image.pure';
 import {
   availableCatalogTabs,
   buildCategoryTree,
@@ -26,7 +27,6 @@ import {
   parseAlcoholInput,
   parseCatalogSearch,
   parseEuroToCents,
-  productImageUrl,
   resolveCatalogTab,
   resolveMemberOrgans,
   resolveWritableOrgans,

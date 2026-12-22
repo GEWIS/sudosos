@@ -44,7 +44,7 @@ describe('UnsavedChangesGuard', () => {
         const [dirty, setDirty] = useState(initialDirty);
         return (
           <div data-testid="edit-page">
-            <UnsavedChangesGuard dirty={dirty} />
+            <UnsavedChangesGuard dirty={dirty} harmlessSearchKey="open" />
             <button onClick={() => setDirty(false)} type="button">
               Mark clean
             </button>
@@ -115,6 +115,20 @@ describe('UnsavedChangesGuard', () => {
       leaveBtn?.click();
     });
     expect(host.querySelector('[data-testid="list-page"]')).not.toBeNull();
+  });
+
+  it('ignores changes to the harmless search key but blocks every other search change', async () => {
+    const router = await mountEditor(true);
+    const go = (search: string) =>
+      act(async () => {
+        void router.navigate({ href: `/edit${search}` });
+      });
+    await go('?open=1');
+    expect(router.state.location.search).toEqual({ open: 1 });
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    await go('?open=1&tab=other');
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(router.state.location.search).toEqual({ open: 1 });
   });
 
   it('renders nothing safely when mounted outside a router', async () => {

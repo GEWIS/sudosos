@@ -1,6 +1,7 @@
-import { canOpenCatalog } from '@sudosos/api';
+import { canOpenCatalog, containerDetailOptions, productDetailOptions } from '@sudosos/api';
 import { createRoute } from '@tanstack/react-router';
 import { Package } from 'lucide-react';
+import { preloadDetail } from '../../layouts/preload.pure';
 import type {
   BackofficeFeatureRouter,
   BackofficeFeatureRoutes,
@@ -36,12 +37,14 @@ export function registerRoutes(trees: BackofficeRouteTrees) {
   const productDetail = createRoute({
     getParentRoute: () => trees.authenticated,
     path: '/catalog/products/$productId',
+    loader: preloadDetail('productId', (client, id) => client.prefetchQuery(productDetailOptions(id))),
     component: ProductDetailView,
   });
 
   const containerDetail = createRoute({
     getParentRoute: () => trees.authenticated,
     path: '/catalog/containers/$containerId',
+    loader: preloadDetail('containerId', (client, id) => client.prefetchQuery(containerDetailOptions(id))),
     component: ContainerDetailView,
   });
 

@@ -133,6 +133,7 @@ export function CatalogView() {
   function handleTabChange(nextTab: CatalogTab) {
     void navigate({
       to: '/catalog',
+      resetScroll: false,
       search: toCatalogSearchParams({
         ...parseCatalogSearch({}),
         tab: nextTab,
@@ -149,6 +150,7 @@ export function CatalogView() {
     };
     void navigate({
       to: '/catalog',
+      resetScroll: false,
       search: toCatalogSearchParams(next),
       replace: 'q' in patch,
     });
@@ -157,6 +159,7 @@ export function CatalogView() {
   function handleClearFilters() {
     void navigate({
       to: '/catalog',
+      resetScroll: false,
       search: toCatalogSearchParams({
         ...parseCatalogSearch({}),
         tab: activeTab ?? undefined,

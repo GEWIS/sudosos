@@ -14,10 +14,10 @@ import {
 import { CheckCircle2 } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { productImageUrl } from '../../../lib/product-image.pure';
 import {
   ALLOWED_PRODUCT_IMAGE_MIMES,
   catalogErrorMessage,
-  productImageUrl,
   validateProductImageDimensions,
   validateProductImageFile,
 } from '../hooks/catalog.pure';

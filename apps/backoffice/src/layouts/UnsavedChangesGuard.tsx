@@ -11,12 +11,31 @@ import { useTranslation } from 'react-i18next';
 
 export interface UnsavedChangesGuardProps {
   dirty: boolean;
+  harmlessSearchKey?: string;
 }
 
-function RouterUnsavedChangesGuard({ dirty }: UnsavedChangesGuardProps) {
+interface GuardLocation {
+  pathname: string;
+  search: object;
+}
+
+function isSameView(current: GuardLocation, next: GuardLocation, ignoredKey: string): boolean {
+  const view = ({ pathname, search }: GuardLocation) =>
+    JSON.stringify([
+      pathname,
+      Object.entries(search)
+        .filter(([key]) => key !== ignoredKey)
+        .sort(([a], [b]) => a.localeCompare(b)),
+    ]);
+  return view(current) === view(next);
+}
+
+function RouterUnsavedChangesGuard({ dirty, harmlessSearchKey }: UnsavedChangesGuardProps) {
   const { t } = useTranslation();
   const blocker = useBlocker({
-    shouldBlockFn: () => dirty,
+    shouldBlockFn: ({ current, next }) =>
+      dirty &&
+      !(harmlessSearchKey !== undefined && isSameView(current, next, harmlessSearchKey)),
     withResolver: true,
     enableBeforeUnload: dirty,
   });
@@ -67,8 +86,8 @@ function RouterUnsavedChangesGuard({ dirty }: UnsavedChangesGuardProps) {
   );
 }
 
-export function UnsavedChangesGuard({ dirty }: UnsavedChangesGuardProps) {
+export function UnsavedChangesGuard(props: UnsavedChangesGuardProps) {
   const router = useRouter({ warn: false });
   if (!router) return null;
-  return <RouterUnsavedChangesGuard dirty={dirty} />;
+  return <RouterUnsavedChangesGuard {...props} />;
 }

@@ -297,18 +297,21 @@ describe('BannersView', () => {
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ active: 'false', skip: undefined }),
+      resetScroll: false,
     });
     renderWithSearch({ active: 'false' });
     selectOptionByLabel('Active', 'Yes');
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ active: 'true' }),
+      resetScroll: false,
     });
     renderWithSearch({ active: 'true' });
     selectOptionByLabel('Active', 'Any');
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ active: undefined }),
+      resetScroll: false,
     });
 
     renderWithSearch({ expired: 'true' });
@@ -316,18 +319,21 @@ describe('BannersView', () => {
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ expired: 'false' }),
+      resetScroll: false,
     });
     renderWithSearch({ expired: 'false' });
     selectOptionByLabel('Expired', 'Yes');
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ expired: 'true' }),
+      resetScroll: false,
     });
     renderWithSearch({ expired: 'true' });
     selectOptionByLabel('Expired', 'Any');
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ expired: undefined }),
+      resetScroll: false,
     });
 
     renderWithSearch({ order: 'DESC' });
@@ -335,12 +341,14 @@ describe('BannersView', () => {
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ order: 'ASC' }),
+      resetScroll: false,
     });
     renderWithSearch({ order: 'ASC' });
     selectOptionByLabel('Order', 'Newest first');
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ order: undefined }),
+      resetScroll: false,
     });
 
     renderWithSearch();
@@ -348,11 +356,13 @@ describe('BannersView', () => {
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ skip: undefined }),
+      resetScroll: false,
     });
     act(() => buttonByText('Next', host)?.click());
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
       search: expect.objectContaining({ skip: '20' }),
+      resetScroll: false,
     });
 
     const enlarge = host.querySelector<HTMLButtonElement>(

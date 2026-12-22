@@ -84,7 +84,7 @@ function BannersAdmin() {
       ...patch,
       skip: patch.skip !== undefined ? patch.skip : 0,
     });
-    void navigate({ to: '/operations/banners', search: toBannerSearchParams(next) });
+    void navigate({ to: '/operations/banners', search: toBannerSearchParams(next), resetScroll: false });
   };
 
   const confirmDelete = async () => {

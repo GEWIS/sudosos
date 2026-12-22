@@ -693,7 +693,12 @@ export function ProductDetailContent({
 
   return (
     <div className="flex flex-col gap-3" data-testid="catalog-product-detail">
-      <BackofficeBreadcrumb currentKey={currentCrumbKey} fallback={fallbackCrumb} />
+      <BackofficeBreadcrumb
+        current={product?.name}
+        currentKey={currentCrumbKey}
+        fallback={fallbackCrumb}
+        isLoading={state === 'loading'}
+      />
 
       {state === 'loading' ? (
         <ProductDetailSkeleton />

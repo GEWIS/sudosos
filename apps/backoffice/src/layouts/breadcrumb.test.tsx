@@ -122,7 +122,7 @@ describe('BackofficeBreadcrumb', () => {
       path: '/catalog/containers/$containerId',
       component: () => (
         <div>
-          <BackofficeBreadcrumb fallback={CATALOG_CRUMB} />
+          <BackofficeBreadcrumb current="BAC Borrel Bar" fallback={CATALOG_CRUMB} />
           <div data-testid="page-container">Container page</div>
         </div>
       ),
@@ -165,7 +165,7 @@ describe('BackofficeBreadcrumb', () => {
     expect(links[0]?.textContent).toBe('Catalog');
   });
 
-  it('renders a multi-step breadcrumb trail and unwinds state when clicking an ancestor', async () => {
+  it('ends the trail with the current page and unwinds state when clicking an ancestor', async () => {
     await mountTrail('/catalog/products/5', [CATALOG_CRUMB, CONTAINER_CRUMB]);
     const links = Array.from(host.querySelectorAll<HTMLAnchorElement>('nav a'));
     expect(links.map((link) => link.textContent)).toEqual(['Catalog', 'BAC Borrel Bar']);
@@ -177,5 +177,6 @@ describe('BackofficeBreadcrumb', () => {
     expect(host.querySelector('[data-testid="page-container"]')).not.toBeNull();
     const unwoundLinks = Array.from(host.querySelectorAll('nav a'));
     expect(unwoundLinks.map((link) => link.textContent)).toEqual(['Catalog']);
+    expect(host.querySelector('nav [aria-current="page"]')?.textContent).toBe('BAC Borrel Bar');
   });
 });

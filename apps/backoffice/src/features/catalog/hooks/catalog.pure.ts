@@ -460,11 +460,6 @@ export function validateProductImageDimensions(
   return null;
 }
 
-export function productImageUrl(filename: string | null | undefined): string | null {
-  if (!filename) return null;
-  return `/static/products/${encodeURIComponent(filename)}`;
-}
-
 export const createProductSchema = z.object({
   ownerId: z.string().min(1, 'ownerRequired'),
   name: z
