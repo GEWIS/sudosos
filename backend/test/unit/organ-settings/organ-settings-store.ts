@@ -26,6 +26,7 @@ import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store
 import OrganSetting from '../../../src/entity/organ-setting';
 import OrganSettingsDefaults from '../../../src/organ-settings/organ-settings-defaults';
 import User, { UserType } from '../../../src/entity/user/user';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 describe('OrganSettingsStore', () => {
   let ctx: {
@@ -51,6 +52,7 @@ describe('OrganSettingsStore', () => {
 
   afterEach(async () => {
     await OrganSetting.clear();
+    await AuditLogEntry.clear();
   });
 
   afterAll(async () => {
@@ -67,7 +69,7 @@ describe('OrganSettingsStore', () => {
 
     it('should return stored settings', async () => {
       const store = new OrganSettingsStore();
-      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy', themeTier: 'fraternity' });
+      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy', themeTier: 'fraternity' }, ctx.organs[0]);
 
       const settings = await store.getAllSettings(ctx.organs[0].id);
       expect(settings).to.deep.equal({ theme: 'ivv-navy', themeTier: 'fraternity' });
@@ -77,8 +79,8 @@ describe('OrganSettingsStore', () => {
   describe('#setSettings', () => {
     it('should update an existing setting instead of adding a row', async () => {
       const store = new OrganSettingsStore();
-      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy' });
-      await store.setSettings(ctx.organs[0].id, { theme: 'boom-mango' });
+      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy' }, ctx.organs[0]);
+      await store.setSettings(ctx.organs[0].id, { theme: 'boom-mango' }, ctx.organs[0]);
 
       expect(await OrganSetting.count({ where: { organId: ctx.organs[0].id } })).to.equal(1);
       expect((await store.getAllSettings(ctx.organs[0].id)).theme).to.equal('boom-mango');
@@ -86,16 +88,16 @@ describe('OrganSettingsStore', () => {
 
     it('should ignore undefined values', async () => {
       const store = new OrganSettingsStore();
-      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy', themeTier: 'fraternity' });
-      await store.setSettings(ctx.organs[0].id, { theme: undefined, themeTier: 'committee' });
+      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy', themeTier: 'fraternity' }, ctx.organs[0]);
+      await store.setSettings(ctx.organs[0].id, { theme: undefined, themeTier: 'committee' }, ctx.organs[0]);
 
       expect(await store.getAllSettings(ctx.organs[0].id)).to.deep.equal({ theme: 'ivv-navy', themeTier: 'committee' });
     });
 
     it('should reset a setting to its default when set to null', async () => {
       const store = new OrganSettingsStore();
-      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy', themeTier: 'fraternity' });
-      await store.setSettings(ctx.organs[0].id, { theme: null, themeTier: null });
+      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy', themeTier: 'fraternity' }, ctx.organs[0]);
+      await store.setSettings(ctx.organs[0].id, { theme: null, themeTier: null }, ctx.organs[0]);
 
       expect(await store.getAllSettings(ctx.organs[0].id)).to.deep.equal(OrganSettingsDefaults);
       expect(await OrganSetting.count({ where: { organId: ctx.organs[0].id } })).to.equal(0);
@@ -110,10 +112,10 @@ describe('OrganSettingsStore', () => {
     it('should return only organs with a theme, sorted by organ id', async () => {
       const store = new OrganSettingsStore();
       const [fraternity, committee, plain] = ctx.organs;
-      await store.setSettings(committee.id, { theme: 'grolsch-green' });
-      await store.setSettings(fraternity.id, { theme: 'ivv-navy', themeTier: 'fraternity' });
+      await store.setSettings(committee.id, { theme: 'grolsch-green' }, committee);
+      await store.setSettings(fraternity.id, { theme: 'ivv-navy', themeTier: 'fraternity' }, fraternity);
       // A tier without a theme is not branding
-      await store.setSettings(plain.id, { themeTier: 'fraternity' });
+      await store.setSettings(plain.id, { themeTier: 'fraternity' }, plain);
 
       const branding = await store.getBranding([plain.id, committee.id, fraternity.id]);
       expect(branding).to.deep.equal([
@@ -124,11 +126,42 @@ describe('OrganSettingsStore', () => {
 
     it('should leave out organs that were not asked for', async () => {
       const store = new OrganSettingsStore();
-      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy' });
-      await store.setSettings(ctx.organs[1].id, { theme: 'grolsch-green' });
+      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy' }, ctx.organs[0]);
+      await store.setSettings(ctx.organs[1].id, { theme: 'grolsch-green' }, ctx.organs[1]);
 
       const branding = await store.getBranding([ctx.organs[1].id]);
       expect(branding.map((b) => b.organId)).to.deep.equal([ctx.organs[1].id]);
+    });
+  });
+
+  describe('#setSettings audit log', () => {
+    it('should record the changed settings once', async () => {
+      const store = new OrganSettingsStore();
+
+      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy' }, ctx.organs[1]);
+
+      const entries = await AuditLogEntry.find({
+        where: {
+          action: AuditAction.ORGAN_UPDATE_SETTINGS,
+          entityType: AuditEntityType.USER,
+          entityId: String(ctx.organs[0].id),
+        },
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.organs[1].id);
+      expect(entries[0].changes).to.deep.equal({
+        theme: { before: null, after: 'ivv-navy' },
+      });
+    });
+
+    it('should not record unchanged settings', async () => {
+      const store = new OrganSettingsStore();
+      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy' }, ctx.organs[0]);
+      const count = await AuditLogEntry.count({ where: { action: AuditAction.ORGAN_UPDATE_SETTINGS } });
+
+      await store.setSettings(ctx.organs[0].id, { theme: 'ivv-navy' }, ctx.organs[0]);
+
+      expect(await AuditLogEntry.count({ where: { action: AuditAction.ORGAN_UPDATE_SETTINGS } })).to.equal(count);
     });
   });
 });

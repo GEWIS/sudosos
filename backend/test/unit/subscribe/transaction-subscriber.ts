@@ -183,7 +183,7 @@ describe('TransactionSubscriber', () => {
         await new UserNotificationPreferenceService().updateUserNotificationPreference({
           userNotificationPreferenceId: pref.id,
           enabled: false,
-        });
+        }, user);
       }
       
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
@@ -247,7 +247,7 @@ describe('TransactionSubscriber', () => {
         await new UserNotificationPreferenceService().updateUserNotificationPreference({
           userNotificationPreferenceId: pref.id,
           enabled: false,
-        });
+        }, user);
       }
       
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
@@ -309,7 +309,7 @@ describe('TransactionSubscriber', () => {
         await new UserNotificationPreferenceService().updateUserNotificationPreference({
           userNotificationPreferenceId: pref.id,
           enabled: false,
-        });
+        }, user);
       }
       
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
@@ -516,7 +516,7 @@ describe('TransactionSubscriber', () => {
         userNotificationPreferenceId: notificationPreference.id,
         enabled: true,
       };
-      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParams);
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParams, user);
 
       const balanceService = new BalanceService();
       const balance = await balanceService.getBalance(user.id);
@@ -557,7 +557,7 @@ describe('TransactionSubscriber', () => {
             || await new TermsOfServiceService().getUserTosStatus(candidate) === TermsOfServiceStatus.NOT_ACCEPTED) continue;
           await new UserNotificationPreferenceService().updateUserNotificationPreference({
             userNotificationPreferenceId: pref.id, enabled: true,
-          });
+          }, candidate);
           return { buyer: candidate, seller: ctx.users.find((u) => u.id !== candidate.id && u.active)! };
         }
         throw new Error('No buyer with receipt notifications found');
@@ -608,7 +608,7 @@ describe('TransactionSubscriber', () => {
         userNotificationPreferenceId: notificationPreference.id,
         enabled: true,
       };
-      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParams);
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParams, user);
 
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
       expect(currentBalance.getAmount()).to.be.at.least(0);
@@ -681,8 +681,8 @@ describe('TransactionSubscriber', () => {
         userNotificationPreferenceId: notificationPreferenceOther.id,
         enabled: false,
       };
-      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParamsSelf);
-      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParamsOther);
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParamsSelf, user);
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParamsOther, user);
 
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
       expect(currentBalance.getAmount()).to.be.at.least(0);

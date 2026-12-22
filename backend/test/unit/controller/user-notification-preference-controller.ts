@@ -48,6 +48,7 @@ import { defaultPagination, PaginationResult } from '../../../src/helpers/pagina
 import {
   BaseUserNotificationPreferenceResponse,
 } from '../../../src/controller/response/user-notification-preference-response';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 describe('user-notification-preference-controller',  async (): Promise<void> => {
   let ctx: {
@@ -341,6 +342,46 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
         expect(res.status, JSON.stringify(body)).to.equal(400);
       }
       expect((await UserNotificationPreference.findOneByOrFail({ id: row.id })).enabled).to.equal(row.enabled);
+    });
+
+    it('should record the preference change once in the audit log', async () => {
+      const row = await UserNotificationPreference.findOneByOrFail({
+        userId: ctx.localUser.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+      const count = await AuditLogEntry.count({
+        where: {
+          action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE,
+          entityId: String(ctx.localUser.id),
+        },
+      });
+
+      const res = await request(ctx.app).patch(`/user-notification-preferences/${row.id}`)
+        .set('Authorization', `Bearer ${ctx.token}`).send({ enabled: !row.enabled });
+      expect(res.status).to.equal(200);
+
+      expect(await AuditLogEntry.count({
+        where: {
+          action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE,
+          entityId: String(ctx.localUser.id),
+        },
+      })).to.equal(count + 1);
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE,
+          entityType: AuditEntityType.USER,
+          entityId: String(ctx.localUser.id),
+        },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.localUser.id);
+      expect(entry.changes).to.deep.equal({
+        type: row.type,
+        channel: row.channel,
+        enabled: { before: row.enabled, after: !row.enabled },
+      });
     });
 
     it('rejects changes to mandatory preferences', async () => {

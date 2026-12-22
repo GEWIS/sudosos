@@ -33,6 +33,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import WebSocketService from '../../../src/service/websocket-service';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 describe('ServerSettingsController', () => {
   let ctx: DefaultContext & {
@@ -128,7 +129,7 @@ describe('ServerSettingsController', () => {
       const store = ServerSettingsStore.getInstance();
       const enabled = await store.getSettingFromDatabase('maintenanceMode');
 
-      const stub = sinon.stub(ServerSettingsStore.prototype, 'setSetting')
+      const stub = sinon.stub(ServerSettingsStore.prototype, 'updateSetting')
         .throws(new Error('Mock database error'));
 
       const res = await request(ctx.app)
@@ -280,7 +281,7 @@ describe('ServerSettingsController', () => {
       const store = ServerSettingsStore.getInstance();
       const enabled = await store.getSettingFromDatabase('wrappedEnabled');
 
-      const stub = sinon.stub(ServerSettingsStore.prototype, 'setSetting')
+      const stub = sinon.stub(ServerSettingsStore.prototype, 'updateSetting')
         .throws(new Error('Mock database error'));
 
       const res = await request(ctx.app)
@@ -296,6 +297,83 @@ describe('ServerSettingsController', () => {
       stub.restore();
       expect(store.getSetting('wrappedEnabled')).to.equal(enabled);
       await expect(store.getSettingFromDatabase('wrappedEnabled')).to.eventually.equal(enabled);
+    });
+  });
+
+  describe('audit log', () => {
+    const entriesFor = (key: 'maintenanceMode' | 'wrappedEnabled') => AuditLogEntry.find({
+      where: {
+        action: AuditAction.SERVER_SETTING_UPDATE,
+        entityType: AuditEntityType.SERVER_SETTING,
+        entityId: key,
+      },
+      order: { id: 'DESC' },
+    });
+
+    beforeEach(async () => {
+      await AuditLogEntry.clear();
+    });
+
+    it('should record a maintenance mode update once', async () => {
+      const store = ServerSettingsStore.getInstance();
+      const before = await store.getSettingFromDatabase('maintenanceMode');
+
+      const res = await request(ctx.app)
+        .put('/server-settings/maintenance-mode')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ enabled: !before });
+      expect(res.status).to.equal(204);
+      const entries = await entriesFor('maintenanceMode');
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.admin.id);
+      expect(entries[0].changes).to.deep.equal({
+        maintenanceMode: { before, after: !before },
+      });
+
+      await store.setSetting('maintenanceMode', before);
+    });
+
+    it('should not record an unchanged maintenance mode', async () => {
+      const store = ServerSettingsStore.getInstance();
+      const current = await store.getSettingFromDatabase('maintenanceMode');
+
+      const res = await request(ctx.app)
+        .put('/server-settings/maintenance-mode')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ enabled: current });
+      expect(res.status).to.equal(204);
+      expect(await entriesFor('maintenanceMode')).to.have.length(0);
+    });
+
+    it('should record a wrapped-enabled update once', async () => {
+      const store = ServerSettingsStore.getInstance();
+      const before = await store.getSettingFromDatabase('wrappedEnabled');
+
+      const res = await request(ctx.app)
+        .put('/server-settings/wrapped-enabled')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ enabled: !before });
+      expect(res.status).to.equal(204);
+      const entries = await entriesFor('wrappedEnabled');
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.admin.id);
+      expect(entries[0].changes).to.deep.equal({
+        wrappedEnabled: { before, after: !before },
+      });
+
+      await store.setSetting('wrappedEnabled', before);
+    });
+
+    it('should not record an unchanged wrapped-enabled setting', async () => {
+      const store = ServerSettingsStore.getInstance();
+      const current = await store.getSettingFromDatabase('wrappedEnabled');
+
+      const res = await request(ctx.app)
+        .put('/server-settings/wrapped-enabled')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ enabled: current });
+      expect(res.status).to.equal(204);
+      expect(await entriesFor('wrappedEnabled')).to.have.length(0);
     });
   });
 });

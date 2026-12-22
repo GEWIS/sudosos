@@ -204,7 +204,7 @@ export default class UserNotificationController extends BaseController {
       };
 
       const userNotificationPreference = await new UserNotificationPreferenceService().updateUserNotificationPreference(
-        params,
+        params, req.token.user,
       );
 
       if (!userNotificationPreference) {

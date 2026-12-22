@@ -19,7 +19,7 @@
  */
 
 
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { FindManyOptions, FindOptionsRelations, In, Not } from 'typeorm';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
 import QueryFilter from '../helpers/query-filter';
@@ -35,6 +35,8 @@ import {
 } from '../controller/request/user-notification-preference-request';
 import { NotificationTypeRegistry, NotificationTypes } from '../notifications/notification-types';
 import { InvalidInputError, MandatoryNotificationPreferenceError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * This is the module page of the notification-service.
@@ -173,23 +175,42 @@ export default class UserNotificationPreferenceService extends WithManager {
    * It is only possible to change the enabled boolean in the database.
    *
    * @param update
+   * @param actor - The user updating the preference, recorded in the audit log.
    */
-  public async updateUserNotificationPreference(update: UserNotificationPreferenceUpdateParams): Promise<UserNotificationPreference> {
-    const { userNotificationPreferenceId, enabled } = update;
-    const base: UserNotificationPreference = await this.manager.findOne(
-      UserNotificationPreference, UserNotificationPreferenceService.getOptions({ userNotificationPreferenceId },
-      ));
+  public async updateUserNotificationPreference(
+    update: UserNotificationPreferenceUpdateParams, actor: User,
+  ): Promise<UserNotificationPreference> {
+    return runInTransaction(this.manager, async (manager) => {
+      const { userNotificationPreferenceId, enabled } = update;
+      const base: UserNotificationPreference = await manager.findOne(
+        UserNotificationPreference, UserNotificationPreferenceService.getOptions({ userNotificationPreferenceId },
+        ));
 
-    if (!base) {
-      return undefined;
-    }
+      if (!base) {
+        return undefined;
+      }
 
-    if (base.isMandatory) throw new MandatoryNotificationPreferenceError('Mandatory notification preferences cannot be changed.');
+      if (base.isMandatory) throw new MandatoryNotificationPreferenceError('Mandatory notification preferences cannot be changed.');
 
-    await this.manager.update(UserNotificationPreference, { id: base.id }, { enabled });
+      await manager.update(UserNotificationPreference, { id: base.id }, { enabled });
 
-    const options = UserNotificationPreferenceService.getOptions({ userNotificationPreferenceId: base.id });
-    return this.manager.findOne(UserNotificationPreference, options);
+      const enabledChange = AuditService.diff({ enabled: base.enabled }, { enabled });
+      if (enabledChange) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE,
+          entityType: AuditEntityType.USER,
+          entityId: base.userId,
+          changes: {
+            type: base.type,
+            channel: base.channel,
+            ...enabledChange,
+          },
+        });
+      }
+
+      const options = UserNotificationPreferenceService.getOptions({ userNotificationPreferenceId: base.id });
+      return manager.findOne(UserNotificationPreference, options);
+    });
   }
 
   /** Reconcile a user's rows with current types and channels without overwriting choices. */
