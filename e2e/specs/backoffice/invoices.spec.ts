@@ -111,6 +111,11 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.invoiceLink('INV-S1-MIDDAY')).toBeVisible();
     await expect(driver.invoiceLink('INV-S1-LATE')).toBeVisible();
     await expect(driver.invoiceLink('INV-S1-VOID')).toBeVisible();
+    await expect(driver.overdueBadge(driver.directoryRow('INV-S1-MIDDAY'))).toHaveText('Overdue');
+    await expect(driver.overdueBadge(driver.directoryRow('INV-S1-DRIFT'))).toHaveText('Overdue');
+    await expect(driver.overdueBadge(driver.directoryRow('INV-S1-EARLY'))).toHaveCount(0);
+    await expect(driver.overdueBadge(driver.directoryRow('INV-S1-LATE'))).toHaveCount(0);
+    await expect(driver.overdueBadge(driver.directoryRow('INV-S1-VOID'))).toHaveCount(0);
 
     await driver.saveProofScreenshot('backoffice-invoices-s1-light.png');
     await driver.setColorMode('dark');
@@ -247,10 +252,20 @@ test.describe('backoffice/invoices', () => {
       inactive: true,
     });
 
+    await scenario.arrangeInvoice({
+      recipientEmail: invoiceAccount.user.email,
+      reference: 'INV-S2-PRIOR',
+      description: 'Previous settled invoice',
+      amountCents: 500,
+      date: amsterdamDateIso('2026-04-10'),
+      state: 'PAID',
+    });
+
     const multiVatSale = await scenario.arrangeInvoiceSale({
       buyerEmail: invoiceAccount.user.email,
       sellerOrganName: 'InvS2Canteen',
       posName: 'InvS2 Bar',
+      createdAt: amsterdamDateIso('2026-05-10'),
       items: [
         { rate: 0, priceCents: 500, qty: 1, name: 'Keg Deposit' },
         { rate: 9, priceCents: 120, qty: 2, name: 'Sparkling Soda' },
@@ -261,12 +276,14 @@ test.describe('backoffice/invoices', () => {
       buyerEmail: invoiceAccount.user.email,
       sellerOrganName: 'InvS2Canteen',
       posName: 'InvS2 Bar',
+      createdAt: amsterdamDateIso('2026-05-12'),
       items: [{ rate: 21, priceCents: 200, qty: 1, name: 'Event Poster' }],
     });
     const terminalSale = await scenario.arrangeInvoiceSale({
       buyerEmail: invoiceAccount.user.email,
       sellerOrganName: 'InvS2Canteen',
       posName: 'InvS2 Bar',
+      createdAt: amsterdamDateIso('2026-05-12'),
       items: [{ rate: 21, priceCents: 999, qty: 1, name: 'Terminal Coffee' }],
       paidByTerminal: true,
     });
@@ -312,12 +329,14 @@ test.describe('backoffice/invoices', () => {
     await expect(invoicingCard.getByRole('button', { name: 'Clear billing details', exact: true })).toBeVisible();
     await driver.saveProofScreenshot('backoffice-invoices-s2-user-invoicing-tab.png');
 
-    await driver.openCreate();
-    await expect(driver.heading('New invoice', { level: 1 })).toBeVisible();
-
-    await driver.pickRecipient('InvS2Alumni', /InvS2Alumni Member/);
-    await expect(driver.eligibleCard()).toContainText('Inactive');
-    await expect(driver.eligibleCard()).toContainText('No unpaid purchases in this period.');
+    await driver.openDirectory();
+    await expect(driver.heading('Invoices', { level: 1 })).toBeVisible();
+    await driver.toInvoiceTab().click();
+    await expect(driver.toInvoiceTab()).toHaveAttribute('aria-selected', 'true');
+    expect(driver.searchParam('tab')).toBe('todo');
+    const todoRow = driver.toInvoiceRow('InvS2Acme Billing');
+    await expect(todoRow).toBeVisible();
+    await expect(todoRow).toContainText(moneyPattern(balanceBefore));
 
     const defaultsPromise = driver.waitForApiResponse(
       'GET',
@@ -328,9 +347,21 @@ test.describe('backoffice/invoices', () => {
       '/invoices/eligible-transactions',
       (params) => params.get('forId') === String(invoiceAccount.user.id),
     );
-    await driver.pickRecipient('InvS2Acme', /InvS2Acme Billing/);
+    await todoRow.getByRole('button', { name: 'Create invoice', exact: true }).click();
     expect((await defaultsPromise).status()).toBe(200);
     expect((await eligiblePromise).status()).toBe(200);
+
+    await expect(driver.heading('New invoice', { level: 1 })).toBeVisible();
+    expect(driver.pathname()).toBe('/backoffice/invoices/new');
+    expect(driver.searchParam('recipientId')).toBe(String(invoiceAccount.user.id));
+    expect(driver.searchParam('from')).toBe('todo');
+    await expect(driver.datePresetButton('All uninvoiced')).toHaveAttribute('aria-pressed', 'true');
+    await expect(driver.fromInput()).toHaveValue('2000-01-01');
+    await expect(driver.datePresetButton('Since last invoice')).toBeVisible();
+    await expect(driver.eligibleCard().getByTestId('last-invoice-hint')).toContainText(
+      'INV-S2-PRIOR',
+    );
+    await expect(driver.billingCard()).toContainText('Latest: INV-S2-PRIOR');
 
     await expect(driver.field('Addressee')).toHaveValue('InvS2Acme Billing');
     await expect(driver.field('Street')).toHaveValue('MetaForum 1');
@@ -342,6 +373,25 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.purchaseCheckbox(secondSale.transactionId)).toBeVisible();
     await expect(driver.purchaseCheckbox(terminalSale.transactionId)).toHaveCount(0);
     await expect(driver.eligibleCard()).not.toContainText('Terminal Coffee');
+
+    await expect(driver.purchaseHeatmap()).toBeVisible();
+    const firstBucket = driver.heatmapBucket('2026-05-10');
+    const secondBucket = driver.heatmapBucket('2026-05-12');
+    await expect(firstBucket).toHaveAttribute('aria-pressed', 'false');
+    await expect(secondBucket).toHaveAttribute('aria-pressed', 'false');
+    await firstBucket.click();
+    await expect(firstBucket).toHaveAttribute('aria-pressed', 'true');
+    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(driver.vatRow(driver.totalsCard(), 'Total')).toContainText(moneyPattern(1040));
+    await firstBucket.click();
+    await expect(firstBucket).toHaveAttribute('aria-pressed', 'false');
+    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
 
     await driver.purchaseCheckbox(multiVatSale.transactionId).click();
     const totalsCard = driver.totalsCard();
@@ -380,6 +430,11 @@ test.describe('backoffice/invoices', () => {
 
     await expect(driver.heading('INV-S2-CREATED', { level: 1 })).toBeVisible();
     expect(driver.pathname()).toBe(`/backoffice/invoices/${created.id}`);
+    await expect(driver.backToTodoLink()).toBeVisible();
+    await driver.backToTodoLink().click();
+    expect(driver.pathname()).toBe('/backoffice/invoices');
+    expect(driver.searchParam('tab')).toBe('todo');
+    await expect(driver.toInvoiceCard()).toBeVisible();
 
     const inspected = await scenario.inspectInvoice({ invoiceId: created.id });
     expect(inspected.invoice?.state).toBe('CREATED');
@@ -388,7 +443,13 @@ test.describe('backoffice/invoices', () => {
     expect(inspected.invoice?.recipientBalanceCents).toBe(balanceBefore + 1240);
 
     await driver.openCreate();
+    await driver.pickRecipient('InvS2Alumni', /InvS2Alumni Member/);
+    await expect(driver.datePresetButton('This month')).toHaveAttribute('aria-pressed', 'true');
+    await expect(driver.eligibleCard()).toContainText('Inactive');
+    await expect(driver.eligibleCard()).toContainText('No unpaid purchases in this period.');
+
     await driver.pickRecipient('InvS2Acme', /InvS2Acme Billing/);
+    await expect(driver.datePresetButton('All uninvoiced')).toHaveAttribute('aria-pressed', 'true');
     await expect(driver.eligibleCard()).toContainText('No unpaid purchases in this period.');
     expect(inactiveMember.user.active).toBe(false);
   });
@@ -435,6 +496,7 @@ test.describe('backoffice/invoices', () => {
 
     await expect(driver.heading('INV-S3-EDIT', { level: 1 })).toBeVisible();
     await expect(driver.button('Save changes')).toBeDisabled();
+    await expect(driver.detailOverdueBadge()).toHaveCount(0);
     await driver.saveProofScreenshot('backoffice-invoices-s3-detail.png');
 
     await driver.fillBillingFields({
@@ -470,6 +532,8 @@ test.describe('backoffice/invoices', () => {
     expect(JSON.parse(sentResponse.request().postData() ?? '{}')).toEqual({ state: 'SENT' });
 
     await expect(driver.summaryCard()).toContainText('Sent');
+    await expect(driver.detailOverdueBadge()).toBeVisible();
+    await expect(driver.detailOverdueBadge()).toHaveText(/^Overdue \(\d+ days?\)$/);
     await expect(
       driver.formCard().getByText('This invoice has been sent, so its details can no longer be changed.'),
     ).toBeVisible();
@@ -488,6 +552,7 @@ test.describe('backoffice/invoices', () => {
     expect(JSON.parse(paidResponse.request().postData() ?? '{}')).toEqual({ state: 'PAID' });
 
     await expect(driver.summaryCard()).toContainText('Paid');
+    await expect(driver.detailOverdueBadge()).toHaveCount(0);
     await expect(
       driver.formCard().getByText('This invoice is paid, so its details can no longer be changed.'),
     ).toBeVisible();
@@ -935,6 +1000,8 @@ test.describe('backoffice/invoices', () => {
 
     await expect(driver.heading('Invoices', { level: 1 })).toBeVisible();
     await expect(driver.newInvoiceButton()).toHaveCount(0);
+    await expect(driver.directoryTabs()).toHaveCount(0);
+    await expect(driver.toInvoiceTab()).toHaveCount(0);
     await expect(driver.invoiceLink('INV-S8-READONLY')).toBeVisible();
 
     await driver.invoiceLink('INV-S8-READONLY').click();
@@ -975,6 +1042,9 @@ test.describe('backoffice/invoices', () => {
     expect(
       traffic.requests.filter((req) => req.path.startsWith('/transactions')),
     ).toEqual([]);
+    expect(
+      traffic.requests.filter((req) => req.path.startsWith('/balances/all')),
+    ).toEqual([]);
     expect(traffic.responses.filter((res) => res.status === 403)).toEqual([]);
   });
 
@@ -1007,6 +1077,7 @@ test.describe('backoffice/invoices', () => {
       reference: 'INV-S9-SENT',
       description: 'Verstuurde factuur',
       amountCents: 1200,
+      date: amsterdamDateIso('2026-03-15'),
       state: 'SENT',
     });
     await scenario.arrangeInvoice({
@@ -1034,6 +1105,7 @@ test.describe('backoffice/invoices', () => {
     ).toBeVisible();
     await expect(driver.heading('Facturen', { level: 1 })).toBeVisible();
     await expect(driver.button('Nieuwe factuur')).toBeVisible();
+    await expect(driver.toInvoiceTab('Te factureren')).toBeVisible();
     await expect(driver.field('Zoeken')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toContainText(
       'Alle statussen',
@@ -1043,9 +1115,19 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.field('Tot en met')).toBeVisible();
     await expect(driver.directoryRow('INV-S9-CREATED')).toContainText('Aangemaakt');
     await expect(driver.directoryRow('INV-S9-SENT')).toContainText('Verstuurd');
+    await expect(driver.overdueBadge(driver.directoryRow('INV-S9-SENT'))).toHaveText('Verlopen');
+    await expect(driver.overdueBadge(driver.directoryRow('INV-S9-CREATED'))).toHaveCount(0);
+    await expect(driver.overdueBadge(driver.directoryRow('INV-S9-PAID'))).toHaveCount(0);
+    await expect(driver.overdueBadge(driver.directoryRow('INV-S9-DELETED'))).toHaveCount(0);
     await expect(driver.directoryRow('INV-S9-PAID')).toContainText('Betaald');
     await expect(driver.directoryRow('INV-S9-DELETED')).toContainText('Verwijderd');
     expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
+
+    await driver.toInvoiceTab('Te factureren').click();
+    await expect(driver.toInvoiceCard()).toBeVisible();
+    await expect(driver.toInvoiceCard()).toContainText('Factuuraccounts met een negatief saldo');
+    expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
+    await driver.openTab('Alle facturen');
 
     await driver.field('Zoeken').fill('NO-MATCH-DUTCH-XYZ');
     await expect(

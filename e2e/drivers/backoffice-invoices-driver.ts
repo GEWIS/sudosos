@@ -129,6 +129,50 @@ export class BackofficeInvoicesDriver extends BackofficeDriver {
     return this.invoicesPage.getByTestId('invoices-directory-card');
   }
 
+  public directoryTabs(): Locator {
+    return this.invoicesPage.getByTestId('invoices-directory-tabs');
+  }
+
+  public toInvoiceTab(label = 'To invoice'): Locator {
+    return this.invoicesPage.getByRole('tab', { name: new RegExp(`^${label}(?:\\s+\\d+)?$`) });
+  }
+
+  public toInvoiceCard(): Locator {
+    return this.invoicesPage.getByTestId('to-invoice-card');
+  }
+
+  public toInvoiceRow(text: string | RegExp): Locator {
+    return this.toInvoiceCard().getByRole('table').getByRole('row').filter({ hasText: text });
+  }
+
+  public overdueBadge(row: Locator): Locator {
+    return row.getByTestId('invoice-overdue-badge');
+  }
+
+  public detailOverdueBadge(): Locator {
+    return this.summaryCard().getByTestId('invoice-overdue');
+  }
+
+  public datePresets(): Locator {
+    return this.invoicesPage.getByTestId('date-presets');
+  }
+
+  public datePresetButton(label: string): Locator {
+    return this.datePresets().getByRole('button', { name: label, exact: true });
+  }
+
+  public purchaseHeatmap(): Locator {
+    return this.invoicesPage.getByTestId('purchase-heatmap');
+  }
+
+  public heatmapBucket(bucketKey: string): Locator {
+    return this.purchaseHeatmap().locator(`button[data-bucket-key="${bucketKey}"]`);
+  }
+
+  public backToTodoLink(label = 'Back to To invoice'): Locator {
+    return this.invoicesPage.getByRole('link', { name: label, exact: true });
+  }
+
   public directoryTable(): Locator {
     return this.directoryCard().getByRole('table');
   }
