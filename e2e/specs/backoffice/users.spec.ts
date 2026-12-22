@@ -30,7 +30,7 @@ async function setLocalPasswordViaApi(
   password: string,
 ): Promise<void> {
   const { backendUrl } = getVerifyEnv();
-  const res = await fetch(`${backendUrl}/users/${userId}/authenticator/local`, {
+  const res = await fetch(`${backendUrl}/users/${userId}/authenticators/local`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
@@ -40,7 +40,7 @@ async function setLocalPasswordViaApi(
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`PUT /users/${userId}/authenticator/local failed (${res.status}): ${text}`);
+    throw new Error(`PUT /users/${userId}/authenticators/local failed (${res.status}): ${text}`);
   }
 }
 
@@ -523,7 +523,7 @@ test.describe('backoffice/users', () => {
 
     const toLocalPromise = driver.waitForApiResponse(
       'PATCH',
-      `/users/${member.user.id}/usertype`,
+      `/users/${member.user.id}/user-type`,
     );
     await toLocalDialog.getByRole('button', { name: 'Convert to Local user', exact: true }).click();
     const toLocalResponse = await toLocalPromise;
@@ -551,7 +551,7 @@ test.describe('backoffice/users', () => {
 
     const toMemberPromise = driver.waitForApiResponse(
       'PATCH',
-      `/users/${member.user.id}/usertype`,
+      `/users/${member.user.id}/user-type`,
     );
     await toMemberDialog.getByRole('button', { name: 'Convert to Member', exact: true }).click();
     const toMemberResponse = await toMemberPromise;
@@ -584,7 +584,7 @@ test.describe('backoffice/users', () => {
 
     expect(
       unlinkedTraffic.requests.filter(
-        (req) => req.method === 'PATCH' && req.path.endsWith('/usertype'),
+        (req) => req.method === 'PATCH' && req.path.endsWith('/user-type'),
       ),
     ).toEqual([]);
   });
@@ -965,7 +965,7 @@ test.describe('backoffice/users', () => {
     await pinDialog.getByLabel('PIN', { exact: true }).fill('4321');
     const pinResponsePromise = driver.waitForApiResponse(
       'PUT',
-      `/users/${localOne.user.id}/authenticator/pin`,
+      `/users/${localOne.user.id}/authenticators/pin`,
     );
     await pinDialog.getByRole('button', { name: 'Save changes', exact: true }).click();
     expect((await pinResponsePromise).status()).toBe(204);
@@ -987,7 +987,7 @@ test.describe('backoffice/users', () => {
     await nfcDialog.getByLabel('NFC code', { exact: true }).fill(nfcCode);
     const nfcLinkPromise = driver.waitForApiResponse(
       'PUT',
-      `/users/${localOne.user.id}/authenticator/nfc`,
+      `/users/${localOne.user.id}/authenticators/nfc`,
     );
     await nfcDialog.getByRole('button', { name: 'Link NFC card', exact: true }).click();
     expect((await nfcLinkPromise).status()).toBe(204);
@@ -1002,7 +1002,7 @@ test.describe('backoffice/users', () => {
     await dupNfcDialog.getByLabel('NFC code', { exact: true }).fill(nfcCode);
     const dupNfcPromise = driver.waitForApiResponse(
       'PUT',
-      `/users/${localTwo.user.id}/authenticator/nfc`,
+      `/users/${localTwo.user.id}/authenticators/nfc`,
     );
     await dupNfcDialog.getByRole('button', { name: 'Link NFC card', exact: true }).click();
     expect((await dupNfcPromise).status()).toBe(400);
@@ -1017,7 +1017,7 @@ test.describe('backoffice/users', () => {
 
     const unlinkPromise = driver.waitForApiResponse(
       'DELETE',
-      `/users/${localOne.user.id}/authenticator/nfc`,
+      `/users/${localOne.user.id}/authenticators/nfc`,
     );
     await driver.button('Unlink NFC card').click();
     expect((await unlinkPromise).status()).toBe(204);
@@ -1025,7 +1025,7 @@ test.describe('backoffice/users', () => {
 
     const secondUnlinkPromise = driver.waitForApiResponse(
       'DELETE',
-      `/users/${localOne.user.id}/authenticator/nfc`,
+      `/users/${localOne.user.id}/authenticators/nfc`,
     );
     await driver.button('Unlink NFC card').click();
     expect((await secondUnlinkPromise).status()).toBe(403);
@@ -1037,7 +1037,7 @@ test.describe('backoffice/users', () => {
     await passwordDialog.getByLabel('New password', { exact: true }).fill('StrongPass!99');
     const passwordPromise = driver.waitForApiResponse(
       'PUT',
-      `/users/${localOne.user.id}/authenticator/local`,
+      `/users/${localOne.user.id}/authenticators/local`,
     );
     await passwordDialog.getByRole('button', { name: 'Save changes', exact: true }).click();
     expect((await passwordPromise).status()).toBe(204);
@@ -1051,13 +1051,13 @@ test.describe('backoffice/users', () => {
     await expect(confirmKeyDialog).toBeVisible();
     const generateKeyPromise = driver.waitForApiResponse(
       'POST',
-      `/users/${localOne.user.id}/authenticator/key`,
+      `/users/${localOne.user.id}/authenticators/key`,
     );
     await confirmKeyDialog
       .getByRole('button', { name: 'Generate new API key', exact: true })
       .click();
     const generateKeyResponse = await generateKeyPromise;
-    expect(generateKeyResponse.status()).toBe(200);
+    expect(generateKeyResponse.status()).toBe(201);
     const keyPayload = (await generateKeyResponse.json()) as { key: string };
     expect(keyPayload.key.length).toBeGreaterThan(20);
 
@@ -1073,7 +1073,7 @@ test.describe('backoffice/users', () => {
     await expect(revokeDialog).toBeVisible();
     const revokeKeyPromise = driver.waitForApiResponse(
       'DELETE',
-      `/users/${localOne.user.id}/authenticator/key`,
+      `/users/${localOne.user.id}/authenticators/key`,
     );
     await revokeDialog.getByRole('button', { name: 'Revoke API key', exact: true }).click();
     expect((await revokeKeyPromise).status()).toBe(204);
@@ -1201,14 +1201,14 @@ test.describe('backoffice/users', () => {
       traffic.requests.some(
         (req) =>
           req.method === 'GET' &&
-          req.path === `/users/${sale.sellerOrganId}/financialmutations`,
+          req.path === `/users/${sale.sellerOrganId}/financial-mutations`,
       ),
     ).toBe(true);
     expect(
       traffic.requests.some(
         (req) =>
           req.method === 'GET' &&
-          req.path === `/users/${otherMember.user.id}/financialmutations`,
+          req.path === `/users/${otherMember.user.id}/financial-mutations`,
       ),
     ).toBe(false);
   });

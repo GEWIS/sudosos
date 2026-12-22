@@ -49,7 +49,7 @@ describe('user sync API domain', () => {
     respond(200, PREVIEW);
     await fetchUserSyncPreview('ALL');
     expect(calls[0]!.method).toBe('GET');
-    expect(new URL(calls[0]!.url).pathname).toBe('/sync/user');
+    expect(new URL(calls[0]!.url).pathname).toBe('/sync/users');
     expect(new URL(calls[0]!.url).search).toBe('');
 
     respond(200, PREVIEW);

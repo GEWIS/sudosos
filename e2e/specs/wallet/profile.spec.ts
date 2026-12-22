@@ -298,7 +298,7 @@ test('S8: Withdrawing consent asks first, and giving it again does not', async (
   expect((await scenario.inspectUser(anna)).user.extensiveDataProcessing).toBe(false);
   await expect.poll(async () => (await p.decodedToken())?.user?.extensiveDataProcessing).toBe(false);
   stop.stop();
-  expect(stop.requests).toContain('GET /authentication/refreshToken');
+  expect(stop.requests).toContain('GET /authentication/refresh-token');
 
   const given = await p.saveConsent(() => p.consentSwitch().click());
   expect(given.status()).toBe(200);
@@ -431,7 +431,7 @@ test('S14: A failed save keeps what the member typed', async ({ profile: p, page
   await p.loaded();
 
   let puts = 0;
-  await page.route('**/api/v1/users/*/authenticator/pin', async (route) => {
+  await page.route('**/api/v1/users/*/authenticators/pin', async (route) => {
     puts++;
     if (puts === 1) await route.fulfill({ status: 500, json: { message: 'Internal server error' } });
     else await route.continue();

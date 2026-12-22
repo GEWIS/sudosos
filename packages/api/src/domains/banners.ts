@@ -43,13 +43,13 @@ export function bannerImageUrl(image: string | null | undefined): string | null 
   return image && image.length > 0 ? `/static/banners/${encodeURIComponent(image)}` : null;
 }
 
-function compactListParams(params: BannerListParams): BannerListParams {
-  const query: BannerListParams = {};
+function compactListParams(params: BannerListParams): NonNullable<GetAllBannersData['query']> {
+  const query: NonNullable<GetAllBannersData['query']> = {};
   if (params.take !== undefined) query.take = params.take;
   if (params.skip !== undefined) query.skip = params.skip;
   if (params.active !== undefined) query.active = params.active;
   if (params.expired !== undefined) query.expired = params.expired;
-  if (params.order !== undefined) query.order = params.order;
+  if (params.order !== undefined) query.orderDirection = params.order;
   return query;
 }
 

@@ -239,7 +239,7 @@ export class ProfileDriver extends WalletSessionDriver {
 
   async savePin(): Promise<Response> {
     const [response] = await Promise.all([
-      this.tab.waitForResponse((res) => res.request().method() === 'PUT' && res.url().endsWith('/authenticator/pin')),
+      this.tab.waitForResponse((res) => res.request().method() === 'PUT' && res.url().endsWith('/authenticators/pin')),
       this.submitPin(),
     ]);
     return response;
@@ -250,7 +250,7 @@ export class ProfileDriver extends WalletSessionDriver {
     const dialog = this.dialog('Unlink card');
     await expect(dialog).toBeVisible();
     const [response] = await Promise.all([
-      this.tab.waitForResponse((res) => res.request().method() === 'DELETE' && res.url().endsWith('/authenticator/nfc')),
+      this.tab.waitForResponse((res) => res.request().method() === 'DELETE' && res.url().endsWith('/authenticators/nfc')),
       dialog.getByRole('button', { name: 'Unlink', exact: true }).click(),
     ]);
     return response;
@@ -281,7 +281,7 @@ export class ProfileDriver extends WalletSessionDriver {
 
   async savePassword(): Promise<Response> {
     const [response] = await Promise.all([
-      this.tab.waitForResponse((res) => res.request().method() === 'PUT' && res.url().endsWith('/authenticator/local')),
+      this.tab.waitForResponse((res) => res.request().method() === 'PUT' && res.url().endsWith('/authenticators/local')),
       this.submitPassword(),
     ]);
     return response;

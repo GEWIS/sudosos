@@ -1,7 +1,7 @@
 import type {
   BaseTransactionResponse,
   BaseUserResponse,
-  DineroObjectResponse,
+  DineroObject,
   FinancialMutationResponse,
   TransactionResponse,
   TransferResponse,
@@ -84,7 +84,7 @@ function displayName(user: BaseUserResponse | null | undefined): string | undefi
   return name === '' ? undefined : name;
 }
 
-function readCents(money: DineroObjectResponse | null | undefined): number | undefined {
+function readCents(money: DineroObject | null | undefined): number | undefined {
   if (money == null || money.currency !== 'EUR' || money.precision !== 2) return undefined;
   return Number.isSafeInteger(money.amount) ? money.amount : undefined;
 }

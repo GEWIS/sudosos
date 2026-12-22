@@ -7,9 +7,9 @@ import { getVerifyEnv, scenario } from '../../fixtures/scenario';
 const PRE_TOS_ALLOW_LIST = [
   /^GET \/ping$/,
   /^GET \/terms-of-service\/latest$/,
-  /^POST \/users\/acceptTos$/,
+  /^POST \/users\/accept-tos$/,
   /^GET \/users\/\d+\/tos$/,
-  /^GET \/authentication\/refreshToken$/,
+  /^GET \/authentication\/refresh-token$/,
 ];
 
 const STRONG_PASSWORD = 'NewPassw0rd!';
@@ -166,8 +166,8 @@ test.describe('wallet/session', () => {
     const preAcceptToken = await driver.storedToken();
     expect(decodeJwt(preAcceptToken ?? '').acceptedToS).toBe('NOT_ACCEPTED');
 
-    const heldRefresh = await holdRequest(page, '**/api/v1/authentication/refreshToken');
-    const accept = await driver.submitAndWait('Accept and continue', 'POST', '/users/acceptTos');
+    const heldRefresh = await holdRequest(page, '**/api/v1/authentication/refresh-token');
+    const accept = await driver.submitAndWait('Accept and continue', 'POST', '/users/accept-tos');
     expect(accept.status()).toBe(204);
     const refresh = await heldRefresh.pending;
     const refreshResponse = await refresh.fetch();
@@ -176,9 +176,9 @@ test.describe('wallet/session', () => {
 
     const outside = recorder.requests.filter((request) => !PRE_TOS_ALLOW_LIST.some((allowed) => allowed.test(request)));
     expect(outside).toEqual([]);
-    expect(recorder.requests).toContain('POST /users/acceptTos');
-    const afterAccept = recorder.requests.slice(recorder.requests.indexOf('POST /users/acceptTos'));
-    expect(afterAccept.filter((r) => r === 'GET /authentication/refreshToken')).toHaveLength(1);
+    expect(recorder.requests).toContain('POST /users/accept-tos');
+    const afterAccept = recorder.requests.slice(recorder.requests.indexOf('POST /users/accept-tos'));
+    expect(afterAccept.filter((r) => r === 'GET /authentication/refresh-token')).toHaveLength(1);
 
     await refresh.fulfill({ response: refreshResponse });
     await expect(driver.heading('Your balance')).toBeVisible();
@@ -429,7 +429,7 @@ test.describe('wallet/session', () => {
     await new AppShellDriver(page).saveProofScreenshot('session-s8-qr-confirm.png');
 
     const confirm = await driver.submitAndWait('Confirm sign-in', 'POST', `/authentication/qr/${qr.sessionId}/confirm`);
-    expect(confirm.status()).toBe(200);
+    expect(confirm.status()).toBe(204);
     await expect(driver.status('You are signed in at Scenario Till. You can close this page.')).toBeVisible();
     await expect(driver.button('Confirm sign-in')).toHaveCount(0);
     expect(await scenario.inspectQrSession(qr.sessionId)).toMatchObject({
@@ -445,7 +445,7 @@ test.describe('wallet/session', () => {
       'POST',
       `/authentication/qr/${second.sessionId}/confirm`,
     );
-    expect(secondConfirm.status()).toBe(200);
+    expect(secondConfirm.status()).toBe(204);
     await expect(driver.status('You are signed in at Second Till. You can close this page.')).toBeVisible();
 
     await driver.navigateInApp(confirmPath);
@@ -471,7 +471,7 @@ test.describe('wallet/session', () => {
 
     const secondPage = await page.context().newPage();
     const second = new WalletSessionDriver(secondPage);
-    const boot = await holdRequest(secondPage, '**/api/v1/authentication/refreshToken');
+    const boot = await holdRequest(secondPage, '**/api/v1/authentication/refresh-token');
     await second.open('/');
     const refresh = await boot.pending;
     const response = await refresh.fetch();
@@ -556,8 +556,8 @@ test.describe('wallet/session', () => {
     await page.reload();
     await expect(driver.signedInAs('New Name')).toBeVisible();
     recorder.stop();
-    expect(recorder.requests.filter((r) => r === 'GET /authentication/refreshToken')).toHaveLength(1);
-    expect(recorder.requests.indexOf('GET /authentication/refreshToken')).toBe(0);
+    expect(recorder.requests.filter((r) => r === 'GET /authentication/refresh-token')).toHaveLength(1);
+    expect(recorder.requests.indexOf('GET /authentication/refresh-token')).toBe(0);
   });
 
   test('S12: a revoked or expired session is signed out', async ({ page }) => {
@@ -632,8 +632,8 @@ test.describe('wallet/session', () => {
     await driver.loginLocally(user.credentials.email, user.credentials.password);
     await expect(driver.button('Accept and continue')).toBeEnabled();
 
-    const held = await holdRequest(page, '**/api/v1/authentication/refreshToken');
-    const accept = await driver.submitAndWait('Accept and continue', 'POST', '/users/acceptTos');
+    const held = await holdRequest(page, '**/api/v1/authentication/refresh-token');
+    const accept = await driver.submitAndWait('Accept and continue', 'POST', '/users/accept-tos');
     expect(accept.status()).toBe(204);
     const refresh = await held.pending;
     const response = await refresh.fetch();
@@ -689,7 +689,7 @@ test.describe('wallet/session', () => {
 
       const hydrateBravo = page.waitForResponse(
         (res) =>
-          new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
+          new URL(res.url()).pathname.endsWith('/authentication/refresh-token') &&
           res.request().method() === 'GET' &&
           res.status() === 200,
       );
@@ -705,7 +705,7 @@ test.describe('wallet/session', () => {
       await expect(driverB.heading('Sign in to SudoSOS')).toBeVisible();
       const hydrateAlpha = page.waitForResponse(
         (res) =>
-          new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
+          new URL(res.url()).pathname.endsWith('/authentication/refresh-token') &&
           res.request().method() === 'GET' &&
           res.status() === 200,
       );
@@ -730,7 +730,7 @@ test.describe('wallet/session', () => {
       const bravoExp = String(decodeJwt(bravoToken).exp ?? 0);
       const hydrateDirectBravo = page.waitForResponse(
         (res) =>
-          new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
+          new URL(res.url()).pathname.endsWith('/authentication/refresh-token') &&
           res.request().method() === 'GET' &&
           res.status() === 200,
       );

@@ -82,7 +82,7 @@ describe('ledger queries', () => {
     respond(200, { _pagination: { take: 20, skip: 20, count: 0 }, records: [] });
     await read(ledgerPageOptions(7, { page: 2, fromDate: '2026-01-01', tillDate: '2026-02-01' }));
     const url = new URL(calls[0]!);
-    expect(url.pathname).toBe('/users/7/financialmutations');
+    expect(url.pathname).toBe('/users/7/financial-mutations');
     expect(url.searchParams.get('take')).toBe(String(LEDGER_PAGE_SIZE));
     expect(url.searchParams.get('skip')).toBe('20');
     expect(url.searchParams.get('fromDate')).toBe('2026-01-01');

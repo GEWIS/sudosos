@@ -122,11 +122,11 @@ export class BalanceDriver extends WalletSessionDriver {
     if (cents !== 'custom') await this.custom((cents / 100).toFixed(2));
     this.expectedPosts++;
     const button = this.button('Top up');
-    const response = this.tab.waitForResponse('**/stripe/deposit');
+    const response = this.tab.waitForResponse('**/stripe/deposits');
     if (double) await button.dblclick();
     else await button.click();
     const result = await response;
-    expect(result.status()).toBe(200);
+    expect(result.status()).toBe(201);
     const { id, stripeId } = await result.json();
     await expect(this.button('Confirm payment')).toBeEnabled();
     return { id, stripeId };

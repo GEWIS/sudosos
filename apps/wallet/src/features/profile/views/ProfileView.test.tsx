@@ -503,7 +503,7 @@ it('S3: changes the PIN, closes the dialog, says so and returns focus to Change 
     expect(input?.getAttribute('autocomplete')).toBe('new-password');
   }
   await submitPin('1357');
-  const [request] = requests('PUT', `/users/${MEMBER_ID}/authenticator/pin`);
+  const [request] = requests('PUT', `/users/${MEMBER_ID}/authenticators/pin`);
   expect(await request?.json()).toEqual({ pin: '1357' });
   await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(till()?.querySelector('[role=status]')?.textContent).toBe('Your PIN has changed. Use it at the till from now on.');
@@ -522,7 +522,7 @@ it('S4: refuses a PIN that is not four digits, and a repeat that differs, withou
   await submitPin('1357', '1358');
   expect(dialog()?.textContent).toContain('The PINs do not match.');
   expect(dialog()?.textContent).not.toContain('Use exactly 4 digits.');
-  expect(requests('PUT', `/users/${MEMBER_ID}/authenticator/pin`)).toHaveLength(0);
+  expect(requests('PUT', `/users/${MEMBER_ID}/authenticators/pin`)).toHaveLength(0);
 });
 
 it('S14: keeps both PINs typed when the save fails, and a second try succeeds', async () => {
@@ -537,7 +537,7 @@ it('S14: keeps both PINs typed when the save fails, and a second try succeeds', 
   expect(pinInputs().map((input) => input.value)).toEqual(['1357', '1357']);
   await act(async () => dialog()?.querySelector('form')?.requestSubmit());
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  expect(requests('PUT', `/users/${MEMBER_ID}/authenticator/pin`)).toHaveLength(2);
+  expect(requests('PUT', `/users/${MEMBER_ID}/authenticators/pin`)).toHaveLength(2);
   expect(till()?.querySelector('[role=status]')?.textContent).toContain('Your PIN has changed.');
 });
 
@@ -560,7 +560,7 @@ it('S9: unlinks a card after confirming, then says no card is linked on a second
   await act(async () => buttonIn(dialog()!, 'Unlink')?.click());
   await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(till()?.querySelector('[role=status]')?.textContent).toBe('No card is linked to your account.');
-  expect(requests('DELETE', `/users/${MEMBER_ID}/authenticator/nfc`)).toHaveLength(2);
+  expect(requests('DELETE', `/users/${MEMBER_ID}/authenticators/nfc`)).toHaveLength(2);
 });
 
 it('keeps the unlink dialog open with the save-failure copy when unlinking fails otherwise', async () => {
@@ -852,7 +852,7 @@ it('S5: refuses a weak password and a repeat that differs without sending anythi
   await submitPassword('Str0ng!Pass', 'Str0ng!Pas');
   expect(describedBy(second!)).toEqual(['The passwords do not match.']);
   expect(first?.getAttribute('aria-invalid')).toBeNull();
-  expect(requests('PUT', `/users/42/authenticator/local`)).toHaveLength(0);
+  expect(requests('PUT', `/users/42/authenticators/local`)).toHaveLength(0);
 });
 
 it('S5: changes the password, closes the dialog, says so and returns focus to the Password row', async () => {
@@ -860,7 +860,7 @@ it('S5: changes the password, closes the dialog, says so and returns focus to th
   render();
   openPasswordDialog();
   await submitPassword('Str0ng!Pass');
-  const [request] = requests('PUT', '/users/42/authenticator/local');
+  const [request] = requests('PUT', '/users/42/authenticators/local');
   expect(await request?.json()).toEqual({ currentPassword: 'Old!Pass1', password: 'Str0ng!Pass' });
   await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(rowButton('Password')?.parentElement?.querySelector('[role=status]')?.textContent).toBe('Your password has changed.');
@@ -892,7 +892,7 @@ it('S5: keeps all passwords typed when the save fails, and a second try succeeds
   expect(dialogInputs().map((input) => input.value)).toEqual(['Old!Pass1', 'Str0ng!Pass', 'Str0ng!Pass']);
   await act(async () => dialog()?.querySelector('form')?.requestSubmit());
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  expect(requests('PUT', '/users/42/authenticator/local')).toHaveLength(2);
+  expect(requests('PUT', '/users/42/authenticators/local')).toHaveLength(2);
 });
 
 it('S6: A GEWIS member sees no sign-in section', () => {

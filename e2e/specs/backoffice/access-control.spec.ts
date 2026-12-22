@@ -203,7 +203,7 @@ test.describe('backoffice/access-control', () => {
       traffic.events.filter((event) => event.kind === 'request' && event.method !== 'GET'),
     ).toEqual([]);
 
-    const directPatch = await callApiAs(token, 'PATCH', `/rbac/roles/${roleId}`, {
+    const directPatch = await callApiAs(token, 'PUT', `/rbac/roles/${roleId}`, {
       name: 'Point of Sale renamed',
     });
     expect(directPatch.status).toBe(400);
@@ -225,7 +225,7 @@ test.describe('backoffice/access-control', () => {
     await driver.dialogNameField(createDialog).fill('Treasurer');
     await driver.saveProofScreenshot('backoffice-access-control-s3-new-role-dialog.png');
     const created = await driver.submitDialog(createDialog, 'Create role', 'POST', '/rbac/roles');
-    expect(created.status()).toBe(200);
+    expect(created.status()).toBe(201);
 
     await expect(driver.roleHeading('Treasurer')).toBeVisible();
     await expect(driver.main().getByText(EMPTY_ROLE, { exact: true })).toBeVisible();
@@ -276,7 +276,7 @@ test.describe('backoffice/access-control', () => {
     await expect(driver.dialogRadio(addDialog, 'All fields')).toBeChecked();
     await driver.saveProofScreenshot('backoffice-access-control-s4-add-permission-dialog.png');
     const added = await driver.submitDialog(addDialog, 'Add', 'POST', permissionsPath);
-    expect(added.status()).toBe(200);
+    expect(added.status()).toBe(201);
 
     await expect(driver.addPermissionDialog()).toHaveCount(0);
     await expect(driver.main().getByText(PERMISSION_CHANGED, { exact: true })).toBeVisible();
@@ -494,7 +494,7 @@ test.describe('backoffice/access-control', () => {
     const renamed = await driver.submitDialog(
       renameDialog,
       'Rename',
-      'PATCH',
+      'PUT',
       `/rbac/roles/${treasurer.role.id}`,
     );
     expect(renamed.status()).toBe(200);
@@ -578,7 +578,7 @@ test.describe('backoffice/access-control', () => {
     const createDialog = await driver.openNewRoleDialog();
     await driver.dialogNameField(createDialog).fill('Bar helpers');
     const created = await driver.submitDialog(createDialog, 'Create role', 'POST', '/rbac/roles');
-    expect(created.status()).toBe(200);
+    expect(created.status()).toBe(201);
     await expect(driver.roleHeading('Bar helpers')).toBeVisible();
     await expect(driver.renameButton()).toBeVisible();
     await expect(driver.deleteButton()).toBeVisible();
@@ -697,7 +697,7 @@ test.describe('backoffice/access-control', () => {
     const confirmAgain = await driver.openRemovePermissionConfirm(IMMEDIATE_LOCKOUT, removedPermission);
     const [removal, refresh] = await Promise.all([
       driver.waitForApiResponse('DELETE', removalPath),
-      driver.waitForApiResponse('GET', '/authentication/refreshToken'),
+      driver.waitForApiResponse('GET', '/authentication/refresh-token'),
       driver.dialogButton(confirmAgain, 'Remove my access').click(),
     ]);
     expect(removal.status()).toBe(204);
@@ -719,12 +719,12 @@ test.describe('backoffice/access-control', () => {
       (event) => event.kind === 'response' && event.method === 'DELETE' && event.path === removalPath,
     );
     const refreshSent = events.findIndex(
-      (event) => event.kind === 'request' && event.path === '/authentication/refreshToken',
+      (event) => event.kind === 'request' && event.path === '/authentication/refresh-token',
     );
     const refreshAnswered = events.findIndex(
       (event) =>
         event.kind === 'response' &&
-        event.path === '/authentication/refreshToken' &&
+        event.path === '/authentication/refresh-token' &&
         event.status === 200,
     );
     expect(removalAnswered).toBeGreaterThanOrEqual(0);
@@ -777,7 +777,7 @@ test.describe('backoffice/access-control', () => {
     ).toHaveLength(1);
     expect(
       traffic.events.filter(
-        (event) => event.kind === 'request' && event.path === '/authentication/refreshToken',
+        (event) => event.kind === 'request' && event.path === '/authentication/refresh-token',
       ),
     ).toEqual([]);
     await expect(driver.removePermissionButton(permissionLabel)).toBeVisible();
@@ -856,7 +856,7 @@ test.describe('backoffice/access-control', () => {
     expect((await scenario.inspectRole('Treasurer'))?.permissions).toEqual([]);
 
     const saved = await driver.submitDialog(addDialog, 'Add', 'POST', permissionsPath);
-    expect(saved.status()).toBe(200);
+    expect(saved.status()).toBe(201);
     await expect(driver.addPermissionDialog()).toHaveCount(0);
     await expect(driver.main().getByText(PERMISSION_CHANGED, { exact: true })).toBeVisible();
     await expect(driver.removePermissionButton("Get · Everyone's · User")).toBeVisible();
@@ -870,7 +870,7 @@ test.describe('backoffice/access-control', () => {
             event.kind === 'response' && event.method === 'POST' && event.path === permissionsPath,
         )
         .map((event) => event.status),
-    ).toEqual([500, 200]);
+    ).toEqual([500, 201]);
     expect((await scenario.inspectRole('Treasurer'))?.permissions).toEqual([
       { action: 'get', relation: 'all', entity: 'User', attributes: ['firstName'] },
     ]);

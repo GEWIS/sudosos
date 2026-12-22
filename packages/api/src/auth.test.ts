@@ -472,7 +472,7 @@ describe('session hydration and corrupt storage recovery', () => {
     const sent: (string | null)[] = [];
     vi.stubGlobal('fetch', async (request: Request) => {
       sent.push(request.headers.get('Authorization'));
-      if (request.url.endsWith('/users/acceptTos')) {
+      if (request.url.endsWith('/users/accept-tos')) {
         if (replaceAt === 'accept') setTokenInStorage(replacement);
         return new Response(null, { status: 204, headers: { 'Set-Authorization': rotated } });
       }
@@ -668,7 +668,7 @@ describe('session hydration and corrupt storage recovery', () => {
     vi.spyOn(sdk, 'refreshToken').mockResolvedValue({
       data: authResponse(),
       error: undefined,
-      request: new Request('http://localhost/api/v1/authentication/refreshToken'),
+      request: new Request('http://localhost/api/v1/authentication/refresh-token'),
       response: new Response(null, { status: 200 }),
     });
     const result = await restoreSession({ queryClient: createSudososQueryClient() });
@@ -936,7 +936,7 @@ describe('auth hook error typing and login mutation lifecycle', () => {
     vi.spyOn(sdk, 'gewisLdapAuthentication').mockResolvedValue({
       data: authResponse(),
       error: undefined,
-      request: new Request('http://localhost/api/v1/authentication/GEWIS/LDAP', { method: 'POST' }),
+      request: new Request('http://localhost/api/v1/authentication/gewis/ldap', { method: 'POST' }),
       response: new Response(null, { status: 200 }),
     });
     const enterSession = vi.fn(() => Promise.reject(new MaintenanceModeError()));

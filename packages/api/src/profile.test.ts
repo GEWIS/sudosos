@@ -203,7 +203,7 @@ describe('refreshSessionClaims', () => {
         error: response.ok
           ? undefined
           : { code: 'INVALID_TOKEN', message: 'Invalid token supplied.' },
-        request: new Request('http://localhost/api/v1/authentication/refreshToken', { headers: options?.headers as HeadersInit }),
+        request: new Request('http://localhost/api/v1/authentication/refresh-token', { headers: options?.headers as HeadersInit }),
         response,
       } as never;
     });

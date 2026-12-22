@@ -75,7 +75,7 @@ function stubRefresh() {
   return vi.spyOn(sdk, 'refreshToken').mockResolvedValue({
     data: fresh,
     error: undefined,
-    request: new Request('http://localhost/api/v1/authentication/refreshToken'),
+    request: new Request('http://localhost/api/v1/authentication/refresh-token'),
     response: new Response(null, { status: 200 }),
   } as never);
 }
@@ -452,8 +452,8 @@ describe('rbac domain queries', () => {
     const result = await observer.refetch();
 
     expect(calls.map((url) => [url.pathname, url.searchParams.get('take'), url.searchParams.get('skip')])).toEqual([
-      ['/pointsofsale', String(POINTS_OF_SALE_PAGE_SIZE), '0'],
-      ['/pointsofsale', String(POINTS_OF_SALE_PAGE_SIZE), '2'],
+      ['/points-of-sale', String(POINTS_OF_SALE_PAGE_SIZE), '0'],
+      ['/points-of-sale', String(POINTS_OF_SALE_PAGE_SIZE), '2'],
     ]);
     expect(result.data?.map((pos) => pos.id)).toEqual([1, 3]);
   });

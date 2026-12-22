@@ -523,7 +523,7 @@ test.describe('backoffice/catalog', () => {
       driver.combobox('Parent category', createDialog),
       seed.categories.darkBeer.name,
     );
-    const createCategoryRes = driver.waitForApiResponse('POST', '/productcategories');
+    const createCategoryRes = driver.waitForApiResponse('POST', '/product-categories');
     await createDialog.getByRole('button', { name: 'Create' }).click();
     const createdCategoryResponse = await createCategoryRes;
     expect(createdCategoryResponse.status()).toBe(201);
@@ -561,7 +561,7 @@ test.describe('backoffice/catalog', () => {
     await parentDeleteDialog.getByRole('button', { name: 'Delete category' }).click();
     const conflictDeleteRes = driver.waitForApiResponse(
       'DELETE',
-      `/productcategories/${seed.categories.darkBeer.id}`,
+      `/product-categories/${seed.categories.darkBeer.id}`,
     );
     await parentDeleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
     expect((await conflictDeleteRes).status()).toBe(409);
@@ -575,7 +575,7 @@ test.describe('backoffice/catalog', () => {
     await leafDeleteDialog.getByRole('button', { name: 'Delete category' }).click();
     const leafDeleteRes = driver.waitForApiResponse(
       'DELETE',
-      `/productcategories/${createdCategory.id}`,
+      `/product-categories/${createdCategory.id}`,
     );
     await leafDeleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
     expect((await leafDeleteRes).status()).toBe(204);

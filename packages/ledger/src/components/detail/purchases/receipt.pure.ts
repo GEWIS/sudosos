@@ -1,4 +1,4 @@
-import type { DineroObjectResponse, TransactionResponse } from '@sudosos/api';
+import type { DineroObject, TransactionResponse } from '@sudosos/api';
 
 function selectedSubTransactions(
   transaction: TransactionResponse,
@@ -25,7 +25,7 @@ export function receiptTotalCents(transaction: TransactionResponse, sellerId?: n
 export function transactionValueForAccount(
   transaction: TransactionResponse,
   accountId: number,
-): DineroObjectResponse {
+): DineroObject {
   if (transaction.from?.id === accountId) return transaction.totalPriceInclVat;
   const matching = transaction.subTransactions.filter((sub) => sub.to?.id === accountId);
   if (matching.length === 0) return transaction.totalPriceInclVat;

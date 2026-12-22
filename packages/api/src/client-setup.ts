@@ -37,7 +37,7 @@ export function configureApiClient(options: ConfigureApiClientOptions = {}): voi
   client.interceptors.response.use(async (response, request, options) => {
     const sentToken = bearerToken(request.headers);
     if (
-      options.url !== '/authentication/refreshToken' &&
+      options.url !== '/authentication/refresh-token' &&
       response.headers.has('Set-Authorization') &&
       sentToken === getTokenFromStorage(activeTokenKey)?.token
     ) {

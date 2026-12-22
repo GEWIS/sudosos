@@ -358,7 +358,7 @@ describe('users, balance, and ledger React hooks', () => {
           amount: { amount: 500, currency: 'EUR', precision: 2 },
         });
       }
-      if (url.pathname === '/users/7/financialmutations') {
+      if (url.pathname === '/users/7/financial-mutations') {
         return Response.json({ _pagination: { take: 20, skip: 0, count: 0 }, records: [] });
       }
       return new Response('Not found', { status: 404 });
@@ -406,7 +406,7 @@ describe('users, balance, and ledger React hooks', () => {
       '/users',
       '/users/10/members',
       '/users/7',
-      '/users/7/financialmutations',
+      '/users/7/financial-mutations',
       '/users/7/roles',
       '/users/7/tos',
     ]);
@@ -415,13 +415,13 @@ describe('users, balance, and ledger React hooks', () => {
   it('executes every user mutation hook against its expected endpoint and invalidates affected keys', async () => {
     const { calls } = makeFetchRecorder((request) => {
       const url = new URL(request.url);
-      if (request.method === 'POST' && url.pathname === '/users/7/authenticator/key') {
+      if (request.method === 'POST' && url.pathname === '/users/7/authenticators/key') {
         return Response.json({ key: 'secret-api-key' });
       }
       if (request.method === 'DELETE' || url.pathname === '/users/7/fines/waive') {
         return new Response(null, { status: 204 });
       }
-      if (url.pathname.includes('/authenticator/')) {
+      if (url.pathname.includes('/authenticators/')) {
         return new Response(null, { status: 204 });
       }
       return Response.json({ id: 7, firstName: 'Ada', lastName: 'Lovelace' });
@@ -566,15 +566,15 @@ describe('users, balance, and ledger React hooks', () => {
     expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
       'POST /users',
       'PATCH /users/7',
-      'PATCH /users/7/usertype',
+      'PATCH /users/7/user-type',
       'POST /users/7/fines/waive',
       'DELETE /users/7',
-      'PUT /users/7/authenticator/pin',
-      'PUT /users/7/authenticator/nfc',
-      'DELETE /users/7/authenticator/nfc',
-      'PUT /users/7/authenticator/local',
-      'POST /users/7/authenticator/key',
-      'DELETE /users/7/authenticator/key',
+      'PUT /users/7/authenticators/pin',
+      'PUT /users/7/authenticators/nfc',
+      'DELETE /users/7/authenticators/nfc',
+      'PUT /users/7/authenticators/local',
+      'POST /users/7/authenticators/key',
+      'DELETE /users/7/authenticators/key',
     ]);
   });
 });

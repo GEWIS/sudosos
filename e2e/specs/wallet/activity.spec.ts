@@ -551,7 +551,7 @@ test('S6: a purchase entered by another member names who entered it', async ({ a
   const pointOfSale = 'Studentengezelligheidsverenigingsborrel';
   const product = 'Paprikachipsmetgerooktezeezoutkruiden';
   const purchaseId = idOf(purchase.key);
-  await page.route('**/financialmutations?*', async (route) => {
+  await page.route('**/financial-mutations?*', async (route) => {
     const response = await route.fetch();
     const history: { records: { type: string; mutation?: { id: number; pointOfSale?: { name: string } } }[] } =
       await response.json();
@@ -754,12 +754,12 @@ test('S11: failed reads recover, and a deleted purchase says so', async ({ activ
   const [older, , newest] = entries;
   await a.signIn(user);
 
-  await page.route('**/financialmutations?*', (route) => route.abort());
+  await page.route('**/financial-mutations?*', (route) => route.abort());
   await a.openActivity();
   const failed = a.errorAlert().filter({ hasText: 'Activity could not be loaded' });
   await expect(failed).toBeVisible();
   await expect(a.rows()).toHaveCount(0);
-  await page.unroute('**/financialmutations?*');
+  await page.unroute('**/financial-mutations?*');
   await failed.getByRole('button', { name: 'Try again' }).click();
   await expect(a.rows()).toHaveCount(3);
 
@@ -790,7 +790,7 @@ test('S12: the history card shows placeholders while it loads and does not move 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/financialmutations?*', async (route) => {
+  await page.route('**/financial-mutations?*', async (route) => {
     await released;
     await route.continue();
   });

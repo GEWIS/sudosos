@@ -84,7 +84,7 @@ describe('banners API domain', () => {
     expect(url.searchParams.get('skip')).toBe('25');
     expect(url.searchParams.get('active')).toBe('false');
     expect(url.searchParams.get('expired')).toBe('true');
-    expect(url.searchParams.get('order')).toBe('ASC');
+    expect(url.searchParams.get('orderDirection')).toBe('ASC');
   });
 
   it('does not send empty query parameters', async () => {

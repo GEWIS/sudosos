@@ -35,7 +35,7 @@ export const test = base.extend<{ wallet: BalanceDriver }>({
     );
     const driver = new BalanceDriver(page);
     await run(driver);
-    const posts = driver.requests.filter((r) => r === 'POST /stripe/deposit');
+    const posts = driver.requests.filter((r) => r === 'POST /stripe/deposits');
     expect(posts).toHaveLength(driver.expectedPosts);
     expect(confirmations).toBe(driver.confirmations);
   },

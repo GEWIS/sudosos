@@ -63,7 +63,7 @@ test('S1: a returning member tops up €20 on a phone without consenting again',
   expect(w.pathname()).toBe('/');
   expect(paths).not.toContain('/tos');
   await expect(w.consentCheckbox()).toHaveCount(0);
-  expect(w.requests).not.toContain('POST /users/acceptTos');
+  expect(w.requests).not.toContain('POST /users/accept-tos');
   await new AppShellDriver(page).saveProofScreenshot('wallet-phone.png');
   const attempt = await w.start();
   await expect(w.status(/Verifying payment/)).toBeVisible();
@@ -164,7 +164,7 @@ for (const [name, liveAmount, liveError, staleAmount, shiftedBalance, staleError
     await scenario.arrangeUser({ email, balanceCents: shiftedBalance });
     w.expectedPosts++;
     const refreshed = w.tab.waitForResponse('**/balances');
-    expect((await w.submitAndWait('Top up', 'POST', '/stripe/deposit')).status()).toBe(400);
+    expect((await w.submitAndWait('Top up', 'POST', '/stripe/deposits')).status()).toBe(400);
     await refreshed;
     await w.balance(shiftedBalance);
     await expect(w.amount()).toHaveAttribute('aria-invalid', 'true');
@@ -259,7 +259,7 @@ test('S6d: an interrupted status check can be retried without paying again', asy
 test('S6e: a second top-up while the first is processing is credited once', async ({ wallet: w, page }) => {
   const id = await w.login();
   const auth = await loginLocalViaApi(email, 'scenario123');
-  const res = await page.request.post(`${backendUrl}/stripe/deposit`, {
+  const res = await page.request.post(`${backendUrl}/stripe/deposits`, {
     headers: { Authorization: `Bearer ${auth.token}` },
     data: body(2000),
   });
@@ -278,7 +278,7 @@ test('S7: an account without top-up rights sees its balance but cannot top up', 
   await expect(w.button('Top up')).toHaveCount(0);
   expect(
     (
-      await page.request.post(`${backendUrl}/stripe/deposit`, {
+      await page.request.post(`${backendUrl}/stripe/deposits`, {
         headers: { Authorization: `Bearer ${await w.storedToken()}` },
         data: body(2000),
       })
@@ -295,15 +295,15 @@ test('S8a: coming back from Stripe signed out leads through login and terms and 
   await w.fillLocalLogin(email, a.credentials.password);
   expect(new URLSearchParams(w.search()).get('next')).toBe('/?depositId=99999');
   await w.submitLocalLogin();
-  await w.submitAndWait('Accept and continue', 'POST', '/users/acceptTos');
+  await w.submitAndWait('Accept and continue', 'POST', '/users/accept-tos');
   await w.balance(123);
-  expect(w.requests.filter((r) => r === 'POST /users/acceptTos')).toHaveLength(1);
-  const refresh = w.requests.indexOf('GET /authentication/refreshToken');
-  expect(refresh).toBeGreaterThan(w.requests.indexOf('POST /users/acceptTos'));
+  expect(w.requests.filter((r) => r === 'POST /users/accept-tos')).toHaveLength(1);
+  const refresh = w.requests.indexOf('GET /authentication/refresh-token');
+  expect(refresh).toBeGreaterThan(w.requests.indexOf('POST /users/accept-tos'));
   expect(
     w.requests
       .slice(0, refresh)
-      .filter((r) => /balances|stripe|deposits|financialmutations/.test(r)),
+      .filter((r) => /balances|stripe|deposits|financial-mutations/.test(r)),
   ).toEqual([]);
   await expect(w.status(/contact support/)).toBeVisible();
   await expect(w.status(/Top-up confirmed/)).toHaveCount(0);
@@ -433,10 +433,10 @@ test('S12d: preview rows open their detail and link to all activity', async ({ w
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 test('S12c: a failed preview read can be retried while the balance stays', async ({ wallet: w, page }) => {
-  await page.route('**/financialmutations?*', (r) => r.abort());
+  await page.route('**/financial-mutations?*', (r) => r.abort());
   const id = await w.login(2500);
   await expect(w.errorAlert()).toContainText('Activity unavailable');
-  await page.unroute('**/financialmutations?*');
+  await page.unroute('**/financial-mutations?*');
   await w.button('Retry activity').click();
   await expect(w.items()).toHaveCount(1);
   await w.balance(2500);
@@ -456,7 +456,7 @@ test('S12e: the home page keeps every card in place while the balance and activi
     await route.continue();
   };
   await page.route('**/balances', hold);
-  await page.route('**/financialmutations?*', hold);
+  await page.route('**/financial-mutations?*', hold);
   await w.open('/login');
   await w.loginLocally(email, user.credentials.password);
   const balanceCard = page.getByRole('heading', { name: 'Your balance' }).locator('..');
@@ -508,7 +508,7 @@ test('Read failures keep the last confirmed balance and an interrupted POST is n
   await expect(w.button('Top up')).toHaveCount(0);
   await w.button('Try again').click();
   await expect(w.button('Top up')).toBeEnabled();
-  await page.route('**/stripe/deposit', (r) => r.abort());
+  await page.route('**/stripe/deposits', (r) => r.abort());
   w.expectedPosts++;
   await w.button('Top up').click();
   await expect(w.status(/could not verify/)).toBeVisible();
