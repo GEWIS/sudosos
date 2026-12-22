@@ -113,7 +113,12 @@ A **seller payout** is a payout transfer for a seller over a time range:
 
 - pick a seller (`requestedById`) and a date range (`startDate` → `endDate`)
 - take all sales in that range for that seller (across all transactions)
+- link those sales to the payout (`SubTransaction.sellerPayoutId`)
 - create a **User → void** transfer for the total amount (`description: Seller payout: <reference>`)
+
+The seller payout PDF prints the linked sales. Its stored versions work like invoice PDFs: `GET /seller-payouts/:id/report/pdfs` lists them, `GET /seller-payouts/:id/report/pdfs/:pdfId/download` returns one, and `GET /seller-payouts/:id/report` is the live report over the window.
+
+A transaction with a linked sale cannot be updated or deleted. A sale can still be added to a range that was already paid out, by correcting a transaction so that it belongs to this seller. That sale is not linked and shows up as a difference with the live report. `PATCH /seller-payouts/:id` settles it: it sets the new amount, links the sale, and adds a PDF version. To refund or correct a paid out sale, delete the seller payout, change the transaction, and create a new seller payout for the same range. The new seller payout gets a new number and PDF; the stored PDFs of the deleted seller payout are kept, and its audit log entry names the files.
 
 This is where VAT is practically accounted for. A single transaction can contain multiple sellers, so VAT reporting is done **per seller payout** rather than “per transaction”.
 

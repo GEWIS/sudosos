@@ -31,11 +31,13 @@ import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
 import TransactionService, {
   InvoicedTransactionError,
+  PaidOutTransactionError,
   TransactionWithValue,
 } from '../../../src/service/transaction-service';
 import { parseGetTransactionsFilters } from '../../../src/controller/request/filters/transaction-filters';
 import WebSocketService from '../../../src/service/websocket-service';
 import InvoiceService from '../../../src/service/invoice-service';
+import SellerPayoutService from '../../../src/service/seller-payout-service';
 import BalanceService from '../../../src/service/balance-service';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import { verifyBaseTransactionEntity } from '../validators';
@@ -1392,6 +1394,17 @@ describe('TransactionService', (): void => {
       });
     });
 
+    it('should return undefined instead of throwing when subTransactions is missing', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+
+        const malformed = { ...req, subTransactions: undefined } as unknown as TransactionRequest;
+        expect(await new TransactionService().updateTransaction(saved.id, malformed, seller)).to.be.undefined;
+      });
+    });
+
     it('should allow correcting the transaction of a buyer deleted since', async () => {
       await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
         await User.update(buyer.id, { canGoIntoDebt: true });
@@ -1463,6 +1476,126 @@ describe('TransactionService', (): void => {
         const after = TransactionService.asTransactionResponse(await service.getSingleTransaction(saved.id), false);
         expect(after.subTransactions.flatMap((sub) => sub.subTransactionRows)
           .every((row) => row.invoiceId === created.id)).to.be.true;
+      });
+    });
+
+    it('should refuse to update or delete a transaction with a paid out sub-transaction', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        const payout = await new SellerPayoutService().createSellerPayout({
+          requestedById: seller.id,
+          startDate: new Date(0),
+          endDate: new Date(Date.now() + 60_000),
+          reference: 'TEST',
+        }, seller);
+
+        const before = await new TransactionService().getSingleTransaction(saved.id);
+        expect(before.subTransactions.every((sub) => sub.sellerPayoutId === payout.id)).to.be.true;
+
+        await expect(new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req), seller))
+          .to.eventually.be.rejectedWith(PaidOutTransactionError);
+        await expect(new TransactionService().deleteTransaction(saved.id, seller))
+          .to.eventually.be.rejectedWith(PaidOutTransactionError);
+
+        const after = await new TransactionService().getSingleTransaction(saved.id);
+        expect(after.subTransactions.flatMap((sub) => sub.subTransactionRows.map((row) => row.amount)))
+          .to.deep.equal(before.subTransactions.flatMap((sub) => sub.subTransactionRows.map((row) => row.amount)));
+      });
+    });
+
+    it('should allow deleting a transaction after its payout is deleted and leave it out of a new payout', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const startDate = new Date(0);
+        const endDate = new Date(Date.now() + 60_000);
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await create(req);
+        const removed = await create(withOneMoreOfFirstRow(req));
+        const payout = await new SellerPayoutService().createSellerPayout({
+          requestedById: seller.id,
+          startDate,
+          endDate,
+          reference: 'TEST-1',
+        }, seller);
+
+        await new SellerPayoutService().deleteSellerPayout(payout.id, seller);
+        const deleted = await new TransactionService().deleteTransaction(removed.id, seller);
+        expect(deleted.id).to.equal(removed.id);
+
+        const next = await new SellerPayoutService().createSellerPayout({
+          requestedById: seller.id,
+          startDate,
+          endDate,
+          reference: 'TEST-2',
+        }, seller);
+        expect(next.amount.toObject()).to.deep.equal(req.totalPriceInclVat);
+      });
+    });
+
+    it('should allow changing a transaction outside an already paid out window', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        const startDate = new Date(Date.now() + 86_400_000);
+        await new SellerPayoutService().createSellerPayout({
+          requestedById: seller.id,
+          startDate,
+          endDate: new Date(startDate.getTime() + 86_400_000),
+          reference: 'FUTURE',
+        }, seller);
+
+        const updated = await new TransactionService().updateTransaction(
+          saved.id, withOneMoreOfFirstRow(req), seller,
+        );
+        expect(updated).to.not.be.undefined;
+      });
+    });
+
+    it('should allow adding a seller whose window was already paid out without linking the new sub-transaction', async () => {
+      await inUserContext((await UserFactory()).clone(3), async (seller: User, otherSeller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const otherReq = await createValidTransactionRequest(buyer.id, otherSeller.id);
+
+        const currentPos = await PointOfSaleRevision.findOne({
+          where: { pointOfSale: { id: req.pointOfSale.id }, revision: req.pointOfSale.revision },
+          relations: { containers: { container: true } },
+        });
+        const updatedPos = await new PointOfSaleService().updatePointOfSale({
+          id: currentPos.pointOfSaleId,
+          name: currentPos.name,
+          useAuthentication: currentPos.useAuthentication,
+          containers: [
+            ...currentPos.containers.map((container) => container.container.id),
+            otherReq.subTransactions[0].container.id,
+          ],
+        }, seller);
+
+        const saved = await create({
+          ...req,
+          pointOfSale: { id: req.pointOfSale.id, revision: updatedPos.revision },
+        });
+        await new SellerPayoutService().createSellerPayout({
+          requestedById: otherSeller.id,
+          startDate: new Date(0),
+          endDate: new Date(Date.now() + 60_000),
+          reference: 'OTHER',
+        }, otherSeller);
+
+        const update = await new TransactionService().updateTransaction(saved.id, {
+          ...req,
+          pointOfSale: { id: req.pointOfSale.id, revision: updatedPos.revision },
+          subTransactions: [req.subTransactions[0], otherReq.subTransactions[0]],
+          totalPriceInclVat: dinero(req.totalPriceInclVat).add(dinero(otherReq.totalPriceInclVat)).toObject(),
+        }, seller);
+
+        expect(update).to.not.be.undefined;
+        const added = update.subTransactions.find((sub) => sub.to.id === otherSeller.id);
+        expect(added).to.not.be.undefined;
+        expect(added.sellerPayoutId).to.be.null;
       });
     });
   });

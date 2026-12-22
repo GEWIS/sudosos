@@ -36,6 +36,7 @@ import {
 } from '../controller/response/transaction-response';
 import Transaction from '../entity/transactions/transaction';
 import SubTransaction from '../entity/transactions/sub-transaction';
+import Config from '../config';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import WebSocketService from './websocket-service';
@@ -61,7 +62,7 @@ import BalanceService from './balance-service';
 import DebtorService from './debtor-service';
 import { PaginationParameters } from '../helpers/pagination';
 import { toMySQLString } from '../helpers/timestamps';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager from '../database/with-manager';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 import ProductService from './product-service';
 import ContainerService from './container-service';
@@ -153,6 +154,17 @@ export class InvoicedTransactionError extends Error {
   public constructor(id: number) {
     super(`Transaction ${id} has invoiced rows and cannot be modified.`);
     this.name = 'InvoicedTransactionError';
+  }
+}
+
+/**
+ * Thrown when updating or deleting a transaction with sales that were paid out to a seller:
+ * either would change what the seller was already paid for. Deleting the payout lifts this.
+ */
+export class PaidOutTransactionError extends Error {
+  public constructor(id: number) {
+    super(`Transaction ${id} is part of a seller payout. Delete the payout first.`);
+    this.name = 'PaidOutTransactionError';
   }
 }
 
@@ -1285,6 +1297,20 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * A locking read, so it also sees a payout that committed after this transaction's
+   * MariaDB snapshot was taken (same reason as InvoiceService.getCommittedTerminalState).
+   */
+  private async assertNotPaidOut(id: number): Promise<void> {
+    const query = this.manager.createQueryBuilder(SubTransaction, 'subTransaction')
+      .where('subTransaction.transactionId = :id', { id })
+      .andWhere('subTransaction.sellerPayoutId IS NOT NULL');
+    if (!Config.get().database.isSqlite) query.setLock('pessimistic_write');
+    if (await query.getOne()) {
+      throw new PaidOutTransactionError(id);
+    }
+  }
+
+  /**
    * Loads transactions with the relations needed to validate an invoice request.
    * @param ids - The transaction IDs to load.
    */
@@ -1338,9 +1364,11 @@ export default class TransactionService extends WithManager {
    * original `createdBy` and point of sale revision, and cannot move the
    * transaction onto a deleted buyer.
    *
-   * The old and the new buyer are locked first: the update refunds one and charges
-   * the other. A buyer who cannot go into debt is checked against their balance when
-   * they change or when the total goes up.
+   * The old and the new buyer and the sellers of the old and the new rows are locked
+   * first: the update refunds one buyer and charges the other, and creating a seller
+   * payout locks its seller. Locking the sellers makes them wait for each other instead
+   * of deadlocking on the sub-transactions. A buyer who cannot go into debt is checked
+   * against their balance when they change or when the total goes up.
    * @param id - requested transaction id
    * @param req - new transaction request
    * @param actor - the user updating the transaction, recorded in the audit log
@@ -1348,14 +1376,23 @@ export default class TransactionService extends WithManager {
    * @throws {NotFoundError} when the transaction does not exist
    * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
    * @throws {InvoicedTransactionError} when any of its rows is on an invoice
+   * @throws {PaidOutTransactionError} when any of its rows was paid out in a seller payout
    * @throws {InsufficientBalanceError} when the buyer cannot pay the new total
    */
   public async updateTransaction(id: number, req: TransactionRequest, actor: User):
   Promise<Transaction | undefined> {
-    const existing = await this.manager.findOne(Transaction, { where: { id }, relations: { from: true } });
+    const existing = await this.manager.findOne(Transaction, {
+      where: { id },
+      relations: { from: true, subTransactions: { to: true } },
+    });
     if (!existing) throw new NotFoundError(`Transaction ${id} does not exist.`);
+    const userIds = [
+      existing.from.id, req.from,
+      ...existing.subTransactions.map((sub) => sub.to.id),
+      ...(req.subTransactions ?? []).map((sub) => sub.to),
+    ];
 
-    return runInTransactionWithLockedUsers(this.manager, [existing.from.id, req.from], async (manager) => {
+    return runInTransactionWithLockedUsers(this.manager, userIds, async (manager) => {
       const service = new TransactionService(manager);
       const previous = await service.getSingleTransaction(id);
       if (!previous) throw new NotFoundError(`Transaction ${id} does not exist.`);
@@ -1382,6 +1419,7 @@ export default class TransactionService extends WithManager {
     const existing = await this.getSingleTransaction(id);
     if (!existing) return undefined;
     TransactionService.assertNotInvoiced(existing);
+    await this.assertNotPaidOut(existing.id);
 
     // The point of sale revision also pins every container revision, which
     // verification checks against it.
@@ -1434,15 +1472,27 @@ export default class TransactionService extends WithManager {
 
   /**
    * Deletes a transaction, together with the audit entry for it.
+   *
+   * The buyer and the sellers are locked first, so this delete and a seller payout
+   * wait for each other instead of deadlocking on the sub-transactions.
    * @param {number} id - the id of the requested transaction
    * @param actor - the user deleting the transaction, recorded in the audit log
    * @returns the deleted transaction
    * @throws {NotFoundError} when the transaction does not exist
    * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
    * @throws {InvoicedTransactionError} when any of its rows is on an invoice
+   * @throws {PaidOutTransactionError} when any of its rows was paid out in a seller payout
    */
   public async deleteTransaction(id: number, actor: User): Promise<Transaction> {
-    return runInTransaction(this.manager, async (manager) => {
+    const existing = await this.manager.findOne(Transaction, {
+      where: { id },
+      relations: { from: true, subTransactions: { to: true } },
+    });
+    if (!existing) throw new NotFoundError(`Transaction ${id} does not exist.`);
+
+    const userIds = [existing.from.id, ...existing.subTransactions.map((sub) => sub.to.id)];
+
+    return runInTransactionWithLockedUsers(this.manager, userIds, async (manager) => {
       const service = new TransactionService(manager);
       if (await service.isPaidByTerminal(id)) {
         throw new TerminalPaidTransactionError(id);
@@ -1451,6 +1501,7 @@ export default class TransactionService extends WithManager {
       const transaction = await service.getSingleTransaction(id);
       if (!transaction) throw new NotFoundError(`Transaction ${id} does not exist.`);
       TransactionService.assertNotInvoiced(transaction);
+      await service.assertNotPaidOut(id);
       // A deleted transaction leaves nothing to look up later, so keep what it was on the entry itself.
       const fields = TransactionService.auditedFields(transaction);
       await manager.delete(Transaction, id);

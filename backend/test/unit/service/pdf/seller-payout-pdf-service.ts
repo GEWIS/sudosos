@@ -22,7 +22,7 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import dinero from 'dinero.js';
 import SellerPayoutPdfService from '../../../../src/service/pdf/seller-payout-pdf-service';
-import { SalesReportService } from '../../../../src/service/report-service';
+import { SellerPayoutReportService } from '../../../../src/service/report-service';
 import SellerPayout from '../../../../src/entity/transactions/payout/seller-payout';
 import SellerPayoutPdf from '../../../../src/entity/file/seller-payout-pdf';
 import { PdfCompiler } from '../../../../src/service/pdf/pdf-service';
@@ -77,7 +77,7 @@ describe('SellerPayoutPdfService', () => {
   it('keeps the stored PDF when its document version equals the payout version', async () => {
     const pdf = Object.assign(new SellerPayoutPdf(), { id: 1, hash: 'issued', documentVersion: payout.version });
     const getVersions = sinon.stub(SellerPayoutPdfService.prototype, 'getVersions').resolves([pdf]);
-    const getReport = sinon.stub(SalesReportService.prototype, 'getReport');
+    const getReport = sinon.stub(SellerPayoutReportService.prototype, 'getReport');
     const compile = sinon.stub(PdfCompiler, 'compile');
 
     expect(await new SellerPayoutPdfService().getOrCreate(payout)).to.equal(pdf);
@@ -88,7 +88,7 @@ describe('SellerPayoutPdfService', () => {
 
   it('maps the sales report into seller payout pdf parameters', async () => {
     const report = makeReport();
-    sinon.stub(SalesReportService.prototype, 'getReport').resolves(report as any);
+    sinon.stub(SellerPayoutReportService.prototype, 'getReport').resolves(report as any);
 
     const service = new SellerPayoutPdfService();
     const params = await service.getParameters(payout);
@@ -126,7 +126,7 @@ describe('SellerPayoutPdfService', () => {
   });
 
   it('renders the parameters to an HTML buffer via html', async () => {
-    sinon.stub(SalesReportService.prototype, 'getReport').resolves(makeReport() as any);
+    sinon.stub(SellerPayoutReportService.prototype, 'getReport').resolves(makeReport() as any);
 
     const service = new SellerPayoutPdfService();
     const buffer = await service.html(payout);
@@ -143,7 +143,7 @@ describe('SellerPayoutPdfService', () => {
       totalExclVat: dinero({ amount: 0 }),
       totalInclVat: dinero({ amount: 0 }),
     };
-    sinon.stub(SalesReportService.prototype, 'getReport').resolves(report as any);
+    sinon.stub(SellerPayoutReportService.prototype, 'getReport').resolves(report as any);
 
     const service = new SellerPayoutPdfService();
     const params = await service.getParameters(payout);

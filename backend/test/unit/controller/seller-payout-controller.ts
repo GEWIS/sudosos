@@ -25,7 +25,7 @@ import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 import SellerPayoutPdf from '../../../src/entity/file/seller-payout-pdf';
-import { Not } from 'typeorm';
+import { IsNull, Not } from 'typeorm';
 import chai from 'chai';
 
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -837,7 +837,7 @@ describe('SellerPayoutController', () => {
       };
 
       const movedSale = await SubTransaction.findOneOrFail({
-        where: { to: { id: Not(organ.id) } }, relations: { to: true },
+        where: { to: { id: Not(organ.id) }, sellerPayoutId: IsNull() }, relations: { to: true },
       });
 
       let payoutId: number | undefined;
@@ -857,7 +857,7 @@ describe('SellerPayoutController', () => {
         expect(firstVersions).to.have.lengthOf(1);
         const originalVersion = firstVersions[0];
 
-        // A sale that is moved to this seller changes the report of the window.
+        // A sale that is moved to this seller after the payout is not paid out yet.
         await SubTransaction.update(movedSale.id, { to: organ });
 
         const patched = await request(ctx.app)
@@ -881,6 +881,7 @@ describe('SellerPayoutController', () => {
           .buffer(true);
         expect(older.status).to.equal(200);
         expect(Buffer.isBuffer(older.body) ? older.body : Buffer.from(older.text)).to.deep.equal(original);
+        expect((await SubTransaction.findOneByOrFail({ id: movedSale.id })).sellerPayoutId).to.equal(payoutId);
       } finally {
         await SubTransaction.update(movedSale.id, { to: movedSale.to });
         compileStub.restore();

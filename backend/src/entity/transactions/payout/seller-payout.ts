@@ -26,7 +26,11 @@
  * whenever the organ asks for a settlement, a treasurer creates a seller-payout that
  * sweeps the accumulated credit back out to the real-world bank account.
  *
- * ### Snapshot at creation, not a live link
+ * ### Paid out sales
+ * The paid out sales point at the payout through `SubTransaction.sellerPayoutId`, and
+ * cannot be updated or deleted while it exists.
+ *
+ * ### Snapshot at creation
  * Each {@link SellerPayout} covers a `[startDate, endDate]` window of revenue. At creation
  * time {@link SellerPayoutService.createSellerPayout | createSellerPayout} asks
  * {@link internal/reports!SalesReportService | SalesReportService} for a report over that
@@ -34,11 +38,11 @@
  * frozen on both the payout and its linked {@link transfers!Transfer | Transfer}; the
  * payout does not re-query the report.
  *
- * That snapshot can drift from reality. If a sub-transaction inside the window is changed
- * or deleted after the payout exists (a refund, an admin correction), the snapshot and a
- * fresh report for the same window no longer agree. Detecting this is what
- * `GET /seller-payouts/{id}/report` is for: it re-runs the sales report with the payout's
- * stored window and `requestedBy`, so the treasurer can compare the live total against
+ * That snapshot can drift from reality. `GET /seller-payouts/{id}/report` is the live
+ * report over the window, so it can still differ from the payout, for example for a payout
+ * from before the link existed or a sale that was later moved to this seller. Detecting
+ * this is what the endpoint is for: it re-runs the sales report with the payout's stored
+ * window and `requestedBy`, so the treasurer can compare the live total against
  * `payout.amount`. `PATCH /seller-payouts/{id}` is the lever for reconciling once drift
  * is found.
  *
@@ -57,17 +61,18 @@
  * ### Editing and deleting
  * `PATCH /seller-payouts/{id}` lets the treasurer adjust `amount` and `reference` after
  * creation, typically used to reconcile drift surfaced by the `/report` endpoint. The
- * linked transfer's `amountInclVat` is updated in lockstep.
- * `DELETE /seller-payouts/{id}` removes both the payout row and its transfer; this is an
- * admin escape hatch, not a regular user action.
+ * linked transfer's `amountInclVat` is updated in lockstep, and sales in the window that were
+ * not paid out yet are linked to the payout.
+ * `DELETE /seller-payouts/{id}` unlinks the sales, so they can be corrected and paid out
+ * again, and keeps the stored PDFs, which the audit entry names. It removes the payout row
+ * and its transfer; this is an admin escape hatch, not a regular user action.
  *
  * ### Inspecting the window
  * `GET /seller-payouts/{id}/report` returns the live sales report for the stored window
  * (see the drift note above). `GET /seller-payouts/{id}/report/pdf` stores the printable
  * version using `SellerPayoutPdfService`, with the period and the `reference` printed on
- * it. Its totals come from the sales report at the time it is first stored, not the
- * snapshotted `amount`. A `PATCH` that changes them adds a new version, and earlier versions are
- * kept (`GET /seller-payouts/{id}/report/pdfs`).
+ * it. It prints the linked sales. A `PATCH` that links more sales adds a new version, and
+ * earlier versions are kept (`GET /seller-payouts/{id}/report/pdfs`).
  *
  * @module seller-payouts
  * @mergeTarget

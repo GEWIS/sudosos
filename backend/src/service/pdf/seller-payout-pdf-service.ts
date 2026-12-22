@@ -27,7 +27,7 @@
 import SellerPayout from '../../entity/transactions/payout/seller-payout';
 import SellerPayoutPdf from '../../entity/file/seller-payout-pdf';
 import { createSellerPayoutPdf, ISellerPayoutPdf } from '../../html/seller-payout.html';
-import { SalesReportService } from '../report-service';
+import { SellerPayoutReportService } from '../report-service';
 import { StoredPdfService } from './pdf-service';
 import User from '../../entity/user/user';
 import { SELLER_PAYOUT_PDF_LOCATION } from '../../files/storage';
@@ -52,7 +52,7 @@ export default class SellerPayoutPdfService extends StoredPdfService<SellerPayou
 
   async getParameters(entity: SellerPayout): Promise<ISellerPayoutPdf> {
     const { startDate, endDate, reference, requestedBy } = entity;
-    const report = await new SalesReportService(this.manager).getReport({
+    const report = await new SellerPayoutReportService(entity.id, this.manager).getReport({
       fromDate: startDate,
       tillDate: endDate,
       forId: requestedBy.id,
