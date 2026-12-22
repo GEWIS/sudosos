@@ -493,14 +493,20 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates TransactionsTransfers strictly on organ/all get, never create:all:Transaction', () => {
-    for (const resource of ['Transaction', 'Transfer'] as const) {
-      for (const relation of ['organ', 'all'] as const) {
-        const check = checkerFor([{ action: 'get', relation, resource, attributes: ['*'] }]);
-        expect(canOpenTransactionsTransfers(check)).toBe(true);
-        expect(hasAnyBackofficeCapability(check)).toBe(true);
-      }
+  it('gates TransactionsTransfers on organ/all get for Transaction and all get for Transfer', () => {
+    for (const relation of ['organ', 'all'] as const) {
+      const check = checkerFor([{ action: 'get', relation, resource: 'Transaction', attributes: ['*'] }]);
+      expect(canOpenTransactionsTransfers(check)).toBe(true);
+      expect(hasAnyBackofficeCapability(check)).toBe(true);
     }
+    const allTransfer = checkerFor([{ action: 'get', relation: 'all', resource: 'Transfer', attributes: ['*'] }]);
+    expect(canOpenTransactionsTransfers(allTransfer)).toBe(true);
+    expect(hasAnyBackofficeCapability(allTransfer)).toBe(true);
+    expect(
+      canOpenTransactionsTransfers(
+        checkerFor([{ action: 'get', relation: 'organ', resource: 'Transfer', attributes: ['*'] }]),
+      ),
+    ).toBe(false);
     expect(
       canOpenTransactionsTransfers(
         checkerFor([
