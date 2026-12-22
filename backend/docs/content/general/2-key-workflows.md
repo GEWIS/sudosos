@@ -225,6 +225,27 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - the fine amount is based on the balance on the first reference date (the previous measurement date), capped at 5 EUR
 - `POST /fines/handouts` does not re-check eligibility: every listed user gets a `Fine`, possibly of 0 EUR
 
+## Inactive administrative costs (yearly charge on idle accounts)
+
+**Trigger + actor**
+- An admin with the `notify` and `create` permissions on `InactiveAdministrativeCost` warns and charges members and local users that stopped using their account, usually once a year.
+
+**Flow**
+- Activity is the user's newest purchase or transfer. The transfer of an `InactiveAdministrativeCost` does not count.
+- **Warn:** `GET /inactive-administrative-costs/eligible-users?notification=true` lists users without activity for 2 years or more that were not warned since. `POST /inactive-administrative-costs/notify` emails them and stores the date in `User.inactiveNotificationSentAt`.
+- **Charge:** `GET /inactive-administrative-costs/eligible-users` lists users without activity for 3 years or more that were warned at least a year ago and not charged in the last year. `POST /inactive-administrative-costs/handout` charges and emails them.
+- After the first charge, the user is charged every year until the balance is 0 EUR, without a new warning.
+- New activity starts the cycle over: the user is warned again before the next charge.
+
+**Entities touched**
+- `InactiveAdministrativeCost`, `User`
+- the charge's transfer (user → void)
+
+**Critical checks**
+- the amount is the `administrativeCostValue` server setting, capped at the balance; users without a positive balance are never warned or charged
+- both `POST` endpoints check eligibility again with the users locked, and skip users that are not eligible, so a second run charges nobody twice
+- `POST /inactive-administrative-costs` charges one user by hand: it skips the inactivity and warning checks, but refuses a user without a positive balance with `409 INSUFFICIENT_BALANCE`
+
 ## Personal data export (GDPR access request)
 
 **Trigger + actor**

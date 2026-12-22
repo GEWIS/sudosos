@@ -1213,12 +1213,6 @@ export default class TransactionService extends WithManager {
     // TypeORM will handle cascade saves more efficiently with manager.save()
     const savedTransaction = await this.manager.save(Transaction, transaction);
 
-    if (savedTransaction.from.inactiveNotificationSend === true) {
-      savedTransaction.from.inactiveNotificationSend = false;
-      // Through this.manager: callers may hold a row lock on the buyer in this transaction.
-      await this.manager.update(User, savedTransaction.from.id, { inactiveNotificationSend: false });
-    }
-
     // Announce the transaction only once it is committed, so listeners never see one that is rolled back
     // or cannot be read yet. The response is built now, with this manager, which can already see it.
     // A terminal payment links its final transaction only after creation, so it cannot be paid by terminal yet.

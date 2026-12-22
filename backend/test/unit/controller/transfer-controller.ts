@@ -493,18 +493,6 @@ describe('TransferController', async (): Promise<void> => {
       });
       expect(databaseEntry).to.exist;
     });
-    it('should clear the inactive notification flag of the sender', async () => {
-      await User.update(validRequest.fromId, { inactiveNotificationSend: true });
-
-      const res = await request(app)
-        .post('/transfers')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send(validRequest);
-
-      expect(res.status).to.equal(201);
-      const sender = await User.findOne({ where: { id: validRequest.fromId } });
-      expect(sender.inactiveNotificationSend).to.be.false;
-    });
     it('should record the creation in the audit log', async () => {
       const res = await request(app)
         .post('/transfers')

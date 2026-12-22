@@ -230,10 +230,15 @@ export default class User extends BaseEntity {
   })
   public extensiveDataProcessing: boolean;
 
+  /**
+   * When this user was last warned that inactive administrative costs will be charged.
+   * The warning only counts while it is newer than the user's last activity.
+   */
   @Column({
-    default: false,
+    type: 'datetime',
+    nullable: true,
   })
-  public inactiveNotificationSend: boolean;
+  public inactiveNotificationSentAt: Date | null;
 
   @Column({
     type: 'datetime',

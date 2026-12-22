@@ -579,36 +579,6 @@ describe('TransferService', async (): Promise<void> => {
       expect(lastEntry.to).to.be.undefined;
       expect(lastEntry.vat.id).to.equal(req.vatId);
     });
-    it('should reset from and to user\'s inactiveNotificationSend', async () => {
-      const fromUser = ctx.users[0];
-      const toUser = ctx.users[1];
-
-      fromUser.inactiveNotificationSend = true;
-      toUser.inactiveNotificationSend = true;
-      await Promise.all([
-        fromUser.save(),
-        toUser.save(),
-      ]);
-
-      const req: TransferRequest = {
-        amount: {
-          amount: 10,
-          precision: dinero.defaultPrecision,
-          currency: dinero.defaultCurrency,
-        },
-        description: 'cool',
-        fromId: fromUser.id,
-        toId: toUser.id,
-        vatId: ctx.vatGroups[0].id,
-      };
-      const resPost = await new TransferService().createTransfer(req);
-      expect(resPost).to.not.be.null;
-
-      const updatedFromUser = await User.findOne({ where: { id: fromUser.id } });
-      const updatedToUser = await User.findOne({ where: { id: toUser.id } });
-      expect(updatedFromUser.inactiveNotificationSend).to.be.false;
-      expect(updatedToUser.inactiveNotificationSend).to.be.false;
-    });
   });
   describe('deleteTransfer function', () => {
     const amount = (value: number) => ({

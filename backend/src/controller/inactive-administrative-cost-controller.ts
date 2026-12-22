@@ -35,7 +35,12 @@ import {
   CreateInactiveAdministrativeCostRequest,
   HandoutInactiveAdministrativeCostsRequest,
 } from './request/inactive-administrative-cost-request';
-import { ConflictError, NotImplementedError } from '../errors';
+import {
+  ConflictError,
+  InsufficientBalanceError,
+  NotImplementedError,
+  PdfError,
+} from '../errors';
 import {
   createInactiveAdministrativeCostRequestSpec,
   handoutInactiveAdministrativeCostsRequestSpec,
@@ -43,7 +48,6 @@ import {
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
 import { asBoolean, asFromAndTillDate } from '../helpers/validators';
-import { PdfError } from '../errors';
 import { formatTitleDate } from '../helpers/pdf';
 import InactiveAdministrativeCostReportPdfService from '../service/pdf/inactive-administrative-cost-report-pdf-service';
 import {
@@ -215,7 +219,7 @@ export default class InactiveAdministrativeCostController extends BaseController
 
   /**
    * POST /inactive-administrative-costs
-   * @summary Adds and inactive administrative cost to the system.
+   * @summary Charge one user by hand, without checking whether they are inactive or were warned.
    * @operationId createInactiveAdministrativeCosts
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
@@ -223,6 +227,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * The inactive administrative cost which should be created
    * @return {InactiveAdministrativeCostResponse} 201 - The created inactive administrative cost entity
    * @return {ValidationResponse} 400 - Validation error
+   * @return {InactiveAdministrativeCostErrorResponse} 409 - The user has no balance to charge (`INSUFFICIENT_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    * @return {InactiveAdministrativeCostErrorResponse} 501 - Not implemented
    */
@@ -236,6 +241,10 @@ export default class InactiveAdministrativeCostController extends BaseController
         .createInactiveAdministrativeCost(body, req.token.user);
       res.status(201).json(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(inactiveAdministrativeCost));
     } catch (error) {
+      if (error instanceof InsufficientBalanceError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'The user has no balance to charge.');
+        return;
+      }
       if (error instanceof NotImplementedError) {
         sendError<InactiveAdministrativeCostErrorResponse>(res, 501, 'NOT_IMPLEMENTED', error.message);
         return;
@@ -290,7 +299,9 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @operationId getInactiveAdministrativeCostsEligibleUsers
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
-   * @param {boolean} notification.query - Whether to check for notification or for fine.
+   * @param {boolean} notification.query - If true, returns the users to warn: inactive for 2 years or more and not
+   * warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago
+   * and not charged in the last year. Both only contain users with a positive balance.
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
    * @return {PaginatedUserToInactiveAdministrativeCostResponse} 200 - List of eligible users
@@ -326,7 +337,7 @@ export default class InactiveAdministrativeCostController extends BaseController
 
   /**
    * POST /inactive-administrative-costs/notify
-   * @summary Notify all users which will pay administrative costs within a year
+   * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
    * @operationId notifyInactiveAdministrativeCostsUsers
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
@@ -351,13 +362,13 @@ export default class InactiveAdministrativeCostController extends BaseController
 
   /**
    * POST /inactive-administrative-costs/handout
-   * @summary Handout inactive administrative costs to all users who are eligible.
+   * @summary Charge the given users. Users that are not eligible for a charge are skipped.
    * @operationId handoutInactiveAdministrativeCostsUsers
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {HandoutInactiveAdministrativeCostsRequest} request.body.required -
    * The users that should be fined
-   * @return {Array<InactiveAdministrativeCostResponse>} 201 - Success
+   * @return {Array<InactiveAdministrativeCostResponse>} 201 - The costs of the users that were charged
    * @return {ValidationResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */

@@ -153,17 +153,6 @@ export default class TransferService extends WithManager {
     };
   }
 
-  /**
-   * A transfer counts as activity, so a user that was warned about inactive administrative
-   * costs should be warned again the next time they become inactive.
-   * @param user
-   */
-  private async resetInactiveNotification(user?: User): Promise<void> {
-    if (!user?.inactiveNotificationSend) return;
-    user.inactiveNotificationSend = false;
-    await this.manager.update(User, user.id, { inactiveNotificationSend: false });
-  }
-
   public async createTransfer(request: TransferRequest, paymentRequest?: PaymentRequest): Promise<Transfer> {
     const fromUser = request.fromId
       ? await this.manager.findOne(User, UserService.getOptions({ id: request.fromId, allowDeleted: true, allowPos: true }))
@@ -171,11 +160,6 @@ export default class TransferService extends WithManager {
     const toUser = request.toId
       ? await this.manager.findOne(User, UserService.getOptions({ id: request.toId, allowDeleted: true, allowPos: true }))
       : undefined;
-
-    // The handout transfer itself also resets the flag. That's fine: handout transfers don't count as activity,
-    // so the user stays in the 3y+ window and never falls back into the notification window.
-    await this.resetInactiveNotification(fromUser);
-    await this.resetInactiveNotification(toUser);
 
     // The balance cache only adds transfers newer than its last transfer, so it would miss a
     // backdated one until the nightly recompute.
