@@ -129,8 +129,8 @@ All keys live under the `access-control` namespace (`features/access-control/loc
 | Add permission dialog | Title "Add permission". Fields "Resource", "Action", "Scope" ("Their own" / "Their organs'" / "Everyone's"), "Fields" ("All fields" / "Only these fields"). Duplicate (client check or 400 `DUPLICATE_PERMISSIONS`): "This role already has this permission." Button "Add". |
 | Remove permission | Confirm: "Remove {action} · {scope} · {resource} from {role}? Everyone with this role loses it right away." Buttons "Remove" / "Cancel". |
 | Status after a permission change | "Saved. This applies right away." |
-| Status after assigning | "{name} gets this role within 30 minutes, or right away when they reload SudoSOS." For a cashier role, add: "Till access changes right away." |
-| Status after removing a person | "{name} loses this role within 30 minutes. To take access away right now, remove the permission from the role instead." For a cashier role, add: "Till access changes right away." |
+| Status after assigning | "{name} gets this role within 30 minutes." For a cashier role, add: "Till access changes right away." |
+| Status after removing a person | "{name} loses this role within 30 minutes." For a cashier role, add: "Till access changes right away." |
 | Cashier role line (N11) | "Used as a cashier role at: {pointsOfSale}." |
 | Empty custom role | "This role has no permissions." |
 | People tab note | "Only people given this role directly are listed." |

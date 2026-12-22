@@ -34,9 +34,9 @@ const PERMISSION_CHANGED = 'Saved. This applies right away.';
 const SAVE_FAILED = 'That did not save. Check your connection and try again.';
 const NOBODY_ASSIGNED = 'Nobody has been given this role directly.';
 const ASSIGNED_TAIL =
-  'gets this role within 30 minutes, or right away when they reload SudoSOS.';
+  'gets this role within 30 minutes.';
 const REMOVED_TAIL =
-  'loses this role within 30 minutes. To take access away right now, remove the permission from the role instead.';
+  'loses this role within 30 minutes.';
 const REMOVE_PERMISSION_TAIL = 'Everyone with this role loses it right away.';
 const IMMEDIATE_LOCKOUT = /This removes your own access to .+ right away\./;
 const IMMEDIATE_LOCKOUT_TAIL = 'You may not be able to undo it. Continue?';
