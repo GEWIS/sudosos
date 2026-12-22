@@ -314,8 +314,8 @@ describe('AuthenticationController', async (): Promise<void> => {
         tosRequired: true,
       } as User);
       const authService = new AuthenticationService();
-      await authService.setUserAuthenticationHash(member, 'member-pw', LocalAuthenticator);
-      await authService.setUserAuthenticationHash(localUser, 'local-pw', LocalAuthenticator);
+      await authService.setUserAuthenticationHash(member, 'member-pw', LocalAuthenticator, member);
+      await authService.setUserAuthenticationHash(localUser, 'local-pw', LocalAuthenticator, localUser);
       try {
         const memberRes = await request(ctx.app)
           .post('/authentication/local')
@@ -349,7 +349,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         active: false,
         tosRequired: true,
       } as User);
-      await new AuthenticationService().setUserAuthenticationHash(inactiveAdmin, 'admin-pw', LocalAuthenticator);
+      await new AuthenticationService().setUserAuthenticationHash(inactiveAdmin, 'admin-pw', LocalAuthenticator, inactiveAdmin);
       try {
         const res = await request(ctx.app)
           .post('/authentication/local')
@@ -369,7 +369,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         tosRequired: true,
       } as User);
       const authService = new AuthenticationService();
-      await authService.setUserAuthenticationHash(emptyMailLocal, 'empty-pw', LocalAuthenticator);
+      await authService.setUserAuthenticationHash(emptyMailLocal, 'empty-pw', LocalAuthenticator, emptyMailLocal);
       try {
         const res = await request(ctx.app)
           .post('/authentication/local')
